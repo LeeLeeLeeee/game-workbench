@@ -39,6 +39,48 @@ export function unturnRoomPixel(room: { size: readonly [number, number]; tileSiz
 
 const rounded = ([x, y]: Point): Point => [Math.round(x), Math.round(y)]
 
+/** A grid point of a quarter room of `rows` rows, in pixels: ((a − b + rows)·T/2, (a + b)·T/4). */
+const gridPixel = (tileSize: number, rows: number, [a, b]: Point): Point => [(a - b + rows) * tileSize / 2, (a + b) * tileSize / 4]
+
+/**
+ * Review 2: where a prop dragged on the turned board lands in the saved room. `turnedRoom` stands a prop's foot on the
+ * bottom corner of its turned footprint; that corner is the saved footprint's corner (x + cols, y + rows) at r = 0,
+ * (x + cols, y) at 1, (x, y) at 2 and (x, y + rows) at 3. `foot` is the shown foot (turned pixels); the result is the
+ * saved top-left cell, or null outside the room, and the saved foot with the same offset from the corner.
+ */
+export function unturnPropFoot(room: RoomPlacement, foot: Point, r: QuarterTurn, [cols, rows]: Point): { cell: Point; foot: Point } | null {
+  const [px, py] = unturnRoomPixel(room, foot, r)
+  const t = room.tileSize, h = room.size[1]
+  const corner = rounded([px / t - h / 2 + 2 * py / t, 2 * py / t - px / t + h / 2])
+  const cell: Point = [corner[0] - (r < 2 ? cols : 0), corner[1] - (r === 0 || r === 3 ? rows : 0)]
+  if (cell[0] < 0 || cell[1] < 0 || cell[0] + cols > room.size[0] || cell[1] + rows > room.size[1]) return null
+  const [tx, ty] = turnRoomPixel(room, gridPixel(t, h, corner), r)
+  const [fx, fy] = roomPropFoot(room, cell, [cols, rows])
+  return { cell, foot: [fx + foot[0] - tx, fy + foot[1] - ty] }
+}
+
+/** The parts of a turned room that do not follow its placements: grids, wall pieces and shades. */
+export type TurnedGround = Pick<RoomPlacement, 'size' | 'walls' | 'wallPieces' | 'terrain' | 'pass' | 'passEdits' | 'wallShades'>
+
+export function turnedGround(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSets): TurnedGround {
+  const size = quarterViewSize(room.size, r)
+  const [w, h] = size
+  const turnGrid = <T>(grid: readonly (readonly T[])[]): T[][] => Array.from({ length: h }, (_, v) => Array.from({ length: w }, (_, u) => {
+    const [x, y] = quarterMapCell([u, v], room.size, r)
+    return grid[y][x]
+  }))
+  const { pieces, shades } = quarterRoomWallPieces(room, sets, r)
+  return {
+    size, walls: turnGrid(room.walls), wallPieces: pieces, terrain: turnGrid(room.terrain),
+    pass: turnGrid(room.pass.map((row) => [...row])).map((row) => row.join('')),
+    passEdits: room.passEdits.map((edit) => {
+      const [x, y] = quarterViewCell([edit.x, edit.y], room.size, r)
+      return { ...edit, x, y }
+    }),
+    ...(shades.length ? { wallShades: shades } : {})
+  }
+}
+
 /**
  * The room as the editor draws it after `r` turns: every grid turned, walls and shades chosen again on the turned grid
  * (`quarterRoomWallPieces`), door frames of W96 walls picked for the side they now face, and placements moved with
@@ -46,25 +88,15 @@ const rounded = ([x, y]: Point): Point => [Math.round(x), Math.round(y)]
  * corner. Board pictures (`pictures`) have no turned form and are left out. Pass a room without heights.
  */
 export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSets,
-  props: Readonly<Record<string, Pick<RoomPropImage, 'footprint' | 'exitSide' | 'exitState' | 'exitSet' | 'exitWallHeight'>>>): RoomPlacement {
+  props: Readonly<Record<string, Pick<RoomPropImage, 'footprint' | 'exitSide' | 'exitState' | 'exitSet' | 'exitWallHeight'>>>,
+  ground: TurnedGround = turnedGround(room, r, sets)): RoomPlacement {
   if (r === 0 || room.view !== 'quarter') return room
-  const size = quarterViewSize(room.size, r)
-  const [w, h] = size
-  const turnGrid = <T>(grid: readonly (readonly T[])[]): T[][] => Array.from({ length: h }, (_, v) => Array.from({ length: w }, (_, u) => {
-    const [x, y] = quarterMapCell([u, v], room.size, r)
-    return grid[y][x]
-  }))
+  const { size } = ground
+  const h = size[1]
   const cell = (at: Point): Point => quarterViewCell(at, room.size, r)
-  const walls = turnGrid(room.walls)
-  const { pieces, shades } = quarterRoomWallPieces(room, sets, r)
-  const { pictures: _pictures, ...rest } = room
-  const turned: RoomPlacement = {
-    ...rest, size, walls, wallPieces: pieces, terrain: turnGrid(room.terrain),
-    pass: turnGrid(room.pass.map((row) => [...row])).map((row) => row.join('')),
-    passEdits: room.passEdits.map((edit) => {
-      const [x, y] = cell([edit.x, edit.y])
-      return { ...edit, x, y }
-    }),
+  const { pictures: _pictures, wallShades: _shades, ...rest } = room
+  const view: RoomPlacement = {
+    ...rest, ...ground,
     exits: room.exits.map((exit) => ({ ...exit, cell: cell(exit.cell) })),
     actors: room.actors.map((actor) => ({ ...actor, at: rounded(turnRoomPixel(room, actor.at, r)) })),
     ...(room.items && { items: room.items.map((item) => ({ ...item, at: rounded(turnRoomPixel(room, item.at, r)) })) }),
@@ -74,15 +106,13 @@ export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSe
       const [x, y]: Point = [Math.min(corners[0][0], corners[1][0]), Math.min(corners[0][1], corners[1][1])]
       // The footprint's bottom corner on the turned board, where the picture stands.
       const [a, b] = [Math.max(...corners.map(([u]) => u)) + 1, Math.max(...corners.map(([, v]) => v)) + 1]
-      const [tx, ty] = [(a - b + h) * room.tileSize / 2, (a + b) * room.tileSize / 4]
+      const [tx, ty] = gridPixel(room.tileSize, h, [a, b])
       const [px, py] = roomPropFoot({ ...room, size }, [x, y], [cols, rows])
       const [ox, oy] = prop.offset ?? [0, 0]
       const offset: Point = [Math.round(tx - px + ox), Math.round(ty - py + oy)]
       return { ...prop, x, y, ...(offset[0] || offset[1] || prop.offset ? { offset } : {}) }
     })
   }
-  const { wallShades: _shades, ...noShades } = turned
-  const view: RoomPlacement = shades.length ? { ...turned, wallShades: shades } : noShades
   const names = quarterBoxNames(room, sets)
   const at = topWallRoom(topWallGrid(view))
   return {

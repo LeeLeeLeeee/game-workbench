@@ -214,7 +214,7 @@ export function roomWallStatus(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'wa
   sets: RoomWallSets, r: QuarterTurn = 0) {
   if (room.view === 'top-down') {
     const { pieces, fallbacks, unfit, unclosed } = topRoomWallPieces(room, sets)
-    return { fallbacks: fallbacks.filter(([x, y]) => pieces[y][x] === room.wallPieces[y][x]), unfit, unclosed }
+    return { fallbacks: fallbacks.filter(([x, y]) => pieces[y][x] === room.wallPieces[y][x]), unfit, unclosed, mixed: [] as Point[] }
   }
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const boxes = quarterBoxNames({ view: room.view, wallSets: room.wallSets ?? [] }, sets)
@@ -224,9 +224,23 @@ export function roomWallStatus(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'wa
     const piece = pieceAt(room.walls, sets, frames, x, y)
     if (piece?.fallback && piece.index === room.wallPieces[y][x]) cells.push([x, y])
   }))
-  if (!boxes.size) return { fallbacks: cells, unfit: [], unclosed: [] }
+  if (!boxes.size) return { fallbacks: cells, unfit: [], unclosed: [], mixed: [] }
   const { unfit, unclosed } = quarterRoomWallPieces({ ...room, wallSets: room.wallSets ?? [] }, sets, r)
-  return { fallbacks: cells, unfit, unclosed }
+  return { fallbacks: cells, unfit, unclosed, mixed: quarterMixedWalls(room.walls, boxes) }
+}
+
+/**
+ * Review 10: W96 wall cells next to a wall of another set or height (an old quarter set, its `:low`, another W96 set).
+ * Each set draws by its own rule, so the pixels need not join there (export-bundle-spec.md 「섞인 방」).
+ */
+export function quarterMixedWalls(walls: MapV2['walls'], boxes: ReadonlySet<string>): Point[] {
+  const cells: Point[] = []
+  walls.forEach((row, y) => row.forEach((key, x) => {
+    if (key === null || !boxes.has(key)) return
+    const near = [walls[y - 1]?.[x], walls[y + 1]?.[x], row[x - 1], row[x + 1]]
+    if (near.some((other) => other != null && other !== key)) cells.push([x, y])
+  }))
+  return cells
 }
 
 export function roomWallFallbacks(room: Parameters<typeof roomWallStatus>[0], sets: RoomWallSets): Point[] {
@@ -564,10 +578,10 @@ export function quarterExitFrameNote(room: RoomPlacement, exit: WallExit, props:
   if (!names.size) return null
   const box = quarterExitChoice(room, topWallRoom(topWallGrid(room)), exit.cell, names)
   if (!box) return null
+  // Review 9: every note that applies, also when the set or a fitting frame is missing.
   const set = exitFrameSet(props, exit.frame)
-  if (!set) return ''
-  if (!quarterBoxExitFrames(props, set, box.choice)) return '맞는 문틀 없음 · 직접 고르기'
-  const notes = [box.mixed && '높이 이음 없는 문', !exit.openFrame && '열린 그림 없음',
+  const notes = [set && !quarterBoxExitFrames(props, set, box.choice) && '맞는 문틀 없음 · 직접 고르기',
+    box.mixed && '높이 이음 없는 문', set && !exit.openFrame && '열린 그림 없음',
     exit.opens === 'key' && (!exit.lockedFrame || exit.lockedFrame === exit.frame) && '잠김 그림 없음']
   return notes.filter(Boolean).join(' · ')
 }
@@ -644,6 +658,7 @@ export function pickClosedFrame<T extends WallExit>(room: Pick<MapV2, 'view' | '
   if (!own) return next
   delete next.openFrame
   Object.assign(next, own, { frame: exit.frame })
-  if (wanted && !wanted.frameFlip) delete next.frameFlip
+  // Review 5: a W96 frame (with a wall height) has its own picture for each side and never flips.
+  if ((wanted && !wanted.frameFlip) || props[exit.frame].exitWallHeight) delete next.frameFlip
   return next
 }

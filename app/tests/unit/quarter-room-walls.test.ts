@@ -1,16 +1,18 @@
 import { expect, it } from 'vitest'
-import { readMapOutput, writeMapOutput, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
+import { quarterBoxPositions, readMapOutput, writeMapOutput, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { readExitFrameFields } from '../../src/shared/maker/prop'
 import { quarterBoxAtlas, quarterBoxFrame, quarterBoxWallPieces, quarterViewCell, quarterViewSize, type QuarterTurn } from '../../src/shared/maker/quarterBoxWalls'
-import { roomCellFoot, roomPropFoot, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
-import { canTurnRoom, turnedRoom, turnRoomPixel, unturnRoomPixel } from '../../src/shared/maker/roomTurn'
+import { roomCellFoot, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { canTurnRoom, turnedGround, turnedRoom, turnRoomPixel, unturnPropFoot, unturnRoomPixel } from '../../src/shared/maker/roomTurn'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import {
-  paintRoomWalls, quarterExitFrameNote, quarterRoomWallPieces, reframeExits, refreshRoomWalls, resolveRoomWalls, roomWallOverrides,
+  paintRoomWalls, pickClosedFrame, quarterExitChoice, quarterExitFrameNote, quarterRoomWallPieces, reframeExits, refreshRoomWalls, resolveRoomWalls, roomWallOverrides,
   roomWallStatus, surroundRoom, type RoomWallSet
 } from '../../src/shared/maker/roomWalls'
 import { BOX_WALL_SET, boxRoomFixture } from '../fixtures/box-wall'
-import { cases, wall } from '../fixtures/quarter-box-wall.json'
+import { cases, positions, wall } from '../fixtures/quarter-box-wall.json'
+import { topWallGrid } from '../../src/shared/maker/roomWalls'
+import { topWallRoom } from '../../src/shared/maker/topWalls'
 
 const T = wall.tileSize, H = wall.highHeight, F = wall.lowHeight, n = wall.variants.count
 
@@ -161,4 +163,96 @@ it('turns a W96 room with its walls, shades, door frames and placements, and onl
     const foot = roomPropFoot(view, [prop.x, prop.y], crate.footprint)
     expect([foot[0] + (prop.offset?.[0] ?? 0), foot[1] + (prop.offset?.[1] ?? 0)]).toEqual([(u - v + view.size[1]) * T / 2, (u + v) * T / 4])
   }
+})
+
+const doors = Object.fromEntries((['up', 'side-right', 'down', 'side'] as const).flatMap((side) => (['high', 'low'] as const)
+  .flatMap((height) => (['closed', 'open', 'locked'] as const).map((state) =>
+    [`${side}-${height}-${state}`, { exitSet: 'oak', exitSide: side, exitState: state, exitWallHeight: height, footprint: [1, 1] as [number, number] }]))))
+
+it('review 2: a prop dragged on the turned board lands on the saved cells its foot shows', () => {
+  const room = { ...quarterRoom([8, 10]), props: [] }
+  for (const footprint of [[1, 1], [2, 1], [1, 2], [3, 2]] as [number, number][]) {
+    for (const r of [1, 2, 3] as const) for (let y = 0; y + footprint[1] <= 10; y++) for (let x = 0; x + footprint[0] <= 8; x++) {
+      const offset: [number, number] = [3, -2]
+      const view = turnedRoom({ ...room, props: [{ name: 'box', x, y, offset }] }, r, sets, { box: { footprint } })
+      const [prop] = view.props
+      const [fx, fy] = roomPropFoot(view, [prop.x, prop.y], footprint)
+      const hit = unturnPropFoot(room, [fx + prop.offset![0], fy + prop.offset![1]], r, footprint)!
+      expect(hit.cell).toEqual([x, y])
+      const saved = roomPropFoot(room, [x, y], footprint)
+      expect(hit.foot.map((n, i) => Math.round(n - saved[i]))).toEqual(offset)
+    }
+  }
+  // The review's case: 8×10 turned once, a 1×1 prop dropped on the corner the board shows for [4, 3].
+  const view = turnedRoom({ ...room, props: [{ name: 'box', x: 4, y: 3 }] }, 1, sets, { box: { footprint: [1, 1] } })
+  const [prop] = view.props
+  const [fx, fy] = roomPropFoot(view, [prop.x, prop.y], [1, 1])
+  expect(unturnPropFoot(room, [fx + (prop.offset?.[0] ?? 0), fy + (prop.offset?.[1] ?? 0)], 1, [1, 1])?.cell).toEqual([4, 3])
+  expect(unturnPropFoot(room, [-500, -500], 1, [1, 1])).toBeNull()
+})
+
+it('review 5: a W96 frame never keeps a flip, an old frame does', () => {
+  const { room: closed } = paintedRoom(cases[0].rows)
+  const placed = reframeExits(closed, { ...closed, exits: [] }, doors, sets)
+  const bottom = placed.exits.find(({ cell }) => cell[1] === 8)!
+  expect(pickClosedFrame(placed, { ...bottom, frameFlip: true }, doors).frameFlip).toBeUndefined()
+  const old = { ...doors, 'down-old': { exitSet: 'oak', exitSide: 'down' as const, exitState: 'closed' as const, footprint: [1, 1] as [number, number] } }
+  // An old frame flips on the east wall (export-bundle-spec.md: 「서·동은 좌우로 뒤집습니다」).
+  const east = placed.exits.find(({ cell }) => cell[0] === 14)!
+  expect(pickClosedFrame(placed, { ...east, frame: 'down-old', frameFlip: true }, old).frameFlip).toBe(true)
+  expect(pickClosedFrame(placed, { ...east, frameFlip: true }, doors).frameFlip).toBeUndefined()
+})
+
+it('review 6: a W96 frame shares the wall top-left of the common table, whatever its anchor', () => {
+  for (const { tileSize, rows, u, v, expected } of positions) {
+    const room = { ...quarterRoom([rows, rows]), tileSize, exits: [{ id: 'a', cell: [u, v] as [number, number], frame: 'door' }] }
+    expect(quarterBoxPositions(room, u, v)).toEqual(expected)
+    for (const anchor of [[tileSize / 2, tileSize * 7 / 4], [tileSize / 2, tileSize * 7 / 4 + 0.5], [Math.floor(tileSize / 2), Math.ceil(tileSize * 7 / 4)]] as [number, number][]) {
+      const door = { image: roomImage(tileSize, tileSize * 2), footprint: [1, 1] as [number, number], anchor, exitFrame: true, exitSet: 'oak',
+        exitSide: 'up' as const, exitState: 'closed' as const, exitWallHeight: 'high' as const }
+      const [frame] = roomSprites(room, { door })
+      expect([frame.x, frame.y]).toEqual(expected.frame)
+    }
+  }
+})
+
+it('review 8: a turned room drawn with its turned ground is the same room', () => {
+  const { room } = paintedRoom(cases[1].rows)
+  for (const r of [1, 2, 3] as const) {
+    const ground = turnedGround(room, r, sets)
+    const moved = { ...room, props: [{ name: 'box', x: 2, y: 2 }] }
+    expect(turnedRoom(moved, r, sets, { box: { footprint: [1, 1] } }, ground)).toEqual(turnedRoom(moved, r, sets, { box: { footprint: [1, 1] } }))
+  }
+})
+
+it('review 9: a W96 door says every note that applies, with or without a fitting frame', () => {
+  const lowOnly = Object.fromEntries(Object.entries(doors).filter(([name]) => name.includes('-low-')))
+  let found = 0
+  for (const { rows } of cases) {
+    const { room: painted } = paintedRoom(rows)
+    const room = { ...painted, lowFrontWalls: true }
+    const at = topWallRoom(topWallGrid(room))
+    room.walls.forEach((row, y) => row.forEach((key, x) => {
+      const box = key && quarterExitChoice(room, at, [x, y], new Set([BOX_WALL_SET]))
+      if (!box || !box.mixed) return
+      found++
+      // A mixed corner takes a high frame; with only low ones the door says both.
+      const note = quarterExitFrameNote(room, { id: 'm', cell: [x, y], frame: 'down-low-closed' }, lowOnly, sets)
+      expect(note).toContain('맞는 문틀 없음 · 직접 고르기')
+      expect(note).toContain('높이 이음 없는 문')
+    }))
+  }
+  expect(found).toBeGreaterThan(0)
+  const { room } = paintedRoom(cases[0].rows)
+  const plain = { plain: { footprint: [1, 1] as [number, number] } }
+  expect(quarterExitFrameNote(room, { id: 'k', cell: [7, 8], frame: 'plain', opens: 'key' }, plain, sets)).toBe('잠김 그림 없음')
+})
+
+it('review 10: the wall status line counts W96 walls that meet a wall of another set', () => {
+  const { room } = paintedRoom(cases[0].rows)
+  expect(roomWallStatus(room, sets).mixed).toEqual([])
+  const walls = room.walls.map((row, y) => row.map((key, x) => x === 3 && y === 0 ? 'old' : key))
+  expect(roomWallStatus({ ...room, walls }, sets).mixed).toEqual([[2, 0], [4, 0]])
+  const low = room.walls.map((row, y) => row.map((key, x) => x === 3 && y === 0 ? `${BOX_WALL_SET}:low` : key))
+  expect(roomWallStatus({ ...room, walls: low }, sets).mixed).toEqual([[2, 0], [4, 0]])
 })

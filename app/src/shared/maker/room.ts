@@ -3,7 +3,7 @@ import { quarterBoxAtlas } from './quarterBoxWalls'
 import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapExit, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, quarterBoxPositions, writeMapOutput, type MapExit, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
 import type { CollisionBox, ExitFrameFields, PropLight } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
@@ -452,7 +452,10 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const prop = exit.frameFlip ? mirroredProp(props[name]) : props[name]
     const [x, y] = exit.cell
     const at = map.version === 3 ? projectHeight(map, [x + 0.5, y + 0.5]) : roomCellFoot(map, exit.cell)
-    const frameAt = map.view === 'top-down' && exit.framePosition === 'cell' ? roomPropFoot(map, exit.cell, [1, 1]) : at
+    // Review 6: a W96 frame shares the wall's top-left, rounded once from the floor (`quarterBoxPositions`).
+    const boxFrame = map.view === 'quarter' && map.version !== 3 && !!prop.exitWallHeight
+    const frameAt: Point = map.view === 'top-down' && exit.framePosition === 'cell' ? roomPropFoot(map, exit.cell, [1, 1])
+      : boxFrame ? (([fx, fy]) => [fx + prop.anchor[0], fy + prop.anchor[1]] as Point)(quarterBoxPositions(map, x, y).frame) : at
     // The frame can move while the exit keeps its place in the draw order.
     const floorFrame = exit.frame && Object.hasOwn(props, exit.frame) && props[exit.frame].exitLayer === 'floor'
     placed.push({ ...sprite(prop, frameAt, prop.anchor, 1, Infinity, floorFrame || side ? -1 : 0, 'exit', index), sortY: at[1] })

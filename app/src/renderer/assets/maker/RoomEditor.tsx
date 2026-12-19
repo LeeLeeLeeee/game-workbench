@@ -15,7 +15,7 @@ import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
-import { addTurn, canTurnRoom, turnedRoom, unturnRoomPixel } from '../../../shared/maker/roomTurn'
+import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
@@ -458,10 +458,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const turning = useRef<{ pointer: number; x: number; from: QuarterTurn } | null>(null)
   const turnable = useMemo(() => canTurnRoom(map, initial.wallSets), [map, initial.wallSets])
   const turnTool = tool !== 'picture' && tool !== 'height' && !showDoodle && !cameraPreview
-  const r: QuarterTurn = turnable && turnTool ? turn : 0
+  /** Review 3: a stroke keeps the turn it started with; whether the room still turns is decided when it ends. */
+  const [strokeTurn, setStrokeTurn] = useState<QuarterTurn | null>(null)
+  const r: QuarterTurn = strokeTurn ?? (turnable && turnTool ? turn : 0)
+  useEffect(() => {
+    if (!turnable && strokeTurn === null) setTurn(0)
+  }, [turnable, strokeTurn])
+  /** Review 8: grids, wall pieces and shades are turned again only when they change, not while a placement moves. */
+  const turnedGrounds = useRef<{ from: unknown[]; ground: TurnedGround } | null>(null)
   /** The board's look of a room, turned by `r` (a turned room is drawn without heights). */
-  const turnView = useCallback((room: RoomPlacement): RoomPlacement => r
-    ? turnedRoom(room.version === 3 ? withoutMapHeight(room) : room, r, initial.wallSets, initial.props) : room, [r, initial.wallSets, initial.props])
+  const turnView = useCallback((room: RoomPlacement): RoomPlacement => {
+    if (!r) return room
+    const flat = room.version === 3 ? withoutMapHeight(room) : room
+    const from = [r, initial.wallSets, room.size, room.walls, room.terrain, room.pass, room.passEdits, room.wallSets]
+    const cached = turnedGrounds.current
+    const ground = cached && cached.from.every((value, i) => value === from[i]) ? cached.ground : turnedGround(flat, r, initial.wallSets)
+    turnedGrounds.current = { from, ground }
+    return turnedRoom(flat, r, initial.wallSets, initial.props, ground)
+  }, [r, initial.wallSets, initial.props])
   /** A saved cell where the turned board shows it. */
   const viewCell = useCallback((cell: Point): Point => r ? quarterViewCell(cell, map.size, r) : cell, [r, map.size])
   const [directionCell, setDirectionCell] = useState<Point | null>(null)
@@ -704,7 +718,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const showAddonUpdate = !registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0)
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
-  const showOriginal = !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
+  const showOriginal = !r && !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
     sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces && map.wallShades === initial.placement.wallShades &&
     map.props === initial.placement.props && map.actors.length === 0 && !map.items?.length && map.exits.length === 0 &&
@@ -713,7 +727,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const wallSprites = useMemo(() => roomWallSprites({ ...stageSettings, version: stageMap.version, walls: stageMap.walls, wallPieces: stageMap.wallPieces,
     wallShades: stageMap.wallShades, terrains: map.terrains, terrain: stageMap.terrain, lowFrontWalls: map.lowFrontWalls }, initial.wallSets, background.floor),
     [stageSettings, initial.wallSets, stageMap.version, stageMap.walls, stageMap.wallPieces, stageMap.wallShades, stageMap.terrain, map.terrains, map.lowFrontWalls, background.floor])
-  const { fallbacks: wallFallbacks, unfit, unclosed } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls,
+  const { fallbacks: wallFallbacks, unfit, unclosed, mixed: mixedWalls } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls,
     wallPieces: map.wallPieces, exits: map.exits, wallSets: map.wallSets }, initial.wallSets, r), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits, map.wallSets, r])
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
   const frameSetCount = useMemo(() => new Set(Object.values(registeredFrames).map(({ exitSet }) => exitSet)).size, [registeredFrames])
@@ -1440,6 +1454,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (tool === 'terrain' || tool === 'height') setPaintingGround(true)
     stroke.current = { pointer: event.pointerId, point: cell, screen: at, placement: latest.current,
       padTop, wallSkipped, directionCell, heightNotice }
+    if (r) setStrokeTurn(r)
     paint([cell])
   }
   function rememberStagePointer({ clientX, clientY, currentTarget }: PointerEvent<HTMLCanvasElement>) {
@@ -1496,9 +1511,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const [cx, cy] = roomCellFoot(current, [0, 0])
       shift = [fx - cx, fy - cy]
     }
+    if (r && drag.item.kind === 'prop') {
+      const prop = current.props[drag.item.index]
+      if (!prop) return current
+      const hit = unturnPropFoot(current, foot, r, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1])
+      return moved(current, drag.item, hit?.foot ?? unturnRoomPixel(current, foot, r), hit?.cell ?? null, snap)
+    }
     if (r) {
       const saved = unturnRoomPixel(current, foot, r)
-      return moved(current, drag.item, saved, cellAt([saved[0] - shift[0], saved[1] - shift[1]]), snap)
+      return moved(current, drag.item, saved, cellAt(saved), snap)
     }
     const anchor: Point = [foot[0] - shift[0], foot[1] - shift[1] - (current.view === 'side' ? 0.5 : 0)]
     const hit = stageHit(anchor)
@@ -1522,6 +1543,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     if (ownsStroke) {
       stroke.current = null
+      setStrokeTurn(null)
       setPaintingGround(false)
       if (active.placement !== latest.current && !edit(active.placement, false, remember)) setMap(latest.current)
       return
@@ -1542,6 +1564,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const picture = pictureDrag.current
     const drag = draggingItem.current
     stroke.current = null
+    setStrokeTurn(null)
     pictureDrag.current = null
     draggingItem.current = null
     setTarget(null)
@@ -1691,8 +1714,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         else if (tool === 'place') {
           const [left, top] = mapCellPosition(settings, x, y)
           const at: Point = [left + settings.tileSize / 2, top + mapTileHeight(settings) / 2]
+          // Review 4: the sprites are on the (maybe turned) board, so look where the board shows the cell.
+          const [vx, vy] = viewCell([x, y])
+          const [viewLeft, viewTop] = mapCellPosition(stageSettings, vx, vy)
+          const shown: Point = [viewLeft + stageSettings.tileSize / 2, viewTop + mapTileHeight(stageSettings) / 2 - heightCellRise(stageMap, [vx, vy])]
           if (asset) placeInCell(at, [x, y])
-          else selectAt(placementAt([at[0], at[1] - heightCellRise(stageMap, [x, y])]), [x, y])
+          else selectAt(placementAt(shown), [x, y])
         } else paint([[x, y]])
         return
       }
@@ -2731,6 +2758,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {wallNames.some((name) => initial.wallSets[name].box) && <p className="room-tool-hint room-wall-status" role="status" aria-label="벽 상태">
               <span>{unfit.length > 0 && `그릴 수 없는 벽 칸 ${unfit.length}칸 · 소품으로`}</span>
               <span>{unclosed.length > 0 && `닫히지 않은 벽 ${unclosed.length}칸`}</span>
+              <span>{mixedWalls.length > 0 && `다른 벽과 맞닿음 ${mixedWalls.length}칸 · 그림 이음 없음`}</span>
             </p>}
             {!wall && <p className="room-tool-hint">벽 세트 없음 · 기존 벽 지우기만</p>}
             {!wall && onNewRoomAsset && <Button variant="text" disabled={locked}
@@ -3270,7 +3298,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 condition={<RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />}
                 preview={{ picture: roomExitPicture(pickedExit, preview), change: (picture) => setExitPreview({ id: pickedExit.id, picture }) }}
                 position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}
-                flip={map.view === 'top-down' || map.view === 'quarter' ? { value: !!pickedExit.frameFlip, change: (frameFlip) => updateExit({ frameFlip: frameFlip || undefined }) } : undefined}
+                flip={(map.view === 'top-down' || map.view === 'quarter') && !(pickedExit.frame && initial.props[pickedExit.frame]?.exitWallHeight) ? { value: !!pickedExit.frameFlip, change: (frameFlip) => updateExit({ frameFlip: frameFlip || undefined }) } : undefined}
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
               {/* W93 review 9: the line keeps its place so the fields below do not move. */}
