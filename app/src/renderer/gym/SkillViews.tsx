@@ -322,6 +322,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     {runRow}
     {/* Rule 1 (U3 review): the 상황 and 배치 tables scroll in their own box; the replay and the rows of buttons stay in view. */}
     <div className="combat-check-tables">
+    {primary && common()}
     {outdated && <b role="status">스킬을 고친 뒤의 결과가 아님 · 다시 검사</b>}
     {/* 쓴 스킬 only when the game ran another skill on some row (내 게임); otherwise one line says which skill ran. */}
     {rows.length > 0 && primary && !otherSkill && <p className="sk-meta">이 스킬로 검사 · {bundle.skill.name}</p>}
@@ -389,7 +390,6 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     </div>
     {primary && <div className="sk-row combat-check-foot">
       {venueRow}
-      {common()}
       <span className="fx-grow" />
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>장면 자세히 고치기</Button>}
       {report && !running && <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button>}
@@ -414,7 +414,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
 }
 
 /** 맵에서 싸워 보기: the skill on a map with three targets, and the same scene opened in Godot to play by hand. */
-export function MapView({ gameId, bundle, attacker, target, targetName, map, item, scene, playhead, sheets, ready, onOpenSettings, onCombat }: ViewProps & { map: CharacterView | null; item?: WeaponItem | null }) {
+export function MapView({ gameId, bundle, attacker, target, targetName, map, prop, item, scene, playhead, sheets, ready, onOpenSettings, onCombat }: ViewProps & { map: CharacterView | null; prop: CharacterView | null; item?: WeaponItem | null }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const arena = scene.arena
@@ -429,7 +429,7 @@ export function MapView({ gameId, bundle, attacker, target, targetName, map, ite
   return <div className="sk-view sk-map-view">
     {ready === false && <GodotGuide onOpenSettings={onOpenSettings} />}
     {item && <p className="sk-meta">{attacker?.displayName ?? bundle.skill.character} · 들고 있는 무기: {item.displayName ?? item.name}</p>}
-    <ArenaReplay gameId={gameId} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} playhead={playhead} effectSheets={sheets} inspect quiet effectRows />
+    <ArenaReplay gameId={gameId} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} prop={prop} playhead={playhead} effectSheets={sheets} inspect quiet effectRows />
     <div className="sk-row">
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기</Button>}
       <span className="fx-grow" />

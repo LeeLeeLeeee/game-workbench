@@ -43,15 +43,20 @@
 .tr-code code, .tr-pop code { font-family: var(--font-mono); color: var(--pearl); }
 .tr-code-input { width: 180px; height: 26px; font-family: var(--font-mono); font-size: 12px; }
 /* 동작 사건 더하기 창: 프레임 칸 아래에 떠서 아래를 밀지 않는다. */
-.tr-pop { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--iron); border-radius: var(--radius-card); background: var(--charcoal); box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+.tr-pop { position: fixed; z-index: 20; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: hidden; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--iron); border-radius: var(--radius-card); background: var(--charcoal); box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+.tr-pop > .tr-detail-name, .tr-pop-actions { flex: none; }
+.tr-pop-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.tr-pop-body > * { flex: none; }
 .tr-pop-note { margin: 0; }
 .tr-pop-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .tr-choice { height: 36px; padding: 0 10px; font-size: 12px; }
 .tr-choice[aria-checked='true'] { background: var(--graphite); border-color: var(--white); color: var(--white); font-weight: 600; }
 .tr-pop-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tr-pop-custom > .input { min-width: 0; max-width: 100%; }
 .tr-pop-custom > .input:first-child { flex: 1 1 100%; height: 28px; }
-.tr-pop-actions { display: flex; align-items: center; gap: 6px; }
-.tr-pop-why { flex: 1 1 auto; min-width: 0; }
+.tr-pop-actions { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; }
+.tr-pop-why { grid-column: 1 / -1; min-height: 1.25em; margin: 0; }
+.tr-pop-actions > .btn:first-of-type { grid-column: 2; }
 .tr-detail-box { position: relative; }
 .tr-detail-box .tr-detail { padding-right: 40px; }
 /* In the 스킬 화면's side panel the values grow with their content (the panel is the one that scrolls). */

@@ -37,7 +37,7 @@ export function useSideSlot(): SideSlot | null {
  * 옆 패널 (Main.dc.html): what to check, values and notes. The only scrolling area of a work screen; `footer` stays
  * fixed at the bottom (다시 요청). The top menu's "?" shows this screen's help here, keeping the panel's own content.
  */
-export function SidePanel({ label, children, head, notice, footer, wide = false, onUse }: {
+export function SidePanel({ label, children, head, notice, footer, wide = false, onUse, hideWhenIdle }: {
   label: string; children: ReactNode; footer?: ReactNode
   /** Anything done in the panel: a press, a key, the focus, a wheel or a scroll of its body (스킬 화면 keeps its tab). */
   onUse?: () => void
@@ -50,6 +50,7 @@ export function SidePanel({ label, children, head, notice, footer, wide = false,
   head?: ReactNode
   /** 380px instead of 360px (스킬 화면). */
   wide?: boolean
+  hideWhenIdle?: boolean
 }) {
   const help = useHelp()
   const addHost = help?.addHost
@@ -57,7 +58,7 @@ export function SidePanel({ label, children, head, notice, footer, wide = false,
   const showHelp = help?.open ?? false
   const slot = useContext(SlotRegister)
   const editing = slot?.taken ?? false
-  return <aside className={['side-panel', wide && 'side-panel-wide', slot?.expanded && 'side-panel-editing'].filter(Boolean).join(' ')} aria-label={label}
+  return <aside className={['side-panel', wide && 'side-panel-wide', slot?.expanded && 'side-panel-editing'].filter(Boolean).join(' ')} aria-label={label} hidden={hideWhenIdle && !notice && !showHelp && !editing}
     onPointerDownCapture={onUse} onKeyDownCapture={onUse} onFocusCapture={onUse} onWheelCapture={onUse}>
     {notice && <div className="side-panel-notice" role="alert">{notice}</div>}
     {head && !showHelp && !editing && <div className="side-panel-head">{head}</div>}

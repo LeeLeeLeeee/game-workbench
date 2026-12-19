@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import type { CombatScene } from '../../src/shared/combat'
+import { IPC } from '../../src/shared/ipc'
 
 const APP = join(__dirname, '../..'), REPO = join(APP, '..'), SHOTS = '/tmp/wb-arena-review'
 let root = '', game = '', app: ElectronApplication, page: Page
@@ -21,7 +22,7 @@ async function number(scope: Locator, name: string, value: number): Promise<void
 }
 const shot = (name: string): Promise<Buffer> => page.screenshot({ path: join(SHOTS, `${name}.png`), scale: 'css' })
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-arena-')); game = join(root, 'game')
   const source = join(REPO, 'examples/sprite-lab/assets'), userData = join(root, 'userData')
   for (const name of ['knight', 'slime_lava', 'lava_shaman', 'draft_cave_arena', 'draft_cave_rock']) cpSync(join(source, 'characters', name), join(game, 'assets/characters', name), { recursive: true })
@@ -36,7 +37,7 @@ test.beforeAll(async () => {
   app = await electron.launch({ cwd: APP, args: ['.'], env: { ...env, WB_USER_DATA: userData } }); page = await app.firstWindow()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
 })
-test.afterAll(async () => { await app?.close(); if (root) rmSync(root, { recursive: true, force: true }) })
+test.afterEach(async () => { await app?.close(); if (root) rmSync(root, { recursive: true, force: true }) })
 
 test('ranged contact, terrain, defenses and recorded input survive the experiment workflow', async () => {
   const original = readFileSync(join(game, 'assets/skills/lava-bolt/skill.json'), 'utf8')
@@ -180,7 +181,10 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
   const work = page.getByRole('region', { name: '스킬 화면' })
-  await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
+  await expect.soft(work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 })
+  await expect.soft(work.getByLabel('맵 전투 화면')).toBeVisible({ timeout: 1500 })
+  await expect.soft(work.getByText('실험 저장됨', { exact: true })).toBeVisible({ timeout: 1500 })
+  await page.screenshot({ path: test.info().outputPath('saved-experiment.png') })
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByLabel('에이전트에게 맡길 것').fill('같은 이동·조준 기록에서 피해 15로 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()
@@ -202,4 +206,112 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await expect(review.getByLabel('맵 전투 화면')).toBeVisible()
   await seek(review, 1300); await shot('07-immutable-experiment-replay')
   expect(readFileSync(join(game, 'assets/skills/lava-bolt/skill.json'), 'utf8')).toBe(original)
+})
+
+test('restores saved arena values, prop and recorded controls for replay and further editing', async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /용암탄/ }).first().click()
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
+  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
+  const tab = (scope: Locator, name: string): Locator => scope.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true })
+  const details = sheet.getByRole('button', { name: '맵 장면 자세히 고치기' })
+  await sheet.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
+  await details.click()
+  const arenaMode = lab.getByRole('button', { name: '맵 전투', exact: true })
+  await arenaMode.click()
+  await lab.getByLabel('맵 전투 대상').selectOption('knight')
+  await number(lab, '피해량', 27)
+  await number(lab, '타격 정지 (ms)', 77)
+  await number(lab, '밀림 거리 (px)', 11)
+  await tab(lab, '대상').click()
+  await number(lab, 'B X', 263)
+  const aimX = Number(await lab.getByRole('spinbutton', { name: 'A X', exact: true }).inputValue())
+  const aimY = Number(await lab.getByRole('spinbutton', { name: 'A Y', exact: true }).inputValue())
+  await tab(lab, '맵과 장애물').click()
+  await lab.getByLabel('맵 전투 소품').selectOption('draft_cave_rock')
+  const canvas = lab.getByLabel('맵 전투 화면'), bounds = await canvas.boundingBox()
+  if (!bounds) throw new Error('arena canvas missing')
+  await lab.getByRole('button', { name: '직접 조작해 기록하기' }).click()
+  await canvas.hover({ position: { x: bounds.width * aimX / 320, y: bounds.height * aimY / 208 } })
+  await page.keyboard.down(' ')
+  await page.waitForTimeout(400)
+  await page.keyboard.up(' ')
+  await page.waitForTimeout(1000)
+  await lab.getByRole('button', { name: '조작 끝내기 (기록 저장)' }).click()
+  await seek(lab, 1300)
+  await expect(lab.locator('.combat-readout')).toContainText('A · HP 33 · 1회 접촉')
+
+  const propDraw = await page.evaluateHandle(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    const state = { painted: false }
+    CanvasRenderingContext2D.prototype.drawImage = function (image: CanvasImageSource, ...args: number[]) {
+      if (this.canvas.closest('.sk-map-view') && image instanceof ImageBitmap && args.slice(4).join(',') === '134,129,36,33') state.painted = true
+      Reflect.apply(draw, this, [image, ...args])
+    }
+    return { state, restore: () => { CanvasRenderingContext2D.prototype.drawImage = draw } }
+  })
+  const save = () => lab.getByRole('button', { name: '실험으로 남기기' }).click()
+  await save()
+  await expect(sheet.getByLabel('맵 전투 화면')).toBeVisible()
+  const experiments = join(game, 'gym/experiments')
+  const ids = () => readdirSync(experiments).filter((id) => !id.startsWith('.'))
+  const staged = (id: string) => (JSON.parse(readFileSync(join(experiments, id, 'experiment.json'), 'utf8')) as {
+    start: { staging: { bundle: PlayBundle; conditions: { combat: CombatScene; target: { name: string } } } }
+  }).start.staging
+  const first = ids()[0]
+  const snapshot = staged(first)
+  expect(snapshot.conditions.combat.arena?.inputs.some((input) => input.fire)).toBe(true)
+  await seek(sheet, 1300)
+  await expect.soft(sheet.locator('.combat-readout')).toContainText('A · HP 33 · 1회 접촉', { timeout: 1500 })
+  await expect.soft(sheet.locator('.screen-head-status')).toContainText('피해 27', { timeout: 1500 })
+  await expect.soft.poll(() => propDraw.evaluate(({ state }) => state.painted), { timeout: 1500 }).toBe(true)
+  await propDraw.evaluate(({ restore }) => restore())
+  await propDraw.dispose()
+  await page.screenshot({ path: test.info().outputPath('restored-map-1440.png') })
+
+  await app.evaluate(({ ipcMain }, channel) => {
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, (_, _gameId, input: unknown) => {
+      Object.assign(ipcMain, { arenaPlayInput: input })
+      return { ok: true }
+    })
+  }, IPC.gymArenaPlay)
+  await sheet.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect.poll(() => sheet.getByText(/Godot에서 열림/).count()).toBe(1)
+  expect.soft(await app.evaluate(({ ipcMain }) => Reflect.get(ipcMain, 'arenaPlayInput'))).toMatchObject({
+    bundle: { skill: { damage: 27, staging: { hitstop: 77, knockback: 11 } } },
+    scene: snapshot.conditions.combat, target: 'knight'
+  })
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 760))
+  await tab(sheet, '값').click()
+  await sheet.getByRole('button', { name: /^기본 ·|^기본 / }).click()
+  const name = sheet.getByRole('textbox', { name: '스킬 이름' })
+  const savedName = await name.inputValue()
+  await name.fill('')
+  await tab(sheet, '에이전트').click()
+  await expect.soft(sheet.locator('.screen-head-status')).toContainText('스킬 변경 저장 안 됨', { timeout: 1500 })
+  await expect.soft(sheet.locator('.side-panel-notice')).toContainText('name', { timeout: 1500 })
+  await page.screenshot({ path: test.info().outputPath('unsaved-skill-1280.png') })
+  await tab(sheet, '값').click()
+  await name.fill(savedName)
+  await details.click()
+  await expect.soft(arenaMode).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 })
+  if (await arenaMode.getAttribute('aria-pressed') !== 'true') return
+  await arenaMode.click()
+  await expect(lab.getByLabel('맵 전투 대상')).toHaveValue('knight')
+  for (const [label, value] of [['피해량', '27'], ['타격 정지 (ms)', '77'], ['밀림 거리 (px)', '11']]) {
+    await expect(lab.getByRole('spinbutton', { name: label, exact: true })).toHaveValue(value)
+  }
+  await tab(lab, '대상').click()
+  await expect(lab.getByRole('spinbutton', { name: 'B X', exact: true })).toHaveValue('263')
+  await tab(lab, '맵과 장애물').click()
+  await expect(lab.getByLabel('맵 전투 소품')).toHaveValue('draft_cave_rock')
+  await page.screenshot({ path: test.info().outputPath('saved-scene-editor-1280.png') })
+  await save()
+  await expect(sheet.getByText('실험 저장됨', { exact: true })).toBeVisible()
+  const second = ids().find((id) => id !== first)
+  if (!second) throw new Error('edited arena experiment missing')
+  expect(staged(second)).toEqual(snapshot)
 })
