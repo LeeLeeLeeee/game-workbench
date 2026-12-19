@@ -122,21 +122,25 @@ export function ReactionFields({ gameId, target, reactions, reaction, onChange, 
   </>
 }
 
+export interface CombatLabStart { bundle: PlayBundle; scene: CombatScene; target: string }
+
 /**
  * 스킬·피격 실험 (V4, FX-Lab's frame; no artboard): 화면 머리 (실험으로 남기기 as the 주 버튼, the Godot check beside it),
  * the 보기 줄 (한 번 맞히기 / 맵 전투, what the stage shows), the replay with its play line, the 무대 아래 칸 (what
  * happened, the Godot check), and the side panel's tabs with what were its left and right columns.
  */
-export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onRequestMotion, frame }: {
+export function CombatLab({ gameId, playLocation, start, onPlayAsset, onExperiment, onRequestMotion, frame }: {
   gameId: string; playLocation: PlayLocation | null; onPlayAsset: (value: PlayLocation) => void; onExperiment: (value: ExperimentStart) => void
+  start: CombatLabStart | null
   frame: CombatFrame
   onRequestMotion: RequestMotion
 }) {
   const [assets, setAssets] = useState<Record<string, CharacterView>>({})
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
-  const [skill, setSkill] = useState<SkillFile | null>(null)
-  const [targetName, setTargetName] = useState('')
-  const [scene, setScene] = useState<CombatScene>({ ...DEFAULT_SCENE, targetX: 120 })
+  const [skill, setSkill] = useState<SkillFile | null>(start?.bundle.skill ?? null)
+  const [savedEffects, setSavedEffects] = useState(start?.bundle.effects ?? null)
+  const [targetName, setTargetName] = useState(start?.target ?? '')
+  const [scene, setScene] = useState<CombatScene>(start?.scene ?? { ...DEFAULT_SCENE, targetX: 120 })
   const [playhead] = useState(() => new Playhead())
   const [message, setMessage] = useState('')
   // The Godot runs live here, outside the two scenes (V4a review P2): switching 한 번 맞히기 / 맵 전투 while one runs
@@ -151,20 +155,22 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
       const views = results.flatMap((r) => r.status === 'fulfilled' && r.value ? [r.value] : [])
       setAssets(Object.fromEntries(views.map((v) => [v.name, v])))
       setPlays(playList)
-      const selected = playList.skills.find((s) => s.id === (playLocation?.kind === 'skill' ? playLocation.id : '')) ?? playList.skills.find((s) => s.skill?.character === 'knight') ?? playList.skills.find((s) => s.skill)
-      if (selected?.skill) setSkill({ ...selected.skill, combat: selected.skill.combat ?? { ...DEFAULT_COMBAT } })
-      const targets = views.filter((v) => (v.kind ?? 'character') === 'character')
-      const initialTarget = targets.find((v) => v.name === 'slime_lava') ?? targets.find((v) => v.name !== selected?.skill?.character) ?? targets[0]
-      setTargetName(initialTarget?.name ?? '')
-      setScene((current) => ({ ...current, reactions: targetReactions(initialTarget) }))
+      if (!start) {
+        const selected = playList.skills.find((s) => s.id === (playLocation?.kind === 'skill' ? playLocation.id : '')) ?? playList.skills.find((s) => s.skill?.character === 'knight') ?? playList.skills.find((s) => s.skill)
+        if (selected?.skill) setSkill({ ...selected.skill, combat: selected.skill.combat ?? { ...DEFAULT_COMBAT } })
+        const targets = views.filter((v) => (v.kind ?? 'character') === 'character')
+        const initialTarget = targets.find((v) => v.name === 'slime_lava') ?? targets.find((v) => v.name !== selected?.skill?.character) ?? targets[0]
+        setTargetName(initialTarget?.name ?? '')
+        setScene((current) => ({ ...current, reactions: targetReactions(initialTarget) }))
+      }
       const failed = results.filter((r) => r.status === 'rejected').length
       if (failed) setMessage(`등록 에셋 ${failed}개 읽기 실패`)
     }).catch((e: unknown) => { if (alive) setMessage(errorText(e)) })
     return () => { alive = false }
-  }, [gameId, playLocation?.kind, playLocation?.id])
+  }, [gameId, playLocation?.kind, playLocation?.id, start])
   const sheets = useMemo(() => new Map(plays?.effects.flatMap(effectImageSources) ?? []), [plays])
   const { item } = useAttackerItem(gameId, skill?.character ?? null)
-  const bundle: PlayBundle | null = useMemo(() => skill ? { skill, effects: plays?.effects.flatMap((e) => e.effect && skillEffectIds(skill).includes(e.id) ? [e.effect] : []) ?? [] } : null, [skill, plays])
+  const bundle: PlayBundle | null = useMemo(() => skill ? { skill, effects: savedEffects ?? plays?.effects.flatMap((e) => e.effect && skillEffectIds(skill).includes(e.id) ? [e.effect] : []) ?? [] } : null, [skill, savedEffects, plays])
 
   const back = { label: '스킬·이펙트', onClick: frame.onList }
   // Loading or failing, the way back to where it was opened from stays (V4a review P3).
@@ -182,7 +188,14 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
   const stale = (): void => setRuns((current) => ({ ...current, [kind]: { ...current[kind], report: null, message: '' } }))
   const patchScene = (patch: Partial<CombatScene>): void => { playhead.seek(0); stale(); setScene((s) => ({ ...s, ...patch })) }
   const patchSkill = (patch: Partial<SkillFile>): void => { playhead.seek(0); stale(); setSkill((s) => s ? { ...s, ...patch } : null) }
-  const chooseSkill = (id: string): void => { const s = plays.skills.find((row) => row.id === id)?.skill; if (s) { stale(); setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } }); playhead.seek(0) } }
+  const chooseSkill = (id: string): void => {
+    const s = plays.skills.find((row) => row.id === id)?.skill
+    if (!s) return
+    stale()
+    setSavedEffects(null)
+    setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } })
+    playhead.seek(0)
+  }
   const chooseTarget = (name: string): void => { setTargetName(name); patchScene({ reactions: targetReactions(assets[name]) }) }
   // Godot에서 판정 검사 / 기록 검사, or (맵 전투) 직접 조작: the scene as it is when pressed.
   const godot = (play: boolean): void => {
@@ -210,7 +223,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
       staging: { bundle, conditions: { target: { name: targetName, motion: (target && findMotionFor(target.motions, 'idle'))?.name ?? target?.motions[0]?.name ?? '', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat: scene } }, importedFrom: null }),
     modes: <div className="view-tabs" role="group" aria-label="장면 종류">
       <button type="button" className="view-tab" aria-pressed={!scene.arena} onClick={() => { playhead.seek(0); setScene((s) => ({ ...s, arena: undefined })) }}>한 번 맞히기</button>
-      <button type="button" className="view-tab" aria-pressed={!!scene.arena} onClick={() => { playhead.seek(0); setScene((s) => ({ ...s, arena: structuredClone(DEFAULT_ARENA), map: s.map ?? Object.values(assets).find((v) => v.kind === 'map')?.name ?? null })) }}>맵 전투</button>
+      <button type="button" className="view-tab" aria-pressed={!!scene.arena} onClick={() => { if (scene.arena) return; playhead.seek(0); setScene((s) => ({ ...s, arena: structuredClone(DEFAULT_ARENA), map: s.map ?? Object.values(assets).find((v) => v.kind === 'map')?.name ?? null })) }}>맵 전투</button>
     </div> }
   return scene.arena ? <ArenaScreen {...common} scene={scene as CombatScene & { arena: ArenaScene }} /> : <OnceScreen {...common} />
 }

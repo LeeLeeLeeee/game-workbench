@@ -5,7 +5,7 @@ import type { GymItemView } from '../../shared/types'
 import { errorText } from '../input'
 import { Badge, Button, Card, FloatingPanel } from '../ui'
 
-export interface BugMemoSelection { entry: BugMemoEntry | null; dirty: boolean }
+export interface BugMemoSelection { entry: BugMemoEntry | null; dirty: boolean; needsInput: boolean }
 export interface BugMemoStart { nonce: number; input: string | null }
 
 /** Notes refer to saved inputs and runs; the Gym remains their only player and checker. */
@@ -43,7 +43,8 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
   const entry = entries.find((row) => row.id === selected) ?? null
   const memo = entry?.memo
   const dirty = draft !== null && (!memo || draft.input !== memo.input || draft.expected !== memo.expected || draft.actual !== memo.actual)
-  useEffect(() => { onSelect({ entry, dirty }) }, [entry, dirty, onSelect])
+  const needsInput = view.usesInput && draft !== null && !draft.input
+  useEffect(() => { onSelect({ entry, dirty, needsInput }) }, [entry, dirty, needsInput, onSelect])
   const close = (): void => { ++editor.current; setSelected(null); setDraft(null) }
   const choose = (row: BugMemoEntry): void => {
     if (!row.memo) return
@@ -82,7 +83,7 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
         <span className="gym-history-detail">{row.memo.expected}</span>
         <Badge text={failed ? '다시 실패' : verified ? '고침 확인' : '안 고침'} tier={failed ? 'attention' : verified ? 'done' : 'review'} />
         {row.latestOutcome === 'pass_with_warnings' && <Badge {...runBadge(row.latestOutcome)} />}
-        {row.problem && <span className="caption">{row.problem}</span>}
+        {row.id !== selected && row.problem && <span className="caption">{row.problem}</span>}
       </button>
     })}
     {/* The editor floats (2026-11-17) but stays inside this card, so its labels and the page's key rules still apply. */}
@@ -95,17 +96,18 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
           {draft.input && !view.savedInputs.some((input) => input.name === draft.input) && <option value={draft.input}>{draft.input} · 지워진 입력</option>}
           {view.savedInputs.map((input) => <option key={input.name} value={input.name}>{input.name}</option>)}
         </select></label>
+        {needsInput && <p className="caption">입력 연결 필요</p>}
         <label><span className="caption">기대 결과</span><textarea className="input" aria-label="기대 결과" maxLength={500} rows={2} value={draft.expected} onChange={(event) => setDraft({ ...draft, expected: event.target.value })} /></label>
         <label><span className="caption">문제</span><textarea className="input" aria-label="문제" maxLength={500} rows={2} value={draft.actual} onChange={(event) => setDraft({ ...draft, actual: event.target.value })} /></label>
         <div className="gym-actions">
           <Button disabled={busy || !valid} onClick={() => void save(memo?.state ?? 'open')}>메모 저장</Button>
-          {memo?.state === 'open' && <Button disabled={busy || Boolean(verifyBlock)} disabledReason={verifyBlock} onClick={() => void save('verified')}>고침 확인</Button>}
+          {!needsInput && memo?.state === 'open' && <Button disabled={busy || Boolean(verifyBlock)} disabledReason={verifyBlock} onClick={() => void save('verified')}>고침 확인</Button>}
           {memo?.state === 'verified' && <Button disabled={busy} onClick={() => void save('open')}>안 고침으로 되돌리기</Button>}
           {draft.input && <Button disabled={dirty || Boolean(entry?.problem)} onClick={() => { if (draft.input) onReplay(draft.input) }}>입력 재생</Button>}
           <Button variant="text" onClick={close}>닫기</Button>
         </div>
-        {memo?.state === 'open' && verifyBlock && <p className="caption">{verifyBlock}</p>}
-        {entry?.problem && <p className="caption">{entry.problem}</p>}
+        {!needsInput && memo?.state === 'open' && verifyBlock && verifyBlock !== entry?.problem && <p className="caption">{verifyBlock}</p>}
+        {!needsInput && draft.input === memo?.input && entry?.problem && <p className="caption">{entry.problem}</p>}
         {notice && <p className="caption" role="status">{notice}</p>}
       </div>
     </FloatingPanel>}

@@ -14,13 +14,13 @@ import { ExperimentSheet } from '../skills/ExperimentSheet'
 import type { ExperimentFocus } from '../skills/AttemptStage'
 import { reportGymMode } from '../control/appControl'
 import { PlayLibrary, type PlayOpen } from '../assets/play/PlayLibrary'
-import { CombatLab } from './CombatLab'
+import { CombatLab, type CombatLabStart } from './CombatLab'
 import './gym.css'
 
 export type SkillsMode = 'library' | 'experiments' | 'effects' | 'combat'
 
 /** An experiment opened as its own page: by Workbench MCP (with the replay it asked for) or just set up in a lab. */
-export interface ExperimentPage { id: string; attempt: string | null; stage: ExperimentFocus | null }
+export interface ExperimentPage { id: string; attempt: string | null; stage: ExperimentFocus | null; justSavedMap?: boolean }
 
 /**
  * 스킬·이펙트 (2026-11-15): the skill and effect list, each opened as one sheet. Besides it: one experiment as a page
@@ -45,6 +45,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   const [mode, setMode] = useState<SkillsMode>(focused ? 'experiments' : initialMode)
   const [library, setLibrary] = useState<{ play: PlayOpen | null; key: number }>({ play: initialMode === 'library' ? initialPlay : null, key: 0 })
   const [playLocation, setPlayLocation] = useState<PlayLocation | null>(initialMode !== 'library' && initialPlay?.id ? { kind: initialPlay.kind, id: initialPlay.id } : null)
+  const [combatStart, setCombatStart] = useState<CombatLabStart | null>(null)
   const [page, setPage] = useState<ExperimentPage | null>(focused ? { id: focused.experimentId, attempt: focused.attemptId, stage: focused } : null)
   const [problem, setProblem] = useState<string | null>(null)
   const focusNonce = focused?.nonce
@@ -58,20 +59,20 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
     return () => reportGymMode(null)
   }, [mode])
   const openPlay = (location: PlayLocation): void => { setLibrary((current) => ({ play: location, key: current.key + 1 })); setMode('library') }
-  const combat = (id: string): void => { setPlayLocation({ kind: 'skill', id }); setMode('combat') }
+  const combat = (id: string, start: CombatLabStart | null = null): void => { setPlayLocation({ kind: 'skill', id }); setCombatStart(start); setMode('combat') }
   // 실험으로 남기기 in a lab: the experiment is made with what the lab shows and opens as its page, where the request is written.
   const experiment = (start: ExperimentStart): void => {
     setProblem(null)
     void window.wb.createExperiment(gameId, { ...start, scene: null }).then((made) => {
       if (!made.ok) { setProblem(made.message); return }
-      setPage({ id: made.id, attempt: null, stage: null })
+      setPage({ id: made.id, attempt: null, stage: null, justSavedMap: Boolean(start.staging?.conditions?.combat?.arena) })
       setMode('experiments')
     }, (e: unknown) => setProblem(errorText(e)))
   }
   if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
     <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onOpenExperiment={(id, attempt) => { setPage({ id, attempt, stage: null }); setMode('experiments') }} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
-    <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage}
+    <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage} justSavedMap={page.justSavedMap}
       onLogic={onLogic} onRequestMotion={onRequestMotion} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>
   // 자유 실험 is a screen of its own (FX-Lab.dc.html): its 화면 머리 has the way back and where it was opened from.
   const returnTo = playLocation ? { label: playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기', onClick: () => openPlay(playLocation) }
@@ -81,7 +82,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
       frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   // 스킬·피격 실험 (V4) has the same frame as 자유 실험: its 화면 머리 has the way back and where it was opened from.
   if (mode === 'combat') return <main className="gym-workspace"><div className="skills-library">
-    <CombatLab gameId={gameId} onRequestMotion={onRequestMotion} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
+    <CombatLab gameId={gameId} onRequestMotion={onRequestMotion} playLocation={playLocation} start={combatStart} onPlayAsset={openPlay} onExperiment={experiment}
       frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   return <main className="gym-workspace">
     <header className="gym-workspace-head"><div><div className="eyebrow">스킬·이펙트</div><h1 className="h-page">스킬·피격 실험</h1></div>

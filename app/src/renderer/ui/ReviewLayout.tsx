@@ -10,7 +10,7 @@ export const ReviewListContext = createContext<ReactNode>(null)
  * 확인 화면 (Todo-Review.dc.html): 화면 머리, then 목록 칸 (in 할 일), the stage with 보기 줄 above and 읽는 줄 below, and the
  * side panel whose `foot` (다시 요청) stays at the bottom. Only the side panel scrolls.
  */
-export function ReviewLayout({ head, view, stage, read, under, side, sideHead, notice, foot, wide = false, label = '결정', rootLabel, overlay, onSideUse, className }: {
+export function ReviewLayout({ head, view, stage, read, under, side, sideHead, notice, foot, wide = false, label = '결정', rootLabel, overlay, onSideUse, className, hideSide }: {
   head: ReactNode; view?: ReactNode; stage: ReactNode; read?: ReactNode; side: ReactNode; foot?: ReactNode
   /** Below the 읽는 줄, a fixed-height strip (이펙트 한 장's layer timeline, Effect-Sheet.dc.html). */
   under?: ReactNode
@@ -29,6 +29,7 @@ export function ReviewLayout({ head, view, stage, read, under, side, sideHead, n
   /** The whole screen as a named region (에셋 한 장); none inside 할 일, whose screen is the list's item. */
   rootLabel?: string
   className?: string
+  hideSide?: boolean
 }) {
   const list = useContext(ReviewListContext)
   return <SideSlotHost><div className={className ? `review-screen ${className}` : 'review-screen'} role={rootLabel ? 'region' : undefined} aria-label={rootLabel}>
@@ -41,7 +42,7 @@ export function ReviewLayout({ head, view, stage, read, under, side, sideHead, n
         {read !== undefined && <ReadBar>{read}</ReadBar>}
         {under}
       </main>
-      <SidePanel label="옆 패널" footer={foot} head={sideHead} notice={notice} wide={wide} onUse={onSideUse}>{side}</SidePanel>
+      <SidePanel label="옆 패널" footer={foot} head={sideHead} notice={notice} wide={wide} onUse={onSideUse} hideWhenIdle={hideSide}>{side}</SidePanel>
     </div>
     {overlay}
   </div></SideSlotHost>

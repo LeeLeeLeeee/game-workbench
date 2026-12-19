@@ -28,12 +28,14 @@ interface Props {
   gymRevision: number
 }
 
+const NO_BUG: BugMemoSelection = { entry: null, dirty: false, needsInput: false }
+
 /** One gym item page; Gym / Attempts / Result artboards are three states of it. */
 export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab, setTab, selectInput, resultNotice, evidence }: Props) {
   const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState<number | null>(null)
   const [bugStart, setBugStart] = useState<BugMemoStart | null>(null)
-  const [bug, setBug] = useState<BugMemoSelection>({ entry: null, dirty: false })
+  const [bug, setBug] = useState(NO_BUG)
   const [configOpen, setConfigOpen] = useState(false)
   const [openedInput, setOpenedInput] = useState<string | null>(null)
   const inputCard = useRef<HTMLDivElement>(null)
@@ -133,7 +135,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   // side panel, with 에이전트에게 맡길 것 at its foot.
   // A reproduced failure goes to the agent first (its sentence says so): 에이전트에게 맡기기 is the 주 버튼 then, and
   // 검사 beside it (V4b review P2: the 상태 줄's 다음 is the 주 버튼).
-  const askFirst = statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게')
+  const bugActive = tab === 'bugs'
+  const askFirst = !(bugActive && bug.needsInput) && statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게')
   const [askState, setAskState] = useState<AskState | null>(null)
   const askReady = askState !== null && !askState.disabled
   const primaryAttempt = session?.attempts.find((a) => a.primary && !a.savedAs) ?? null
@@ -223,7 +226,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   return <>
     <ReviewLayout rootLabel={`${view.displayName} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
       read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} /> : undefined}
-      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} failure={evidence ? view.result?.failure ?? null : null} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
+      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} failure={evidence ? view.result?.failure ?? null : null} bug={bug} bugActive={bugActive} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
       notice={notice ? <p>{notice}</p> : undefined}
       overlay={configOpen ? <FloatingPanel id="gym-item-config" title="장면 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>
         <ConfigCard view={view} onOpenEditor={() => void openEditor()} />

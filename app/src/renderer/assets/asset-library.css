@@ -29,13 +29,15 @@
 .al-card-with-action > .al-card { flex: 1; border: 0; }
 .al-card-with-action > button.al-subtitle { padding: 2px 11px 9px; text-align: left; background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
 .al-card:hover { border-color: var(--fog); background: var(--charcoal); }
+.al-effect-names { display: none; grid-column: 1 / -1; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.al-card:focus-visible .al-effect-names { display: block; }
 .al-card[aria-current='true'] { border-color: var(--iron); }
 .al-thumb { grid-column: 1/-1; width: 100%; height: 132px; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; background: var(--checker); }
 .al-thumb canvas { image-rendering: pixelated; max-width: 100%; max-height: 100%; object-fit: contain; }
 .al-placeholder { color: var(--iron); font-size: 24px; }
 .al-name { grid-column: 1/-1; width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--white); }
 .al-kind { padding-left: 3px; font-size: 11px; align-self: center; }
-.al-status { min-width: 0; max-width: 100%; }
+.al-status { min-width: 0; max-width: 100%; display: flex; gap: 4px; flex-wrap: wrap; }
 .al-status .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; height: 20px; padding: 0 6px; font-size: 10px; }
 .al-subtitle { grid-column: 1/-1; padding: 0 3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fog); }
 .al-list .al-items { grid-template-columns: minmax(0,1fr); gap: 6px; }

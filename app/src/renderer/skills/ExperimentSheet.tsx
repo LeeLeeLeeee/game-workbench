@@ -1,3 +1,4 @@
+import type { CombatLabStart } from '../gym/CombatLab'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { runBadge } from '../../shared/gymStatus'
@@ -51,13 +52,14 @@ function usePlayData(gameId: string): { plays: PlayAssetList | null; characters:
  * 스킬·이펙트 opens it as a page for Workbench MCP's open_attempt (`stage`) and for an experiment set up in 스킬·피격
  * 실험 or 자유 실험.
  */
-export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'decision', stage = null, title, shell, onDecided, onLogic, onOpenSkill, onOpenSettings, onClose, onCombat, onRequestMotion }: {
+export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'decision', stage = null, justSavedMap = false, title, shell, onDecided, onLogic, onOpenSkill, onOpenSettings, onClose, onCombat, onRequestMotion }: {
   gameId: string; experimentId: string
   /** null: the latest attempt. */
   attemptId: string | null
   layout?: 'page' | 'decision'
   /** The replay Workbench MCP asked for. */
   stage?: ExperimentFocus | null
+  justSavedMap?: boolean
   /** The 화면 머리's title (할 일 names its item); the experiment's name without it. */
   title?: string
   /** What holds the loading line or a read error (할 일: its frame with the item's head). */
@@ -66,7 +68,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   onRequestMotion?: RequestMotion
   onLogic: (scene: string) => void; onOpenSkill: (id: string) => void; onOpenSettings: () => void
   onClose?: () => void
-  onCombat?: (id: string) => void
+  onCombat?: (id: string, start?: CombatLabStart) => void
 }) {
   // Only the latest read lands: an older one finishing late does not put back what a file change replaced.
   const { data: view, error: problem, reload: load } = useWorkbenchQuery<ExperimentView>((wb) => wb.getExperiment(gameId, experimentId), [experimentId],
@@ -84,7 +86,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
     <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${skill.dir}/skill.json`)}>폴더 열기</Button></div>
   </>)
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={data.plays} characters={data.characters} layout={layout} title={title}
-    focus={{ experiment: experimentId, attempt, stage }} onOpenSettings={onOpenSettings} onOpenSkill={() => onOpenSkill(skill.id)} onDecided={onDecided}
+    focus={{ experiment: experimentId, attempt, stage, justSavedMap }} onOpenSettings={onOpenSettings} onOpenSkill={() => onOpenSkill(skill.id)} onDecided={onDecided}
     onClose={onClose} onCombat={onCombat} onRequestMotion={onRequestMotion} />
   return <OtherExperiment gameId={gameId} view={view} attemptId={attempt} stage={stage} title={title ?? view.experiment.name}
     back={layout === 'page' ? onClose ?? null : null} onChanged={load} onDecided={onDecided} onLogic={onLogic} decision={layout === 'decision'} />
