@@ -72,7 +72,8 @@ def check_height(layout, footprints, wall_sets):
             for a in range(x, min(w, x + width)):
                 if (a, b) in stairs or levels[b][a] != levels[y][x]:
                     raise ValueError(f"({a}, {b})의 {name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.")
-    if wall_sets.get(layout["heightFaces"], {}).get("lowHeight") != step:
+    faces = wall_sets.get(layout["heightFaces"], {})
+    if faces.get("shape") == "box" or faces.get("lowHeight") != step:
         raise ValueError(f"낮은 조각 높이가 {step}px인 벽 세트를 단과 계단의 옆면으로 고르세요.")
 
 

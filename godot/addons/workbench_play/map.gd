@@ -37,7 +37,7 @@ const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 const QUARTER_FLOOR_API := 1
 const TOP_WALL_API := 1
-const BOX_WALL_API := 1
+const BOX_WALL_API := 2
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -89,6 +89,7 @@ void fragment() {
 var size := Vector2i.ZERO
 var tile_size := 32
 var view := ""
+var has_quarter_box_walls := false
 var _pass: Array = []
 var _spawns: Array = []
 var _exits: Dictionary = {}
@@ -227,6 +228,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_shadow_ground = null
 	_base_shadow_ground = null
 	_wall_top = 0.0
+	has_quarter_box_walls = false
 	_shadow_stamps.clear()
 	_lights.clear()
 	_wall_pieces.clear()
@@ -322,7 +324,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		set_exit_open(exit.id, false)
 		var frame: String = exit.get("frame", "")
 		var closed := _read(_asset_root.path_join(frame).path_join("prop.json")) if not frame.is_empty() else {}
-		if closed.get("exitFrame") == true and closed.get("exitLayer") == "floor":
+		if closed.get("exitFrame") == true and closed.get("exitLayer") == "floor" and not _quarter_box_frame(closed):
 			sprite.z_index = 0
 			_add_room_node(sprite, _flat_wall_floor())
 		else:
@@ -337,6 +339,10 @@ func cell_center(cell: Vector2i) -> Vector2:
 	if view == "quarter":
 		return Vector2((cell.x - cell.y + size.y) * tile_size / 2.0, (cell.x + cell.y + 1) * tile_size / 4.0)
 	return (Vector2(cell) + Vector2(0.5, 0.5)) * tile_size
+
+# Round the diamond's origin once. Its geometric centre is used separately for sorting.
+func _quarter_floor_at(cell: Vector2i) -> Vector2:
+	return (cell_center(cell) - Vector2(tile_size / 2.0, tile_size / 4.0)).round()
 
 func cell_at(at: Vector2) -> Vector2i:
 	var p := at / tile_size
@@ -557,6 +563,9 @@ func exit_spot(id: String) -> Vector2:
 	var point := cell_center(Vector2i(_point(_exits[id].data.cell)))
 	return point + Vector2(0, tile_size / 2.0) if view == "side" else point
 
+func _quarter_box_frame(meta: Dictionary) -> bool:
+	return view == "quarter" and meta.get("exitFrame") == true and meta.get("exitWallHeight") in ["high", "low"]
+
 func set_exit_open(id: String, is_open: bool) -> void:
 	if not _exits.has(id):
 		return
@@ -572,7 +581,13 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		picture_offset = _prop_foot(cell, Vector2.ONE) - exit_spot(id).round()
 	var sprite: Sprite2D = entry.sprite
 	var meta := _set_prop(sprite, frame, picture_offset)
-	sprite.flip_h = bool(entry.data.get("frameFlip", false))
+	var box_frame := _quarter_box_frame(meta)
+	var spot := exit_spot(id)
+	sprite.position = spot if box_frame else spot.round()
+	if box_frame:
+		var cell := Vector2i(_point(entry.data.cell))
+		sprite.offset += _quarter_floor_at(cell) + Vector2(tile_size / 2.0, roundf(tile_size / 4.0)) - spot
+	sprite.flip_h = not box_frame and bool(entry.data.get("frameFlip", false))
 	# Layer children use the original offsets and need their own reflection.
 	var artwork := sprite.get_node_or_null("Raise") as Node2D
 	if sprite.flip_h and artwork != null:
@@ -1539,6 +1554,47 @@ func _build_top_walls(data: Dictionary, layer: TileMapLayer) -> void:
 		if not source.is_empty() and source.pieces.has(piece):
 			shade_layer.set_cell(Vector2i(_point(shade.at)), source.id, Vector2i(source.pieces[piece], 0))
 
+func _quarter_box_atlas(folder: String, meta: Dictionary) -> Dictionary:
+	var variants: Variant = meta.get("variants")
+	if meta.get("tileSize") != tile_size or tile_size < 8 or tile_size > 64 or tile_size % 2 != 0:
+		return {}
+	if not variants is Dictionary or variants.get("pick") != "cell-sum" or not _layer_int(variants.get("count"), 1, 4):
+		return {}
+	var count := int(variants.count)
+	var walls := _texture(folder.path_join("walls.png"))
+	var shade := _texture(folder.path_join("shade.png"))
+	if walls == null or walls.get_size() != Vector2(12 * tile_size, 4 * tile_size * count):
+		return {}
+	if shade == null or shade.get_size() != Vector2(4 * tile_size, tile_size / 2.0):
+		return {}
+	return {"walls": walls, "shade": shade, "count": count}
+
+func _quarter_box_sprite(texture: Texture2D, cell: Vector2i, top_left: Vector2, region: Rect2, depth: int) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.position = cell_center(cell)
+	sprite.offset = top_left - sprite.position
+	sprite.centered = false
+	sprite.texture = texture
+	sprite.region_enabled = true
+	sprite.region_filter_clip_enabled = true
+	sprite.region_rect = region
+	sprite.z_index = depth
+	_add_room_node(sprite)
+	return sprite
+
+func _place_quarter_box_wall(box: Dictionary, cell: Vector2i, piece: int, low: bool) -> void:
+	if piece < 0 or piece >= 12:
+		return
+	var count: int = box.count
+	var row := (cell.x + cell.y) % count + (count if low else 0)
+	var extent := Vector2(tile_size, 2 * tile_size)
+	var region := Rect2(Vector2(piece, row) * extent, extent)
+	var top_left := _quarter_floor_at(cell) - Vector2(0, 1.5 * tile_size)
+	var sprite := _quarter_box_sprite(box.walls, cell, top_left, region, 0)
+	_wall_top = minf(_wall_top, top_left.y)
+	_wall_pieces.append({"sort_y": sprite.position.y, "texture": box.walls, "rect": Rect2(top_left, extent), "region": region})
+	has_quarter_box_walls = true
+
 func _build_walls(data: Dictionary) -> void:
 	var walls: Array = data.get("walls", [])
 	if walls.is_empty():
@@ -1549,9 +1605,17 @@ func _build_walls(data: Dictionary) -> void:
 		_build_top_walls(data, layer)
 		return
 	var sources := {}
+	var boxes := {}
 	for wall_set: Dictionary in data.get("wallSets", []):
 		var folder := _asset_root.path_join(wall_set.name)
 		var meta := _read(folder.path_join("wall.json"))
+		if meta.get("version") == 3 and meta.get("view") == "quarter" and meta.get("shape") == "box":
+			var box := _quarter_box_atlas(folder, meta)
+			if box.is_empty():
+				push_warning("Incompatible quarter box wall set: " + wall_set.name)
+			else:
+				boxes[wall_set.name] = box
+			continue
 		if meta.is_empty() or meta.get("tileWidth") != tile_size or meta.get("tileHeight") != tile_size / 2:
 			push_warning("Missing or incompatible wall set: " + wall_set.name)
 			continue
@@ -1586,15 +1650,19 @@ func _build_walls(data: Dictionary) -> void:
 			sources[key] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": wall_height, "texture": texture,
 				"region_height": region_height, "origin": floori(height / 2.0), "feet": {}}
 	var pieces_grid: Array = data.get("wallPieces", [])
-	for y in walls.size():
-		for x in walls[y].size():
-			var key = walls[y][x]
+	var low: bool = data.get("lowFrontWalls") == true
+	for y in mini(walls.size(), pieces_grid.size()):
+		for x in mini(walls[y].size(), pieces_grid[y].size()):
+			var key: Variant = walls[y][x]
+			var cell := Vector2i(x, y)
+			var piece := int(pieces_grid[y][x])
+			if boxes.has(key):
+				_place_quarter_box_wall(boxes[key], cell, piece, low)
+				continue
 			if key == null or not sources.has(key):
 				continue
 			var source: Dictionary = sources[key]
-			var piece := int(pieces_grid[y][x])
 			if source.pieces.has(piece):
-				var cell := Vector2i(x, y)
 				_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - source.height)
 				var atlas_cell: Vector2i = source.pieces[piece]
 				var size := Vector2(tile_size, source.region_height)
@@ -1614,6 +1682,15 @@ func _build_walls(data: Dictionary) -> void:
 				layer.set_cell(cell, source.id, atlas_cell)
 				_wall_pieces.append({"sort_y": cell_center(cell).y, "texture": source.texture, "rect": Rect2(top_left, size),
 					"region": Rect2(Vector2(atlas_cell) * size, size)})
+
+	var shade_size := Vector2(tile_size, tile_size / 2.0)
+	for shade: Dictionary in data.get("wallShades", []):
+		var piece := int(shade.piece)
+		if not boxes.has(shade.set) or not (0 <= piece and piece < 4):
+			continue
+		var cell := Vector2i(_point(shade.at))
+		var region := Rect2(Vector2(piece * tile_size, 0), shade_size)
+		_quarter_box_sprite(boxes[shade.set].shade, cell, _quarter_floor_at(cell), region, -2)
 
 func _pad_wall_atlas(texture: Texture2D, region_height: int) -> Texture2D:
 	var image := texture.get_image()

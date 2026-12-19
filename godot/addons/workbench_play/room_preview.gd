@@ -48,6 +48,12 @@ const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계
 func _fit_info() -> void:
 	info_label.size = Vector2(maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0), 0.0)
 
+func _fit_quarter_camera(camera: Camera2D, bounds: Rect2) -> void:
+	var available := get_viewport().get_visible_rect().size
+	camera.position = bounds.get_center()
+	camera.zoom = Vector2.ONE * minf(1.0, minf(available.x / bounds.size.x, available.y / bounds.size.y))
+	camera.force_update_scroll()
+
 func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	var available := get_viewport().get_visible_rect().size
 	var fit := minf(available.x / bounds.size.x, available.y / bounds.size.y)
@@ -186,7 +192,7 @@ func _ready() -> void:
 	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
-	if room.view == "quarter" and player != null and camera_mode != 0:
+	if room.view == "quarter" and not room.has_quarter_box_walls and player != null and camera_mode != 0:
 		var following := MapLoader.QuarterCamera.new()
 		add_child(following)
 		following.follow(player, room.camera_bounds(ground_size), camera_mode)
@@ -196,6 +202,10 @@ func _ready() -> void:
 		camera.position = ground_size / 2.0
 		add_child(camera)
 	camera.make_current()
+	if room.has_quarter_box_walls:
+		var bounds := room.camera_bounds(ground_size)
+		_fit_quarter_camera(camera, bounds)
+		get_viewport().size_changed.connect(_fit_quarter_camera.bind(camera, bounds))
 	if room.view == "side":
 		var bounds := room.camera_bounds(ground_size)
 		camera.position = bounds.get_center()

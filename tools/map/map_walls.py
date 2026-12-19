@@ -7,8 +7,9 @@ import math
 from PIL import Image
 
 from map_geometry import asset_name, facing_prop, position, prop_position
-from top_walls import BOX, FRONT, TopWallRoom
+from top_walls import BOX, E, FRONT, N, S, SIDES, W, TopWallRoom, box_choice, neighbor
 
+QUARTER = BOX["quarter"]
 NEIGHBORS = ((0, -1, 1), (1, 0, 4), (0, 1, 16), (-1, 0, 64))
 
 
@@ -46,6 +47,8 @@ def read_wall(root, s, name):
     w, h = s["tileSize"], s["tileSize"] // 2
     if s["view"] == "top-down":
         return read_top_wall(root, name, w, meta, digests, invalid)
+    if isinstance(meta, dict) and all(meta.get(key) == value for key, value in QUARTER["format"].items()):
+        return read_quarter_box_wall(root, name, w, meta, digests, invalid)
     if (not isinstance(meta, dict) or meta.get("version") != 1 or meta.get("view") != "quarter"
             or meta.get("tileSize") != w or meta.get("tileWidth") != w or meta.get("tileHeight") != h):
         raise invalid()
@@ -89,6 +92,52 @@ def read_wall(root, s, name):
             "masks": masks, "fallback": fallback, "atlases": atlases, "regions": regions, "revision": material_revision(digests)}
 
 
+def box_regions(entries, roles, invalid):
+    if not isinstance(entries, list) or len(entries) != len(roles):
+        raise invalid()
+    for index, (entry, role) in enumerate(zip(entries, roles)):
+        if (not isinstance(entry, dict) or not json_integer(entry.get("index")) or entry["index"] != index
+                or entry.get("role") != role or "flipX" in entry or entry.get("atlas") != [index, 0]
+                or not isinstance(entry["atlas"], list) or not all(map(json_integer, entry["atlas"]))):
+            raise invalid()
+    return {index: (index, False) for index in range(len(roles))}
+
+
+def read_box_atlas(root, name, filename, size, files, digests, invalid):
+    path = registered_file(root, name, filename)
+    data = path.read_bytes()
+    files.append(path)
+    digests.append(hashlib.sha256(data).hexdigest())
+    with Image.open(io.BytesIO(data)) as file:
+        if file.format != "PNG" or file.size != size:
+            raise invalid()
+        return file.convert("RGBA")
+
+
+def read_quarter_box_wall(root, name, tile, meta, digests, invalid):
+    height = tile * 3 // 2
+    low = (tile + 4) // 8
+    columns, shades = len(BOX["roles"]), BOX["shade"]["roles"]
+    variants, shade = meta.get("variants"), meta.get("shade")
+    fields = {"tileSize": tile, "tileWidth": tile, "tileHeight": tile // 2, "highHeight": height,
+              "lowHeight": low, "anchor": [tile // 2, height + (tile + 2) // 4], "file": "walls.png", "columns": columns}
+    if (not 8 <= tile <= 64 or tile % 2 or any(meta.get(key) != value for key, value in fields.items())
+            or any(key in meta for key in ("frontHeight", "fallback", "flipX", "high", "low"))
+            or not isinstance(variants, dict) or not json_integer(variants.get("count"))
+            or not 1 <= variants["count"] <= BOX["variants"]["max"] or variants.get("pick") != BOX["variants"]["pick"]
+            or not isinstance(shade, dict) or shade.get("file") != "shade.png"):
+        raise invalid()
+    count = int(variants["count"])
+    regions = box_regions(meta.get("pieces"), BOX["roles"], invalid)
+    box_regions(shade.get("pieces"), shades, invalid)
+    files = [registered_file(root, name, "wall.json")]
+    image = read_box_atlas(root, name, "walls.png", (columns * tile, 4 * tile * count), files, digests, invalid)
+    shade_image = read_box_atlas(root, name, "shade.png", (len(shades) * tile, tile // 2), files, digests, invalid)
+    return {"name": name, "shape": "box", "height": height, "lowHeight": low, "atlas": image,
+            "regions": regions, "shade": shade_image, "variants": count, "files": files,
+            "revision": material_revision(digests)}
+
+
 def read_top_wall(root, name, tile, meta, digests, invalid):
     if not isinstance(meta, dict) or meta.get("tileSize") != tile or meta.get("file") != "walls.png":
         raise invalid()
@@ -99,24 +148,7 @@ def read_top_wall(root, name, tile, meta, digests, invalid):
     files = [registered_file(root, name, "wall.json")]
 
     def atlas(filename, size):
-        path = registered_file(root, name, filename)
-        data = path.read_bytes()
-        files.append(path)
-        digests.append(hashlib.sha256(data).hexdigest())
-        with Image.open(io.BytesIO(data)) as file:
-            if file.format != "PNG" or file.size != size:
-                raise invalid()
-            return file.convert("RGBA")
-
-    def box_regions(entries, roles):
-        if not isinstance(entries, list) or len(entries) != len(roles):
-            raise invalid()
-        for index, (entry, role) in enumerate(zip(entries, roles)):
-            if (not isinstance(entry, dict) or not json_integer(entry.get("index")) or entry["index"] != index
-                    or entry.get("role") != role or "flipX" in entry or entry.get("atlas") != [index, 0]
-                    or not all(map(json_integer, entry["atlas"]))):
-                raise invalid()
-        return {index: (index, False) for index in range(len(roles))}
+        return read_box_atlas(root, name, filename, size, files, digests, invalid)
 
     if all(meta.get(key) == value for key, value in BOX["format"].items()):
         variants = meta.get("variants")
@@ -125,14 +157,14 @@ def read_top_wall(root, name, tile, meta, digests, invalid):
                 or variants.get("pick") != BOX["variants"]["pick"]):
             raise invalid()
         height, count = tile, int(variants["count"])
-        regions = box_regions(pieces, BOX["roles"])
+        regions = box_regions(pieces, BOX["roles"], invalid)
         image = atlas("walls.png", (columns * tile, count * tile))
         shade = None
         if "shade" in meta:
             shade_meta, roles = meta["shade"], BOX["shade"]["roles"]
             if not isinstance(shade_meta, dict) or shade_meta.get("file") != "shade.png":
                 raise invalid()
-            box_regions(shade_meta.get("pieces"), roles)
+            box_regions(shade_meta.get("pieces"), roles, invalid)
             shade = atlas("shade.png", (len(roles) * tile, tile))
         extra = {"shape": BOX["format"]["shape"], "variants": count, "shade": shade}
     else:
@@ -172,7 +204,7 @@ def top_room(walls, exits):
     return TopWallRoom(walls, {tuple(exit["cell"]) for exit in exits}, framed_cells(exits))
 
 
-def registered_door_frames(root, tile):
+def registered_door_frames(root, tile, *, quarter=False):
     frames = {}
     if not root.is_dir():
         return frames
@@ -189,16 +221,26 @@ def registered_door_frames(root, tile):
                     or not asset_name(meta.get("exitSet")) or meta.get("exitSide") not in ("up", "down", "side", "side-right")
                     or meta.get("exitState") not in ("closed", "open", "locked")):
                 continue
+            height = meta.get("exitWallHeight")
+            if quarter and "exitLayer" in meta:
+                continue
+            if "exitWallHeight" in meta and (not quarter or height not in ("high", "low")
+                    or meta.get("tileSize") != tile):
+                continue
             anchor = meta.get("anchor")
             if not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor):
                 continue
             with Image.open(registered_file(root, folder.name, f"{folder.name}.png")) as image:
                 if image.format != "PNG":
                     continue
+                if height and (image.size != (tile, tile * 2)
+                        or anchor != [tile // 2, tile * 3 // 2 + (tile + 2) // 4]):
+                    continue
                 image.load()
         except (OSError, ValueError):
             continue
-        frames[folder.name] = meta["exitSet"], meta["exitSide"], meta["exitState"], meta.get("exitLayer") == "floor"
+        values = meta["exitSet"], meta["exitSide"], meta["exitState"]
+        frames[folder.name] = (*values, height) if quarter else (*values, meta.get("exitLayer") == "floor")
     return frames
 
 
@@ -304,6 +346,113 @@ def reframe_top_exits(walls, exits, previous, old_exits, props, manual, wall_set
     return [placed[exit["id"]] for exit in exits]
 
 
+def quarter_exit_height(room, cell, facing, sets, low_front):
+    if not low_front or facing not in QUARTER["front"]:
+        return "high", False
+    along = (E, W) if facing == "bottom" else (N, S)
+    back = {"top", "left", "outer-top-left", "inner-top-left"}
+    for bit in along:
+        other = neighbor(cell, bit)
+        if room.walls.get(other) in sets and box_choice(room.box_floor(other)[0])[0] in back:
+            return "high", True
+    return "low", False
+
+
+def reframe_quarter_exits(walls, exits, previous, old_exits, props, manual, requested, sets, low_front, height_changed):
+    room, old_room = top_room(walls, exits), top_room(previous, old_exits)
+    old_by_id = {entry["id"]: entry for entry in old_exits}
+    current_ids = {entry["id"] for entry in exits}
+    renamed = {tuple(entry["cell"]): entry for entry in old_exits if entry["id"] not in current_ids}
+    names = {}
+    for name, fields in sorted(props.items()):
+        names.setdefault(fields, name)
+    groups = sorted({fields[0] for fields in props.values()})
+    reasons = []
+
+    def facing_at(room, cell):
+        attached = [room.walls[neighbor(cell, bit)] for bit in SIDES if neighbor(cell, bit) in room.walls]
+        if not attached or any(wall not in sets for wall in attached):
+            return None
+        return room.exit_wall_compass(cell)
+
+    def candidates(group, side, height, *, legacy=True):
+        choices = [(side, height, False)]
+        if legacy:
+            legacy_side = "up" if side in ("up", "side") else "down"
+            choices.append((legacy_side, None, side in ("side", "side-right")))
+        for facing, level, flip in choices:
+            closed = names.get((group, facing, "closed", level))
+            if not closed:
+                continue
+            opened = names.get((group, facing, "open", level))
+            locked = names.get((group, facing, "locked", level))
+            return {**({"openFrame": opened} if opened else {}), "frame": closed,
+                    "lockedFrame": locked or closed, **({"frameFlip": True} if flip else {})}
+        return {}
+
+    picked = []
+    for entry in exits:
+        name = entry["id"]
+        cell = tuple(entry["cell"])
+        facing = facing_at(room, cell)
+        old = old_by_id.get(name, renamed.get(cell))
+        frame = entry.get("frame")
+        source = props.get(frame or (old or {}).get("frame"))
+        is_manual = name in manual
+        if is_manual and not frame:
+            picked.append({key: value for key, value in entry.items() if key not in ("lockedFrame", "frameFlip")})
+            continue
+        if not facing:
+            picked.append(entry)
+            continue
+        if is_manual:
+            if source is None or source[3] is None:
+                picked.append(entry)
+                continue
+            facing = next(key for key, value in QUARTER["exitSide"].items() if value == source[1])
+        side = QUARTER["exitSide"][facing]
+        height, mixed = quarter_exit_height(room, cell, facing, sets, low_front)
+        if mixed:
+            reasons.append(f"{name} 높이 이음 없는 문")
+        old_facing = facing_at(old_room, tuple(old["cell"])) if old else None
+        old_height, _ = quarter_exit_height(old_room, tuple(old["cell"]), old_facing, sets,
+                                            not low_front if height_changed else low_front) if old else (None, False)
+        if old_facing == facing and old_height == height and name not in requested:
+            if frame and entry.get("opens") == "key" and entry.get("lockedFrame") in (None, frame):
+                reasons.append(f"{name} 잠김 그림 없음")
+            picked.append(entry)
+            continue
+        if source:
+            frames = candidates(source[0], side, height)
+        elif old is not None and (frame or old.get("frame")):
+            frames = {}
+        else:
+            inherited = {props[other["frame"]][0] for other in exits if other is not entry and other.get("frame") in props}
+            options = [candidates(group, side, height, legacy=False) for group in groups]
+            group = next(iter(inherited)) if len(inherited) == 1 else groups[0] if len(groups) == 1 else None
+            matches = [option for option in options if option]
+            frames = candidates(group, side, height) if group else matches[0] if len(matches) == 1 else {}
+        if not frames:
+            reasons.append(f"{name} 맞는 닫힘 그림 없음")
+            picked.append(entry if frame or not old else {
+                **entry, **{key: old[key] for key in ("frame", "openFrame", "lockedFrame", "frameFlip") if key in old}
+            })
+            continue
+        if name in manual and source == props.get(frames["frame"]):
+            frames["frame"] = frame
+        if name in manual and "openFrame" in requested[name]:
+            opened = requested[name]["openFrame"]
+            if opened is None:
+                frames.pop("openFrame", None)
+            elif "openFrame" in frames and props.get(opened) == props[frames["openFrame"]]:
+                frames["openFrame"] = opened
+        if frames["lockedFrame"] == frames["frame"] and entry.get("opens") == "key":
+            reasons.append(f"{name} 잠김 그림 없음")
+        picked.append({key: value for key, value in entry.items()
+                       if key not in ("frame", "openFrame", "lockedFrame", "frameFlip", "framePosition")} | frames)
+    return picked, reasons
+
+
 def resolve_pieces(walls, frames, sets, pieces, changed):
     affected = changed | {(x + dx, y + dy) for x, y in changed for dx, dy, _ in NEIGHBORS}
     rows, cols = len(walls), len(walls[0])
@@ -319,6 +468,8 @@ def resolve_pieces(walls, frames, sets, pieces, changed):
                 if (0 <= nx < cols and 0 <= ny < rows and walls[ny][nx] == wall) or (nx, ny) in frames:
                     mask |= bit
             wall_set = sets[wall.split(":")[0]]
+            if wall_set.get("shape") == "box":
+                continue
             index, fallback = piece_for(mask, wall_set["masks"], wall_set["fallback"])
             result[y][x] = index if (x, y) in affected else pieces[y][x]
             fallbacks += fallback and result[y][x] == index
@@ -367,11 +518,16 @@ def top_wall_sprites(s, walls, pieces, sets, shades):
             yield (layer, math.floor((y + .5) * w + .5), -1), x * w, (y + 1) * w - height, image
 
 
-def wall_sprites(s, walls, pieces, sets, shades=()):
+def wall_sprites(s, walls, pieces, sets, shades=(), low_front=False):
     if s["view"] == "top-down":
         yield from top_wall_sprites(s, walls, pieces, sets, shades)
         return
     w, h = s["tileSize"], s["tileSize"] // 2
+    for shade in shades:
+        x, y = shade["at"]
+        column = shade["piece"] * w
+        image = sets[shade["set"]]["shade"].crop((column, 0, column + w, h))
+        yield (-2, 0, -1), *position(s, x, y), image
     for y, row in enumerate(walls):
         for x, wall in enumerate(row):
             if wall is None:
@@ -381,23 +537,31 @@ def wall_sprites(s, walls, pieces, sets, shades=()):
             region = wall_set["regions"].get(pieces[y][x])
             if region is None:
                 continue
-            low = level == "low"
-            height = wall_set["lowHeight"] if low else wall_set["height"]
-            ax, ay = region
-            atlas_x, atlas_y = ax * w, ay * (h + height)
-            image = wall_set["atlases"][low].crop((atlas_x, atlas_y, atlas_x + w, atlas_y + h + height))
+            if wall_set.get("shape") == "box":
+                height, count = wall_set["height"], wall_set["variants"]
+                column = region[0]
+                bank_row = (x + y) % count + (count if low_front else 0)
+                atlas_x, atlas_y = column * w, bank_row * 2 * w
+                image = wall_set["atlas"].crop((atlas_x, atlas_y, atlas_x + w, atlas_y + 2 * w))
+            else:
+                low = level == "low"
+                height = wall_set["lowHeight"] if low else wall_set["height"]
+                ax, ay = region
+                atlas_x, atlas_y = ax * w, ay * (h + height)
+                image = wall_set["atlases"][low].crop((atlas_x, atlas_y, atlas_x + w, atlas_y + h + height))
             left, top = position(s, x, y)
             yield (0, (x + y + 1) * w / 4, -1), left, top - height, image
 
 
-def exit_sprites(s, exits, props, raised=False):
+def exit_sprites(s, exits, props, raised=False, quarter_box=False):
     w = s["tileSize"]
     for exit in exits:
         frame = (exit.get("lockedFrame") if exit.get("opens") == "key" else None) or exit.get("frame")
         if not frame:
             continue
         prop = props[frame]
-        if s["view"] == "top-down" and exit.get("frameFlip"):
+        box_frame = s["view"] == "quarter" and prop.get("exitWallHeight") in ("high", "low")
+        if exit.get("frameFlip") and (s["view"] == "top-down" or quarter_box and not box_frame):
             prop = facing_prop(prop, {"facing": "left"})
         x, y = exit["cell"]
         left, top = position(s, x, y)
@@ -406,7 +570,10 @@ def exit_sprites(s, exits, props, raised=False):
         if raised:
             sx, sy = (x - y + s["size"][1]) * w / 2, (x + y + 1) * w / 4
         ax, ay = prop["anchor"]
-        if s["view"] == "top-down" and exit.get("framePosition") == "cell":
+        if box_frame:
+            sy = (x + y + 1) * w / 4
+            draw_x, draw_y = left + w // 2 - ax, top + (w + 2) // 4 - ay
+        elif s["view"] == "top-down" and exit.get("framePosition") == "cell":
             draw_x, draw_y = prop_position(s, {"x": x, "y": y}, {"anchor": prop["anchor"]})
         else:
             draw_x, draw_y = math.floor(sx - ax + .5), math.floor(sy - ay + .5)

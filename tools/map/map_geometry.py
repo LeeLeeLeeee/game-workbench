@@ -124,13 +124,38 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
                    and type(w.get("lowHeight")) is int and w["height"] >= w["lowHeight"] > 0):
         return False
-    wall_names = {wall["name"] for wall in layout["wallSets"]}
-    if s["view"] == "quarter":
-        wall_names |= {name + ":low" for name in wall_names}
+    wall_names, quarter_boxes = set(), set()
+    for wall in layout["wallSets"]:
+        name = wall["name"]
+        if s["view"] != "quarter" or "shape" not in wall:
+            if name in quarter_boxes:
+                return False
+            wall_names.add(name)
+            if s["view"] == "quarter":
+                wall_names.add(name + ":low")
+            continue
+        tile = s["tileSize"]
+        quarter = BOX["quarter"]
+        heights = int(tile * quarter["highHeight"]), math.floor(tile * quarter["lowHeight"] + .5)
+        if (wall["shape"] != "box" or name in wall_names
+                or (wall["height"], wall["lowHeight"]) != heights
+                or layout.get("heightFaces") == name):
+            return False
+        wall_names.add(name)
+        quarter_boxes.add(name)
     if not grid("walls", lambda w: w is None or (s["view"] != "side" and isinstance(w, str) and w in wall_names)):
         return False
     if not grid("wallPieces", lambda p: type(p) is int and p >= -1):
         return False
+    if quarter_boxes and any(
+            piece >= len(BOX["roles"]) and layout["walls"][y][x] in quarter_boxes
+            for y, row in enumerate(layout["wallPieces"]) for x, piece in enumerate(row)):
+        return False
+    if s["view"] == "quarter" and "wallPieceOverrides" in layout:
+        overrides = layout["wallPieceOverrides"]
+        if not isinstance(overrides, list) or not all(pair(cell) and in_map(*cell)
+                and layout["walls"][cell[1]][cell[0]] not in quarter_boxes for cell in overrides):
+            return False
     if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
                    and ("framePosition" not in e or e["framePosition"] == "cell")
                    and ("frameFlip" not in e or e["frameFlip"] is True)
@@ -141,8 +166,9 @@ def valid_v2(s, layout, ids, in_map):
     if len({e["id"] for e in exits}) != len(exits) or len({tuple(e["cell"]) for e in exits}) != len(exits):
         return False
     if "wallShades" in layout:
-        if s["view"] != "top-down" or not entries("wallShades", lambda shade: pair(shade.get("at")) and in_map(*shade["at"])
-                                                   and asset_name(shade.get("set")) and shade["set"] in wall_names
+        shade_sets = wall_names if s["view"] == "top-down" else quarter_boxes
+        if (s["view"] != "top-down" and not shade_sets) or not entries("wallShades", lambda shade: pair(shade.get("at")) and in_map(*shade["at"])
+                                                   and asset_name(shade.get("set")) and shade["set"] in shade_sets
                                                    and type(shade.get("piece")) is int
                                                    and 0 <= shade["piece"] < len(BOX["shade"]["roles"])):
             return False
