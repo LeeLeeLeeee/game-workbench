@@ -259,6 +259,14 @@ export function roomDimensionLabel(map: Parameters<typeof mapCanvas>[0]): string
 }
 /** Top-left of the tile's bounding box; quarter view uses the same diamond as tilesets. */
 export const mapCellPosition = (s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, x: number, y: number): Point => s.view === 'quarter' ? [Math.round((x - y + s.size[1] - 1) * s.tileSize / 2), Math.round((x + y) * mapTileHeight(s) / 2)] : [x * s.tileSize, y * s.tileSize]
+
+/** W96: wall and frame share a top-left. Round the floor first, even when T/4 is a half pixel. */
+export function quarterBoxPositions(s: Pick<MapSettings, 'size' | 'tileSize'>, u: number, v: number) {
+  const shade = mapCellPosition({ ...s, view: 'quarter' }, u, v)
+  const wall: Point = [shade[0], shade[1] - quarterBoxGeometry(s.tileSize).highHeight]
+  return { wall, frame: wall, shade }
+}
+
 export function mapCellAt(s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, px: number, py: number): Point | null {
   const h = mapTileHeight(s)
   const u = s.view === 'quarter' ? px / s.tileSize - s.size[1] / 2 + py / h : px / s.tileSize

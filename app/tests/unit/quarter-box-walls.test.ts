@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { checkTileFiles, wallPictures } from '../../src/main/assets/aixelTileBundle'
-import { readMapOutput, writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { quarterBoxPositions, readMapOutput, writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
 import {
   quarterBoxAtlas, quarterBoxFrame, quarterBoxGeometry, quarterBoxWallPieces, quarterMapCell, quarterViewCell,
   type QuarterSide, type QuarterTurn
@@ -12,7 +12,7 @@ import {
 } from '../../src/shared/maker/wall'
 import { BOX_WALL_SET, boxRoomFixture } from '../fixtures/box-wall'
 import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
-import { cases, wall } from '../fixtures/quarter-box-wall.json'
+import { cases, positions, wall } from '../fixtures/quarter-box-wall.json'
 import { fixturePng } from '../fixtures/png'
 
 const sets = { [BOX_WALL_SET]: { shape: 'box', shade: true } } as const
@@ -45,6 +45,12 @@ it('reads only the W96 combination, with both banks and the four diamond shades'
   }
 })
 
+it('aligns frames, walls and shades on the rounded floor when the quarter step is a half pixel', () => {
+  for (const { tileSize, rows, u, v, expected } of positions) {
+    expect(quarterBoxPositions({ size: [3, rows], tileSize }, u, v)).toEqual(expected)
+  }
+})
+
 for (const { name, rows, picks } of cases) {
   it(`matches aixel for ${name}, all four turns and both front heights`, () => {
     const { grid } = boxRoomFixture(rows)
@@ -53,7 +59,8 @@ for (const { name, rows, picks } of cases) {
       const r = pick.r as QuarterTurn
       const { pieces, shades, size, unfit, unclosed } = quarterBoxWallPieces(grid, sets, r)
       expect(size).toEqual([pick.table[0].length / 2, pick.table.length])
-      expect([...unfit, ...unclosed]).toEqual([])
+      expect(unfit).toEqual(pick.unfit)
+      expect(unclosed).toEqual(pick.unclosed)
       const table = pieces.map((line, v) => line.map((index, u) => {
         const at = quarterMapCell([u, v], grid.size, r)
         expect(quarterViewCell(at, grid.size, r)).toEqual([u, v])
