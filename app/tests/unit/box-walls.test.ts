@@ -251,9 +251,10 @@ describe('wall shades', () => {
     expect(room(['fffff', 'f...f', 'fffff']).shades).toEqual([])
   })
 
-  it('shades the open cells beside a wall that closes no room yet', () => {
-    expect(room(['....', '.##.', '....']).shades.map(({ at, piece }) => [...at, BOX_SHADE_ROLES[piece]]))
-      .toEqual([[3, 1, 'left'], [1, 2, 'top'], [2, 2, 'top'], [3, 2, 'point']])
+  it('casts only onto enclosed floor, even beside an open wall or the outside of a double wall', () => {
+    expect(room(['....', '.##.', '....']).shades).toEqual([])
+    expect(room(['       ', ' ##### ', ' ##.## ', ' ##### ', '       ']).shades)
+      .toEqual([{ at: [3, 2], set: 'box', piece: 2 }])
   })
 
   it('names a shade for every caster mask', () => {

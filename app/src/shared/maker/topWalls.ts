@@ -238,8 +238,8 @@ export interface WallShade { at: [number, number]; set: string; piece: number }
  *   room (「그릴 수 없는 벽 칸」) and `unclosed` the drawn cells that touch no room inside (「닫히지 않은 벽」); both
  *   are still drawn.
  * `shades` is `wallShades`: for each room floor cell (never an exit or a wall), the shade cast by the drawn box wall
- * cells north, west and north-west of it whose set has a shade, top row first. A cell is floor for a wall as `boxCell`
- * says, so the outside of a closed room gets none.
+ * cells north, west and north-west of it whose set has a shade, top row first. The open-cell fallback used for
+ * drawing unclosed walls never extends the shaded area beyond the interior.
  */
 export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, TopWallSet>>) {
   const room = topWallRoom(grid)
@@ -270,11 +270,11 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
   const shades: WallShade[] = []
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (grid.wall(x, y) !== null || grid.exit(x, y) !== null) continue
+      if (!room.inside(x, y)) continue
       const casts = (dx: number, dy: number) => {
         const cx = x + dx, cy = y + dy
         const set = inMap(cx, cy) ? setAt(cx, cy) : undefined
-        return isBox(set) && set.shade && pieces[cy][cx] >= 0 && room.boxCell(cx, cy).floor(-dx, -dy)
+        return isBox(set) && set.shade && pieces[cy][cx] >= 0
       }
       const shade = boxShadeChoice(BOX_NEIGHBOURS.reduce((mask, [dx, dy, bit]) => casts(dx, dy) ? mask | bit : mask, 0))
       if (!shade) continue
