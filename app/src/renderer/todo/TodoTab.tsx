@@ -146,7 +146,7 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
   }
   const queued = item.queued !== undefined
   const { head, tail } = labelParts(label)
-  const title = <span className="todo-row-title"><span className="todo-row-head">{head}</span>{tail && <span className="todo-row-tail">{tail}</span>}</span>
+  const title = <span className="todo-row-title"><span className="todo-row-head">{head}</span>{tail && <span className="todo-row-tail"><span>{tail}</span></span>}</span>
   const status = <StatusChip status={rowStatus(item)} />
   const row = <button type="button" data-key={item.key} data-focus-key={item.key} data-group={item.group} data-queued={queued || undefined} className={child ? 'todo-row child' : 'todo-row'}
     title={`${item.title} · ${taskWithoutCommand(item.task)}`} aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>

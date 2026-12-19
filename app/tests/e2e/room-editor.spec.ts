@@ -33,6 +33,13 @@ import { MANUAL_AGENTS } from './agents-off'
 const appDir = join(__dirname, '../..')
 const missingInkArchive = missingRegistrationGame('ink-archive')
 const blank = 'second_cave'
+/** How many lines the element's text takes (W96 clip: a fixed card's lines stay one line). */
+const textLines = (el: Element): number => {
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  const tops = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top).sort((x, y) => x - y)
+  return tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length
+}
 const noRecord = '이 방의 등록 기록이 없습니다. 이 방으로 새 방을 만들면 새 이름으로 게임에 넣을 수 있습니다.'
 const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
 const oldSettings: MapSettings = { ...settings, size: [16, 12] }
@@ -1187,6 +1194,12 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
   await list()
   await expect(card('registered', names[0])).not.toContainText('재료가 바뀜')
   for (const name of names.slice(1)) await expect(card('make', name)).toContainText(changedNotice)
+  // W96 clip review 5: the card's task stays one line and starts with the next step, so a long material list is what gets cut.
+  for (const name of names.slice(1)) {
+    const task = card('make', name).locator('.ah-task').first()
+    await expect(task).toHaveText(/^방 편집에서 게임에 다시 넣으세요 · 재료가 바뀜 · /)
+    expect(await task.evaluate(textLines)).toBe(1)
+  }
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await expect(todo.getByRole('button', { name: new RegExp(names[0]) })).toHaveCount(0)
   for (const name of names.slice(1)) await expect(todo.getByRole('button', { name: new RegExp(name) })).toBeVisible()
@@ -3219,6 +3232,11 @@ test('keeps the placed list still and stays in the room when its save fails whil
   expect(await placedCard()).toEqual(placedBefore)
   await roomButton('그 방 열기').click()
   await expect.poll(() => app?.evaluate(() => typeof (globalThis as Held).failSave)).toBe('function')
+  // W96 clip review 1: while it saves, each line of the fixed card stays one line and the version list keeps its room.
+  const savedCard = room().getByRole('region', { name: '저장한 방', exact: true })
+  await expect(savedCard.getByText('작업 파일 · 저장 중…', { exact: true })).toBeVisible()
+  for (const line of await savedCard.locator('.room-saved-work > div > span').all()) expect(await line.evaluate(textLines)).toBe(1)
+  expect((await savedCard.locator('.room-saved-list').boundingBox())?.height ?? 0).toBeGreaterThan(20)
   await app.evaluate(() => (globalThis as Held).failSave?.())
   await expect(room().getByText('시험용 저장 실패')).toBeVisible()
   await expect(roomButton('출입구 1 · 출입구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
@@ -5518,7 +5536,9 @@ test('shows an urgent alert under the fixed cards without moving them and points
   expect(await fixed()).toEqual(before)
   // The stroke also asks for a pass check: that button stays, and 「알림 보기」 sits beside it.
   await expect(godotRow().getByRole('button', { name: '통행 확인', exact: true })).toBeVisible()
-  await expect(room().getByRole('region', { name: '저장한 방', exact: true })).toContainText('저장 실패로 멈춤')
+  // W96 clip: the card says the failure once, on the work file's line; 「저장 실패로 멈춤」 is not repeated below it.
+  await expect(room().getByRole('region', { name: '저장한 방', exact: true })).toContainText('작업 파일 · 저장 실패')
+  await expect(room().getByRole('region', { name: '저장한 방', exact: true })).not.toContainText('저장 실패로 멈춤')
   // The longer state and reason stay on their lines: the compare row is still inside the fixed card.
   const savedCard = await room().getByRole('region', { name: '저장한 방', exact: true }).boundingBox()
   const compareRow = await room().locator('.room-saved-row').boundingBox()

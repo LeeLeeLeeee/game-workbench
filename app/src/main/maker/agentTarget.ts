@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget, queuePositionLabel } from '../../shared/agents'
-import { registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
+import { registrationChoiceNotice, ROOM_FIRST_PUBLISH_NEXT, ROOM_FIRST_PUBLISH_NOTICE, ROOM_MATERIAL_NEXT, ROOM_UPDATE_NEXT, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { attachedStepPending, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
@@ -123,8 +123,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   const materials = registeredRoom && view.spec.kind === 'map' ? installedRoomMaterialChanges(game, char, view.spec.map) : []
   const materialNotice = materials.length ? roomMaterialNotice(materials) : null
-  const needsMaterials = materialNotice ? entry(item(target, 'review', title,
-    `${materialNotice} · 방 편집에서 게임에 다시 넣으세요`, run, updatedAt), kind) : registeredEntry
+  const needsMaterials = materialNotice ? entry({ ...item(target, 'review', title,
+    `${materialNotice} · ${ROOM_MATERIAL_NEXT}`, run, updatedAt), next: ROOM_MATERIAL_NEXT }, kind) : registeredEntry
   if (!view.job.sent && view.fileProblem === null) {
     return registeredRoom ? needsMaterials : { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
   }
@@ -156,7 +156,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'done') {
     // Opening an older room creates a placement draft without a finalized export.
     if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return needsMaterials
-    if (registration?.nextAction === 'publish-room-in-editor') return at(item(target, 'review', title, ROOM_FIRST_PUBLISH_NOTICE, run, updatedAt))
+    if (registration?.nextAction === 'publish-room-in-editor') return at({ ...item(target, 'review', title, ROOM_FIRST_PUBLISH_NOTICE, run, updatedAt), next: ROOM_FIRST_PUBLISH_NEXT })
     if (registration) {
       if (registration.state === 'current') return needsMaterials
       if (registration.nextAction === 'preview-height-room' && registration.reason) {
@@ -170,7 +170,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
           : registration.state === 'reinstall' ? '등록본이 게임에서 빠졌습니다. 다시 넣으세요'
             : registration.choicePaths?.length ? registrationChoiceNotice(registration.choicePaths)
               : registration.state === 'update' ? (kind === 'map' ? ROOM_UPDATE_NOTICE : '다시 만든 결과를 게임에 반영하세요') : '완성했습니다. 게임에 넣으세요'
-      return at(item(target, 'review', title, task, run, updatedAt))
+      return at({ ...item(target, 'review', title, task, run, updatedAt), ...(task === ROOM_UPDATE_NOTICE ? { next: ROOM_UPDATE_NEXT } : {}) })
     }
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }

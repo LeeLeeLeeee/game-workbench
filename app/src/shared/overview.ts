@@ -43,6 +43,8 @@ export interface MakeOverviewRow {
   state: MakeOverviewState
   /** The same line as on 할 일 (what to decide, what the agent does, why it stopped). */
   task: string
+  /** TodoItem.next: the step the task ends with, shown first on the card. */
+  next?: string
   updatedAt: string
   /** 대기: queue positions within this game and overall, or null. */
   queued: QueuePosition | null

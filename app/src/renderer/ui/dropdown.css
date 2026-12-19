@@ -20,8 +20,11 @@
 }
 .wb-dropdown-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-dropdown > .wb-dropdown-label { display: flex; }
-.wb-dropdown-head { flex: 0 1 auto; min-width: 1em; overflow: hidden; text-overflow: ellipsis; }
-.wb-dropdown-tail { flex: 0 0 auto; max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+/* W96 clip (labelParts): the head gives way first, down to one letter; only then the tail. Nothing is cut while it fits. */
+.wb-dropdown-head { flex: 0 100000 auto; min-width: 1em; overflow: hidden; text-overflow: ellipsis; }
+.wb-dropdown-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; direction: rtl; }
+/* A tail too wide loses its start, not its end (the 편 번호 and 확인할 것 N stay). */
+.wb-dropdown-tail > span { direction: ltr; unicode-bidi: isolate; }
 .wb-dropdown > svg { flex: none; }
 .wb-dropdown input {
   position: absolute;

@@ -43,6 +43,8 @@ export interface TodoItem {
   short?: string
   /** Why a required tool could not run. Present on blocked make items. */
   blockedReason?: string
+  /** The next step `task` ends with (`<state> · <next>`): asset cards show it first, so a long state never hides it. */
+  next?: string
 }
 
 export interface TodoView {

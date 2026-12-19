@@ -32,7 +32,7 @@ function place(list: HTMLDivElement, anchor: HTMLInputElement, field: boolean): 
 function ShownLabel({ label, detail }: { label: string; detail?: string }) {
   const { head, tail } = labelParts(label, detail)
   return <span aria-hidden="true" className="wb-dropdown-label">
-    <span className="wb-dropdown-head">{head}</span>{tail && <span className="wb-dropdown-tail">{tail}</span>}
+    <span className="wb-dropdown-head">{head}</span>{tail && <span className="wb-dropdown-tail"><span>{tail}</span></span>}
   </span>
 }
 

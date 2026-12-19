@@ -59,6 +59,27 @@ const painted = async (scope: Locator): Promise<void> => {
     return colors.size
   })).toBeGreaterThan(12)
 }
+/**
+ * W96 clip: the result replay's parts (compare bar, replay, what changed, feedback) stack without overlapping, the replay
+ * keeps its height and its picture stays inside it.
+ */
+async function replayStacked(view: Locator, label: string): Promise<void> {
+  const layout = await view.evaluate((el) => {
+    const parts = [...el.children].filter((child) => (child as HTMLElement).checkVisibility()).map((child) => {
+      const r = child.getBoundingClientRect()
+      return { name: child.className, top: r.top, bottom: r.bottom }
+    })
+    const replay = el.querySelector('.combat-replay')?.getBoundingClientRect()
+    const canvas = el.querySelector('.combat-replay canvas')?.getBoundingClientRect()
+    return { parts, replay: replay && { top: replay.top, bottom: replay.bottom }, canvas: canvas && { top: canvas.top, bottom: canvas.bottom } }
+  })
+  const overlaps = layout.parts.slice(1).flatMap((part, i) => part.top < layout.parts[i].bottom - 1 ? [`${layout.parts[i].name} / ${part.name}`] : [])
+  expect(overlaps, `${label} 겹침`).toEqual([])
+  expect(layout.parts.filter((part) => part.bottom - part.top < 1).map((part) => part.name), `${label} 높이 0`).toEqual([])
+  if (!layout.replay || !layout.canvas) throw new Error(`${label}: the replay or its picture is missing`)
+  expect(layout.replay.bottom - layout.replay.top, `${label} 재생 칸 높이`).toBeGreaterThan(150)
+  expect(layout.canvas.top >= layout.replay.top - 1 && layout.canvas.bottom <= layout.replay.bottom + 1, `${label} 그림이 재생 칸 안`).toBe(true)
+}
 const noOverflow = async (): Promise<void> => { expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true) }
 
 test.beforeEach(async () => {
@@ -244,6 +265,20 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await expect(review.locator('.combat-readout')).toContainText('대상 행동 가능')
   await resultView.getByRole('button', { name: '결과 1', exact: true }).click()
   await seek(review, 650); await painted(review); await shot('1440-experiment-compare')
+  // W96 clip: at the smallest window the replay was squeezed to no height and its picture covered 재생; check it paused,
+  // playing and at its end.
+  await resize(1100, 720)
+  await replayStacked(resultView, '멈춤')
+  const play = resultView.getByRole('button', { name: '재생', exact: true })
+  await play.click()
+  await replayStacked(resultView, '재생 중')
+  await resultView.getByRole('button', { name: '일시정지', exact: true }).click()
+  await review.getByRole('slider', { name: '스킬 시점' }).evaluate((el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, el.max)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await replayStacked(resultView, '끝')
+  await resize(1440, 960)
   expect(readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')).toBe(original)
   // After a restart the proposal is decided from 할 일, on the same sheet.
   await app.close(); await launch()

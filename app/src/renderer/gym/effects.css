@@ -52,6 +52,9 @@
 .fx-tl-body { --lbl:84px; position:relative; border:1px solid var(--graphite); border-radius:10px; padding:4px 10px 2px 0; background:#0a0a0a; user-select:none; overflow:hidden; touch-action:none; }
 .fx-lane { display:grid; grid-template-columns:var(--lbl) minmax(0,1fr); min-height:20px; border-bottom:1px solid #191919; }
 .fx-lane-lbl { display:flex; align-items:center; padding:0 8px 0 10px; color:var(--fog); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* W96 clip: a long effect name gives way; its kind word stays. */
+.fx-lane-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.fx-lane-kind { flex:none; white-space:pre; }
 .fx-lane-track { position:relative; min-height:20px; cursor:col-resize; }
 .fx-lane-frames, .fx-lane-frames .fx-lane-track { min-height:24px; }
 .fx-ev { position:absolute; top:3px; bottom:3px; display:flex; align-items:center; border-radius:3px; overflow:hidden; }

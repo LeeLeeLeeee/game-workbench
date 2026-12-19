@@ -59,8 +59,12 @@ export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
 export const roomMaterialSummary = (changes: RoomMaterialChange[]): string =>
   changes.map(({ kind, name, displayName }) => `${displayName ?? name}(${roomMaterialKindLabel(kind)})`).join(', ')
 
-export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
-export const ROOM_FIRST_PUBLISH_NOTICE = '아직 게임에 넣지 않음 · 방 편집에서 게임에 넣으세요'
+/** W96 clip: the next step at the end of each room notice, which asset cards show first (TodoItem.next). */
+export const ROOM_UPDATE_NEXT = '게임에 다시 넣으세요'
+export const ROOM_FIRST_PUBLISH_NEXT = '방 편집에서 게임에 넣으세요'
+export const ROOM_MATERIAL_NEXT = '방 편집에서 게임에 다시 넣으세요'
+export const ROOM_UPDATE_NOTICE = `제작본이 게임보다 새로움 · ${ROOM_UPDATE_NEXT}`
+export const ROOM_FIRST_PUBLISH_NOTICE = `아직 게임에 넣지 않음 · ${ROOM_FIRST_PUBLISH_NEXT}`
 export const CHARACTER_BASIS_NEXT_STEP = '제작의 기준 그림을 등록할 때로 되돌리거나, 바뀐 그림은 새 이름으로 만드세요'
 export const registrationChoiceNotice = (paths: readonly string[]) => paths.every(path => path.endsWith('.aseprite'))
   ? '게임 편집본 처리를 고르세요' : '게임 파일 처리를 고르세요'
