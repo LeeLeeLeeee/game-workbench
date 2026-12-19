@@ -192,7 +192,7 @@ func _ready() -> void:
 	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
-	if room.view == "quarter" and not room.has_quarter_box_walls and player != null and camera_mode != 0:
+	if room.view == "quarter" and player != null and camera_mode != 0:
 		var following := MapLoader.QuarterCamera.new()
 		add_child(following)
 		following.follow(player, room.camera_bounds(ground_size), camera_mode)
@@ -202,7 +202,7 @@ func _ready() -> void:
 		camera.position = ground_size / 2.0
 		add_child(camera)
 	camera.make_current()
-	if room.has_quarter_box_walls:
+	if room.has_quarter_box_walls and camera_mode == 0:
 		var bounds := room.camera_bounds(ground_size)
 		_fit_quarter_camera(camera, bounds)
 		get_viewport().size_changed.connect(_fit_quarter_camera.bind(camera, bounds))

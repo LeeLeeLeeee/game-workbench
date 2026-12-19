@@ -3,6 +3,8 @@ import json
 import re
 from pathlib import Path
 
+from top_walls import BOX
+
 RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/heightRules.json").read_text(encoding="utf-8"))
 FIELDS = ("heightStep", "heights", "stairs", "heightFaces")
 UP = {"N": (0, -1), "W": (-1, 0)}
@@ -62,7 +64,15 @@ def check_height(layout, footprints, wall_sets):
                 if not inside(a, b) or not (wall := walls[b][a]):
                     continue
                 name, _, variant = wall.partition(":")
-                height = wall_sets[name]["lowHeight" if variant == "low" else "height"]
+                wall_set = wall_sets[name]
+                low = variant == "low"
+                if wall_set.get("shape") == "box":
+                    piece = layout["wallPieces"][b][a]
+                    role = BOX["roles"][piece] if 0 <= piece < len(BOX["roles"]) else None
+                    # A stepped corner still reaches the back height.
+                    low = layout.get("lowFrontWalls") is True and role is not None and all(
+                        side in BOX["quarter"]["front"] for side in role.removeprefix("outer-").removeprefix("inner-").split("-"))
+                height = wall_set["lowHeight" if low else "height"]
                 if height > (k + bool(stair)) * step:
                     raise ValueError(f"({a}, {b})의 벽이 ({x}, {y})의 단·계단보다 높습니다. 앞쪽 벽을 낮추거나 지우세요.")
     for prop in layout["props"]:
@@ -197,7 +207,7 @@ def inside_surface(points, at):
     return max(signs) <= 1e-9 or min(signs) >= -1e-9
 
 
-def height_images(ground, grid, corner, palette):
+def height_images(ground, grid, corner, palette, wall_shades=None):
     """Move the ground texture and its shadow to each visible top, then draw the risers."""
     from math import ceil, floor, hypot
     from PIL import Image
@@ -228,6 +238,14 @@ def height_images(ground, grid, corner, palette):
     t = layout["tileSize"]
     sprites = []
     for tile in tiles:
+        shade = wall_shades.get(tile["cell"]) if wall_shades else None
+        if shade is not None:
+            u, v = tile["cell"]
+            ox, oy = project(layout, (u, v))
+            ox, oy = floor(ox + .5) - t // 2, floor(oy + .5)
+            patch = ground.crop((ox, oy, ox + shade.width, oy + shade.height))
+            patch.alpha_composite(shade)
+            shade_pixels = patch.load()
         left, top, right, bottom = bounds([p for s in tile["surfaces"] for p in s["points"]])
         piece = Image.new("RGBA", (right - left, bottom - top))
         rendered = piece.load()
@@ -244,6 +262,8 @@ def height_images(ground, grid, corner, palette):
                         if not (0 <= x < width and 0 <= sy < height):
                             continue
                         rendered[out] = pixels[x, sy]
+                        if shade is not None and 0 <= x - ox < shade.width and 0 <= sy - oy < shade.height:
+                            rendered[out] = shade_pixels[x - ox, sy - oy]
                         for edge in s["rims"]:
                             (ax, ay), (bx, by) = s["points"][edge], s["points"][(edge + 1) % 4]
                             cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax)

@@ -1,4 +1,8 @@
 """Compare the 05-map command and its preview with the shared rotation-zero table."""
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from PIL import Image
 
@@ -33,16 +37,18 @@ def register_walls(tmp_path):
     return assets
 
 
-def register_doors(assets):
-    for side in ("up", "down", "side", "side-right"):
-        for height in ("high", "low"):
+def register_doors(assets, *, group="gate", sides=("up", "down", "side", "side-right"), heights=("high", "low")):
+    for side in sides:
+        for height in heights:
             for state in ("closed", "open", "locked"):
-                name = f"gate_{side.replace('-', '_')}_{height}_{state}"
+                name = f"{group}_{side.replace('-', '_')}_{height or 'legacy'}_{state}"
                 folder = assets / name
                 folder.mkdir()
-                write(folder / "prop.json", {"exitFrame": True, "exitSet": "gate", "exitSide": side,
-                                             "exitState": state, "exitWallHeight": height, "anchor": [16, 56],
-                                             "tileSize": TILE, "footprint": [1, 1]})
+                fields = {"exitFrame": True, "exitSet": group, "exitSide": side, "exitState": state,
+                          "anchor": [16, 56], "tileSize": TILE, "footprint": [1, 1]}
+                if height:
+                    fields["exitWallHeight"] = height
+                write(folder / "prop.json", fields)
                 image = Image.new("RGBA", (TILE, 2 * TILE))
                 image.putpixel((TILE // 2, 1), (200, 0, 50 if height == "high" else 125, 255))
                 image.save(folder / f"{name}.png")
@@ -145,3 +151,99 @@ def test_door_at_front_wall_join_uses_high_and_falls_back_within_its_set():
     actual, notes = reframe_quarter_exits(walls, [exit], walls, [], frames, set(), {}, {NAME}, True, False)
     assert actual == [{**exit, "frame": "high_gate", "lockedFrame": "high_gate"}]
     assert notes == ["join 높이 이음 없는 문", "join 잠김 그림 없음"]
+
+
+def rectangle(map_dir):
+    s = {**SETTINGS, "view": "quarter", "tileSize": TILE}
+    settings(map_dir, s)
+    base(map_dir)
+    wall_lines = [(NAME, 1, 1, 6, 1), (NAME, 1, 6, 6, 6), (NAME, 1, 1, 1, 6), (NAME, 6, 1, 6, 6)]
+    return s, wall_lines
+
+
+def test_manual_corner_and_legacy_replacement_use_the_selected_frame_family(map_dir, tmp_path):
+    assets = register_walls(tmp_path)
+    register_doors(assets)
+    register_doors(assets, group="older", sides=("down",), heights=(None,))
+    _, walls = rectangle(map_dir)
+    assert map_tool.run(map_dir, no_props=True, walls=walls,
+                        exits=[("gate", 1, 1, "gate_side_low_closed")]) == 0
+    path = map_dir / "05-map/placement.json"
+    draft = read(path)
+    door = draft["exits"][0]
+    assert door == {"id": "gate", "cell": [1, 1], "frame": "gate_side_low_closed",
+                    "openFrame": "gate_side_low_open", "lockedFrame": "gate_side_low_locked"}
+    door.update(opens="key", frameFlip=True, link={"room": "hall", "exit": "west"})
+    write(path, draft)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, exits=[("gate", 1, 1, "older_down_legacy_closed")]) == 0
+    legacy = read(map_dir / "map.json")["exits"][0]
+    assert legacy == {"id": "gate", "cell": [1, 1], "frame": "older_down_legacy_closed",
+                      "openFrame": "older_down_legacy_open", "lockedFrame": "older_down_legacy_locked",
+                      "opens": "key", "link": {"room": "hall", "exit": "west"}}
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, exits=[("gate", 1, 1, "older_down_legacy_closed", "none")]) == 0
+    assert read(map_dir / "map.json")["exits"] == [{key: value for key, value in legacy.items() if key != "openFrame"}]
+
+
+def test_missing_low_door_warning_survives_an_unchanged_05_run(map_dir, tmp_path, capsys):
+    assets = register_walls(tmp_path)
+    register_doors(assets, sides=("down",), heights=("high",))
+    _, walls = rectangle(map_dir)
+    assert map_tool.run(map_dir, no_props=True, walls=walls, exits=[("gate", 3, 6)]) == 0
+    path = map_dir / "05-map/placement.json"
+    draft = read(path)
+    draft["lowFrontWalls"] = True
+    write(path, draft)
+    for _ in range(2):
+        capsys.readouterr()
+        decide(map_dir, "redo")
+        assert map_tool.run(map_dir) == 0
+        assert "gate 맞는 닫힘 그림 없음" in capsys.readouterr().out
+        assert read(map_dir / "map.json")["exits"][0]["frame"] == "gate_down_high_closed"
+
+
+def test_05_accepts_platform_next_to_low_front_and_moves_raised_shades(map_dir, tmp_path):
+    fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
+    subprocess.run([sys.executable, str(fixture), str(tmp_path), "--b8"], check=True)
+    shade_atlas = register_walls(tmp_path) / NAME / "shade.png"
+    treads = [(5, 12, (110, 55, 200, 255)), (10, 8, (120, 55, 200, 255))]
+    with Image.open(shade_atlas) as shade:
+        for piece in range(4):
+            for sy, _, color in treads:
+                shade.putpixel((piece * TILE + TILE // 2, sy), color)
+        shade.save(shade_atlas)
+    s, walls = rectangle(map_dir)
+    assert map_tool.run(map_dir, no_props=True, walls=walls) == 0
+    path = map_dir / "05-map/placement.json"
+    draft = read(path)
+    heights = ["00000000"] * 8
+    heights[2] = "00100000"
+    heights[5] = "00000100"
+    draft.update(lowFrontWalls=True, version=3, heights=heights, heightStep=16, heightFaces="gray_wall",
+                 stairs=[{"cell": [2, 3], "up": "N"}])
+    write(path, draft)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    output = read(map_dir / "map.json")
+    shades = {tuple(shade["at"]): shade["piece"] for shade in output["wallShades"]}
+    x, y = position(s, 2, 2)
+    dx, dy = output["preview"]["origin"]
+    marker = (100, shades[2, 2] + 1, 200, 255)
+    with Image.open(map_dir / "map-preview.png") as preview, Image.open(map_dir / "map-ground.png") as ground:
+        assert preview.getpixel((x + 16 + dx, y + 8 - 16 + dy)) == marker
+        assert ground.getpixel((x + 16, y + 8)) != marker
+        x, y = position(s, 2, 3)
+        for sy, rise, color in treads:
+            assert preview.getpixel((x + 16 + dx, y + sy - rise + dy)) == color
+
+    for changes, coordinate in [
+        ({"lowFrontWalls": False}, "(6, 5)"),
+        ({"heights": ["00000000"] * 3 + ["10000000"] + ["00000000"] * 4, "stairs": []}, "(1, 3)"),
+        ({"heights": ["00000010"] + ["00000000"] * 7, "stairs": []}, "(6, 1)"),
+    ]:
+        write(path, draft | changes)
+        decide(map_dir, "redo")
+        assert map_tool.run(map_dir) != 0
+        message = read(map_dir / "status.json")["steps"]["05-map"]["message"]
+        assert coordinate + "의 벽이" in message

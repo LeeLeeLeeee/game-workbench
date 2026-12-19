@@ -394,22 +394,31 @@ def reframe_quarter_exits(walls, exits, previous, old_exits, props, manual, requ
     for entry in exits:
         name = entry["id"]
         cell = tuple(entry["cell"])
-        facing = facing_at(room, cell)
         old = old_by_id.get(name, renamed.get(cell))
         frame = entry.get("frame")
         source = props.get(frame or (old or {}).get("frame"))
-        is_manual = name in manual
-        if is_manual and not frame:
-            picked.append({key: value for key, value in entry.items() if key not in ("lockedFrame", "frameFlip")})
+        if name in manual:
+            # A hand-picked picture supplies its own side and height, even at an ambiguous corner.
+            chosen = entry.copy()
+            registered = frame and source is not None and source[2] == "closed"
+            if not frame or registered:
+                chosen.pop("lockedFrame", None)
+                chosen.pop("frameFlip", None)
+            if registered:
+                group, side, _, height = source
+                locked = names.get((group, side, "locked", height))
+                chosen["lockedFrame"] = locked or frame
+                if "openFrame" not in requested[name]:
+                    if opened := names.get((group, side, "open", height)):
+                        chosen["openFrame"] = opened
+                if not locked and entry.get("opens") == "key":
+                    reasons.append(f"{name} 잠김 그림 없음")
+            picked.append(chosen)
             continue
+        facing = facing_at(room, cell)
         if not facing:
             picked.append(entry)
             continue
-        if is_manual:
-            if source is None or source[3] is None:
-                picked.append(entry)
-                continue
-            facing = next(key for key, value in QUARTER["exitSide"].items() if value == source[1])
         side = QUARTER["exitSide"][facing]
         height, mixed = quarter_exit_height(room, cell, facing, sets, low_front)
         if mixed:
@@ -418,6 +427,8 @@ def reframe_quarter_exits(walls, exits, previous, old_exits, props, manual, requ
         old_height, _ = quarter_exit_height(old_room, tuple(old["cell"]), old_facing, sets,
                                             not low_front if height_changed else low_front) if old else (None, False)
         if old_facing == facing and old_height == height and name not in requested:
+            if source is not None and source[3] not in (None, height) and not candidates(source[0], side, height):
+                reasons.append(f"{name} 맞는 닫힘 그림 없음")
             if frame and entry.get("opens") == "key" and entry.get("lockedFrame") in (None, frame):
                 reasons.append(f"{name} 잠김 그림 없음")
             picked.append(entry)
@@ -438,14 +449,6 @@ def reframe_quarter_exits(walls, exits, previous, old_exits, props, manual, requ
                 **entry, **{key: old[key] for key in ("frame", "openFrame", "lockedFrame", "frameFlip") if key in old}
             })
             continue
-        if name in manual and source == props.get(frames["frame"]):
-            frames["frame"] = frame
-        if name in manual and "openFrame" in requested[name]:
-            opened = requested[name]["openFrame"]
-            if opened is None:
-                frames.pop("openFrame", None)
-            elif "openFrame" in frames and props.get(opened) == props[frames["openFrame"]]:
-                frames["openFrame"] = opened
         if frames["lockedFrame"] == frames["frame"] and entry.get("opens") == "key":
             reasons.append(f"{name} 잠김 그림 없음")
         picked.append({key: value for key, value in entry.items()
@@ -518,16 +521,18 @@ def top_wall_sprites(s, walls, pieces, sets, shades):
             yield (layer, math.floor((y + .5) * w + .5), -1), x * w, (y + 1) * w - height, image
 
 
+def quarter_wall_shade(tile, shade, sets):
+    column = shade["piece"] * tile
+    return sets[shade["set"]]["shade"].crop((column, 0, column + tile, tile // 2))
+
+
 def wall_sprites(s, walls, pieces, sets, shades=(), low_front=False):
     if s["view"] == "top-down":
         yield from top_wall_sprites(s, walls, pieces, sets, shades)
         return
     w, h = s["tileSize"], s["tileSize"] // 2
     for shade in shades:
-        x, y = shade["at"]
-        column = shade["piece"] * w
-        image = sets[shade["set"]]["shade"].crop((column, 0, column + w, h))
-        yield (-2, 0, -1), *position(s, x, y), image
+        yield (-2, 0, -1), *position(s, *shade["at"]), quarter_wall_shade(w, shade, sets)
     for y, row in enumerate(walls):
         for x, wall in enumerate(row):
             if wall is None:

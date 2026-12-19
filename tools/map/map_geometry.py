@@ -1429,7 +1429,7 @@ def preview_picture(source, resolution, x, y, width, height):
 
 
 def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None,
-                   brightness=100, pictures=()):
+                   brightness=100, pictures=(), raised_shades=None):
     from PIL import Image
     size = ground.size
     sprites = list(extra_sprites)
@@ -1466,7 +1466,7 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
     sprites.extend(actors)
     shaded = shade_ground(ground, shadows, palette)
     if heights:
-        shaded, raised = height_images(shaded, heights, corner, palette)
+        shaded, raised = height_images(shaded, heights, corner, palette, raised_shades)
         sprites.extend(raised)
     left = min([0, *(x for _, x, _, _ in sprites)])
     top = min([0, *(y for _, _, y, _ in sprites)])

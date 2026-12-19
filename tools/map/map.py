@@ -32,7 +32,7 @@ from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import (exit_sprites, framed_cells, material_revision, read_wall, reframe_quarter_exits, reframe_top_exits,
                        registered_door_frames,
-                       registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
+                       quarter_wall_shade, registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
@@ -582,6 +582,8 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
         # The exit keeps its opening condition and link when the command supplies pictures.
         if not top:
             replace = {"id", "cell", "frame", "openFrame"}
+            if s["view"] == "quarter" and name in manual_doors and door.get("frame") != saved.get("frame"):
+                replace.update(("lockedFrame", "frameFlip"))
             exits[name] = {key: value for key, value in door.items() if value is not None} | {
                 key: value for key, value in saved.items() if key not in replace}
             continue
@@ -624,16 +626,16 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
     shades = []
     boxes = {name: wall for name, wall in sets.items() if not top and wall.get("shape") == "box"}
     if boxes:
-        low_front = layout.get("lowFrontWalls") is True
         for row in walls:
             for key in row:
                 if key and key.endswith(":low") and key.removesuffix(":low") in boxes:
                     raise ValueError(f"{key}: 쿼터뷰 상자 벽은 세트 이름만 쓰고 방의 「앞벽 낮게」로 높이를 정합니다.")
-        if exits:
-            frames = registered_door_frames(registered_root(d), s["tileSize"], quarter=True)
-            exits, stats["doorNotes"] = reframe_quarter_exits(
-                walls, exits, previous, old_exits, frames, manual_doors, doors, boxes, low_front,
-                prior_low_front is not None and low_front != prior_low_front)
+    if s["view"] == "quarter" and exits and (boxes or manual_doors):
+        low_front = layout.get("lowFrontWalls") is True
+        frames = registered_door_frames(registered_root(d), s["tileSize"], quarter=True)
+        exits, stats["doorNotes"] = reframe_quarter_exits(
+            walls, exits, previous, old_exits, frames, manual_doors, doors, boxes, low_front,
+            prior_low_front is not None and low_front != prior_low_front)
 
     if strokes or doors:
         for name in sorted(names):
@@ -1024,9 +1026,6 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 for key in ("frame", "openFrame"):
                     if (frame := entry.get(key)) and placed_props[frame]["footprint"] != [1, 1]:
                         raise ValueError(f"{frame}: 문틀은 1×1칸 프롭이어야 합니다.")
-            sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets,
-                                    structure.get("wallShades", ()), layout.get("lowFrontWalls") is True),
-                       *exit_sprites(s, structure["exits"], placed_props, bool(height), quarter_box)]
             actors, feet = layout.get("actors", []), layout.get("feet", {})
             actor_images = registered_actors(d, actors)
             items = layout.get("items", [])
@@ -1129,12 +1128,22 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 x, y = wall_set["regions"][wall_set["masks"][65]]
                 w, h = s["tileSize"], s["tileSize"] // 2 + grid.step
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
+            raised_shades, floor_shades = {}, []
+            for shade in structure.get("wallShades", ()):
+                cell = tuple(shade["at"])
+                if grid and (grid.level(cell) or cell in grid.stairs):
+                    raised_shades[cell] = quarter_wall_shade(s["tileSize"], shade, wall_sets)
+                else:
+                    floor_shades.append(shade)
+            sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets,
+                                    floor_shades, layout.get("lowFrontWalls") is True),
+                       *exit_sprites(s, structure["exits"], placed_props, bool(height), quarter_box)]
             placed_sprites = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
                 s, ground, layout["props"], placed_props, sprites, placed_sprites,
                 palette, (entry["at"] for entries, images in ((actors, actor_images), (items, item_images))
                           for entry in entries if entry["asset"] in images), grid, corner, output.get("brightness", 100),
-                pictures)
+                pictures, raised_shades)
             work_output = {**output, "terrainEdits": merged}
             if review_settings:
                 work_output["terrainReviewSettings"] = review_settings

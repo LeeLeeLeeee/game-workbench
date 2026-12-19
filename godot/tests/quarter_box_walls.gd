@@ -33,6 +33,8 @@ func run() -> void:
 		check_position(position)
 	for fixture: Dictionary in cases.rooms:
 		await check_room(fixture)
+	await check_review_rooms()
+	await check_camera_modes()
 	print("Tested %s logical and physical cell pairs" % tested_cells)
 	if failures == 0:
 		print("QUARTER_BOX_WALLS_OK")
@@ -93,11 +95,12 @@ func check_room(fixture: Dictionary) -> void:
 	var preview := RoomPreview.new()
 	preview.map_folder = "res://" + folder
 	preview.shadows = false
+	preview.camera_mode = 0
 	viewport.add_child(preview)
 	var room := preview.room
 	check(room.has_quarter_box_walls and room.problems.is_empty(), folder + " loads the W96 art")
 	if folder == "rect-low":
-		check(preview.player != null, folder + " loads the player with the default camera settings")
+		check(preview.player != null, folder + " loads the player with the fixed camera")
 	check_table(room, fixture, map)
 	var bounds := room.camera_bounds(ground)
 	var wall_top := -32.0 if folder.begins_with("cross") else -48.0
@@ -232,3 +235,113 @@ func walk_room(viewport: SubViewport, room: MapLoader, actor: Node2D) -> void:
 			index += 1
 	actor.position = room.cell_center(Vector2i(7, 8))
 	await save(viewport, "walk-%03d" % index)
+
+func review_map() -> Dictionary:
+	var walls := []
+	var pieces := []
+	for y in 5:
+		walls.append([])
+		pieces.append([])
+		for x in 5:
+			var wall := Vector2i(x, y) == Vector2i(2, 2)
+			walls[y].append("stone_box" if wall else null)
+			pieces[y].append(0 if wall else -1)
+	return {
+		"version": 2, "view": "quarter", "tileSize": 32, "size": [5, 5],
+		"ground": {"file": "review-ground.png", "size": [160, 80]},
+		"pass": [".....", ".....", "..#..", ".....", "....."],
+		"walls": walls, "wallPieces": pieces, "wallSets": [{"name": "stone_box"}],
+		"props": [{"name": "fore_prop", "x": 2, "y": 1}],
+	}
+
+func check_review_rooms() -> void:
+	var viewport := SubViewport.new()
+	viewport.world_2d = World2D.new()
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.size = Vector2i(160, 112)
+	root.add_child(viewport)
+	var room := MapLoader.new()
+	room.position.y = 32
+	viewport.add_child(room)
+	var options := {"asset_root": "res://review-assets", "outside_floor": false, "shadows": false}
+	var data := review_map()
+	check(room.open_data("res://", data, options), "Equal-Y review room opens")
+	var actor := Sprite2D.new()
+	actor.texture = ImageTexture.create_from_image(Image.load_from_file("res://review-actor.png"))
+	actor.centered = false
+	actor.offset = Vector2(-12, -36)
+	actor.position = room.cell_center(Vector2i(2, 2))
+	room.add_actor(actor)
+	await process_frame
+	check(not room._ghosts[actor].visible, "An actor added after an equal-Y wall stays in front")
+	check(room.open_data("res://", data, options), "Equal-Y room reopens with existing actor")
+	await process_frame
+	await process_frame
+	var prop: Sprite2D = room.get_node("Prop0")
+	var wall: Sprite2D = room._wall_pieces[0].wall
+	check(prop.position.y == wall.position.y and wall.position.y == actor.position.y
+		and actor.get_index() < wall.get_index() and wall.get_index() < prop.get_index(), "Actor, wall, prop sort at the same Y")
+	var ghost: MapLoader.GhostMask = room._ghosts[actor]
+	check(ghost.visible and ghost._wall_tints.size() == 1 and ghost._wall_tints[0].get_parent() == wall,
+		"Reopen places the equal-Y silhouette on the wall canvas item")
+	if capture:
+		var enabled := await save(viewport, "review-equal-y")
+		actor.set_meta("workbench_silhouette", false)
+		var disabled := await save(viewport, "review-equal-y-off")
+		var prop_pixel := Vector2i(prop.position + prop.offset + room.position) + Vector2i(2, 2)
+		check(enabled.get_pixelv(prop_pixel) == disabled.get_pixelv(prop_pixel)
+			and enabled.get_pixelv(prop_pixel) == Color8(16, 198, 62), "Same-Y foreground prop keeps its colour")
+		var wall_pixel := Vector2i(actor.position + room.position) + Vector2i(3, -10)
+		check(enabled.get_pixelv(wall_pixel) != disabled.get_pixelv(wall_pixel), "Same-Y wall draws silhouette away from the prop")
+	actor.queue_free()
+
+	data.merge({"version": 3, "heightStep": 16, "heightFaces": "cliff",
+		"heights": ["01000", "00000", "00000", "00000", "00000"], "props": [],
+		"stairs": [{"cell": [1, 1], "up": "N"}],
+		"wallShades": [{"at": [1, 0], "set": "stone_box", "piece": 0},
+			{"at": [1, 1], "set": "stone_box", "piece": 1}, {"at": [3, 3], "set": "stone_box", "piece": 2}]}, true)
+	check(room.open_data("res://", data, options) and room.problems.is_empty(), "Raised shade review room opens")
+	check(shade_sprites(room).size() == 1, "Only the flat cell has a shade sprite at its ground origin")
+	for cell in [Vector2i(1, 0), Vector2i(1, 1)]:
+		var heights := {}
+		for piece: MapLoader.HeightPiece in room._pieces_by_cell[cell]:
+			piece._ensure()
+			var image := piece._texture.get_image()
+			var surfaces := piece._surfaces()
+			for pixel in piece._owner.size():
+				if piece._owner[pixel] < 0:
+					continue
+				var offset := Vector2i(pixel % image.get_width(), pixel / image.get_width())
+				var colour := image.get_pixelv(offset)
+				if colour.r8 < 70 and colour.g8 >= 118:
+					heights[surfaces[piece._owner[pixel]].height] = true
+		if cell.y == 0:
+			check(heights.has(16), "Wall shade is blended on the 16px platform")
+		else:
+			check(heights.size() >= 2, "Wall shade follows multiple distinct stair treads")
+	viewport.free()
+
+func check_camera_modes() -> void:
+	for mode in [0, 1, 2]:
+		var viewport := SubViewport.new()
+		viewport.world_2d = World2D.new()
+		viewport.size = Vector2i(816, 540)
+		root.add_child(viewport)
+		var preview := RoomPreview.new()
+		preview.camera_mode = mode
+		preview.map_folder = "res://camera-map"
+		preview.shadows = false
+		viewport.add_child(preview)
+		check(preview.room.has_quarter_box_walls and preview.player != null, "Camera fixture opens an inhabited W96 room")
+		await process_frame
+		var camera := viewport.get_camera_2d()
+		if mode == 0:
+			check_viewport(viewport, preview.room.camera_bounds(Vector2(4096, 2048)), "128×128 fixed camera")
+		else:
+			check(camera is MapLoader.QuarterCamera and camera.zoom == Vector2.ONE * mode, "Follow %d× keeps its controller and zoom" % mode)
+			var before := camera.get_screen_center_position()
+			preview.player.position += Vector2(320, 0)
+			await process_frame
+			await process_frame
+			check(camera.get_screen_center_position().x - before.x >= 300.0, "Follow %d× pans when the actor moves" % mode)
+		viewport.free()

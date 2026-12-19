@@ -133,6 +133,30 @@ try {
     png(`ground-${t}.png`, 3 * t, Math.ceil(3 * t / 2), () => [105, 107, 110, 255])
     doorArt(t, folder)
   }
+  const review = 'review-assets'
+  json(`${review}/${set}/wall.json`, { ...wall, variants: { count: 1, pick: 'cell-sum' } })
+  png(`${review}/${set}/walls.png`, 384, 128, () => [121, 67, 84, 255])
+  png(`${review}/${set}/shade.png`, 128, 16, () => [16, 128, 44, 128])
+  png('review-ground.png', 160, 80, () => [96, 112, 128, 255])
+  png('review-actor.png', 24, 36, () => [180, 180, 180, 255])
+  json(`${review}/fore_prop/prop.json`, { anchor: [20, 24], footprint: [1, 1] })
+  png(`${review}/fore_prop/fore_prop.png`, 14, 10, () => [16, 198, 62, 255])
+  json(`${review}/cliff/wall.json`, { low: { height: 16, file: 'low.png' }, pieces: [{ mask: 65, atlas: [0, 0] }] })
+  png(`${review}/cliff/low.png`, 32, 32, () => [70, 73, 89, 255])
+  // Leave room to pan at both zoom levels.
+  const cameraSize = 128
+  const cameraPixels = [cameraSize * 32, cameraSize * 16]
+  png('camera-map/map-ground.png', ...cameraPixels, () => [70, 74, 81, 255])
+  const blank = Array(cameraSize).fill(null)
+  const pieces = Array(cameraSize).fill(-1)
+  json('camera-map/map.json', {
+    version: 2, view: 'quarter', size: [cameraSize, cameraSize], tileSize: 32,
+    pass: Array(cameraSize).fill('.'.repeat(cameraSize)), ground: { file: 'map-ground.png', size: cameraPixels },
+    assetRoot: 'res://assets', walls: [['stone_box', ...blank.slice(1)], ...Array(cameraSize - 1).fill(blank)],
+    wallPieces: [[0, ...pieces.slice(1)], ...Array(cameraSize - 1).fill(pieces)], wallSets: [{ name: set }],
+    actors: [{ asset: 'walker', tag: 'player', at: [1700, 1000], order: 0, scale: 1 }],
+    actorAssets: { walker: { file: 'res://actor.png', size: [32, 40], anchor: [16, 39] } }
+  })
   const rooms = cases.slice(0, 3).flatMap(room => room.picks.filter(pick => pick.r === 0).map(pick => writeRoom(room, pick)))
   json('cases.json', { rooms, positions })
   const vite = await createServer({ root: app, configFile: false, cacheDir: join(project, 'vite'),
