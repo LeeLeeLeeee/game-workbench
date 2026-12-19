@@ -351,7 +351,9 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   }
   const addonRow = room().locator('.room-addon-slot')
   const addonSummary = addonRow.locator('summary').first()
-  const addonWarning = addonRow.getByText(/상자 벽, 벽 그늘.*실행 애드온 필요/)
+  // An open wall has no shades (they lie only on closed floor), so only the box walls need the new add-on here.
+  const addonWarning = addonRow.getByText(/상자 벽을 게임에서 쓰려면 새 실행 애드온 필요/)
+  const shadeWarning = addonRow.getByText(/상자 벽, 벽 그늘.*실행 애드온 필요/)
   await expect(addonSummary).toBeHidden()
   const rowHeight = (await addonRow.boundingBox())?.height ?? 0
   expect(rowHeight).toBeGreaterThan(0)
@@ -390,6 +392,11 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   await expect.poll(() => saved().walls[7][9]).toBe(wall)
   verifyPieces()
   await expect(addonSummary).toBeVisible()
+  // The closed room has shades, and the add-on note names them too.
+  await addonSummary.click()
+  await expect(shadeWarning).toBeVisible()
+  await addonSummary.click()
+  await expect(shadeWarning).toBeHidden()
   expect(await board.boundingBox()).toEqual(initialBoard)
   await shot('box-room')
 
