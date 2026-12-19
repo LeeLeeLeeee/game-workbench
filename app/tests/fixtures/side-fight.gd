@@ -29,6 +29,21 @@ func _enemy() -> Node2D:
 	var found := root.get_tree().get_nodes_in_group("workbench_enemy")
 	return found[0] if not found.is_empty() else null
 
+func _attack_y(fighter: Dictionary) -> float:
+	var play: Node2D = fighter.plays[0].play
+	var input := {"aimX": fighter.node.global_position.x - 1, "aimY": fighter.node.global_position.y, "dx": 0, "dy": 0, "fire": true}
+	for i in 220:
+		play.step_check(input)
+		input.fire = false
+		if not play.state.attackShapes.is_empty():
+			return play.state.attackShapes[0].corners[0].y - play.state.y
+	return INF
+
+func _hurt_y(play: Node2D) -> float:
+	var target: Dictionary = play.state.targets[0]
+	target.facing = Vector2.LEFT
+	return play.get("_core").hurt_shapes(target)[0].shape.corners[0].y - target.y
+
 func _run() -> void:
 	root.size = Vector2i(640, 360)
 	var b := [_skill("b-10", "b"), _skill("b-2", "b")]
@@ -42,6 +57,13 @@ func _run() -> void:
 	var fight = scene.get("fight")
 	print("HINT " + str(fight != null and fight.hint == "Z 공격"))
 	var enemy := _enemy()
+	var fighter: Dictionary = fight.enemies[0]
+	var picture: Sprite2D = fighter.sprite
+	fight._show(fighter, "attack", 0)
+	var attack_y := int(picture.offset.y)
+	fight._settle(fighter, [])
+	print("ENEMY_GROUND %d %d" % [attack_y, int(picture.offset.y)])
+	print("SIDE_HURT_Y %d" % int(_hurt_y(fight.player_play)))
 	var before: int = fight.enemy_hp(enemy)
 	_press(KEY_Z, true)
 	await _frames(2)
@@ -63,6 +85,7 @@ func _run() -> void:
 	scene = await _open("chase")
 	fight = scene.get("fight")
 	enemy = _enemy()
+	print("SIDE_ATTACK_Y %d" % int(_attack_y(fight.enemies[0])))
 	var start := enemy.position.x
 	await _frames(240)
 	print("CHASE %s %s" % [str(enemy.position.x < start - 8), str(fight.enemy_casts > 0)])
@@ -72,6 +95,12 @@ func _run() -> void:
 	scene = await _open("far")
 	fight = scene.get("fight")
 	enemy = _enemy()
+	fighter = fight.enemies[0]
+	picture = fighter.sprite
+	fight._show(fighter, "attack", 0)
+	print("ENEMY_ROOM_FEET %d" % int(picture.offset.y))
+	fight._settle(fighter, [])
+	print("SIDE_OVERRIDE_ATTACK_Y %d" % int(_attack_y(fighter)))
 	var home := enemy.position.x
 	var low := home
 	var high := home
@@ -82,4 +111,16 @@ func _run() -> void:
 	var reach: float = SideFight.PATROL_TILES * 16 + 1
 	print("PATROL %s %s" % [str(high - low > 8), str(low >= home - reach and high <= home + reach)])
 	scene.free()
+
+	for check: String in ["rig", "tagged", "scaled"]:
+		scene = await _open(check)
+		fight = scene.get("fight")
+		fighter = fight.enemies[0]
+		if check == "tagged":
+			var attack: Dictionary = fighter.plays[0].play.skill.hitboxes[0].box
+			attack.merge({"y": -34, "groundY": 58}, true)
+			var hurt: Dictionary = fight.player_play.state.targets[0].motion.hurtboxes[0].box
+			hurt.merge({"y": -26, "groundY": 58}, true)
+		print("%s_BOXES %d %d" % [check.to_upper(), int(_attack_y(fighter)), int(_hurt_y(fight.player_play))])
+		scene.free()
 	quit()

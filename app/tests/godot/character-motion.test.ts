@@ -47,14 +47,24 @@ it.skipIf(!hasGodot)('connects the room hero’s pictures in three views and let
         걷기: { ...frame, directionGroundY: 11 }, 맞음: { ...frame, frameWidth: 20, directionGroundY: 9 }, 쓰러짐: frame, 쏘기: frame,
         위걷기: { ...frame, of: '걷기', dir: 'n', directionGroundY: 9 },
         대각걷기: { ...frame, of: '걷기', dir: 'ne', directionGroundY: 8 },
-        휘두르기: attack, 달리기: frame, 비틀림: frame,
+        휘두르기: attack, 달리기: frame, 비틀림: frame, 베기: { ...frame, directionGroundY: 10 },
         ...(view === 'top-down' ? {
-          동쪽기준: { ...base, of: '기준그림', dir: 'e' }, 동쪽휘두르기: { ...attack, of: '휘두르기', dir: 'e', directionGroundY: 12 }
+          동쪽기준: { ...base, of: '기준그림', dir: 'e' },
+          동쪽휘두르기: { ...attack, of: '휘두르기', dir: 'e', directionGroundY: 12, partRig: { ...attack.partRig, groundY: 14 } }
         } : {})
       }
-      const motion = actor === 'hero' ? heroMotions : { 기준그림: base, ...(view === 'side' ? { 뛰기: frame } : {}) }
+      const motion = actor === 'hero' ? heroMotions : { 기준그림: view === 'side' ? base : { ...base, anchor: [6, 13], directionGroundY: 11, partRig: { groundY: 10 } }, ...(view === 'side' ? { 뛰기: frame } : {}) }
       write(`${folder}/asset.json`, JSON.stringify({ motions: motion, directions }))
       for (const [name, entry] of Object.entries(motion)) {
+        if (name === '베기') {
+          const image = new PNG({ width: 32, height: 16 })
+          // First cut: planted foot on row 10, sword tip on row 15. Second cut: airborne foot on row 7.
+          image.data.set([255, 255, 255, 255], (10 * 32 + 6) * 4)
+          image.data.set([255, 0, 0, 255], (15 * 32 + 11) * 4)
+          image.data.set([255, 255, 255, 255], (7 * 32 + 22) * 4)
+          writeFileSync(join(root, folder, name + '.png'), PNG.sync.write(image))
+          continue
+        }
         png(`${folder}/${name}.png`, entry.frameWidth * entry.frameCount, entry.frameHeight, name === '동쪽기준' ? 0 : 255)
       }
       png(`${folder}/ground.png`, 128, view === 'quarter' ? 64 : 128)
@@ -68,7 +78,7 @@ it.skipIf(!hasGodot)('connects the room hero’s pictures in three views and let
         ground: { file: 'ground.png', size: [128, view === 'quarter' ? 64 : 128] },
         actors: [{ asset: actor, at: [64, view === 'quarter' ? 32 : view === 'side' ? 112 : 64], tag: 'player', scale: 1, order: 0 }],
         ...(view === 'quarter' ? { feet: { hero: [6, 13] } } : {}),
-        actorAssets: { [actor]: { file: `res://${folder}/기준그림.png`, size: [16, 16], anchor: [6, 16] } }
+        actorAssets: { [actor]: { file: `res://${folder}/기준그림.png`, size: [16, 16], anchor: [6, folder === 'missing' ? 13 : 16] } }
       }))
     }
     const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd'],

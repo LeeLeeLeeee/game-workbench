@@ -11,11 +11,37 @@ static func choice(motions: Variant, motion: String, flip: bool) -> Dictionary:
 	var entry: Variant = motions.get(motion) if motions is Dictionary else null
 	if not entry is Dictionary:
 		return result
+	var y: Variant = ground_y(entry)
+	if y != null:
+		result["groundY"] = y
+	return result
+
+
+static func ground_y(entry: Dictionary) -> Variant:
+	var rig: Variant = entry.get("partRig")
+	var rig_y: Variant = rig.get("groundY") if rig is Dictionary else null
+	if rig_y is int or (rig_y is float and is_finite(rig_y) and rig_y == floor(rig_y)):
+		return int(rig_y)
 	var y: Variant = entry.get("directionGroundY")
 	var height: Variant = entry.get("frameHeight")
 	if (y is int or y is float) and (height is int or height is float) and y == floor(y) and y >= 0 and y < height:
-		result["groundY"] = int(y)
-	return result
+		return int(y)
+	return null
+
+
+static func registered_anchor(entry: Dictionary) -> Variant:
+	var anchor: Variant = entry.get("anchor")
+	var x: Variant
+	var y: Variant
+	if anchor is Array and anchor.size() == 2:
+		x = anchor[0]
+		y = anchor[1]
+	elif anchor is Dictionary:
+		x = anchor.get("x")
+		y = anchor.get("y")
+	if (x is int or x is float) and (y is int or y is float) and is_finite(x) and is_finite(y) and x == floor(x) and y == floor(y):
+		return Vector2(x, y)
+	return null
 
 
 static func sector(asset: Dictionary, facing: Vector2) -> String:

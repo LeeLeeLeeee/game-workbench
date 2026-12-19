@@ -86,7 +86,7 @@ interface Reach { back: number; front: number; tBack: number; tFront: number }
  * covers them). `aScale` and `tScale`: the pictures' game scales.
  */
 function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, reach: Reach, circle: RadiusCircle | null | undefined, item: WeaponItem | null,
-  aScale: number, tScale: number): Layout {
+  aScale: number, tScale: number, aFeet: number, tFeet: number): Layout {
   const half = a.sheet.frameWidth * aScale / 2
   let left = Math.max(half, reach.back), right = Math.max(half, reach.front)
   if (item && a.hand) {
@@ -94,14 +94,15 @@ function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: 
       if (!hand) continue
       const [gx, gy] = item.poseSet.poses[hand.pose].grip
       const x = (hand.at[0] - gx) * aScale - half
-      const y = (hand.at[1] - gy - a.sheet.frameHeight) * aScale
+      const y = (hand.at[1] - gy) * aScale - aFeet
       left = Math.max(left, -x)
       right = Math.max(right, x + item.size * aScale)
       above = Math.max(above, -y)
       below = Math.max(below, y + item.size * aScale)
     }
   }
-  const h = Math.ceil(Math.max(a.sheet.frameHeight * aScale, (t?.sheet.frameHeight ?? 0) * tScale, above, circle ? circle.radius - circle.y : 0))
+  const h = Math.ceil(Math.max(aFeet, tFeet, above, circle ? circle.radius - circle.y : 0))
+  below = Math.max(below, a.sheet.frameHeight * aScale - aFeet, (t?.sheet.frameHeight ?? 0) * tScale - tFeet)
   const ax = MARGIN + Math.max(Math.ceil(left), circle ? Math.ceil(circle.radius - circle.x) : 0, Math.ceil(reach.tBack - distance))
   const tx = ax + distance
   const width = Math.max(ax + Math.ceil(right), tx + Math.ceil(Math.max((t?.sheet.frameWidth ?? 0) * tScale / 2, reach.tFront)),
@@ -134,7 +135,16 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   const boxes = editableBoxes(skill).map((b) => legacy && top ? { ...b, box: { ...b.box, y: -b.box.height / 2 } } : b)
   const frame = Math.min(state.frame, (attacker?.sheet.frameCount ?? 1) - 1)
   const hurt = hurtList(target, state, view)
-  const hurtboxes = hurt.fallback ? undefined : hurt.boxes
+  const targetScale = target.scale ?? 1
+  const aHeight = attacker?.sheet.frameHeight ?? 0
+  const tHeight = target.motion?.sheet.frameHeight ?? 0
+  const aGround = top ? undefined : attacker?.groundY
+  const tGround = top ? undefined : target.motion?.groundY
+  const aFeet = (aGround ?? aHeight) * attackerScale
+  const tFeet = (tGround ?? tHeight) * targetScale
+  const attackY = (b: CombatBox): number => b.y + (top ? 0 : (b.groundY ?? aHeight) * attackerScale - aFeet)
+  const hurtY = (b: CombatBox): number => b.y + (top || hurt.fallback ? 0 : (b.groundY ?? tHeight) * targetScale - tFeet)
+  const hurtboxes = hurt.fallback ? undefined : hurt.boxes.map((b) => ({ ...b, box: { ...b.box, y: hurtY(b.box) } }))
   const durations = useMemo(() => attacker ? motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount }) : null, [attacker])
   const radius = useMemo(() => durations ? radiusPreview(skill, durations, gap, view, target.motion, hurtboxes) : null,
     [skill, durations, gap, view, target.motion, hurtboxes])
@@ -142,15 +152,14 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   const distance = radius?.distance ?? gap ?? insideDistance(skill)
   const hurtNow = hurt.boxes.filter((b) => b.from <= 0 && 0 <= b.to)
   // Screen extents from the feet line: attack boxes as drawn, hurt boxes turned round (up and down swap from above).
-  const ups = [...boxes.map((b) => -b.box.y), ...hurtNow.map((b) => top ? b.box.y + b.box.height : -b.box.y)]
-  const downs = [...boxes.map((b) => b.box.y + b.box.height), ...hurtNow.map((b) => top ? -b.box.y : b.box.y + b.box.height)]
+  const ups = [...boxes.map((b) => -attackY(b.box)), ...hurtNow.map((b) => top ? b.box.y + b.box.height : -hurtY(b.box))]
+  const downs = [...boxes.map((b) => attackY(b.box) + b.box.height), ...hurtNow.map((b) => top ? -b.box.y : hurtY(b.box) + b.box.height)]
   const hurtTurned = hurtNow.map((b) => facingBack(b.box, 0, view))
   const reach: Reach = {
     back: Math.max(0, ...boxes.map((b) => -b.box.x)), front: Math.max(0, ...boxes.map((b) => b.box.x + b.box.width)),
     tBack: Math.max(0, ...hurtTurned.map((b) => -b.x)), tFront: Math.max(0, ...hurtTurned.map((b) => b.x + b.width))
   }
-  const targetScale = target.scale ?? 1
-  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, reach, circle, item, attackerScale, targetScale) : null
+  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), Math.max(0, ...downs), reach, circle, item, attackerScale, targetScale, aFeet, tFeet) : null
   // Whole steps up to 6; a stage wider than its box shrinks to fit instead of being cut at both ends.
   const fit = lay ? Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height) : 1
   const scale = fit >= 1 ? Math.min(6, Math.floor(fit)) : Math.max(0.1, fit)
@@ -166,10 +175,13 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
 
   // World → screen: attack boxes from the attacker's foot (+x forward), hurt boxes from the target's foot, mirrored (it faces back;
   // from above it turns half a circle, so up and down swap too).
-  const attackRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.ax + b.x, y: l.floor + b.y, width: b.width, height: b.height })
+  const attackRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.ax + b.x, y: l.floor + attackY(b), width: b.width, height: b.height })
   // The target's box in screen terms is the judgement's own turn (facingBack); it undoes itself, so it maps back too (review P3-1).
-  const turned = (b: CombatBox): CombatBox => facingBack(b, 0, view)
-  const hurtRect = (b: CombatBox, l: Layout): CombatBox => { const t = turned(b); return { ...t, x: l.tx + t.x, y: l.floor + t.y } }
+  const turned = (b: CombatBox): CombatBox => ({ ...b, ...facingBack(b, 0, view) })
+  const hurtRect = (b: CombatBox, l: Layout): CombatBox => {
+    const t = turned({ ...b, y: hurtY(b) })
+    return { ...t, x: l.tx + t.x, y: l.floor + t.y }
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -188,7 +200,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     if (aImage) {
       const actor = actorSprite(aImage, attacker, weapon, attackerScale)
       const size = spriteSize(actor)
-      const x = lay.ax - size.width / 2, y = lay.floor - size.height
+      const x = lay.ax - size.width / 2, y = lay.floor - aFeet
       ctx.save()
       ctx.scale(s, s)
       if (state.onion && frame > 0) sprite(ctx, actor, frame - 1, x, y, false, 0, 0.3)
@@ -199,7 +211,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     if (tImage && tm) {
       const w = tm.sheet.frameWidth, h = tm.sheet.frameHeight, dw = w * targetScale, dh = h * targetScale
       ctx.save(); ctx.translate((lay.tx + dw / 2) * s, 0); ctx.scale(-1, 1)
-      ctx.drawImage(tImage, 0, 0, w, h, 0, (lay.floor - dh) * s, dw * s, dh * s)
+      ctx.drawImage(tImage, 0, 0, w, h, 0, (lay.floor - tFeet) * s, dw * s, dh * s)
       ctx.restore()
     }
     const rect = (r: CombatBox, color: string, label: string, below: boolean, right: boolean, alpha = 1): void => {
@@ -234,7 +246,8 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     return { x: (event.clientX - r.left) / scale, y: (event.clientY - r.top) / scale }
   }
   const patchBoxes = (next: AttackBox[]): void => set({ hitboxes: next, hitbox: next[0]?.box ?? skill.hitbox })
-  const setHurt = (next: FrameBox[]): void => setState(withHurtEdit(state, target, next))
+  const setHurt = (next: FrameBox[]): void => setState(withHurtEdit(state, target, hurt.fallback && tGround !== undefined
+    ? next.map((b) => ({ ...b, box: { ...b.box, groundY: tGround } })) : next))
   const locked = legacy ? '옛 형식 · 공격 방식 고르기 전' : null
 
   const onDown = (event: PointerEvent<HTMLCanvasElement>): void => {
@@ -251,7 +264,12 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
         const r = hurtRect(b.box, lay)
         const corner = Math.abs(p.x - (r.x + r.width)) < tol && Math.abs(p.y - (r.y + r.height)) < tol
         const inside = p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height
-        if (corner || inside) { if (!hurtEdit(target, state)) setHurt(hurt.boxes); drag.current = { kind: 'hurt', id: b.id, mode: corner ? 'resize' : 'move', x: p.x, y: p.y, start: { ...b.box } }; return }
+        if (corner || inside) {
+          if (!hurtEdit(target, state)) setHurt(hurt.boxes)
+          const start = hurt.fallback && tGround !== undefined ? { ...b.box, groundY: tGround } : { ...b.box }
+          drag.current = { kind: 'hurt', id: b.id, mode: corner ? 'resize' : 'move', x: p.x, y: p.y, start }
+          return
+        }
       }
       return
     }
@@ -267,7 +285,8 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
       }
     }
     const group = boxes.find((b) => b.id === state.selected)?.group ?? 1
-    const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: Math.round(p.x - lay.ax), y: Math.round(p.y - lay.floor), width: 1, height: 1 } }
+    const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: Math.round(p.x - lay.ax),
+      y: Math.round(p.y - lay.floor), width: 1, height: 1, ...(aGround === undefined ? {} : { groundY: aGround }) } }
     drag.current = { kind: 'box', id: box.id, mode: 'new', x: p.x, y: p.y, start: { ...box.box } }
     patchBoxes([...boxes, box])
     setState({ ...state, selected: box.id, note: '' })
@@ -318,9 +337,12 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   // The first hit as the combat judgement finds it: the target's boxes frame by frame and a dash included (review P2-2).
   // A skill with no way of attacking cannot run it and keeps the still picture's count.
   // A skill with a way of attacking runs the combat judgement, v1 too (close check P2-2); without one the still picture counts.
+  const shownBoxes = top ? boxes : boxes.map((b) => ({ ...b, box: { ...b.box, y: attackY(b.box) } }))
+  const previewSkill = top ? skill : { ...skill, hitbox: { ...skill.hitbox, y: attackY(skill.hitbox) },
+    hitboxes: skill.hitboxes ? shownBoxes : undefined }
   const contact = radius ? null : durations && deliveryOf(skill)
-    ? firstHitFrame(skill, durations, distance, view, target.motion, hurtboxes)
-    : firstContact(skill, distance, hurtNow.map((b) => b.box), boxes, view)
+    ? firstHitFrame(previewSkill, durations, distance, view, target.motion, hurtboxes)
+    : firstContact(skill, distance, hurtNow.map((b) => ({ ...b.box, y: hurtY(b.box) })), shownBoxes, view)
   const targetAtDistance = `${target.title}(${distance}px)`
   const diff = radius ? `${radiusJudgement(radius.radius, radius.hit)} · 피격자 거리 ${distance}px`
     : contact === null ? `${targetAtDistance}에 안 닿음 · 공격 범위나 피격 범위 확인`

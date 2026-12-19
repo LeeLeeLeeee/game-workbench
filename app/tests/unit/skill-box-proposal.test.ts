@@ -5,11 +5,11 @@ import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { proposeSkillBoxes } from '../../src/main/gym/skillBoxProposal'
 import { writeSettings } from '../../src/main/workbench'
-import { newSkill } from '../../src/shared/playAssets'
+import { newSkill, parseSkill, skillDefinition } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 
 /** A hero holding a pick in a 6-frame attack (7×8 cells); `gameScale` goes in the hero's asset.json. */
-function weaponGame(game: string, gameScale?: number) {
+function weaponGame(game: string, gameScale?: number, directionGroundY?: number) {
   writeSettings(game, { characterDir: 'assets/characters', palette: null })
   const hero = join(game, 'assets/characters/hero')
   const item = join(game, 'assets/characters/pick')
@@ -25,7 +25,7 @@ function weaponGame(game: string, gameScale?: number) {
   ] }
   writeFileSync(join(hero, 'attack.png'), PNG.sync.write(new PNG({ width: 42, height: 8 })))
   writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', ...(gameScale !== undefined && { gameScale }),
-    motions: { attack: { frameWidth: 7, frameHeight: 8, frameCount: 6, hand } } }))
+    motions: { attack: { frameWidth: 7, frameHeight: 8, frameCount: 6, hand, directionGroundY } } }))
   const png = new PNG({ width: 64, height: 16 })
   const pixel = (cell: number, x: number, y: number, alpha: number) => {
     const i = (y * png.width + cell * 16 + x) * 4
@@ -61,8 +61,33 @@ it('covers every nontransparent weapon pixel in the active frames without needin
   }
 })
 
-// W56c review 2: the game draws a character at its game scale and judges boxes in world pixels, so a proposal from the
-// weapon's or the frames' own pixels is scaled to cover the picture as drawn (a 0.5 hero gets half-size boxes).
+it('proposes raster and equipped weapon boxes relative to the motion foot row', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-foot-row-boxes-'))
+  try {
+    const skill = weaponGame(game, undefined, 2)
+    const weapon = proposeSkillBoxes(game, { skill, attackPart: { item: 'pick' } })
+    expect(weapon).toMatchObject({ ok: true, frames: [expect.anything(),
+      { attack: { x: -5, y: -6, width: 5, height: 4, groundY: 2 } }, ...Array(4).fill(expect.anything())] })
+
+    const png = new PNG({ width: 16, height: 16 })
+    png.data.set([255, 0, 0, 255], (5 * 16 + 8) * 4)
+    const hero = join(game, 'assets/characters/hero')
+    writeFileSync(join(hero, 'attack.png'), PNG.sync.write(png))
+    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, kind: 'character',
+      motions: { attack: { frameWidth: 16, frameHeight: 16, frameCount: 1, directionGroundY: 10 } } }))
+    const single = newSkill('strike', 'Strike', 'hero', 'attack', 1, 0, 'melee')
+    const frames = proposeSkillBoxes(game, { skill: single })
+    const box = { x: 0, y: -5, width: 1, height: 1, groundY: 10 }
+    expect(frames).toEqual({ ok: true, frames: [{ frame: 0, attack: box, hurt: box, ground: { frame: 0, x: 1, y: 0 } }] })
+    if (!frames.ok || !frames.frames[0].attack) throw new Error('Expected a proposed attack box')
+    const hitboxes = [{ id: 'attack', from: 0, to: 0, group: 1, box: frames.frames[0].attack }]
+    expect(parseSkill(skillDefinition({ ...single, hitboxes }))).toMatchObject({ ok: true, value: { hitboxes } })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+// The game applies character scale to the art while storing boxes in world pixels.
 it('scales proposed boxes by the character\'s game scale', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-weapon-boxes-scaled-'))
   try {

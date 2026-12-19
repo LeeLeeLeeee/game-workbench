@@ -102,7 +102,7 @@ describe('saveHurtboxes', () => {
   afterEach(() => rmSync(game, { recursive: true, force: true }))
 
   it('replaces one motion’s hurt boxes and keeps every other field', () => {
-    const boxes = [{ id: 'body', from: 0, to: 3, box: { x: -10, y: -34, width: 20, height: 34 } }]
+    const boxes = [{ id: 'body', from: 0, to: 3, box: { x: -10, y: -34, width: 20, height: 34, groundY: 58 } }]
     expect(saveHurtboxes(game, 'knight', 'idle', boxes)).toEqual({ ok: true })
     const saved = JSON.parse(readFileSync(file, 'utf8'))
     expect(saved.displayName).toBe('기사')

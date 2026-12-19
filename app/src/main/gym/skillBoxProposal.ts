@@ -70,7 +70,7 @@ function registeredMotion(game: string, skill: SkillFile) {
 function scaledBox(box: CombatBox | null, k: number): CombatBox | null {
   if (!box || k === 1) return box
   const x = Math.floor(box.x * k) || 0, y = Math.floor(box.y * k) || 0
-  return { x, y, width: Math.max(1, Math.ceil((box.x + box.width) * k) - x), height: Math.max(1, Math.ceil((box.y + box.height) * k) - y) }
+  return { ...box, x, y, width: Math.max(1, Math.ceil((box.x + box.width) * k) - x), height: Math.max(1, Math.ceil((box.y + box.height) * k) - y) }
 }
 function scaledFrames(frames: SkillBoxFrame[], k: number): SkillBoxProposalResult {
   return { ok: true, frames: k === 1 ? frames : frames.map(({ frame, attack, hurt, ground }) => ({
@@ -84,8 +84,7 @@ function source(game: string, skill: SkillFile) {
   if (!file) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
   const png = readFileSync(file)
   const pngHash = digest(png)
-  const dir = dirname(motion.file)
-  const layout = readAssetLayout(dirname(file), registrationBytes(game, join(dir, 'asset.json'))).motions[motion.name]
+  const layout = readAssetLayout(dirname(file), registrationBytes(game, join(dirname(motion.file), 'asset.json'))).motions[motion.name]
   const { frameWidth, frameHeight, frameCount } = motion.sheet
   const partRig = layout?.partRigSheetSha256 === pngHash && layout.frameWidth === frameWidth &&
     layout.frameHeight === frameHeight && layout.frameCount === frameCount ? layout.partRig : undefined
@@ -103,7 +102,7 @@ function source(game: string, skill: SkillFile) {
   const attackPart = weapon ?? (front.length ? 'front-tips' : limb ?? names[0] ?? '')
   const hurtPart = names.includes('torso') ? 'torso' : body ?? names[0] ?? ''
   const options: SkillBoxParts = { source: parts.length > 0 ? 'rig' : 'frames', parts, attackPart, hurtPart, currentHurtboxes: motion.hurtboxes ?? [] }
-  return { png, partRig, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet, scale }
+  return { png, partRig, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet, groundY: motion.groundY, scale }
 }
 
 export function skillBoxParts(game: string, skill: SkillFile): SkillBoxPartsResult {
@@ -111,14 +110,15 @@ export function skillBoxParts(game: string, skill: SkillFile): SkillBoxPartsResu
   catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
 }
 
-function bounds(points: Point[], width: number, height: number): CombatBox | null {
+function bounds(points: Point[], width: number, height: number, groundY?: number): CombatBox | null {
   if (!points.length) return null
   let [x, y] = points[0]
   let right = x + 1, bottom = y + 1
   for (const [px, py] of points) {
     x = Math.min(x, px); y = Math.min(y, py); right = Math.max(right, px + 1); bottom = Math.max(bottom, py + 1)
   }
-  const box = { x: Math.round(x - width / 2), y: y - height, width: right - x, height: bottom - y }
+  const box = { x: Math.round(x - width / 2), y: y - (groundY ?? height), width: right - x, height: bottom - y,
+    ...(groundY === undefined ? {} : { groundY }) }
   if (Math.abs(box.x) > 256 || Math.abs(box.y) > 256 || box.width > 256 || box.height > 256) {
     throw new Error('그림의 범위가 상자로 저장할 수 있는 크기(256px)를 넘습니다.')
   }
@@ -136,7 +136,7 @@ function framePixels(png: PNG, frame: number, width: number, height: number, com
   return out
 }
 
-function weaponBoxes(game: string, skill: SkillFile, motion: MotionView, itemName: string, scale: number): SkillBoxProposalResult {
+function weaponBoxes(game: string, skill: SkillFile, motion: MotionView, itemName: string, scale: number, groundY?: number): SkillBoxProposalResult {
   const { hand, sheet } = motion
   if (!hand) throw new Error('이 동작에 무기를 붙일 손 정보가 없습니다.')
   const item = weaponItem(game, itemName)
@@ -152,7 +152,7 @@ function weaponBoxes(game: string, skill: SkillFile, motion: MotionView, itemNam
       const pixels = cells.get(pose.cell) ?? framePixels(png, pose.cell, item.size, item.size)
       cells.set(pose.cell, pixels)
       const x = grip.at[0] - pose.grip[0], y = grip.at[1] - pose.grip[1]
-      attack = bounds(pixels.map(([px, py]) => [x + px, y + py]), sheet.frameWidth, sheet.frameHeight)
+      attack = bounds(pixels.map(([px, py]) => [x + px, y + py]), sheet.frameWidth, sheet.frameHeight, groundY)
     }
     return { frame, attack, hurt: null, ground: { frame, x: 0, y: 0 } }
   })
@@ -163,9 +163,9 @@ export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }:
   try {
     if (typeof attackPart === 'object' && attackPart !== null) {
       const { skill: parsed, motion, scale } = registeredMotion(game, skill)
-      return weaponBoxes(game, parsed, motion, attackPart.item, scale)
+      return weaponBoxes(game, parsed, motion, attackPart.item, scale, motion.groundY)
     }
-    const { png, partRig, rig, front, options, sheet, scale } = source(game, skill)
+    const { png, partRig, rig, front, options, sheet, scale, groundY } = source(game, skill)
     const { frameWidth: width, frameHeight: height, frameCount: count } = sheet
     const attackId = attackPart ?? options.attackPart
     const hurtId = hurtPart ?? options.hurtPart
@@ -198,11 +198,11 @@ export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }:
     }
     const frames = Array.from({ length: count }, (_, frame) => {
       const attack = bounds(raster ? framePixels(raster, frame, width, height, count === 1 ? undefined : frame === 0 ? 1 : frame - 1)
-        : pixels(frame, attackId === 'front-tips' ? front : [attackId], true), width, height)
-      const hurt = bounds(raster ? framePixels(raster, frame, width, height) : pixels(frame, hurtId === 'front-tips' ? front : [hurtId], false), width, height)
-      const ground = partRig?.groundY ?? rig?.info.ground_y
-      const groundY = ground === undefined ? (hurt ? hurt.y + hurt.height : 0) : ground + 1 - height
-      return { frame, attack, hurt, ground: { frame, x: attack ? Math.round(attack.x + attack.width / 2) : 0, y: groundY } }
+        : pixels(frame, attackId === 'front-tips' ? front : [attackId], true), width, height, groundY)
+      const hurt = bounds(raster ? framePixels(raster, frame, width, height) : pixels(frame, hurtId === 'front-tips' ? front : [hurtId], false), width, height, groundY)
+      const legacyRow = rig?.info.ground_y
+      const ground = groundY !== undefined ? 0 : legacyRow === undefined ? (hurt ? hurt.y + hurt.height : 0) : legacyRow + 1 - height
+      return { frame, attack, hurt, ground: { frame, x: attack ? Math.round(attack.x + attack.width / 2) : 0, y: ground } }
     })
     return scaledFrames(frames, scale)
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }

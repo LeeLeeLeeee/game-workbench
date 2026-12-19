@@ -92,7 +92,8 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	scene = {"attacker":{"x":position.x,"y":position.y}}
 	state = {"time":0,"x":position.x,"y":position.y,"aimX":position.x+1,"aimY":position.y,"castAt":-10000,
 		"readyAt":0,"stopUntil":0,"shots":[],"targets":[],"events":[],"serial":0,"casts":[],"facing":Vector2.RIGHT,"clock":0}
-	var rules := {"view":view,"hurtbox":options.get("hurtbox", DEFAULT_HURTBOX)}
+	var rules := {"view":view,"hurtbox":options.get("hurtbox", DEFAULT_HURTBOX),"hurtBoxY":{}}
+	if options.has("attackBoxY"): rules.attackBoxY = options.attackBoxY
 	if options.has("floorY"): rules.floorY = options.floorY
 	var item_damage := _item_damage(options.get("item"))
 	if not item_damage.is_empty(): rules.itemDamage = item_damage
@@ -146,6 +147,7 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 			var motion := Assets.motion(asset, name, motion_fps.get(name, fps))
 			if not motion.is_empty(): target.reactions[kind] = motion
 	_targets[id] = {"node":actor,"data":target,"motion":idle}
+	if options.has("hurtBoxY"): _core.rules.hurtBoxY[id] = options.hurtBoxY
 	state.targets.append(target)
 	return true
 
@@ -160,6 +162,7 @@ func remove_target(id: String):
 	state.targets.erase(link.data)
 	_positions.erase(link.node)
 	_assets.erase(id)
+	_core.rules.hurtBoxY.erase(id)
 	_targets.erase(id)
 
 func target_pose(id: String, motion: String, frame: int, facing: Vector2):

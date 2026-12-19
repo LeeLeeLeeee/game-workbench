@@ -425,7 +425,8 @@ export function hurtBoxToFeet(box: CombatBox): CombatBox {
 
 function readBox(value: Record<string, unknown>, path: string, problems: string[]): CombatBox {
   const r = new Reader(value, path)
-  const box = { x: r.int('x', -256, 256), y: r.int('y', -256, 256), width: r.int('width', 1, 256), height: r.int('height', 1, 256) }
+  const box: CombatBox = { x: r.int('x', -256, 256), y: r.int('y', -256, 256), width: r.int('width', 1, 256), height: r.int('height', 1, 256) }
+  if (Object.hasOwn(value, 'groundY')) box.groundY = r.int('groundY', Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
   problems.push(...r.problems)
   return box
 }
@@ -465,7 +466,8 @@ export function withDelivery(skill: SkillFile, kind: Delivery['kind'], view: Com
     skill.version === 1 && ref.at === 'hit' && ref.when === 'always' ? { ...ref, at: 'frame', frame: skill.hitFrame } : ref
   const top = view === 'top'
   const boxes = attackBoxes(skill).map((entry) => skill.version === 1 && top ? { ...entry, box: attackBoxToFeet(entry.box) } : entry)
-  const placeholder = Object.entries(DEFAULT_BOX).every(([key, value]) => skill.hitbox[key as keyof CombatBox] === value)
+  const placeholder = skill.hitbox.groundY === undefined &&
+    (['x', 'y', 'width', 'height'] as const).every(key => skill.hitbox[key] === DEFAULT_BOX[key])
   const previousBox = top && placeholder ? defaultAttackBox(view) : { ...skill.hitbox }
   return { ...skill, version: 2, combat, effects: skill.effects.map(retime), sounds: skill.sounds?.map(retime),
     hitboxes: kind === 'projectile' || kind === 'area' ? [] : boxes.length ? boxes : [{ id: 'attack', from: skill.activeStart, to: skill.activeEnd, group: 1, box: previousBox }] }

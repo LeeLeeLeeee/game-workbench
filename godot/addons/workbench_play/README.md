@@ -136,7 +136,9 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 
 해당 방향 동작이 없으면 기준 동작으로 돌아가고, 왼쪽을 향하면 좌우로 뒤집습니다. 같은 에셋·동작·방향의 누락 경고는 한 번만 냅니다. 방향 벡터가 0이면 기준 동작을 뒤집기 없이 씁니다.
 
-선택한 그림의 동작 항목에 가져온 방향 발 높이(`directionGroundY`)가 있으면 `pick`은 그 값을 `groundY`로 돌려줍니다. 뒤집어도 같은 값입니다. 발밑이 노드의 원점이고 `centered = false`인 스프라이트를 세울 때는 `offset.y = -float(choice.get("groundY", frame_height))`로 발 줄을 원점에 맞춥니다.
+`pick`은 선택한 동작의 `partRig.groundY` 또는 `directionGroundY`를 `groundY`로 돌려줍니다. 두 값이 있으면 리그 값을 쓰며, 뒤집어도 같은 값입니다. 동작 항목을 이미 읽었다면 `Directions.ground_y(entry)`로 같은 값을 얻을 수 있습니다. 두 값이 모두 없으면 `null`을 돌려줍니다. 발밑이 노드의 원점이고 `centered = false`인 스프라이트를 세울 때는 `offset.y = -float(choice.get("groundY", frame_height))`로 발 줄을 원점에 맞춥니다.
+
+방 편집기와 Godot은 방에서 정한 발 기준점, 리그 바닥선, 방향 바닥선, 등록된 발 기준점 순으로 적용합니다. 옆모습 전투에서 공격·피격 상자의 선택 필드 `box.groundY`는 상자를 그릴 때 쓴 발 줄입니다. Godot은 이 줄과 현재 그림의 발 줄 차이만큼 상자를 옮깁니다. 필드가 없는 상자는 등록 당시 발 기준을 사용합니다.
 
 ## 캐릭터 동작을 게임 상태에 잇기
 
