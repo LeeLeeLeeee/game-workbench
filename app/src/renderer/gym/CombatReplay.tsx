@@ -21,7 +21,7 @@ import { rectangle } from '../../shared/arenaGeometry'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView } from './combatPlayback'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
-import { findMotionFor } from '../../shared/motionUse'
+import { findMotionFor } from '../motionUse'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()

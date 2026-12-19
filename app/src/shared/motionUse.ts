@@ -4,29 +4,35 @@
  * (`workbench_play.gd` IDLE_NAMES).
  */
 export type MotionUse = 'idle' | 'walk' | 'attack'
+export type MotionNameKind = MotionUse | 'shoot'
+export type MotionNameRules = Record<MotionNameKind, readonly string[]>
+export type MotionNameRulesResult = { rules: MotionNameRules } | { error: string }
 
 export const MOTION_USES: readonly MotionUse[] = ['idle', 'walk', 'attack']
 export const MOTION_USE_LABEL: Record<MotionUse, string> = { idle: '대기', walk: '걷기', attack: '공격' }
+export const normalizeMotionName = (name: string): string => name.normalize('NFC').trim().toLowerCase()
 
-const NAMES: Record<MotionUse, readonly string[]> = {
-  idle: ['idle', '대기', '서 있기', '서있기'],
-  walk: ['walk', '걷기'],
-  attack: ['attack', '공격']
+function matches(name: string | null | undefined, names: readonly string[]): boolean {
+  return !!name && names.includes(normalizeMotionName(name))
 }
 
 /** The use of a motion name, or null when the name says none. */
-export function motionUse(name: string | null | undefined): MotionUse | null {
-  if (!name) return null
-  const key = name.normalize('NFC').trim().toLowerCase()
-  return MOTION_USES.find((use) => NAMES[use].includes(key)) ?? null
+export function motionUse(name: string | null | undefined, rules: MotionNameRules): MotionUse | null {
+  return MOTION_USES.find((use) => matches(name, rules[use]) || (use === 'attack' && matches(name, rules.shoot))) ?? null
 }
 
-/** The first motion used for `use` (by its own name, or by `of` for a direction's motion). */
-export function findMotionFor<T extends { name: string; of?: string | null }>(motions: readonly T[], use: MotionUse): T | undefined {
-  return motions.find((motion) => motionUse(motion.name) === use) ?? motions.find((motion) => motionUse(motion.of) === use)
+type NamedMotion = { name: string; of?: string | null }
+
+/** A motion's own name takes precedence over the base name recorded in `of`. */
+export function findNamedMotion<T extends NamedMotion>(motions: readonly T[], names: readonly string[]): T | undefined {
+  return motions.find(({ name }) => matches(name, names)) ?? motions.find(({ of }) => matches(of, names))
+}
+
+export function findMotionFor<T extends NamedMotion>(motions: readonly T[], use: MotionUse, rules: MotionNameRules): T | undefined {
+  return (use === 'attack' ? findNamedMotion(motions, rules.shoot) : undefined) ?? findNamedMotion(motions, rules[use])
 }
 
 /** 「대기 있음, 걷기 없음, 공격 있음」 for the asset screen's 「게임이 쓰는 동작」 line. */
-export function combatMotionLine(motions: readonly { name: string; of?: string | null }[]): string {
-  return MOTION_USES.map((use) => `${MOTION_USE_LABEL[use]} ${findMotionFor(motions, use) ? '있음' : '없음'}`).join(', ')
+export function combatMotionLine(motions: readonly NamedMotion[], rules: MotionNameRules): string {
+  return MOTION_USES.map((use) => `${MOTION_USE_LABEL[use]} ${findMotionFor(motions, use, rules) ? '있음' : '없음'}`).join(', ')
 }

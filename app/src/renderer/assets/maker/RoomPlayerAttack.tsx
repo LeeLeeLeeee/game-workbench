@@ -19,7 +19,9 @@ export function RoomPlayerAttack({ gameId, character, view, disabled }: {
         setProblem('')
         setStatus(next)
       }).catch((error: unknown) => {
-        if (id === request) setProblem(errorText(error))
+        if (id !== request) return
+        setStatus(null)
+        setProblem(errorText(error))
       })
     }
     load()

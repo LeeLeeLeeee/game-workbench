@@ -16,7 +16,7 @@ import { DEFAULT_ARENA, deliveryOf, type ArenaScene, type Delivery } from '../..
 import { useArenaLab } from './ArenaLab'
 import { useAttackerItem } from './heldWeapon'
 import type { ReplayParts } from './ArenaReplay'
-import { findMotionFor } from '../../shared/motionUse'
+import { findMotionFor } from '../motionUse'
 
 /** Box fields in words (the labels showed width and height). */
 const AXIS = { x: 'x', y: 'y', width: '폭', height: '높이' } as const

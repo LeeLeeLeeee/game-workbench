@@ -8,7 +8,7 @@ import { equipment, saveEquipment, weaponItems } from './equipment'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { getGame } from '../config'
-import { BrowserWindow, dialog, shell } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
 import { gameCodeHandoff } from './gameCodeHandoff'
@@ -21,7 +21,9 @@ import { getEffectMaterial } from './effectMaterial'
 import { existsSync } from 'node:fs'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
-import { createRoomPlayerAttack, createSkill, deleteEffect, deleteSkill, listPlayAssets, roomPlayerAttack, saveSkill } from './playAssets'
+import { createRoomPlayerAttack, createSkill, deleteEffect, deleteSkill, listPlayAssets, readMotionNameRules, roomPlayerAttack, saveSkill } from './playAssets'
+import { IPC } from '../../shared/ipc'
+import motionNamesFile from '../../shared/motionNames.json?asset'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
@@ -32,6 +34,8 @@ const busy = (agents: AgentOrchestrator, target: AgentTarget): boolean => agents
 
 /** Assets tab methods: listCharacters, getCharacter, setFps. */
 export function registerAssetsIpc(agents: AgentOrchestrator): void {
+  const motionNameRules = readMotionNameRules(motionNamesFile)
+  ipcMain.on(IPC.motionNameRules, (event) => { event.returnValue = motionNameRules })
   const busyOf = (gameId: string): CleanupBusy => ({
     animation: () => false,
     make: (char) => busy(agents, { kind: 'make', gameId, char })
@@ -86,8 +90,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveHurtboxes', (gameId, character, motion, hurtboxes) => saveHurtboxes(getGame(gameId).path, character, motion, hurtboxes))
   handle('deleteEffect', (gameId, id) => deleteEffect(getGame(gameId).path, id))
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
-  handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character))
-  handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view))
+  handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character, motionNameRules))
+  handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view, motionNameRules))
   handle('saveSkill', (gameId, skill) => saveSkill(getGame(gameId).path, skill))
   handle('deleteSkill', (gameId, id, checkOnly) => deleteSkill(getGame(gameId).path, id, checkOnly))
   handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))

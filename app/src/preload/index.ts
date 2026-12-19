@@ -81,6 +81,7 @@ const assets: AssetsApi = {
   createSkill: invoke('createSkill'),
   roomPlayerAttack: invoke('roomPlayerAttack'),
   createRoomPlayerAttack: invoke('createRoomPlayerAttack'),
+  motionNameRules: () => ipcRenderer.sendSync(IPC.motionNameRules) as InvokeResult<'motionNameRules'>,
   saveSkill: invoke('saveSkill'),
   deleteSkill: invoke('deleteSkill'),
   diagnoseExportExclusions: invoke('diagnoseExportExclusions'),
