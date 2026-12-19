@@ -18,7 +18,7 @@ import { useUnsaved } from '../control/appControl'
 import { stagingToProfile } from '../gym/bundles'
 import { defaultMotion, motionDurations } from '../gym/effects'
 import { bundleDiff, FeedbackBox, StagingReview, useCharacters, type ExperimentFocus } from './AttemptStage'
-import { CombatSettingsFields } from '../gym/CombatLab'
+import { CombatSettingsFields, type CombatLabStart } from '../gym/CombatLab'
 import { CombatCheckVenue, GodotView, MapView, type GodotPrimary } from '../gym/SkillViews'
 import { mapPreviewScene } from '../gym/mapPreviewScene'
 import { NumberInput } from '../gym/NumberInput'
@@ -132,7 +132,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   /** 할 일 or Workbench MCP: the experiment and attempt; `stage` is the replay MCP asked for (open_attempt). */
   focus?: { experiment: string; attempt: string; stage?: ExperimentFocus | null; justSavedMap?: boolean } | null
   /** 스킬·피격 실험: the contact and map scenes edited in full (placement, hurt box, reactions, targets, terrain). */
-  onCombat?: (id: string) => void
+  onCombat?: (id: string, start?: CombatLabStart) => void
   onOpenExperiment?: (experiment: string, attempt: string | null) => void
   onRequestMotion?: RequestMotion
   onClose?: () => void
@@ -229,14 +229,19 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const runTarget = { kind: 'experiment' as const, gameId, experiment: experiment.view?.experiment.id ?? '', attempt: attempt?.record.id ?? '' }
   const run = useAgentRun(runTarget)
   const queued = useQueued(runTarget)
-  const conditions: StagingConditions | null = attempt?.input?.staging?.conditions ?? experiment.view?.experiment.start.staging?.conditions ?? null
+  const staging = attempt?.input?.staging ?? known?.experiment.start.staging
+  const conditions = staging?.conditions ?? null
+  const mapStaging = pastAttempt?.input?.staging ?? staging
+  const savedArena = mapStaging?.conditions.combat?.arena ? mapStaging.conditions.combat : null
   const actors = characters.filter(isCharacter)
   const fallback: Stage = { target: actors.find((row) => row.name !== draft?.character)?.name ?? actors[0]?.name ?? '', facesLeft: false, scene: 'hit' }
   const shownStage: Stage = stage ?? (conditions ? { target: conditions.target.name, facesLeft: conditions.target.facesLeft, scene: conditions.scene } : fallback)
   // 장면이 다른 곳(조건 반복표·실험 조건)에서 바뀌면 그 장면에 맞는 결과로 읽는다.
   const shownResult: PreviewResult = (result === 'miss') === (shownStage.scene === 'miss') ? result : shownStage.scene === 'miss' ? 'miss' : 'hit'
-  const mapName = conditions?.combat?.map ?? characters.find((row) => row.kind === 'map')?.name ?? ''
-  const loadedViews = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', shownStage.target, mapName])
+  const mapName = savedArena ? savedArena.map ?? '' : conditions?.combat?.map ?? characters.find((row) => row.kind === 'map')?.name ?? ''
+  const mapPropName = savedArena?.prop ?? ''
+  const mapTargetName = (savedArena && mapStaging?.conditions.target.name) || shownStage.target
+  const loadedViews = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', mapStaging?.bundle.skill.character ?? '', shownStage.target, mapTargetName, mapName, mapPropName])
   // Hurt boxes saved from the range card ("character/motion"): laid over the loaded characters so the condition table,
   // the replays and the card all judge with the saved box before the sheet reopens (W8-H1 review P2-3).
   const [savedHurt, setSavedHurt] = useState<Record<string, FrameBox[]>>({})
@@ -278,7 +283,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mode: Compare = proposal ? compare : 'current'
   const side: Side = mode === 'alternate' ? slot : mode === 'proposal' ? 'proposal' : 'current'
   const shown = side === 'proposal' && proposal ? proposal : current
-  const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : shown?.skill.character) ?? null)
+  const mapReplay = savedArena && side === 'current' ? mapStaging?.bundle ?? shown : shown
+  const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : view === 'map' ? mapReplay?.skill.character : shown?.skill.character) ?? null)
   const itemSkills = item?.combat?.skills ?? []
   const missingItemSkill = itemSkills.length > 0 && !entry.gameNames?.some((name) => itemSkills.includes(name))
   // A projectile or an area attack has no attack boxes, and the file then drops them. This screen keeps the last ones
@@ -315,7 +321,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const draftMotion = findSkillMotion(views[draft.character]?.motions, draft.motion) ?? null
   const durationsOf = (m: typeof aMotion): number[] | null => m ? motionDurations({ durations: m.durations, fps: m.fps, frameCount: m.sheet.frameCount }) : null
   const rangeTarget: RangeTarget = { character: shownStage.target, title: tView?.displayName ?? shownStage.target, motion: tMotion, scale: tView?.gameScale }
-  const mapScene = conditions?.combat?.arena ? conditions.combat : mapPreviewScene(shown.skill, mapName || null, aView, tView, combatView)
+  const mapBundle = withCombat(mapReplay ?? shown)
+  const mapAttacker = views[mapBundle.skill.character] ?? null
+  const mapTarget = views[mapTargetName] ?? null
+  const mapAsset = views[mapName] ?? null
+  const mapProp = views[mapPropName] ?? null
+  const mapScene = savedArena ?? mapPreviewScene(mapBundle.skill, mapName || null, mapAttacker, mapTarget, combatView)
   const way = wayOf(draft)
   const changes = proposal ? bundleDiff(current, proposal) : []
   const mcpAttempt = mcp && known ? known.attempts.find((item) => item.record.id === mcp.attemptId) ?? null : null
@@ -403,7 +414,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const compareGroup = <div className="sk-seg sk-compare" role="group" aria-label="비교">
     {COMPARES.map((item) => <button key={item.id} type="button" aria-pressed={!mcp && mode === item.id} disabled={item.id !== 'current' && (!proposal || (item.id === 'alternate' && view !== 'app'))}
       title={item.id !== 'current' && !proposal ? '제안 기다리는 중' : item.id === 'alternate' && view !== 'app' ? '앱에서 미리 보기에서만' : undefined}
-      onClick={() => { setMcp(null); setCompare(item.id); setSlot('proposal') }}>{item.label}</button>)}
+      onClick={() => { setMcp(null); setCompare(item.id); setSlot('proposal') }}>{item.id === 'current' && view === 'map' && savedArena ? '실험 값' : item.label}</button>)}
   </div>
   const diffCard = proposal && <section className="sk-card sk-diff" aria-label="바뀐 곳">
     <h2 className="sk-card-title">바뀐 곳 {changes.length}개</h2>
@@ -465,8 +476,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
-  const mapView = <MapView gameId={gameId} item={item} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} map={views[mapName] ?? null}
-    scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined} />
+  const mapView = <MapView gameId={gameId} item={item} bundle={mapBundle} attacker={mapAttacker} target={mapTarget} targetName={mapTargetName} map={mapAsset} prop={mapProp}
+    scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={side === 'current' && savedArena ? '실험 값' : sideLabel}
+    onCombat={onCombat ? () => onCombat(entry.id, savedArena ? { bundle: mapBundle, scene: savedArena, target: mapTargetName } : undefined) : undefined} />
   // The basis that only says "from the values now" is in the help; one that names a result or a hand edit stays.
   const basis = basisOf(plan())
   const refine = <RefinePanel gameId={gameId} view={experiment.view} earlier={experiment.earlier} attemptId={focus?.attempt ?? null} plan={plan}
@@ -479,14 +491,25 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
 
   // ── 스킬 한 장 (Skill-Sheet.dc.html): 화면 머리, 보기 줄, 무대와 그 아래 탭, 옆 패널의 값 · 공격 범위 · 에이전트 ──
   const effectName = (id: string): string | undefined => effects.get(id)?.name
-  const summary = summaryLine(draft, durationsOf(draftMotion), effectName).split(' · ').slice(1).join(' · ')
+  const showMapSummary = view === 'map' && !mcpAttempt && savedArena !== null
+  const summarySkill = showMapSummary ? mapBundle.skill : draft
+  const summaryMotion = showMapSummary ? findSkillMotion(mapAttacker?.motions, summarySkill.motion) ?? null : draftMotion
+  const summaryEffectName = showMapSummary ? (id: string) => mapBundle.effects.find((effect) => effect.id === id)?.name : effectName
+  const [attackStyle, ...summaryParts] = summaryLine(summarySkill, durationsOf(summaryMotion), summaryEffectName).split(' · ')
+  const summary = summaryParts.join(' · ')
   const [badgeWord, ...badgeRest] = badge?.text.split(' · ') ?? []
   // Rule 5: 굵은 상태 · 다음: … · 요약. The line is cut at its end, so what turns things on comes before the summary.
   // 옛 형식 always says first that edits are not saved, the agent's state after it (U3 review).
   const legacy = draft.version === 1
   const savedMap = focus?.justSavedMap && view === 'map' && !attempt
-  const word = savedMap ? '실험 저장됨' : legacy ? '옛 형식' : badge ? badgeWord : save.kind === 'saved' ? '저장됨' : save.kind === 'saving' ? '저장 중' : '저장 안 됨'
-  const said = (legacy ? [savedMap ? '옛 형식 · 고쳐도 저장되지 않음' : '고쳐도 저장되지 않음', badge?.text ?? ''] : badge ? [badgeRest.join(' · ')] : []).filter(Boolean).join(' · ')
+  const saving = save.kind === 'saving'
+  const draftStatus = saving ? '스킬 변경 저장 중' : dirty || save.kind === 'error' ? '스킬 변경 저장 안 됨' : ''
+  const word = draftStatus || (savedMap ? '실험 저장됨' : legacy ? '옛 형식' : badge ? badgeWord : '저장됨')
+  const said = [
+    savedMap && draftStatus ? '실험 저장됨' : '',
+    legacy ? (savedMap || draftStatus ? '옛 형식 · 고쳐도 저장되지 않음' : '고쳐도 저장되지 않음') : '',
+    draftStatus || legacy ? badge?.text ?? '' : badgeRest.join(' · ')
+  ].filter(Boolean).join(' · ')
   // 다음: only for the 주 버튼 (rule 5 narrowed): 이 값으로 확정 when it is the one, else what turns Godot로 검사 on. An off
   // 보조 버튼's reason is in its title and "?".
   // 옛 형식 with no way: choosing one is what lets edits be saved, so it comes before the Godot condition.
@@ -527,7 +550,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }
   const head = <ScreenHeader back={onClose ? { label: '스킬·이펙트', onClick: onClose } : undefined} title={draft.name}
     notice={<>{!decision && <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임에서 안 씀 · 이름 정하기'}</Button>}{addonNotice}</>}
-    meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} more={more}
+    meta={`스킬 · ${attackStyle}`} status={status} more={more}
     actions={confirmState ? godotButton : undefined}
     primary={confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>{confirmState.label}</Button> : godotButton} />
   const godotStage = view === 'godot' && !mcpAttempt
@@ -615,7 +638,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         <ValueRow id="sk-value-hitstop" inputRef={(el) => { if (el) valueInputs.current.set('hitstop', el) }} label="타격 정지" unit="ms" value={draft.staging.hitstop} min={0} max={200} onCommit={(hitstop) => set({ staging: { ...draft.staging, hitstop } })} />
         <ValueRow id="sk-value-knockback" inputRef={(el) => { if (el) valueInputs.current.set('knockback', el) }} label="밀림" unit="px" value={draft.staging.knockback} min={0} max={40} onCommit={(knockback) => set({ staging: { ...draft.staging, knockback } })} />
         <ValueRow label="피해량" unit="" value={draft.damage} min={0} max={9999} onCommit={(damage) => set({ damage })} />
-        {issues.length > 0 && <ul className="sk-problem" role="alert">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
+        {!dirty && issues.length > 0 && <ul className="sk-problem" role="alert">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
         <SkillBundleFields key={entry.id} draft={draft} set={set} plays={plays} effects={effects} />
         {singleEffects && groupRow(singleEffects)}
         <div className="sk-groups" role="group" aria-label="모든 값">
@@ -634,8 +657,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       {diffCard}
       {pastNote}
       {refine}
-      <LookCard key={`${gameId}/${draft.id}`} gameId={gameId} bundle={withCombat(shown)} scene={mapScene} attacker={aView} target={tView}
-        map={views[mapName] ?? null} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
+      <LookCard key={`${gameId}/${draft.id}`} gameId={gameId} bundle={mapBundle} scene={mapScene} attacker={mapAttacker} target={mapTarget}
+        map={mapAsset} prop={mapProp} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
     </div>
   </>
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
@@ -652,7 +675,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const which = confirmState !== null && pastAttempt !== null && attempt !== null && (pastOther || pastAttempt.record.id !== attempt.record.id)
   // 할 일: a result made with pictures that changed since cannot be confirmed; why is said here (V3 review P2).
   const blocked = decision && attempt?.state === 'review' ? attempt.adoptBlock : null
-  const sideNotice = save.kind === 'error' || notice || confirmProblem || conflict || deliveryConflict || which || blocked || missingItemSkill ? <>
+  const draftProblems = dirty && issues.length > 0
+  const sideNotice = draftProblems || save.kind === 'error' || notice || confirmProblem || conflict || deliveryConflict || which || blocked || missingItemSkill ? <>
+    {draftProblems && <ul className="sk-problem">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
     {save.kind === 'error' && <p>{saveText(save)}</p>}
     {missingItemSkill && <p>이 무기의 스킬 목록에 없음</p>}
     {blocked && <p>{blocked}</p>}

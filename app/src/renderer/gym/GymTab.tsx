@@ -14,7 +14,7 @@ import { ExperimentSheet } from '../skills/ExperimentSheet'
 import type { ExperimentFocus } from '../skills/AttemptStage'
 import { reportGymMode } from '../control/appControl'
 import { PlayLibrary, type PlayOpen } from '../assets/play/PlayLibrary'
-import { CombatLab } from './CombatLab'
+import { CombatLab, type CombatLabStart } from './CombatLab'
 import './gym.css'
 
 export type SkillsMode = 'library' | 'experiments' | 'effects' | 'combat'
@@ -45,6 +45,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   const [mode, setMode] = useState<SkillsMode>(focused ? 'experiments' : initialMode)
   const [library, setLibrary] = useState<{ play: PlayOpen | null; key: number }>({ play: initialMode === 'library' ? initialPlay : null, key: 0 })
   const [playLocation, setPlayLocation] = useState<PlayLocation | null>(initialMode !== 'library' && initialPlay?.id ? { kind: initialPlay.kind, id: initialPlay.id } : null)
+  const [combatStart, setCombatStart] = useState<CombatLabStart | null>(null)
   const [page, setPage] = useState<ExperimentPage | null>(focused ? { id: focused.experimentId, attempt: focused.attemptId, stage: focused } : null)
   const [problem, setProblem] = useState<string | null>(null)
   const focusNonce = focused?.nonce
@@ -58,7 +59,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
     return () => reportGymMode(null)
   }, [mode])
   const openPlay = (location: PlayLocation): void => { setLibrary((current) => ({ play: location, key: current.key + 1 })); setMode('library') }
-  const combat = (id: string): void => { setPlayLocation({ kind: 'skill', id }); setMode('combat') }
+  const combat = (id: string, start: CombatLabStart | null = null): void => { setPlayLocation({ kind: 'skill', id }); setCombatStart(start); setMode('combat') }
   // 실험으로 남기기 in a lab: the experiment is made with what the lab shows and opens as its page, where the request is written.
   const experiment = (start: ExperimentStart): void => {
     setProblem(null)
@@ -81,7 +82,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
       frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   // 스킬·피격 실험 (V4) has the same frame as 자유 실험: its 화면 머리 has the way back and where it was opened from.
   if (mode === 'combat') return <main className="gym-workspace"><div className="skills-library">
-    <CombatLab gameId={gameId} onRequestMotion={onRequestMotion} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
+    <CombatLab gameId={gameId} onRequestMotion={onRequestMotion} playLocation={playLocation} start={combatStart} onPlayAsset={openPlay} onExperiment={experiment}
       frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   return <main className="gym-workspace">
     <header className="gym-workspace-head"><div><div className="eyebrow">스킬·이펙트</div><h1 className="h-page">스킬·피격 실험</h1></div>

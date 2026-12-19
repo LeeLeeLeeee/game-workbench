@@ -1,3 +1,4 @@
+import type { CombatLabStart } from '../gym/CombatLab'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { runBadge } from '../../shared/gymStatus'
@@ -67,7 +68,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   onRequestMotion?: RequestMotion
   onLogic: (scene: string) => void; onOpenSkill: (id: string) => void; onOpenSettings: () => void
   onClose?: () => void
-  onCombat?: (id: string) => void
+  onCombat?: (id: string, start?: CombatLabStart) => void
 }) {
   // Only the latest read lands: an older one finishing late does not put back what a file change replaced.
   const { data: view, error: problem, reload: load } = useWorkbenchQuery<ExperimentView>((wb) => wb.getExperiment(gameId, experimentId), [experimentId],

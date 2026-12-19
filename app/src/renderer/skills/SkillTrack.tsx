@@ -490,22 +490,24 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
   const choose = (choice: string): void => set({ choice, code: null, showCode: false })
   return createPortal(<div ref={box} className="tr-pop" role="dialog" aria-label="동작 사건 더하기" style={{ width: POP_WIDTH }}>
     <b className="tr-detail-name">동작 사건 더하기</b>
-        <div className="tr-pop-choices" role="radiogroup" aria-label="사건 이름">
-      {PRESETS.map((id) => <Button key={id} role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === id} disabled={taken.includes(id)}
-        onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : <Picked on={adding.choice === id} />}</Button>)}
-      <Button role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름<Picked on={adding.choice === 'custom'} /></Button>
+    <div className="tr-pop-body">
+      <div className="tr-pop-choices" role="radiogroup" aria-label="사건 이름">
+        {PRESETS.map((id) => <Button key={id} role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === id} disabled={taken.includes(id)}
+          onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : <Picked on={adding.choice === id} />}</Button>)}
+        <Button role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름<Picked on={adding.choice === 'custom'} /></Button>
+      </div>
+      {/* W77 review: the custom row keeps its place while hidden, so 더하기 and 그만두기 do not move when a choice changes. */}
+      <div className="tr-pop-custom" style={{ visibility: adding.choice === 'custom' ? 'visible' : 'hidden' }} inert={adding.choice !== 'custom'}>
+        <input className="input" value={adding.name} maxLength={EVENT_NAME_MAX} aria-label="보이는 이름"
+          onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onAdd() }} />
+        <span className="caption">코드 이름 <code>{code || '—'}</code></span>
+        <Button variant="text" aria-expanded={adding.showCode} onClick={() => set({ showCode: !adding.showCode, code: null })}>{adding.showCode ? '자동으로' : '고치기'}</Button>
+        {adding.showCode && <input className="input tr-code-input" value={adding.code ?? code} aria-label="코드 이름" title="영문 소문자로 시작 · a-z·0-9·_"
+          onChange={(e) => set({ code: e.target.value.trim() })} />}
+      </div>
+      <label className="tr-field"><span className="caption">그림</span>
+        <NumberInput value={adding.frame + 1} min={1} max={frames} label="더할 동작 사건 그림 번호" onCommit={(frame) => set({ frame: frame - 1 })} /><span className="caption">번 / {frames}</span></label>
     </div>
-    {/* W77 review: the custom row keeps its place while hidden, so 더하기 and 그만두기 do not move when a choice changes. */}
-    <div className="tr-pop-custom" style={{ visibility: adding.choice === 'custom' ? 'visible' : 'hidden' }} inert={adding.choice !== 'custom'}>
-      <input className="input" value={adding.name} maxLength={EVENT_NAME_MAX} aria-label="보이는 이름"
-        onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onAdd() }} />
-      <span className="caption">코드 이름 <code>{code || '—'}</code></span>
-      <Button variant="text" aria-expanded={adding.showCode} onClick={() => set({ showCode: !adding.showCode, code: null })}>{adding.showCode ? '자동으로' : '고치기'}</Button>
-      {adding.showCode && <input className="input tr-code-input" value={adding.code ?? code} aria-label="코드 이름" title="영문 소문자로 시작 · a-z·0-9·_"
-        onChange={(e) => set({ code: e.target.value.trim() })} />}
-    </div>
-    <label className="tr-field"><span className="caption">그림</span>
-      <NumberInput value={adding.frame + 1} min={1} max={frames} label="더할 동작 사건 그림 번호" onCommit={(frame) => set({ frame: frame - 1 })} /><span className="caption">번 / {frames}</span></label>
     <div className="tr-pop-actions">
       <span className="caption tr-pop-why" role="status">{blocked}</span>
       <Button variant="text" onClick={() => setAdding(null)}>그만두기</Button>

@@ -114,11 +114,12 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
               const character = actor ? actor.displayName?.trim() || readableAssetName(actor.name) : '캐릭터 없음'
               const subject = [character, readableAssetName(entry.skill?.motion)].filter(Boolean).join(' ')
               const description = entry.skill?.description?.trim() || subject
-              const linkedEffects = entry.skill ? skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name) : null
+              const effectCount = entry.skill ? skillEffectReferences(entry.skill).length : 0
+              const linkedEffects = entry.skill && effectCount > 0 ? skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name) : undefined
               const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} badge={badge} onSelect={() => onSkill(entry.id)}
-                subtitle={entry.skill ? description : entry.problem ?? ''}
+                subtitle={entry.skill ? description : entry.problem ?? ''} linkedEffects={linkedEffects}
                 chips={<>{!names && <Badge text="미사용" tier="notyet" />}
-                  {entry.skill && <span title={`이펙트 ${linkedEffects}`}><Badge text={`이펙트 ${skillEffectReferences(entry.skill).length}개`} tier="done" /></span>}</>}
+                  {entry.skill && <span title={linkedEffects && `이펙트 ${linkedEffects}`}><Badge text={`이펙트 ${effectCount}개`} tier="done" /></span>}</>}
                 gameNames={names}
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
                   : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />
@@ -157,17 +158,19 @@ function SkillCharacterThumb({ sheet }: { sheet: SpriteSheet }) {
   return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 116)} />
 }
 
-function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames, chips }: {
-  name: string; kindLabel?: string; subtitle: string; badge: BadgeView | null; thumb: ReactNode; onSelect: () => void; gameNames?: string; chips?: ReactNode
+function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames, chips, linkedEffects }: {
+  name: string; kindLabel?: string; subtitle: string; badge: BadgeView | null; thumb: ReactNode; onSelect: () => void; gameNames?: string; chips?: ReactNode; linkedEffects?: string
 }) {
   return (
-    <button type="button" className="al-card" title={[name, kindLabel, subtitle].filter(Boolean).join(' · ')} onClick={onSelect}>
+    <button type="button" className="al-card" title={[name, kindLabel, subtitle].filter(Boolean).join(' · ')}
+      aria-description={linkedEffects && `이펙트 ${linkedEffects}`} onClick={onSelect}>
       <span className="al-thumb al-thumb-dark" aria-hidden="true">{thumb}</span>
       <span className="al-name">{name}</span>
       {kindLabel && <span className="al-kind">{kindLabel}</span>}
       {(badge || chips) && <span className="al-status">{badge && <Badge {...badge} />}{chips}</span>}
       <span className="al-subtitle">{subtitle}</span>
       {gameNames && <span className="al-subtitle" title={gameNames}>게임에서 사용 중 · {gameNames}</span>}
+      {linkedEffects && <span className="al-effect-names" aria-hidden="true">이펙트 {linkedEffects}</span>}
     </button>
   )
 }
