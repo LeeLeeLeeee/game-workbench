@@ -325,6 +325,45 @@ test.describe('방 구성과 배치', () => {
     expect(await request.boundingBox()).toEqual(initial)
   })
 
+  test('상세 설정에서 저장한 방은 다음 빠른 요청으로 덮어쓰지 않는다', async () => {
+    setGamePalette(game)
+    await app.evaluate(({ ipcMain }, channel) => {
+      type Handler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+      const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+      const send = handlers.get(channel)
+      if (!send) throw new Error('makerSend handler missing')
+      let fail = true
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, (event, ...args: unknown[]) => {
+        if (!fail) return send(event, ...args)
+        fail = false
+        return { ok: false, problems: [{ field: 'request', message: '시험 요청 저장 실패' }] }
+      })
+    }, IPC.makerSend)
+    const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
+    const fill = async (name: string, description: string) => {
+      await page.getByLabel('방 이름', { exact: true }).fill(name)
+      await page.getByRole('textbox', { name: '어떤 방인가요?', exact: true }).fill(description)
+      await page.getByRole('button', { name: '방 콘셉트 요청하기', exact: true }).click()
+    }
+    await roomTab.click()
+    await fill('first_room', '첫 번째 방 기록')
+    await expect(page.getByRole('alert').filter({ hasText: '시험 요청 저장 실패' })).toBeVisible()
+    await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
+    await page.getByRole('button', { name: '만들기 시작', exact: true }).click()
+    const first = join(game, 'art/make/first_room')
+    const files = ['spec.json', 'requests/manifest.json']
+    await expect.poll(() => existsSync(join(first, files[1]))).toBe(true)
+    expect(existsSync(join(first, 'status.json'))).toBe(false)
+    const before = files.map(file => readFileSync(join(first, file), 'utf8'))
+    await roomTab.click()
+    await fill('second_room', '두 번째 방 기록')
+    const second = join(game, 'art/make/second_room')
+    await expect.poll(() => existsSync(join(second, files[1]))).toBe(true)
+    expect(files.map(file => readFileSync(join(first, file), 'utf8'))).toEqual(before)
+    expect(readFileSync(join(second, files[0]), 'utf8')).toContain('두 번째 방 기록')
+  })
+
   test('쿼터뷰 방은 홀수 타일을 거부하고 재료 없이 마름모 격자를 쓴다', async () => {
     setGamePalette(game)
     const { dir, form } = await openForm(game, page, 'quarter_map')
@@ -342,9 +381,12 @@ test.describe('방 구성과 배치', () => {
     await tile.blur()
     await expect.poll(() => JSON.parse(readFileSync(join(game, 'art/make/_game.json'), 'utf8'))).toMatchObject({ tileSize: 16, view: 'quarter' })
     await form.getByRole('button', { name: '자세히 정하기 접기', exact: true }).click()
+    await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
+    await form.getByLabel('가로 칸', { exact: true }).fill('7')
+    await expect(form.getByText('방 크기 확인 필요', { exact: true })).toBeVisible()
     await form.getByLabel('가로 칸', { exact: true }).fill('8')
     await form.getByLabel('세로 칸', { exact: true }).fill('10')
-    const guide = form.getByRole('img', { name: '맵 칸 구성', exact: true })
+    const guide = form.getByRole('img', { name: '방 칸 구성', exact: true })
     await expect(guide.locator('path')).toHaveCount(80)
     await expect(guide).toHaveAttribute('viewBox', '0 0 144 72')
     await expect(guide.locator('path').first()).toHaveAttribute('d', /l8 4l-8 4l-8 -4z/)

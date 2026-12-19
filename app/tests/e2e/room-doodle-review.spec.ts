@@ -94,10 +94,10 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   image(join(dir, '01-design/a.png'), 160, 80, 0x805030ff)
   image(join(dir, '01-design/b.png'), 128, 128)
   const boundaryFailure = '컨셉에 맵 영역이 없습니다. --box X Y W H'
-  if (options.adjustBoundary) {
+  if (options.adjustBoundary || options.rejectedDesign) {
     const png = new PNG({ width: 160, height: 80 })
     for (let y = 6; y < 74; y++) for (let x = 12; x < 148; x++) {
-      png.data.writeUInt32BE(0x805030ff, (y * png.width + x) * 4)
+      png.data.writeUInt32BE(x < 80 ? 0x805030ff : 0x307050ff, (y * png.width + x) * 4)
     }
     write(join(dir, '01-design/a.png'), PNG.sync.write(png))
   }
@@ -127,7 +127,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
     status.steps['01-design'].candidates.push('01-design/c.png', '01-design/d.png')
     if (options.rejectedDesign) {
       status.steps['01-design'].candidates = []
-      write(join(dir, '01-design/b.preview.json'), JSON.stringify({
+      write(join(dir, '01-design/a.preview.json'), JSON.stringify({
         ...preview, ok: false, fits: false,
         problems: ['컨셉에 맵 영역이 없습니다. 마름모를 채워 디자인을 다시 요청하거나 --box X Y W H로 원본의 마름모 영역을 지정하세요.']
       }))
@@ -571,24 +571,37 @@ test('quarter 01 adjusts a failed boundary on the same picture and saves the pre
   await candidate.getByLabel('왼쪽', { exact: true }).fill('20')
   await candidate.getByLabel('위', { exact: true }).fill('10')
   await candidate.getByLabel('너비', { exact: true }).fill('120')
-  await expect(diamond).toHaveAttribute('points', '80,10 140,40 80,70 20,40')
+  await expect(diamond).toHaveAttribute('points', '68,10 140,48.4 92,74 20,35.6')
+  await candidate.getByLabel('높이', { exact: true }).fill('60')
+  await expect(diamond).toHaveAttribute('points', '68,10 140,46 92,70 20,34')
+  await candidate.getByLabel('높이', { exact: true }).fill('64')
   const shots = process.env.WB_W2_SHOTS
   if (shots) await page.screenshot({ path: join(shots, 'g2-boundary-adjust.png'), animations: 'disabled' })
   await candidate.getByRole('button', { name: '경계 적용', exact: true }).click()
   await expect(candidate.getByText('미리보기: 바닥 경계를 못 찾음', { exact: true })).toHaveCount(0)
   const report = JSON.parse(readFileSync(join(dir, '01-design/a.preview.json'), 'utf8'))
-  expect(report).toMatchObject({ ok: true, fits: true, mapBoundary: { method: 'manual', box: [20, 10, 120, 60] } })
+  expect(report).toMatchObject({ ok: true, fits: true, mapBoundary: { method: 'manual', box: [20, 10, 120, 64] } })
   await page.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
   await expect(candidate.locator('.mk-room-doodle-overlay')).toHaveCount(1)
 })
 
-test('quarter 01 explains the missing edge even when the only picture failed its check', async () => {
-  const { page } = await openReview('01-design', [], { quarter: true, rejectedDesign: true })
-  const failed = page.locator('.mk-figure').filter({ has: page.getByRole('img', { name: '제외된 후보 1', exact: true }) })
-  await expect(page.getByText('미리보기: 바닥 경계를 못 찾음', { exact: true }).first()).toBeVisible()
+test('quarter 01 restores the only excluded candidate by adjusting its boundary', async () => {
+  const { page, dir } = await openReview('01-design', [], { quarter: true, rejectedDesign: true })
+  const failed = page.locator('.mk-candidate').filter({ has: page.getByRole('img', { name: '제외된 후보 1', exact: true }) })
+  await expect(failed.getByText('미리보기: 바닥 경계를 못 찾음', { exact: true })).toBeVisible()
   await expect(failed.getByRole('img')).toBeVisible()
   await expect(failed.locator('.mk-room-doodle-overlay')).toHaveCount(0)
   await expect(page.getByText('--box X Y W H', { exact: false })).toHaveCount(0)
+  await failed.getByRole('button', { name: '바닥 경계 조절', exact: true }).click({ timeout: 5_000 })
+  await failed.getByLabel('왼쪽', { exact: true }).fill('20')
+  await failed.getByLabel('위', { exact: true }).fill('10')
+  await failed.getByLabel('너비', { exact: true }).fill('120')
+  await failed.getByRole('button', { name: '경계 적용', exact: true }).click()
+  await expect(failed).toHaveCount(0)
+  await expect(page.getByRole('img', { name: '후보 1', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '후보 1 받기 (1)', exact: true })).toBeEnabled()
+  const status = JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')) as StatusFile
+  expect(status.steps['01-design']).toMatchObject({ state: 'needs_review', candidates: ['01-design/a.png'] })
 })
 
 test('quarter 02 retries conversion from the failed picture after adjusting its boundary', async () => {
@@ -602,6 +615,7 @@ test('quarter 02 retries conversion from the failed picture after adjusting its 
   await failed.getByLabel('왼쪽', { exact: true }).fill('20')
   await failed.getByLabel('위', { exact: true }).fill('10')
   await failed.getByLabel('너비', { exact: true }).fill('120')
+  await failed.getByLabel('높이', { exact: true }).fill('60')
   const shots = process.env.WB_W2_SHOTS
   if (shots) await page.screenshot({ path: join(shots, 'g2-boundary-retry.png'), animations: 'disabled' })
   await failed.getByRole('button', { name: '경계 적용', exact: true }).click()

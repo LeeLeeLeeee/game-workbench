@@ -771,6 +771,33 @@ test('quarter room marks a blocked entrance on a color-block floor and opens onl
   expect(sha256File(fixture.installedMap)).toBe(installed)
 })
 
+for (const obstacle of ['wall', 'height'] as const) {
+  test(`quarter room marks an isolated entrance blocked by ${obstacle}`, async () => {
+    const fixture = createRoomWithSentDoodle(game, 'quarter')
+    const edited = readPlacement(game, sentDoodleRoom)
+    const blocked = [[0, 2], [0, 4], [1, 2], [1, 4]]
+      .map(([x, y]) => ({ x, y, pass: 'block' as const }))
+    const base = { ...edited, exits: [{ id: 'west', cell: [0, 3] as Point }], passEdits: blocked }
+    const walls = base.walls.map((row, y) => row.map((wall, x) => x === 1 && y === 3 ? 'gray_wall' : wall))
+    const wallPieces = base.wallPieces.map((row, y) => row.map((piece, x) => x === 1 && y === 3 ? 0 : piece))
+    const heights = base.terrain.map((row, y) => row.map((_, x) => x === 1 && y === 3 ? '1' : '0').join(''))
+    const placement = writeMapOutput(obstacle === 'wall'
+      ? { ...base, walls, wallPieces, wallSets: [{ name: 'gray_wall', height: 32, lowHeight: 8 }] }
+      : { ...base, version: 3, heights, stairs: [], heightStep: base.tileSize / 2, heightFaces: 'gray_wall' }, {})
+    writeFileSync(fixture.workFile, JSON.stringify(placement))
+    if (obstacle === 'height') writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2, 3] }))
+    await openSentDoodleRoom()
+    const callout = room().locator('.room-blocked-entry')
+    const marks = room().locator('.room-blocked-entry-mark')
+    await expect(callout).toContainText('안쪽 칸 (1, 3)')
+    await expect(marks).toHaveCount(2)
+    await callout.getByRole('button', { name: '안쪽 칸 보기', exact: true }).click()
+    await expect(marks).toHaveCount(2)
+    await expect(callout.getByRole('button', { name: '안쪽 한 칸 열기', exact: true })).toHaveCount(0)
+    expect(readPlacement(game, sentDoodleRoom).pass).toEqual(placement.pass)
+  })
+}
+
 test('counts side-view props separately from pictures in the room republish dialog', async () => {
   createRoomWithSentDoodle(game, 'side')
   await openSentDoodleRoom()

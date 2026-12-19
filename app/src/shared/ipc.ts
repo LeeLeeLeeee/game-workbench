@@ -136,6 +136,7 @@ export const IPC = {
   makerPreviewRequests: 'wb:maker-preview-requests',
   makerSend: 'wb:maker-send',
   makerConfirm: 'wb:maker-confirm',
+  makerRoomProjection: 'wb:maker-room-projection',
   makerRoomBoundary: 'wb:maker-room-boundary',
   makerMapTerrain: 'wb:maker-map-terrain',
   makerRedo: 'wb:maker-redo',

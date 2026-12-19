@@ -4,7 +4,7 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/hu
 import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
-import { confirmationReason } from '../../../shared/maker/job'
+import { confirmationReason, designReadyForRejectedPick } from '../../../shared/maker/job'
 import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePosition, type StrongerRetry } from '../../../shared/agents'
 import { registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
@@ -719,9 +719,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle, patches?: readonly TouchPatchRect[] | null, stageOverlay?: ImageOverlay) => {
     const preview = quarterMap ? view.previews[file] : null
     const retryBoundary = failedBoundary && file === failedConcept?.file
-    const previewBoundaryFailed = preview?.problems.some(isRoomBoundaryProblem)
-    const adjustBoundary = quarterMap && !frozen && !view.stale && (retryBoundary ||
-      (designDoodleView && pickStep?.candidates.includes(file) && previewBoundaryFailed))
+    const checks = view.rejectedChecks?.[file] ?? []
+    const previewBoundaryFailed = preview?.problems.some(isRoomBoundaryProblem) ||
+      checks.some(check => isRoomBoundaryProblem(check.detail))
+    const restoreCandidate = rejected.includes(file) && designReadyForRejectedPick(job) &&
+      !checks.some(check => check.severity !== 'warning' && !isRoomBoundaryProblem(check.detail))
+    const adjustBoundary = quarterMap && !rejectedPickDisabled && (retryBoundary ||
+      (designDoodleView && (pickStep?.candidates.includes(file) || restoreCandidate) && previewBoundaryFailed))
     return <MakerImage
       key={file}
       gameId={gameId}

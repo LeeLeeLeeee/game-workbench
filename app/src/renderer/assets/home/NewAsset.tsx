@@ -878,7 +878,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
               const previous = doodleUndo.take()
               if (previous) setDoodleChange({ ...previous, meanings: doodle.draft.meanings })
             }} />}
-          {!mapValid && <p className="caption">맵 크기 확인 필요</p>}
+          {!mapValid && <p className="caption">방 크기 확인 필요</p>}
           {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
             onClick={() => void prepareDraft()}>낙서 저장</Button>}
         </details>}

@@ -103,13 +103,17 @@ type QuickRoomDraft = {
   created?: string
 }
 
+export function useQuickRoomDrafts() {
+  return useSessionSlot('quick-room-drafts', () => new Map<string, QuickRoomDraft>())
+}
+
 function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, onImport }: {
   overview: AssetOverview | null
   gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
   onPickPalette?: () => void; onImport: () => void
 }) {
   const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
-  const drafts = useSessionSlot('quick-room-drafts', () => new Map<string, QuickRoomDraft>())
+  const drafts = useQuickRoomDrafts()
   const [draft, setDraft] = useState<QuickRoomDraft>(() => drafts.get(gameId) ?? {
     title: '', typedWidth: null, typedHeight: null, description: '', picked: { tilesets: null, wallSets: [], props: [] },
   })
@@ -165,13 +169,16 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
     setError(null)
     try {
       const initial = assetId(title)
+      const previous = created ? await window.wb.makerGet(gameId, created) : null
+      const reusable = previous && !previous.job.sent && !previous.job.started ? previous.char : undefined
+      if (created && !reusable) update({ created: undefined })
       const ids = await window.wb.makerDefaults(gameId)
       const taken = new Set([...(ids.assetIds?.drafts ?? []), ...(ids.assetIds?.registered.map((asset) => asset.name) ?? [])].map((name) => name.toLowerCase()))
-      const name = created ?? (taken.has(initial.toLowerCase()) ? suggestId(initial, taken) : initial)
+      const name = reusable ?? (taken.has(initial.toLowerCase()) ? suggestId(initial, taken) : initial)
       const selected = (key: typeof MAP_ASSET_FIELDS[number]['key']): string[] => choices[key]
         .filter((asset) => used[key]?.includes(asset.name)).map((asset) => asset.name)
       const map = { ...setup, tilesets: selected('tilesets'), wallSets: selected('wallSets'), props: selected('props') }
-      if (created) requireOk(await window.wb.makerSaveSetup(gameId, name, { kind: 'map', map }))
+      if (reusable) requireOk(await window.wb.makerSaveSetup(gameId, name, { kind: 'map', map }))
       else {
         requireOk(await window.wb.makerCreate(gameId, name, { kind: 'map', map }))
         update({ created: name })

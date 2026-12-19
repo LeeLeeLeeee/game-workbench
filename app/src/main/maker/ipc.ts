@@ -3,6 +3,8 @@ import type { InvokeArgs, InvokeMethod, InvokeResult } from '../../shared/ipc'
 import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
 import { existsSync } from 'node:fs'
 import { isRoomBoundaryProblem, ROOM_BOUNDARY_NOT_FOUND } from '../../shared/maker/files'
+import { designReadyForRejectedPick } from '../../shared/maker/job'
+import type { Point } from '../../shared/maker/projection'
 import { readFile } from 'node:fs/promises'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join, relative } from 'node:path'
@@ -218,6 +220,32 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return null
   }
   handleMakeWrite('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
+  handle('makerRoomProjection', async (gameId, char): Promise<Point[]> => {
+    const problem = '방 바닥 경계를 표시할 수 없습니다.'
+    if (!ASSET_NAME.test(char)) throw new Error(problem)
+    const spec = store(gameId).readSpec(char)
+    if (spec?.kind !== 'map' || spec.map.view !== 'quarter') throw new Error(problem)
+    const game = getGame(gameId).path
+    const { path } = registrationPath(game, relative(game, join(makeDir(game), char)))
+    const repo = dirname(app.getAppPath())
+    const env = await toolEnv()
+    return new Promise((resolve, reject) => {
+      execFile('python3', [join(repo, 'tools/map/pixel.py'), path, '--projection'],
+        { cwd: repo, env, timeout: 15_000 }, (error, stdout) => {
+          if (!error) {
+            try {
+              const points: unknown = JSON.parse(stdout)
+              if (Array.isArray(points) && points.length === 4 && points.every((point: unknown): point is Point =>
+                Array.isArray(point) && point.length === 2 && point.every((n: unknown) => typeof n === 'number' && n >= 0 && n <= 1))) {
+                resolve(points)
+                return
+              }
+            } catch { /* The error is shown beside the boundary controls. */ }
+          }
+          reject(new Error(problem))
+        })
+    })
+  })
   handleMakeWrite('makerRoomBoundary', async (gameId, char, file, sha256, box, retry): Promise<MakerActionResult> => {
     const problem = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '02-pixel', message }] })
     if (!ASSET_NAME.test(char) || !/^01-design\/[^/\\]+\.png$/.test(file) || !/^[a-f0-9]{64}$/.test(sha256) ||
@@ -234,7 +262,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     }
     const design = view.job.steps.find(step => step.id === '01-design')
     const pixel = view.job.steps.find(step => step.id === '02-pixel')
-    const candidateFailed = design?.candidates.includes(file) && view.previews[file]?.problems.some(isRoomBoundaryProblem)
+    const restoreCandidate = !retry && view.rejected?.includes(file) && designReadyForRejectedPick(view.job) &&
+      !(view.rejectedChecks?.[file] ?? []).some(check => check.severity !== 'warning' && !isRoomBoundaryProblem(check.detail))
+    const candidateFailed = (design?.candidates.includes(file) || restoreCandidate) &&
+      (view.previews[file]?.problems.some(isRoomBoundaryProblem) ||
+        view.rejectedChecks?.[file]?.some(check => isRoomBoundaryProblem(check.detail)))
     const pixelFailed = pixel?.state === 'failed' && design?.outputs.find(output => output.file.endsWith('.png'))?.file === file &&
       (isRoomBoundaryProblem(pixel.message) || pixel.checks.some(check => isRoomBoundaryProblem(check.detail)))
     if (retry ? !pixelFailed : !candidateFailed) return problem('바닥 경계를 조절할 그림을 다시 열어 주세요.')
@@ -248,7 +280,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       const env = await toolEnv()
       await new Promise<void>((resolve, reject) => {
         execFile('python3', [join(repo, 'tools/map/pixel.py'), path, retry ? '--recover' : '--preview', file,
-          '--source-sha256', sha256, '--box', ...box.map(String)], { cwd: repo, env, timeout: 60_000 }, (error, _stdout, stderr) => {
+          '--source-sha256', sha256, '--box', ...box.map(String), ...(restoreCandidate ? ['--restore-candidate'] : [])], { cwd: repo, env, timeout: 60_000 }, (error, _stdout, stderr) => {
           if (error) reject(new Error(stderr.trim() ? pythonToolProblem(stderr, error.message) : '칸 색상표를 다시 만들지 못했습니다.'))
           else resolve()
         })

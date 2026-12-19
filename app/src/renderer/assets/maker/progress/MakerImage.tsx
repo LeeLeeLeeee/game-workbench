@@ -174,7 +174,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
           {picture}
           {size && patches && <TouchPatchOverlay regions={patches} width={size[0]} height={size[1]} className="mk-touch-overlay" />}
         </div>}
-        {editingBoundary && src && size && <RoomBoundary key={imageKey} src={src} size={size} display={[width, height]}
+        {editingBoundary && src && size && <RoomBoundary key={imageKey} gameId={gameId} char={char} src={src} size={size} display={[width, height]}
           save={onSetBoundary} onClose={() => setBoundaryEdit(null)} />}
         {size && !editingBoundary && roomDoodle?.shown && (!quarterDoodle || projection) && <svg aria-hidden="true" className="mk-room-doodle-overlay"
           width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)}

@@ -551,8 +551,8 @@ function TerrainComparison({ gameId, char, map, revision, tileset, current, terr
     {proposal ? <>
       <div className="mk-terrain-comparison">
         <figure>
-          <figcaption>고른 디자인</figcaption>
-          {design ? <img src={design} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림을 읽을 수 없습니다.</p>}
+          <figcaption>고른 방 콘셉트</figcaption>
+          {design ? <img src={design} alt="고른 방 콘셉트" /> : <p className="caption">방 콘셉트 그림을 읽을 수 없습니다.</p>}
         </figure>
         {picture('현재 칸 색상표', currentGrid)}
         {picture('다시 나눈 칸 색상표', proposal.grid.terrain)}

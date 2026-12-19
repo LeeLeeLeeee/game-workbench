@@ -1,5 +1,5 @@
 import { AssetsTab, type AssetLocation } from '../AssetsTab'
-import { RoomList } from './RoomList'
+import { RoomList, useQuickRoomDrafts } from './RoomList'
 import { AssetPage } from './AssetPage'
 import { AssetsHome, type ListMemory } from './AssetsHome'
 import { NewAsset, type NewAssetLeaveGuard, type RoomFormSeed } from './NewAsset'
@@ -34,6 +34,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   /** `palette`: the settings window opens on its 게임 팔레트 tab (PaletteCard's 게임 팔레트 설정). */
   onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette' | 'assetFolder') => void; onSkills?: () => void
 }) {
+  const quickRoomDrafts = useQuickRoomDrafts()
   const home = (): void => onRoute({ view: 'home' })
   const rooms = (): void => onRoute({ view: 'rooms' })
   const roomList = 'roomList' in route ? route.roomList : undefined
@@ -68,7 +69,10 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     return <NewAsset gameId={gameId} draft={route.draft} alternative={alternative} roomSeed={route.roomSeed}
       leaveGuard={leaveGuard} onPickPalette={() => onOpenSettings('palette')} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
       onBack={alternative ? () => onRoute({ view: 'make', char: alternative, fromRoom, roomList }) : back}
-      onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom, roomList })} />
+      onOpen={(char, notice) => {
+        if (quickRoomDrafts.get(gameId)?.created === char) quickRoomDrafts.delete(gameId)
+        onRoute({ view: 'make', char, notice, fromRoom, roomList })
+      }} />
   }
   if (route.view === 'make') return <AssetPage key={route.char} gameId={gameId} char={route.char} notice={route.notice ?? null} onBack={back} backLabel={backLabel} onDeleted={back} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onOpenMaterial={openMaterial} onOpenSettings={onOpenSettings} onMigration={openMigration}
     onAixelImport={(focus, title) => aixelImport(focus, '제작 화면에서 열었습니다', `「${title}」 제작 화면으로 돌아가기`)}

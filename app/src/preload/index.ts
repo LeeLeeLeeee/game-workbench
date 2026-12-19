@@ -126,6 +126,7 @@ const maker: MakerApi = {
   makerPreviewRequests: invoke('makerPreviewRequests'),
   makerSend: invoke('makerSend'),
   makerConfirm: invoke('makerConfirm'),
+  makerRoomProjection: invoke('makerRoomProjection'),
   makerRoomBoundary: invoke('makerRoomBoundary'),
   makerMapTerrain: invoke('makerMapTerrain'),
   makerRedo: invoke('makerRedo'),

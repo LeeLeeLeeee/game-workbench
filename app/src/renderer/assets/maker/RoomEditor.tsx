@@ -513,16 +513,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const dy = y === 0 ? 1 : y === height - 1 ? -1 : 0
       if (Math.abs(dx) + Math.abs(dy) !== 1) return []
       const inner: Point = [x + dx, y + dy]
-      if (map.pass[inner[1]]?.[inner[0]] !== '#' || map.walls[inner[1]]?.[inner[0]]) return []
       const neighbors: Point[] = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]
       if (!passage) neighbors.push([x - 1, y - 1], [x + 1, y - 1], [x - 1, y + 1], [x + 1, y + 1])
       if (neighbors.some(neighbor => walk(neighbor) && (!passage || passage.edge(cell, neighbor)))) return []
-      if (map.version === 3) {
+      let canOpen = map.pass[inner[1]]?.[inner[0]] === '#' && !map.walls[inner[1]]?.[inner[0]]
+      if (canOpen && map.version === 3) {
         const pass = map.pass.map((row, rowIndex) => rowIndex === inner[1]
           ? row.slice(0, inner[0]) + '.' + row.slice(inner[0] + 1) : row)
-        if (!heightGrid({ ...map, pass }).edge(cell, inner)) return []
+        canOpen = heightGrid({ ...map, pass }).edge(cell, inner)
       }
-      return [{ id, cell, inner, index }]
+      return [{ id, cell, inner, index, canOpen }]
     })
   }, [map, passage])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
@@ -2510,14 +2510,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
   const alerts = <>
-    {blockedEntrances.map(({ id, inner, index }) => <div key={id} className="room-blocked-entry">
+    {blockedEntrances.map(({ id, inner, index, canOpen }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>
       <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}</span>
       <Button disabled={locked} onClick={() => showProblemCell(inner)}>안쪽 칸 보기</Button>
-      <Button disabled={locked} onClick={() => {
+      {canOpen && <Button disabled={locked} onClick={() => {
         showProblemCell(inner)
         changeCellPass(inner, 'walk')
-      }}>안쪽 한 칸 열기</Button>
+      }}>안쪽 한 칸 열기</Button>}
     </div>)}
     {passNotice ? <>
       <span className="room-chip" data-warn>알림</span> <span id={passHintId}>{passNotice}</span>

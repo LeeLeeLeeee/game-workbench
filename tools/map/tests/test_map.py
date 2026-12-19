@@ -1353,6 +1353,10 @@ def test_adjust_quarter_boundary_preserves_previous_work_on_invalid_input(map_di
     assert read(status_path)["steps"]["02-pixel"]["state"] == "needs_review"
     assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
 
+    assert pixel.run(map_dir) == 0
+    assert read(map_dir / "02-pixel/terrain.json")["designBox"] == [*box, *image.size]
+    assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
+
 
 def quarter_checker_with_wall(s, wall_cells, wall_height):
     cols, rows = s["size"]
