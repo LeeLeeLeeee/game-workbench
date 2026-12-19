@@ -2757,6 +2757,36 @@ test('keeps the stage in place while painting height in a game without map versi
   await expect.poll(() => mapHeight(readPlacement(game, name))?.heights[3][3]).toBe('1')
 })
 
+// W99 g3 review 1: a room keeps its own level when its side-face set has another low height; the editor says so and the
+// person changes it, never a stroke.
+test('keeps a room\'s level when the side-face set differs, says so, and changes it only on request', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  await roomButton('높이').click()
+  await page.mouse.click(...await raisedPoint([3.5, 2.5]))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[2][3]).toBe('1')
+  // An older room: its level is 8px while the side-face set's low piece is 16px.
+  const saved = wallDraft()
+  const heights = saved.terrain.map((row, y) => row.map((_, x) => y === 2 && (x === 3 || x === 4) ? '1' : '0').join(''))
+  writeFileSync(placementPath(game, wallRoom), JSON.stringify({ ...saved, heightStep: 8, heights }))
+  await restart()
+  await openWallRoom()
+  await roomButton('높이').click()
+  const mismatch = room().getByText('한 단 8px · 옆면 「gray_wall」 낮은 조각 16px · 다름', { exact: true })
+  await expect(mismatch).toBeVisible()
+  await roomButton('0층 · 높이 지우기').click()
+  await page.mouse.click(...await raisedPoint([4.5, 2.5], 8))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[2][4]).toBe('0')
+  expect(mapHeight(wallDraft())).toMatchObject({ heightStep: 8 })
+  expect(mapHeight(wallDraft())?.heights[2][3]).toBe('1')
+  await expect(mismatch).toBeVisible()
+  await roomButton('한 단 16px로 바꾸기').click()
+  await expect.poll(() => mapHeight(wallDraft())?.heightStep).toBe(16)
+  await expect(mismatch).toHaveCount(0)
+  expect(mapHeight(wallDraft())?.heights[2][3]).toBe('1')
+})
+
 test('paints room height and stairs and validates the whole room in either edit order', async ({}, testInfo) => {
   copyWallRoom(appDir, game, true)
   const installed = join(registeredRoomPath(game, wallRoom), 'map.json')
@@ -2766,7 +2796,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await roomButton('높이').click()
   await expect(room().locator('.room-tool-hint[role="status"]')).toContainText('주인공 시작과 출입구 없음')
   await expect(choose('옆면 벽 세트')).toHaveValue('gray_wall')
-  await expect(choose('옆면 벽 세트').locator(':checked')).toHaveText(/낮은 조각 16px \(필요 16px\)/)
+  await expect(choose('옆면 벽 세트').locator(':checked')).toHaveText(/ · 한 단 16px$/)
   const flat = { check: () => setFlat(true), uncheck: () => setFlat(false) }
   const click = async (point: Point, rise = 0) => page.mouse.click(...await raisedPoint(point, rise))
   await click([3.5, 2.5])
@@ -3273,7 +3303,11 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect.poll(() => wallDraft().exits.map(({ id }) => id)).toEqual(['exit_2'])
   await roomButton('새 출입구').click()
   await wallClick([3, 0])
-  await expect.poll(() => wallDraft().exits.at(-1)).toMatchObject({ id: 'exit_1', cell: [3, 0] })
+  // A new door must not inherit the deleted door's incoming links.
+  await expect.poll(() => wallDraft().exits).toEqual([
+    { id: 'exit_2', cell: [0, 1] },
+    { id: 'exit_3', cell: [3, 0] }
+  ])
   await expect(pictures.getByRole('button', { name: '닫힘', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await roomButton('놓기').click()
   await pickAsset('brass_key')
@@ -4656,8 +4690,17 @@ test('names an unlinked tileset beside 게임에 넣기, sets it aside there, an
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
   expect(await toolBar.boundingBox()).toEqual(barBox)
 
-  // Layers turned on after it went in show in the 「게임에서 바뀌는 것」 row of 게임에 다시 넣기.
-  await room().locator('.room-stage-offer').getByRole('button', { name: '층으로 겹쳐 그리기' }).click()
+  // A quarter room with only color blocks offers layers once the tileset is linked again.
+  const offer = room().locator('.room-stage-offer')
+  const turnOn = offer.getByRole('button', { name: '층으로 겹쳐 그리기' })
+  await expect(offer.getByRole('status')).toHaveText('바닥 전체 · 색 블록')
+  await expect(turnOn).toHaveCount(0)
+  await choose('타일셋').selectOption(roomTiles)
+  await choose('위 지형').selectOption(lava)
+  await choose('아래 지형').selectOption(floor)
+  await roomButton('연결').click()
+  await expect.poll(() => saved().tilesets).toEqual([{ name: roomTiles, upper: lava, lower: floor }])
+  await turnOn.click()
   await expect.poll(() => saved().terrainOrder?.length).toBe(saved().terrains.length)
   await republish().click()
   await expect(dialogRow(republishDialog(), '게임에서 바뀌는 것')).toContainText('층으로 겹쳐 그리기 켬')

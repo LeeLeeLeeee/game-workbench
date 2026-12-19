@@ -114,6 +114,7 @@ beforeEach(() => {
   game = mkdtempSync(join(tmpdir(), 'codex-assets-create-'))
   hooks.cursor = 0; hooks.slots = []; hooks.effects = []; hooks.deps.clear()
   vi.clearAllMocks()
+  vi.stubGlobal('document', { getElementById: () => ({ scrollIntoView: vi.fn(), focus: vi.fn() }) })
   vi.stubGlobal('window', { wb: api })
 })
 afterEach(() => { rmSync(game, { recursive: true, force: true }); vi.unstubAllGlobals() })

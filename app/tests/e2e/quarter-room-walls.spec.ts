@@ -266,6 +266,12 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   await turnBy(1)
   await expect(turnStatus()).toHaveText(' · 방향 90°')
   await shot('room-low-90')
+  // W99 g3 B15: 방 그림 shows the turned room at 0° for now, says so, and the wall tool turns it back.
+  await roomButton('방 그림').click()
+  await expect(turnStatus()).toHaveText(' · 방향 0° · 방 그림 편집 중 · 다른 도구에서 90°')
+  await shot('room-picture-held-turn')
+  await roomButton('벽').click()
+  await expect(turnStatus()).toHaveText(' · 방향 90°')
   saved = readPlacement(game, 'q_room')
   expect(saved.lowFrontWalls).toBe(true)
   await roomButton('벽').click()

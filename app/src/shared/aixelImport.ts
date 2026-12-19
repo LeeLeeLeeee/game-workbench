@@ -102,6 +102,8 @@ export interface AixelLibraryEntry {
    */
   effect?: { file: EffectFile; sheets: Record<string, string> }
   formatWarning?: string
+  /** W99 g3 (B14): a wall set's 「높이 옆면 가능 · 한 단 Npx」 or 「높이 옆면 못 씀 · …」 (none for top-down sets). */
+  heightFaces?: string
   /** W93 review 6: a wall set whose format differs from the make settings (`formatWarning`) but fits an existing room. */
   fitsRoom?: true
   status: AixelEntryStatus

@@ -13,7 +13,8 @@ UP = {"N": (0, -1), "W": (-1, 0)}
 def read_height(settings, layout):
     step, rows, stairs, faces = (layout.get(name) for name in FIELDS)
     w, h = settings["size"]
-    if (settings["view"] != "quarter" or type(step) is not int or step != settings["tileSize"] * RULES["stepRatio"]
+    # W99 g3 (B14): one level is the heightFaces set's low piece (checked against it in check_height), at most one cell.
+    if (settings["view"] != "quarter" or type(step) is not int or not RULES["treads"] <= step <= settings["tileSize"]
             or not isinstance(faces, str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,31}", faces)
             or not isinstance(rows, list) or len(rows) != h
             or not all(isinstance(row, str) and len(row) == w
@@ -83,7 +84,9 @@ def check_height(layout, footprints, wall_sets):
                 if (a, b) in stairs or levels[b][a] != levels[y][x]:
                     raise ValueError(f"({a}, {b})의 {name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.")
     faces = wall_sets.get(layout["heightFaces"], {})
-    if faces.get("shape") == "box" or faces.get("lowHeight") != step:
+    if faces.get("shape") == "box":
+        raise ValueError(f"{layout['heightFaces']} · 상자 안 벽 · 옆면으로 못 씀")
+    if faces.get("lowHeight") != step:
         raise ValueError(f"낮은 조각 높이가 {step}px인 벽 세트를 단과 계단의 옆면으로 고르세요.")
 
 

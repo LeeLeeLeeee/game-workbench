@@ -61,6 +61,19 @@ function check(id: CheckId, status: CheckStatus, detail: string): AutoCheck {
   return { id, label: LABELS[id], status, badge: checkBadge(status), detail }
 }
 
+/**
+ * W99 g3 (s2-F11): a wall set's shade strip is half-transparent by contract and takes no palette check; its size is the
+ * one `wall.json` sets (`size` null: the set could not be read for it).
+ */
+export function shadeChecks(checks: AutoCheck[], image: { width: number; height: number }, size: { width: number; height: number }): AutoCheck[] {
+  const want = `${size.width}×${size.height}`
+  const sizeOk = image.width === size.width && image.height === size.height
+  return checks.flatMap((row) => row.id === 'palette' ? []
+    : row.id === 'size' ? [check('size', sizeOk ? 'pass' : 'fail', `${image.width}×${image.height} · 그늘 규격 ${want}`)]
+    : row.id === 'transparency' ? [check('transparency', 'pass', `그늘 · 반투명 허용 · ${row.detail}`)]
+    : [row])
+}
+
 function frameList(frames: number[]): string {
   return `프레임 ${frames.join(', ')}`
 }

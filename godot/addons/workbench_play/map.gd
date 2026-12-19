@@ -26,7 +26,6 @@ const LIGHT_FLATTEN := 0.6
 # Raised floors and stairs (map version 3, design.md 7). Kept in sync with app/src/shared/maker/heightRules.json.
 const HEIGHT_API := 1
 const HEIGHT_MAX_LEVEL := 3
-const HEIGHT_STEP_RATIO := 0.5
 const HEIGHT_TREADS := 4
 const HEIGHT_SORT_RATIO := 0.5
 const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
@@ -2032,8 +2031,11 @@ func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 ## upward side and one at its own level on the other side.
 func _height_problem(data: Dictionary, dimensions: Vector2, width: int) -> Array:
 	var rows = data.get("heights")
-	if int(data.get("heightStep", 0)) != int(width * HEIGHT_STEP_RATIO):
-		return ["heightStep is not half the tile size", "한 단 높이(heightStep)가 칸 크기의 절반이 아닙니다"]
+	# W99 g3 (B14): one level is the heightFaces set's low piece (checked when the faces are read), at most one cell and at
+	# least one px per tread (review 2: a lower ground tread sits at height 0 and its band -1 means every surface).
+	var step = data.get("heightStep")
+	if not (step is float or step is int) or float(step) != floorf(float(step)) or int(step) < HEIGHT_TREADS or int(step) > width:
+		return ["heightStep is not a whole number of pixels from one per tread to the tile size", "한 단 높이(heightStep)가 계단 디딤 수(%d)px부터 칸 크기까지의 정수가 아닙니다" % HEIGHT_TREADS]
 	if not rows is Array or rows.size() != int(dimensions.y):
 		return ["heights does not have one row per cell row", "높이 줄 수가 방의 줄 수와 다릅니다"]
 	for y in rows.size():
@@ -2076,7 +2078,7 @@ func _read_heights(data: Dictionary) -> void:
 	_stairs.clear()
 	_closed_edges.clear()
 	_closed_edge_cells.clear()
-	_height_step = int(tile_size * HEIGHT_STEP_RATIO)
+	_height_step = int(data.get("heightStep", 0))
 	for row: String in data.get("heights", []):
 		var levels := PackedByteArray()
 		for x in row.length():
