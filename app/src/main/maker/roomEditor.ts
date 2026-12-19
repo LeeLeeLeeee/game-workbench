@@ -507,6 +507,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     (b.version !== 3 || heights.every((key) => isDeepStrictEqual(a[key], b[key]))) &&
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
+    (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
 }
 

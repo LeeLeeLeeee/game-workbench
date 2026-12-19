@@ -1,4 +1,5 @@
-import { BOX_SHADE_ROLES } from './boxWalls'
+import { quarterBoxGeometry } from './quarterBoxWalls'
+import { BOX_SHADE_ROLES, BOX_WALL_ROLES } from './boxWalls'
 import heightRules from './heightRules.json'
 import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
@@ -114,7 +115,9 @@ export interface MapV2 extends MapLayout {
   version: 2
   tilesets: { name: string; upper: string; lower: string | null }[]
   terrainOrder?: string[]
-  wallSets: { name: string; height: number; lowHeight: number }[]
+  wallSets: { name: string; height: number; lowHeight: number; shape?: 'box' }[]
+  /** Quarter box sets only. Omitted means all four walls stay high. */
+  lowFrontWalls?: boolean
   walls: (string | null)[][]
   wallPieces: number[][]
   wallShades?: WallShade[]
@@ -256,6 +259,14 @@ export function roomDimensionLabel(map: Parameters<typeof mapCanvas>[0]): string
 }
 /** Top-left of the tile's bounding box; quarter view uses the same diamond as tilesets. */
 export const mapCellPosition = (s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, x: number, y: number): Point => s.view === 'quarter' ? [Math.round((x - y + s.size[1] - 1) * s.tileSize / 2), Math.round((x + y) * mapTileHeight(s) / 2)] : [x * s.tileSize, y * s.tileSize]
+
+/** W96: wall and frame share a top-left. Round the floor first, even when T/4 is a half pixel. */
+export function quarterBoxPositions(s: Pick<MapSettings, 'size' | 'tileSize'>, u: number, v: number) {
+  const shade = mapCellPosition({ ...s, view: 'quarter' }, u, v)
+  const wall: Point = [shade[0], shade[1] - quarterBoxGeometry(s.tileSize).highHeight]
+  return { wall, frame: wall, shade }
+}
+
 export function mapCellAt(s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, px: number, py: number): Point | null {
   const h = mapTileHeight(s)
   const u = s.view === 'quarter' ? px / s.tileSize - s.size[1] / 2 + py / h : px / s.tileSize
@@ -294,7 +305,7 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 1 ? s.props.includes(p.name) : name(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
   if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
-  if (v.version === 1 && v.wallShades !== undefined) return null
+  if (v.version === 1 && (v.wallShades !== undefined || v.lowFrontWalls !== undefined)) return null
   if (v.version !== 1 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   if (v.version === 3 && !readMapHeight(v, s)) return null
   if (v.pictures === undefined) return v as unknown as MapOutput
@@ -324,12 +335,29 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
-  // W93: a top-down room writes set names only, no `:low`.
-  const wallNames = new Set(v.wallSets.flatMap((t) => s.view === 'quarter' ? [t.name, `${t.name}:low`] : [t.name]))
+  if (v.lowFrontWalls !== undefined && (s.view !== 'quarter' || typeof v.lowFrontWalls !== 'boolean')) return false
+  const quarterBoxes = new Set<string>()
+  const wallNames = new Set<string>()
+  for (const set of v.wallSets) {
+    if (wallNames.has(set.name) && (set.shape === 'box' || quarterBoxes.has(set.name))) return false
+    wallNames.add(set.name)
+    if (set.shape === undefined) {
+      if (s.view === 'quarter') wallNames.add(`${set.name}:low`)
+      continue
+    }
+    const { highHeight, lowHeight } = quarterBoxGeometry(s.tileSize)
+    if (s.view !== 'quarter' || set.shape !== 'box' || set.height !== highHeight || set.lowHeight !== lowHeight) return false
+    if (v.version === 3 && v.heightFaces === set.name) return false
+    quarterBoxes.add(set.name)
+  }
   if (!grid(v.walls, (wall) => wall === null || (wallView(s.view) && typeof wall === 'string' && wallNames.has(wall))) ||
     !grid(v.wallPieces, (piece) => integer(piece) && piece >= -1)) return false
+  const walls = v.walls as MapV2['walls']
+  const pieces = v.wallPieces as MapV2['wallPieces']
+  const quarterBoxAt = (x: number, y: number) => quarterBoxes.has(walls[y][x] ?? '')
+  if (quarterBoxes.size && pieces.some((row, y) => row.some((index, x) => index >= BOX_WALL_ROLES.length && quarterBoxAt(x, y)))) return false
   if (v.wallPieceOverrides !== undefined && (!Array.isArray(v.wallPieceOverrides) ||
-    !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
+    !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell) && !quarterBoxAt(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
     (e.lockedFrame === undefined || name(e.lockedFrame)) &&
@@ -341,12 +369,12 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (v.wallShades !== undefined) {
-    if (s.view !== 'top-down' || !Array.isArray(v.wallShades)) return false
+    if ((!quarterBoxes.size && s.view !== 'top-down') || !Array.isArray(v.wallShades)) return false
+    const shadeSets = s.view === 'quarter' ? quarterBoxes : wallNames
     const occupied = new Set(v.exits.map(({ cell }) => mapCellKey({ x: cell[0], y: cell[1] })))
-    const walls = v.walls as MapV2['walls']
     for (const shade of v.wallShades) {
       if (!isRecord(shade) || !point(shade.at) || !onMap(...shade.at) ||
-          !name(shade.set) || !wallNames.has(shade.set) ||
+          !name(shade.set) || !shadeSets.has(shade.set) ||
           !integer(shade.piece) || shade.piece < 0 || shade.piece >= BOX_SHADE_ROLES.length) return false
       const [x, y] = shade.at
       const key = mapCellKey({ x, y })

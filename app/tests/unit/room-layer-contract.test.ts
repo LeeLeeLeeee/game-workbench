@@ -47,6 +47,15 @@ it('validates nullable links and the hidden-first terrain permutation consistent
   expect(JSON.parse(python)).toEqual(expected)
 })
 
+it('registers a change of front wall height in either direction and treats omission as high', () => {
+  const room = { ...tilesetRoom('ground'), view: 'quarter' as const }
+  const low = { ...room, lowFrontWalls: true }
+  expect(sameRegisteredRoom(room, { ...room, lowFrontWalls: false })).toBe(true)
+  expect(sameRegisteredRoom(room, low)).toBe(false)
+  expect(sameRegisteredRoom(low, room)).toBe(false)
+  expect(sameRegisteredRoom(low, low)).toBe(true)
+})
+
 it('preserves the legacy scene hash and detects a changed layer order in a registered room', () => {
   const room = tilesetRoom('ground')
   const legacyKey = JSON.stringify([room.size, room.tileSize, room.view, room.terrain,

@@ -238,8 +238,8 @@ export interface WallShade { at: [number, number]; set: string; piece: number }
  *   room (「그릴 수 없는 벽 칸」) and `unclosed` the drawn cells that touch no room inside (「닫히지 않은 벽」); both
  *   are still drawn.
  * `shades` is `wallShades`: for each room floor cell (never an exit or a wall), the shade cast by the drawn box wall
- * cells north, west and north-west of it whose set has a shade, top row first. A cell is floor for a wall as `boxCell`
- * says, so the outside of a closed room gets none.
+ * cells north, west and north-west of it whose set has a shade, top row first. The open-cell fallback used for
+ * drawing unclosed walls never extends the shaded area beyond the interior.
  */
 export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, TopWallSet>>) {
   const room = topWallRoom(grid)
@@ -270,11 +270,11 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
   const shades: WallShade[] = []
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (grid.wall(x, y) !== null || grid.exit(x, y) !== null) continue
+      if (!room.inside(x, y)) continue
       const casts = (dx: number, dy: number) => {
         const cx = x + dx, cy = y + dy
         const set = inMap(cx, cy) ? setAt(cx, cy) : undefined
-        return isBox(set) && set.shade && pieces[cy][cx] >= 0 && room.boxCell(cx, cy).floor(-dx, -dy)
+        return isBox(set) && set.shade && pieces[cy][cx] >= 0
       }
       const shade = boxShadeChoice(BOX_NEIGHBOURS.reduce((mask, [dx, dy, bit]) => casts(dx, dy) ? mask | bit : mask, 0))
       if (!shade) continue
@@ -292,17 +292,18 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
  * - `TOP_WALL_API` 1: a top-down room with a 「앞면만」 wall cell, or an exit with `frameFlip` in any view (W93).
  * - `BOX_WALL_API` 1: a box wall cell, a `wallShades` entry, or an exit whose closed frame is drawn on the floor layer
  *   (an exit's open and locked pictures share the layer of its closed frame, so only that one decides).
+ * - `BOX_WALL_API` 2: a quarter box cell or its shade.
  */
 export function wallAddonNeeds(
   map: { view: CameraView; walls: readonly (readonly (string | null)[])[]; wallShades?: readonly unknown[]
     exits: readonly { frame?: string; frameFlip?: boolean }[] },
   boxSets: ReadonlySet<string>, floorFrames: ReadonlySet<string>
 ): { TOP_WALL_API: number; BOX_WALL_API: number } {
-  const cells = map.view === 'top-down' ? map.walls.flat().flatMap((key) => key === null ? [] : [key]) : []
-  const front = cells.some((key) => !boxSets.has(key)) || map.exits.some((exit) => exit.frameFlip === true)
-  const box = cells.some((key) => boxSets.has(key)) || !!map.wallShades?.length ||
-    map.exits.some(({ frame }) => frame !== undefined && floorFrames.has(frame))
-  return { TOP_WALL_API: front ? 1 : 0, BOX_WALL_API: box ? 1 : 0 }
+  const cells = map.view !== 'side' ? map.walls.flat().flatMap((key) => key === null ? [] : [key]) : []
+  const front = (map.view === 'top-down' && cells.some((key) => !boxSets.has(key))) || map.exits.some((exit) => exit.frameFlip === true)
+  const box = cells.some((key) => boxSets.has(key)) || !!map.wallShades?.length
+  const floor = map.exits.some(({ frame }) => frame !== undefined && floorFrames.has(frame))
+  return { TOP_WALL_API: front ? 1 : 0, BOX_WALL_API: box && map.view === 'quarter' ? 2 : box || floor ? 1 : 0 }
 }
 
 /**
@@ -312,6 +313,13 @@ export function wallAddonNeeds(
 export const EXIT_SIDES = ['up', 'down', 'side', 'side-right'] as const
 export type ExitSide = typeof EXIT_SIDES[number]
 export interface ExitFrameChoice { side: ExitSide; flip: boolean }
+
+/** W93 quarter sets have only two directions. */
+export function legacyQuarterFrame(side: ExitSide): ExitFrameChoice {
+  if (side === 'side-right') return { side: 'down', flip: true }
+  if (side === 'side') return { side: 'up', flip: true }
+  return { side, flip: false }
+}
 
 /**
  * W95 prop.json `exitLayer` of a door frame: `"floor"` draws it flat with the box walls, under every actor and prop.
@@ -350,12 +358,9 @@ export function exitWallSides(view: CameraView, cell: TopWallCell): ExitFrameCho
   else if (mask === (N | S) && cell.wall(1, 0) && cell.wall(-1, 0)) compass = N
   else if (mask === (E | W) && cell.wall(0, 1) && cell.wall(0, -1)) compass = W
   else return []
-  if (view === 'top-down') {
-    if (compass === N) return [{ side: 'up', flip: false }]
-    if (compass === S) return [{ side: 'down', flip: false }]
-    if (compass === W) return [{ side: 'side', flip: false }]
-    return [{ side: 'side-right', flip: false }, { side: 'side', flip: true }]
-  }
-  if (view === 'quarter') return [{ side: compass === N || compass === W ? 'up' : 'down', flip: compass === W || compass === E }]
-  return []
+  const side: ExitSide = compass === N ? 'up' : compass === S ? 'down' : compass === W ? 'side' : 'side-right'
+  if (view === 'quarter') return [legacyQuarterFrame(side)]
+  if (view !== 'top-down') return []
+  if (side === 'side-right') return [{ side, flip: false }, { side: 'side', flip: true }]
+  return [{ side, flip: false }]
 }

@@ -1,8 +1,9 @@
 import type { MapV2 } from './map'
 import type { Point } from './projection'
+import type { quarterBoxFrame } from './quarterBoxWalls'
 import type { RoomPlacement, RoomPropImage } from './room'
 import type { RoomImage } from './roomGround'
-import { exitWallSide, exitWallSides, TOP_WALL_ROLES, topWallPieces, topWallRoom, type ExitFrameChoice, type TopWallGrid, type TopWallSet } from './topWalls'
+import { exitWallSide, exitWallSides, legacyQuarterFrame, TOP_WALL_ROLES, topWallPieces, topWallRoom, type ExitFrameChoice, type TopWallGrid, type TopWallSet } from './topWalls'
 import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
@@ -374,7 +375,10 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
   return rows.size ? { ...next, wallPieces: pieces } : next
 }
 
-type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet' | 'exitLayer'>>>
+type QuarterFrame = ReturnType<typeof quarterBoxFrame>
+type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet' | 'exitLayer'> & {
+  exitWallHeight?: QuarterFrame['height']
+}>>
 const frameSets = (props: FrameProps) => new Set(Object.values(props).flatMap(({ exitSet }) => exitSet ? [exitSet] : []))
 
 /** Draft props stay available to draw existing doors. Only registered frames can be picked automatically. */
@@ -395,13 +399,19 @@ type ExitFrames = { frame: string } & Pick<WallExit, 'openFrame' | 'lockedFrame'
  * W93: the frames of `set` for one side of a wall, or null without a closed frame of that side. A missing locked frame
  * uses the closed one; a missing open frame leaves `openFrame` out (the editor says 「열린 그림 없음」).
  */
-export function exitSideFrames(props: FrameProps, set: string, side: string | undefined): Omit<ExitFrames, 'frameFlip'> | null {
+export function exitSideFrames(props: FrameProps, set: string, side: string | undefined, height?: QuarterFrame['height']): Omit<ExitFrames, 'frameFlip'> | null {
   const named = (state: string) => Object.keys(props).sort().find((name) =>
-    props[name].exitSet === set && props[name].exitSide === side && props[name].exitState === state)
+    props[name].exitSet === set && props[name].exitSide === side &&
+    props[name].exitWallHeight === height && props[name].exitState === state)
   const frame = named('closed')
   if (!frame) return null
   const openFrame = named('open')
   return { frame, lockedFrame: named('locked') ?? frame, ...(openFrame ? { openFrame } : {}) }
+}
+
+/** W96: a closed frame selects the whole height group. Only a missing group permits the W93 fallback. */
+export function quarterBoxExitFrames(props: FrameProps, set: string, choice: QuarterFrame): ExitFrames | null {
+  return exitSideFrames(props, set, choice.side, choice.height) ?? choiceFrames(props, set, legacyQuarterFrame(choice.side))
 }
 
 function choiceFrames(props: FrameProps, set: string, choice: ExitFrameChoice): ExitFrames | null {
