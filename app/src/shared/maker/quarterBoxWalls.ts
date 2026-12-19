@@ -35,10 +35,10 @@ export function quarterMapCell(at: Point, size: Size, r: QuarterTurn): Point {
   return quarterViewCell(at, quarterViewSize(size, r), ((4 - r) % 4) as QuarterTurn)
 }
 
-export function quarterBoxFrame(side: QuarterSide, r: QuarterTurn, lowFrontWalls = false) {
+export function quarterBoxFrame(side: QuarterSide, r: QuarterTurn, lowFrontWalls = false, mixedHeight = false) {
   const { clockwise, front, exitSide } = QUARTER_BOX_WALL
   const facing = clockwise[(clockwise.indexOf(side) + r) % clockwise.length] as QuarterSide
-  const height = lowFrontWalls && front.includes(facing) ? 'low' : 'high'
+  const height = lowFrontWalls && !mixedHeight && front.includes(facing) ? 'low' : 'high'
   return { side: exitSide[facing] as ExitSide, height, flip: false } as const
 }
 

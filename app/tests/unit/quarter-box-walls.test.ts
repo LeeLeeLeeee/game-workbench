@@ -6,6 +6,7 @@ import {
   type QuarterSide, type QuarterTurn
 } from '../../src/shared/maker/quarterBoxWalls'
 import { roomSceneLayout, roomWallAddonMissing, type RoomPlacement } from '../../src/shared/maker/room'
+import { exitSideFrames, quarterBoxExitFrames } from '../../src/shared/maker/roomWalls'
 import { wallAddonNeeds } from '../../src/shared/maker/topWalls'
 import {
   quarterBoxWallPictureSizes, readBoxWallOutput, readQuarterBoxWallOutput, readTopWallOutput, wallFormat, wallOutputSizes
@@ -89,8 +90,30 @@ it('uses four independent frames and lowers only the two sides now facing the vi
       expect(quarterBoxFrame(side, r, true)).toEqual({ ...expected, height: front[r].includes(side) ? 'low' : 'high' })
     }
   }
+  expect(quarterBoxFrame('right', 0, true, true).height).toBe('high')
   expect(quarterBoxAtlas(1, [3, 2], 3)).toEqual([1, 2])
   expect(quarterBoxAtlas(1, [3, 2], 3, true)).toEqual([1, 5])
+})
+
+it('selects all states from the same set, direction and height, falling back only as a group', () => {
+  const door = { exitSet: 'oak', exitSide: 'side-right', exitState: 'closed' } as const
+  const high = { ...door, exitWallHeight: 'high' } as const
+  const low = { ...door, exitWallHeight: 'low' } as const
+  const legacy = { ...door, exitSide: 'down' } as const
+  const props = {
+    high, highOpen: { ...high, exitState: 'open' }, highLocked: { ...high, exitState: 'locked' },
+    other: { ...low, exitSet: 'pine' }, otherOpen: { ...low, exitState: 'open', exitSet: 'pine' },
+    wrongSide: { ...low, exitSide: 'up', exitState: 'locked' },
+    legacy, legacyOpen: { ...legacy, exitState: 'open' }
+  } as const
+  const front = quarterBoxFrame('top', 1, true)
+  expect(quarterBoxExitFrames({ ...props, low }, 'oak', front)).toEqual({ frame: 'low', lockedFrame: 'low' })
+  expect(quarterBoxExitFrames({ ...props, low }, 'oak', quarterBoxFrame('top', 1)))
+    .toEqual({ frame: 'high', openFrame: 'highOpen', lockedFrame: 'highLocked' })
+  expect(quarterBoxExitFrames({ ...props, lowOpen: { ...low, exitState: 'open' } }, 'oak', front))
+    .toEqual({ frame: 'legacy', openFrame: 'legacyOpen', lockedFrame: 'legacy', frameFlip: true })
+  expect(quarterBoxExitFrames({ high }, 'oak', front)).toBeNull()
+  expect(exitSideFrames({ high, low }, 'oak', 'side-right')).toBeNull()
 })
 
 it('keeps v1 pieces independent and accepts shades and room height only for the new contract', () => {

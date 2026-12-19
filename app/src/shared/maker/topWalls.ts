@@ -314,6 +314,13 @@ export const EXIT_SIDES = ['up', 'down', 'side', 'side-right'] as const
 export type ExitSide = typeof EXIT_SIDES[number]
 export interface ExitFrameChoice { side: ExitSide; flip: boolean }
 
+/** W93 quarter sets have only two directions. */
+export function legacyQuarterFrame(side: ExitSide): ExitFrameChoice {
+  if (side === 'side-right') return { side: 'down', flip: true }
+  if (side === 'side') return { side: 'up', flip: true }
+  return { side, flip: false }
+}
+
 /**
  * W95 prop.json `exitLayer` of a door frame: `"floor"` draws it flat with the box walls, under every actor and prop.
  * Missing keeps the W93 order (sorted with actors at the cell centre). `undefined` when missing, null when wrong.
@@ -351,12 +358,9 @@ export function exitWallSides(view: CameraView, cell: TopWallCell): ExitFrameCho
   else if (mask === (N | S) && cell.wall(1, 0) && cell.wall(-1, 0)) compass = N
   else if (mask === (E | W) && cell.wall(0, 1) && cell.wall(0, -1)) compass = W
   else return []
-  if (view === 'top-down') {
-    if (compass === N) return [{ side: 'up', flip: false }]
-    if (compass === S) return [{ side: 'down', flip: false }]
-    if (compass === W) return [{ side: 'side', flip: false }]
-    return [{ side: 'side-right', flip: false }, { side: 'side', flip: true }]
-  }
-  if (view === 'quarter') return [{ side: compass === N || compass === W ? 'up' : 'down', flip: compass === W || compass === E }]
-  return []
+  const side: ExitSide = compass === N ? 'up' : compass === S ? 'down' : compass === W ? 'side' : 'side-right'
+  if (view === 'quarter') return [legacyQuarterFrame(side)]
+  if (view !== 'top-down') return []
+  if (side === 'side-right') return [{ side, flip: false }, { side: 'side', flip: true }]
+  return [{ side, flip: false }]
 }
