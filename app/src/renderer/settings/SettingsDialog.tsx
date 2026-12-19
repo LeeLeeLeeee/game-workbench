@@ -346,7 +346,8 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'aixel'} disabled={paletteBusy} onChange={() => setPaletteSource('aixel')} /> aixel 팔레트</label>
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'file'} disabled={paletteBusy} onChange={() => setPaletteSource('file')} /> 파일</label>
     </div>
-    {paletteSource === 'aixel' ? <AixelPaletteField key={paletteRead} gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} onLinkLibrary={aixel.pickLibrary} /> : <>
+    {paletteSource === 'aixel' ? <AixelPaletteField key={paletteRead} gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} onLinkLibrary={aixel.pickLibrary}
+      onWriteProfile={async () => profileWriteText(await window.wb.aixelWriteProfile(gameId), view.name ?? gameName)} /> : <>
     <label htmlFor={`${id}-palette`} className="field-label">게임 팔레트 파일</label>
     <input
       id={`${id}-palette`}

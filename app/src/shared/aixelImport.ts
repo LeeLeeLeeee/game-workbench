@@ -442,6 +442,8 @@ export interface AixelPaletteChoices {
   unreadable: string[]
   /** The linked palette's state; null when the game palette is not an aixel copy. */
   linked: null | { paletteId: string; name: string | null; version: number; latest: number | null; changedColors: number }
+  /** W99 g1 review 7: the profile, not written by itself, still names another palette reference than the settings. */
+  unwritten: boolean
 }
 
 /**

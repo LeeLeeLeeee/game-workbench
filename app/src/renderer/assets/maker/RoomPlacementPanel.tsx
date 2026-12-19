@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MapExit, MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
-import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitLabel, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
 import { propSizeLabel } from '../../../shared/maker/prop'
@@ -344,8 +344,8 @@ export function RoomExitFields({ exit, label, view, choices, props, condition, p
         </div>
       })}
     </fieldset>
-    {/* B21 (W99): the line keeps its place while pictures are picked. */}
-    {view && choices.frames.length > 0 && <p className="room-reason" role="status" style={{ visibility: pictureNote ? undefined : 'hidden' }}>{pictureNote || ' '}</p>}
+    {/* B21 (W99): the note keeps its place, two lines high, while pictures are picked (review 12, 13: also with only plain props). */}
+    {view && hasChoices && <p className="room-reason" role="status" style={{ minHeight: '2lh' }}>{pictureNote}</p>}
     {(position || flip) && <dl className="room-picked-rows">
       {position && <>
         <dt>그림 위치</dt>
@@ -378,14 +378,19 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: 
   // B22 (W99): the arrival exit was removed there. The link stays as saved and leads nowhere until an exit is picked.
   const gone = roomExitArrivalGone(rooms, exit.link)
   const room = destination ?? gone
+  // W99 g1 review 5: the linked room is not in the list (removed, old format). The link stays as saved and is shown as such.
+  const missing = roomExitRoomMissing(rooms, exit.link) ? exit.link : undefined
+  const missingTitle = missing && (missing.roomTitle ?? missing.room)
 
   return <div className="room-fields">
     <label className="room-material-select">이어지는 방
-      <select value={room?.name ?? ''} disabled={disabled} onChange={(event) => {
+      <select value={missing?.room ?? room?.name ?? ''} disabled={disabled} onChange={(event) => {
         const room = rooms.find(({ name }) => name === event.target.value)
+        if (missing && event.target.value === missing.room) return
         change({ link: room ? { room: room.name, roomTitle: room.title } : undefined })
       }}>
         <option value="">잇지 않음</option>
+        {missing && <option value={missing.room}>{missingTitle} · 목록에 없음</option>}
         {rooms.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
       </select>
     </label>
@@ -397,6 +402,7 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: 
         {room?.exits.map((id, index) => <option key={id} value={id}>{roomExitLabel(id, index)}</option>)}
       </select>
     </label>
+    {missing && <p className="room-tool-hint">그 방을 읽을 수 없음 · 연결은 저장된 그대로 · 다른 방이나 잇지 않음 고르기</p>}
     {gone ? <p className="room-tool-hint">다시 고르기 전엔 이 출입구로 안 넘어감</p>
       : room && room.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 이 출입구로 안 넘어감</p>}
     {room && !room.exits.length && <p className="room-tool-hint">「{room.title}」에 출입구 없음

@@ -120,3 +120,18 @@ it('says when the linked library lacks the game palette or has only older versio
   expect(profile.palette).toEqual(['#1e1614', '#ece8d0'])
   expect(profile).not.toHaveProperty('paletteRef')
 })
+
+// W99 g1 review 7: with the profile not written by itself, a palette picked or let go leaves aixel on the old reference
+// until 「게임 프로필 지금 쓰기」; the choices say so (with automatic writes the profile follows on its own).
+it('says when the profile still names another palette and is not written by itself', () => {
+  palette('dotori', 3, ['#1e1614', '#ece8d0'])
+  use('dotori')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written' })
+  const choices = (auto: boolean) => paletteChoices({ id: 'pk', path: game, aixelLibrary: library, aixelProfileAuto: auto }, readSettings(game))
+  expect(choices(false).unwritten).toBe(false)
+  unlinkPalette(game)
+  expect(choices(false).unwritten).toBe(true)
+  expect(choices(true).unwritten).toBe(false)
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written' })
+  expect(choices(false).unwritten).toBe(false)
+})

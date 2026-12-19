@@ -554,6 +554,22 @@ describe('map resources and saved decisions', () => {
     expect([...strip.data.slice((32 * strip.width + 32) * 4, (32 * strip.width + 32) * 4 + 4)]).toEqual([31, 79, 31, 255])
   })
 
+  // W99 g1 review 9: a room draft's palette is its palette file with the colours of the tilesets it picks now; a tileset
+  // picked before and dropped leaves no colours behind.
+  it('drops the colours of a tileset the room no longer picks', () => {
+    finished('ground', 'tileset')
+    saveGameMake(store, 'side', 16)
+    mkdirSync(join(game, 'palettes'), { recursive: true })
+    writeFileSync(join(game, 'palettes/game.gpl'), 'GIMP Palette\n#\n 16  16  24\tA\n236 232 208\tB\n')
+    expect(createAsset(store, CHAR, { kind: 'map', map: { ...SETTINGS, tilesets: ['ground'] } }, NOW).ok).toBe(true)
+    const current = store.readSpec(CHAR)!
+    expect(saveCriteria(store, CHAR, { ...current.criteria, palette: { file: 'palettes/game.gpl', colors: ['#101018', '#ece8d0'] } }).ok).toBe(true)
+    const terrains = [...new Set((listMapAssets(store).tilesets[0]?.terrains ?? []).map(({ color }) => color))]
+    expect(store.readSpec(CHAR)?.criteria.palette.colors).toEqual(['#101018', '#ece8d0', ...terrains])
+    expect(saveSetup(store, CHAR, { kind: 'map', map: { ...SETTINGS, tilesets: [] } }).ok).toBe(true)
+    expect(store.readSpec(CHAR)?.criteria.palette).toEqual({ file: 'palettes/game.gpl', colors: ['#101018', '#ece8d0'] })
+  })
+
   it('validates saved cell and prop edits against the current layout and returns to the agent', () => {
     const s = { ...SETTINGS, props: ['tree'] }
     finished('tree', 'prop')

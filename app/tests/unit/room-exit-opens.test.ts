@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { RoomExitConditionFields, RoomExitFields } from '../../src/renderer/assets/maker/RoomPlacementPanel'
+import { exitPictureFits, exitPicturesNote } from '../../src/shared/maker/roomWalls'
 
 // W62b: rooms seen from above and quarter-view rooms fight in play too, so every exit offers 「적을 다 잡으면」.
 it('offers 「적을 다 잡으면」 for an exit in any view', () => {
@@ -48,4 +49,22 @@ it('says where a door picture picked by hand does not fit its state or the room\
   // The closed picture's list starts with the frames drawn closed for this view.
   expect(fine).toContain('<optgroup label="맞는 문틀"><option value="closed" selected="">closed</option></optgroup>')
   expect(fine).toContain('<optgroup label="다른 상태·시점 문틀"><option value="open">open</option><option value="quarterOpen">')
+})
+
+// W99 g1 review 11-13: a top-down floor frame (`exitLayer: floor`) does not fit a quarter room; the note shows with only
+// plain one-cell props to pick from; and it keeps two lines of room so a longer note does not move the fields below.
+it('tells a top-down floor frame in a quarter room, the note without frame props, and keeps two lines', () => {
+  const image = { width: 1, height: 1, data: new Uint8Array(4) }
+  const floor = { image, footprint: [1, 1] as [number, number], anchor: [0, 0] as [number, number], folder: 'f', exitFrame: true,
+    exitSide: 'down' as const, exitState: 'closed' as const, exitSet: 'door', exitLayer: 'floor' as const }
+  expect(exitPictureFits('quarter', 'frame', floor)).toBe(false)
+  expect(exitPictureFits('top-down', 'frame', floor)).toBe(true)
+  expect(exitPicturesNote('quarter', { frame: 'floor' }, { floor })).toBe('탑다운 문틀 · 이 방은 쿼터뷰')
+  const plain = { image, footprint: [1, 1] as [number, number], anchor: [0, 0] as [number, number], folder: 'f' }
+  const html = renderToStaticMarkup(createElement(RoomExitFields, {
+    exit: { id: 'gate', frame: 'rock', openFrame: 'rock' }, view: 'top-down', choices: { frames: [], props: ['rock'] }, props: { rock: plain },
+    disabled: false, onId: () => {}, onFrame: () => {}
+  }))
+  expect(html).toContain('닫힘·열림 같은 그림')
+  expect(html).toMatch(/class="room-reason" role="status" style="min-height:2lh"/)
 })

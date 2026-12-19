@@ -115,6 +115,7 @@ const problemsOf = (result: MakerActionResult): string[] => result.ok ? [] : res
 
 function defaultsHint(from: NonNullable<NewAssetDefaults['from']>): string {
   if (from.kind === 'make') return `가져온 설정 · ${from.title ?? '지난번 에셋'}`
+  if (from.kind === 'game-unreadable') return `게임 팔레트 읽기 실패 · ${from.file} · 게임 설정에서 다시 고르기`
   return '게임 설정의 팔레트'
 }
 

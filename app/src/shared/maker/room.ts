@@ -75,12 +75,14 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 /** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
+/** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
+export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
+
 /**
- * `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2).
- * `linksHere` (B22, W99): that room's exits whose link names an exit of the room open now (`to`), in any of its copies,
- * even an exit removed here since.
+ * B22 (W99): another room's exit (`exit`) whose link names an exit of the room open now (`to`), from any copy of that room,
+ * even an exit removed here since, and even when that room is not in the link list (old format, unreadable work copy).
  */
-export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean; linksHere?: { exit: string; to: string }[] }
+export interface RoomLinkHere { room: string; title: string; exit: string; to: string }
 
 /** 「큰 종 아래 2」 (W65d): the name, without a number it already ends in, with the first number from 2 not taken. The
  * rule 「이 방으로 새 방」 names a copy by, and the one both new-room forms suggest. Display names are at most 80 letters. */
@@ -110,8 +112,18 @@ export function roomExitMention(id: string, ids: string[]): string {
 }
 
 /** B22 (W99): the exit names of this room other rooms' links name. A new exit does not take one, or that link would lead to it. */
-export function roomLinkedExitIds(rooms: RoomLinkRoom[]): Set<string> {
-  return new Set(rooms.flatMap(({ linksHere }) => linksHere?.map(({ to }) => to) ?? []))
+export function roomLinkedExitIds(links: RoomLinkHere[]): Set<string> {
+  return new Set(links.map(({ to }) => to))
+}
+
+/** W99 g1 review 1: a typed exit name is refused when it is reserved (a removed exit's, another room's link's), unless this exit held it. */
+export function roomExitNameReserved(id: string, reserved: ReadonlySet<string>, held: ReadonlySet<string>): boolean {
+  return reserved.has(id) && !held.has(id)
+}
+
+/** W99 g1 review 5: the link names a room the list does not have (removed, old format): a broken link, not 「잇지 않음」. */
+export function roomExitRoomMissing(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): boolean {
+  return link !== undefined && !rooms.some(({ name }) => name === link.room)
 }
 
 /** The first editor name (exit_1, exit_2, …) not in `taken`. */
@@ -134,6 +146,7 @@ export function roomExitDestination(rooms: RoomLinkRoom[], link: MapV2['exits'][
 
 export interface RoomSnapshot {
   linkRooms?: RoomLinkRoom[]
+  linksHere?: RoomLinkHere[]
   doodleImport?: RoomDoodleImport
   mapCompatibility?: import('./mapCompatibility').MapCompatibility
   revision: string

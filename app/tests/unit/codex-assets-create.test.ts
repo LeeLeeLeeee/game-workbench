@@ -277,6 +277,15 @@ describe('starting a room draft', () => {
     expect(newAssetDefaults(store(), null, (name) => name)).toMatchObject({ palette: { colors: ['#101018', '#ece8d0', '#403925', '#633e25'] }, from: { kind: 'make' } })
   })
 
+  // W99 g1 review 10: a game palette file that cannot be read is said, not replaced by the last room's merged colours.
+  it('does not start from the last asset\'s colours when the game palette cannot be read', () => {
+    createAsset(store(), 'last', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲길' } }, NOW)
+    expect(saveCriteria(store(), 'last', { description: '숲길', palette: { file: null, colors: ['#101018', '#ece8d0', '#403925'] }, artStyle: null })).toMatchObject({ ok: true })
+    expect(newAssetDefaults(store(), 'palettes/missing.gpl', (name) => name)).toMatchObject({
+      palette: null, from: { kind: 'game-unreadable', file: 'palettes/missing.gpl' }
+    })
+  })
+
   it.each(['quarter', 'top-down'] as const)('saves a new room with the game’s %s view', async (view) => {
     expect(saveGameMake(productionSettings(game), view, 16)).toMatchObject({ ok: true })
     const defaults = await api.makerDefaults()

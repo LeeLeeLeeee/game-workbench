@@ -82,11 +82,27 @@ export function unlinkPalette(gamePath: string): void {
 }
 
 /** `why`: the linked library cannot be read (readLibraryInfo). */
-export function paletteChoices(game: Pick<GameEntry, 'path' | 'aixelLibrary'>, settings: GameSettings, why?: string): AixelPaletteChoices {
+export function paletteChoices(game: Pick<GameEntry, 'path' | 'aixelLibrary'> & Partial<Pick<GameEntry, 'id' | 'aixelProfileAuto'>>,
+  settings: GameSettings, why?: string): AixelPaletteChoices {
   const library = game.aixelLibrary ?? null
   const linked = linkState(game, settings)
-  if (!library || why !== undefined) return { library: null, ...(why === undefined ? {} : { why }), palettes: [], unreadable: [], linked }
-  return { library, ...listPalettes(library), linked }
+  if (!library || why !== undefined) return { library: null, ...(why === undefined ? {} : { why }), palettes: [], unreadable: [], linked, unwritten: false }
+  const unwritten = game.aixelProfileAuto === false && game.id !== undefined && paletteUnwritten(library, game.id, settings)
+  return { library, ...listPalettes(library), linked, unwritten }
+}
+
+/**
+ * W99 g1 review 7: the game profile in the library names another palette than the settings (or one they let go), so
+ * aixel's new assets still use it. Only asked when the profile is not written by itself; no profile yet is not this.
+ */
+function paletteUnwritten(library: string, gameId: string, settings: GameSettings): boolean {
+  let profile: unknown
+  try { profile = JSON.parse(readFileSync(join(library, 'profiles', `${gameId}.json`), 'utf8')) } catch { return false }
+  if (!isRecord(profile)) return false
+  const written = isRecord(profile.paletteRef) ? profile.paletteRef : null
+  const wanted = settings.aixelPalette ?? null
+  if (!written || !wanted) return written !== wanted
+  return written.paletteId !== wanted.paletteId || written.version !== wanted.version
 }
 
 /** For the asset list's notice: the game copy is older than the library's palette. */
