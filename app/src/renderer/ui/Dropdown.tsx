@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from './Icon'
 import './dropdown.css'
+import { labelParts } from './labelParts'
 
 interface Option { value: string; label: string; detail?: string; listDetail?: string; action?: () => void }
 interface Props {
@@ -26,6 +27,13 @@ function place(list: HTMLDivElement, anchor: HTMLInputElement, field: boolean): 
   list.style.maxHeight = `${Math.min(241, Math.max(0, flip ? above : below))}px`
   list.style.top = `${flip ? rect.top - gap - list.offsetHeight : rect.bottom + gap}px`
   list.style.left = `${Math.max(gap, Math.min(rect.left, window.innerWidth - gap - list.offsetWidth))}px`
+}
+
+function ShownLabel({ label, detail }: { label: string; detail?: string }) {
+  const { head, tail } = labelParts(label, detail)
+  return <span aria-hidden="true" className="wb-dropdown-label">
+    <span className="wb-dropdown-head">{head}</span>{tail && <span className="wb-dropdown-tail"><span>{tail}</span></span>}
+  </span>
 }
 
 export function Dropdown({ id, 'aria-label': label, value, options, onChange, onOpen, variant = 'field', disabled }: Props) {
@@ -132,7 +140,7 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, on
 
   return <>
     <span className={`wb-dropdown wb-dropdown-${variant}`} data-open={open} data-disabled={!!disabled} title={display}>
-      <span aria-hidden="true" className="wb-dropdown-label">{display}</span>
+      <ShownLabel label={selected?.label ?? ''} detail={selected?.detail} />
       <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} />
       {/* Native text input receives IME composition. The selected label stays visible during type-ahead. */}
       <input ref={trigger} id={id} role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open}

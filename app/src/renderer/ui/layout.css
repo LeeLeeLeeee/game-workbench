@@ -43,6 +43,8 @@
 .read-bar .read-gap { flex: 1; }
 /* A line that may not fit gives way first (its whole text is its title). */
 .read-bar > .read-shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* W96 clip: a secondary line (the next change) gives way before the line it explains (the selected cut's pose). */
+.read-bar > .read-shrink.read-first { flex-shrink: 100000; }
 
 /* ── 본문: 목록 칸 · 작업 무대 (보기 줄 40px, 읽는 줄 36px) ── */
 .workspace { flex: 1; min-width: 0; min-height: 0; display: flex; }

@@ -16,8 +16,13 @@
 .todo-chip[data-status='내 차례'] { background: var(--todo-review); }
 .todo-chip[data-status='작업 중'] { background: var(--todo-running); }
 .todo-chip[data-status='실행 기다림'] { background: var(--todo-idle); }
-.todo-row-title { flex: 0 1 auto; max-width: 62%; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.todo-row-task { flex: 1 1 0; min-width: 0; font-size: var(--text-sm); color: var(--fog); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* W96 clip: the short task word (「결과 4」) keeps its width; the title gives way (its whole name is on the sheet it opens). */
+.todo-row-title { flex: 0 1 auto; min-width: 0; display: flex; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; }
+.todo-row-head { flex: 0 100000 auto; min-width: 1em; overflow: hidden; text-overflow: ellipsis; }
+/* When even the tail is too wide, it loses its start, not its end (「…상태대기」): right-to-left box, left-to-right words. */
+.todo-row-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; direction: rtl; }
+.todo-row-tail > span { direction: ltr; unicode-bidi: isolate; }
+.todo-row-task { flex: none; max-width: 45%; font-size: var(--text-sm); color: var(--fog); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .todo-row-wrap { display: flex; align-items: center; position: relative; }
 .todo-row-wrap .todo-row { padding-right: 40px; }
 .todo-row-wrap .todo-more { position: absolute; right: 2px; width: 36px; height: 36px; min-width: 0; opacity: 0; }
@@ -32,9 +37,18 @@
 .todo-row[data-group='running'] .todo-row-title { font-weight: 400; }
 .todo-row[data-group='notice'] { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--space-2); }
 .todo-row[data-group='notice'] .todo-row-title { max-width: 100%; }
-.todo-row[data-group='notice'] .todo-row-task { grid-column: 1 / -1; white-space: normal; }
+.todo-row[data-group='notice'] .todo-row-task { grid-column: 1 / -1; max-width: none; white-space: normal; }
 .todo-row[data-queued] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .todo-row[data-queued] .todo-row-title { max-width: 100%; }
+/* W96 clip: in a narrow list (1100 window, 183px rows) the title takes the whole first line and the state and task go below,
+   so its last word fits. Every row at that width has the same two lines, so a state change moves nothing. */
+.todo-list { container-type: inline-size; }
+@container (max-width: 260px) {
+  .todo-row:not([data-group='notice'], [data-queued]) { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--space-2); }
+  .todo-row:not([data-group='notice'], [data-queued]) .todo-row-title { grid-row: 1; grid-column: 1 / -1; }
+  .todo-row:not([data-group='notice'], [data-queued]) :is(.todo-chip, .todo-row-task) { grid-row: 2; justify-self: start; }
+  .todo-row:not([data-group='notice'], [data-queued]) .todo-row-task { max-width: 100%; }
+}
 .todo-row[data-queued] .todo-chip { justify-self: start; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .todo-row[data-queued] .todo-row-task:empty { display: none; }
 .todo-keys { margin-top: auto; padding: var(--space-3) var(--space-2) 0; display: flex; align-items: center; gap: var(--space-2); }

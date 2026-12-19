@@ -76,7 +76,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
       if (entry.item === null) return [{ ...base, state: 'draft', task: '요청을 아직 저장하지 않았습니다', queued: null }]
       if (entry.item.group === 'notice') return []
       const state = entry.item.queued !== undefined ? 'queued' : entry.item.group
-      return [{ ...base, state, task: entry.item.task, queued: entry.item.queued ?? null }]
+      return [{ ...base, state, task: entry.item.task, ...(entry.item.next ? { next: entry.item.next } : {}), queued: entry.item.queued ?? null }]
     })
     // One asset, one card: a made asset that is still listed (unfinished, damaged record, name taken) carries the
     // registered one of its name (inGame) instead of a second card.

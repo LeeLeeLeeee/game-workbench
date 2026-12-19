@@ -26,6 +26,7 @@
 .ah-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ah-meta { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-width: 0; }
 .ah-meta .caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* W96 clip: one line each, so cards keep their height; the task line starts with the next step (AssetsHome nextFirst). */
 .ah-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ah-empty { padding: 60px 16px; color: var(--fog); text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
 

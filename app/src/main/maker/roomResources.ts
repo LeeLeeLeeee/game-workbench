@@ -347,14 +347,20 @@ export function roomResources(game: string, settings: MapSettings,
         const metadata = readFileSync(file(from, 'wall.json'))
         const meta: unknown = JSON.parse(metadata.toString('utf8'))
         const format = wallFormat(meta)
-        if (!isRecord(meta) || !format || format === 'quarter-box') throw new Error()
-        const top = format !== 'quarter'
-        const mismatch = (top ? 'top-down' : meta.view) !== settings.view ? '시점이 방과 다릅니다.'
+        if (!isRecord(meta)) throw new Error()
+        const top = format === 'top-front' || format === 'top-box'
+        // W96: a set this editor does not read (an old side view one, or a quarter box set, ea80ea82) is still named
+        // with its reason when its view is not the room's, not dropped as unreadable.
+        const readable = format !== null && format !== 'quarter-box'
+        const view = top ? 'top-down' : meta.view
+        if (!readable && (typeof view !== 'string' || view === settings.view)) throw new Error()
+        const mismatch = view !== settings.view ? '시점이 방과 다릅니다.'
           : meta.tileSize !== w || (!top && (meta.tileWidth !== w || meta.tileHeight !== h)) ? '한 칸 크기가 방과 다릅니다.' : null
         if (mismatch) {
           wallSetProblems.push(`${name} · ${mismatch}`)
           throw new Error(mismatch)
         }
+        if (!readable) throw new Error()
         const crop = (atlas: PNG, x: number, y: number, pieceHeight: number) => {
           const image = new PNG({ width: w, height: pieceHeight })
           PNG.bitblt(atlas, image, x * w, y * pieceHeight, w, pieceHeight, 0, 0)

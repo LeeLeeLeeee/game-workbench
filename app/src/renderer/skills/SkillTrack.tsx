@@ -149,8 +149,12 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
 
   // ── 줄 ──
   /** `tools` sit at the lane's right end, outside its track (the track scrubs). */
-  type Lane = { name: string; title?: string; content: ReactNode; frames?: boolean; jump?: DefaultField; tools?: ReactNode }
+  /** `kind` follows the name and never shrinks, so a long name gives way and both stay readable (W96 clip). */
+  type Lane = { name: string; kind?: string; title?: string; content: ReactNode; frames?: boolean; jump?: DefaultField; tools?: ReactNode }
   const rows: Lane[] = []
+  const laneText = (row: Lane): string => row.kind ? `${row.name} · ${row.kind}` : row.name
+  const laneName = (row: Lane): ReactNode => row.kind
+    ? <><span className="fx-lane-name">{row.name}</span><span className="fx-lane-kind">{` · ${row.kind}`}</span></> : row.name
   const lane = (item: Lane): void => { rows.push(item) }
   const grip = (on: boolean): ReactNode => on ? <span className="tr-grip" aria-hidden="true">⠿</span> : null
 
@@ -263,7 +267,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
     const win = windows.find((item) => item.index === index)
     const legacy = ref.at === 'hit' && ref.when === 'always' ? ` · ${skill.hitFrame + 1}번 그림 시작 · 실제 명중 아님` : ''
     const text = `${AT_LABEL[ref.at]}${ref.at === 'frame' ? ` ${ref.frame + 1}` : ''} · ${WHEN_LABEL[ref.when]} · ${ATTACH_LABEL[ref.attach]}${legacy}`
-    lane({ name: `이펙트 · ${win?.effect.name ?? ref.effect}`, jump: { kind: 'effect', index }, content: win ? <span className="fx-ev fx-band soft" style={{ left: pct(win.t0), width: pct(win.t1 - win.t0) }} title={text}><i>{text}</i></span> : none('빗나가서 안 나옴') })
+    lane({ name: win?.effect.name ?? ref.effect, kind: '이펙트', jump: { kind: 'effect', index }, content: win ? <span className="fx-ev fx-band soft" style={{ left: pct(win.t0), width: pct(win.t1 - win.t0) }} title={text}><i>{text}</i></span> : none('빗나가서 안 나옴') })
   })
   ;(skill.sounds ?? []).forEach((ref, index) => {
     const win = sounds.find((item) => item.index === index)
@@ -321,10 +325,10 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
       onPointerUp={() => { scrubbing.current = false }} onPointerCancel={() => { scrubbing.current = false }}>
       {rows.map((row, index) => <div key={`${index}-${row.name}`} className={`fx-lane${row.frames ? ' fx-lane-frames' : ''}`}>
           {row.jump && onEditDefault
-            ? <button type="button" className="fx-lane-lbl tr-jump-lbl" title={`${row.name} 값 고치기`} onClick={() => onEditDefault(row.jump!)}>{row.name}</button>
-            : <span className="fx-lane-lbl" title={row.title ?? row.name}>{row.name}</span>}
+            ? <button type="button" className="fx-lane-lbl tr-jump-lbl" title={`${laneText(row)} 값 고치기`} onClick={() => onEditDefault(row.jump!)}>{laneName(row)}</button>
+            : <span className="fx-lane-lbl" title={row.title ?? laneText(row)}>{laneName(row)}</span>}
           <div className="fx-lane-track">{row.jump && onEditDefault
-            ? <button type="button" className="tr-jump" aria-label={`${row.name} 값 고치기`} onClick={() => onEditDefault(row.jump!)}>{row.content}</button>
+            ? <button type="button" className="tr-jump" aria-label={`${laneText(row)} 값 고치기`} onClick={() => onEditDefault(row.jump!)}>{row.content}</button>
             : row.content}</div>{row.tools && <span className="tr-lane-tools">{row.tools}</span>}</div>)}
       <div className="fx-lane fx-lane-ruler"><span className="fx-lane-lbl">ms</span><div className="fx-lane-track">{ticks}</div></div>
       <div className="fx-tl-cursor" ref={cursorRef} aria-hidden="true" />
