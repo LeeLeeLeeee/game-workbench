@@ -102,7 +102,8 @@
 .fx-grp-head { display:flex; align-items:center; gap:6px; width:100%; height:30px; padding:0 2px; border:0; background:none; color:var(--white); text-align:left; cursor:pointer; }
 .fx-grp-head svg { color:var(--fog); }
 .fx-grp-name { flex:none; font-weight:600; }
-.fx-grp-sum { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; color:var(--ash); font-size:12px; }
+/* W96 clip: up to two lines, so the last value and its unit stay readable in a narrow panel. */
+.fx-grp-sum { flex:1 1 auto; min-width:0; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; text-align:right; color:var(--ash); font-size:12px; }
 .fx-grp-body { display:flex; flex-direction:column; gap:2px; padding:0 0 8px 20px; }
 .fx-grp-body[hidden] { display:none; }
 .fx-grp-body > .caption { line-height:1.45; }

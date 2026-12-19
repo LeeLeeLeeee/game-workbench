@@ -263,7 +263,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
     const win = windows.find((item) => item.index === index)
     const legacy = ref.at === 'hit' && ref.when === 'always' ? ` · ${skill.hitFrame + 1}번 그림 시작 · 실제 명중 아님` : ''
     const text = `${AT_LABEL[ref.at]}${ref.at === 'frame' ? ` ${ref.frame + 1}` : ''} · ${WHEN_LABEL[ref.when]} · ${ATTACH_LABEL[ref.attach]}${legacy}`
-    lane({ name: `이펙트 · ${win?.effect.name ?? ref.effect}`, jump: { kind: 'effect', index }, content: win ? <span className="fx-ev fx-band soft" style={{ left: pct(win.t0), width: pct(win.t1 - win.t0) }} title={text}><i>{text}</i></span> : none('빗나가서 안 나옴') })
+    lane({ name: `${win?.effect.name ?? ref.effect} · 이펙트`, jump: { kind: 'effect', index }, content: win ? <span className="fx-ev fx-band soft" style={{ left: pct(win.t0), width: pct(win.t1 - win.t0) }} title={text}><i>{text}</i></span> : none('빗나가서 안 나옴') })
   })
   ;(skill.sounds ?? []).forEach((ref, index) => {
     const win = sounds.find((item) => item.index === index)

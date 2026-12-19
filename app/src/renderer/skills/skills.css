@@ -86,7 +86,8 @@
 .sk-range-box { display: grid; grid-template-columns: 76px 52px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 28px; font-size: var(--text-sm); }
 .sk-range-box[aria-current='true'] { color: var(--white); }
 .sk-range-pick { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.sk-range-vals { color: var(--pearl); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* W96 clip: a narrow panel wraps between value pairs (each label stays with its number) instead of cutting the last ones. */
+.sk-range-vals { color: var(--pearl); font-variant-numeric: tabular-nums; }
 .sk-range-out { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
 .sk-range-confirm { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 64px; padding-top: 6px; border-top: 1px solid var(--charcoal); }
 
@@ -156,6 +157,13 @@
 .sk-stage-col .combat-replay > * { flex: none; margin: 0; }
 .sk-stage-col .combat-replay > .combat-stage { flex: 1 1 0; min-height: 80px; container-type: size; display: flex; align-items: center; justify-content: center; }
 .sk-stage-col .arena-stage-paint { width: min(100cqw, 100cqh * var(--arena-ratio, 1.5)); }
+/* W96 clip: a result the AI opened (결과 재생) stacks its replay, 바뀐 점 and 피드백 in their own heights and the column
+   scrolls. Sharing the column's height, the replay shrank to 0 and its picture and controls lay over each other. */
+.sk-stage-mcp { overflow-y: auto; }
+.sk-stage-mcp > *, .sk-stage-mcp .combat-replay { flex: none; }
+.sk-stage-mcp .combat-replay > .combat-stage { flex: none; min-height: 0; container-type: normal; }
+.sk-stage-mcp .combat-stage canvas { width: auto; max-width: 100%; max-height: 45vh; }
+.sk-stage-mcp .arena-stage-paint { width: min(100%, 45vh * var(--arena-ratio, 1.5)); }
 /* Rule 1 (U2·U3 re-review): many events wrap into a box of fixed height that scrolls by itself; the replay's picture,
    its controls and the row under it stay in view. */
 .sk-stage-col .combat-event-strip.combat-events { flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; max-height: 64px; min-height: 0; align-content: flex-start; }
@@ -169,6 +177,12 @@
 .sk-under .tr .fx-lane-frames, .sk-under .tr .fx-lane-frames .fx-lane-track { min-height: 22px; }
 .sk-stage-app .fx-stage-fill .fx-stage-bar { min-height: 28px; padding-top: 2px; padding-bottom: 2px; }
 .sk-stage-app .sk-under-bar { height: 32px; }
+/* W96 clip: a group of choices never breaks inside (it broke onto the stage beside 할 일's list). When the bar is too narrow
+   for all its groups, the last group moves whole to a second line, on the right; a wide window keeps one line. */
+:is(.view-bar, .sk-under-bar) .sk-seg { flex-wrap: nowrap; }
+.view-bar:has(> .sk-compare), .sk-under-bar { flex-wrap: wrap; row-gap: 4px; height: auto; min-height: 40px; }
+.sk-stage-app .sk-under-bar { height: auto; min-height: 32px; }
+.view-bar > .sk-compare, .sk-under-bar > .sk-seg:last-child { margin-left: auto; }
 .sk-stage-app .sk-under .tr-body { padding-top: 2px; padding-bottom: 0; }
 .sk-tab > .sk-detail-host:empty { display: none; }
 .sk-tab > .sk-detail-host:empty + * { border-top: 0; padding-top: 0; }

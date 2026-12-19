@@ -43,7 +43,7 @@ export function RoomSavedPanel({ versions, current, changes, saveState, disabled
     <div className="room-saved-work">
       <div>
         <strong>작업 파일</strong>
-        <span title={`${work} · ${saveState}`}>{work} · {saveState}</span>
+        <span className="room-saved-state" title={`${work} · ${saveState}`}>{work} · {saveState}</span>
         {saveReason && <span className="room-reason" title={saveReason}>{saveReason}</span>}
       </div>
       <Button disabled={disabled || !!current} onClick={onSave}>판으로 저장</Button>

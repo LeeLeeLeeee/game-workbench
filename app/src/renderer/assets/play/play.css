@@ -57,22 +57,29 @@
 @media (max-width: 1023px) { .pa-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* S5 스킬 표(스킬·이펙트 목록의 '목록' 보기). 줄 높이 40px 고정, 입력칸 열만 입력칸 모양, 계산 열은 글자. 색으로 상태를 말하지 않음. */
-.st { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.st-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* W96 clip: below the width every column needs (input digits, header words, the 이름 정하기 button) only the table scrolls sideways. */
+.st { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-x: auto; }
+.st-table { width: 100%; min-width: 980px; border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
 .st-table th, .st-table td { height: 40px; padding: 0 6px; border-bottom: 1px solid var(--charcoal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .st-table thead th { height: 32px; color: var(--fog); font-weight: 400; border-bottom-color: var(--graphite); }
 .st-table .num { text-align: right; }
 .st-table tbody tr { cursor: pointer; }
 .st-table tbody tr:hover td { background: #0d0d0d; }
 .st-table .fx-num { width: 100%; max-width: 64px; height: 26px; padding: 0 6px; text-align: right; }
-.st-c-char { width: 10%; } .st-c-name { width: 14%; } .st-c-game { width: 12%; } .st-c-way { width: 9%; } .st-c-meter { width: 11%; } .st-c-reach { width: 8%; }
-.st-c-dmg { width: 7%; } .st-c-ready { width: 9%; } .st-c-cd { width: 8%; } .st-c-dps { width: 6%; } .st-c-fx { width: 6%; }
+.st-c-char { width: 9%; } .st-c-name { width: 15%; } .st-c-game { width: 15%; } .st-c-way { width: 8%; } .st-c-meter { width: 9%; } .st-c-reach { width: 7%; }
+.st-c-dmg { width: 6%; } .st-c-ready { width: 9%; } .st-c-cd { width: 8%; } .st-c-dps { width: 7%; } .st-c-fx { width: 7%; }
 .st-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .st-sort:hover { color: var(--white); }
 .st-name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* 옛 형식 beside the name (Skill-List.dc.html): the table's own note about it is in "?". */
 .st-old { flex: none; color: var(--fog); font-size: 12px; }
 .st-name { min-width: 0; padding: 0; border: 0; background: none; color: var(--white); font: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+/* The name keeps its width; 「· 스킬 열기」 gives way first. A row's action button never shrinks; the words before it do. */
+.st-name:has(.st-name-text) { display: flex; }
+.st-name-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-name-open { flex: 0 100000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-name-act { flex: none; }
+.st-game-none { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .st-save { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--fog); font-weight: 400; }
 .st-mono { word-spacing: 2px; }
 .st-problem { color: var(--white); }

@@ -28,6 +28,21 @@ function place(list: HTMLDivElement, anchor: HTMLInputElement, field: boolean): 
   list.style.left = `${Math.max(gap, Math.min(rect.left, window.innerWidth - gap - list.offsetWidth))}px`
 }
 
+/** W96 clip: a long name is cut in the middle, so its last word (「2편」) and the detail after it stay readable; the whole text is the title. */
+export function labelParts(label: string, detail?: string): { head: string; tail: string } {
+  const cut = label.lastIndexOf(' ')
+  const word = cut > 0 && label.length - cut <= 9 ? label.slice(cut) : ''
+  const head = word ? label.slice(0, cut) : label
+  return { head, tail: word + (detail ? ` · ${detail}` : '') }
+}
+
+function ShownLabel({ label, detail }: { label: string; detail?: string }) {
+  const { head, tail } = labelParts(label, detail)
+  return <span aria-hidden="true" className="wb-dropdown-label">
+    <span className="wb-dropdown-head">{head}</span>{tail && <span className="wb-dropdown-tail">{tail}</span>}
+  </span>
+}
+
 export function Dropdown({ id, 'aria-label': label, value, options, onChange, onOpen, variant = 'field', disabled }: Props) {
   const listId = useId()
   const trigger = useRef<HTMLInputElement>(null)
@@ -132,7 +147,7 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, on
 
   return <>
     <span className={`wb-dropdown wb-dropdown-${variant}`} data-open={open} data-disabled={!!disabled} title={display}>
-      <span aria-hidden="true" className="wb-dropdown-label">{display}</span>
+      <ShownLabel label={selected?.label ?? ''} detail={selected?.detail} />
       <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} />
       {/* Native text input receives IME composition. The selected label stays visible during type-ahead. */}
       <input ref={trigger} id={id} role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open}

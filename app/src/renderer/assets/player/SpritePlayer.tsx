@@ -209,7 +209,7 @@ export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, 
     {intent && <>
       <span className="read-sep" aria-hidden="true" />
       <b className="read-shrink" title={intent.intent}>{intent.intent}</b>
-      <span className="secondary read-shrink" title={`${frame === count - 1 && motion.loop === false ? '마무리' : '다음 변화'} · ${intent.next}`}>→ {intent.next}</span>
+      <span className="secondary read-shrink read-first" title={`${frame === count - 1 && motion.loop === false ? '마무리' : '다음 변화'} · ${intent.next}`}>→ {intent.next}</span>
     </>}
   </>
 }

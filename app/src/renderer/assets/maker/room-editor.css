@@ -167,6 +167,8 @@
 .room-saved-work > div { display: grid; min-width: 0; color: var(--fog); }
 /* One line each, so a long state or reason never pushes the compare row out of the fixed card. */
 .room-saved-work > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* W96 clip: the work file's state (판 and auto save) wraps instead of losing its end. */
+.room-saved-work > div > .room-saved-state { white-space: normal; }
 .room-saved-work strong { color: var(--white); }
 .room-saved-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: auto; display: grid; align-content: start; gap: 6px; }
 .room-saved-list li { display: grid; gap: 1px; color: var(--fog); }
