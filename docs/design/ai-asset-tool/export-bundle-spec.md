@@ -2,7 +2,7 @@
 
 > 에셋과 동작은 aixel에서 만들고 보내며, game-workbench가 아래 묶음을 읽어 게임에 설치합니다. 방 제작과 방 등록은 game-workbench에서 계속 진행합니다.
 
-aixel은 확정한 에셋 전체를 라이브러리의 `exports/<assetId>/`에 한 묶음으로 공개합니다. 임시 폴더에 파일을 전부 쓰고 해시를 확인한 뒤 공개합니다. v1과 v2 모두 기준 그림과 동작 시트를 담고, v2는 동작마다 컷 ID를 더하며 방향 그림도 담을 수 있습니다.
+aixel은 확정한 에셋 전체를 라이브러리의 `exports/<assetId>/`에 한 묶음으로 공개합니다. 예외는 「문틀 벌」 하나입니다(아래 「문틀 벌 (W96)」). 임시 폴더에 파일을 전부 쓰고 해시를 확인한 뒤 공개합니다. v1과 v2 모두 기준 그림과 동작 시트를 담고, v2는 동작마다 컷 ID를 더하며 방향 그림도 담을 수 있습니다.
 
 ## 묶음 폴더
 
@@ -404,6 +404,17 @@ Godot은 규칙을 읽지 않습니다. `wallPieces`의 `index`와 칸 좌표의
 원래 방의 `#`은 벽, `.`과 공백은 빈 칸, `D`는 문입니다. 결과 표는 한 칸에 두 글자입니다. 첫 글자는 열 번호 0~b(16진수), 둘째 글자는 실제 행 번호 0~7입니다. `DD`는 출입구, `s0`~`s3`은 그늘, `--`는 그리지 않는 칸입니다.
 
 `app/src/shared/maker/quarterBoxWalls.ts`의 `quarterViewCell`과 `quarterMapCell`이 화면 좌표와 방 좌표를 서로 바꿉니다. `quarterBoxWallPieces`가 화면의 역할과 그늘을 고르고 `quarterBoxAtlas`가 시트 위치를 계산합니다. `map.ts`의 `quarterBoxPositions`에 돌린 방 크기와 화면 좌표를 넣어 벽·문틀·그늘 위치를 구합니다. `quarterBoxFrame`에는 원래 벽 방향을 넣고 높이가 바뀌는 모서리에서 `mixedHeight`를 켭니다. 이 결과로 `roomWalls.ts`의 `quarterBoxExitFrames`가 문틀을 찾습니다. [시험용 그림](../../../app/tests/fixtures/quarter-box-wall.ts)은 열과 행을 구분할 수 있게 한 칸에 한 점씩 찍습니다.
+
+### 문틀 벌 (W96)
+
+aixel의 「문틀 벌」은 상자 벽 세트 하나에 맞춰 규칙으로 그린 문틀(위, 아래, 왼쪽, 오른쪽 × 닫힘, 열림, 잠김)입니다. 이 에셋만 「에셋 하나 = 묶음 하나」의 예외입니다. 문틀 벌 자신의 `exports/<assetId>/`는 없고, 칸마다 소품 묶음을 하나씩 공개합니다.
+
+- 칸 묶음의 `assetId`는 UUID v5입니다. 이름공간은 고정 값 `652e61a6-c5f4-4e86-a1fb-d171a5bf4350`, 이름은 `<문틀 벌 assetId 소문자>:<방향>:<상태>`입니다. 같은 칸은 늘 같은 ID라 다시 보낸 칸은 같은 소품의 새 판입니다.
+- 칸 묶음의 파일과 필드는 W95 문틀 소품과 같습니다: `kind: "prop"`, `prop.png`(1×1칸), `prop.json`의 `exitFrame: true`, `exitSide`, `exitState`, `exitSet`(벌 이름), `exitLayer: "floor"`. `export.json`의 `name`은 「<문틀 벌 이름> · <방향> <상태>」이고, `doorSet: { assetId, side, state }`를 더합니다. Workbench는 `doorSet`을 읽지 않습니다.
+- 한 번 보낸 칸들은 같은 `exportVersion`을 받습니다. aixel은 모든 칸을 임시로 쓴 뒤 한꺼번에 바꾸고, 하나라도 실패하면 전 칸 묶음으로 되돌립니다.
+- 문틀 벌의 `exitSet`은 그 벌만 씁니다. aixel은 다른 문틀 벌이나 문틀 소품과 이름이 겹치면 만들기와 보내기를 막습니다. Workbench가 방향과 상태마다 이름순으로 첫 소품을 고르기 때문입니다.
+- 칸이 줄면(잠김을 빼고 다시 보냄) aixel이 그 칸의 묶음 폴더를 지웁니다. Workbench 가져오기 목록에는 그 칸이 aixel에 없는 것으로 나타나고, 이미 들인 소품은 게임에 남습니다. 문틀 벌 에셋을 지우거나 보내기를 거두는 기능이 aixel에 생기면 칸 묶음도 함께 지웁니다.
+- aixel 쪽 그리기 규칙과 검사는 aixel `docs/contracts/w96-box-door.md`에 있습니다.
 
 ### 쿼터뷰 바닥 옆면
 

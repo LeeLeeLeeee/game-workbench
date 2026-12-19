@@ -141,10 +141,10 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
         const stop = { onClick: (event: { stopPropagation: () => void }) => event.stopPropagation() }
         return <tr key={entry.id} onClick={open}>
           <td title={skill.character}>{row.character}</td>
-          <td><span className="st-name-cell"><button type="button" className="st-name" title={`${skill.name} · 스킬 열기`} aria-label={skill.name} onClick={(event) => { event.stopPropagation(); open() }}>{skill.name} · 스킬 열기</button>
+          <td><span className="st-name-cell"><button type="button" className="st-name" title={`${skill.name} · 스킬 열기`} aria-label={skill.name} onClick={(event) => { event.stopPropagation(); open() }}><span className="st-name-text">{skill.name}</span><span className="st-name-open"> · 스킬 열기</span></button>
             {!editable && <span className="st-old">· 옛 형식</span>}
             <span className="st-save" title={status?.state === 'failed' ? status.message : undefined}>{status?.state === 'saving' ? <><Spinner />저장 중</> : status?.state === 'saved' ? '저장됨' : status?.state === 'failed' ? '실패' : ''}</span></span></td>
-          <td title={gameNames}>{gameNames || <>게임에서 안 씀 · <button type="button" className="st-name" onClick={(event) => { event.stopPropagation(); onOpen(entry.id, true) }}>이름 정하기</button></>}</td>
+          <td title={gameNames}>{gameNames || <span className="st-name-cell"><span className="st-game-none">게임에서 안 씀 ·</span><button type="button" className="st-name st-name-act" onClick={(event) => { event.stopPropagation(); onOpen(entry.id, true) }}>이름 정하기</button></span>}</td>
           <td>{way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}</td>
           <td className="st-mono" title="게임 프레임(60분의 1초)">{meter}</td>
           <td>{reachText(skill).text}</td>

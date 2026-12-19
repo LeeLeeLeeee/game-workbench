@@ -76,18 +76,26 @@ class TopWallRoom:
         inside = mask_at(self.inside, cell)
         return (inside, True) if inside else (mask_at(self.open, cell), False)
 
-    def exit_sides(self, cell):
+    def exit_wall_compass(self, cell):
         floors = self.front_floor(cell) & (N | E | S | W)
         joins = self.front_neighbors(cell, exit_cell=True)
         if floors == S or (floors == (N | S) and joins & (E | W) == (E | W)):
-            return (("up", False),)
+            return "top"
         if floors == N:
-            return (("down", False),)
+            return "bottom"
         if floors == E or (floors == (E | W) and joins & (N | S) == (N | S)):
-            return (("side", False),)
+            return "left"
         if floors == W:
-            return (("side-right", False), ("side", True))
-        return ()
+            return "right"
+        return None
+
+    def exit_sides(self, cell):
+        return {
+            "top": (("up", False),),
+            "bottom": (("down", False),),
+            "left": (("side", False),),
+            "right": (("side-right", False), ("side", True)),
+        }.get(self.exit_wall_compass(cell), ())
 
 
 def front_choice(joins, floor):

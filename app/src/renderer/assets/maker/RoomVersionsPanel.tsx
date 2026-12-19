@@ -42,8 +42,9 @@ export function RoomSavedPanel({ versions, current, changes, saveState, disabled
     <h2>저장한 방</h2>
     <div className="room-saved-work">
       <div>
-        <strong>작업 파일</strong>
-        <span title={`${work} · ${saveState}`}>{work} · {saveState}</span>
+        {/* W96 clip: the save state sits on the title line, so each line stays one line in the fixed card. */}
+        <span><strong>작업 파일</strong> · {saveState}</span>
+        <span title={work}>{work}</span>
         {saveReason && <span className="room-reason" title={saveReason}>{saveReason}</span>}
       </div>
       <Button disabled={disabled || !!current} onClick={onSave}>판으로 저장</Button>

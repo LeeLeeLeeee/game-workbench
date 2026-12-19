@@ -195,6 +195,13 @@ function Thumb({ sheet, label }: { sheet: SpriteSheet | null; label: string }) {
   return <span className="ah-thumb" aria-hidden="true">{sheet ? <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 116)} /> : <span className="ah-placeholder">{label.slice(0, 1)}</span>}</span>
 }
 
+/** W96 clip: the card's one task line puts the next step first, so a long state (changed materials) is what gets cut. */
+function nextFirst({ task, next }: Pick<MakeOverviewRow, 'task' | 'next'>): string {
+  const suffix = next ? ` · ${next}` : ''
+  if (!next || !task.endsWith(suffix)) return task
+  return `${next} · ${task.slice(0, -suffix.length)}`
+}
+
 function MakeCard({ gameId, row, onOpen }: { gameId: string; row: MakeOverviewRow; onOpen: () => void }) {
   const thumb = useThumb(gameId, 'make', row.char, row.updatedAt)
   const state = MAKE_OVERVIEW_STATES.find((s) => s.id === row.state)!
@@ -204,7 +211,7 @@ function MakeCard({ gameId, row, onOpen }: { gameId: string; row: MakeOverviewRo
     <span className="ah-name">{row.title}</span>
     <span className="ah-meta"><span className="caption">{row.stage ? `${kind} · ${row.stage}` : kind}</span>
       <b className="ah-state">{row.state === 'running' && <Spinner />}{state.label}</b></span>
-    <span className="ah-task caption">{row.task}</span>
+    <span className="ah-task caption">{nextFirst(row)}</span>
     {row.inGame && !row.registeredRoom && <span className="ah-task caption">게임에 같은 이름의 에셋이 있습니다</span>}
   </button>
 }

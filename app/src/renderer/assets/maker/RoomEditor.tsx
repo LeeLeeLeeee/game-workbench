@@ -2332,9 +2332,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const saveState = failure ? '저장 실패' : saving ? '저장 중…' : '저절로 저장됨'
   const publishBlocked = needsPassCheck ? '통행 확인 전' : materialIssues.length ? '재료 확정 전'
     : heightRegistrationProblem ? '게임이 높이 있는 방을 못 읽음' : acknowledgingResize ? '크기 변경 기록 중' : ''
-  const lockReason = failure ? '저장 실패로 멈춤' : initial.recovery ? '작업 초안 충돌 · 고르기 전'
+  // W96 clip: the reasons other than the save itself, which 저장한 방 adds below its own 저장 중… / 저장 실패 line.
+  const otherLock = failure ? '' : initial.recovery ? '작업 초안 충돌 · 고르기 전'
     : hasDuplicateExits ? '같은 칸에 출입구 둘 이상' : recovering ? '작업 초안 복구 중'
-      : publishing ? '게임에 넣는 중' : makingScene ? '장면 만드는 중' : saving ? '저장 중' : ''
+      : publishing ? '게임에 넣는 중' : makingScene ? '장면 만드는 중' : ''
+  const lockReason = failure ? '저장 실패로 멈춤' : otherLock || (saving ? '저장 중' : '')
   const nothingToPublish = published && !materialChanges.length && !outsideSincePublish
   const publishTarget = currentVersion?.version ?? versions.next
   const publishAction = nothingToPublish ? undefined : {
@@ -2680,15 +2682,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {toggle('움직임 보기', showMotion, setShowMotion)}
         </div>
       </details>
-      <span className="room-bar-label">구도</span>
+      <span className="room-bar-pair"><span className="room-bar-label">구도</span>
       <div role="group" aria-label="구도" className="room-seg">
         {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
           onClick={() => chooseComposition(mode)}>{label}</Button>)}
-      </div>
-      <span className="room-bar-label">배율</span>
+      </div></span>
+      <span className="room-bar-pair"><span className="room-bar-label">배율</span>
       <div role="group" aria-label="맵 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
-      </div>
+      </div></span>
     </ViewBar>
     <div className="room-addon-slot">
       {showAddonUpdate ?
@@ -3377,7 +3379,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   </div>}
         </section>
         <RoomSavedPanel versions={versions} current={currentVersion} changes={changesSinceVersion} saveState={saveState}
-          disabled={locked || saving} disabledReason={lockReason} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />
+          disabled={locked || saving} disabledReason={otherLock} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />
         {hasInfo && <section className="room-card room-info" aria-label="알아 둘 것">
           <h2>알아 둘 것</h2>
           {keptPropCount > 0 && <p role="status">지운 칸 위 소품 {keptPropCount}개 남음</p>}

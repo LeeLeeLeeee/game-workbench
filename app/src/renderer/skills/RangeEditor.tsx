@@ -449,7 +449,7 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
           <button type="button" className="sk-range-pick" onClick={() => { setState({ ...state, selected: b.id, tool: 'attack', frame: frame >= b.from && frame <= b.to ? frame : b.from }); onTool('attack') }}>
             상자 {n}{state.selected === b.id ? ' · 고름' : ''}</button>
           <span>{b.from === b.to ? `${b.from + 1}번` : `${b.from + 1}~${b.to + 1}번`}</span>
-          <span className="sk-range-vals">x {b.box.x} y {b.box.y} 폭 {b.box.width} 높이 {b.box.height}</span>
+          <span className="sk-range-vals">{`x\u00a0${b.box.x} y\u00a0${b.box.y} 폭\u00a0${b.box.width} 높이\u00a0${b.box.height}`}</span>
           <span className="sk-row">
             {b.from !== b.to && frame >= b.from && frame <= b.to && <button type="button" className="sk-mini" disabled={locked} onClick={() => patchBoxes(splitBox(boxes, b.id, frame))}>{frame + 1}번만 따로</button>}
             <button type="button" className="sk-mini" disabled={locked || boxes.length < 2} onClick={() => patchBoxes(boxes.filter((x) => x.id !== b.id))}>지우기</button>

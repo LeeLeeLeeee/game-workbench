@@ -16,7 +16,7 @@ func _check() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	viewport.add_child(room)
-	_check_that(Room.BOX_WALL_API == 1 and Room.TOP_WALL_API == 1, "Separate API markers")
+	_check_that(Room.BOX_WALL_API == 2 and Room.TOP_WALL_API == 1, "Separate API markers")
 	if not _open("cross"):
 		quit(1)
 		return
