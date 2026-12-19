@@ -252,6 +252,7 @@ describe('recheck 4: game settings save ordering and creation', () => {
     // retry fails here too; the start must still stop rather than make the batch without the game's tile size.
     await mount('map', false); api.makerSaveGameSettings.mockResolvedValueOnce(fail()).mockResolvedValueOnce(fail())
     change(tileInput(), '32'); blurTile(); await drain()
+    vi.stubGlobal('document', { getElementById: () => ({ scrollIntoView: vi.fn(), focus: vi.fn() }) })
     click('여러 개 한꺼번에 만들기')
     change(labeled('한 줄에 하나씩'), 'prop_one: 첫 프롭\nprop_two: 두 번째 프롭')
     click('2개 만들기 시작'); await drain()
