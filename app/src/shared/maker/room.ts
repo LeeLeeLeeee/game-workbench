@@ -1,8 +1,9 @@
 import { boxWallVariant } from './boxWalls'
+import { quarterBoxAtlas } from './quarterBoxWalls'
 import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapExit, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, quarterBoxPositions, writeMapOutput, type MapExit, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
 import type { CollisionBox, ExitFrameFields, PropLight } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
@@ -27,7 +28,8 @@ export type RoomPlacement = EditableMap & {
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set (W93), chosen by the wall an exit stands in. */
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
-  exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor' }
+  exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor'
+  exitWallHeight?: ExitFrameFields['exitWallHeight'] }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string }
 export interface RoomActorImage extends RoomItemImage {
@@ -309,7 +311,7 @@ function extendWall(source: RoomImage, depth: number, left: boolean, right: bool
   return image
 }
 
-export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces' | 'wallShades' | 'terrain' | 'terrains'>,
+export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces' | 'wallShades' | 'terrain' | 'terrains' | 'lowFrontWalls'>,
   sets: RoomWallSets, floor?: RoomImage['floor']) {
   const result: ReturnType<typeof sprite>[] = []
   if (map.view === 'top-down') {
@@ -332,12 +334,20 @@ export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'siz
   if (map.view !== 'quarter') return result
   const hidden = new Set(map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
   const open = (x: number, y: number) => !map.terrain[y]?.[x] || hidden.has(map.terrain[y][x])
+  // W96 shades lie on the floor under every wall, frame and actor (`quarterBoxPositions`: the floor's top-left).
+  for (const { at: [x, y], set, piece } of map.wallShades ?? []) {
+    const image = Object.hasOwn(sets, set) ? sets[set].box?.shades?.[piece] : undefined
+    if (image) result.push(sprite({ image }, mapCellPosition(map, x, y), [0, 0], 1, -1, -3, 'wall', y * map.size[0] + x))
+  }
   map.walls.forEach((row, y) => row.forEach((key, x) => {
     if (key === null) return
     const [name, level] = key.split(':')
     if (!Object.hasOwn(sets, name)) return
     const set = sets[name]
-    const source = (level === 'low' ? set.low : set.high)[map.wallPieces[y][x]]
+    // W96: the whole room takes one bank; the piece is the role on screen (`quarterBoxAtlas`).
+    const banked = set.box && !set.view
+      ? set.box.variants[quarterBoxAtlas(map.wallPieces[y][x], [x, y], set.box.variants.length / 2, map.lowFrontWalls)[1]] : null
+    const source = (banked ?? (level === 'low' ? set.low : set.high))[map.wallPieces[y][x]]
     if (!source) return
     const image = floor && Object.hasOwn(floor.styles, map.terrain[y][x])
       ? extendWall(source, floor.thickness, open(x, y + 1), open(x + 1, y)) : source
@@ -442,7 +452,10 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const prop = exit.frameFlip ? mirroredProp(props[name]) : props[name]
     const [x, y] = exit.cell
     const at = map.version === 3 ? projectHeight(map, [x + 0.5, y + 0.5]) : roomCellFoot(map, exit.cell)
-    const frameAt = map.view === 'top-down' && exit.framePosition === 'cell' ? roomPropFoot(map, exit.cell, [1, 1]) : at
+    // Review 6: a W96 frame shares the wall's top-left, rounded once from the floor (`quarterBoxPositions`).
+    const boxFrame = map.view === 'quarter' && map.version !== 3 && !!prop.exitWallHeight
+    const frameAt: Point = map.view === 'top-down' && exit.framePosition === 'cell' ? roomPropFoot(map, exit.cell, [1, 1])
+      : boxFrame ? (([fx, fy]) => [fx + prop.anchor[0], fy + prop.anchor[1]] as Point)(quarterBoxPositions(map, x, y).frame) : at
     // The frame can move while the exit keeps its place in the draw order.
     const floorFrame = exit.frame && Object.hasOwn(props, exit.frame) && props[exit.frame].exitLayer === 'floor'
     placed.push({ ...sprite(prop, frameAt, prop.anchor, 1, Infinity, floorFrame || side ? -1 : 0, 'exit', index), sortY: at[1] })

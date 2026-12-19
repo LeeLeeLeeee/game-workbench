@@ -120,7 +120,9 @@ export function finishedPropSettings(prop: PropSettings, output: unknown): Finis
 
 /** W93 door frame fields of a `prop.json` with `exitFrame: true` (export-bundle-spec.md 「문틀 소품」). */
 export type ExitFrameState = 'closed' | 'open' | 'locked'
-export interface ExitFrameFields { exitSide: ExitSide; exitState: ExitFrameState; exitSet: string }
+/** `exitWallHeight` (W96): the frame of a quarter box wall at its full height or with the front walls low. */
+export type ExitWallHeight = 'high' | 'low'
+export interface ExitFrameFields { exitSide: ExitSide; exitState: ExitFrameState; exitSet: string; exitWallHeight?: ExitWallHeight }
 const EXIT_SIDES: readonly unknown[] = EXIT_SIDE_VALUES
 const EXIT_STATES: readonly unknown[] = ['closed', 'open', 'locked']
 
@@ -129,9 +131,11 @@ const EXIT_STATES: readonly unknown[] = ['closed', 'open', 'locked']
  * some are there, one is wrong, or the prop is not a 1×1 door frame.
  */
 export function readExitFrameFields(raw: Record<string, unknown>): ExitFrameFields | undefined | null {
-  const { exitSide, exitState, exitSet } = raw
-  if (exitSide === undefined && exitState === undefined && exitSet === undefined) return undefined
+  const { exitSide, exitState, exitSet, exitWallHeight } = raw
+  if (exitSide === undefined && exitState === undefined && exitSet === undefined && exitWallHeight === undefined) return undefined
   if (raw.exitFrame !== true || !EXIT_SIDES.includes(exitSide) || !EXIT_STATES.includes(exitState) ||
       typeof exitSet !== 'string' || !ASSET_NAME.test(exitSet)) return null
-  return { exitSide: exitSide as ExitSide, exitState: exitState as ExitFrameState, exitSet }
+  if (exitWallHeight !== undefined && ((exitWallHeight !== 'high' && exitWallHeight !== 'low') || raw.exitLayer !== undefined)) return null
+  return { exitSide: exitSide as ExitSide, exitState: exitState as ExitFrameState, exitSet,
+    ...(exitWallHeight !== undefined && { exitWallHeight: exitWallHeight as ExitWallHeight }) }
 }

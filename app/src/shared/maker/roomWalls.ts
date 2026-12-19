@@ -1,16 +1,17 @@
 import type { MapV2 } from './map'
 import type { Point } from './projection'
-import type { quarterBoxFrame } from './quarterBoxWalls'
+import { QUARTER_BOX_WALL, quarterBoxFrame, quarterBoxWallPieces, type QuarterSide, type QuarterTurn } from './quarterBoxWalls'
 import type { RoomPlacement, RoomPropImage } from './room'
 import type { RoomImage } from './roomGround'
-import { exitWallSide, exitWallSides, legacyQuarterFrame, TOP_WALL_ROLES, topWallPieces, topWallRoom, type ExitFrameChoice, type TopWallGrid, type TopWallSet } from './topWalls'
+import { exitWallCompass, exitWallSide, exitWallSides, legacyQuarterFrame, TOP_WALL_ROLES, topWallPieces, topWallRoom, type ExitFrameChoice, type TopBoxWallSet, type TopWallGrid, type TopWallRoom, type TopWallSet } from './topWalls'
 import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
   /** W93: a top-down set (wall.json v2). `high` holds its pieces by index, already mirrored where `flipX`; `masks` and `low`
    * are empty and `lowHeight` equals `height` (the piece height). Missing: a quarter set. */
   view?: 'top-down'
-  /** A box set's piece rows and optional shade strip. The first row is also in high. */
+  /** A box set's piece rows and optional shade strip. The first row is also in high. A quarter (W96) set has no `view`:
+   * its rows are the high bank then the low bank (`quarterBoxAtlas`), and its shade strip is required. */
   box?: { variants: Record<number, RoomImage>[]; shades?: Record<number, RoomImage> }
   displayName?: string
   height: number
@@ -28,6 +29,77 @@ type WallCell = { cell: Point; wall: string | null }
 const neighbors = [[0, -1, 1], [1, 0, 4], [0, 1, 16], [-1, 0, 64]]
 const cellKey = ([x, y]: Point) => `${x},${y}`
 const wallName = (key: string) => key.split(':')[0]
+
+/** W96: a quarter box set (`wall.json` version 3, view quarter). */
+export const isQuarterBoxSet = (set: RoomWallSet | undefined): boolean => !!set && set.view === undefined && !!set.box
+
+/** The `map.json` `wallSets` entry of a loaded set; a W96 set names its shape. */
+const wallSetEntry = (name: string, set: RoomWallSet): MapV2['wallSets'][number] =>
+  ({ name, ...(isQuarterBoxSet(set) && { shape: 'box' as const }), height: set.height, lowHeight: set.lowHeight })
+
+/** The W96 sets of a quarter room: loaded ones and those the room lists with `shape: "box"` (drawn by the same rule). */
+export function quarterBoxNames(room: Pick<MapV2, 'view' | 'wallSets'>, sets: RoomWallSets): Set<string> {
+  if (room.view !== 'quarter') return new Set()
+  return new Set([...Object.keys(sets).filter((name) => isQuarterBoxSet(sets[name])),
+    ...room.wallSets.flatMap(({ name, shape }) => shape === 'box' ? [name] : [])])
+}
+
+/**
+ * W96: the box walls of a quarter room seen after `r` clockwise turns (view coordinates): pieces of the W96 cells (−1
+ * elsewhere), shades, unfit and unclosed cells. Every wall and exit closes the room; the rule does not depend on the
+ * pictures, so a set that is not loaded is drawn the same (a W96 set always has a shade).
+ */
+export function quarterRoomWallPieces(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits' | 'wallSets'>, sets: RoomWallSets, r: QuarterTurn = 0) {
+  const boxes: Record<string, TopBoxWallSet> = Object.fromEntries([...quarterBoxNames(room, sets)].map((name) => [name, { shape: 'box', shade: true }]))
+  return quarterBoxWallPieces(topWallGrid(room), boxes, r)
+}
+
+/** Saves the r=0 pieces and shades of the W96 cells; other cells keep theirs. Unchanged rows stay the same objects. */
+function withQuarterBoxPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  const names = quarterBoxNames(room, sets)
+  if (!names.size && !room.wallShades) return room
+  const { pieces, shades } = quarterRoomWallPieces(room, sets)
+  let changed = false
+  const wallPieces = room.wallPieces.map((row, y) => {
+    const next = row.map((piece, x) => {
+      const key = room.walls[y][x]
+      return key !== null && names.has(key) ? pieces[y][x] : piece
+    })
+    if (next.every((piece, x) => piece === row[x])) return row
+    changed = true
+    return next
+  })
+  const saved = room.wallShades
+  const sameShades = shades.length === 0 ? saved === undefined : saved?.length === shades.length && shades.every(({ at, set, piece }, i) =>
+    saved[i].at[0] === at[0] && saved[i].at[1] === at[1] && saved[i].set === set && saved[i].piece === piece)
+  if (!changed && sameShades) return room
+  const { wallShades: _old, ...rest } = room
+  return { ...rest, wallPieces, ...(shades.length && { wallShades: shades }) }
+}
+
+const BACK_ROLES: ReadonlySet<number> = new Set(['top', 'left', 'outer-top-left', 'inner-top-left'].map((role) => TOP_WALL_ROLES.indexOf(role as typeof TOP_WALL_ROLES[number])))
+
+/**
+ * W96: the door frame an exit in a W96 wall wants, read on the grid as given (a turned view passes its own grid), or
+ * null for an exit beside no W96 wall, beside an older wall, or one whose wall the person decides. `mixed`: with the
+ * front walls low, a front door touching a back wall along its line (「높이 이음 없는 문」), which takes the high frame.
+ */
+export function quarterExitChoice(room: Pick<MapV2, 'walls'> & Partial<Pick<MapV2, 'wallPieces' | 'lowFrontWalls'>>, at: TopWallRoom, [x, y]: Point,
+  names: ReadonlySet<string>) {
+  const near = neighbors.flatMap(([dx, dy]) => {
+    const key = room.walls[y + dy]?.[x + dx]
+    return key ? [key] : []
+  })
+  if (!near.length || !near.every((key) => names.has(key))) return null
+  const side: QuarterSide | null = exitWallCompass(at.exitCell(x, y))
+  if (!side) return null
+  const along = side === 'top' || side === 'bottom' ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]
+  const mixed = !!room.lowFrontWalls && QUARTER_BOX_WALL.front.includes(side) && along.some(([dx, dy]) => {
+    const key = room.walls[y + dy]?.[x + dx]
+    return !!key && names.has(key) && BACK_ROLES.has(room.wallPieces?.[y + dy][x + dx] ?? -1)
+  })
+  return { choice: quarterBoxFrame(side, 0, room.lowFrontWalls, mixed), mixed }
+}
 
 export function usedWallNames(walls: MapV2['walls'] = [], heightFaces?: string): Set<string> {
   const names = new Set<string>()
@@ -137,19 +209,38 @@ function withTopWallPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlaceme
   return { ...rest, wallPieces, ...(shades.length && { wallShades: shades }) }
 }
 
-export function roomWallStatus(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets) {
+/** `unfit` and `unclosed` of a quarter room are view cells of turn `r` (W96: the pieces follow the screen). */
+export function roomWallStatus(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'wallPieces' | 'exits'> & Partial<Pick<MapV2, 'wallSets'>>,
+  sets: RoomWallSets, r: QuarterTurn = 0) {
   if (room.view === 'top-down') {
     const { pieces, fallbacks, unfit, unclosed } = topRoomWallPieces(room, sets)
-    return { fallbacks: fallbacks.filter(([x, y]) => pieces[y][x] === room.wallPieces[y][x]), unfit, unclosed }
+    return { fallbacks: fallbacks.filter(([x, y]) => pieces[y][x] === room.wallPieces[y][x]), unfit, unclosed, mixed: [] as Point[] }
   }
   const frames = new Set(framedCells(room.exits).map(cellKey))
+  const boxes = quarterBoxNames({ view: room.view, wallSets: room.wallSets ?? [] }, sets)
   const cells: Point[] = []
   room.walls.forEach((row, y) => row.forEach((wall, x) => {
-    if (wall === null) return
+    if (wall === null || boxes.has(wall)) return
     const piece = pieceAt(room.walls, sets, frames, x, y)
     if (piece?.fallback && piece.index === room.wallPieces[y][x]) cells.push([x, y])
   }))
-  return { fallbacks: cells, unfit: [], unclosed: [] }
+  if (!boxes.size) return { fallbacks: cells, unfit: [], unclosed: [], mixed: [] }
+  const { unfit, unclosed } = quarterRoomWallPieces({ ...room, wallSets: room.wallSets ?? [] }, sets, r)
+  return { fallbacks: cells, unfit, unclosed, mixed: quarterMixedWalls(room.walls, boxes) }
+}
+
+/**
+ * Review 10: W96 wall cells next to a wall of another set or height (an old quarter set, its `:low`, another W96 set).
+ * Each set draws by its own rule, so the pixels need not join there (export-bundle-spec.md 「섞인 방」).
+ */
+export function quarterMixedWalls(walls: MapV2['walls'], boxes: ReadonlySet<string>): Point[] {
+  const cells: Point[] = []
+  walls.forEach((row, y) => row.forEach((key, x) => {
+    if (key === null || !boxes.has(key)) return
+    const near = [walls[y - 1]?.[x], walls[y + 1]?.[x], row[x - 1], row[x + 1]]
+    if (near.some((other) => other != null && other !== key)) cells.push([x, y])
+  }))
+  return cells
 }
 
 export function roomWallFallbacks(room: Parameters<typeof roomWallStatus>[0], sets: RoomWallSets): Point[] {
@@ -158,6 +249,7 @@ export function roomWallFallbacks(room: Parameters<typeof roomWallStatus>[0], se
 
 /** Refreshes derived box wall output without changing a room that only uses legacy sets. */
 export function refreshBoxWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  if (room.view === 'quarter') return withQuarterBoxPieces(room, sets)
   if (room.view !== 'top-down') return room
   if (!room.wallShades && ![...usedWallNames(room.walls)].some((name) => sets[name]?.box)) return room
   return withTopWallPieces(room, sets)
@@ -176,9 +268,11 @@ export function roomWallOverrides(room: RoomPlacement, sets: RoomWallSets, befor
   const expanded = new Set(Object.entries(sets).filter(([, set]) =>
     set.fallback === wallRules.fallback && wallRules.pieces.every(([, mask], index) => set.masks[Number(mask)] === index)
   ).map(([name]) => name))
+  const boxes = quarterBoxNames(room, sets)
   const cells: Point[] = []
   room.walls.forEach((row, y) => row.forEach((wall, x) => {
-    if (wall === null) return
+    // W96 pieces are always the automatic ones.
+    if (wall === null || boxes.has(wall)) return
     const cell: Point = [x, y]
     const index = room.wallPieces[y][x]
     const unchanged = wall === before.walls[y][x] && index === before.wallPieces[y][x]
@@ -203,7 +297,7 @@ export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomP
   if (room.view === 'top-down' && room.wallSets.length) {
     const wallSets = room.wallSets.map((wall) => {
       const set = sets[wall.name]
-      return set ? { name: wall.name, height: set.height, lowHeight: set.lowHeight } : wall
+      return set ? wallSetEntry(wall.name, set) : wall
     })
     return { ...withTopWallPieces({ ...room, wallSets }, sets), wallPieceOverrides: [] }
   }
@@ -211,13 +305,15 @@ export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomP
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const wallSets = room.wallSets.map((wall) => {
     const set = sets[wall.name]
-    return set ? { name: wall.name, height: set.height, lowHeight: set.lowHeight } : wall
+    return set ? wallSetEntry(wall.name, set) : wall
   })
   const chosen = new Set(roomWallOverrides(room, sets).map(cellKey))
+  const boxes = quarterBoxNames({ view: room.view, wallSets }, sets)
   const wallPieceOverrides: Point[] = []
   const wallPieces = room.walls.map((row, y) => row.map((wall, x) => {
     if (wall === null) return -1
     const index = room.wallPieces[y][x]
+    if (boxes.has(wall)) return index
     const name = wallName(wall)
     const set = Object.hasOwn(sets, name) ? sets[name] : undefined
     const sprites = wall.endsWith(':low') ? set?.low : set?.high
@@ -227,7 +323,7 @@ export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomP
     }
     return pieceAt(room.walls, sets, frames, x, y)?.index ?? index
   }))
-  return { ...room, wallSets, wallPieces, wallPieceOverrides }
+  return withQuarterBoxPieces({ ...room, wallSets, wallPieces, wallPieceOverrides }, sets)
 }
 
 function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSets): RoomPlacement {
@@ -243,7 +339,7 @@ function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSet
     if (wall === null) continue
     const name = wallName(wall)
     const set = sets[name]
-    if (set) wallSets.set(name, { name, height: set.height, lowHeight: set.lowHeight })
+    if (set) wallSets.set(name, wallSetEntry(name, set))
   }
   if (!rows.size) return room
   return { ...room, walls, wallSets: [...wallSets.values()] }
@@ -255,7 +351,8 @@ function wallRoom(room: RoomPlacement, wall: string | null, sets: RoomWallSets):
   if (wall === null) return true
   const name = wallName(wall)
   if (!Object.hasOwn(sets, name)) return false
-  return room.view === 'top-down' ? sets[name].view === 'top-down' && wall === name : sets[name].view === undefined
+  return room.view === 'top-down' ? sets[name].view === 'top-down' && wall === name
+    : sets[name].view === undefined && (wall === name || !sets[name].box)
 }
 
 export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string | null, sets: RoomWallSets,
@@ -270,8 +367,9 @@ export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string
 export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSets,
   isOccupied?: (cell: Point) => boolean): RoomPlacement {
   if (!wallRoom(room, name, sets)) return room
-  // Quarter rooms keep the two front sides low; top-down pieces show their own faces (W93).
-  const low = room.view === 'quarter' ? `${name}:low` : name
+  // Older quarter sets keep the two front sides low; W96 sets join all four high (the room's 「앞벽 낮게」 lowers them);
+  // top-down pieces show their own faces (W93).
+  const low = room.view === 'quarter' && !sets[name].box ? `${name}:low` : name
   const [cols, rows] = room.size
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
   const cells: WallCell[] = []
@@ -363,7 +461,9 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
 
   const pieces = next.wallPieces.slice()
   const rows = new Set<number>()
+  const boxes = quarterBoxNames(next, sets)
   for (const [x, y] of affected.values()) {
+    if (boxes.has(next.walls[y][x] ?? '')) continue
     const piece = pieceAt(next.walls, sets, frames, x, y)
     if (!piece || pieces[y][x] === piece.index) continue
     if (!rows.has(y)) {
@@ -372,7 +472,7 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
     }
     pieces[y][x] = piece.index
   }
-  return rows.size ? { ...next, wallPieces: pieces } : next
+  return withQuarterBoxPieces(rows.size ? { ...next, wallPieces: pieces } : next, sets)
 }
 
 type QuarterFrame = ReturnType<typeof quarterBoxFrame>
@@ -460,6 +560,32 @@ function newExitFrames(room: RoomPlacement, exit: WallExit, props: FrameProps, c
   return matching.length === 1 ? matching[0] : null
 }
 
+/** The one frame set the room's other exits use, if they agree. */
+function roomFrameSet(room: RoomPlacement, exit: WallExit, props: FrameProps): string | undefined {
+  const used = new Set(room.exits.flatMap((other) => {
+    const set = other !== exit && other.frame ? exitFrameSet(props, other.frame) : undefined
+    return set ? [set] : []
+  }))
+  return used.size === 1 ? [...used][0] : exitFrameSet(props)
+}
+
+/**
+ * W96: what the editor says about the frames of an exit in a W96 wall, or null for any other exit. Empty when nothing
+ * is missing; otherwise short notes joined by 「 · 」.
+ */
+export function quarterExitFrameNote(room: RoomPlacement, exit: WallExit, props: FrameProps, sets: RoomWallSets): string | null {
+  const names = quarterBoxNames(room, sets)
+  if (!names.size) return null
+  const box = quarterExitChoice(room, topWallRoom(topWallGrid(room)), exit.cell, names)
+  if (!box) return null
+  // Review 9: every note that applies, also when the set or a fitting frame is missing.
+  const set = exitFrameSet(props, exit.frame)
+  const notes = [set && !quarterBoxExitFrames(props, set, box.choice) && '맞는 문틀 없음 · 직접 고르기',
+    box.mixed && '높이 이음 없는 문', set && !exit.openFrame && '열린 그림 없음',
+    exit.opens === 'key' && (!exit.lockedFrame || exit.lockedFrame === exit.frame) && '잠김 그림 없음']
+  return notes.filter(Boolean).join(' · ')
+}
+
 const sameChoice = (a: ExitFrameChoice | null, b: ExitFrameChoice | null) => a === b || (!!a && !!b && a.side === b.side && a.flip === b.flip)
 
 /**
@@ -468,20 +594,34 @@ const sameChoice = (a: ExitFrameChoice | null, b: ExitFrameChoice | null) => a =
  * An exit whose side stays keeps its pictures, the person's choice included. A cell match is for a renamed exit;
  * a new top-down one can also take the room's choice or a set matching the wall's layer.
  */
-export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, props: FrameProps,
-  wallSets: RoomWallSets): RoomPlacement {
+export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'> &
+  Partial<Pick<MapV2, 'wallPieces' | 'lowFrontWalls' | 'wallSets'>>, props: FrameProps, wallSets: RoomWallSets): RoomPlacement {
   if (room.view !== 'quarter' && room.view !== 'top-down') return room
   const now = topWallRoom(topWallGrid(room))
   const then = topWallRoom(topWallGrid(before))
   const currentIds = new Set(room.exits.map(({ id }) => id))
+  const boxes = quarterBoxNames(room, wallSets)
+  const boxesBefore = quarterBoxNames({ view: before.view, wallSets: before.wallSets ?? [] }, wallSets)
   let changed = false
   const exits = room.exits.map((exit) => {
+    const previous = before.exits.find(({ id }) => id === exit.id) ??
+      before.exits.find(({ id, cell: [x, y] }) => !currentIds.has(id) && x === exit.cell[0] && y === exit.cell[1])
+    const box = boxes.size ? quarterExitChoice(room, now, exit.cell, boxes) : null
+    if (box) {
+      // W96: the frame follows the wall's side and height (「앞벽 낮게」); no frame of them keeps the person's pictures.
+      const old = previous && boxesBefore.size ? quarterExitChoice(before, then, previous.cell, boxesBefore) : null
+      if (old && old.choice.side === box.choice.side && old.choice.height === box.choice.height) return exit
+      const set = exitFrameSet(props, exit.frame) ?? (!previous && !exit.frame ? roomFrameSet(room, exit, props) : undefined)
+      const frames = set ? quarterBoxExitFrames(props, set, box.choice) : null
+      if (!frames) return exit
+      changed = true
+      const { frame: _frame, openFrame: _open, lockedFrame: _locked, frameFlip: _flip, ...rest } = exit
+      return { ...rest, ...frames }
+    }
     const cell = now.exitCell(...exit.cell)
     const choices = exitWallSides(room.view, cell)
     const choice = choices.at(-1)
     if (!choice) return exit
-    const previous = before.exits.find(({ id }) => id === exit.id) ??
-      before.exits.find(({ id, cell: [x, y] }) => !currentIds.has(id) && x === exit.cell[0] && y === exit.cell[1])
     if (previous && sameChoice(choice, exitWallSide(before.view, then.exitCell(...previous.cell)))) return exit
     const set = exitFrameSet(props, exit.frame)
     const frames = set ? firstSideFrames(props, set, choices)
@@ -514,10 +654,11 @@ export function pickClosedFrame<T extends WallExit>(room: Pick<MapV2, 'view' | '
   const [x, y] = exit.cell
   const wanted = exitWallSides(room.view, topWallRoom(topWallGrid(room)).exitCell(x, y))
     .map((choice) => choiceFrames(props, set, choice)).find((frames) => frames?.frame === exit.frame)
-  const own = wanted ?? exitSideFrames(props, set, props[exit.frame].exitSide)
+  const own = wanted ?? exitSideFrames(props, set, props[exit.frame].exitSide, props[exit.frame].exitWallHeight)
   if (!own) return next
   delete next.openFrame
   Object.assign(next, own, { frame: exit.frame })
-  if (wanted && !wanted.frameFlip) delete next.frameFlip
+  // Review 5: a W96 frame (with a wall height) has its own picture for each side and never flips.
+  if ((wanted && !wanted.frameFlip) || props[exit.frame].exitWallHeight) delete next.frameFlip
   return next
 }
