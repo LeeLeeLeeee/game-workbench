@@ -27,6 +27,7 @@ import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
 import type { AssetOverview } from '../overview'
 import type { RoomPlayerAttackStatus, SkillFile } from '../playAssets'
+import type { MotionNameRulesResult } from '../motionUse'
 import type { CombatView } from '../play/types'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
 import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
@@ -136,6 +137,7 @@ export interface AssetsApi {
   deleteEffect(gameId: string, id: string): Promise<PlaySaveResult>
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
   roomPlayerAttack(gameId: string, character: string): Promise<RoomPlayerAttackStatus>
+  motionNameRules(): MotionNameRulesResult
   createRoomPlayerAttack(gameId: string, character: string, view: CombatView): Promise<PlaySaveResult>
   saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
   /** With checkOnly, return whether the skill can be deleted without changing files. */

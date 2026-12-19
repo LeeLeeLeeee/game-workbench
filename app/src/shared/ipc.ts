@@ -160,6 +160,7 @@ export const IPC = {
   createSkill: 'wb:create-skill',
   roomPlayerAttack: 'wb:room-player-attack',
   createRoomPlayerAttack: 'wb:create-room-player-attack',
+  motionNameRules: 'wb:motion-name-rules',
   saveSkill: 'wb:save-skill',
   deleteSkill: 'wb:delete-skill',
   listExperiments: 'wb:list-experiments',

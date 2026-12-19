@@ -8,7 +8,7 @@ import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from './aixel/e
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
-import { combatMotionLine } from '../../shared/motionUse'
+import { combatMotionLine } from '../motionUse'
 import { RenameDialog } from './maker/MakerActions'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, staticFileLabel, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'

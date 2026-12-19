@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/aixelImport'
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
-import { MOTION_USE_LABEL, motionUse } from '../../../shared/motionUse'
+import { MOTION_USE_LABEL, motionUse } from '../../motionUse'
 import { usesAixelRoomFormat } from '../../../shared/aixelImport'
 import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
