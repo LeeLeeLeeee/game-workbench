@@ -69,6 +69,8 @@ describe('s2 가져오기 화면 (W99 g1)', () => {
     expect(empty).toBeNull()
     expect(pickInFilter(entries, 'same', empty, 'spider')).toBe('spider')
     expect(pickInFilter(entries, 'all', null, 'gone')).toBe('root')
+    // Review b3: a row a filter picked by itself does not take the place of the one picked on purpose.
+    expect(pickInFilter(entries, 'all', 'root', 'spider')).toBe('spider')
   })
   it('s2-F15: names the games the bundles were sent for when none is for this game', () => {
     expect(otherProfilesLine([
@@ -76,9 +78,17 @@ describe('s2 가져오기 화면 (W99 g1)', () => {
       { assetId: 'c', name: 'c', kind: 'item', profile: '달빛 숲' }
     ])).toBe('다른 게임 프로필로 보낸 판만 있음 · 「도토리 굴」 2개 · 「달빛 숲」 1개')
   })
-  it('구성안 4: two or more warnings fold under their count', () => {
-    expect(warningsFold(['한 줄'])).toEqual({ open: ['한 줄'], folded: [] })
-    expect(warningsFold(['a', 'b'])).toEqual({ open: [], folded: ['a', 'b'] })
+  it('구성안 4: two or more warnings fold under their count; a bundle not brought in never folds (review b2)', () => {
+    expect(warningsFold([{ text: '한 줄', warning: true }])).toEqual({ open: ['한 줄'], folded: [] })
+    expect(warningsFold([{ text: 'a', warning: true }, { text: 'b', warning: true }])).toEqual({ open: [], folded: ['a', 'b'] })
+    expect(warningsFold([{ text: '막힘' }, { text: 'a', warning: true }])).toEqual({ open: ['막힘', 'a'], folded: [] })
+    expect(warningsFold([{ text: '막힘' }, { text: 'a', warning: true }, { text: 'b', warning: true }])).toEqual({ open: ['막힘'], folded: ['a', 'b'] })
+  })
+  it('review b5: folded warnings read one per line', async () => {
+    const { BatchWarnings } = await import('../../src/renderer/assets/aixel/AixelImport')
+    const html = renderToStaticMarkup(createElement(BatchWarnings, { problems: [{ text: '막힘' }, { text: 'a', warning: true }, { text: 'b', warning: true }] }))
+    expect(html).toContain('<span class="ai-warn">막힘</span>')
+    expect(html).toContain('<summary class="ai-warn">경고 2개</summary><ul><li class="ai-warn">a</li><li class="ai-warn">b</li></ul>')
   })
 })
 

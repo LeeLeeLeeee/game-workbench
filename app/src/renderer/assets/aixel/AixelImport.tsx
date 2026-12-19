@@ -104,14 +104,15 @@ export type ImportFilter = 'all' | 'newer' | 'new' | 'same'
 const inFilter = (row: AixelLibraryEntry, filter: ImportFilter): boolean => filter === 'all' || row.status === filter
 
 /**
- * The entry the right side shows after a filter is picked: the same one while the list still has it, else the last one picked
- * when the list has it again (s2-F09, W99: an empty filter in between does not lose it), else the list's first, else none.
+ * The entry the right side shows after a filter is picked: the one last picked on purpose when the list has it (s2-F09, W99:
+ * an empty filter or a filter's own pick in between does not lose it, review b3), else the one shown while the list still
+ * has it, else the list's first, else none.
  */
 export function pickInFilter(entries: AixelLibraryEntry[], filter: ImportFilter, selected: string | null, remembered: string | null = null): string | null {
   const rows = entries.filter((row) => inFilter(row, filter))
   const has = (id: string | null): id is string => id !== null && rows.some((row) => row.source.assetId === id)
-  if (has(selected)) return selected
   if (has(remembered)) return remembered
+  if (has(selected)) return selected
   return rows[0]?.source.assetId ?? null
 }
 
@@ -122,9 +123,26 @@ export function otherProfilesLine(others: Extract<AixelLibraryScreen, { state: '
   return ['다른 게임 프로필로 보낸 판만 있음', ...[...counts].map(([game, n]) => `「${game}」 ${n}개`)].join(' · ')
 }
 
-/** 구성안 4 (W99): one warning stays open; two or more fold under their count. */
-export function warningsFold(lines: string[]): { open: string[]; folded: string[] } {
-  return lines.length >= 2 ? { open: [], folded: lines } : { open: lines, folded: [] }
+/**
+ * 구성안 4 (W99): one warning stays open; two or more fold under their count. A bundle not brought in (blocked, failed,
+ * a version to pick) is never a `warning` and stays open (review b2).
+ */
+export function warningsFold(problems: Pick<BatchProblem, 'text' | 'warning'>[]): { open: string[]; folded: string[] } {
+  const warnings = problems.filter(({ warning }) => warning).map(({ text }) => text)
+  const others = problems.filter(({ warning }) => !warning).map(({ text }) => text)
+  return warnings.length >= 2 ? { open: others, folded: warnings } : { open: [...others, ...warnings], folded: [] }
+}
+
+/** The batch's problems under its button: open lines, then folded warnings, one per line (review b5). */
+export function BatchWarnings({ problems }: { problems: Pick<BatchProblem, 'text' | 'warning'>[] }) {
+  const { open, folded } = warningsFold(problems)
+  return <>
+    {open.map((text) => <span className="ai-warn" key={text}>{text}</span>)}
+    {folded.length > 0 && <details className="ai-others">
+      <summary className="ai-warn">경고 {folded.length}개</summary>
+      <ul>{folded.map((text) => <li className="ai-warn" key={text}>{text}</li>)}</ul>
+    </details>}
+  </>
 }
 
 function ErrorDetails({ reason }: { reason: string }) {
@@ -146,7 +164,8 @@ function blockedPlanText(plan: AixelImportPlan): string {
 
 const rowName = (row: AixelLibraryEntry): string => row.installed?.displayName ?? row.name
 
-type BatchProblem = { text: string; blockedSource?: string }
+/** `warning`: brought in, with something to know (a format warning); otherwise the bundle was not brought in. */
+type BatchProblem = { text: string; blockedSource?: string; warning?: boolean }
 
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
   const versions = `aixel 판 ${entry.source.exportVersion} · ${entry.installed ? `게임 판 ${entry.installed.exportVersion}` : '게임에 없음'}`
@@ -886,14 +905,29 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   }
   useEffect(() => {
     if (listScrolled.current || selected === null) return
-    const row = listRef.current?.querySelector('[aria-current="true"]')
-    if (!row) return
+    const list = listRef.current
+    const row = list?.querySelector('[aria-current="true"]')
+    if (!list || !row) return
     listScrolled.current = true
-    // After the frame: the right side and thumbnails settle the list's height first.
-    const frame = requestAnimationFrame(() => row.scrollIntoView({ block: 'center' }))
-    return () => cancelAnimationFrame(frame)
+    // A row already in view stays where it is; one out of view comes only to the nearest edge, so the filters above move
+    // no more than needed (review b4). Thumbnails above it and the panel's own height can still change: the row is kept in
+    // view while they settle, until the person scrolls.
+    const bring = (): void => row.scrollIntoView({ block: 'nearest' })
+    const frame = requestAnimationFrame(bring)
+    const settling = new ResizeObserver(bring)
+    const scroller = list.closest('.ai-list')
+    settling.observe(list)
+    if (scroller) settling.observe(scroller)
+    const stop = (): void => settling.disconnect()
+    const timer = setTimeout(stop, 1500)
+    scroller?.addEventListener('wheel', stop, { once: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+      stop()
+      scroller?.removeEventListener('wheel', stop)
+    }
   }, [selected, view, filter])
-  const warnings = warningsFold(batchProblems.map(({ text }) => text))
 
   const pickLibrary = async (): Promise<void> => {
     const picked = await window.wb.aixelPickLibrary(gameId)
@@ -974,7 +1008,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
           if (done.status === 'kept-installed') { issues.push({ text: `${name} · ${done.kept.join(' · ')}` }); continue }
           if (done.status === 'already-installed') continue
           installed.add(id)
-          if (row.formatWarning) issues.push({ text: `「${name}」 ${row.formatWarning}` })
+          if (row.formatWarning) issues.push({ text: `「${name}」 ${row.formatWarning}`, warning: true })
           for (const effect of done.installedEffects ?? []) installedBySets.add(effect)
           materials.push({ kind: row.kind, asset: done.asset })
         } catch (e) {
@@ -1166,11 +1200,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         </button> : <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
           ? '일괄 가져오기 완료' : '일괄 가져올 에셋 없음'}</span>}
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
-        {warnings.open.map((text) => <span className="ai-warn" key={text}>{text}</span>)}
-        {warnings.folded.length > 0 && <details className="ai-others">
-          <summary className="ai-warn">경고 {warnings.folded.length}개</summary>
-          {warnings.folded.map((text) => <span className="ai-warn" key={text}>{text}</span>)}
-        </details>}
+        <BatchWarnings problems={batchProblems} />
         {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt} onClick={() => void republishRooms()}>
           {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
         </button>}
