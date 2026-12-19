@@ -322,6 +322,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     {runRow}
     {/* Rule 1 (U3 review): the 상황 and 배치 tables scroll in their own box; the replay and the rows of buttons stay in view. */}
     <div className="combat-check-tables">
+    {primary && common()}
     {outdated && <b role="status">스킬을 고친 뒤의 결과가 아님 · 다시 검사</b>}
     {/* 쓴 스킬 only when the game ran another skill on some row (내 게임); otherwise one line says which skill ran. */}
     {rows.length > 0 && primary && !otherSkill && <p className="sk-meta">이 스킬로 검사 · {bundle.skill.name}</p>}
@@ -389,7 +390,6 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     </div>
     {primary && <div className="sk-row combat-check-foot">
       {venueRow}
-      {common()}
       <span className="fx-grow" />
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>장면 자세히 고치기</Button>}
       {report && !running && <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button>}

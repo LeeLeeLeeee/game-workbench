@@ -180,7 +180,10 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
   const work = page.getByRole('region', { name: '스킬 화면' })
-  await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
+  await expect.soft(work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 })
+  await expect.soft(work.getByLabel('맵 전투 화면')).toBeVisible({ timeout: 1500 })
+  await expect.soft(work.getByText('실험 저장됨', { exact: true })).toBeVisible({ timeout: 1500 })
+  await page.screenshot({ path: test.info().outputPath('saved-experiment.png') })
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByLabel('에이전트에게 맡길 것').fill('같은 이동·조준 기록에서 피해 15로 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()

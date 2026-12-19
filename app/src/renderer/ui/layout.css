@@ -70,7 +70,7 @@
    900px so its 보기 줄 still fits on one line. */
 .side-panel.side-panel-editing { width: clamp(360px, calc(100vw - 900px), 980px); }
 .side-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px; }
-.side-panel-body[hidden] { display: none; }
+:is(.side-panel, .side-panel-body)[hidden] { display: none; }
 /* A long notice (many conflicts) scrolls inside itself only when it would push the tabs and the body away (rule 1). */
 .side-panel-notice { flex: none; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--graphite); color: var(--white); font-size: 13px; }
 .side-panel-notice p { margin: 0; }

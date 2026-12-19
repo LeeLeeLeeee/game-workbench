@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { BadgeView, CharacterRow, EffectEntry, MakeListState, PlayAssetList, SkillEntry, SpriteSheet } from '../../shared/types'
-import { skillEffectIds, STYLE_LABEL } from '../../shared/playAssets'
+import { skillEffectIds, skillEffectReferences, STYLE_LABEL } from '../../shared/playAssets'
 import { skillEffectsSummary } from '../skills/skillRange'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { EffectThumb } from './play/EffectThumb'
@@ -106,7 +106,6 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
           <h3 className="al-group">스킬 <span>{visibleSkills.length}</span></h3>
           {view === 'list' && skillTable ? skillTable(visibleSkills, grouped) : <div className="al-items">
             {visibleSkills.map((entry) => {
-              // A card without a problem has no badge: its kind is already on it.
               const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일 없음', tier: 'attention' } : null
               const thumb = entry.skill && skillEffectIds(entry.skill).map((id) => effects.get(id)).find((item) => item?.effect)
               const actor = entry.skill && characterById.get(entry.skill.character)
@@ -115,16 +114,15 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
               const character = actor ? actor.displayName?.trim() || readableAssetName(actor.name) : '캐릭터 없음'
               const subject = [character, readableAssetName(entry.skill?.motion)].filter(Boolean).join(' ')
               const description = entry.skill?.description?.trim() || subject
-              const subtitle = entry.skill
-                ? [`이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)}`, description].filter(Boolean).join(' · ')
-                : entry.problem ?? ''
-              const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬 열기" badge={badge} onSelect={() => onSkill(entry.id)}
-                subtitle={subtitle}
+              const linkedEffects = entry.skill ? skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name) : null
+              const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} badge={badge} onSelect={() => onSkill(entry.id)}
+                subtitle={entry.skill ? description : entry.problem ?? ''}
+                chips={<>{!names && <Badge text="미사용" tier="notyet" />}
+                  {entry.skill && <span title={`이펙트 ${linkedEffects}`}><Badge text={`이펙트 ${skillEffectReferences(entry.skill).length}개`} tier="done" /></span>}</>}
                 gameNames={names}
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
                   : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />
               return names ? card : <div key={entry.id} className="al-card-with-action">{card}
-                <span className="al-subtitle">게임에서 안 씀</span>
                 <Button onClick={() => onSkill(entry.id, true)}>이름 정하기</Button>
               </div>
             })}
@@ -159,15 +157,15 @@ function SkillCharacterThumb({ sheet }: { sheet: SpriteSheet }) {
   return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 116)} />
 }
 
-function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames }: {
-  name: string; kindLabel: string; subtitle: string; badge: BadgeView | null; thumb: ReactNode; onSelect: () => void; gameNames?: string
+function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames, chips }: {
+  name: string; kindLabel?: string; subtitle: string; badge: BadgeView | null; thumb: ReactNode; onSelect: () => void; gameNames?: string; chips?: ReactNode
 }) {
   return (
-    <button type="button" className="al-card" title={`${name} · ${kindLabel} · ${subtitle}`} onClick={onSelect}>
+    <button type="button" className="al-card" title={[name, kindLabel, subtitle].filter(Boolean).join(' · ')} onClick={onSelect}>
       <span className="al-thumb al-thumb-dark" aria-hidden="true">{thumb}</span>
       <span className="al-name">{name}</span>
-      <span className="al-kind">{kindLabel}</span>
-      <span className="al-status">{badge && <Badge {...badge} />}</span>
+      {kindLabel && <span className="al-kind">{kindLabel}</span>}
+      {(badge || chips) && <span className="al-status">{badge && <Badge {...badge} />}{chips}</span>}
       <span className="al-subtitle">{subtitle}</span>
       {gameNames && <span className="al-subtitle" title={gameNames}>게임에서 사용 중 · {gameNames}</span>}
     </button>

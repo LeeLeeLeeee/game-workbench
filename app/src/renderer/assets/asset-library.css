@@ -35,7 +35,7 @@
 .al-placeholder { color: var(--iron); font-size: 24px; }
 .al-name { grid-column: 1/-1; width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--white); }
 .al-kind { padding-left: 3px; font-size: 11px; align-self: center; }
-.al-status { min-width: 0; max-width: 100%; }
+.al-status { min-width: 0; max-width: 100%; display: flex; gap: 4px; flex-wrap: wrap; }
 .al-status .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; height: 20px; padding: 0 6px; font-size: 10px; }
 .al-subtitle { grid-column: 1/-1; padding: 0 3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fog); }
 .al-list .al-items { grid-template-columns: minmax(0,1fr); gap: 6px; }

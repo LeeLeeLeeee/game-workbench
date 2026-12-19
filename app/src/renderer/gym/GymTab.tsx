@@ -20,7 +20,7 @@ import './gym.css'
 export type SkillsMode = 'library' | 'experiments' | 'effects' | 'combat'
 
 /** An experiment opened as its own page: by Workbench MCP (with the replay it asked for) or just set up in a lab. */
-export interface ExperimentPage { id: string; attempt: string | null; stage: ExperimentFocus | null }
+export interface ExperimentPage { id: string; attempt: string | null; stage: ExperimentFocus | null; justSavedMap?: boolean }
 
 /**
  * 스킬·이펙트 (2026-11-15): the skill and effect list, each opened as one sheet. Besides it: one experiment as a page
@@ -64,14 +64,14 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
     setProblem(null)
     void window.wb.createExperiment(gameId, { ...start, scene: null }).then((made) => {
       if (!made.ok) { setProblem(made.message); return }
-      setPage({ id: made.id, attempt: null, stage: null })
+      setPage({ id: made.id, attempt: null, stage: null, justSavedMap: Boolean(start.staging?.conditions?.combat?.arena) })
       setMode('experiments')
     }, (e: unknown) => setProblem(errorText(e)))
   }
   if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
     <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onOpenExperiment={(id, attempt) => { setPage({ id, attempt, stage: null }); setMode('experiments') }} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
-    <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage}
+    <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage} justSavedMap={page.justSavedMap}
       onLogic={onLogic} onRequestMotion={onRequestMotion} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>
   // 자유 실험 is a screen of its own (FX-Lab.dc.html): its 화면 머리 has the way back and where it was opened from.
   const returnTo = playLocation ? { label: playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기', onClick: () => openPlay(playLocation) }

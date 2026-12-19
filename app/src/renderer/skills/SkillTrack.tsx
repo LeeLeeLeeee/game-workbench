@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { deliveryOf } from '../../shared/arena'
@@ -28,7 +28,7 @@ type Skill = SkillFile & FeedbackFields
 type Pick = { kind: 'piece'; index: number } | { kind: 'event'; index: number } | { kind: 'hit'; group: number } | null
 type Drag = { what: 'delay' | 'length' | 'frame'; index: number; x: number; width: number; from: number; value: number; moved: boolean }
 /** 동작 사건 고르기 창: 미리 정한 이름(코드 이름) 또는 'custom'(직접 이름). */
-type Adding = { frame: number; left: number; top: number; choice: string | null; name: string; code: string | null; showCode: boolean }
+type Adding = { frame: number; anchor: Element; choice: string | null; name: string; code: string | null; showCode: boolean }
 /** 기본 연출 줄이 가리키는 오른쪽 값 칸. */
 /** The timeline's captions, now in the skill screen's "?" help. */
 export const TRACK_HELP: readonly string[] = [
@@ -170,7 +170,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   lane({ name: '프레임', frames: true, content: tl.segs.map((seg) => seg.kind === 'frame'
     ? <button key={`f${seg.frame}`} type="button" data-frame={seg.frame} className={`fx-ev fx-frame${seg.frame === current ? ' cur' : ''}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
       aria-label={`프레임 ${seg.frame + 1}로 이동, ${Math.round(seg.t1 - seg.t0)}ms${editable ? ' · 오른쪽 누름: 동작 사건 더하기' : ''}`} aria-current={seg.frame === current ? 'true' : undefined}
-      onClick={() => onFrame(seg.frame)} onContextMenu={(event) => { event.preventDefault(); if (editable) openAdd(seg.frame) }}>{seg.frame + 1}</button>
+      onClick={() => onFrame(seg.frame)} onContextMenu={(event) => { event.preventDefault(); openAdd(seg.frame, event.currentTarget) }}>{seg.frame + 1}</button>
     : <span key={seg.kind} className={`fx-ev ${seg.kind === 'freeze' ? 'fx-freeze' : 'fx-hold'}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
       title={seg.kind === 'freeze' ? `타격 정지 ${tl.hitstop}ms (프레임이 늘지 않음)` : '마지막 자세 유지 · 효과 끝까지'}><i>{seg.kind === 'freeze' ? '정지' : '유지'}</i></span>) })
 
@@ -207,7 +207,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
     }) })
 
   // 2. 여기서 고침: 동작 사건과 연출 조각. 더하는 버튼은 그 줄 오른쪽 끝에 (Skill-Sheet.dc.html).
-  const addEvent = editable ? <Button variant="ghost" className="tr-add-event" onClick={() => openAdd(current)}>+ 동작 사건 ({current + 1}번)</Button>
+  const addEvent = editable ? <Button variant="ghost" className="tr-add-event" onClick={(event) => openAdd(current, event.currentTarget)}>+ 동작 사건 ({current + 1}번)</Button>
     : <span className="caption tr-locked" role="note">{lockedReason}</span>
   const addPieceTool = editable && <select className="input tr-add" aria-label="조각 더하기" value="" onChange={(event) => { if (event.target.value) addPiece(event.target.value as FeedbackKind, CONTACT_TRIGGER[pieceResult]) }}>
     <option value="">+ 조각 더하기</option>
@@ -278,14 +278,13 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   for (let ms = 0; ms <= tl.total; ms += 100) ticks.push(<span key={ms} className={`fx-tick${ms % 200 === 0 ? ' lab' : ''}${ms > tl.total * 0.9 ? ' end' : ''}`} style={{ left: pct(ms) }}>{ms % 200 === 0 ? ms : ''}</span>)
 
   // ── 더하기 ──
-  /** 동작 사건 고르기 창을 그 프레임 칸 아래에 연다. 고르고 '더하기'를 눌러야 저장한다. */
-  function openAdd(frame: number): void {
+  function openAdd(frame: number, trigger: Element): void {
     if (!editable) return
-    const box = root.current?.getBoundingClientRect()
-    const cell = root.current?.querySelector(`[data-frame="${frame}"]`)?.getBoundingClientRect()
-    const left = box && cell ? Math.max(0, Math.min(cell.left - box.left, box.width - POP_WIDTH)) : 0
-    const top = box && cell ? cell.bottom - box.top + 4 : 0
-    setAdding({ frame, left, top, choice: null, name: '', code: null, showCode: false })
+    const frameCell = root.current?.querySelector(`[data-frame="${frame}"]`)
+    const clip = frameCell?.closest('.sk-under-body')?.getBoundingClientRect()
+    const frameY = frameCell?.getBoundingClientRect().top
+    const anchor = frameCell && (!clip || (frameY !== undefined && frameY >= clip.top && frameY < clip.bottom)) ? frameCell : trigger
+    setAdding({ frame, anchor, choice: null, name: '', code: null, showCode: false })
   }
   const taken = events.map((item) => item.id)
   const detail = pick && <div className="tr-detail-box">
@@ -449,12 +448,31 @@ function NameInput({ value, disabled, onCommit }: { value: string; disabled: boo
     onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }} />
 }
 
-/** 동작 사건 더하기 창. 그 프레임 칸 아래에 떠서 아래 줄을 밀지 않는다. 그만두기·Esc면 아무것도 저장하지 않는다. */
+/** 동작 사건 더하기 창. 칸 아래에 공간이 모자라면 위로 연다. */
 function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
   adding: Adding; setAdding: (next: Adding | null) => void; taken: readonly string[]; frames: number; code: string; blocked: string; onAdd: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { box.current?.querySelector<HTMLElement>('[role="radio"]:not(:disabled)')?.focus() }, [])
+  useLayoutEffect(() => {
+    const popup = box.current
+    if (!popup) return
+    const place = (): void => {
+      const anchor = adding.anchor.getBoundingClientRect()
+      const { width, height } = popup.getBoundingClientRect()
+      const margin = 8
+      const below = anchor.bottom + 4
+      const top = below + height <= window.innerHeight - margin ? below : anchor.top - height - 4
+      popup.style.left = `${Math.max(margin, Math.min(anchor.left, window.innerWidth - margin - width))}px`
+      popup.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - margin - height))}px`
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(popup)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => { observer.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [adding.anchor])
+  useEffect(() => { box.current?.querySelector<HTMLElement>('[role="radio"]:not(:disabled)')?.focus({ preventScroll: true }) }, [])
   // Esc는 포커스가 창 밖에 있어도 그만둔다. 바깥을 누르면 그만두기와 같지만, 창 안 칸에 입력 중이면 닫지 않는다.
   useEffect(() => {
     const close = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape') setAdding(null) }
@@ -470,7 +488,7 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
   }, [setAdding])
   const set = (patch: Partial<Adding>): void => setAdding({ ...adding, ...patch })
   const choose = (choice: string): void => set({ choice, code: null, showCode: false })
-  return <div ref={box} className="tr-pop" role="dialog" aria-label="동작 사건 더하기" style={{ left: adding.left, top: adding.top, width: POP_WIDTH }}>
+  return createPortal(<div ref={box} className="tr-pop" role="dialog" aria-label="동작 사건 더하기" style={{ width: POP_WIDTH }}>
     <b className="tr-detail-name">동작 사건 더하기</b>
         <div className="tr-pop-choices" role="radiogroup" aria-label="사건 이름">
       {PRESETS.map((id) => <Button key={id} role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === id} disabled={taken.includes(id)}
@@ -493,7 +511,7 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
       <Button variant="text" onClick={() => setAdding(null)}>그만두기</Button>
       <Button variant="ghost" disabled={blocked !== ''} onClick={onAdd}>더하기</Button>
     </div>
-  </div>
+  </div>, document.body)
 }
 
 /** A chosen name says so in words; the slot keeps its width when not chosen (W77 review: no shift, no color-only state). */
