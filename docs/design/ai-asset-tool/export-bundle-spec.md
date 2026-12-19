@@ -2,7 +2,7 @@
 
 > 에셋과 동작은 aixel에서 만들고 보내며, game-workbench가 아래 묶음을 읽어 게임에 설치합니다. 방 제작과 방 등록은 game-workbench에서 계속 진행합니다.
 
-aixel은 확정한 에셋 전체를 라이브러리의 `exports/<assetId>/`에 한 묶음으로 공개합니다. 임시 폴더에 파일을 전부 쓰고 해시를 확인한 뒤 공개합니다. v1과 v2 모두 기준 그림과 동작 시트를 담고, v2는 동작마다 컷 ID를 더하며 방향 그림도 담을 수 있습니다.
+aixel은 확정한 에셋 전체를 라이브러리의 `exports/<assetId>/`에 한 묶음으로 공개합니다. 예외는 「문틀 벌」 하나입니다(아래 「문틀 벌 (W96)」). 임시 폴더에 파일을 전부 쓰고 해시를 확인한 뒤 공개합니다. v1과 v2 모두 기준 그림과 동작 시트를 담고, v2는 동작마다 컷 ID를 더하며 방향 그림도 담을 수 있습니다.
 
 ## 묶음 폴더
 
@@ -312,6 +312,16 @@ Workbench가 `topWallPieces`(`topWalls.ts`)로 칸마다 조각을 골라 `map.j
 - **다시 계산.** 벽 칸이나 출구가 하나라도 바뀌면 `wallPieces`와 `wallShades`를 같은 호출로 다시 계산합니다. 사람이 그늘을 따로 고치는 길은 없습니다.
 
 Godot은 규칙을 읽지 않습니다. `wallPieces`의 `index`와 칸 좌표의 변형으로 벽을, `wallShades`의 `set`과 `piece`로 그늘을 그립니다. 이 동작은 애드온의 `BOX_WALL_API`가 알립니다([맵 설계 2-6절](../map-wall/design.md#위에서-본-상자-벽-w95)). aixel이 조각과 그늘을 만드는 규칙은 aixel `docs/contracts/w95-box-wall.md`에 있습니다.
+
+### 문틀 벌 (W96)
+
+aixel의 「문틀 벌」은 상자 벽 세트 하나에 맞춰 규칙으로 그린 문틀(위, 아래, 왼쪽, 오른쪽 × 닫힘, 열림, 잠김)입니다. 이 에셋만 「에셋 하나 = 묶음 하나」의 예외입니다. 문틀 벌 자신의 `exports/<assetId>/`는 없고, 칸마다 소품 묶음을 하나씩 공개합니다.
+
+- 칸 묶음의 `assetId`는 UUID v5입니다. 이름공간은 고정 값 `652e61a6-c5f4-4e86-a1fb-d171a5bf4350`, 이름은 `<문틀 벌 assetId 소문자>:<방향>:<상태>`입니다. 같은 칸은 늘 같은 ID라 다시 보낸 칸은 같은 소품의 새 판입니다.
+- 칸 묶음의 파일과 필드는 W95 문틀 소품과 같습니다: `kind: "prop"`, `prop.png`(1×1칸), `prop.json`의 `exitFrame: true`, `exitSide`, `exitState`, `exitSet`(벌 이름), `exitLayer: "floor"`. `export.json`의 `name`은 「<문틀 벌 이름> · <방향> <상태>」이고, `doorSet: { assetId, side, state }`를 더합니다. Workbench는 `doorSet`을 읽지 않습니다.
+- 한 번 보낸 칸들은 같은 `exportVersion`을 받습니다.
+- 칸이 줄면(잠김을 빼고 다시 보냄) aixel이 그 칸의 묶음 폴더를 지웁니다. Workbench 가져오기 목록에는 그 칸이 aixel에 없는 것으로 나타나고, 이미 들인 소품은 게임에 남습니다. 문틀 벌 에셋을 지우거나 보내기를 거두는 기능이 aixel에 생기면 칸 묶음도 함께 지웁니다.
+- aixel 쪽 그리기 규칙과 검사는 aixel `docs/contracts/w96-box-door.md`에 있습니다.
 
 ### 쿼터뷰 바닥 옆면
 
