@@ -381,7 +381,7 @@ Godot은 규칙을 읽지 않습니다. `wallPieces`의 `index`와 칸 좌표의
 
 #### 문틀
 
-쿼터뷰 상자 벽의 문틀은 aixel의 W96 「문틀 벌」(`door`)에서 규칙으로 합성합니다. aixel `docs/contracts/w96-box-door.md`의 위에서 본 문틀 벌을 쿼터뷰로 확장합니다. 소품 캔버스는 옛 문틀을 만들 때 씁니다.
+쿼터뷰 상자 벽의 문틀은 aixel의 W96 「문틀 벌」(`door`)에서 규칙으로 합성합니다. aixel `docs/contracts/w96-box-door.md` 5절이 위에서 본 문틀 벌을 쿼터뷰로 확장하고, 칸 묶음 형식은 아래 「문틀 벌 (W96)」의 「쿼터뷰 문틀 벌」입니다. 소품 캔버스는 옛 문틀을 만들 때 씁니다.
 
 새 문틀은 `prop.json`에 `exitFrame: true`, `exitSet`, `exitSide`, `exitState`와 `exitWallHeight`를 함께 기록합니다. 한 벌에서 방향·상태·높이 조합은 하나씩입니다. 높이 필드가 없는 옛 문틀의 선택과 뒤집기는 그대로 둡니다.
 
@@ -414,7 +414,13 @@ aixel의 「문틀 벌」은 상자 벽 세트 하나에 맞춰 규칙으로 그
 - 한 번 보낸 칸들은 같은 `exportVersion`을 받습니다. aixel은 모든 칸을 임시로 쓴 뒤 한꺼번에 바꾸고, 하나라도 실패하면 전 칸 묶음으로 되돌립니다.
 - 문틀 벌의 `exitSet`은 그 벌만 씁니다. aixel은 다른 문틀 벌이나 문틀 소품과 이름이 겹치면 만들기와 보내기를 막습니다. Workbench가 방향과 상태마다 이름순으로 첫 소품을 고르기 때문입니다.
 - 칸이 줄면(잠김을 빼고 다시 보냄) aixel이 그 칸의 묶음 폴더를 지웁니다. Workbench 가져오기 목록에는 그 칸이 aixel에 없는 것으로 나타나고, 이미 들인 소품은 게임에 남습니다. 문틀 벌 에셋을 지우거나 보내기를 거두는 기능이 aixel에 생기면 칸 묶음도 함께 지웁니다.
-- aixel 쪽 그리기 규칙과 검사는 aixel `docs/contracts/w96-box-door.md`에 있습니다.
+- **쿼터뷰 문틀 벌.** 쿼터뷰 상자 벽 세트에 맞춘 벌은 높은 위·아래·왼쪽·오른쪽 네 틀과 낮은 아래·오른쪽 두 틀에 상태마다 한 칸씩, 최대 18칸입니다. 위에서 본 벌과 다른 점만 적습니다.
+  - 칸 ID 이름: 높은 칸은 위와 같은 `<문틀 벌 assetId 소문자>:<방향>:<상태>`이고, 낮은 칸은 끝에 `:low`를 붙입니다. 한 벌은 한 시점만 쓰므로 높은 칸 이름이 위에서 본 벌과 겹치지 않습니다.
+  - `prop.png`는 벽 조각과 같은 T × 2T(2T = H + T/2, H = 3T/2)이고 문틀 밖은 투명합니다.
+  - `prop.json`의 `anchor`는 벽 조각과 같은 `[T/2, H + round(T/4)]`(T=32이면 `[16, 56]`), `collision`은 바닥 마름모 상자 `{x: 0, y: H, width: T, height: T/2}`입니다. `exitWallHeight`(`"high"` 또는 `"low"`)를 넣고 `exitLayer`와 `frameFlip`은 넣지 않습니다. Workbench는 `exitWallHeight`와 `exitLayer`가 함께 있는 문틀을 받지 않습니다(`readExitFrameFields`).
+  - `export.json`의 `name`은 「<문틀 벌 이름> · <방향>[ 낮게] <상태>」이고 `doorSet`에 `height`를 더합니다.
+  - Workbench는 이 칸들을 위 「문틀」 절의 규칙으로 고르고, `quarterBoxPositions`의 벽 왼쪽 위에 그립니다. 기준점은 정렬에만 쓰므로 반올림이 달라도 벽과 어긋나지 않습니다.
+- aixel 쪽 그리기 규칙과 검사는 aixel `docs/contracts/w96-box-door.md`(쿼터뷰는 5절)에 있습니다.
 
 ### 쿼터뷰 바닥 옆면
 
