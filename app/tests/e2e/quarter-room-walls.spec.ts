@@ -281,11 +281,16 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   await turnBy(-1)
   await expect(turnStatus()).toHaveText(' · 방향 0°')
 
-  // Put in the game: map.json has the W96 set, the room's front height and the saved r=0 pieces. The game's add-on stands
-  // for one that draws W96 walls (BOX_WALL_API 2, the play bundle's part).
+  // Put in the game: map.json has the W96 set, the room's front height and the saved r=0 pieces. The game came with the
+  // add-on of before W96 (BOX_WALL_API 1); 「앱 것으로 바꾸기」 installs the app's own add-on, which draws W96 walls.
   const loader = join(game, 'addons/workbench_play/map.gd')
-  writeFileSync(loader, readFileSync(loader, 'utf8').replace(/^const BOX_WALL_API := 1$/m, 'const BOX_WALL_API := 2'))
+  const appLoader = readFileSync(join(appDir, '../godot/addons/workbench_play/map.gd'), 'utf8')
+  expect(appLoader).toMatch(/^const BOX_WALL_API := 2$/m)
+  writeFileSync(loader, appLoader.replace(/^const BOX_WALL_API := 2$/m, 'const BOX_WALL_API := 1'))
   await openRoom('q_room')
+  await expect(room().locator('.room-addon-slot').locator('summary').first()).toHaveText('애드온 업데이트 필요 · 자세히')
+  await roomButton('앱 것으로 바꾸기').click()
+  await expect.poll(() => readFileSync(loader, 'utf8')).toBe(appLoader)
   await room().getByRole('region', { name: 'Godot에서 해 보기' })
     .getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }).click()
   await room().getByRole('dialog', { name: / 방을 게임에 넣을까요\?$/ }).getByRole('button', { name: '확인하고 넣기' }).click()
