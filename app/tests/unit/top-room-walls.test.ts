@@ -66,6 +66,10 @@ it('keeps saved shades for unreadable wall sets while recomputing readable sets'
   expect(refreshBoxWalls(room, { [other]: readable }).wallShades).toEqual(saved)
   const at = saved[0].at
   const wallShades = saved.filter(({ at: [x, y] }) => x !== 3 || y !== 1)
+  const open = refreshBoxWalls({ ...room, wallShades }, { [other]: readable })
+  expect(open.wallShades).toEqual(wallShades)
+  // The top opening now has a wall. Close the remaining gaps before expecting a new indoor shade.
+  room.exits.push({ id: 'left', cell: [0, 2] }, { id: 'bottom', cell: [3, 4] })
   const updated = refreshBoxWalls({ ...room, wallShades, exits: [...room.exits, { id: 'new', cell: at }] }, { [other]: readable })
   expect(updated.wallShades?.filter(({ set }) => set === BOX_WALL_SET)).toEqual(wallShades.slice(1))
   expect(updated.wallShades).toContainEqual({ at: [3, 1], set: other, piece: 0 })
