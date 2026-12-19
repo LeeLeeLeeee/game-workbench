@@ -139,6 +139,10 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compac
     ...ROOM_DOODLE_STRUCTURES.map(({ key, color }) => [key, color] as const)]), [terrains])
   const paints = [...terrains.map(({ id, name, color }) => ({ key: id, name, color })), ...ROOM_DOODLE_STRUCTURES]
   const paint = paints.find(({ key }) => key === selected) ?? paints[0]
+  const [showAllColors, setShowAllColors] = useState(false)
+  const usedColors = new Set(draft.cells.map(({ key }) => key))
+  const shownPaints = showAllColors || terrains.length <= 6 ? paints : paints.filter(({ key }) =>
+    !key.startsWith('color:') || key === paints[0].key || key === paint.key || usedColors.has(key))
   const shortName = (name: string) => name.split(/[:：]/, 1)[0].trim() || name
 
   useEffect(() => {
@@ -198,7 +202,7 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compac
       <Button pressed={expanded} onClick={() => setExpanded(true)}>확대</Button>
     </div>
     <div className="room-doodle-controls" role="group" aria-label="낙서 재질과 구조" hidden={projectionOnly}>
-      {paints.map(({ key, color, name }) => {
+      {shownPaints.map(({ key, color, name }) => {
         const meaning = draft.meanings[key]
         return <Button key={key} pressed={paint.key === key}
           title={key.startsWith('color:') ? `${name} (${color})` : name}
@@ -211,6 +215,9 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compac
           {meaning && <span className="room-doodle-meaning-mark" aria-hidden="true">뜻</span>}
         </Button>
       })}
+      {terrains.length > 6 && <Button pressed={showAllColors} onClick={() => setShowAllColors((shown) => !shown)}>
+        {showAllColors ? '색 접기' : '다른 색 보기'}
+      </Button>}
     </div>
     <label className="room-doodle-meaning" key={paint.key} hidden={projectionOnly}>{shortName(paint.name)} 색 뜻 (선택)
       <input className="input" ref={(input) => { if (input && document.activeElement !== input) input.value = draft.meanings[paint.key] ?? '' }}

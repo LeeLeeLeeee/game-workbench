@@ -1314,6 +1314,50 @@ def test_pixel_accepts_a_manual_quarter_box(map_dir):
     assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
 
 
+def test_adjust_quarter_boundary_preserves_previous_work_on_invalid_input(map_dir):
+    settings(map_dir, {**SETTINGS, "view": "quarter"})
+    status.prepare(map_dir)
+    candidate = "01-design/picked.png"
+    path = map_dir / candidate
+    path.parent.mkdir()
+    image, _, expected, box = quarter_concept()
+    background = Image.new("RGBA", image.size, "#dddddd")
+    ImageDraw.Draw(background).rectangle((0, 0, 511, 1023), fill="#181818")
+    background.alpha_composite(image)
+    background.save(path)
+    _, digest = pixel.load_design(path)
+    assert pixel.preview(map_dir, candidate) == 0
+    report_path = path.with_suffix(".preview.json")
+    failed_preview = report_path.read_bytes()
+    assert not read(report_path)["ok"]
+    with pytest.raises(status.Stop, match="원본"):
+        pixel.preview(map_dir, candidate, box, "0" * 64)
+    with pytest.raises(status.Stop, match="바닥"):
+        pixel.preview(map_dir, candidate, (0, 0, 10, 10), digest)
+    assert report_path.read_bytes() == failed_preview
+    assert pixel.preview(map_dir, candidate, box, digest) == 0
+    assert read(report_path)["mapBoundary"]["method"] == "manual"
+
+    status.finish(map_dir, "01-design", "done", [{"file": candidate, "label": "컨셉"}])
+    assert pixel.run(map_dir) == 0
+    assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
+
+    report_path.unlink()
+    status.finish(map_dir, "02-pixel", "failed", message="경계 실패")
+    status_path = map_dir / "status.json"
+    previous_status = status_path.read_bytes()
+    with pytest.raises(status.Stop, match="바닥"):
+        pixel.run(map_dir, (0, 0, 10, 10), recovery=(candidate, digest))
+    assert status_path.read_bytes() == previous_status
+    assert pixel.run(map_dir, box, recovery=(candidate, digest)) == 0
+    assert read(status_path)["steps"]["02-pixel"]["state"] == "needs_review"
+    assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
+
+    assert pixel.run(map_dir) == 0
+    assert read(map_dir / "02-pixel/terrain.json")["designBox"] == [*box, *image.size]
+    assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
+
+
 def quarter_checker_with_wall(s, wall_cells, wall_height):
     cols, rows = s["size"]
     width, height = canvas(s)

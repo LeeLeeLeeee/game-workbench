@@ -8,6 +8,7 @@ import { errorText } from '../../input'
 import { Button, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useAssetOverview, useThumb } from './AssetsHome'
 import { assetId, suggestId, type RoomFormSeed } from './NewAsset'
+import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import './rooms.css'
 
 const filters = ['내 차례', '작업 중', '문제', '할 일 없음'] as const
@@ -93,20 +94,35 @@ function requireOk(result: MakerActionResult): void {
   if (!result.ok) throw new Error(result.problems.map(({ message }) => message).join(' '))
 }
 
-function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette }: {
-  /** The listed rooms, whose names a new room should not repeat (W65d). */
+type QuickRoomDraft = {
+  title: string
+  typedWidth: string | null
+  typedHeight: string | null
+  description: string
+  picked: Pick<MapSettings, 'wallSets' | 'props'> & { tilesets: string[] | null }
+  created?: string
+}
+
+export function useQuickRoomDrafts() {
+  return useSessionSlot('quick-room-drafts', () => new Map<string, QuickRoomDraft>())
+}
+
+function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, onImport }: {
   overview: AssetOverview | null
-  gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void; onPickPalette?: () => void
+  gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
+  onPickPalette?: () => void; onImport: () => void
 }) {
   const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
-  const [title, setTitle] = useState('')
-  // W60d: untouched size fields follow the game screen (null until the person types).
-  const [typedWidth, setWidth] = useState<string | null>(null)
-  const [typedHeight, setHeight] = useState<string | null>(null)
-  const [description, setDescription] = useState('')
-  // W60d: tilesets stay null until picked, so a game with one fitting tileset starts with it in use.
-  const [picked, setUsed] = useState<Pick<MapSettings, 'wallSets' | 'props'> & { tilesets: string[] | null }>({ tilesets: null, wallSets: [], props: [] })
-  const [created, setCreated] = useState<string | undefined>()
+  const drafts = useQuickRoomDrafts()
+  const [draft, setDraft] = useState<QuickRoomDraft>(() => drafts.get(gameId) ?? {
+    title: '', typedWidth: null, typedHeight: null, description: '', picked: { tilesets: null, wallSets: [], props: [] },
+  })
+  const { title, typedWidth, typedHeight, description, picked, created } = draft
+  function update(fields: Partial<QuickRoomDraft>): void {
+    const next = { ...(drafts.get(gameId) ?? draft), ...fields }
+    drafts.set(gameId, next)
+    setDraft(next)
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const blockedId = useId()
@@ -153,22 +169,26 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette }
     setError(null)
     try {
       const initial = assetId(title)
+      const previous = created ? await window.wb.makerGet(gameId, created) : null
+      const reusable = previous && !previous.job.sent && !previous.job.started ? previous.char : undefined
+      if (created && !reusable) update({ created: undefined })
       const ids = await window.wb.makerDefaults(gameId)
       const taken = new Set([...(ids.assetIds?.drafts ?? []), ...(ids.assetIds?.registered.map((asset) => asset.name) ?? [])].map((name) => name.toLowerCase()))
-      const name = created ?? (taken.has(initial.toLowerCase()) ? suggestId(initial, taken) : initial)
+      const name = reusable ?? (taken.has(initial.toLowerCase()) ? suggestId(initial, taken) : initial)
       const selected = (key: typeof MAP_ASSET_FIELDS[number]['key']): string[] => choices[key]
         .filter((asset) => used[key]?.includes(asset.name)).map((asset) => asset.name)
       const map = { ...setup, tilesets: selected('tilesets'), wallSets: selected('wallSets'), props: selected('props') }
-      if (created) requireOk(await window.wb.makerSaveSetup(gameId, name, { kind: 'map', map }))
+      if (reusable) requireOk(await window.wb.makerSaveSetup(gameId, name, { kind: 'map', map }))
       else {
         requireOk(await window.wb.makerCreate(gameId, name, { kind: 'map', map }))
-        setCreated(name)
+        update({ created: name })
       }
       requireOk(await window.wb.makerRename(gameId, name, title.trim()))
       const { file, colors } = defaults.palette
       requireOk(await window.wb.makerSaveCriteria(gameId, name, { description: map.description, palette: { file, colors }, artStyle: defaults.artStyle }))
       const sent = await window.wb.makerSend(gameId, name)
       requireOk(sent)
+      drafts.delete(gameId)
       onOpen(name, sent.ok && sent.autoRun?.state === 'failed' ? `요청 저장됨 · 실행 실패 · ${sent.autoRun.message}` : undefined)
     } catch (reason) {
       setError(errorText(reason))
@@ -179,37 +199,43 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette }
   return <form className="room-list-panel" onSubmit={(event) => void submit(event)}>
     <h2>새 방 만들기</h2>
     <label>방 이름<input className="input" value={title} maxLength={80} aria-invalid={nameProblem !== null}
-      aria-describedby={`${blockedId}-name`} onChange={(event) => setTitle(event.target.value)} /></label>
-    <p id={`${blockedId}-name`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{nameProblem}{sameName && <> · 「{sameName}」 <Button variant="text" disabled={busy} onClick={() => setTitle(sameName)}>이 이름 쓰기</Button></>}</p>
+      aria-describedby={`${blockedId}-name`} onChange={(event) => update({ title: event.target.value })} /></label>
+    <p id={`${blockedId}-name`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{nameProblem}{sameName && <> · 「{sameName}」 <Button variant="text" disabled={busy} onClick={() => update({ title: sameName })}>이 이름 쓰기</Button></>}</p>
     <fieldset><legend>크기{setup && ` · ${viewName(setup.view)}`}</legend><div className="room-list-size">
       <label>가로<input className="input" type="number" min={8} max={128} value={width} aria-invalid={widthInvalid}
-        aria-describedby={`${blockedId}-size`} onChange={(event) => setWidth(event.target.value)} /></label>
+        aria-describedby={`${blockedId}-size`} onChange={(event) => update({ typedWidth: event.target.value })} /></label>
       <label>세로<input className="input" type="number" min={8} max={128} value={height} aria-invalid={heightInvalid}
-        aria-describedby={`${blockedId}-size`} onChange={(event) => setHeight(event.target.value)} /></label>
+        aria-describedby={`${blockedId}-size`} onChange={(event) => update({ typedHeight: event.target.value })} /></label>
     </div><p id={`${blockedId}-size`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{widthInvalid || heightInvalid ? '8–128칸 필요' : sizeProblem}</p></fieldset>
     <label>어떤 방인가요?<textarea className="input" rows={3} maxLength={2000} value={description} aria-invalid={descriptionMissing}
-      aria-describedby={`${blockedId}-description`} onChange={(event) => setDescription(event.target.value)} /></label>
+      aria-describedby={`${blockedId}-description`} onChange={(event) => update({ description: event.target.value })} /></label>
     <p id={`${blockedId}-description`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{descriptionMissing && '설명 필요'}</p>
-    <fieldset><legend>쓸 재료</legend>
-      {choices && MAP_ASSET_FIELDS.every(({ key }) => choices[key].length === 0) && <p className="caption">시점·칸 크기에 맞는 재료 없음</p>}
+    {choices && setup && choices.tilesets.length === 0 && <div className="room-list-materials">
+      <p className="caption">{viewName(setup.view)} {setup.tileSize}px 0개 · 없으면 색 블록 바닥</p>
+      <Button variant="text" onClick={onImport}>aixel에서 가져오기</Button>
+    </div>}
+    {choices && MAP_ASSET_FIELDS.some(({ key }) => choices[key].length > 0) && <details>
+      <summary>쓸 재료 · {MAP_ASSET_FIELDS.reduce((count, { key }) => count + choices[key].length, 0)}개</summary>
       {choices && MAP_ASSET_FIELDS.map(({ key, label }) => choices[key].length > 0 && <div key={key} className="room-list-materials">
         {choices[key].map((asset) => {
           const added = used[key]?.includes(asset.name) ?? false
-          return <button key={asset.name} type="button" className="room-list-choice" aria-pressed={added} onClick={() => setUsed((current) => {
+          return <button key={asset.name} type="button" className="room-list-choice" aria-pressed={added} onClick={() => {
             const names = used[key] ?? []
-            return { ...current, [key]: added ? names.filter((name) => name !== asset.name) : [...names, asset.name] }
-          })}>{key === 'props' ? '소품' : label} · {asset.displayName} · <span>{added ? '씀' : '안 씀'}</span></button>
+            update({ picked: { ...picked, [key]: added ? names.filter((name) => name !== asset.name) : [...names, asset.name] } })
+          }}>{key === 'props' ? '소품' : label} · {asset.displayName} · <span>{added ? '씀' : '안 씀'}</span></button>
         })}
       </div>)}
-    </fieldset>
+    </details>}
     {error && <p role="alert" className="room-list-problem">{error}</p>}
     {!setup && !error && <p role="status" className="caption">게임 설정 읽는 중</p>}
-    <Button type="submit" variant="primary" disabled={busy || blocked}>{busy ? '요청 저장 중…' : '방 콘셉트 요청하기'}</Button>
-    {paletteMissing && <div>
-      <p id={`${blockedId}-palette`} className="caption">팔레트 없음</p>
-      {onPickPalette && <Button disabled={busy} onClick={onPickPalette}>팔레트 고르기</Button>}
-    </div>}
-    <Button variant="text" disabled={busy} aria-describedby={paletteMissing ? `${blockedId}-palette` : undefined} onClick={() => onAdvanced({ title, description, setup: { size: [Number(width), Number(height)], ...used } }, created)}>자세히 정하기</Button>
+    <div className="room-list-actions">
+      <Button type="submit" variant="primary" disabled={busy || blocked}>{busy ? '요청 저장 중…' : '방 콘셉트 요청하기'}</Button>
+      {paletteMissing && <div>
+        <p id={`${blockedId}-palette`} className="caption">팔레트 없음</p>
+        {onPickPalette && <Button disabled={busy} onClick={onPickPalette}>팔레트 고르기</Button>}
+      </div>}
+      <Button variant="text" disabled={busy} aria-describedby={paletteMissing ? `${blockedId}-palette` : undefined} onClick={() => onAdvanced({ title, description, setup: { size: [Number(width), Number(height)], ...used } }, created)}>자세히 정하기</Button>
+    </div>
   </form>
 }
 
@@ -219,8 +245,8 @@ const ROOM_LIST_HELP: ScreenHelp = { topic: 'room', items: [
   '게임에 넣은 방은 누르면 방 편집기가 열립니다. 고친 뒤 판으로 저장하고 다시 게임에 넣습니다.'
 ] }
 
-export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette }: {
-  gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void; onPickPalette?: () => void
+export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette, onImport }: {
+  gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void; onPickPalette?: () => void; onImport: () => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
   useScreenHelp(ROOM_LIST_HELP)
@@ -243,7 +269,7 @@ export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette }: {
           {visible.length === 0 && <p className="caption">{filter ? '해당 상태의 방 없음' : '방 없음'}</p>}</>}
       </section>
       <aside className="room-list-aside">
-        <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} onPickPalette={onPickPalette} />
+        <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} onPickPalette={onPickPalette} onImport={onImport} />
         {overview && <section className="room-list-panel">
           <h2>이 게임에 가져온 것</h2>
           <dl>{([{ kind: 'map', label: '방' }, { kind: 'tileset', label: '타일셋' }, { kind: 'material', label: '재질' }, { kind: 'wall', label: '벽 세트' }, { kind: 'prop', label: '소품' }] as const).map(({ kind, label }) =>

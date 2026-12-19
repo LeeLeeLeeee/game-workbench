@@ -1,5 +1,6 @@
 // 디자인 고르기: 후보 위에서 표시하고, 기존 단추와 숫자 키로도 고릅니다.
 import { useId, useRef, useState, type ReactNode } from 'react'
+import { isRoomBoundaryProblem, ROOM_BOUNDARY_NOT_FOUND } from '../../../../shared/maker/files'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerActionResult, MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
@@ -157,7 +158,8 @@ export function MaterialCandidateReview({ view, pickStep, candidateView, files, 
     const summary = previewSummary(preview)
     const passed = pickStep.state === 'needs_review' && pickStep.candidates.includes(file)
     const problems = [...(summary?.problems ?? []), ...(view.rejectedChecks?.[file] ?? []).map(check => check.detail)]
-    const reason = view.rejectedPickReasons?.[file]
+    const rawReason = view.rejectedPickReasons?.[file]
+  const reason = isRoomBoundaryProblem(rawReason) ? ROOM_BOUNDARY_NOT_FOUND : rawReason
     const reasons = [...new Set(reason ? [reason, ...problems] : problems)]
     const excluded = view.rejected?.includes(file) || reasons.length > 0 || preview?.ok === false || preview?.fits === false
     const result = passed ? '검사 통과' : excluded ? (reasons.length ? '제외됨' : '제외됨 · 이유 없음')
@@ -289,7 +291,8 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
   const preview = view.previews[file] ?? null
   const checks = view.rejectedChecks?.[file] ?? []
   const visualOnly = visuallyExcluded(view, file)
-  const reason = view.rejectedPickReasons?.[file]
+  const rawReason = view.rejectedPickReasons?.[file]
+  const reason = isRoomBoundaryProblem(rawReason) ? ROOM_BOUNDARY_NOT_FOUND : rawReason
   const name = rejectedCandidateName(view, file, number, accepted)
   const saved = pick?.step.waiting
   const chosen = saved?.fromRejected && saved.choice === file
@@ -297,14 +300,17 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
   const action = visualOnly && reason && pick && !chosen
     ? { label: '받기', disabled: pick.disabled || saved != null, onClick: () => pick.onPick(file, name, reason) } : undefined
   const problems = previewSummary(preview)?.problems ?? []
-  const explanation = [...new Set([reason ?? '', ...checks.map(check => check.detail), ...problems])].filter(Boolean).join(' · ')
-  const more = checks.filter((c) => !said(c.id, c.detail))
+  const boundaryProblem = preview?.problems.some(isRoomBoundaryProblem) ? ROOM_BOUNDARY_NOT_FOUND : ''
+  const checkDetails = checks.map(check => isRoomBoundaryProblem(check.detail) ? ROOM_BOUNDARY_NOT_FOUND : check.detail)
+  const explanation = [...new Set([reason ?? '', boundaryProblem, ...checkDetails, ...problems])].filter(Boolean).join(' · ')
+  const more = checks.filter((c) => !said(c.id, c.detail) && !(boundaryProblem && isRoomBoundaryProblem(c.detail)))
+    .map((c) => isRoomBoundaryProblem(c.detail) ? { ...c, detail: ROOM_BOUNDARY_NOT_FOUND } : c)
   const content = <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
     {image(file, name, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined, undefined,
       overlay?.(file, name, action, explanation || '제외 이유 없음'))}
     <p className="mk-rejected-word">제외됨{!explanation && ' · 이유 없음'}</p>
-    {reason && !problems.includes(reason) && !more.some(check => check.detail === reason) &&
+    {reason && reason !== boundaryProblem && !problems.includes(reason) && !more.some(check => check.detail === reason) &&
       <p className="mk-preview-problem">{reason}</p>}
     {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} sharedWarnings={warnings} />}
     <WallOutline file={preview?.wallOutline?.file} image={image} />

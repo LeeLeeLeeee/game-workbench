@@ -1,3 +1,4 @@
+import { isRoomBoundaryProblem, ROOM_BOUNDARY_NOT_FOUND } from '../../../../shared/maker/files'
 // Beside the result: what this stage needs said (joints reopened, an unsent fix, why it failed, how to look at the
 // candidates, 손질 notes), the agent's checks and review, and the decision saved and not yet taken up.
 import type { ReactNode } from 'react'
@@ -57,7 +58,7 @@ const PICKING = {
 export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck, failureHint }: NotesProps) {
   const { job } = view
   const failedStep = stage.state === 'failed' ? stage.step : undefined
-  const reason = stage.reason ?? '이유 없음'
+  const reason = isRoomBoundaryProblem(stage.reason) ? ROOM_BOUNDARY_NOT_FOUND : stage.reason ?? '이유 없음'
   const failureReason = stage.step?.id === '06-parts' && reason.startsWith('부스러기: ')
     ? translatePartNames(reason) : reason
   const review = step.checks.find((c) => c.id === 'review')

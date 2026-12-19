@@ -166,6 +166,14 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     pendingLeave.current = action
     dialog.showModal()
   }, [doodleDirty])
+  const focusBatchInput = useRef(false)
+  useEffect(() => {
+    if (!focusBatchInput.current) return
+    focusBatchInput.current = false
+    const field = document.getElementById(`${id}-${batch ? 'lines' : 'name'}`)
+    field?.scrollIntoView({ block: 'nearest' })
+    field?.focus({ preventScroll: true })
+  }, [batch, id])
   useEffect(() => {
     if (!leaveGuard || !doodleDirty) return
     leaveGuard.current = leave
@@ -750,6 +758,9 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     <div className="workspace">
     <section className="na-form" aria-label="만들 것">
       <div className="na-column">
+        {!alternative && !locked && <button id={`${id}-batch`} type="button" className="na-link" aria-pressed={batch} disabled={busy} onClick={() => { focusBatchInput.current = true; setBatch((b) => !b) }}>
+            {batch ? '하나만 만들기' : '여러 개 한꺼번에 만들기'}
+          </button>}
         {!batch && <div className="na-row">
           <div className="na-field"><label className="na-label" htmlFor={`${id}-name`}>보이는 이름</label>
             <input id={`${id}-name`} className="input" value={title} aria-invalid={char === '' || sameName !== null} aria-describedby={`${id}-name-state`} placeholder="숲 속 쉼터" disabled={busy} onChange={(e) => setTitle(e.target.value)} />
@@ -850,9 +861,6 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
             if (view !== null) setMade(view)
           }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}
             prepareReason={busy ? null : draftReason} />}
-          {!alternative && !locked && <button id={`${id}-batch`} type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
-            {batch ? '하나만 만들기' : '여러 개 한꺼번에 만들기'}
-          </button>}
           {!alternative && locked && <span className="caption">여러 개 한꺼번에 만들기는 작성 중으로 저장하기 전에만 됩니다. 방 목록에서 새로 시작하세요.</span>}
         </div>
       </div>
@@ -870,7 +878,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
               const previous = doodleUndo.take()
               if (previous) setDoodleChange({ ...previous, meanings: doodle.draft.meanings })
             }} />}
-          {!mapValid && <p className="caption">맵 크기 확인 필요</p>}
+          {!mapValid && <p className="caption">방 크기 확인 필요</p>}
           {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
             onClick={() => void prepareDraft()}>낙서 저장</Button>}
         </details>}

@@ -180,9 +180,11 @@ type Receipt = { char: string; title: string } & (
  * 할 일 (Main.dc.html): what I decide, what agents are doing and what stopped, with the selected item's decision screen
  * beside it. Deciding moves to the next item; ↑/↓ move between items when no field has focus.
  */
-export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogic, onPlayAsset, onOpenSettings, go }: {
+export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenFullRoom, initialReview, onRestoredReview, onOpenAsset, onLogic, onPlayAsset, onOpenSettings, go }: {
   gameId: string; todo: TodoView | null; refresh: () => void | Promise<void>; onOpenMake: (char: string) => void
   onOpenAsset: (location: AssetLocation) => void
+  onOpenFullRoom: (char: string, key: string) => void
+  initialReview?: string; onRestoredReview: () => void
   onLogic: (scene: string) => void; onPlayAsset: (location: PlayLocation) => void; onOpenSettings: () => void
   /** Where an empty 할 일 points: 에셋, 스킬·이펙트, aixel에서 가져오기. */
   go: { assets: () => void; skills: () => void; newAsset: () => void }
@@ -204,7 +206,8 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
   const [completed, setReceipt] = useState<Receipt>()
   const nextAfterPublication = useRef<string | null>(null)
   const [deleteItem, setDeleteItem] = useState<TodoItem | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(initialReview ?? null)
+  useEffect(() => { if (initialReview !== undefined) onRestoredReview() }, [initialReview, onRestoredReview])
   // Without a pick the detail stays on the review row it showed last; a newer result arriving does not take over.
   const shown = useRef<string | null>(null)
   const current = items.find((item) => item.key === selected)
@@ -330,7 +333,8 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
           onRegistrationReceipt={(view, backups, notice) => recordPublication(current, { char: view.char, title: view.displayName ?? view.char,
             kind: 'asset', picture: receiptPictureFile(view), backups, notice })}
           onRegistrationMigrated={(char) => setReceipt({ char, title: current.title, kind: 'migration' })}
-          onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenMaterial={onOpenMake} onOpenSettings={onOpenSettings} />
+          onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)}
+          onFullRoom={() => current.target.kind === 'make' && onOpenFullRoom(current.target.char, current.key)} onOpenMaterial={onOpenMake} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'experiment' ? <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
         onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} /> : null}
     {deleteItem && deleteItem.target.kind !== 'animation' && <DeleteDialog target={deleteItem.target} name={deleteItem.title} previousAttempt={deleteItem.previousAttempt}
@@ -420,12 +424,12 @@ function Head({ item }: { item: TodoItem }) {
 }
 
 /** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
-function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenMaterial, onOpenSettings, onRegistrationReceipt, onRegistrationMigrated }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
+function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onFullRoom, onOpenMaterial, onOpenSettings, onRegistrationReceipt, onRegistrationMigrated }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
   /** A pick, a confirm or 다시 요청 keeps this item on screen (G-103, W29): it leaves 내 차례, so the list's first review item would take its place.
    *  Its own key, not the one picked before, which may have left the list (T7 review P2-6). */
   onRegistrationReceipt: (view: MakerView, backups: MakerRegistrationBackup[], notice?: string) => void
   onRegistrationMigrated: (char: string) => void
-  onRequested: (key: string) => void; onOpen: () => void; onOpenMaterial: (name: string) => void; onOpenSettings: () => void }) {
+  onRequested: (key: string) => void; onOpen: () => void; onFullRoom: () => void; onOpenMaterial: (name: string) => void; onOpenSettings: () => void }) {
   const { view, error, reload } = useMakerView(gameId, char)
   const autoContinue = useAutoContinue()
   const pinItem = useCallback(() => onRequested(item.key), [onRequested, item.key])
@@ -441,7 +445,7 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   if (view.spec.kind !== 'map') return <TodoFrame head={<Head item={item} />}><div className="todo-empty">
     <p className="caption">aixel 이전 필요</p><Button style={{ minHeight: 36 }} onClick={onOpen}>제작 열기</Button>
   </div></TodoFrame>
-  return <Progress gameId={gameId} view={view} layout="decision" onChanged={reload} onRequests={onOpen} onOpenAsset={onOpen} onOpenMaterial={onOpenMaterial} registered={false}
+  return <Progress gameId={gameId} view={view} layout="decision" onChanged={reload} onRequests={onOpen} onOpenAsset={onFullRoom} onOpenMaterial={onOpenMaterial} registered={false}
     onRegistrationReceipt={(backups, notice) => onRegistrationReceipt(view, backups, notice)}
     onRegistered={async (name, completion) => { if (completion === 'migration') onRegistrationMigrated(name) }}
     onDecided={onDecided} onRequested={pinItem} onPlacementPaint={pinItem} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />

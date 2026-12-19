@@ -1,3 +1,4 @@
+import { isRoomBoundaryProblem, ROOM_BOUNDARY_NOT_FOUND } from '../../../shared/maker/files'
 // Pure helpers for the maker screens (tests/unit/maker-screens.test.ts). No DOM here: the unit tests run under node.
 import type { CandidatePreview, CheckIssue, StepCheck, StepOutput } from '../../../shared/maker/files'
 import type { JobStep } from '../../../shared/maker/job'
@@ -254,6 +255,7 @@ export function translatePartNames(detail: string): string {
 
 /** The older 04 checks explain their coordinate field in the saved detail. */
 export function checkDetail({ id, detail }: StepCheck): string {
+  if (isRoomBoundaryProblem(detail)) return ROOM_BOUNDARY_NOT_FOUND
   if (id === 'outlineClumps') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('외곽선 덩어리', '외곽선 뭉침')
   if (id === 'nearColours') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('거의 같은 색', '비슷한 색')
   if (id === 'offPicture') return translatePartNames(detail.replace(/\b(?:arm|leg|fl|hl)_(?:near|far)(?= \(-?\d+, -?\d+\))/g, jointEndName))
@@ -390,6 +392,7 @@ export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind
 
 /** Agent prose may contain old step names or paths; keep those in the full details only. */
 export function userMessage(text: string, steps: readonly { id: StepId }[] = ALL_STEPS, kind?: ReadyAssetKind): string {
+  if (kind === 'map' && isRoomBoundaryProblem(text)) return ROOM_BOUNDARY_NOT_FOUND
   let message = text.replace(/[^\s"'`()<>]+\.(?:png|json|aseprite|md|txt)\b/gi, '결과 파일')
   for (const s of ALL_STEPS) message = message.replaceAll(s.label, stageLabel(s.id, kind)).replaceAll(s.id, stageLabel(s.id, kind))
   return message.replace(/\b0[1-6]\b/g, (id) => {
@@ -418,6 +421,7 @@ export function stageImages(steps: readonly JobStep[], id: StepId): StageImage[]
 /** 디자인 후보's dry run of 02 in plain words: `칸 7px · 키 44/44px · 들어감`, and its problems; null without one. */
 export function previewSummary(preview: CandidatePreview | null): { line: string; problems: string[] } | null {
   if (preview === null) return null
+  if (preview.problems.some(isRoomBoundaryProblem)) return { line: ROOM_BOUNDARY_NOT_FOUND, problems: [] }
   const px = (n: number): string => String(Math.round(n * 10) / 10)
   const [w, h] = preview.block ?? [0, 0]
   const parts = [
@@ -427,9 +431,7 @@ export function previewSummary(preview: CandidatePreview | null): { line: string
   ]
   // Candidate reports also serve the production CLI. Adapt its hint at the display boundary.
   const problems = preview.problems.map((problem) => problem
-    .replace('마름모를 채워 디자인을 다시 요청하거나 --box X Y W H로 원본의 마름모 영역을 지정하세요.',
-      '바닥 마름모가 잘리지 않고 빈 곳 없이 보이도록 다시 요청하세요.')
-    .replace('컨셉에 맵 영역이 없습니다.', '후보 그림에서 맵 바닥을 찾지 못했습니다.'))
+    .replace('컨셉에 맵 영역이 없습니다.', '후보 그림에서 방 바닥을 찾지 못했습니다.'))
   return { line: parts.join(' · '), problems }
 }
 

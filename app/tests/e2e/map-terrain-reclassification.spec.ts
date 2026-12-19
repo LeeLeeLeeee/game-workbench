@@ -126,7 +126,7 @@ test('compares tileset classification and keeps existing and new paint through a
     const dialog = page.getByRole('dialog', { name: '두 재질로 다시 나눈 결과' })
     const current = dialog.getByRole('img', { name: '현재 칸 색상표', exact: true })
     const proposal = dialog.getByRole('img', { name: '다시 나눈 칸 색상표', exact: true })
-    await expect(dialog.getByRole('img', { name: '고른 맵 디자인' })).toHaveJSProperty('naturalWidth', 128)
+    await expect(dialog.getByRole('img', { name: '고른 방 콘셉트' })).toHaveJSProperty('naturalWidth', 128)
     await expect(dialog.getByText('현재와 다른 칸 62개', { exact: true })).toBeVisible()
     await expect(dialog.getByText('손으로 칠한 칸 2개 유지', { exact: true })).toBeVisible()
     for (const name of ['바닥', '색 2', '풀', '흙']) {
