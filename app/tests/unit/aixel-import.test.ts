@@ -608,16 +608,20 @@ it('suggests a role only on the first install and ignores the goal in the bundle
 })
 
 it('keeps the bundle digest when the baked hint changes and installs or clears the hint on newer editions', () => {
+  expect(planAixelImport(bundle, game).shadowChange).toBeUndefined()
   const digest = readAixelBundle(bundle).hash
   expect(importAixelBundle(bundle, game).status).toBe('installed')
   writeManifest({ shadow: 'baked' })
   expect(readAixelBundle(bundle)).toMatchObject({ bakedShadow: true, hash: digest })
   expect(planAixelImport(bundle, game).status).toBe('same')
+  expect(planAixelImport(bundle, game).shadowChange).toBeUndefined()
   const installed = join(game, destination, 'asset.json')
   writeManifest({ shadow: 'baked', exportVersion: 2 })
+  expect(planAixelImport(bundle, game).shadowChange).toContain('이번 묶음에만')
   expect(importAixelBundle(bundle, game).status).toBe('updated')
   expect(JSON.parse(readFileSync(installed, 'utf8')).bakedShadow).toBe(true)
   writeManifest({ exportVersion: 3 })
+  expect(planAixelImport(bundle, game).shadowChange).toContain('게임 쪽에만')
   expect(importAixelBundle(bundle, game).status).toBe('updated')
   expect(JSON.parse(readFileSync(installed, 'utf8'))).not.toHaveProperty('bakedShadow')
 })
@@ -637,7 +641,7 @@ it.each([true, false])('locks edited game pixels when a newer edition changes ba
   const plan = planAixelImport(bundle, game)
   const id = 'file:' + png
   expect(plan.choices).toContainEqual(expect.objectContaining({ id,
-    keepGameDisabledReason: expect.stringContaining('그림자 설정이 다른 묶음') }))
+    keepGameDisabledReason: expect.stringContaining('발밑 그림자가 있는 그림과 없는 그림을 섞을 수 없습니다') }))
   expect(apply(plan, { [id]: { kind: 'file', pick: 'keep-game' } }).status).not.toBe('updated')
   expect(readFileSync(path)).toEqual(local)
   expect(apply(plan, { [id]: { kind: 'file', pick: 'take-bundle' } }).status).toBe('updated')

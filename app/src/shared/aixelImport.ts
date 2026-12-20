@@ -333,12 +333,11 @@ export interface AixelImportPlan {
     colors: number
     detail?: string
     gameConnection?: string
-    bakedShadow?: boolean
     bodyHeight?: number
-    quarterRoom?: boolean
     /** W75real2-11: a body aixel sized by its length (물개); 방에서의 크기 measures and names its long side. */
     measure?: 'length'
   }
+  shadowChange?: string
   notes?: string[]
   files: AixelFileCompare[]
   motions: AixelMotionPair[]

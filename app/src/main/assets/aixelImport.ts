@@ -105,7 +105,7 @@ function pinnedRoomPictures(game: string, asset: string, read: (path: string) =>
   return uses
 }
 
-const SHADOW_KEEP_REASON = '그림자 설정이 다른 묶음이라 게임 쪽 그림을 그대로 둘 수 없습니다. aixel에서 그림자 설정을 맞춰 다시 보내거나 aixel 묶음을 받으세요'
+const SHADOW_KEEP_REASON = '발밑 그림자가 있는 그림과 없는 그림을 섞을 수 없습니다.'
 
 function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   const { source } = bundle
@@ -366,10 +366,12 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
           ...(motion.durations ? { durations: motion.durations } : {}) }
       }),
       gameConnection: gameConnection(gameMotions, bundle.directions, motionNames, camera === 'side'),
-      bakedShadow: bundle.bakedShadow, ...(!prior && heightGroundY !== undefined ? { bodyHeight: height } : {}),
-      ...(camera === 'quarter' ? { quarterRoom: true } : {}),
+      ...(!prior && heightGroundY !== undefined ? { bodyHeight: height } : {}),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
+    ...(shadowChanged && !previous?.same ? { shadowChange: bundle.bakedShadow
+      ? '이번 묶음에만 발밑 그림자가 있습니다. 가져오면 그림자가 있는 그림으로 교체하고 발 줄도 함께 바꿉니다.'
+      : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
     ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: suggestedScale }

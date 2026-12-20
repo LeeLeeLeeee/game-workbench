@@ -1339,6 +1339,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
             <div><b>게임에 남긴 것</b>{imported.kept.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
           </section>}
 
+          {!imported && plan.shadowChange && <p className="ai-warn">{plan.shadowChange}</p>}
           {!imported && plan.notes?.map(note => <p className="ai-sub" key={note}>{note}</p>)}
           {/* M38: a layer effect plays add blending and timed loops only with the new add-on. */}
           {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" featureOnly />}
@@ -1385,9 +1386,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
 
           </>}
-          {(imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}
-            {plan.bundleSummary.bakedShadow && <> · 그림자 구움{plan.bundleSummary.quarterRoom && ' · 방 발밑 그림자 대신 씀'}</>}
-          </p>}
+          {(imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
         </>}
       </main>
     </div>
@@ -1425,6 +1424,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         : plan.status !== 'same' && result?.status !== 'already-installed' && <>
           {!planFits && <span className="ai-sub">묶음 다시 읽는 중</span>}
           {installing && busy !== plan.source.assetId && <span className="ai-sub">다른 에셋 가져오는 중</span>}
+          {plan.shadowChange && !roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => setSelected(null)}>취소</button>}
           {roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => setResult(null)}>취소</button>}
           {plan.kind === 'character' && values && <span className="ai-sub ai-import-role">{values.displayName.trim() || plan.name} · {roleLabel(values.role)}</span>}
           <button type="button" className={roomApproval ? 'ai-go ai-confirm' : 'ai-go'} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !planFits || left > 0 || nameMissing || plan.status === 'blocked'} onClick={() => void install(roomApproval?.roomApproval)}>
