@@ -200,7 +200,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const goal = manifest.goal === 'stand' || manifest.goal === 'move' ? manifest.goal : null
   const bakedShadow = manifest.shadow === 'baked'
   const basis = motions.get('기준그림')!.motion
-  const groundY = [baseDirectionGroundY, manifest.groundY, basis.directionGroundY, basis.partRig?.groundY]
+  const groundY = [baseDirectionGroundY, basis.directionGroundY, basis.partRig?.groundY]
     .find(row => isGroundY(row, basis.frameHeight))
   const motionRefs = Object.fromEntries([...ids].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, motionId]) => [name, { motionId }]))
   const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))

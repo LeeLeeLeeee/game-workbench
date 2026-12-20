@@ -647,8 +647,10 @@ it.each([true, false])('locks edited game pixels when a newer edition changes ba
 })
 
 it.each([
-  { shadow: 'baked', row: 'manifest', height: 8 },
+  { shadow: 'baked', row: 'manifest', height: 53 },
   { shadow: 'baked', row: 'direction', height: 8 },
+  { shadow: 'baked', row: 'motion', height: 8 },
+  { shadow: 'baked', row: 'rig', height: 8 },
   { shadow: 'baked', row: undefined, height: 53 },
   { shadow: undefined, row: 'direction', height: 53 }
 ])('first scale measures $height rows with shadow $shadow and ground source $row', ({ shadow, row, height }) => {
@@ -656,9 +658,14 @@ it.each([
   const image = new PNG({ width: 72, height: 64 })
   for (const y of [10, 17, 62]) image.data[(72 * y) * 4 + 3] = 255
   const bytes = PNG.sync.write(image)
-  const asset = Buffer.from(JSON.stringify({ ...layout, ...(row === 'direction' && {
-    directions: { set: 'top-down', base: 's', drawn: ['s'], flip: {}, groundY: { s: 17 } }
-  }) }))
+  const asset = Buffer.from(JSON.stringify({ ...layout,
+    ...(row === 'direction' && { directions: { set: 'top-down', base: 's', drawn: ['s'], flip: {}, groundY: { s: 17 } } }),
+    motions: { 기준그림: { ...layout.motions.기준그림,
+      ...(row === 'motion' && { directionGroundY: 17 }),
+      ...(row === 'rig' && { partRig: { version: 1, groundY: 17,
+        frames: [{ parts: [{ id: 'body', name: '몸', box: { x: 0, y: 10, width: 1, height: 8 } }] }] } })
+    } }
+  }))
   writeFileSync(join(bundle, png), bytes)
   writeFileSync(join(bundle, 'asset.json'), asset)
   writeManifest({ shadow, ...(row === 'manifest' && { groundY: 17 }), profile: { gameId: 'size-reference', version: 1 },
