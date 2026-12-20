@@ -182,7 +182,7 @@ func show_damage(defeated: bool) -> void:
 
 소품의 `facing`이 `left`이면(방 편집기의 「보는 쪽: 왼쪽」) 로더가 x 배율을 음수로 두어 기준점을 축으로 좌우를 뒤집습니다. 레이어와 빛도 함께 뒤집힙니다.
 
-새 aixel 캐릭터 묶음은 발밑 그림자를 굽지 않아 방의 그림자 규칙을 따릅니다. 옛 설치본과 호환되도록 `add_actor`는 그림의 텍스처와 같은 폴더에 있는 캐릭터 `asset.json`의 `bakedShadow`를 읽어, 값이 `true`면 방 그림자를 생략합니다. 코드로 만든 텍스처는 먼저 `CharacterMotion.setup`에 캐릭터 `asset.json`을 전달하거나, 네 번째 인자로 값을 직접 지정합니다.
+새 aixel 캐릭터 묶음은 발밑 그림자를 굽지 않습니다. 옛 캐릭터의 `asset.json`에 있는 `bakedShadow: true`는 그림에 발밑 그림자가 이미 들어 있다는 뜻입니다. Workbench는 가져올 때 이 표식으로 그림자가 있는 그림과 없는 그림이 섞이지 않게 합니다. 그림자를 굽지 않은 묶음을 받으면 그림과 발 줄을 교체하고 표식을 지웁니다.
 
 `add_actor(노드, order)`로 발밑이 원점인 인물을 방에 넣습니다. `spot(tag)`는 첫 자리, `spots(tag)`는 모든 자리를 배치 순서로 읽습니다. `pass_at(cell)`은 방 밖에서 `block`을 돌려줍니다. 옆모습의 `ledges()`와 `ledge_at(발밑)`은 구간의 윗면 왼쪽 끝과 너비가 담긴 `Rect2`를 돌려줍니다.
 
