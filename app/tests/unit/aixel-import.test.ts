@@ -648,18 +648,21 @@ it.each([true, false])('locks edited game pixels when a newer edition changes ba
 
 it.each([
   { shadow: 'baked', row: 'manifest', height: 53 },
-  { shadow: 'baked', row: 'direction', height: 8 },
+  { shadow: 'baked', row: 'direction', baseY: 17, height: 8 },
   { shadow: 'baked', row: 'motion', height: 8 },
   { shadow: 'baked', row: 'rig', height: 8 },
   { shadow: 'baked', row: undefined, height: 53 },
-  { shadow: undefined, row: 'direction', height: 53 }
-])('first scale measures $height rows with shadow $shadow and ground source $row', ({ shadow, row, height }) => {
+  { shadow: undefined, row: 'direction', baseY: 17, height: 53 },
+  { shadow: 'baked', row: 'motion', baseY: 22, height: 8 },
+  { shadow: 'baked', row: 'rig', baseY: 22, height: 8 },
+  { shadow: undefined, row: 'motion', baseY: 22, height: 53 }
+])('first scale measures $height rows with shadow $shadow, source $row and base direction $baseY', ({ shadow, row, baseY, height }) => {
   writeProfileBundle(57, 'biped')
   const image = new PNG({ width: 72, height: 64 })
-  for (const y of [10, 17, 62]) image.data[(72 * y) * 4 + 3] = 255
+  for (const y of [10, 17, 22, 62]) image.data[(72 * y) * 4 + 3] = 255
   const bytes = PNG.sync.write(image)
   const asset = Buffer.from(JSON.stringify({ ...layout,
-    ...(row === 'direction' && { directions: { set: 'top-down', base: 's', drawn: ['s'], flip: {}, groundY: { s: 17 } } }),
+    ...(baseY !== undefined && { directions: { set: 'top-down', base: 's', drawn: ['s'], flip: {}, groundY: { s: baseY } } }),
     motions: { 기준그림: { ...layout.motions.기준그림,
       ...(row === 'motion' && { directionGroundY: 17 }),
       ...(row === 'rig' && { partRig: { version: 1, groundY: 17,
@@ -669,11 +672,16 @@ it.each([
   writeFileSync(join(bundle, png), bytes)
   writeFileSync(join(bundle, 'asset.json'), asset)
   writeManifest({ shadow, ...(row === 'manifest' && { groundY: 17 }), profile: { gameId: 'size-reference', version: 1 },
-    ...(row === 'direction' && { version: 2, motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] } } }),
+    ...(baseY !== undefined && { version: 2, motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] } } }),
     files: { ...fixture.files, [png]: sha256(bytes), 'asset.json': sha256(asset) } })
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale: 57 / height } })
   expect(plan.bundleSummary.bodyHeight).toBe(height === 8 ? height : undefined)
+  if (baseY === undefined) return
+  expect(apply(plan)).toMatchObject({ status: 'installed' })
+  const basis = JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.기준그림
+  expect(basis.directionGroundY).toBe(shadow === 'baked' && row === 'motion' ? 17 : baseY)
+  if (row === 'rig') expect(basis.partRig.groundY).toBe(17)
 })
 
 it('describes the game motion and idle fallback for side, top and quarter views', () => {

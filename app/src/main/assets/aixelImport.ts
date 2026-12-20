@@ -570,7 +570,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     // A kept sheet can reuse only a rig recorded for those bytes and that frame layout.
     const rigMotion = useLocal && row.game !== row.bundle ? old : motion
     const rigHash = rigMotion === motion ? row.bundle : old?.partRigSheetSha256
-    const bundleGroundY = (isBase ? bundle.baseDirectionGroundY : undefined) ?? motion.directionGroundY
+    const bundleGroundY = isBase ? bundle.baseDirectionGroundY : motion.directionGroundY
     // PNG encoding changes can retain the local bytes without retaining the old foot row.
     const sameLayout = updated.frameWidth === motion.frameWidth && updated.frameHeight === motion.frameHeight &&
       updated.frameCount === motion.frameCount
