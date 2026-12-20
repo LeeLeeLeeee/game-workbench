@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import { idleMotion } from '../../shared/motionUse'
 import { characterMotionSummary } from '../../shared/animation'
 import { isMotionHand } from '../../shared/weapon'
 import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
@@ -31,7 +32,7 @@ import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/k
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, shadeChecks, unreadableNormal, type Rgba } from './checks'
 import { WALL_SHADE_FILE, wallShadeSize } from '../../shared/maker/wall'
-import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
+import { hasMotionPicture, readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
 import { configuredRegistrationRoot } from './registeredDirectory'
 import { readRegistration } from './registrationState'
 import { readPresentation, readProductionPalette, type ProductionPalette } from './metadata'
@@ -97,7 +98,7 @@ function judgmentKey(character: string, motion: string): string {
 }
 
 /** A plain folder/file name; rejects anything that could leave the character folder. */
-function isPlainName(name: string): boolean {
+export function isPlainName(name: string): boolean {
   return name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
 }
 
@@ -146,23 +147,18 @@ function isCompanion(name: string, names: string[], suffix: string): boolean {
   return names.some((other) => other.toLowerCase() === base)
 }
 
-/**
- * Motion names in this asset's manifest order first, then the rest by name.
- * `<m>_n` (normal map) and `<m>_albedo` (reserved) are not motions when `<m>.png` is there.
- */
-function motionNames(ctx: AssetContext, character: string, order: string[]): string[] {
-  const all = pngNames(ctx.charRoot, character)
-  const names = all.filter((name) => !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo'))
-  const rank = (name: string): number => {
-    const i = order.indexOf(name)
-    return i === -1 ? order.length : i
-  }
-  return names.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+/** The inspection screen also shows loose PNGs, excluding normal maps and albedo companions. */
+function loosePictures(root: string, character: string, order: string[]): string[] {
+  const known = new Set(order.map(name => name.normalize('NFC')))
+  const all = pngNames(root, character)
+  return all.filter(name => !known.has(name.normalize('NFC')) && !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo'))
+    .sort((a, b) => a.localeCompare(b))
 }
 
 function motionFile(ctx: AssetContext, character: string, motion: string): string | null {
   if (ctx.charRoot === null) return null
   const dir = join(ctx.charRoot, character)
+  if (hasMotionPicture(dir, motion)) return join(dir, motion + '.png')
   if (!existsSync(dir)) return null
   const name = readdirSync(dir).find((file) => file.toLowerCase() === `${motion}.png`.toLowerCase())
   return name === undefined ? null : join(dir, name)
@@ -230,6 +226,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   const key = judgmentKey(character, motion)
   return {
     name: motion,
+    ...(layout === UNKNOWN_LAYOUT ? { unregistered: true } : {}),
     file: toPosix(relative(ctx.gamePath, file)),
     sheet: {
       image: `data:image/png;base64,${bytes.toString('base64')}`,
@@ -286,7 +283,10 @@ function readMotions(ctx: AssetContext, character: string, normalImage = false, 
   const layout = manifest ?? readAssetLayout(join(ctx.charRoot, character))
   const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
   const shade = wallShadeSize(readWallJson(join(ctx.charRoot, character, 'wall.json')))
-  return motionNames(ctx, character, Object.keys(layout.motions)).flatMap((motion) => {
+  const dir = join(ctx.charRoot, character)
+  const order = Object.keys(layout.motions)
+  const registered = order.filter(name => hasMotionPicture(dir, name))
+  return [...registered, ...loosePictures(ctx.charRoot, character, order)].flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
     return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production, shade) ?? []
   })
@@ -297,7 +297,9 @@ export function listCharacters(gamePath: string): CharacterListView {
   const characters: CharacterRow[] = characterNames(gamePath, ctx.charRoot).map((name) => {
     const motions = readMotions(ctx, name)
     const info = readAssetInfo(join(ctx.charRoot!, name))
-    return { name, displayName: info.displayName, kind: info.kind ?? assetKind(gamePath, name), badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: motions[0]?.sheet ?? null }
+    const kind = info.kind ?? assetKind(gamePath, name)
+    const thumb = kind === 'character' ? idleMotion(motions) : motions[0]
+    return { name, displayName: info.displayName, kind, badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: thumb?.sheet ?? null }
   })
   return {
     characterDir: ctx.settings.characterDir,
@@ -567,19 +569,23 @@ export function styleRefOptions(gamePath: string): StyleRefOption[] {
     .map(({ name, title, kind }) => ({ name, title, kind }))
 }
 
-/** A registered asset's card picture: the first frame of its reference (or first) motion, at most 64 px. */
+/** A registered asset's card picture: the first frame of its idle, reference or first motion, at most 64 px. */
 export function registeredThumb(gamePath: string, name: string): SpriteSheet | null {
   if (!isPlainName(name)) return null
   const settings = readSettings(gamePath)
   if (settings.characterDir === null) return null
   const charRoot = resolve(gamePath, settings.characterDir)
   const dir = join(charRoot, name)
-  const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
-  const motion = ['idle', ...REFERENCE_MOTIONS].find((m) => pictures.includes(m)) ?? pictures[0]
-  if (motion === undefined) return null
   try {
+    const motions = readAssetLayout(dir).motions
+    const order = Object.keys(motions)
+    if (!order.length && (readAssetInfo(dir).kind ?? assetKind(gamePath, name)) === 'character') return null
+    const ordered = order.length ? order.filter(id => hasMotionPicture(dir, id)) : loosePictures(charRoot, name, order)
+    const motion = order.length ? idleMotion(ordered.map((name) => ({ name, of: motions[name]?.of })))?.name :
+      REFERENCE_MOTIONS.find((name) => ordered.includes(name)) ?? ordered[0]
+    if (!motion) return null
     const source = PNG.sync.read(readFileSync(join(dir, `${motion}.png`)))
-    const layout = readAssetLayout(dir).motions[motion]
+    const layout = motions[motion]
     const frameWidth = layout?.frameWidth ?? source.width
     const frameHeight = layout?.frameHeight ?? source.height
     return pngThumbnail(source, Math.min(frameWidth, source.width), Math.min(frameHeight, source.height))

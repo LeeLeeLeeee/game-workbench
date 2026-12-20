@@ -197,6 +197,8 @@ export interface CharacterListView {
 
 export interface MotionView {
   name: string
+  /** A loose PNG shown for inspection, outside the registered motion list. */
+  unregistered?: boolean
   /** Relative to the game folder, e.g. `assets/characters/knight/walk.png`. */
   file: string
   sheet: SpriteSheet

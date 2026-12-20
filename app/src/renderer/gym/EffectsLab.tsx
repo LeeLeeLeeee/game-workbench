@@ -15,7 +15,7 @@ import { useUnsaved } from '../control/appControl'
 import { Button, Icon, Keycap, ReviewLayout, ScreenHeader, Spinner, useHelp, useScreenHelp, type MoreItem, type ScreenHelp } from '../ui'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import {
-  GROUPS, PARAMS, PRESETS, chooseActors, defaultHitFrame, defaultMotion, differingParams, formatValue, profileSummary, parseLabStorage, readLab, readLegacySaved,
+  GROUPS, PARAMS, PRESETS, chooseActors, defaultHitFrame, defaultMotion, differingParams, formatValue, profileSummary, parseLabStorage, readLab, readLegacySaved, toCandidate,
   type ActorCandidate, type ActorPick, type EffectProfile, type GroupId, type LabState, type ParamSpec, type Scene, type Slot
 } from './effects'
 import { freeBundle, profileToStaging, skillBundle, stagingToProfile, trialEffectRef, trialSkill } from './bundles'
@@ -35,10 +35,6 @@ const STAGING_KEYS = new Set<string>(['hitstop', 'knockback', 'flash', 'shake', 
 export type PlayLocation = { kind: 'effect' | 'skill'; id: string }
 /** A start for a new file-backed Gym experiment, built from what the lab shows now. */
 export type ExperimentStart = Pick<NewExperiment, 'kind' | 'targetLabel' | 'staging' | 'importedFrom'> & { name: string }
-
-const toCandidate = (kind: string, view: CharacterView): ActorCandidate => ({
-  name: view.name, kind, motions: view.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount, frameIntents: m.frameIntents }))
-})
 
 function pickMotion(view: CharacterView | null, pick: ActorPick | null, role: 'attacker' | 'target'): MotionView | null {
   if (!view || !pick) return null

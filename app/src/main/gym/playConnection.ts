@@ -18,7 +18,7 @@ import { enableGymInProject, hasEnabledGym } from './tscn'
 import type { GymGame } from './service'
 
 const runtime = 'addons/workbench_play'
-const runtimeScripts = ['assets.gd', 'baked_effects.gd', 'check.gd', 'combat.gd', 'judgment_draw.gd', 'workbench_play.gd']
+const runtimeScripts = ['assets.gd', 'baked_effects.gd', 'check.gd', 'combat.gd', 'directions.gd', 'judgment_draw.gd', 'workbench_play.gd']
 export const playConnectionConfig = '.workbench/play-connection.json'
 export const playRuntimeFiles = runtimeScripts.map((name) => `${runtime}/${name}`)
 

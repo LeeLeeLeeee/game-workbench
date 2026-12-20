@@ -21,7 +21,7 @@ import { rectangle } from '../../shared/arenaGeometry'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView } from './combatPlayback'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
-import { findMotionFor } from '../motionUse'
+import { idleMotion } from '../../shared/motionUse'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
@@ -60,7 +60,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const [boxes, setBoxes] = useState(true)
   const c = bundle.skill.combat ?? DEFAULT_COMBAT
   const a = findSkillMotion(attacker?.motions, bundle.skill.motion) ?? null
-  const idle = (target && findMotionFor(target.motions, 'idle')) ?? target?.motions[0] ?? null
+  const idle = idleMotion(target?.motions ?? []) ?? null
   const obstacle = useMemo(() => propCollider(scene, prop), [scene, prop])
   const damage = item?.combat?.damage
   const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])

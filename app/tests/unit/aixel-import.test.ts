@@ -12,7 +12,12 @@ import { assetOverview } from '../../src/main/assets/overview'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
 import { registrationJournalPaths, registrationRecordPath, registrationWorkPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
-import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
+import { roomResources } from '../../src/main/maker/roomResources'
+import { defaultMotion, toCandidate } from '../../src/renderer/gym/effects'
+import { idleMotion } from '../../src/shared/motionUse'
+import { arenaRules } from '../../src/shared/arenaCombat'
+import { DEFAULT_SCENE } from '../../src/shared/play/types'
+import { getCharacter, registeredAssets, registeredBasePicture, registeredThumb } from '../../src/main/assets/scan'
 import { parseMotionLayout } from '../../src/main/assets/layout'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
@@ -1197,6 +1202,60 @@ it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists th
   expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.attack !== undefined).toBe(pick === 'keep')
 })
 
+it('shows published and versioned rooms that pin a removed standing picture', () => {
+  writeMotionEdition(1, '서 있기', 1)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const room = 'generated/rooms/plaza'
+  const map = JSON.stringify({ actorAssets: { [shortName]: { file: 'res://' + destination + '/서 있기.png' } } })
+  mkdirSync(join(game, room, '3'), { recursive: true })
+  writeFileSync(join(game, room, '3/map.json'), map)
+  writeFileSync(join(game, room, 'published.tscn'), '[node]\nmap_json = ' + JSON.stringify(map) + '\n')
+  writeManifest({ exportVersion: 2 })
+  writeFileSync(join(bundle, 'asset.json'), readFileSync(join(fixtureDir, 'asset.json')))
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{ kind: 'removed-motion', gameName: '서 있기', uses: [
+    { file: room + '/published.tscn' }, { file: room + '/3/map.json' }
+  ] }])
+})
+
+it('previews the original idle before a newly added one even when the bundle reverses them', () => {
+  writeMotionEdition(1, '대기', 1)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const { motion, picture } = writeMotionEdition(2, '대기', 1)
+  addBundleFiles({
+    'asset.json': JSON.stringify({ ...layout, motions: { ...layout.motions, '서 있기': motion, 대기: motion } }),
+    '서 있기.png': picture
+  }, { motions: { ...fixture.motions, '서 있기': { motionId: '1d884470-da65-4716-b47c-db97869812b4' }, 대기: { motionId: attackId } } })
+  const plan = planAixelImport(bundle, game)
+  expect(plan.bundleSummary.motions.map(m => m.name)).toEqual(['기준그림', '대기', '서 있기'])
+  expect(apply(plan).status).toBe('updated')
+  expect(getCharacter(game, shortName)?.motions.map(m => m.name)).toEqual(['기준그림', '대기', '서 있기'])
+})
+
+it('ignores loose idle pictures and skips registered sheets that are missing', () => {
+  const { picture } = writeMotionEdition(1, '대기', 2)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const dir = join(game, destination)
+  renameSync(join(dir, '대기.png'), join(dir, '서 있기.png'))
+  const target = getCharacter(game, shortName)!
+  expect(target.motions.find(m => m.name.normalize('NFC') === '서 있기')?.unregistered).toBe(true)
+  expect(defaultMotion(toCandidate('character', target), 'target')).toBe('기준그림')
+  expect(idleMotion(target.motions)?.name).toBe('기준그림')
+  expect(idleMotion(target.motions.filter(m => m.unregistered))).toBeUndefined()
+  expect(registeredThumb(game, shortName)?.frameWidth).toBe(64)
+  writeFileSync(join(dir, '대기.png'), picture)
+  expect(registeredThumb(game, shortName)?.frameWidth).toBe(2)
+  expect(arenaRules('side', DEFAULT_SCENE, getCharacter(game, shortName)).idle?.durations).toEqual([75, 75])
+})
+
+it('inherits the base hurtbox across idle frames and respects explicit invulnerability', () => {
+  const body = { id: 'body', from: 0, to: 0, box: { x: 1, y: 2, width: 3, height: 4 } }
+  const base = { name: '기준그림', fps: 10, sheet: { frameCount: 1 }, hurtboxes: [body] }
+  const idle = { name: '서 있기', fps: 10, sheet: { frameCount: 2 } }
+  expect(arenaRules('side', DEFAULT_SCENE, { motions: [base, idle] }).idle?.hurtboxes).toEqual([{ ...body, to: 1 }])
+  expect(arenaRules('side', DEFAULT_SCENE, { motions: [base, { ...idle, hurtboxes: [] }] }).idle?.hurtboxes).toEqual([])
+  expect(body.to).toBe(0)
+})
+
 function addBundleFiles(entries: Record<string, Buffer | string>, changes: Parameters<typeof writeManifest>[0] = {}) {
   const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8')) as typeof fixture
   for (const [path, bytes] of Object.entries(entries)) {
@@ -1465,4 +1524,25 @@ it('M53: a character plan carries each motion sheet with its play times; plannin
     sheet: { path: join(realpathSync(bundle), 'attack.png'), frameWidth: 2, frameHeight: 2, frameCount: 4 } })
   expect(existsSync(join(game, destination))).toBe(false)
   expect(existsSync(join(game, '.workbench/aixel-imports'))).toBe(false)
+})
+
+it.each([
+  ['서 있기', 1, '서 있기'], ['서있기', 1, '서있기'], ['대기', 2, '대기'], ['IDLE', 1, 'IDLE'], ['stand', 1, 'stand'], ['attack', 1, '기준그림']
+] as const)('uses the standing frame in the room, card and arena after importing %s', (name, frames, expected) => {
+  writeMotionEdition(1, name, frames)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.bundleSummary.motions).toContainEqual(expect.objectContaining({
+    name, frames, sheet: expect.objectContaining({ path: join(realpathSync(bundle), name + '.png') })
+  }))
+  expect(apply(plan).status).toBe('installed')
+  const room = roomResources(game, { view: 'top-down', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [] }, [])
+  expect(room.actors[shortName].file).toBe(join(destination, expected + '.png'))
+  expect(registeredThumb(game, shortName)).toMatchObject({ frameCount: 1, frameWidth: expected === '기준그림' ? 64 : 2 })
+  expect(registeredBasePicture(game, shortName)).toBe(join(game, destination, png))
+
+  const target = getCharacter(game, shortName)!
+  expect(defaultMotion(toCandidate('character', target), 'target')).toBe(expected)
+  const standing = target.motions.find((m) => m.name === expected)!
+  expect(arenaRules('side', DEFAULT_SCENE, target).idle?.durations).toEqual(standing.durations ?? [Math.round(1000 / standing.fps)])
 })

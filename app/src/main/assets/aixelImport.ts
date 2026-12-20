@@ -68,6 +68,40 @@ function roomUsage(game: string, asset: string, read: (path: string) => Buffer |
   return result
 }
 
+// A versioned room stores the path in map.json. A published scene embeds the same map.
+function pinnedRoomPictures(game: string, asset: string, read: (path: string) => Buffer | null) {
+  const uses = new Map<string, { file: string; label: string }[]>()
+  const folders = (path: string) => {
+    const folder = registrationPath(game, path)
+    if (!folder.stat?.isDirectory()) return []
+    return readdirSync(folder.path, { withFileTypes: true }).filter(entry => entry.isDirectory() && safeRegistrationPath(entry.name))
+      .map(entry => entry.name.normalize('NFC'))
+  }
+  const collect = (file: string, label: string) => {
+    const source = read(file)?.toString('utf8')
+    if (!source) return
+    let map: unknown
+    try {
+      const embedded = file.endsWith('.tscn') ? source.match(/^map_json = (.+)$/m)?.[1] : undefined
+      map = JSON.parse(embedded ? JSON.parse(embedded) : source)
+    } catch { return }
+    if (!isRecord(map) || !isRecord(map.actorAssets)) return
+    const actor = map.actorAssets[asset]
+    if (!isRecord(actor) || typeof actor.file !== 'string') return
+    const entries = uses.get(actor.file) ?? []
+    entries.push({ file, label })
+    uses.set(actor.file, entries)
+  }
+  for (const room of folders('generated/rooms')) {
+    const dir = 'generated/rooms/' + room
+    collect(dir + '/published.tscn', '방 · ' + room + ' (게시본)')
+    for (const version of folders(dir).filter(name => /^\d+$/.test(name))) {
+      collect(dir + '/' + version + '/map.json', '방 · ' + room + ' (' + version + '판)')
+    }
+  }
+  return uses
+}
+
 function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   const { source } = bundle
   const asset = aixelAssetName(source.assetId)
@@ -204,6 +238,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
           ...(!canKeepHand ? { keepGameDisabledReason: '게임의 손 위치가 aixel 판의 컷 수나 그림 크기에 맞지 않습니다.' } : {}) })
       }
     }
+    let pinned: ReturnType<typeof pinnedRoomPictures> | undefined
     for (const [name, id] of oldMotions) {
       if (motions.some(pair => pair.motionId === id)) continue
       const count = frameCount(current?.motions[name])
@@ -215,6 +250,8 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
           if (motion === name) uses.push({ file: dir + '/asset.json', label: '반응 · ' + key })
         }
       }
+      pinned ??= pinnedRoomPictures(game, gameAsset, read)
+      uses.push(...(pinned.get('res://' + dir + '/' + name + '.png') ?? []))
       choices.push({ kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: name, uses })
     }
     const oldDirections = readDirections(previous?.oldLayout?.directions)
@@ -285,15 +322,20 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
     try { alreadySized = creationHeight === gameHeight() } catch { /* Keep the profile-based suggestion. */ }
   }
   const suggestedScale = alreadySized || !isGameScale(referenceHeight) ? 1 : firstScale(referenceHeight)
+  // Assigning a new sheet to an existing name keeps its insertion position in persist().
+  const previewOrder = new Set([...Object.keys(current?.motions ?? {}), ...bundle.motions.keys()])
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
     installed: prior ? { asset: gameAsset, dir, exportVersion: prior.version, displayName: keptValues.displayName,
       importedAt: previous?.record.updatedAt ?? migrated?.migratedAt ?? '', base: previous ? 'import' : 'migrate' } : null,
     bundleSummary: { base: basePicture?.ref ?? null,
-      motions: [...bundle.motions].map(([name, { path, motion }]) => ({ name, frames: motion.frameCount,
-        sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
-        ...(motion.durations ? { durations: motion.durations } : {}) })),
+      motions: [...previewOrder].filter(name => bundle.motions.has(name)).map(name => {
+        const { path, motion } = bundle.motions.get(name)!
+        return { name, frames: motion.frameCount, ...(motion.of ? { of: motion.of } : {}),
+          sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
+          ...(motion.durations ? { durations: motion.durations } : {}) }
+      }),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),

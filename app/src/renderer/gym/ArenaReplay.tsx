@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { idleMotion } from '../../shared/motionUse'
 import type { CharacterView, MotionView, StageTarget, WeaponItem } from '../../shared/types'
 import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, legacyArenaDelivery, simulateArena, stepArena, type ArenaInput, type ArenaScene, type ArenaState, type CombatEvent } from '../../shared/arena'
 import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
@@ -55,8 +56,8 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
   const weapon = useHeldWeapon(gameId, item)
   const attack = findSkillMotion(attacker?.motions, skill.motion) ?? null
-  const idle = attacker?.motions.find((m) => m.name === 'idle') ?? attack
-  const victim = target?.motions.find((m) => m.name === 'idle') ?? target?.motions[0] ?? null
+  const idle = idleMotion(attacker?.motions ?? []) ?? attack
+  const victim = idleMotion(target?.motions ?? []) ?? null
   const attackImage = useSheetBitmap(attack?.sheet.image ?? null), idleImage = useSheetBitmap(idle?.sheet.image ?? null)
   const targetImage = useSheetBitmap(victim?.sheet.image ?? null), propImage = useSheetBitmap(prop?.motions[0]?.sheet.image ?? null)
   const targetSheets = useMemo(() => new Map(target?.motions.map((motion) => [motion.name, motion.sheet.image])), [target])

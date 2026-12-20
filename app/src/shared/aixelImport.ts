@@ -328,7 +328,7 @@ export interface AixelImportPlan {
   bundleSummary: {
     base: AixelImageRef | null
     /** A character bundle's motions carry their sheet and play times (M53 재생 before install). */
-    motions: { name: string; frames: number; sheet?: AixelImageRef; durations?: number[] }[]
+    motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; durations?: number[] }[]
     colors: number
     detail?: string
     /** W75real2-11: a body aixel sized by its length (물개); 방에서의 크기 measures and names its long side. */

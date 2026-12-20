@@ -5,7 +5,7 @@ import { newSkill } from '../../../shared/playAssets'
 import { MOTION_USE_LABEL, motionUse } from '../../motionUse'
 import { Button, ScreenHeader, useScreenHelp, type ScreenHelp } from '../../ui'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
-import { defaultHitFrame, defaultMotion } from '../../gym/effects'
+import { defaultHitFrame, defaultMotion, toCandidate } from '../../gym/effects'
 import { DELIVERY_KINDS, DELIVERY_WORDS } from '../../skills/skillRange'
 import { useCharacters } from '../../skills/AttemptStage'
 import { useCombatView } from '../../gym/combatPlayback'
@@ -46,7 +46,7 @@ export function PlayNew({ gameId, characters, onCreated, onClose, onRequestMotio
   const view = views[character] ?? null
   const targetView = views[targetName]
   const fallbackMotion = (actor: CharacterView | null | undefined, role: 'attacker' | 'target'): string => actor
-    ? defaultMotion({ name: actor.name, kind: 'character', motions: actor.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount })) }, role) : ''
+    ? defaultMotion(toCandidate('character', actor), role) : ''
   const motion = chosenMotion || fallbackMotion(view, 'attacker')
   const picked = view?.motions.find((m) => m.name === motion)
   const targetMotion = fallbackMotion(targetView, 'target')

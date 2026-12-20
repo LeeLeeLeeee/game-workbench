@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
@@ -12,6 +12,11 @@ import type { FrameBox } from '../../shared/combat'
 import { validHash } from './registrationState'
 
 export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
+
+export function hasMotionPicture(folder: string, name: string): boolean {
+  if (!name || name === '.' || name === '..' || /[\\/\0]/.test(name)) return false
+  return lstatSync(join(folder, name + '.png'), { throwIfNoEntry: false })?.isFile() === true
+}
 
 export function parseProductionPalette(palette: unknown): AssetManifest['palette'] {
   if (!isRecord(palette) || (palette.file !== null && typeof palette.file !== 'string') ||
