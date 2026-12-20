@@ -36,6 +36,23 @@ const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest
 const bundle = (): string => join(library, 'exports', ASSET_ID)
 const shot = async (name: string): Promise<void> => { await page.screenshot({ path: join(SHOTS, `${name}.png`) }) }
 
+async function holdImportRequest(channel: string) {
+  const release = 'test:release-' + channel
+  await app.evaluate(({ ipcMain }, { channel, release }) => {
+    type Handler = (...args: unknown[]) => unknown
+    const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const original = handlers.get(channel)!
+    const ready = new Promise<void>((resolve) => ipcMain.once(release, () => {
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, original)
+      resolve()
+    }))
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => { await ready; return original(...args) })
+  }, { channel, release })
+  return () => app.evaluate(({ ipcMain }, release) => { ipcMain.emit(release) }, release)
+}
+
 /** The base picture with `cells` pixels recoloured, as a later version would change it. */
 function edited(source: Buffer, cells: number, rgba: [number, number, number]): Buffer {
   const png = PNG.sync.read(source)
@@ -56,9 +73,9 @@ function frames(source: Buffer, width: number, keep: number[]): Buffer {
   return PNG.sync.write(out)
 }
 
-function publish(version: number, picture: Buffer, shadow?: 'baked'): void {
+function publish(version: number, picture: Buffer, shadow?: 'baked', directionGroundY?: number): void {
   mkdirSync(bundle(), { recursive: true })
-  const asset = Buffer.from(JSON.stringify({ version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1 } } }, null, 2))
+  const asset = Buffer.from(JSON.stringify({ version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1, directionGroundY } } }, null, 2))
   writeFileSync(join(bundle(), 'asset.json'), asset)
   writeFileSync(join(bundle(), '기준그림.png'), picture)
   writeFileSync(join(bundle(), 'export.json'), JSON.stringify({
@@ -266,19 +283,7 @@ test('first install saves chosen values after switching characters and retrying 
     expect(existsSync(installed)).toBe(false)
 
     // Hold the retry at the IPC boundary, then let the real handler perform the install.
-    const release = 'test:release-aixel-apply'
-    await app.evaluate(({ ipcMain }, { channel, release }) => {
-      type Handler = (...args: unknown[]) => unknown
-      const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
-      const original = handlers.get(channel)!
-      const ready = new Promise<void>((resolve) => ipcMain.once(release, () => {
-        ipcMain.removeHandler(channel)
-        ipcMain.handle(channel, original)
-        resolve()
-      }))
-      ipcMain.removeHandler(channel)
-      ipcMain.handle(channel, async (...args) => { await ready; return original(...args) })
-    }, { channel: IPC.aixelApply, release })
+    const release = await holdImportRequest(IPC.aixelApply)
     try {
       await install.click()
       await expect(page.getByRole('button', { name: '가져오는 중', exact: true })).toBeDisabled()
@@ -288,7 +293,7 @@ test('first install saves chosen values after switching characters and retrying 
       await expect(grow).toBeDisabled()
       await expect(reset).toBeDisabled()
     } finally {
-      await app.evaluate(({ ipcMain }, release) => { ipcMain.emit(release) }, release)
+      await release()
     }
     await expect(other).toHaveAttribute('aria-current', 'true')
     await expect(role).toHaveText('다른 캐릭터 · 보스')
@@ -555,6 +560,29 @@ test('M41 keeps a hand-edited tileset whole against a moving version, then swaps
   await page.getByRole('button', { name: /용암 주술사/ }).click()
 })
 
+test('B13 names the game motions left out of a shadow switch and blocks import', async () => {
+  const dir = join(game, 'assets/characters', ASSET)
+  const layout = join(dir, 'asset.json')
+  const before = [layout, join(dir, 'idle.png'), join(dir, 'walk.png')].map(path => ({ path, bytes: readFileSync(path) }))
+  publish(3, readFileSync(join(dir, '기준그림.png')), 'baked', 55)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  const status = page.locator('.ai-bar').getByRole('status')
+  await expect(status).toContainText('가져오기 불가')
+  await expect(status).toContainText('idle.png')
+  await expect(status).toContainText('walk.png')
+  await expect(page.locator('.ai-detail')).toContainText('게임 2번째 묶음')
+  await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeDisabled()
+  for (const { path, bytes } of before) expect(readFileSync(path)).toEqual(bytes)
+
+  // Remove the two game-only fixtures from the earlier game connection test for the complete replacement case.
+  const asset = JSON.parse(readFileSync(layout, 'utf8'))
+  for (const name of ['idle', 'walk']) {
+    delete asset.motions[name]
+    rmSync(join(dir, name + '.png'))
+  }
+  writeFileSync(layout, JSON.stringify(asset))
+})
+
 test('B13 locks the game picture when the incoming bundle changes the baked shadow', async () => {
   const dir = join(game, 'assets/characters', ASSET)
   const file = join(dir, '기준그림.png')
@@ -562,17 +590,60 @@ test('B13 locks the game picture when the incoming bundle changes the baked shad
   const local = edited(old, 26, [60, 200, 240])
   const baked = edited(old, 94, [90, 160, 60])
   writeFileSync(file, local)
-  publish(3, baked, 'baked')
+  publish(3, baked, 'baked', 55)
   await page.getByRole('button', { name: '다시 읽기' }).click()
   const keep = page.getByRole('button', { name: /^게임 쪽 선택/ })
   await expect(keep).toBeDisabled()
-  await expect(keep).toContainText('그림자 설정이 다른 묶음이라 게임 쪽 그림을 그대로 둘 수 없습니다.')
+  await expect(keep).toContainText('발밑 그림자가 있는 그림과 없는 그림을 섞을 수 없습니다.')
+  await expect(page.getByText('이번 묶음에만 발밑 그림자가 있습니다.', { exact: false })).toBeVisible()
+  await expect(page.locator('.ai-detail')).not.toContainText('그림자 구움')
   expect(readFileSync(file)).toEqual(local)
   await page.getByRole('button', { name: /^aixel 묶음으로 바꾸기/ }).click()
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
   expect(readFileSync(file)).toEqual(baked)
-  expect(JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8')).bakedShadow).toBe(true)
+  const layout = join(dir, 'asset.json')
+  expect(JSON.parse(readFileSync(layout, 'utf8'))).toMatchObject({ bakedShadow: true, motions: { 기준그림: { directionGroundY: 55 } } })
+
+  const handEdit = edited(baked, 10, [240, 90, 30])
+  writeFileSync(file, handEdit)
+  const before = [file, layout, join(dir, '.workbench-registration')].map(path => ({ path, bytes: readFileSync(path) }))
+  publish(4, old, undefined, 50)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  const notice = page.getByText('게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.')
+  const take = page.getByRole('button', { name: /^aixel 묶음으로 바꾸기/ })
+  const submit = page.getByRole('button', { name: '가져오기', exact: true })
+  await expect(notice).toBeVisible()
+  await expect(keep).toBeDisabled()
+  await expect(submit).toBeDisabled()
+  await take.click()
+  await expect(submit).toBeEnabled()
+  const release = await holdImportRequest(IPC.aixelLibrary)
+  try {
+    await page.getByRole('button', { name: '다시 읽기' }).click()
+    await page.getByRole('button', { name: '취소', exact: true }).click()
+    await expect(page.locator('.ai-detail')).toContainText('에셋 선택 필요')
+  } finally {
+    await release()
+  }
+  // Let the earlier IPC response and its render finish before checking that the pick stays cleared.
+  await page.evaluate(async () => {
+    await window.wb.aixelLibrary('sprite-lab', true)
+    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+  })
+  await expect(page.locator('.ai-detail')).toContainText('에셋 선택 필요')
+  for (const { path, bytes } of before) expect(readFileSync(path)).toEqual(bytes)
+
+  await page.getByRole('button', { name: /용암 주술사/ }).click()
+  await expect(notice).toBeVisible()
+  await expect(submit).toBeDisabled()
+  await take.click()
+  await submit.click()
+  await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
+  expect(readFileSync(file)).toEqual(old)
+  const installed = JSON.parse(readFileSync(layout, 'utf8'))
+  expect(installed).not.toHaveProperty('bakedShadow')
+  expect(installed.motions.기준그림.directionGroundY).toBe(50)
 })
 
 test('4-1 choices: picture, lost frames with a moved range, removed motion and hand; 4-4 failure keeps the picks', async () => {

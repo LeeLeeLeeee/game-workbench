@@ -29,7 +29,7 @@ exports/<assetId>/
 | `profile` | 제작에 쓴 게임 프로필의 `{ "gameId": "...", "version": 1 }`. 프로필 없이 제작했으면 `null`. |
 | `rig` | 캐릭터의 리그 요약. `body`는 `"biped"`, `"quadruped"`, `"custom"`, `null` 중 하나. `weaponPart`와 `hasPartRig`는 불리언. 리그가 없으면 `null`, `false`, `false`를 각각 기록합니다. |
 | `goal` | 캐릭터 선택 값. `"stand"`는 서 있기만, `"move"`는 움직임까지입니다. Workbench는 첫 설치 역할을 제안할 때만 읽고 묶음 해시에는 넣지 않습니다. |
-| `shadow` | 캐릭터 선택 값. aixel은 모든 동작 시트와 기준그림·방향 기준그림에 그림자를 구운 묶음에만 `"baked"`를 기록합니다. Workbench는 이 값을 묶음 해시에서 빼고 `asset.json.bakedShadow: true`로 기록하며, 값이 없는 묶음은 구운 그림자가 없는 것으로 처리합니다. |
+| `shadow` | 옛 캐릭터 묶음에서만 읽습니다. `"baked"`는 모든 동작 시트와 기준그림·방향 기준그림에 발밑 그림자가 들어 있다는 뜻입니다. Workbench는 이 값을 묶음 해시에서 빼고 `asset.json`에 `bakedShadow: true`를 기록합니다. 새 묶음은 그림자를 굽지 않고 이 필드를 생략합니다. |
 | `bodySize` | 선택. 몸 틀의 게임 크기로 맞춘 캐릭터(물개, 고래처럼 누운 몸)만 씁니다. `{ "measure": "length", "times": 1, "cells": 48, "personHeight": 48 }`: 옆에서 본 몸길이(`measure`가 `"height"`면 키)가 사람 키의 `times`배입니다. 처음 가져올 때 Workbench는 그림의 그 치수(몸길이는 불투명한 몸의 긴 쪽)가 기준 키의 `times`배가 되는 `gameScale`을 제안합니다. 없으면 전처럼 세로를 기준 키에 맞춥니다. |
 | `madeFor` | 자세가 있는 아이템만 기록합니다. 아이템을 쥘 캐릭터의 aixel 에셋 ID와 제작 이름인 `{ assetId, name }`입니다. |
 
@@ -90,15 +90,15 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 
 묶음의 방향 PNG에는 별도 동작 ID나 컷 ID가 필요하지 않습니다. 다음 판에서 방향 그림이 빠지면 가져오기 화면에서 파일과 동작 항목을 함께 지울지 고릅니다. 남긴 그림은 뒤에도 게임 파일로 보존합니다. 방향 세트가 같으면 남긴 그림을 게임 방향 목록에서도 계속 씁니다. v1에는 `directions`를 쓸 수 없습니다.
 
-AI 계획으로 만든 동작과 부위 리그 없이 모형으로 그린 동작은 `asset.json.motions[동작 이름].directionGroundY`에 발 줄을 씁니다. 발 줄은 동작이 실제로 사용한 기준 판에서 발이 딛는 행입니다. 컷 위에서 0부터 세며 `frameHeight`보다 작은 정수입니다. 칼끝이나 구운 그림자가 발보다 아래에 있어도 발이 딛는 행을 쓰며, 발이 뜨는 컷에도 같은 줄을 적용합니다. AI 계획 동작에는 `hand`와 `partRig`를 싣지 않습니다. 부위 리그 동작과 옛 `rig + drawn` 동작은 기존대로 `partRig.groundY`와 해당하는 손 정보를 보냅니다.
+AI 계획으로 만든 동작과 부위 리그 없이 모형으로 그린 동작은 `asset.json.motions[동작 이름].directionGroundY`에 발 줄을 씁니다. 발 줄은 동작이 실제로 사용한 기준 판에서 발이 딛는 행입니다. 컷 위에서 0부터 세며 `frameHeight`보다 작은 정수입니다. 칼끝이나 옛 묶음의 그림자가 발보다 아래에 있어도 발이 딛는 행을 쓰며, 발이 뜨는 컷에도 같은 줄을 적용합니다. AI 계획 동작에는 `hand`와 `partRig`를 싣지 않습니다. 부위 리그 동작과 옛 `rig + drawn` 동작은 기존대로 `partRig.groundY`와 해당하는 손 정보를 보냅니다.
 
-그림자를 구운 묶음(`export.json`의 `shadow`가 `"baked"`)에서 aixel은 `partRig.groundY`와 `directionGroundY`가 모두 없는 그림에 그림자를 놓은 행을 `directionGroundY`로 기록합니다. 리그 없는 기준그림, 기준 그림 문서의 옛 태그 동작, 리그 없는 손그림 동작이 여기에 해당합니다. 이 행은 모형 바닥점 바로 위의 픽셀 행(`ceil(ground.y) - 1`)입니다. 그림 밖에 있거나 그림자를 끄면 이 값을 추가하지 않습니다.
+옛 묶음(`export.json`의 `shadow`가 `"baked"`)에는 그림자를 놓은 행이 `directionGroundY`로 남아 있을 수 있습니다. 당시 aixel은 `partRig.groundY`와 `directionGroundY`가 모두 없는 그림에 모형 바닥점 바로 위의 픽셀 행(`ceil(ground.y) - 1`)을 기록했습니다. 리그 없는 기준그림, 기준 그림 문서의 옛 태그 동작, 리그 없는 손그림 동작이 여기에 해당합니다. 그 행이 그림 밖이면 기록하지 않았습니다.
 
-리그 없는 기준그림의 `directions.groundY[base]`는 그림자를 굽기 전의 불투명한 맨 아래 행입니다. 칼끝이 발보다 낮으면 이 행과 그림자를 놓은 행이 다를 수 있습니다. 그림자를 구운 묶음에서 Workbench는 기준그림의 `directionGroundY`를 우선 설치하고, 이 값이 없을 때만 `directions.groundY[base]`를 씁니다. 그림자를 끈 묶음에서는 기존대로 `directions.groundY[base]`를 먼저 씁니다.
+리그 없는 기준그림의 `directions.groundY[base]`는 원본에서 불투명한 맨 아래 행입니다. 칼끝이 발보다 낮으면 이 행과 발 줄이 다를 수 있습니다. Workbench는 그림자가 구워진 옛 묶음에서만 기준그림의 `directionGroundY`를 우선 설치하고, 이 값이 없을 때 `directions.groundY[base]`를 씁니다. 나머지 묶음에서는 `directions.groundY[base]`를 먼저 씁니다.
 
-첫 설치 배율을 몸 높이로 정할 때 Workbench는 그림자를 구운 기준그림의 발 줄까지 포함해 높이를 잽니다. 발 줄은 `partRig.groundY`를 먼저 쓰고, 없으면 설치할 `directionGroundY`를 씁니다. 발 줄이 없거나 그림자를 끈 묶음이면 그림 전체에서 불투명한 영역의 높이를 잽니다.
+첫 설치 배율을 몸 높이로 정할 때 Workbench는 그림자를 구운 옛 기준그림의 발 줄까지 포함해 높이를 잽니다. 발 줄은 `partRig.groundY`를 먼저 쓰고, 없으면 설치할 `directionGroundY`를 씁니다. 발 줄이 없거나 그림자를 굽지 않은 묶음이면 그림 전체에서 불투명한 영역의 높이를 잽니다.
 
-Workbench는 동작 시트와 그 시트의 `directionGroundY`를 함께 설치합니다. 프레임 구성이 같고 픽셀이 같은 시트는 기존 파일을 써도 새 묶음의 발 줄을 적용합니다. 게임에서 픽셀을 바꾼 시트를 유지하면 그 시트의 발 줄을 유지합니다. 새 시트에 발 줄이 없으면 해당 필드를 비웁니다. 방 미리보기는 방에서 정한 발 기준점을 먼저 적용합니다. 기본 배치에서는 `partRig.groundY`, `directionGroundY`, 종전 발 기준점 순서로 적용합니다.
+Workbench는 동작 시트와 그 시트의 `directionGroundY`를 함께 설치합니다. 프레임 구성이 같고 픽셀이 같은 시트는 기존 파일을 써도 새 묶음의 발 줄을 적용합니다. 게임과 묶음의 그림자 유무가 같을 때는 손수정한 시트를 남길 수 있습니다. 이때 발 줄도 게임 쪽 값을 유지합니다. 새 시트에 발 줄이 없으면 해당 필드를 비웁니다. 방 미리보기는 방에서 정한 발 기준점을 먼저 적용합니다. 기본 배치에서는 `partRig.groundY`, `directionGroundY`, 종전 발 기준점 순서로 적용합니다.
 
 부위 리그를 쓴 에셋도 v2로 내보냅니다. 묶음에는 합친 기준 그림과 가로 동작 시트, `export.json.rig` 요약을 넣습니다. 요약의 `body`는 몸 종류, `weaponPart`는 무기 부위 유무, `hasPartRig`는 부위 리그 유무입니다. aixel은 편집 원본, `rig.json`, 부위 JSON과 부위 레이어 PNG를 라이브러리에 보관합니다. Workbench는 이전한 캐릭터의 옛 `06-parts`를 보존합니다. aixel 관리 캐릭터의 리그 요약은 가져온 묶음에서 읽고, 새 동작은 aixel에서 만듭니다.
 
