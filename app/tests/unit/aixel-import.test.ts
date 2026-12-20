@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1412,6 +1412,65 @@ function directionEdition(edition = 1, groundY?: { se: number; ne: number }, pic
   addBundleFiles({ 'asset.json': JSON.stringify({ ...current, directions: { ...directions, groundY } }), [path]: picture })
   return { path, directions }
 }
+
+it.each([true, false])('blocks a shadow switch to baked=%s for omitted sheets even after keeping them', baked => {
+  const { path } = directionEdition()
+  const shadow = baked ? undefined : 'baked'
+  addBundleFiles({}, { shadow })
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const dir = join(game, destination)
+  const snapshot = () => ['asset.json', path, 'attack.png', '.workbench-registration'].map(file => readFileSync(join(dir, file)))
+  const checkBlocked = (edition: number) => {
+    const before = snapshot()
+    writeManifest({ exportVersion: edition, shadow: baked ? 'baked' : undefined })
+    const plan = planAixelImport(bundle, game)
+    expect(plan.status).toBe('blocked')
+    expect(plan.why).toContain(path)
+    expect(plan.why).toContain('attack.png')
+    expect(plan.why).toContain('함께 보내세요')
+    if (edition === 3) expect(plan.why).toContain('게임에서만 관리')
+    expect(plan.shadowChange).toBeUndefined()
+    expect(apply(plan)).toMatchObject({ status: 'stale', why: plan.why })
+    expect(snapshot()).toEqual(before)
+  }
+  copyFileSync(join(fixtureDir, 'asset.json'), join(bundle, 'asset.json'))
+  checkBlocked(2)
+  writeManifest({ exportVersion: 2, shadow })
+  expect(apply(planAixelImport(bundle, game), {
+    ['removed:' + attackId]: { kind: 'removed-motion', pick: 'keep' },
+    ['removed-direction:' + path]: { kind: 'removed-direction', pick: 'keep' }
+  }).status).toBe('updated')
+  checkBlocked(3)
+  // A kept motion no longer has a registered motion ID. Its name alone cannot authorize overwriting it.
+  directionEdition(3)
+  addBundleFiles({}, { shadow: baked ? 'baked' : undefined })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('겹칩니다. attack') })
+})
+
+it.each([true, false])('allows a shadow switch to baked=%s with every direction and motion included', baked => {
+  directionEdition()
+  addBundleFiles({}, { shadow: baked ? undefined : 'baked' })
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  directionEdition(2)
+  addBundleFiles({}, { shadow: baked ? 'baked' : undefined })
+  expect(importAixelBundle(bundle, game).status).toBe('updated')
+  const installed = JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8'))
+  expect(installed.bakedShadow).toBe(baked ? true : undefined)
+  expect(installed.motions).toMatchObject({ attack: { frameCount: 1 }, '기준그림-ne': { dir: 'ne' } })
+})
+
+it('allows a shadow switch with a renamed motion and an unrelated game image', () => {
+  writeMotionEdition(1, 'attack', 1)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const dir = join(game, destination)
+  copyFileSync(join(dir, png), join(dir, 'portrait.png'))
+  writeMotionEdition(2, 'strike', 1)
+  addBundleFiles({}, { shadow: 'baked' })
+  expect(importAixelBundle(bundle, game).status).toBe('updated')
+  expect(existsSync(join(dir, 'attack.png'))).toBe(false)
+  expect(existsSync(join(dir, 'strike.png'))).toBe(true)
+  expect(existsSync(join(dir, 'portrait.png'))).toBe(true)
+})
 
 it('installs motion foot rows with their sheets and keeps the row of a game-edited sheet', () => {
   const publish = (edition: number, cut: string, directionGroundY?: number) => {

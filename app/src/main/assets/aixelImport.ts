@@ -107,6 +107,17 @@ function pinnedRoomPictures(game: string, asset: string, read: (path: string) =>
 
 const SHADOW_KEEP_REASON = '발밑 그림자가 있는 그림과 없는 그림을 섞을 수 없습니다.'
 
+function checkShadowReplacement(remaining: AixelFileCompare[], motions: AixelMotionPair[]) {
+  if (!remaining.length) return
+  const gameOnly = new Set(motions.filter(pair => pair.state === 'game-only').map(pair => pair.gameName + '.png'))
+  const resend = remaining.filter(row => !gameOnly.has(row.path)).map(row => row.path)
+  const local = remaining.filter(row => gameOnly.has(row.path)).map(row => row.path)
+  const reasons = [SHADOW_KEEP_REASON]
+  if (resend.length) reasons.push('aixel에서 다음 방향 그림과 동작도 함께 보내세요. ' + resend.join(', '))
+  if (local.length) reasons.push('게임에서만 관리하는 다음 동작은 묶음으로 교체할 수 없습니다. ' + local.join(', '))
+  throw new Error(reasons.join(' '))
+}
+
 function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   const { source } = bundle
   const asset = aixelAssetName(source.assetId)
@@ -283,12 +294,19 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
         if (!matched.has(path) && path !== 'asset.json') file(path, path, null, null, null, null, false)
       }
     }
+    const incomingSheets = new Set([...bundle.directionPictures.keys(), ...Array.from(bundle.motions.values(), motion => motion.path)])
+    if (shadowChanged) {
+      // A sheet kept on a previous update is now game-owned, but still indexed in the game layout.
+      const names = [...Object.keys(current.motions), ...oldMotions.keys(), ...(oldDirections?.drawn ?? []).map(directionName)]
+      const installedSheets = new Set(names.map(name => name + '.png'))
+      const remaining = files.filter(row => row.game && installedSheets.has(row.path) && !incomingSheets.has(row.path))
+      checkShadowReplacement(remaining, motions)
+    }
     files.unshift({ path: 'asset.json', state: comparison(baseFiles.get('asset.json') ?? null, fileHash(readAsset('asset.json')),
       bundle.hashes['asset.json'], oldBundle?.get('asset.json')), base: baseFiles.get('asset.json') ?? null,
       game: fileHash(readAsset('asset.json')), bundle: bundle.hashes['asset.json'], motion: null, images: null, pixels: null })
     for (const row of files) {
-      const pairedSheet = bundle.directionPictures.has(row.path) || [...bundle.motions.values()].some(motion => motion.path === row.path)
-      const shadowChoice = pairedSheet && shadowChanged
+      const shadowChoice = shadowChanged && incomingSheets.has(row.path)
       if (row.path !== 'asset.json' && (row.state === 'both-changed' || (shadowChoice && row.state === 'game-changed')) &&
           !choices.some(choice => choice.kind === 'lost-frames' && choice.gameName === row.motion)) {
         choices.push({ kind: 'file', id: 'file:' + row.path, path: row.path, motion: row.motion, pixels: row.pixels,

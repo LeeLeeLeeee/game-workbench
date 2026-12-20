@@ -768,7 +768,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const lastPicked = useRef<string | null>(focus ?? null)
   const requested = useRef(focus && requestedVersion ? { assetId: focus, version: requestedVersion, retry: true } : null)
   const [openNotice, setOpenNotice] = useState<string | null>(null)
-  const choose = (id: string): void => {
+  const choose = (id: string | null): void => {
+    if (id === null) ++libraryTicket.current
     requested.current = null
     setOpenNotice(null)
     lastPicked.current = id
@@ -823,7 +824,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const last = useRef<{ plan: AixelImportPlan | null; answers: Record<string, AixelImportAnswer> }>({ plan: null, answers: {} })
   last.current = { plan, answers }
 
-  const read = useCallback(async (recheck: BatchProblem[] = []) => {
+  const read = useCallback(async (recheck?: BatchProblem[]) => {
     const ticket = ++libraryTicket.current
     try {
       let next = await window.wb.aixelLibrary(gameId, true)
@@ -845,7 +846,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           ? edition > target.version ? `요청한 ${target.version}번째보다 새 묶음이 있음` : null
           : `${target.version}번째 묶음을 아직 찾지 못함 · 다시 읽기`)
       }
-      if (next.state === 'ready' && recheck.length) {
+      if (next.state === 'ready' && recheck?.length) {
         const rows = new Map(next.entries.map((row) => [sourceKey(gameId, row.source), row]))
         const resolved = new Set<BatchProblem>()
         await Promise.allSettled(recheck.map(async (issue) => {
@@ -858,6 +859,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         if (resolved.size) setBatchProblems((current) => current.filter((issue) => !resolved.has(issue)))
       }
       setView(next)
+      if (recheck) setReread((n) => n + 1)
       setLibraryProblem(null)
       if (next.state !== 'ready') return
       // The pick stays in what the list shows: a filter left empty shows nothing on the right either.
@@ -1174,7 +1176,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       <span className="ai-top-info" title={libraryLabel}>{libraryLabel}</span>
       <span className="ai-sub ai-top-info ai-grow" title={profileLabel}>{profileLabel}</span>
       <span className="ai-sub">{when(view.readAt)}에 읽음</span>
-      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { setBatchNote(''); void read(batchProblems).then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
+      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { setBatchNote(''); void read(batchProblems) }}>다시 읽기</button>
     </> : <span className="ai-grow" />}
     <span className="ai-sub ai-top-info" title={from.label}>{from.label}</span>
     <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={from.onBack}>{from.back}</button>
@@ -1201,7 +1203,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const unreadable = plan !== null && unreadablePlan(plan)
   const edition = unreadable ? entry?.source.exportVersion : plan?.source.exportVersion
   const v = edition === undefined ? '' : aixelBundleLabel(edition)
-  const listedInstall = unreadable ? entry?.installed : plan?.installed
+  const listedInstall = plan?.status === 'blocked' ? entry?.installed : plan?.installed
   const nameMissing = plan?.kind === 'character' && plan.status === 'first-install' && !values?.displayName.trim()
   const beforeInstall = plan?.status === 'first-install' && !imported
   const compare = !imported && plan?.status === 'update' && !!plan.installed && plan.source.exportVersion > plan.installed.exportVersion
@@ -1424,7 +1426,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         : plan.status !== 'same' && result?.status !== 'already-installed' && <>
           {!planFits && <span className="ai-sub">묶음 다시 읽는 중</span>}
           {installing && busy !== plan.source.assetId && <span className="ai-sub">다른 에셋 가져오는 중</span>}
-          {plan.shadowChange && !roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => setSelected(null)}>취소</button>}
+          {plan.shadowChange && !roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => choose(null)}>취소</button>}
           {roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => setResult(null)}>취소</button>}
           {plan.kind === 'character' && values && <span className="ai-sub ai-import-role">{values.displayName.trim() || plan.name} · {roleLabel(values.role)}</span>}
           <button type="button" className={roomApproval ? 'ai-go ai-confirm' : 'ai-go'} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !planFits || left > 0 || nameMissing || plan.status === 'blocked'} onClick={() => void install(roomApproval?.roomApproval)}>
