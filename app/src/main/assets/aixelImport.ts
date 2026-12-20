@@ -105,6 +105,8 @@ function pinnedRoomPictures(game: string, asset: string, read: (path: string) =>
   return uses
 }
 
+const SHADOW_KEEP_REASON = '그림자 설정이 다른 묶음이라 게임 쪽 그림을 그대로 둘 수 없습니다. aixel에서 그림자 설정을 맞춰 다시 보내거나 aixel 묶음을 받으세요'
+
 function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   const { source } = bundle
   const asset = aixelAssetName(source.assetId)
@@ -124,6 +126,8 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const settingsHash = fileHash(read(settingsPath))
   const readAsset = (path: string) => read(dir + '/' + path)
   const current = prior ? readAixelLayout(readAsset('asset.json')) : undefined
+  const shadowChanged = current !== undefined && (current.bakedShadow === true) !== bundle.bakedShadow
+  const shadowKeep = shadowChanged ? { keepGameDisabledReason: SHADOW_KEEP_REASON } : {}
   if (prior) readAsset(REGISTRATION_MARKER)
   const baseFiles = previous?.installed ?? migrated?.gameFiles ?? new Map<string, string>()
   const oldBundle = previous?.oldBundle ?? migrated?.bundleFiles
@@ -229,7 +233,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       // By cut ID a range can come apart with no cut removed, so it is asked about too.
       if (count !== null && (lostFrames.length || mapping.byId) && values.length) {
         choices.push({ kind: 'lost-frames', id: 'frames:' + next.id, motionId: next.id, gameName: oldName, gameFrames: count,
-          bundleFrames: after, lostFrames, values, gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0 })
+          bundleFrames: after, lostFrames, values, gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0, ...shadowKeep })
       }
       // A hand kept from the game follows its cuts like the other frame values.
       const movedHand = mapping.byId ? moveHand(local?.hand, mapping.at, after) : local?.hand
@@ -283,16 +287,20 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       bundle.hashes['asset.json'], oldBundle?.get('asset.json')), base: baseFiles.get('asset.json') ?? null,
       game: fileHash(readAsset('asset.json')), bundle: bundle.hashes['asset.json'], motion: null, images: null, pixels: null })
     for (const row of files) {
-      if (row.path !== 'asset.json' && row.state === 'both-changed' &&
+      const pairedSheet = bundle.directionPictures.has(row.path) || [...bundle.motions.values()].some(motion => motion.path === row.path)
+      const shadowChoice = pairedSheet && shadowChanged
+      if (row.path !== 'asset.json' && (row.state === 'both-changed' || (shadowChoice && row.state === 'game-changed')) &&
           !choices.some(choice => choice.kind === 'lost-frames' && choice.gameName === row.motion)) {
-        choices.push({ kind: 'file', id: 'file:' + row.path, path: row.path, motion: row.motion, pixels: row.pixels })
+        choices.push({ kind: 'file', id: 'file:' + row.path, path: row.path, motion: row.motion, pixels: row.pixels,
+          ...(shadowChoice ? shadowKeep : {}) })
       }
     }
   }
   const settings = readSettings(game)
   const basePicture = picture(bundle.inputs.get(basePng), join(folder, basePng), 1)
-  // The body's height in the basis picture, not its frame: aixel draws a 48-row body inside a 64-row frame.
-  const height = opaqueHeight(basePicture) ?? bundle.motions.get('기준그림')!.motion.frameHeight
+  const heightGroundY = bundle.bakedShadow ? bundle.groundY : undefined
+  const height = opaqueHeight(basePicture, heightGroundY) ?? (heightGroundY === undefined
+    ? bundle.motions.get('기준그림')!.motion.frameHeight : heightGroundY + 1)
   const library = 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' ? settings.aixelLibrary : dirname(dirname(folder))
   let referenceHeight: unknown
   let creationHeight = bundle.bodyPersonHeight
@@ -358,7 +366,8 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
           ...(motion.durations ? { durations: motion.durations } : {}) }
       }),
       gameConnection: gameConnection(gameMotions, bundle.directions, motionNames, camera === 'side'),
-      bakedShadow: bundle.bakedShadow, ...(camera === 'quarter' ? { quarterRoom: true } : {}),
+      bakedShadow: bundle.bakedShadow, ...(!prior && heightGroundY !== undefined ? { bodyHeight: height } : {}),
+      ...(camera === 'quarter' ? { quarterRoom: true } : {}),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
@@ -370,7 +379,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')),
     profileHash, motionNames, checks, plan }))
   return { plan: { ...plan, planHash }, previous, migrated, current, previousHand, dir, maker, asset, gameAsset, bundle,
-    checks, settingsHash, read, readAsset, basis, frameMoves, skills, camera, motionNames }
+    checks, settingsHash, read, readAsset, basis, frameMoves, skills, camera, motionNames, shadowChanged }
 }
 
 type ImportContext = ReturnType<typeof buildCharacterPlan>
@@ -453,7 +462,8 @@ function validAnswer(choice: AixelImportChoice, answer: AixelImportAnswer | unde
     case 'removed-direction':
     case 'removed-motion': return answer.pick === 'keep' || answer.pick === 'delete'
     case 'lost-frames':
-      if (answer.pick === 'keep-game' || answer.pick === 'drop') return true
+      if (answer.pick === 'keep-game') return choice.kind === 'lost-frames' && !choice.keepGameDisabledReason
+      if (answer.pick === 'drop') return true
       if (answer.pick !== 'move' || choice.kind !== 'lost-frames' || !isRecord(answer.moves)) return false
       return Object.keys(answer.moves).length === choice.values.length && choice.values.every(({ id }) => {
         const value = answer.moves[id]
@@ -554,7 +564,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const isBase = bundleName === '기준그림'
     const keepPicture = isBase && (directions || priorDirections) ? keepDirectionPicture(row, oldPath) :
       row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle
-    const useLocal = keepMotion || (!takeCut && keepPicture)
+    const useLocal = keepMotion || (!context.shadowChanged && !takeCut && keepPicture)
     const keepLayout = keepMotion || (useLocal && !fits)
     const updated = keepLayout ? { ...old } : mergeProductionMotion(old, motion)
     // A kept sheet can reuse only a rig recorded for those bytes and that frame layout.
@@ -640,7 +650,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const picture = bundle.directionPictures.get(row.path)
     const keepPicture = picture ? keepDirectionPicture(row, row.path) :
       row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle
-    const useLocal = keepPicture ||
+    const useLocal = (keepPicture && !(picture && context.shadowChanged)) ||
       answers['file:' + row.path]?.pick === 'keep-game'
     const bytes = useLocal ? readAsset(row.path) : bundle.inputs.get(row.path)!
     install(row.path, bytes)

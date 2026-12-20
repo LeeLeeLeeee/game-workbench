@@ -52,7 +52,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function writeManifest(changes: Partial<Record<keyof typeof fixture | 'bodySize' | 'goal' | 'shadow', unknown>> = {}) {
+function writeManifest(changes: Partial<Record<keyof typeof fixture | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
 
@@ -620,6 +620,60 @@ it('keeps the bundle digest when the baked hint changes and installs or clears t
   writeManifest({ exportVersion: 3 })
   expect(importAixelBundle(bundle, game).status).toBe('updated')
   expect(JSON.parse(readFileSync(installed, 'utf8'))).not.toHaveProperty('bakedShadow')
+})
+
+it.each([true, false])('locks edited game pixels when a newer edition changes bakedShadow to %s', baked => {
+  if (!baked) writeManifest({ shadow: 'baked' })
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const dir = join(game, destination)
+  const path = join(dir, png)
+  const image = PNG.sync.read(readFileSync(path))
+  image.data.set([10, 20, 30, 255], 0)
+  const local = PNG.sync.write(image)
+  writeFileSync(path, local)
+  const next = writeEdition2()
+  writeManifest({ exportVersion: 2, shadow: baked ? 'baked' : undefined, files: { ...fixture.files, [png]: sha256(next) } })
+
+  const plan = planAixelImport(bundle, game)
+  const id = 'file:' + png
+  expect(plan.choices).toContainEqual(expect.objectContaining({ id,
+    keepGameDisabledReason: expect.stringContaining('그림자 설정이 다른 묶음') }))
+  expect(apply(plan, { [id]: { kind: 'file', pick: 'keep-game' } }).status).not.toBe('updated')
+  expect(readFileSync(path)).toEqual(local)
+  expect(apply(plan, { [id]: { kind: 'file', pick: 'take-bundle' } }).status).toBe('updated')
+  expect(readFileSync(path)).toEqual(next)
+  const installed = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
+  expect(installed.bakedShadow).toBe(baked ? true : undefined)
+})
+
+it.each([
+  { shadow: 'baked', row: 'manifest', height: 53 },
+  { shadow: 'baked', row: 'direction', height: 8 },
+  { shadow: 'baked', row: 'motion', height: 8 },
+  { shadow: 'baked', row: 'rig', height: 8 },
+  { shadow: 'baked', row: undefined, height: 53 },
+  { shadow: undefined, row: 'direction', height: 53 }
+])('first scale measures $height rows with shadow $shadow and ground source $row', ({ shadow, row, height }) => {
+  writeProfileBundle(57, 'biped')
+  const image = new PNG({ width: 72, height: 64 })
+  for (const y of [10, 17, 62]) image.data[(72 * y) * 4 + 3] = 255
+  const bytes = PNG.sync.write(image)
+  const asset = Buffer.from(JSON.stringify({ ...layout,
+    ...(row === 'direction' && { directions: { set: 'top-down', base: 's', drawn: ['s'], flip: {}, groundY: { s: 17 } } }),
+    motions: { 기준그림: { ...layout.motions.기준그림,
+      ...(row === 'motion' && { directionGroundY: 17 }),
+      ...(row === 'rig' && { partRig: { version: 1, groundY: 17,
+        frames: [{ parts: [{ id: 'body', name: '몸', box: { x: 0, y: 10, width: 1, height: 8 } }] }] } })
+    } }
+  }))
+  writeFileSync(join(bundle, png), bytes)
+  writeFileSync(join(bundle, 'asset.json'), asset)
+  writeManifest({ shadow, ...(row === 'manifest' && { groundY: 17 }), profile: { gameId: 'size-reference', version: 1 },
+    ...(row === 'direction' && { version: 2, motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] } } }),
+    files: { ...fixture.files, [png]: sha256(bytes), 'asset.json': sha256(asset) } })
+  const plan = planAixelImport(bundle, game)
+  expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale: 57 / height } })
+  expect(plan.bundleSummary.bodyHeight).toBe(height === 8 ? height : undefined)
 })
 
 it('describes the game motion and idle fallback for side, top and quarter views', () => {
