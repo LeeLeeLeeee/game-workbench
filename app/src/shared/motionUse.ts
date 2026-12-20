@@ -23,7 +23,7 @@ export function motionUse(name: string | null | undefined, rules: MotionNameRule
   return MOTION_USES.find((use) => matches(name, rules[use]) || (use === 'attack' && matches(name, rules.shoot))) ?? null
 }
 
-type NamedMotion = { name: string; of?: string | null }
+type NamedMotion = { name: string; of?: string | null; unregistered?: boolean }
 
 /** A motion's own name takes precedence over the base name recorded in `of`. */
 export function findNamedMotion<T extends NamedMotion>(motions: readonly T[], names: readonly string[]): T | undefined {
@@ -31,11 +31,13 @@ export function findNamedMotion<T extends NamedMotion>(motions: readonly T[], na
 }
 
 export function findMotionFor<T extends NamedMotion>(motions: readonly T[], use: MotionUse, rules: MotionNameRules = motionNames): T | undefined {
+  if (use === 'idle') return findNamedMotion(motions.filter(m => !m.unregistered), rules.idle)
   return (use === 'attack' ? findNamedMotion(motions, rules.shoot) : undefined) ?? findNamedMotion(motions, rules[use])
 }
 
 export function idleMotion<T extends NamedMotion>(motions: readonly T[]): T | undefined {
-  return findMotionFor(motions, 'idle') ?? motions.find(({ name }) => name === '기준그림') ?? motions[0]
+  const registered = motions.filter(m => !m.unregistered)
+  return findNamedMotion(registered, motionNames.idle) ?? registered.find(({ name }) => name === '기준그림') ?? registered[0]
 }
 
 /** 「대기 있음, 걷기 없음, 공격 있음」 for the asset screen's 「게임이 쓰는 동작」 line. */

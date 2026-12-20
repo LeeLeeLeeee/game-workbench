@@ -13,7 +13,8 @@ import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelIm
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
 import { registrationJournalPaths, registrationRecordPath, registrationWorkPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
 import { roomResources } from '../../src/main/maker/roomResources'
-import { defaultMotion } from '../../src/renderer/gym/effects'
+import { defaultMotion, toCandidate } from '../../src/renderer/gym/effects'
+import { idleMotion } from '../../src/shared/motionUse'
 import { arenaRules } from '../../src/shared/arenaCombat'
 import { DEFAULT_SCENE } from '../../src/shared/play/types'
 import { getCharacter, registeredAssets, registeredBasePicture, registeredThumb } from '../../src/main/assets/scan'
@@ -1231,14 +1232,19 @@ it('previews the original idle before a newly added one even when the bundle rev
 })
 
 it('ignores loose idle pictures and skips registered sheets that are missing', () => {
-  const { picture } = writeMotionEdition(1, '대기', 1)
+  const { picture } = writeMotionEdition(1, '대기', 2)
   expect(importAixelBundle(bundle, game).status).toBe('installed')
   const dir = join(game, destination)
   renameSync(join(dir, '대기.png'), join(dir, '서 있기.png'))
-  expect(getCharacter(game, shortName)?.motions.map(m => m.name)).toEqual(['기준그림'])
+  const target = getCharacter(game, shortName)!
+  expect(target.motions.find(m => m.name.normalize('NFC') === '서 있기')?.unregistered).toBe(true)
+  expect(defaultMotion(toCandidate('character', target), 'target')).toBe('기준그림')
+  expect(idleMotion(target.motions)?.name).toBe('기준그림')
+  expect(idleMotion(target.motions.filter(m => m.unregistered))).toBeUndefined()
   expect(registeredThumb(game, shortName)?.frameWidth).toBe(64)
   writeFileSync(join(dir, '대기.png'), picture)
   expect(registeredThumb(game, shortName)?.frameWidth).toBe(2)
+  expect(arenaRules('side', DEFAULT_SCENE, getCharacter(game, shortName)).idle?.durations).toEqual([75, 75])
 })
 
 it('inherits the base hurtbox across idle frames and respects explicit invulnerability', () => {
@@ -1536,8 +1542,7 @@ it.each([
   expect(registeredBasePicture(game, shortName)).toBe(join(game, destination, png))
 
   const target = getCharacter(game, shortName)!
-  const motions = target.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount }))
-  expect(defaultMotion({ name: shortName, kind: 'character', motions }, 'target')).toBe(expected)
+  expect(defaultMotion(toCandidate('character', target), 'target')).toBe(expected)
   const standing = target.motions.find((m) => m.name === expected)!
   expect(arenaRules('side', DEFAULT_SCENE, target).idle?.durations).toEqual(standing.durations ?? [Math.round(1000 / standing.fps)])
 })

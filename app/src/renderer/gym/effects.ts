@@ -6,7 +6,7 @@ import type { EffectProfile, LabDraft } from '../../shared/lab'
  * Nothing here is a Godot result; contact and paths are preview assumptions.
  */
 import type { CombatSettings } from '../../shared/combat'
-import type { FrameIntent } from '../../shared/types'
+import type { CharacterView, FrameIntent } from '../../shared/types'
 
 export type Slot = 'A' | 'B'
 export type Scene = 'hit' | 'miss'
@@ -624,6 +624,10 @@ export interface ActorCandidate {
   kind: string
   motions: { name: string; of?: string; frameCount: number; frameIntents?: FrameIntent[] }[]
 }
+
+export const toCandidate = (kind: string, view: CharacterView): ActorCandidate => ({
+  name: view.name, kind, motions: view.motions.filter(m => !m.unregistered).map((m) => ({ name: m.name, of: m.of, frameCount: m.sheet.frameCount, frameIntents: m.frameIntents }))
+})
 
 /** Attack-like motion for the attacker; the standing pose (idle, then 기준그림) for the target. */
 export function defaultMotion(candidate: ActorCandidate, role: 'attacker' | 'target'): string {

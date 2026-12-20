@@ -16,7 +16,7 @@ import { SoundPage } from '../assets/sound/SoundPage'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
 import { useUnsaved } from '../control/appControl'
 import { stagingToProfile } from '../gym/bundles'
-import { defaultMotion, motionDurations } from '../gym/effects'
+import { defaultMotion, motionDurations, toCandidate } from '../gym/effects'
 import { bundleDiff, FeedbackBox, StagingReview, useCharacters, type ExperimentFocus } from './AttemptStage'
 import { CombatSettingsFields, type CombatLabStart } from '../gym/CombatLab'
 import { CombatCheckVenue, GodotView, MapView, type GodotPrimary } from '../gym/SkillViews'
@@ -315,7 +315,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const aMotion = findSkillMotion(aView?.motions, shown.skill.motion) ?? null
   const tView = views[shownStage.target] ?? null
   const tMotionName = conditions && conditions.target.name === shownStage.target ? conditions.target.motion
-    : tView ? defaultMotion({ name: tView.name, kind: 'character', motions: tView.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount })) }, 'target') : ''
+    : tView ? defaultMotion(toCandidate('character', tView), 'target') : ''
   const tMotion = tView?.motions.find((m) => m.name === tMotionName) ?? tView?.motions[0] ?? null
   const play: StagePlay = { skill: shown.skill, effects: new Map(shown.effects.map((effect) => [effect.id, effect])), sheets }
   const draftMotion = findSkillMotion(views[draft.character]?.motions, draft.motion) ?? null

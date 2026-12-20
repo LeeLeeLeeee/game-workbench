@@ -147,12 +147,12 @@ function isCompanion(name: string, names: string[], suffix: string): boolean {
   return names.some((other) => other.toLowerCase() === base)
 }
 
-/** Only registered pictures can be chosen when the folder has a motion list. */
-function motionNames(root: string, character: string, order: string[]): string[] {
-  const dir = join(root, character)
-  if (order.length) return order.filter((name) => hasMotionPicture(dir, name))
+/** The inspection screen also shows loose PNGs, excluding normal maps and albedo companions. */
+function loosePictures(root: string, character: string, order: string[]): string[] {
+  const known = new Set(order.map(name => name.normalize('NFC')))
   const all = pngNames(root, character)
-  return all.filter((name) => !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo')).sort((a, b) => a.localeCompare(b))
+  return all.filter(name => !known.has(name.normalize('NFC')) && !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo'))
+    .sort((a, b) => a.localeCompare(b))
 }
 
 function motionFile(ctx: AssetContext, character: string, motion: string): string | null {
@@ -226,6 +226,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   const key = judgmentKey(character, motion)
   return {
     name: motion,
+    ...(layout === UNKNOWN_LAYOUT ? { unregistered: true } : {}),
     file: toPosix(relative(ctx.gamePath, file)),
     sheet: {
       image: `data:image/png;base64,${bytes.toString('base64')}`,
@@ -282,7 +283,10 @@ function readMotions(ctx: AssetContext, character: string, normalImage = false, 
   const layout = manifest ?? readAssetLayout(join(ctx.charRoot, character))
   const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
   const shade = wallShadeSize(readWallJson(join(ctx.charRoot, character, 'wall.json')))
-  return motionNames(ctx.charRoot, character, Object.keys(layout.motions)).flatMap((motion) => {
+  const dir = join(ctx.charRoot, character)
+  const order = Object.keys(layout.motions)
+  const registered = order.filter(name => hasMotionPicture(dir, name))
+  return [...registered, ...loosePictures(ctx.charRoot, character, order)].flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
     return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production, shade) ?? []
   })
@@ -293,7 +297,9 @@ export function listCharacters(gamePath: string): CharacterListView {
   const characters: CharacterRow[] = characterNames(gamePath, ctx.charRoot).map((name) => {
     const motions = readMotions(ctx, name)
     const info = readAssetInfo(join(ctx.charRoot!, name))
-    return { name, displayName: info.displayName, kind: info.kind ?? assetKind(gamePath, name), badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: motions[0]?.sheet ?? null }
+    const kind = info.kind ?? assetKind(gamePath, name)
+    const thumb = kind === 'character' ? idleMotion(motions) : motions[0]
+    return { name, displayName: info.displayName, kind, badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: thumb?.sheet ?? null }
   })
   return {
     characterDir: ctx.settings.characterDir,
@@ -573,7 +579,8 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
   try {
     const motions = readAssetLayout(dir).motions
     const order = Object.keys(motions)
-    const ordered = motionNames(charRoot, name, order)
+    if (!order.length && (readAssetInfo(dir).kind ?? assetKind(gamePath, name)) === 'character') return null
+    const ordered = order.length ? order.filter(id => hasMotionPicture(dir, id)) : loosePictures(charRoot, name, order)
     const motion = order.length ? idleMotion(ordered.map((name) => ({ name, of: motions[name]?.of })))?.name :
       REFERENCE_MOTIONS.find((name) => ordered.includes(name)) ?? ordered[0]
     if (!motion) return null
