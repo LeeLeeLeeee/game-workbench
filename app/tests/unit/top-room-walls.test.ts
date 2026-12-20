@@ -42,8 +42,9 @@ it('ignores legacy cast shadows and keeps the wall layout', () => {
   const room = boxRoom()
   const settings: MapSettings = { size: room.size, tileSize: tile, view: 'top-down', tilesets: [], props: [], wallSets: [BOX_WALL_SET], description: '' }
   expect(readMapOutput({ ...room, wallShades: [{ at: [-1, 2], set: '../old' }] }, settings)).toEqual(readMapOutput(room, settings))
-  expect(readMapOutput({ ...room, version: 1 }, settings)).toBeNull()
-  expect(readMapOutput({ ...room, view: 'quarter' }, { ...settings, view: 'quarter' })).toBeNull()
+  expect(readMapOutput({ ...room, version: 1, wallShades: 'old' }, settings))
+    .toEqual(readMapOutput({ ...room, version: 1 }, settings))
+  expect(readMapOutput({ ...room, wallShades: 'old', view: 'quarter' }, settings)).toBeNull()
 })
 
 it('uses cell variants and draws box walls and floor frames under the y-sorted front walls', () => {

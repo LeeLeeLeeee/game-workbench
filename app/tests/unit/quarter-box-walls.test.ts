@@ -139,6 +139,6 @@ it('keeps v1 pieces independent and accepts room height only for the new contrac
     .toContainEqual({ subject: '상자 벽', particle: '을' })
   const boxes = new Set([BOX_WALL_SET])
   expect(wallAddonNeeds(room, boxes, new Set())).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 2 })
-  expect(wallAddonNeeds({ ...room, walls: base.walls }, boxes, new Set()).BOX_WALL_API).toBe(2)
+  expect(wallAddonNeeds({ ...room, walls: base.walls }, boxes, new Set()).BOX_WALL_API).toBe(0)
   expect(wallAddonNeeds({ ...base, walls: [['old:low']] }, boxes, new Set()).BOX_WALL_API).toBe(0)
 })

@@ -373,13 +373,17 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (writesWork && revision !== files.revision()) throw new Error(conflict)
   const fromInstalled = work === undefined && source === inGame
   const copies = writesWork && fromInstalled ? installedPictureSources(game, files, placement) : []
+  // An automatic migration of an existing draft also keeps its ignored legacy fields on disk.
+  const migratedDraft = isRecord(work) ? { ...placement,
+    ...(work.shadowPalette !== undefined && { shadowPalette: work.shadowPalette }),
+    ...(work.wallShades !== undefined && { wallShades: work.wallShades }) } : placement
   if (writesWork && !hasSpec) createRoomWork(game, files, name, settings, placement, undefined, copies)
   else if (writesWork) {
     writePictureCopies(files.inMaker(step), copies)
-    writeJsonAtomic(files.placement, placement)
+    writeJsonAtomic(files.placement, migratedDraft)
   }
   const openedRevision = writesWork ? files.revision() : revision
-  if (writesWork && !equal(readJsonOptional(files.placement), placement)) throw new Error(conflict)
+  if (writesWork && !equal(readJsonOptional(files.placement), hasSpec ? migratedDraft : placement)) throw new Error(conflict)
   const previewFile = files.inGame('map-preview.png')
   const groundFile = files.inGame('map-ground.png')
   const waitingForLinks = placement.tilesets.length === 0 && unlinked.length > 0

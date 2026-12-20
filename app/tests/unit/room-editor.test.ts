@@ -2059,8 +2059,12 @@ it('restores default prop passage when moving a legacy map or opening an uncheck
     props: moved.props.map((item) => ({ ...item, pass: 'walk' as const })) }
   const oldPlacement = writeMapOutput(oldMigration, {})
   expect(oldPlacement.pass[prop.y][prop.x]).toBe('.')
-  writeJsonAtomic(path, oldPlacement)
+  const legacyShadows = { wallShades: [{ at: [1, 1], set: 'old' }], shadowPalette: ['#101820'] }
+  writeJsonAtomic(path, { ...oldPlacement, ...legacyShadows })
   const fixed = openRoom(game, legacyRoom)
+  expect(fixed.placement).not.toHaveProperty('wallShades')
+  expect(fixed.placement).not.toHaveProperty('shadowPalette')
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject(legacyShadows)
   expect(fixed.placement.passCheck).toBe('needed')
   expect(fixed.placement.props[0].pass).toBeUndefined()
   expect(fixed.placement.pass[prop.y][prop.x]).toBe('#')

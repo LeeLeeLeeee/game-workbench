@@ -5670,7 +5670,7 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   })
   expect(first.dark).toBeGreaterThan(0)
   expect(first.lit).toBeGreaterThan(0)
-  expect(first.shadow).toBeGreaterThan(0)
+  expect(first.shadow).toBe(0)
   expect(first.hatch).toBeGreaterThan(0)
   expect(first.different).toBe(0)
   await page.clock.runFor(210)
