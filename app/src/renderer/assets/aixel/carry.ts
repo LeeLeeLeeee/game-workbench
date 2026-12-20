@@ -24,7 +24,7 @@ function basis(plan: AixelImportPlan, choice: AixelImportChoice): string {
 /** Whether `answer` is allowed for `choice` (keep-game is off on a hand that no longer fits). */
 export function answerAllowed(choice: AixelImportChoice, answer: AixelImportAnswer): boolean {
   if (answer.kind !== choice.kind) return false
-  if (choice.kind === 'hand' || choice.kind === 'file') return !choice.keepGameDisabledReason || answer.pick !== 'keep-game'
+  if (choice.kind === 'hand' || choice.kind === 'file' || choice.kind === 'lost-frames') return !choice.keepGameDisabledReason || answer.pick !== 'keep-game'
   if (choice.kind === 'item-poses') return !choice.keepGameDisabledReason || answer.pick !== 'keep'
   return true
 }

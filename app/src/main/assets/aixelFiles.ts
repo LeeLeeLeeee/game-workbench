@@ -48,12 +48,13 @@ export function opaqueLongSide(found: ReturnType<typeof picture>): number | null
   return right < 0 ? null : Math.max(right - left + 1, bottom - top + 1)
 }
 
-export function opaqueHeight(found: ReturnType<typeof picture>): number | null {
+export function opaqueHeight(found: ReturnType<typeof picture>, groundY?: number): number | null {
   if (!found) return null
   const { png, ref } = found
   let top = -1
   let bottom = -1
-  for (let y = 0; y < ref.frameHeight; y++) {
+  const rows = groundY === undefined ? ref.frameHeight : groundY + 1
+  for (let y = 0; y < rows; y++) {
     for (let x = 0; x < ref.frameWidth; x++) {
       if (png.data[(y * png.width + x) * 4 + 3] === 0) continue
       if (top < 0) top = y

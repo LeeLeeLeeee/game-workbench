@@ -253,6 +253,7 @@ export type AixelImportChoice =
       values: AixelFrameValue[]
       /** The game also edited this sheet; keep-game then keeps those edits. */
       gameEditedSheet: boolean
+      keepGameDisabledReason?: string
     }
   /** 4-1 ③ a motion installed before is gone from the bundle. */
   | {
@@ -333,6 +334,7 @@ export interface AixelImportPlan {
     detail?: string
     gameConnection?: string
     bakedShadow?: boolean
+    bodyHeight?: number
     quarterRoom?: boolean
     /** W75real2-11: a body aixel sized by its length (물개); 방에서의 크기 measures and names its long side. */
     measure?: 'length'

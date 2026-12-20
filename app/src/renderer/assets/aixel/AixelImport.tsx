@@ -560,7 +560,7 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer }: {
       </div>
       <div className="ai-options ai-narrow">
         <span className="ai-sub">{label}{valueNames ? '과 범위를' : '을'} 어떻게 할지 고르세요</span>
-        <Option title="게임 쪽 유지" body={`${choice.gameFrames}컷 그대로 · ${valueNames || '게임 값'}도 그대로`} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'lost-frames', pick: 'keep-game' })} />
+        <Option title="게임 쪽 유지" body={choice.keepGameDisabledReason ?? `${choice.gameFrames}컷 그대로 · ${valueNames || '게임 값'}도 그대로`} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'lost-frames', pick: 'keep-game' })} />
         <Option title="aixel 묶음으로 바꾸고 범위 옮기기" body={`${choice.bundleFrames}컷 · 값마다 옮길 aixel 묶음 컷을 고름`} on={pick === 'move'} onPick={() => onAnswer({ kind: 'lost-frames', pick: 'move', moves: pick === 'move' ? moves : {} })} />
         <Option title="aixel 묶음으로 바꾸고 범위 지우기" body={`${choice.bundleFrames}컷 · 범위는 가져온 뒤 게임에서 다시 붙임`} on={pick === 'drop'} onPick={() => onAnswer({ kind: 'lost-frames', pick: 'drop' })} />
       </div>
@@ -691,8 +691,8 @@ const STAGE_HEIGHT = 400
 const FLOOR = 70
 
 /** 방에서의 크기: the asset next to a character already in the game, both at their game scale (4-2, 4-1d). */
-function SizeStage({ gameId, view, picture, pose, measure, stamp, name, scale, onRatio, onHeight, onOriginalScale, disabled }: {
-  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; pose?: AixelImageRef; measure: 'length' | undefined; stamp: string; name: string; scale: number
+function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, name, scale, onRatio, onHeight, onOriginalScale, disabled }: {
+  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; pose?: AixelImageRef; measure: 'length' | undefined; bodyHeight?: number; stamp: string; name: string; scale: number
   onRatio: (ratio: number | null) => void
   onHeight: (height: number | null) => void
   onOriginalScale?: () => void
@@ -702,7 +702,8 @@ function SizeStage({ gameId, view, picture, pose, measure, stamp, name, scale, o
   const mine = useImage(gameId, picture, false, stamp)
   const standing = useImage(gameId, pose ?? null, false, stamp)
   const theirs = useImage(gameId, ref?.image ?? null)
-  const myHeight = useOpaqueHeight(mine, measure)
+  const measuredHeight = useOpaqueHeight(mine, measure)
+  const myHeight = measure === undefined ? bodyHeight ?? measuredHeight : measuredHeight
   const theirHeight = useOpaqueHeight(theirs)
   const shown = myHeight === null ? null : Math.round(myHeight * scale)
   const theirShown = theirHeight === null || !ref ? null : Math.round(theirHeight * ref.gameScale)
@@ -1376,7 +1377,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
             <SizeStage gameId={gameId} view={view} picture={summary?.base ?? null}
-              pose={findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')?.sheet} measure={plan.bundleSummary.measure} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
+              pose={findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')?.sheet} measure={plan.bundleSummary.measure}
+              bodyHeight={plan.bundleSummary.bodyHeight} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}
               onOriginalScale={beforeInstall ? () => changeValues({ ...values, gameScale: 1 }, 'gameScale') : undefined} />
             <p className="ai-sub">{beforeInstall ? 'aixel 묶음' : '게임 쪽'} · {summary ? summary.motions.length

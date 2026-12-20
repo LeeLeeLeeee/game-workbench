@@ -56,13 +56,13 @@ function frames(source: Buffer, width: number, keep: number[]): Buffer {
   return PNG.sync.write(out)
 }
 
-function publish(version: number, picture: Buffer): void {
+function publish(version: number, picture: Buffer, shadow?: 'baked'): void {
   mkdirSync(bundle(), { recursive: true })
   const asset = Buffer.from(JSON.stringify({ version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1 } } }, null, 2))
   writeFileSync(join(bundle(), 'asset.json'), asset)
   writeFileSync(join(bundle(), '기준그림.png'), picture)
   writeFileSync(join(bundle(), 'export.json'), JSON.stringify({
-    version: 1, libraryId: LIBRARY_ID, assetId: ASSET_ID, exportVersion: version, kind: 'character', name: '용암 주술사',
+    version: 1, libraryId: LIBRARY_ID, assetId: ASSET_ID, exportVersion: version, kind: 'character', name: '용암 주술사', shadow,
     motions: { 기준그림: { motionId: '45fdf3de-7797-4fc1-8f61-2b204cefb5ed' } },
     files: { 'asset.json': sha(asset), '기준그림.png': sha(picture) }, profile: null, rig: { body: 'biped', weaponPart: false, hasPartRig: true }
   }, null, 2))
@@ -553,6 +553,26 @@ test('M41 keeps a hand-edited tileset whole against a moving version, then swaps
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
   for (const [path, bytes] of Object.entries(moving)) expect(readFileSync(join(installed, path))).toEqual(bytes)
   await page.getByRole('button', { name: /용암 주술사/ }).click()
+})
+
+test('B13 locks the game picture when the incoming bundle changes the baked shadow', async () => {
+  const dir = join(game, 'assets/characters', ASSET)
+  const file = join(dir, '기준그림.png')
+  const old = readFileSync(file)
+  const local = edited(old, 26, [60, 200, 240])
+  const baked = edited(old, 94, [90, 160, 60])
+  writeFileSync(file, local)
+  publish(3, baked, 'baked')
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  const keep = page.getByRole('button', { name: /^게임 쪽 선택/ })
+  await expect(keep).toBeDisabled()
+  await expect(keep).toContainText('그림자 설정이 다른 묶음이라 게임 쪽 그림을 그대로 둘 수 없습니다.')
+  expect(readFileSync(file)).toEqual(local)
+  await page.getByRole('button', { name: /^aixel 묶음으로 바꾸기/ }).click()
+  await page.getByRole('button', { name: '가져오기', exact: true }).click()
+  await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
+  expect(readFileSync(file)).toEqual(baked)
+  expect(JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8')).bakedShadow).toBe(true)
 })
 
 test('4-1 choices: picture, lost frames with a moved range, removed motion and hand; 4-4 failure keeps the picks', async () => {
