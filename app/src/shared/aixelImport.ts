@@ -382,6 +382,7 @@ export type AixelImportResult =
       kept: string[]
       /** Effects actually installed or updated while importing a set. */
       installedEffects?: string[]
+      gameConnection?: string
     }
   /** Game or bundle changed after the plan was read. Nothing written; read the plan again. */
   | { status: 'stale'; why: string }

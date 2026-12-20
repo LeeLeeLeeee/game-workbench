@@ -8,6 +8,7 @@ import type {
   AixelFileCompare, AixelGameValues, AixelImportAnswer, AixelImportApply,
   AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair
 } from '../../shared/aixelImport'
+import { characterMotionsForPlay } from '../characterMotions'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
 import { registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
@@ -333,6 +334,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   for (const { direction } of bundle.directionPictures.values()) {
     gameMotions.push({ name: directionName(direction), of: '기준그림', dir: direction })
   }
+  const motionNames = characterMotionsForPlay(game)
   const walks = !!findMotionFor(gameMotions, 'walk')
   const role = bundle.goal === 'move' && walks ? 'player' : 'enemy'
   const registered = prior ? null : registeredAssets(game)
@@ -355,7 +357,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
           sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
           ...(motion.durations ? { durations: motion.durations } : {}) }
       }),
-      gameConnection: gameConnection(gameMotions, camera === 'side' ? undefined : bundle.directions),
+      gameConnection: gameConnection(gameMotions, bundle.directions, motionNames, camera === 'side'),
       bakedShadow: bundle.bakedShadow, ...(camera === 'quarter' ? { quarterRoom: true } : {}),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
@@ -366,9 +368,9 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
     ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))].sort((a, b) => a.path.localeCompare(b.path))
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')),
-    profileHash, checks, plan }))
+    profileHash, motionNames, checks, plan }))
   return { plan: { ...plan, planHash }, previous, migrated, current, previousHand, dir, maker, asset, gameAsset, bundle,
-    checks, settingsHash, read, readAsset, basis, frameMoves, skills }
+    checks, settingsHash, read, readAsset, basis, frameMoves, skills, camera, motionNames }
 }
 
 type ImportContext = ReturnType<typeof buildCharacterPlan>
@@ -723,12 +725,20 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
   })
   add(REGISTRATION_MARKER, markerBytes)
 
+  const installedMotions = Object.entries(layout.motions).flatMap(([name, entry]) => {
+    const path = name + '.png'
+    const bytes = writes.get(dir + '/' + path)?.bytes
+    if (bytes === null || (bytes === undefined && !readAsset(path))) return []
+    return [{ name, of: typeof entry.of === 'string' ? entry.of : undefined,
+      dir: isDirectionId(entry.dir) ? entry.dir : undefined }]
+  })
+  const connection = gameConnection(installedMotions, activeDirections, context.motionNames, context.camera === 'side')
   const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
   const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: current ? 'existing' : 'absent', settingsHash: context.settingsHash,
     statusHash: null, makerLayoutHash: null, checks: context.checks.filter(check => !writes.has(check.path)), writes: [...writes.values()] }, checkpoint)
   return { status: current ? 'updated' : 'installed', dir, asset: gameAsset, from: plan.installed?.exportVersion ?? null,
-    to: source.exportVersion, received, kept, picturesChanged }
+    to: source.exportVersion, received, kept, picturesChanged, gameConnection: connection }
 }
 
 function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {

@@ -182,6 +182,8 @@ func show_damage(defeated: bool) -> void:
 
 소품의 `facing`이 `left`이면(방 편집기의 「보는 쪽: 왼쪽」) 로더가 x 배율을 음수로 두어 기준점을 축으로 좌우를 뒤집습니다. 레이어와 빛도 함께 뒤집힙니다.
 
+`add_actor`는 그림의 텍스처와 같은 폴더에 있는 캐릭터 `asset.json`의 `bakedShadow`를 읽어, 값이 `true`면 방 그림자를 생략합니다. 코드로 만든 텍스처는 먼저 `CharacterMotion.setup`에 캐릭터 `asset.json`을 전달하거나, 네 번째 인자로 값을 직접 지정합니다.
+
 `add_actor(노드, order)`로 발밑이 원점인 인물을 방에 넣습니다. `spot(tag)`는 첫 자리, `spots(tag)`는 모든 자리를 배치 순서로 읽습니다. `pass_at(cell)`은 방 밖에서 `block`을 돌려줍니다. 옆모습의 `ledges()`와 `ledge_at(발밑)`은 구간의 윗면 왼쪽 끝과 너비가 담긴 `Rect2`를 돌려줍니다.
 
 쿼터뷰 방에서는 `add_actor`로 넣은 인물이 벽에 가려지면 가려진 부분을 옅은 하늘색 실루엣으로 그 벽 위에 겹쳐 그립니다. 인물보다 앞에 그려진 벽 조각의 불투명 픽셀 위에만 그리므로 프롭, 문틀, 다른 인물 뒤에서는 생기지 않고, 빛이나 인물 색과 관계없습니다. 인물이 `Sprite2D`나 `AnimatedSprite2D`이거나 그런 자식 노드(코드로 나중에 붙인 것 포함)를 가질 때 그 그림, 프레임, 뒤집기를 매 프레임 따라갑니다. 인물은 `set_meta("workbench_silhouette", false)`로 빼고, 방 전체는 옵션 `silhouettes: false`로 끕니다.

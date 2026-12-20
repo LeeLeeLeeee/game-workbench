@@ -36,18 +36,22 @@ export function RoomSavedPanel({ versions }: { versions: RoomVersions }) {
   </section>
 }
 
-export function newlyImportedActor(actor: RoomActorImage | undefined, savedAt?: string) {
+export function newlyImportedActor(actor: RoomActorImage | undefined, savedAt?: string, acknowledgedAt?: string) {
   const source = actor?.aixel
-  return source && savedAt && Date.parse(source.importedAt) > Date.parse(savedAt) ? source : undefined
+  return source && source.importedAt !== acknowledgedAt && savedAt && Date.parse(source.importedAt) > Date.parse(savedAt) ? source : undefined
 }
 
-export function RoomImportNotices({ actors, placed, savedAt }: {
+export function RoomImportNotices({ actors, placed, savedAt, acknowledged, onAcknowledge }: {
   actors: Record<string, RoomActorImage>; placed: readonly string[]; savedAt?: string
+  acknowledged: Record<string, string>; onAcknowledge: (asset: string, importedAt: string) => void
 }) {
   const lines = [...new Set(placed)].flatMap(name => {
     const actor = Object.hasOwn(actors, name) ? actors[name] : undefined
-    const source = newlyImportedActor(actor, savedAt)
-    return source ? [<div key={name}>{actor?.displayName || name} 새로 가져옴 · aixel {source.exportVersion}번째 묶음 · {source.gameConnection}</div>] : []
+    const source = newlyImportedActor(actor, savedAt, acknowledged[name])
+    return source ? [<div key={name}>
+      <span>{actor?.displayName || name} 새로 가져옴 · aixel {source.exportVersion}번째 묶음 · {source.gameConnection}</span>{' '}
+      <button type="button" onClick={() => onAcknowledge(name, source.importedAt)}>확인</button>
+    </div>] : []
   })
   if (lines.length < 2) return lines[0] ?? null
   return <details><summary>캐릭터 {lines.length}개 새로 가져옴</summary>{lines}</details>

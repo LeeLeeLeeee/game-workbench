@@ -29,7 +29,7 @@ exports/<assetId>/
 | `profile` | 제작에 쓴 게임 프로필의 `{ "gameId": "...", "version": 1 }`. 프로필 없이 제작했으면 `null`. |
 | `rig` | 캐릭터의 리그 요약. `body`는 `"biped"`, `"quadruped"`, `"custom"`, `null` 중 하나. `weaponPart`와 `hasPartRig`는 불리언. 리그가 없으면 `null`, `false`, `false`를 각각 기록합니다. |
 | `goal` | 캐릭터 선택 값. `"stand"`는 서 있기만, `"move"`는 움직임까지입니다. Workbench는 첫 설치 역할을 제안할 때만 읽고 묶음 해시에는 넣지 않습니다. |
-| `shadow` | 캐릭터 선택 값. 그림자까지 시트에 구웠으면 `"baked"`입니다. Workbench는 이 값을 묶음 해시에 넣고 설치할 때 `asset.json.bakedShadow: true`로 기록합니다. |
+| `shadow` | 캐릭터 선택 값. aixel은 모든 동작 시트와 기준그림·방향 기준그림에 그림자를 구운 묶음에만 `"baked"`를 기록합니다. Workbench는 이 값을 묶음 해시에서 빼고 `asset.json.bakedShadow: true`로 기록하며, 값이 없는 묶음은 구운 그림자가 없는 것으로 처리합니다. |
 | `bodySize` | 선택. 몸 틀의 게임 크기로 맞춘 캐릭터(물개, 고래처럼 누운 몸)만 씁니다. `{ "measure": "length", "times": 1, "cells": 48, "personHeight": 48 }`: 옆에서 본 몸길이(`measure`가 `"height"`면 키)가 사람 키의 `times`배입니다. 처음 가져올 때 Workbench는 그림의 그 치수(몸길이는 불투명한 몸의 긴 쪽)가 기준 키의 `times`배가 되는 `gameScale`을 제안합니다. 없으면 전처럼 세로를 기준 키에 맞춥니다. |
 | `madeFor` | 자세가 있는 아이템만 기록합니다. 아이템을 쥘 캐릭터의 aixel 에셋 ID와 제작 이름인 `{ assetId, name }`입니다. |
 

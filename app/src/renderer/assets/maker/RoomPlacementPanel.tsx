@@ -59,9 +59,9 @@ export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterRe
 }
 
 /** 「놓을 것」: what the game has registered, one kind at a time. */
-export function RoomPalette({ room, map, savedAt, selected, disabled, onSelect, onDragEnd }: {
+export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, onSelect, onDragEnd }: {
   room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight'>
-  map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; savedAt?: string; selected: RoomAsset | null; disabled: boolean
+  map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
   const [shown, setShown] = useState<RoomItem['kind']>(selected?.kind ?? 'actor')
@@ -87,7 +87,7 @@ export function RoomPalette({ room, map, savedAt, selected, disabled, onSelect, 
         const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : room.items?.[name])?.image
         const count = placed(name)
         const actor = kind === 'actor' ? room.actors[name] : undefined
-        const newlyImported = count > 0 && newlyImportedActor(actor, savedAt)
+        const newlyImported = count > 0 && newlyImportedActor(actor, savedAt, acknowledged?.[name])
         const height = kind === 'actor' ? roomActorHeight(room, name, room.actors[name].gameScale ?? 1) : null
         const footprint = kind === 'prop' ? room.props[name].footprint : null
         return <button key={name} type="button" className="room-palette-card" disabled={disabled} draggable={!disabled}

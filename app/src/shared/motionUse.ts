@@ -1,4 +1,5 @@
 import type { CharacterDirections, DirectionId } from './contracts/assets'
+import { CHARACTER_MOTION_DEFAULTS, type CharacterMotionNames } from './characterMotions'
 import motionNames from './motionNames.json'
 
 /**
@@ -60,25 +61,35 @@ export function idleMotion<T extends NamedMotion>(motions: readonly T[], directi
   return idle && directions && direction ? directionChoice(registered, idle, directions, direction, true).motion : idle
 }
 
-export function gameConnection(motions: readonly NamedMotion[], directions?: CharacterDirections): string {
+export function gameConnection(
+  motions: readonly NamedMotion[], directions?: CharacterDirections, names: CharacterMotionNames = CHARACTER_MOTION_DEFAULTS,
+  side = false
+): string {
   const registered = motions.filter(motion => !motion.unregistered)
   return MOTION_USES.map(use => {
     const label = use === 'walk' ? '이동' : MOTION_USE_LABEL[use]
-    const motion = use === 'idle' ? idleMotion(registered) : findMotionFor(registered, use)
-    if (!motion) return `${label} 없음(기준 그림)`
-    if (!directions) return `${label} ${motion.name}`
-    const direct: DirectionId[] = [directions.base]
+    const dash = use === 'walk' && side && names.move === CHARACTER_MOTION_DEFAULTS.move &&
+      registered.some(motion => motion.name === '뛰기' || (motion.of === '뛰기' && motion.dir))
+    const name = use === 'idle' ? idleMotion(registered)?.name : dash ? '뛰기' : names[use === 'walk' ? 'move' : 'attack']
+    if (!name) return `${label} 없음(기준 그림)`
+    const base = registered.find(motion => motion.name === name)
+    const fallback = base ?? registered.find(motion => motion.of === name && motion.dir)
+    if (!fallback) return `${label} 없음(기준 그림)`
+    if (!directions || side) return `${label} ${fallback.name}`
+    const direct: DirectionId[] = base ? [directions.base] : []
     const substitutions: string[] = []
     for (const direction of DIRECTIONS[directions.set]) {
-      if (direction === directions.base) continue
-      const choice = directionChoice(registered, motion, directions, direction, use === 'idle')
+      if (direction === directions.base && base) continue
+      const choice: { motion: NamedMotion; source: DirectionId; flip: boolean } = directionChoice(registered, { name }, directions, direction, use === 'idle')
       const topic = direction === 'n' ? 'n은' : direction + '는'
       if (choice.motion.name === `${BASIS}-${choice.source}`) {
         substitutions.push(`${topic} ${choice.motion.name}${choice.flip ? ' 뒤집기' : ''}`)
+      } else if (choice.motion.name === name && !base) {
+        substitutions.push(`${topic} ${fallback.name}${choice.flip ? ' 뒤집기' : '로 대신'}`)
       } else if (choice.source === direction) direct.push(direction)
       else substitutions.push(`${topic} ${choice.source}${choice.flip ? ' 뒤집기' : '로 대신'}`)
     }
-    return [`${label} ${motion.name} ${direct.join(' ')}`, ...substitutions].join(' · ')
+    return [[label, name, ...direct].join(' '), ...substitutions].join(' · ')
   }).join(' · ')
 }
 

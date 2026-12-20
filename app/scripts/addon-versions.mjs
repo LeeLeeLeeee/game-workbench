@@ -23,6 +23,12 @@ const updated = script.replace(/^const IDLE_NAMES := .*$/m, () => `const IDLE_NA
   .replace(/^const IDLE_COMPOSE := .*$/m, () => 'const IDLE_COMPOSE := ' + JSON.stringify(compose))
 if (updated !== script) writeFileSync(directions, updated)
 
+const characterMotion = join(app, '..', 'godot', 'addons', 'workbench_play', 'character_motion.gd')
+const defaults = JSON.parse(readFileSync(join(app, 'src/shared/characterMotionDefaults.json'), 'utf8'))
+const characterScript = readFileSync(characterMotion, 'utf8')
+const updatedCharacter = characterScript.replace(/^const DEFAULT_NAMES := .*$/m, () => 'const DEFAULT_NAMES := ' + JSON.stringify(defaults))
+if (updatedCharacter !== characterScript) writeFileSync(characterMotion, updatedCharacter)
+
 const sha = (content) => createHash('sha256').update(content).digest('hex')
 for (const [name, output] of [['workbench_play', 'playAddonVersions.json'], ['gym', 'gymAddonVersions.json']]) {
   const addon = join(app, '..', 'godot', 'addons', name)

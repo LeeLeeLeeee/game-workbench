@@ -1383,7 +1383,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
 
           </>}
-          {plan.bundleSummary.gameConnection && <p className="ai-sub">게임 연결 · {plan.bundleSummary.gameConnection}
+          {(imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}
             {plan.bundleSummary.bakedShadow && <> · 그림자 구움{plan.bundleSummary.quarterRoom && ' · 방 발밑 그림자 대신 씀'}</>}
           </p>}
         </>}

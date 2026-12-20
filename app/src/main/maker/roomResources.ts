@@ -4,6 +4,7 @@ import { PNG } from 'pngjs'
 import { installedAixel } from '../aixel/library'
 import { isDirectionId } from '../../shared/animation'
 import { readDirections } from '../assets/layout'
+import { characterMotionsForPlay } from '../characterMotions'
 import { gameConnection, idleMotion } from '../../shared/motionUse'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
@@ -296,6 +297,7 @@ export function roomResources(game: string, settings: MapSettings,
 
   const imports = new Map(installedAixel(game).filter(entry => entry.kind === 'character' && entry.base === 'import')
     .map(entry => [join(game, entry.dir).normalize('NFC'), entry]))
+  const motionNames = characterMotionsForPlay(game)
   const usedActors = new Set(map.actors?.map(({ asset }) => asset))
   for (const name of new Set([...candidates, ...usedActors])) {
     try {
@@ -327,7 +329,7 @@ export function roomResources(game: string, settings: MapSettings,
       actors[name] = {
         ...(meta.bakedShadow === true ? { bakedShadow: true as const } : {}),
         ...(imported ? { aixel: { exportVersion: imported.source.exportVersion, importedAt: imported.importedAt,
-          gameConnection: gameConnection(motions, directions) } } : {}),
+          gameConnection: gameConnection(motions, directions, motionNames, settings.view === 'side') } } : {}),
         image: { width, height, data: new Uint8Array(image.data) },
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
         ...(meta.role === 'player' || meta.role === 'enemy' || meta.role === 'boss' ||

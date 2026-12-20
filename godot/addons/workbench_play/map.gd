@@ -672,11 +672,11 @@ func _marks(tag: String) -> Array[Dictionary]:
 ## add_actor(actor) and add_actor(actor, order) keep the node where the game puts it. In a room with heights, pass the
 ## picture too: add_actor(root, order, picture). root stays on the ground point the game moves; the loader moves only the
 ## picture (a Sprite2D or AnimatedSprite2D under root) to the sort position and draws it at the floor's height (design.md 7-7).
-func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null, baked_shadow := false) -> void:
+func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null, baked_shadow: Variant = null) -> void:
 	actor.set_meta(ACTOR, true)
 	if not _actors.has(actor):
 		_actors.append(actor)
-	if baked_shadow:
+	if baked_shadow == true or (baked_shadow == null and _actor_baked_shadow(picture if picture != null else _ghost_source(actor))):
 		actor.remove_meta(SHADOW_FOOTPRINT)
 		_shadow_nodes.erase(actor)
 	else:
@@ -763,6 +763,25 @@ func _ghost_source(actor: Node2D) -> Node2D:
 		if child is Sprite2D or child is AnimatedSprite2D:
 			return child
 	return null
+
+func _actor_baked_shadow(picture: Node2D) -> bool:
+	if picture == null:
+		return false
+	var path: String = picture.get_meta(&"workbench_character_asset", "")
+	if not path.is_empty():
+		return _read(path).get("bakedShadow") == true
+	var texture: Texture2D
+	if picture is Sprite2D:
+		texture = picture.texture
+	elif picture is AnimatedSprite2D:
+		var frames: SpriteFrames = picture.sprite_frames
+		if frames != null and frames.has_animation(picture.animation) and frames.get_frame_count(picture.animation) > 0:
+			texture = frames.get_frame_texture(picture.animation, picture.frame)
+	while texture is AtlasTexture:
+		texture = texture.atlas
+	if texture == null or texture.resource_path.is_empty():
+		return false
+	return _read(texture.resource_path.get_base_dir().path_join("asset.json")).get("bakedShadow") == true
 
 func _sync_ghost(actor: Node2D, mask: GhostMask) -> void:
 	var source := _ghost_source(actor)

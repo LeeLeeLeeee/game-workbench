@@ -244,6 +244,32 @@ func _check_direction_cache() -> void:
 	_check(pictures._choices.size() == count, "reuses cached choices across angles in the same sector")
 	preview.free()
 
+func _check_idle_use() -> void:
+	var path := "res://top-down/asset.json"
+	var asset := Assets.read(path)
+	asset.motions["idle"] = asset.motions["기준그림"]
+	asset.motions["기준그림-e"] = asset.motions["동쪽기준"]
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(asset))
+	DirAccess.copy_absolute("res://top-down/기준그림.png", "res://top-down/idle.png")
+	DirAccess.copy_absolute("res://top-down/동쪽기준.png", "res://top-down/기준그림-e.png")
+	_settings({"move": "idle", "attack": "idle"})
+	var sprite := Sprite2D.new()
+	sprite.texture = ImageTexture.create_from_image(Image.load_from_file("res://top-down/기준그림.png"))
+	root.add_child(sprite)
+	var pictures := CharacterMotion.new()
+	root.add_child(pictures)
+	pictures.setup(sprite, path)
+	pictures.report_state("idle", Vector2.RIGHT)
+	pictures._process(0.05)
+	_check(pictures.motion == "기준그림-e", "idle uses the east basis")
+	pictures.report_state("move", Vector2.RIGHT)
+	pictures._process(0.05)
+	_check(pictures.motion == "idle", "movement reusing the idle name keeps the motion")
+	_check(pictures.report_state("attack", Vector2.RIGHT) and pictures.motion == "idle",
+		"attack reusing the idle name keeps the motion")
+	pictures.free()
+	sprite.free()
+
 func _run() -> void:
 	for view in ["top-down", "quarter", "side"]:
 		await _check_room(view)
@@ -252,6 +278,7 @@ func _run() -> void:
 	await _check_missing_side_defeat()
 	_check_direction_cache()
 	await _check_opt_in()
+	_check_idle_use()
 	if not failures.is_empty():
 		printerr(failures)
 		quit(1)

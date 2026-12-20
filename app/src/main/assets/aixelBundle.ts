@@ -208,7 +208,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   // W75 size 두 번째 리뷰 7: a changed body size is different content under the same edition.
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
     ...('bodySize' in common ? { bodySize: common.bodySize } : {}),
-    ...(cutIds ? { cutIds } : {}), ...(bakedShadow ? { shadow: 'baked' } : {}) }))
+    ...(cutIds ? { cutIds } : {}) }))
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.
   const personHeight = isRecord(manifest.bodySize) ? manifest.bodySize.personHeight : undefined
   return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, baseDirectionGroundY, cutIds,

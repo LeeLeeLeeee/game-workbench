@@ -58,6 +58,7 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
     expect(output).toContain('ACTOR_DEFAULT_FEET true')
     expect(output).toContain('ACTOR_ROOM_FEET true')
     expect(output).toContain('QUARTER_BAKED_SHADOW true')
+    expect(output).toContain('ACTOR_BAKED_FROM_ASSET true')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
