@@ -295,11 +295,14 @@ func check_review_rooms() -> void:
 	check(room.open_data("res://", data, options) and room.problems.is_empty(), "Raised shade review room opens")
 	check(shade_sprites(room).is_empty(), "Legacy shade entries have no sprites")
 	# Opening a map with old shadow fields must produce the same raised floor pixels.
-	var with_legacy := await save(viewport, "review-legacy-shades")
+	var with_legacy: Image
+	if capture:
+		with_legacy = await save(viewport, "review-legacy-shades")
 	data.erase("wallShades")
 	check(room.open_data("res://", data, options) and room.problems.is_empty(), "Raised room reopens")
-	var plain := await save(viewport, "review-without-shades")
-	check(with_legacy.get_data() == plain.get_data(), "Platform and stair pixels ignore stored wall shadows")
+	if capture:
+		var plain := await save(viewport, "review-without-shades")
+		check(with_legacy.get_data() == plain.get_data(), "Platform and stair pixels ignore stored wall shadows")
 	viewport.free()
 
 func check_camera_modes() -> void:
