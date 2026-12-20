@@ -455,7 +455,7 @@ it('requires consent to resize other effect layers and preserves their game sett
   publishEffect(2, 8, 3)
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'update', bundleSummary: { detail: '이펙트 8×12 · 3장 · 반복' },
-    choices: [{ kind: 'effect-sheet', layers: ['레이어 2 · 게임 묶음 12×12 2컷 → aixel 묶음 8×12 3컷 · 컷 재생 시간 2개 바뀜'] }] })
+    choices: [{ kind: 'effect-sheet', layers: ['레이어 2 · 게임 12×12 2컷 → aixel 묶음 8×12 3컷 · 컷 재생 시간 2개 바뀜'] }] })
   expect(apply()).toMatchObject({ status: 'needs-choices', missing: ['effect-sheet'] })
   expect(read(effectPath)).toEqual(original)
   expect(apply({ 'effect-sheet': { kind: 'effect-sheet', pick: 'update' } })).toMatchObject({ status: 'updated', to: 2 })

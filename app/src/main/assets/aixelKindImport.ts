@@ -327,7 +327,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     choices.push({ kind: 'effect-sheet', id: effectChoice,
       layers: aliasLayers.map(layer => {
         const changedTimes = bundle.sheet.durations.filter((time, i) => i < layer.sheet.durations.length && time !== layer.sheet.durations[i]).length
-        return [`${label(layer)} · 게임 묶음 ${frames(layer.sheet)} → aixel 묶음 ${frames(bundle.sheet)}`,
+        return [`${label(layer)} · 게임 ${frames(layer.sheet)} → aixel 묶음 ${frames(bundle.sheet)}`,
           changedTimes > 0 && `컷 재생 시간 ${changedTimes}개 바뀜`].filter(Boolean).join(' · ')
       }),
       withBundleOnly: autoSheet ? null : conditional, disabledReason })

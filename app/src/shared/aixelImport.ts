@@ -363,11 +363,11 @@ export interface AixelImportApply {
 
 export const propLayerKeepNotice = (firstCutEdited: boolean) => firstCutEdited
   ? '게임에서 고친 첫 컷이 있어 새 레이어를 받지 않았습니다'
-  : '게임에서 고친 소품 정보나 레이어가 있어 게임 묶음을 유지했습니다'
+  : '게임에서 고친 소품 정보나 레이어가 있어 게임 쪽을 유지했습니다'
 
 export const tileMotionKeepNotice = (picturesEdited: boolean, bundleMoves: boolean) => picturesEdited
   ? `게임에서 고친 타일 그림이 있어 ${bundleMoves ? '움직임' : '새 묶음'}을 받지 않았습니다`
-  : '게임에서 고친 타일 정보나 물결 그림이 있어 게임 묶음을 유지했습니다'
+  : '게임에서 고친 타일 정보나 물결 그림이 있어 게임 쪽을 유지했습니다'
 
 export type AixelImportResult =
   | {

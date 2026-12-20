@@ -145,7 +145,7 @@ test('M53 plays a character bundle\'s motions before install, without moving the
   await expect(page.locator('.ai-scale')).toContainText('1.19배')
   await expect(page.getByText(/용암 주술사 · 게임 배율 1\.19배/)).toBeVisible()
   const player = page.getByRole('region', { name: '동작 재생' })
-  await expect(player.getByRole('group', { name: '게임 묶음과 aixel 묶음 비교' })).toHaveCount(0)
+  await expect(player.getByRole('group', { name: '게임 쪽과 aixel 묶음 비교' })).toHaveCount(0)
   await expect(player.getByRole('button', { name: '대기 8컷' })).toHaveAttribute('aria-pressed', 'true')
   await expect(player.getByRole('button', { name: '걷기 8컷' })).toBeVisible()
   const at = player.locator('.ai-play-at')
@@ -211,7 +211,7 @@ test('compares installed and incoming character motions and scenery before apply
   await player.getByRole('button', { name: '대기 8컷' }).click()
   const play = player.getByRole('button', { name: '재생', exact: true })
   if (await play.isVisible()) await play.click()
-  const compare = page.getByRole('group', { name: '게임 묶음과 aixel 묶음 비교' })
+  const compare = page.getByRole('group', { name: '게임 쪽과 aixel 묶음 비교' })
   const pictures = (group: Locator) => group.locator('.ai-compare-layer .ai-frame > span')
   const expectDifferentPictures = async (group: Locator) => {
     await expect(pictures(group)).toHaveCount(2)
@@ -219,7 +219,7 @@ test('compares installed and incoming character motions and scenery before apply
     expect(images[0]).not.toBe(images[1])
   }
   await expectDifferentPictures(compare)
-  await expect(compare.getByText('게임 묶음', { exact: true })).toBeVisible()
+  await expect(compare.getByText('게임 쪽', { exact: true })).toBeVisible()
   await expect(compare.getByText('aixel 묶음', { exact: true })).toBeVisible()
   const stage = player.locator('.ai-compare-stage')
   const apply = page.getByRole('button', { name: '가져오기', exact: true })
@@ -234,6 +234,7 @@ test('compares installed and incoming character motions and scenery before apply
   const beforeModes = await modeBounds()
   const before = await bounds()
   const divider = compare.getByRole('slider', { name: '비교 분할선' })
+  await expect(divider).toHaveAttribute('aria-valuetext', '게임 쪽 50%')
   await expect(divider).toHaveAttribute('aria-valuenow', '50')
   const dividerBox = (await divider.boundingBox())!
   const stageBox = (await stage.boundingBox())!
@@ -270,7 +271,7 @@ test('compares installed and incoming character motions and scenery before apply
   for (const name of ['작은 팻말', TILE_ASSETS.material.name, TILE_ASSETS.tileset.name]) {
     await page.getByRole('button', { name: new RegExp(`${name}.*aixel 2번째 묶음 · 게임 1번째 묶음`) }).click()
     const preview = page.getByRole('region', { name: '그림 미리 보기' })
-    const comparison = preview.getByRole('group', { name: '게임 묶음과 aixel 묶음 비교' })
+    const comparison = preview.getByRole('group', { name: '게임 쪽과 aixel 묶음 비교' })
     await expectDifferentPictures(comparison)
     await expect(comparison.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
     await comparison.getByRole('button', { name: '겹쳐 보기' }).click()
