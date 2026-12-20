@@ -1,22 +1,43 @@
 extends RefCounted
 
 # Generated from app/src/shared/motionNames.json by npm run addon-versions.
-const IDLE_NAMES := ["idle","대기","서 있기","서있기"]
+const IDLE_NAMES := ["idle","대기","서 있기","서있기","stand"]
+const IDLE_COMPOSE := {"대":"대","기":"기","서":"서","있":"있","있":"있"}
 const TOP_DOWN := ["e", "s", "w", "n"]
 const QUARTER := ["se", "sw", "nw", "ne"]
 
 static var _warned_missing: Dictionary = {}
 
 
+static func available_motions(motions: Variant, folder: String) -> Dictionary:
+	var result := {}
+	if not motions is Dictionary:
+		return result
+	for name: String in motions:
+		if not motions[name] is Dictionary or name in ["", ".", ".."] or name.contains("/") or name.contains("\\"):
+			continue
+		var path := folder.path_join(name + ".png")
+		if FileAccess.file_exists(path) or ResourceLoader.exists(path, "Texture2D"):
+			result[name] = motions[name]
+	return result
+
+
+static func _is_idle(name: String) -> bool:
+	var normalized := name.strip_edges().to_lower()
+	for parts: String in IDLE_COMPOSE:
+		normalized = normalized.replace(parts, IDLE_COMPOSE[parts])
+	return normalized in IDLE_NAMES
+
+
 static func idle_name(motions: Variant) -> String:
 	if not motions is Dictionary:
 		return ""
 	for name: String in motions:
-		if name.strip_edges().to_lower() in IDLE_NAMES:
+		if _is_idle(name):
 			return name
 	for name: String in motions:
 		var entry: Variant = motions[name]
-		if entry is Dictionary and str(entry.get("of", "")).strip_edges().to_lower() in IDLE_NAMES:
+		if entry is Dictionary and _is_idle(str(entry.get("of", ""))):
 			return name
 	return ""
 
@@ -57,6 +78,19 @@ static func registered_anchor(entry: Dictionary) -> Variant:
 	if (x is int or x is float) and (y is int or y is float) and is_finite(x) and is_finite(y) and x == floor(x) and y == floor(y):
 		return Vector2(x, y)
 	return null
+
+
+static func picture_anchor(entry: Dictionary, base: Dictionary, saved: Vector2) -> Vector2:
+	var anchor: Variant = registered_anchor(entry)
+	if anchor == null:
+		anchor = registered_anchor(base)
+	var point: Vector2 = saved if anchor == null else anchor
+	var ground: Variant = ground_y(entry)
+	if ground == null:
+		ground = ground_y(base)
+	if ground != null:
+		point.y = float(ground)
+	return point
 
 
 static func sector(asset: Dictionary, facing: Vector2) -> String:

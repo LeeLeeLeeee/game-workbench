@@ -15,7 +15,7 @@ import { aixelBundleExportedAt, aixelBundleKind } from '../assets/aixelBundle'
 import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../shared/playAssets'
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
-import { readAssetInfo } from '../assets/layout'
+import { hasMotionPicture, readAssetInfo } from '../assets/layout'
 import { isRecord, readSettings } from '../workbench'
 import { paletteUpdate } from './palettes'
 import { sha256 } from '../infra/jsonStore'
@@ -464,7 +464,13 @@ export function folderSummary(folder: string): AixelFolderSummary {
   return {
     base: existsSync(picture) ? { path: picture, frameWidth: typeof base?.frameWidth === 'number' ? base.frameWidth : 0,
       frameHeight: typeof base?.frameHeight === 'number' ? base.frameHeight : 0, frameCount: 1 } : null,
-    motions: motions.map(({ name, frames }) => ({ name, frames })), colors: palette
+    motions: motions.map(({ name, frames, motion }) => {
+      const path = join(folder, name + '.png')
+      const { frameWidth, frameHeight, of } = motion
+      if (name === '기준그림' || !hasMotionPicture(folder, name) ||
+          typeof frameWidth !== 'number' || typeof frameHeight !== 'number') return { name, frames }
+      return { name, frames, ...(typeof of === 'string' ? { of } : {}), sheet: { path, frameWidth, frameHeight, frameCount: frames } }
+    }), colors: palette
   }
 }
 

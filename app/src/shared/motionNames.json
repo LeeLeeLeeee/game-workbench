@@ -1,5 +1,5 @@
 {
-  "idle": ["idle", "대기", "서 있기", "서있기"],
+  "idle": ["idle", "대기", "서 있기", "서있기", "stand"],
   "walk": ["walk", "걷기"],
   "attack": ["attack", "공격"],
   "shoot": ["shoot", "쏘기"]

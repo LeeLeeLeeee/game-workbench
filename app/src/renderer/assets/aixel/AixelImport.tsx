@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/aixelImport'
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
-import { MOTION_USE_LABEL, motionUse } from '../../motionUse'
+import { findMotionFor, MOTION_USE_LABEL, motionUse } from '../../motionUse'
 import { usesAixelRoomFormat } from '../../../shared/aixelImport'
 import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
@@ -297,11 +297,11 @@ function MotionPlayer({ gameId, plan, compare }: {
   gameId: string; plan: AixelImportPlan; compare: boolean
 }) {
   const playable = useMemo(() => plan.bundleSummary.motions
-    .filter((motion) => motion.sheet && (motion.frames > 1 || motionUse(motion.name) === 'idle' || (compare && motion.name !== '기준그림')))
+    .filter((motion) => motion.sheet && (motion.frames > 1 || findMotionFor([motion], 'idle') || (compare && motion.name !== '기준그림')))
     .map((motion) => ({ ...motion, file: compare ? plan.files.find((file) => file.images?.bundle?.path === motion.sheet?.path) : undefined })),
   [plan.bundleSummary.motions, plan.files, compare])
   const [picked, setPicked] = useState<string | null>(null)
-  const motion = playable.find((m) => m.name === picked) ?? playable.find((m) => motionUse(m.name) === 'idle') ?? playable[0]
+  const motion = playable.find((m) => m.name === picked) ?? findMotionFor(playable, 'idle') ?? playable[0]
   const sheet = useImage(gameId, motion?.sheet ?? null, false, plan.planHash)
   const gameRef = motion?.file?.images?.game ?? null
   const game = useImage(gameId, gameRef, false, motion?.file?.game ?? null)
@@ -690,8 +690,8 @@ const STAGE_HEIGHT = 400
 const FLOOR = 70
 
 /** 방에서의 크기: the asset next to a character already in the game, both at their game scale (4-2, 4-1d). */
-function SizeStage({ gameId, view, picture, measure, stamp, name, scale, onRatio, onHeight, onOriginalScale, disabled }: {
-  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; measure: 'length' | undefined; stamp: string; name: string; scale: number
+function SizeStage({ gameId, view, picture, pose, measure, stamp, name, scale, onRatio, onHeight, onOriginalScale, disabled }: {
+  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; pose?: AixelImageRef; measure: 'length' | undefined; stamp: string; name: string; scale: number
   onRatio: (ratio: number | null) => void
   onHeight: (height: number | null) => void
   onOriginalScale?: () => void
@@ -699,6 +699,7 @@ function SizeStage({ gameId, view, picture, measure, stamp, name, scale, onRatio
 }) {
   const ref = view.reference
   const mine = useImage(gameId, picture, false, stamp)
+  const standing = useImage(gameId, pose ?? null, false, stamp)
   const theirs = useImage(gameId, ref?.image ?? null)
   const myHeight = useOpaqueHeight(mine, measure)
   const theirHeight = useOpaqueHeight(theirs)
@@ -724,7 +725,7 @@ function SizeStage({ gameId, view, picture, measure, stamp, name, scale, onRatio
     <div className="ai-stage-floor" style={{ height: FLOOR }} />
     {base !== null && <div className="ai-stage-line" style={{ bottom: FLOOR + base * zoom }}><span>기준 키 {base}px</span></div>}
     {ref && sprite(theirs, ref.gameScale, '28%', `${ref.name} · 키 ${theirShown ?? '?'}px`)}
-    {sprite(mine, scale, '62%', `${name} · 게임 배율 ${formatGameScale(scale)}${shown !== null ? ` · ${sideText(measure, shown)}` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
+    {sprite(standing ?? mine, scale, '62%', `${name} · 게임 배율 ${formatGameScale(scale)}${shown !== null ? ` · ${sideText(measure, shown)}` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
   </div>
 }
 
@@ -1340,7 +1341,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
-            <SizeStage gameId={gameId} view={view} picture={beforeInstall ? plan.bundleSummary.base : installedNow?.base ?? null} measure={plan.bundleSummary.measure} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
+            <SizeStage gameId={gameId} view={view} picture={summary?.base ?? null}
+              pose={findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')?.sheet} measure={plan.bundleSummary.measure} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}
               onOriginalScale={beforeInstall ? () => changeValues({ ...values, gameScale: 1 }, 'gameScale') : undefined} />
             <p className="ai-sub">{beforeInstall ? 'aixel 판' : '게임 판'} · {summary ? summary.motions.length

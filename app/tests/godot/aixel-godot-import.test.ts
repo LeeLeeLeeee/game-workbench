@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -76,12 +76,21 @@ it('shows the imported standing frame or the saved base picture in top-down and 
       const plan = planImport(bundle, game)
       const result = applyImport(game, { bundle, planHash: plan.planHash, answers: {}, gameValues: plan.suggested ?? undefined })
       if (result.status !== 'installed') throw new Error(JSON.stringify(result))
+      const file = join(game, result.dir, 'asset.json')
+      const layout = JSON.parse(readFileSync(file, 'utf8'))
+      layout.motions.기준그림.anchor = [6, 13]
+      if (standing) {
+        layout.motions = { idle: layout.motions.기준그림, ...layout.motions }
+        layout.motions['서 있기'].anchor = [7, 11]
+        layout.motions['서 있기'].directionGroundY = 10
+      }
+      writeFileSync(file, JSON.stringify(layout))
       return ['top-down', 'side'].map((view) => ({
         version: 2, size: [8, 8], view, tileSize: 16,
         pass: [...Array(7).fill('........'), view === 'side' ? '########' : '........'],
         ground: { file: 'ground.png', size: [128, 128] },
         actors: [{ asset: 'hero', at: [64, view === 'side' ? 112 : 64], tag: 'player', scale: 1, order: 0 }],
-        actorAssets: { hero: { file: `res://${result.dir}/기준그림.png`, size: [16, 16], anchor: [8, 16] } }
+        actorAssets: { hero: { file: 'res://' + result.dir + (standing && view === 'side' ? '/서 있기.png' : '/기준그림.png'), size: [16, 16], anchor: [8, 16] } }
       }))
     })
     writeFileSync(join(game, 'rooms.json'), JSON.stringify(rooms))
@@ -103,6 +112,9 @@ func run():
 		await process_frame
 		var sprite := preview.player as Sprite2D
 		print("FRAME ", data.view, " ", sprite.texture.get_image().get_pixel(0, 0).to_html(false))
+		print("ANCHOR ", Vector2i(sprite.offset))
+		if data.view == "side":
+			print("BOX ", int(preview.fight._hurt_box_y({}, preview.fight.player)), " ", int(preview.fight._hurt_box_y({"groundY": 12}, preview.fight.player)))
 		preview.free()
 	quit()
 `)
@@ -112,6 +124,10 @@ func run():
     expect(run.stderr).not.toContain('SCRIPT ERROR')
     expect(run.stdout).toContain('NAMES ' + JSON.stringify(motionNames.idle))
     expect(run.stdout).toContain('FALLBACK 기준그림 공격')
+    expect(run.stdout.match(/^ANCHOR .+$/gm)).toEqual([
+      'ANCHOR (-7, -10)', 'ANCHOR (-7, -10)', 'ANCHOR (-6, -13)', 'ANCHOR (-6, -13)'
+    ])
+    expect(run.stdout.match(/^BOX .+$/gm)).toEqual(['BOX 3 2', 'BOX 0 -1'])
     expect(run.stdout.match(/^FRAME .+$/gm)).toEqual([
       'FRAME top-down 00ff00', 'FRAME side 00ff00', 'FRAME top-down ffffff', 'FRAME side ffffff'
     ])

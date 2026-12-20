@@ -41,8 +41,9 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_select({}, true)
 	_sprite = sprite
 	_asset = _read(asset_path)
-	_idle_name = Directions.idle_name(_asset.get("motions"))
 	_folder = asset_path.get_base_dir()
+	var available := Directions.available_motions(_asset.get("motions"), _folder)
+	_idle_name = Directions.idle_name(available)
 	_side = options.get("side", false)
 	_room_feet = options.get("roomFeet", false)
 	_legacy_fall = options.get("legacyFall", false)
@@ -53,6 +54,9 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_anchor = -rect.position
 	if sprite.flip_h:
 		_anchor.x = rect.size.x - _anchor.x
+	if not _room_feet and _idle_name != "":
+		var base: Variant = _asset.motions.get("기준그림")
+		_anchor = Directions.picture_anchor(available[_idle_name], base if base is Dictionary else {}, _anchor)
 	facing = (Vector2.LEFT if sprite.flip_h else Vector2.RIGHT) if _side else Vector2.ZERO
 	var settings := _read(SETTINGS)
 	var names: Variant = settings.get("names")

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
-import { findMotionFor } from '../../shared/motionUse'
+import { idleMotion } from '../../shared/motionUse'
 import { characterMotionSummary } from '../../shared/animation'
 import { isMotionHand } from '../../shared/weapon'
 import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
@@ -32,7 +32,7 @@ import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/k
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, shadeChecks, unreadableNormal, type Rgba } from './checks'
 import { WALL_SHADE_FILE, wallShadeSize } from '../../shared/maker/wall'
-import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
+import { hasMotionPicture, readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
 import { configuredRegistrationRoot } from './registeredDirectory'
 import { readRegistration } from './registrationState'
 import { readPresentation, readProductionPalette, type ProductionPalette } from './metadata'
@@ -147,22 +147,18 @@ function isCompanion(name: string, names: string[], suffix: string): boolean {
   return names.some((other) => other.toLowerCase() === base)
 }
 
-/**
- * Motion names in this asset's manifest order first, then the rest by name.
- * `<m>_n` (normal map) and `<m>_albedo` (reserved) are not motions when `<m>.png` is there.
- */
-function motionNames(all: string[], order: string[]): string[] {
-  const names = all.filter((name) => !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo'))
-  const rank = (name: string): number => {
-    const i = order.indexOf(name)
-    return i === -1 ? order.length : i
-  }
-  return names.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+/** Only registered pictures can be chosen when the folder has a motion list. */
+function motionNames(root: string, character: string, order: string[]): string[] {
+  const dir = join(root, character)
+  if (order.length) return order.filter((name) => hasMotionPicture(dir, name))
+  const all = pngNames(root, character)
+  return all.filter((name) => !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo')).sort((a, b) => a.localeCompare(b))
 }
 
 function motionFile(ctx: AssetContext, character: string, motion: string): string | null {
   if (ctx.charRoot === null) return null
   const dir = join(ctx.charRoot, character)
+  if (hasMotionPicture(dir, motion)) return join(dir, motion + '.png')
   if (!existsSync(dir)) return null
   const name = readdirSync(dir).find((file) => file.toLowerCase() === `${motion}.png`.toLowerCase())
   return name === undefined ? null : join(dir, name)
@@ -286,7 +282,7 @@ function readMotions(ctx: AssetContext, character: string, normalImage = false, 
   const layout = manifest ?? readAssetLayout(join(ctx.charRoot, character))
   const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
   const shade = wallShadeSize(readWallJson(join(ctx.charRoot, character, 'wall.json')))
-  return motionNames(pngNames(ctx.charRoot, character), Object.keys(layout.motions)).flatMap((motion) => {
+  return motionNames(ctx.charRoot, character, Object.keys(layout.motions)).flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
     return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production, shade) ?? []
   })
@@ -574,13 +570,13 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
   if (settings.characterDir === null) return null
   const charRoot = resolve(gamePath, settings.characterDir)
   const dir = join(charRoot, name)
-  const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
-  if (!pictures.length) return null
   try {
     const motions = readAssetLayout(dir).motions
-    const ordered = motionNames(pictures, Object.keys(motions))
-    const idle = findMotionFor(ordered.map((name) => ({ name, of: motions[name]?.of })), 'idle')
-    const motion = idle?.name ?? REFERENCE_MOTIONS.find((name) => pictures.includes(name)) ?? pictures[0]
+    const order = Object.keys(motions)
+    const ordered = motionNames(charRoot, name, order)
+    const motion = order.length ? idleMotion(ordered.map((name) => ({ name, of: motions[name]?.of })))?.name :
+      REFERENCE_MOTIONS.find((name) => ordered.includes(name)) ?? ordered[0]
+    if (!motion) return null
     const source = PNG.sync.read(readFileSync(join(dir, `${motion}.png`)))
     const layout = motions[motion]
     const frameWidth = layout?.frameWidth ?? source.width

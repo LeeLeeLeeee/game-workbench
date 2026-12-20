@@ -1201,6 +1201,55 @@ it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists th
   expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.attack !== undefined).toBe(pick === 'keep')
 })
 
+it('shows published and versioned rooms that pin a removed standing picture', () => {
+  writeMotionEdition(1, '서 있기', 1)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const room = 'generated/rooms/plaza'
+  const map = JSON.stringify({ actorAssets: { [shortName]: { file: 'res://' + destination + '/서 있기.png' } } })
+  mkdirSync(join(game, room, '3'), { recursive: true })
+  writeFileSync(join(game, room, '3/map.json'), map)
+  writeFileSync(join(game, room, 'published.tscn'), '[node]\nmap_json = ' + JSON.stringify(map) + '\n')
+  writeManifest({ exportVersion: 2 })
+  writeFileSync(join(bundle, 'asset.json'), readFileSync(join(fixtureDir, 'asset.json')))
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{ kind: 'removed-motion', gameName: '서 있기', uses: [
+    { file: room + '/published.tscn' }, { file: room + '/3/map.json' }
+  ] }])
+})
+
+it('previews the original idle before a newly added one even when the bundle reverses them', () => {
+  writeMotionEdition(1, '대기', 1)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const { motion, picture } = writeMotionEdition(2, '대기', 1)
+  addBundleFiles({
+    'asset.json': JSON.stringify({ ...layout, motions: { ...layout.motions, '서 있기': motion, 대기: motion } }),
+    '서 있기.png': picture
+  }, { motions: { ...fixture.motions, '서 있기': { motionId: '1d884470-da65-4716-b47c-db97869812b4' }, 대기: { motionId: attackId } } })
+  const plan = planAixelImport(bundle, game)
+  expect(plan.bundleSummary.motions.map(m => m.name)).toEqual(['기준그림', '대기', '서 있기'])
+  expect(apply(plan).status).toBe('updated')
+  expect(getCharacter(game, shortName)?.motions.map(m => m.name)).toEqual(['기준그림', '대기', '서 있기'])
+})
+
+it('ignores loose idle pictures and skips registered sheets that are missing', () => {
+  const { picture } = writeMotionEdition(1, '대기', 1)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const dir = join(game, destination)
+  renameSync(join(dir, '대기.png'), join(dir, '서 있기.png'))
+  expect(getCharacter(game, shortName)?.motions.map(m => m.name)).toEqual(['기준그림'])
+  expect(registeredThumb(game, shortName)?.frameWidth).toBe(64)
+  writeFileSync(join(dir, '대기.png'), picture)
+  expect(registeredThumb(game, shortName)?.frameWidth).toBe(2)
+})
+
+it('inherits the base hurtbox across idle frames and respects explicit invulnerability', () => {
+  const body = { id: 'body', from: 0, to: 0, box: { x: 1, y: 2, width: 3, height: 4 } }
+  const base = { name: '기준그림', fps: 10, sheet: { frameCount: 1 }, hurtboxes: [body] }
+  const idle = { name: '서 있기', fps: 10, sheet: { frameCount: 2 } }
+  expect(arenaRules('side', DEFAULT_SCENE, { motions: [base, idle] }).idle?.hurtboxes).toEqual([{ ...body, to: 1 }])
+  expect(arenaRules('side', DEFAULT_SCENE, { motions: [base, { ...idle, hurtboxes: [] }] }).idle?.hurtboxes).toEqual([])
+  expect(body.to).toBe(0)
+})
+
 function addBundleFiles(entries: Record<string, Buffer | string>, changes: Parameters<typeof writeManifest>[0] = {}) {
   const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8')) as typeof fixture
   for (const [path, bytes] of Object.entries(entries)) {
@@ -1472,7 +1521,7 @@ it('M53: a character plan carries each motion sheet with its play times; plannin
 })
 
 it.each([
-  ['서 있기', 1, '서 있기'], ['서있기', 1, '서있기'], ['대기', 2, '대기'], ['IDLE', 1, 'IDLE'], ['attack', 1, '기준그림']
+  ['서 있기', 1, '서 있기'], ['서있기', 1, '서있기'], ['대기', 2, '대기'], ['IDLE', 1, 'IDLE'], ['stand', 1, 'stand'], ['attack', 1, '기준그림']
 ] as const)('uses the standing frame in the room, card and arena after importing %s', (name, frames, expected) => {
   writeMotionEdition(1, name, frames)
   const plan = planAixelImport(bundle, game)

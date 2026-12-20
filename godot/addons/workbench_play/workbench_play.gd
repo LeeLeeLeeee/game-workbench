@@ -128,14 +128,23 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 	var fps: float = options.get("fps", 10.0)
 	var motion_fps: Dictionary = options.get("motionFps", {})
 	var motions: Dictionary = asset.get("motions", {})
-	var idle: String = options.get("motion", idle_motion(motions))
+	var available := Directions.available_motions(motions, character_asset.get_base_dir())
+	var idle: String = options.get("motion", idle_motion(available))
+	var resting := Assets.motion(asset, idle, motion_fps.get(idle, fps))
+	if not resting.is_empty() and not resting.has("hurtboxes") and available.has("기준그림"):
+		var base: Dictionary = available["기준그림"]
+		if base.get("hurtboxes") is Array:
+			resting.hurtboxes = base.hurtboxes.duplicate(true)
+			if base.get("frameCount") == 1:
+				for box: Dictionary in resting.hurtboxes:
+					box.to = resting.durations.size() - 1
 	_assets[id] = {"asset":asset,"fps":fps,"motionFps":motion_fps}
 	var position := actor.global_position
 	_positions[actor] = position
 	var target := {"id":id,"x":position.x,"y":position.y,"hp":hp,"resistance":options.get("resistance", 0),
 		"defense":options.get("defense", "normal"),"blockPercent":options.get("blockPercent", 0),
 		"invincibleMs":options.get("invincibleMs", 0),"stunUntil":0,"stopUntil":0,"hits":0,"lastHit":-10000,
-		"clock":0,"age":0,"motion":Assets.motion(asset, idle, motion_fps.get(idle, fps)),"reactions":{}}
+		"clock":0,"age":0,"motion":resting,"reactions":{}}
 	if options.has("facing"): target.initialFacing = options.facing
 	var defaults: Variant = asset.get("reactions")
 	var reactions: Dictionary = defaults.duplicate() if defaults is Dictionary else {}

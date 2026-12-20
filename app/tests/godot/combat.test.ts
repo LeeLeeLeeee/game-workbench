@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { fixturePng } from '../fixtures/png'
 import { runCombat } from '../../src/main/gym/combat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
@@ -46,6 +47,7 @@ it.skipIf(!existsSync(godot))('native combat respects asset reactions, item dama
     writeFileSync(join(game, 'project.godot'), 'config_version=5\n')
     writeFileSync(join(game, 'reaction-skill.json'), JSON.stringify(newSkill('attack', '공격', 'hero', 'attack', 2, 0, 'melee')))
     const motion = (id: string) => ({ durations: [100, 100], hurtboxes: [{ id, from: 0, to: 1, box: { x: 0, y: -10, width: 10, height: 10 } }] })
+    writeFileSync(join(game, 'idle.png'), fixturePng(2, 1, data => data.fill(255)))
     writeFileSync(join(game, 'reaction-asset.json'), JSON.stringify({
       motions: { attack: motion('attack'), idle: motion('idle'), flinch: motion('flinch'), stagger: motion('stagger') },
       reactions: { light: 'flinch', heavy: 'stagger' }

@@ -14,9 +14,9 @@ import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, rea
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
-import { isGroundY, readAssetInfo } from '../assets/layout'
+import { hasMotionPicture, isGroundY, readAssetInfo } from '../assets/layout'
 import { readPropLayers } from '../assets/propLayers'
-import { isPlainName, registeredAsset, registeredAssets } from '../assets/scan'
+import { registeredAsset, registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
@@ -301,7 +301,7 @@ export function roomResources(game: string, settings: MapSettings,
       const kind = meta.kind ?? (registeredSource(name, 'prop.json') ? 'prop' : 'character')
       if (kind !== 'character') throw new Error()
       const motions = Object.entries(meta.motions)
-        .filter(([id]) => isPlainName(id) && existsSync(join(game, from, id + '.png')))
+        .filter(([id, entry]) => isRecord(entry) && hasMotionPicture(join(game, from), id))
         .map(([name, entry]) => ({ name, of: isRecord(entry) && typeof entry.of === 'string' ? entry.of : undefined }))
       const motion = idleMotion(motions)?.name
       if (!motion) throw new Error()
@@ -313,10 +313,9 @@ export function roomResources(game: string, settings: MapSettings,
           width < 1 || height < 1 || width > sheet.width || height > sheet.height) throw new Error()
       const image = new PNG({ width, height })
       PNG.bitblt(sheet, image, 0, 0, width, height, 0, 0)
-      const registeredAnchor = isRecord(frame.anchor) ? [frame.anchor.x, frame.anchor.y] : frame.anchor
-      const rigGroundY = isRecord(frame.partRig) ? frame.partRig.groundY : undefined
-      const groundY = typeof rigGroundY === 'number' && Number.isInteger(rigGroundY) ? rigGroundY :
-        isGroundY(frame.directionGroundY, height) ? frame.directionGroundY : undefined
+      const base = meta.motions.기준그림
+      const anchor = actorAnchor(frame) ?? actorAnchor(base)
+      const groundY = actorGround(frame) ?? actorGround(base)
       actors[name] = {
         image: { width, height, data: new Uint8Array(image.data) },
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
@@ -324,8 +323,7 @@ export function roomResources(game: string, settings: MapSettings,
             meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
         ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         visibleBounds: visibleBounds(image),
-        anchor: propPoint(registeredAnchor) ? [registeredAnchor[0], groundY ?? registeredAnchor[1]] :
-          [Math.floor(width / 2), groundY ?? height],
+        anchor: [anchor?.[0] ?? Math.floor(width / 2), groundY ?? anchor?.[1] ?? height],
         file: join(from, `${motion}.png`)
       }
     } catch {
@@ -463,4 +461,17 @@ export function roomResources(game: string, settings: MapSettings,
     }
   }
   return { tiles, materials, props, actors, items, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
+}
+
+function actorAnchor(frame: unknown) {
+  if (!isRecord(frame)) return
+  const point = isRecord(frame.anchor) ? [frame.anchor.x, frame.anchor.y] : frame.anchor
+  return propPoint(point) ? point : undefined
+}
+
+function actorGround(frame: unknown) {
+  if (!isRecord(frame)) return
+  const rig = isRecord(frame.partRig) ? frame.partRig.groundY : undefined
+  if (typeof rig === 'number' && Number.isInteger(rig)) return rig
+  if (typeof frame.frameHeight === 'number' && isGroundY(frame.directionGroundY, frame.frameHeight)) return frame.directionGroundY
 }

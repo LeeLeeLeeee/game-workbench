@@ -132,6 +132,8 @@ test('previews one standing frame before installation and keeps a base-only bund
   const player = page.getByRole('region', { name: '동작 재생' })
   await expect(player.getByRole('button', { name: '대기 1컷' })).toHaveAttribute('aria-pressed', 'true')
   await expect(player.locator('.ai-frame > span')).toBeVisible()
+  const standing = await player.locator('.ai-frame > span').evaluate(el => getComputedStyle(el).backgroundImage)
+  await expect(page.locator('.ai-stage-actor').last().locator('span').last()).toHaveCSS('background-image', standing)
   await expect(player.getByRole('button', { name: '재생', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: /기준만 있는 기사/ }).click()
   await expect(page.locator('.ai-stage-tag').filter({ hasText: '기준만 있는 기사' })).toBeVisible()

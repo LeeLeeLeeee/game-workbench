@@ -431,8 +431,18 @@ it('prefers the registered base picture to walking when there is no idle motion'
   expect(openRoom(game, legacyRoom).actors.still_knight.file).toBe(join('assets/characters/still_knight', '기준그림.png'))
 
   cpSync(picture, join(folder, '서 있기.png'))
-  writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { walk: frame, ...meta.motions, '서 있기': frame } })
-  expect(openRoom(game, legacyRoom).actors.still_knight.file).toBe(join('assets/characters/still_knight', '서 있기.png'))
+  const standing = { ...frame, anchor: undefined }
+  const motions = { walk: frame, idle: frame, ...meta.motions, '서 있기': standing }
+  writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions })
+  expect(openRoom(game, legacyRoom).actors.still_knight).toMatchObject({
+    file: join('assets/characters/still_knight', '서 있기.png'), anchor: [41, 58]
+  })
+  writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { ...motions,
+    기준그림: { ...frame, directionGroundY: 54 }, '서 있기': { ...frame, anchor: [36, 51] } } })
+  expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([36, 54])
+  writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { ...motions,
+    '서 있기': { ...standing, directionGroundY: 53 } } })
+  expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([41, 53])
 })
 
 it('uses the imported foot row for actor previews and scenes and lets the room override it', () => {

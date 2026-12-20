@@ -126,16 +126,16 @@ func _ready() -> void:
 		var entry: Variant = motions.get(texture_path.get_file().get_basename()) if motions is Dictionary else null
 		var box_anchor_y := anchor.y
 		if not room_feet and entry is Dictionary:
-			var registered: Variant = Directions.registered_anchor(entry)
-			var ground: Variant = Directions.ground_y(entry)
+			var base: Variant = motions.get("기준그림")
+			if not base is Dictionary:
+				base = entry
+			anchor = Directions.picture_anchor(entry, base, anchor)
+			# Boxes without groundY were drawn against the original registration, before idle was selected.
+			var registered: Variant = Directions.registered_anchor(base)
 			if registered != null:
-				anchor = registered
-				box_anchor_y = anchor.y
-			elif ground != null:
-				# A snapshot may already have resolved groundY. Old boxes used the bottom row in that case.
-				box_anchor_y = asset.size[1]
-			if ground != null:
-				anchor.y = float(ground)
+				box_anchor_y = registered.y
+			elif base != entry or Directions.ground_y(base) != null:
+				box_anchor_y = float(base.get("frameHeight", asset.size[1]))
 		var sprite := Sprite2D.new()
 		sprite.name = mark.asset
 		sprite.centered = false

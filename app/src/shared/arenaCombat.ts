@@ -29,8 +29,13 @@ export function arenaRules(view: CombatView, scene: CombatScene, target?: { moti
     durations: m.durations ?? Array.from({ length: m.sheet.frameCount }, () => Math.round(1000 / (m.fps || 10))),
     hurtboxes: m.hurtboxes, loop: m.loop
   })
+  const idle = data(idleMotion(motions))
+  if (idle && !idle.hurtboxes) {
+    const base = motions.find((m) => m.name === '기준그림')
+    idle.hurtboxes = base?.hurtboxes?.map(box => base.sheet.frameCount === 1 ? { ...box, to: idle.durations.length - 1 } : box)
+  }
   return { view, hurtbox: scene.hurtbox ?? DEFAULT_SCENE.hurtbox, floorY: COMBAT_FLOOR, ...(damage && { itemDamage: damage }),
-    idle: data(idleMotion(motions)),
+    idle,
     reactions: { light: data(motions.find((m) => m.name === scene.reactions.light)),
       heavy: data(motions.find((m) => m.name === scene.reactions.heavy)), down: data(motions.find((m) => m.name === scene.reactions.down)),
       death: data(motions.find((m) => m.name === scene.reactions.death)) } }

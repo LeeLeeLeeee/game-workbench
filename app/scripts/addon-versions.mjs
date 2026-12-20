@@ -12,7 +12,15 @@ const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const directions = join(app, '..', 'godot', 'addons', 'workbench_play', 'directions.gd')
 const { idle } = JSON.parse(readFileSync(join(app, 'src/shared/motionNames.json'), 'utf8'))
 const script = readFileSync(directions, 'utf8')
+// Godot has no String.normalize(). Compose just the syllables used by the idle names.
+const compose = Object.fromEntries([...new Set(idle.join(''))].flatMap(letter => {
+  const parts = letter.normalize('NFD')
+  if (parts === letter) return []
+  const partial = parts.slice(0, -1).normalize('NFC') + parts.at(-1)
+  return [[parts, letter], [partial, letter]]
+}))
 const updated = script.replace(/^const IDLE_NAMES := .*$/m, () => `const IDLE_NAMES := ${JSON.stringify(idle)}`)
+  .replace(/^const IDLE_COMPOSE := .*$/m, () => 'const IDLE_COMPOSE := ' + JSON.stringify(compose))
 if (updated !== script) writeFileSync(directions, updated)
 
 const sha = (content) => createHash('sha256').update(content).digest('hex')
