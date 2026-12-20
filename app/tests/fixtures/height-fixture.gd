@@ -17,10 +17,6 @@ func _check() -> void:
 	out.movements = expected.movements.map(func(m: Dictionary) -> Dictionary:
 		return {"from": m.from, "to": m.to, "open": room.can_move(cell.call(m.from), cell.call(m.to)), "back": room.can_move(cell.call(m.to), cell.call(m.from))})
 	# Actors as the preview scene adds them: a ground root and a lifted picture.
-	var runs: Array = room._make_shadow(Vector2i.ONE)
-	var corner := Vector2(INF, INF)
-	for run: Rect2i in runs:
-		corner = Vector2(minf(corner.x, run.position.x), minf(corner.y, run.position.y))
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://room32/map.json"))
 	var actors := {}
 	var order := []
@@ -32,7 +28,7 @@ func _check() -> void:
 		room.add_actor(actor, int(mark.order), picture)
 		var height: float = room.height_at(actor.position)
 		var foot := actor.position - Vector2(0, height)
-		actors[mark.asset] = {"foot": [foot.x, foot.y], "height": height, "shadowOrigin": [foot.x + corner.x, foot.y + corner.y], "sortY": room._actor_sort(actor)}
+		actors[mark.asset] = {"foot": [foot.x, foot.y], "height": height, "sortY": room._actor_sort(actor)}
 		order.append({"name": mark.asset, "sortY": room._actor_sort(actor), "rank": 1, "order": int(mark.order)})
 	out.actors32 = actors
 	order.append({"name": "wall_3_8", "sortY": room.cell_center(Vector2i(3, 8)).y, "rank": 0, "order": 0})

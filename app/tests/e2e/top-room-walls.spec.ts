@@ -306,7 +306,7 @@ test('says why a wall set of another view cannot go in the rooms, and what to do
   await shot('import-other-view')
 })
 
-test('imports box walls and floor doors, edits the walls and restores the shades on reopen', async () => {
+test('imports box walls and floor doors, edits the walls and reopens legacy wall data', async () => {
   test.setTimeout(90_000)
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'top-down', tileSize: TOP_WALL_TILE }))
   registerRoom('box_source')
@@ -342,18 +342,16 @@ test('imports box walls and floor doors, edits the walls and restores the shades
 
   const saved = () => readPlacement(game, 'box_room')
   const painted = () => saved().walls.flatMap((row, y) => row.flatMap((key, x) => key === wall ? [[x, y]] : []))
-  const boxPieces = (current: RoomPlacement) => topWallPieces(topWallGrid(current), { [wall]: { shape: 'box', shade: true } })
+  const boxPieces = (current: RoomPlacement) => topWallPieces(topWallGrid(current), { [wall]: { shape: 'box' } })
   const verifyPieces = () => {
     const current = saved()
     const expected = boxPieces(current)
     expect(current.wallPieces).toEqual(expected.pieces)
-    expect(current.wallShades).toEqual(expected.shades)
+    expect(current).not.toHaveProperty("wallShades")
   }
   const addonRow = room().locator('.room-addon-slot')
   const addonSummary = addonRow.locator('summary').first()
-  // An open wall has no shades (they lie only on closed floor), so only the box walls need the new add-on here.
   const addonWarning = addonRow.getByText(/상자 벽을 게임에서 쓰려면 새 실행 애드온 필요/)
-  const shadeWarning = addonRow.getByText(/상자 벽, 벽 그늘.*실행 애드온 필요/)
   await expect(addonSummary).toBeHidden()
   const rowHeight = (await addonRow.boundingBox())?.height ?? 0
   expect(rowHeight).toBeGreaterThan(0)
@@ -392,11 +390,10 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   await expect.poll(() => saved().walls[7][9]).toBe(wall)
   verifyPieces()
   await expect(addonSummary).toBeVisible()
-  // The closed room has shades, and the add-on note names them too.
   await addonSummary.click()
-  await expect(shadeWarning).toBeVisible()
+  await expect(addonWarning).toBeVisible()
   await addonSummary.click()
-  await expect(shadeWarning).toBeHidden()
+  await expect(addonWarning).toBeHidden()
   expect(await board.boundingBox()).toEqual(initialBoard)
   await shot('box-room')
 
@@ -420,16 +417,17 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   await shot('box-right-door')
 
   await list()
-  const { wallShades, ...withoutShades } = saved()
-  expect(wallShades?.length).toBeGreaterThan(0)
-  writeFileSync(placementPath(game, 'box_room'), JSON.stringify(withoutShades))
+  const oldPlacement = { ...saved(), wallShades: [{ at: [1, 1], set: wall, piece: 2 }] }
+  const oldShade = readFileSync(join(assets, wall, 'shade.png'))
+  writeFileSync(placementPath(game, 'box_room'), JSON.stringify(oldPlacement))
   await openRoom('make', 'box_room')
-  await expect.poll(() => saved().wallShades).toEqual(wallShades)
-  verifyPieces()
+  await expect(roomButton('벽')).toBeVisible()
+  expect(readFileSync(join(assets, wall, 'shade.png'))).toEqual(oldShade)
+  expect(saved().wallPieces).toEqual(boxPieces(saved()).pieces)
   await shot('box-reopened')
 
   const godot = room().getByRole('region', { name: 'Godot에서 해 보기' })
-  const blocked = '상자 벽, 벽 그늘, 바닥 층 문틀 · 게임에서 그리려면 새 실행 애드온이 필요합니다.'
+  const blocked = '상자 벽, 바닥 층 문틀 · 게임에서 그리려면 새 실행 애드온이 필요합니다.'
   await godot.getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }).click()
   await room().getByRole('dialog', { name: / 방을 게임에 넣을까요\?$/ }).getByRole('button', { name: '확인하고 넣기' }).click()
   const review = room().getByRole('region', { name: '등록 미리보기' })

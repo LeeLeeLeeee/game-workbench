@@ -372,17 +372,18 @@ def test_quarter_front_wall_preference_survives_redo_before_painting_walls(map_d
     assert read(path)["lowFrontWalls"] is low
 
 
-def test_quarter_map_embeds_the_production_palette_for_packaged_shadows(map_dir):
+def test_quarter_map_ignores_legacy_shadow_data(map_dir):
     settings(map_dir, {**SETTINGS, "view": "quarter"})
-    palette = map_dir.parents[2] / "palettes/game.gpl"
-    palette.parent.mkdir()
-    palette.write_text("GIMP Palette\n0 0 0 Black\n", encoding="utf-8")
     base(map_dir)
-
     assert map_tool.run(map_dir, no_props=True) == 0
-    colors = [terrain["color"] for terrain in TERRAINS]
-    assert read(map_dir / "map.json")["shadowPalette"] == colors
-    assert read(map_dir / "05-map/placement.json")["shadowPalette"] == colors
+    path = map_dir / "05-map/placement.json"
+    original = read(path)
+    status.write_json_atomic(path, {**original, "shadowPalette": ["#101820"], "wallShades": [{"set": "old"}]})
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, no_props=True) == 0
+    for file in (path, map_dir / "map.json"):
+        assert "shadowPalette" not in read(file)
+        assert "wallShades" not in read(file)
 
 
 @pytest.mark.parametrize("source", ["work", "maker", "game"])

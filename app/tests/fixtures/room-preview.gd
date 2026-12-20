@@ -21,6 +21,8 @@ func _run() -> void:
 	root.size = Vector2i(320, 180)
 	await process_frame
 	print("SIDE_ROOM " + JSON.stringify([before, _fits_room()]))
+	var side_room: Node2D = side.get("room")
+	print("SIDE_WITHOUT_SHADOWS " + str(not side_room.has_node("Shadows")))
 	side.free()
 
 	# No player yet: the whole room fits the window, as before W59a.
@@ -49,13 +51,14 @@ func _run() -> void:
 		await process_frame
 	print("TOP_DOWN_WALK " + str(player.position.x > start.x and player.position.y == start.y))
 
+	var top_room: Node2D = top_down.get("room")
+	print("TOP_WITHOUT_SHADOWS " + str(not top_room.has_node("Shadows") and not top_room.has_node("WallFloor/WallShades")))
 	top_down.free()
 	var quarter := load("res://quarter/preview.tscn").instantiate() as Node2D
 	root.add_child(quarter)
 	var ordinary := quarter.get("player") as Node2D
 	var baked := quarter.find_child("baked", true, false)
 	var shadow := &"workbench_shadow_footprint"
-	print("QUARTER_BAKED_SHADOW " + str(ordinary.has_meta(shadow) and baked != null and not baked.has_meta(shadow)))
 	var room: Node2D = quarter.get("room")
 	var direct := Sprite2D.new()
 	var texture := ImageTexture.create_from_image(Image.load_from_file("res://baked/actor.png"))
@@ -71,9 +74,9 @@ func _run() -> void:
 	animated.sprite_frames.add_frame("default", atlas)
 	lifted.add_child(animated)
 	room.add_actor(lifted, 3, animated)
-	var override := Sprite2D.new()
-	override.texture = texture
-	room.add_actor(override, -1, null, false)
-	print("ACTOR_BAKED_FROM_ASSET " + str(not direct.has_meta(shadow) and not lifted.has_meta(shadow)
-		and override.has_meta(shadow)))
+	print("ACTORS_WITHOUT_SHADOWS " + str(baked != null and ordinary != null
+		and direct.get_parent() != null and lifted.get_parent() != null
+		and not direct.has_meta(shadow) and not lifted.has_meta(shadow)
+		and not ordinary.has_meta(shadow) and not baked.has_meta(shadow)
+		and not room.has_node("Shadows") and not room.has_node("WallFloor/WallShades")))
 	quit()

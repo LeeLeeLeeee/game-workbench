@@ -1087,28 +1087,26 @@ it('blocks a pending wall set added to the room with the wall tool', () => {
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: false, message: expect.stringContaining('gray_wall이 아직 확정 전') })
 })
 
-it('publishes the shadow palette to an older installed room with unchanged placement', () => {
+it('opens a legacy room without rendering or rewriting stored shadow data', () => {
   const revision = saveRoomWithWalls([[7, 7]])
   expect(publishRoom(game, 'new_room', revision)).toMatchObject({ ok: true })
   const name = 'new_room'
   const registered = registeredRoomPath(game, name)
   const maker = join(game, 'art/make', name)
   const path = join(registered, 'map.json')
-  const { shadowPalette, ...oldMap } = JSON.parse(readFileSync(path, 'utf8'))
-  expect(shadowPalette).toEqual(['#101820', '#2b323a', '#5a646e'])
+  const oldMap = { ...JSON.parse(readFileSync(path, 'utf8')), shadowPalette: ['#101820'], wallShades: [{ at: [1, 1], set: 'old', piece: 2 }] }
   for (const folder of [registered, maker]) writeJsonAtomic(join(folder, 'map.json'), oldMap)
   const recordFile = join(maker, 'registered-v2.json')
   const record = JSON.parse(readFileSync(recordFile, 'utf8'))
   record.files['map.json'].sha256 = sha256File(path)
   writeJsonAtomic(recordFile, record)
+  const before = readFileSync(path)
 
-  // The installed room has no shadow palette yet, so it differs from the game until it is published again.
   const room = openRoom(game, name)
-  expect(room).toMatchObject({ inGame: false, changedMaterials: [], placement: { shadowPalette } })
-  expect(registrationPreview(game, name)?.state).toBe('current')
-  expect(publishRoom(game, name, room.revision)).toMatchObject({ ok: true })
-  expect(JSON.parse(readFileSync(path, 'utf8')).shadowPalette).toEqual(shadowPalette)
-  expect(openRoom(game, name).inGame).toBe(true)
+  expect(room).toMatchObject({ inGame: true, changedMaterials: [] })
+  expect(room.placement).not.toHaveProperty('shadowPalette')
+  expect(room.placement).not.toHaveProperty('wallShades')
+  expect(readFileSync(path)).toEqual(before)
 })
 
 it('keeps a valid hand-picked wall piece in the working and published room', () => {
@@ -1786,7 +1784,7 @@ it('publishes a room with wall pieces, an expanded preview, and an open route th
   const groundPixel = ((fy + 2) * ground.width + fx) * 4
   const shadowPixel = ((fy + 2 + oy) * preview.width + fx + ox) * 4
   expect([...ground.data.subarray(groundPixel, groundPixel + 4)]).toEqual([52, 59, 63, 255])
-  expect([...preview.data.subarray(shadowPixel, shadowPixel + 4)]).toEqual([43, 50, 58, 255])
+  expect([...preview.data.subarray(shadowPixel, shadowPixel + 4)]).toEqual([52, 59, 63, 255])
 })
 
 it.each([

@@ -53,7 +53,7 @@ async function capture({ preview = [] as string[], occluder = 'wall' as 'wall' |
       props: occluder === 'box' ? [{ name: 'box', x: 5, y: 7, order: 1 }] : boxInFront ? [{ name: 'box', x: 6, y: 8, order: 1 }] : [],
       actors: [{ asset: 'hero', at: [84, 48], scale: 1, tag: 'npc', order: 0 }],
       actorAssets: { hero: { file: 'res://hero.png', size: [12, 24], anchor: [6, 24] } },
-      shadowPalette: [], terrain: [], terrains: [], missingTilesets: [], junctions: 0, tilesets: [],
+      terrain: [], terrains: [], missingTilesets: [], junctions: 0, tilesets: [],
       wallSets: [{ name: 'wall', height: 32, lowHeight: 8 }],
       walls: Array.from({ length: 12 }, (_, y) => Array.from({ length: 16 }, (_, x) => occluder === 'wall' && x === 5 && y === 7 ? 'wall' : null)),
       wallPieces: Array.from({ length: 12 }, (_, y) => Array.from({ length: 16 }, (_, x) => occluder === 'wall' && x === 5 && y === 7 ? 3 : -1)),

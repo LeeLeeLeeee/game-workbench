@@ -87,7 +87,7 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       ...top, pass: walls(true, 0), actors: [{ asset: 'knight', at: [72, 72], tag: 'player', scale: 1, order: 0 }], actorAssets,
       exits: [{ ...frames, id: 'north', cell: [4, 0], link: { room: 'hall', exit: 'south' } }]
     }))
-    // R1e: the same lamp as room-versions.test.ts and test_shadow.py, its anchor and light off centre, placed at 「배치 배율」 2
+    // R1e: the same lamp as room-versions.test.ts, its anchor and light off centre, placed at 「배치 배율」 2
     // facing left in a quarter room: foot (128, 64), picture from x 100 to 140 and y 40, light at (108, 48). The picture is
     // red on its left half and blue on its right, so facing left it starts blue.
     const lamp = new PNG({ width: 20, height: 12, fill: true })

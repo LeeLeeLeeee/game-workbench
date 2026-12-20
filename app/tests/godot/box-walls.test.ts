@@ -7,7 +7,7 @@ const godot = process.env.GODOT_BIN ?? (process.platform === 'darwin' ? '/Applic
 const runner = join(__dirname, '../../../godot/tests/box_walls.mjs')
 
 it.skipIf(!existsSync(godot) && spawnSync(godot, ['--version']).status !== 0)(
-  'loads and draws box walls, shades and doors in Godot', () => {
+  'loads and draws box walls and doors in Godot', () => {
     const result = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 90_000 })
     const output = result.stdout + result.stderr
     expect(result.error, output).toBeUndefined()

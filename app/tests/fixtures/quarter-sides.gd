@@ -27,7 +27,7 @@ func _check() -> void:
 		room.position = Vector2(0, 0 if flat else 12)
 		viewport.add_child(room)
 		var folder := "res://" + label
-		if not room.open(folder, {"outside_floor": false, "asset_root": "res://assets", "silhouettes": false, "shadows": not flat}) or not room.problems.is_empty():
+		if not room.open(folder, {"outside_floor": false, "asset_root": "res://assets", "silhouettes": false}) or not room.problems.is_empty():
 			print(room.problems)
 			quit(1)
 			return

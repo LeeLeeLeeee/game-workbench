@@ -3,14 +3,6 @@ import type { MapV3 } from './map'
 import type { Point } from './projection'
 import { roomImage, sidePixel, type RoomImage } from './roomGround'
 import type { RoomWallSets } from './roomWalls'
-import rules from './shadowRules.json'
-
-function paletteEnds(palette: string[] = []) {
-  const colors = palette.map((color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)))
-  const luma = (rgb: number[]) => rgb.reduce((sum, c, i) => sum + c * rules.luma[i], 0)
-  colors.sort((a, b) => luma(a) - luma(b))
-  return { dark: [...(colors[0] ?? [38, 38, 38]), 255], light: [...(colors.at(-1) ?? [230, 230, 230]), 255] }
-}
 
 function bounds(points: Point[]) {
   return [
@@ -42,7 +34,7 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
   }
   const set = Object.hasOwn(wallSets, map.heightFaces) ? wallSets[map.heightFaces] : undefined
   const corner = set?.lowHeight === map.heightStep ? set.low[set.masks[65]] : undefined
-  const { dark, light } = paletteEnds(map.shadowPalette)
+  const dark = [38, 38, 38, 255], light = [230, 230, 230, 255]
   const sprites = tiles.map(({ cell, surfaces, sortY }) => {
     const id = map.terrain[cell[1]][cell[0]]
     const style = ground.floor && !stairs.has(cell.join()) && Object.hasOwn(ground.floor.styles, id) ? ground.floor.styles[id] : undefined

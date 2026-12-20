@@ -80,21 +80,15 @@ function checkWallPixels(file, map, atlas, variants) {
   assert.deepEqual(pixel(image, tile / 2, tile / 2), ground, 'A hidden wall leaves the floor visible')
 }
 
-function checkShadedFloor(file, map, shades, movingGround) {
+function checkFloorWithoutShadows(file, map, movingGround) {
   const image = png(file)
   const tile = map.tileSize
-  const seenShades = new Set()
-  for (const { at: [x, y], piece } of map.wallShades) {
-    seenShades.add(piece)
+  for (const { at: [x, y] } of map.wallShades) {
     const base = x === 3 && y === 1 ? movingGround : ground
     for (let py = 0; py < tile; py++) for (let px = 0; px < tile; px++) {
-      const rgba = pixel(image, x * tile + px, y * tile + py)
-      const alpha = pixel(shades, piece * tile + px, py)[3]
-      const expected = base.map((channel, i) => i === 3 ? channel : Math.round(channel * (255 - alpha) / 255))
-      assert.ok(rgba.every((channel, i) => Math.abs(channel - expected[i]) <= 1), `${file} shade at ${x},${y} pixel ${px},${py}`)
+      assert.deepEqual(pixel(image, x * tile + px, y * tile + py), base, `${file} floor at ${x},${y} pixel ${px},${py}`)
     }
   }
-  assert.equal(seenShades.size, 4, 'The cross covers every shade')
 }
 
 function checkDoors(map) {
@@ -136,6 +130,7 @@ try {
   box.writeBoxWallFixture(project)
   top.writeTopWallFixture(project, 2)
   const cross = box.boxRoomFixture(box.BOX_CROSS_ROOM)
+  cross.wallShades = [{ at: [3, 1], set: box.BOX_WALL_SET, piece: 0 }, { at: [3, 2], set: box.BOX_WALL_SET, piece: 2 }]
   cross.walls[0][0] = box.BOX_WALL_SET
   writeRoom('cross', cross, box.BOX_CROSS_ROOM)
   const crossMap = readJson('cross/map.json')
@@ -164,7 +159,7 @@ try {
     json(`${label}/${asset}/wall.json`, meta)
     write(`${label}/${asset}/walls.png`, files[`${asset}/walls.png`])
     if (meta.shade) write(`${label}/${asset}/shade.png`, files[`${asset}/shade.png`])
-    writeRoom(label, { ...smallCross, wallShades: meta.shade ? smallCross.wallShades : [] }, box.BOX_CROSS_ROOM)
+    writeRoom(label, { ...smallCross, wallShades: [{ at: [3, 1], set: box.BOX_WALL_SET, piece: 2 }] }, box.BOX_CROSS_ROOM)
   }
   const boxMeta = readJson(`${asset}/wall.json`)
   const boxAtlas = readFileSync(join(project, asset, 'walls.png'))
@@ -197,7 +192,6 @@ try {
   mixed.exits[2].frameFlip = true
   writeRoom('mixed', mixed, ['###D###', '#.#...#', 'D.....D', '#.....#', '###D###'])
   const mixedMap = readJson('mixed/map.json')
-  mixedMap.wallShades = mixedMap.wallShades.filter(({ at: [x, y] }) => x !== 2 || y !== 1)
   mixedMap.props = [{ name: 'marker', x: 2, y: 3, offset: [0, 10] }]
   json('mixed/map.json', mixedMap)
   json('assets/marker/prop.json', { anchor: [10, 18], footprint: [1, 1] })
@@ -219,18 +213,15 @@ try {
   }
   run('--headless')
   run('--', 'capture', ...(captureDir ? ['walk'] : []))
-  const shades = png(`${asset}/shade.png`)
   checkWallPixels('cross.png', cross, png(`${asset}/walls.png`), 4)
-  checkShadedFloor('cross.png', cross, shades, groundCuts[0])
-  checkShadedFloor('cross-motion.png', cross, shades, groundCuts[1])
+  checkFloorWithoutShadows('cross.png', cross, groundCuts[0])
+  checkFloorWithoutShadows('cross-motion.png', cross, groundCuts[1])
   assert.deepEqual(pixel(png('cross/map-ground.png'), 97, 33), ground, 'The floor PNG stays unchanged')
   for (const variants of [1, 2, 3]) {
     checkWallPixels(`variants-${variants}.png`, smallCross, png(`variants-${variants}/${asset}/walls.png`), variants)
   }
-  for (const { at: [x, y] } of smallCross.wallShades) {
-    assert.deepEqual(pixel(png('variants-1.png'), x * smallCross.tileSize, y * smallCross.tileSize),
-      ground, 'A set without shade leaves the floor visible')
-  }
+  assert.deepEqual(pixel(png('variants-1.png'), 3 * smallCross.tileSize, smallCross.tileSize),
+    ground, 'A set without shade leaves the floor visible')
   checkDoors(doors)
   const image = png('mixed.png')
   assert.deepEqual(pixel(image, 80, 20), [95, 85, 110, 255], 'W93 wall rises over the box wall')

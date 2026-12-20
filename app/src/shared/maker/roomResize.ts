@@ -177,7 +177,6 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     terrain: grid((x, y) => room.terrain[y]?.[x] ?? fill),
     walls: grid(wallAt),
     wallPieces: grid((x, y) => room.wallPieces[y]?.[x] ?? -1),
-    ...(room.wallShades && { wallShades: room.wallShades.flatMap((shade) => keeps(shade.at) ? [{ ...shade, at: move(shade.at) }] : []) }),
     wallPieceOverrides: atCell(roomWallOverrides(room, wallSets), (cell) => cell, '벽 조각 고정', (_, cell) => cell),
     terrainEdits: atCell(room.terrainEdits ?? [], cellOf, '지형 고침', (entry, [x, y]) => ({ ...entry, x, y })),
     passEdits: atCell(room.passEdits, cellOf, '통행 고침', (entry, [x, y]) => ({ ...entry, x, y })),

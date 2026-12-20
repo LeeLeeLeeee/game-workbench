@@ -33,7 +33,6 @@ var _ms := 0.0
 
 ## The sprite shows its base picture when bound. Its offset places the feet at its origin.
 func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
-	sprite.set_meta(&"workbench_character_asset", asset_path)
 	_names = DEFAULT_NAMES.duplicate()
 	_sheets.clear()
 	_choices.clear()

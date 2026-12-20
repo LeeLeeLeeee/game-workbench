@@ -81,7 +81,7 @@ function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, 
 
 /**
  * Quarter rooms continue their floor, darker, outside the diamond. The outside samples come from the plain `ground`;
- * `stage` is drawn over them with its shadows. The rectangle is in room pixels, by default the ground's own.
+ * `stage` is drawn over them. The rectangle is in room pixels, by default the ground's own.
  */
 export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomImage = stage,
   left = 0, top = 0, width = stage.width, height = stage.height, modern = false, exteriorOpacity = 1, interiorOpacity = 1, combinedGround?: Pick<RoomImage, 'width' | 'height'>): RoomImage {

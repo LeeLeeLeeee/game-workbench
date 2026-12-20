@@ -6,7 +6,6 @@ import type { Point } from '../../src/shared/maker/projection'
 import { emptyRoom, roomFrame, roomPreview, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { roomLitPreview } from '../../src/shared/maker/roomLight'
-import { shadowStamp } from '../../src/shared/maker/shadow'
 import map32 from '../fixtures/height-room/map.json'
 import map18 from '../fixtures/height-room/map-18.json'
 import expected from '../fixtures/height-room/expected.json'
@@ -50,7 +49,7 @@ describe('shared height fixtures', () => {
     expect(cells).toHaveLength(32)
     const ground = roomImage(...room.ground.size)
     for (let i = 0; i < ground.data.length; i += 4) ground.data.set([115, 90, 70, 255], i)
-    const render = (opacity: number) => roomFrame(ground, room, {}, [], {}, cells, opacity).ground.data
+    const render = (opacity: number) => roomFrame(ground, room, [], {}, cells, opacity).ground.data
     const plain = render(0)
     const hatched = render(1)
     const pixel = (data: Uint8Array, x: number, y: number) => {
@@ -64,7 +63,7 @@ describe('shared height fixtures', () => {
   })
 
   it('hatches unreachable floor and raised tops under opaque props and actors', () => {
-    const room: RoomPlacement = { ...map, shadowPalette: [],
+    const room: RoomPlacement = { ...map,
       props: [{ name: 'table', x: 8, y: 5, pass: 'block', order: 0 }],
       actors: [{ asset: 'actor', at: projectHeight(map, [10.5, 5.5]), scale: 1, order: 1, tag: '' }] }
     const ground = roomImage(...room.ground.size)
@@ -74,7 +73,7 @@ describe('shared height fixtures', () => {
     const props = { table: { image: object, anchor: [0, 6] as Point, footprint: [1, 1] as Point } }
     const sprites = roomSprites(room, props, { actor: { image: object, anchor: [0, 0], file: '', visibleBounds: null } })
     const render = (cells?: Point[]) => {
-      const frame = roomFrame(ground, room, props, sprites, {}, cells)
+      const frame = roomFrame(ground, room, sprites, {}, cells)
       const { image, geometry } = roomPreview(frame.ground, frame.sprites)
       return ([x, y]: Point) => {
         const i = ((y + geometry.origin[1]) * image.width + x + geometry.origin[0]) * 4
@@ -113,7 +112,7 @@ describe('shared height fixtures', () => {
   it.each([['map.json', map32], ['map-18.json', map18]] as const)('matches Python preview pixels for %s', (file, fixture) => {
     const map = layout(fixture)
     const room = { ...map, actors: map.actors.map((actor) => ({ ...actor, scale: 1.5 })),
-      shadowPalette: ['#302820', '#605040', '#dfcbaa'], brightness: 70 }
+      brightness: 70 }
     const ground = roomImage(...room.ground.size)
     for (let y = 0; y < ground.height; y++) for (let x = 0; x < ground.width; x++) {
       const [a, b] = unprojectHeight(room, [x + 0.5, y + 0.5])
@@ -129,19 +128,18 @@ describe('shared height fixtures', () => {
       masks: { 65: 0 }, fallback: 0, high: {}, low: { 0: corner } } }
     const actors = Object.fromEntries(room.actors.map(({ asset }) => [asset,
       { image: actor, anchor: [1, 3] as Point, file: '', visibleBounds: null }]))
-    const frame = roomFrame(ground, room, {}, roomSprites(room, {}, actors), walls)
+    const frame = roomFrame(ground, room, roomSprites(room, {}, actors), walls)
     const { image, geometry } = roomLitPreview(frame.ground, ground, room, frame.sprites)
 
     expect([geometry, createHash('sha256').update(image.data).digest('hex')]).toEqual(expected.heightPreview[file])
   })
 
-  it('keeps actors at ground coordinates while ordering and casting shadows on their surfaces', () => {
-    const { offset } = shadowStamp(map.tileSize, [1, 1])
+  it('keeps actors at ground coordinates and sorts them by their raised surfaces', () => {
     const actors = map.actors.map(({ asset, at, order }) => {
       const height = grid.at(at)
       const foot = [at[0], at[1] - height]
       const sortY = heightSortY(at[1], height)
-      expect({ height, foot, sortY, shadowOrigin: [foot[0] + offset[0], foot[1] + offset[1]] })
+      expect({ height, foot, sortY })
         .toEqual(expected.actors32[asset as keyof typeof expected.actors32])
       return { name: asset, sortY, order }
     })

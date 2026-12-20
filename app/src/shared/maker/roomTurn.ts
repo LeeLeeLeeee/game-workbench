@@ -59,8 +59,8 @@ export function unturnPropFoot(room: RoomPlacement, foot: Point, r: QuarterTurn,
   return { cell, foot: [fx + foot[0] - tx, fy + foot[1] - ty] }
 }
 
-/** The parts of a turned room that do not follow its placements: grids, wall pieces and shades. */
-export type TurnedGround = Pick<RoomPlacement, 'size' | 'walls' | 'wallPieces' | 'terrain' | 'pass' | 'passEdits' | 'wallShades'>
+/** The parts of a turned room that do not follow its placements: grids and wall pieces. */
+export type TurnedGround = Pick<RoomPlacement, 'size' | 'walls' | 'wallPieces' | 'terrain' | 'pass' | 'passEdits'>
 
 export function turnedGround(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSets): TurnedGround {
   const size = quarterViewSize(room.size, r)
@@ -69,20 +69,19 @@ export function turnedGround(room: RoomPlacement, r: QuarterTurn, sets: RoomWall
     const [x, y] = quarterMapCell([u, v], room.size, r)
     return grid[y][x]
   }))
-  const { pieces, shades } = quarterRoomWallPieces(room, sets, r)
+  const { pieces } = quarterRoomWallPieces(room, sets, r)
   return {
     size, walls: turnGrid(room.walls), wallPieces: pieces, terrain: turnGrid(room.terrain),
     pass: turnGrid(room.pass.map((row) => [...row])).map((row) => row.join('')),
     passEdits: room.passEdits.map((edit) => {
       const [x, y] = quarterViewCell([edit.x, edit.y], room.size, r)
       return { ...edit, x, y }
-    }),
-    ...(shades.length ? { wallShades: shades } : {})
+    })
   }
 }
 
 /**
- * The room as the editor draws it after `r` turns: every grid turned, walls and shades chosen again on the turned grid
+ * The room as the editor draws it after `r` turns: every grid turned, wall pieces chosen again on the turned grid
  * (`quarterRoomWallPieces`), door frames of W96 walls picked for the side they now face, and placements moved with
  * their feet. Pictures keep their own facing; a prop's offset is kept and its foot follows its footprint's bottom
  * corner. Board pictures (`pictures`) have no turned form and are left out. Pass a room without heights.
@@ -94,7 +93,7 @@ export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSe
   const { size } = ground
   const h = size[1]
   const cell = (at: Point): Point => quarterViewCell(at, room.size, r)
-  const { pictures: _pictures, wallShades: _shades, ...rest } = room
+  const { pictures: _pictures, ...rest } = room
   const view: RoomPlacement = {
     ...rest, ...ground,
     exits: room.exits.map((exit) => ({ ...exit, cell: cell(exit.cell) })),

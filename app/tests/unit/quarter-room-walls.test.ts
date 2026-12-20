@@ -24,8 +24,7 @@ function quarterSet(): RoomWallSet {
     return image
   }
   const variants = Array.from({ length: 2 * n }, (_, row) => Object.fromEntries(wall.pieces.map(({ index }) => [index, picture(index, row)])))
-  const shades = Object.fromEntries(wall.shade.pieces.map(({ index }) => [index, roomImage(T, T / 2)]))
-  return { box: { variants, shades }, height: H, lowHeight: F, masks: {}, fallback: -1, high: variants[0], low: {} }
+  return { box: { variants }, height: H, lowHeight: F, masks: {}, fallback: -1, high: variants[0], low: {} }
 }
 const sets = { [BOX_WALL_SET]: quarterSet() }
 
@@ -54,10 +53,9 @@ for (const { name, rows, picks } of cases) {
   it(`draws ${name} in the editor as the common table says, in every turn`, () => {
     const { room } = paintedRoom(rows)
     const { grid } = boxRoomFixture(rows)
-    const expected = quarterBoxWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box', shade: true } }, 0)
+    const expected = quarterBoxWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box' } }, 0)
     expect(room.wallSets).toEqual([{ name: BOX_WALL_SET, shape: 'box', height: H, lowHeight: F }])
     expect(room.wallPieces).toEqual(expected.pieces)
-    expect(room.wallShades ?? []).toEqual(expected.shades)
     expect(readMapOutput(room, { size: room.size, tileSize: T, view: 'quarter', tilesets: [], props: [], description: '' } as MapSettings)).not.toBeNull()
     for (const pick of picks) {
       const r = pick.r as QuarterTurn
@@ -79,12 +77,12 @@ it('surrounds a room with one high set on all four sides and refuses the low bru
   expect(paintRoomWalls(room, [[2, 2]], `${BOX_WALL_SET}:low`, sets)).toBe(room)
 })
 
-it('draws the whole room from the bank of its front wall height, with shades under it', () => {
+it('draws the whole room from the bank of its front wall height', () => {
   const { room } = paintedRoom(cases[0].rows)
   for (const lowFrontWalls of [false, true]) {
     const sprites = roomWallSprites({ ...room, lowFrontWalls }, sets)
     const walls = sprites.filter((sprite) => sprite.layer === 0)
-    expect(sprites.filter((sprite) => sprite.layer === -3)).toHaveLength(room.wallShades!.length)
+    expect(sprites.filter((sprite) => sprite.layer === -3)).toHaveLength(0)
     for (const sprite of walls) {
       const [x, y] = [sprite.index % room.size[0], Math.floor(sprite.index / room.size[0])]
       const [col, row] = quarterBoxAtlas(room.wallPieces[y][x], [x, y], n, lowFrontWalls)
@@ -135,7 +133,7 @@ it('turns board points with their cells and back again', () => {
   }
 })
 
-it('turns a W96 room with its walls, shades, door frames and placements, and only such a room', () => {
+it('turns a W96 room with its walls, door frames and placements, and only such a room', () => {
   const frames = Object.fromEntries((['up', 'side-right', 'down', 'side'] as const).flatMap((side) => (['high', 'low'] as const)
     .map((height) => [`${side}-${height}`, { exitSet: 'oak', exitSide: side, exitState: 'closed' as const, exitWallHeight: height, footprint: [1, 1] as [number, number] }])))
   const crate = { footprint: [2, 1] as [number, number] }
@@ -148,10 +146,9 @@ it('turns a W96 room with its walls, shades, door frames and placements, and onl
   const { grid } = boxRoomFixture(cases[0].rows)
   for (const r of [1, 2, 3] as const) {
     const view = turnedRoom(room, r, sets, { ...frames, crate })
-    const expected = quarterBoxWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box', shade: true } }, r)
+    const expected = quarterBoxWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box' } }, r)
     expect(view.size).toEqual(expected.size)
     expect(view.wallPieces).toEqual(expected.pieces)
-    expect(view.wallShades).toEqual(expected.shades)
     expect(view.actors[0].at).toEqual(roomCellFoot(view, quarterViewCell([4, 5], room.size, r)))
     const top = view.exits.find(({ id }) => id === 'exit-7-0')!
     const want = quarterBoxFrame('top', r, true)

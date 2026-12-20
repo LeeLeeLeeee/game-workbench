@@ -477,7 +477,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const givenExitIds = useRef(new Set([...initial.placement.exits.map(({ id }) => id), ...roomLinkedExitIds(initial.linksHere ?? [])]))
   /** W99 g1 review 1: the names each exit (by its name now) held since the room opened; it may take one of them back. */
   const heldExitIds = useRef(new Map(initial.placement.exits.map(({ id }) => [id, new Set([id])])))
-  /** Review 8: grids, wall pieces and shades are turned again only when they change, not while a placement moves. */
+  /** Review 8: grids and wall pieces are turned again only when they change, not while a placement moves. */
   const turnedGrounds = useRef<{ from: unknown[]; ground: TurnedGround } | null>(null)
   /** The board's look of a room, turned by `r` (a turned room is drawn without heights). */
   const turnView = useCallback((room: RoomPlacement): RoomPlacement => {
@@ -767,13 +767,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
   const showOriginal = !r && !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
     sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
-    initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces && map.wallShades === initial.placement.wallShades &&
+    initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && !map.items?.length && map.exits.length === 0 &&
     // The registered picture is baked, so lighting and layered props need the live stage.
     (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light || initial.props[name]?.layers)
   const wallSprites = useMemo(() => roomWallSprites({ ...stageSettings, version: stageMap.version, walls: stageMap.walls, wallPieces: stageMap.wallPieces,
-    wallShades: stageMap.wallShades, terrains: map.terrains, terrain: stageMap.terrain, lowFrontWalls: map.lowFrontWalls }, initial.wallSets, background.floor),
-    [stageSettings, initial.wallSets, stageMap.version, stageMap.walls, stageMap.wallPieces, stageMap.wallShades, stageMap.terrain, map.terrains, map.lowFrontWalls, background.floor])
+    terrains: map.terrains, terrain: stageMap.terrain, lowFrontWalls: map.lowFrontWalls }, initial.wallSets, background.floor),
+    [stageSettings, initial.wallSets, stageMap.version, stageMap.walls, stageMap.wallPieces, stageMap.terrain, map.terrains, map.lowFrontWalls, background.floor])
   const { fallbacks: wallFallbacks, unfit, unclosed, mixed: mixedWalls } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls,
     wallPieces: map.wallPieces, exits: map.exits, wallSets: map.wallSets }, initial.wallSets, r), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits, map.wallSets, r])
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
@@ -2051,12 +2051,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [visual, stageMap, sprites, initial.props, initial.actors, initial.items, preview, wallSprites])
   const unreachable = useMemo((): Point[] | undefined => r ? reachability?.cells.map(viewCell) : reachability?.cells, [r, reachability, viewCell])
   const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
-  // Keep the water's shadow mask and lighting at their saved positions until the placement is dropped.
+  // Keep lighting at the saved positions while dragging over animated water.
   const holdFloor = moving && animateGround
   const floorMap = holdFloor ? stageMap : visual
   const floorSprites = holdFloor ? sprites : displayed
-  const floor = useMemo(() => roomFloorFrame(background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity),
-    [background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity])
+  const floor = useMemo(() => roomFloorFrame(background, floorMap, initial.wallSets, unreachable, hatchOpacity),
+    [background, floorMap, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
   const brightness = roomViewLit(map.view) ? map.brightness ?? 100 : 100

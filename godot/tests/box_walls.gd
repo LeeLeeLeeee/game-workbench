@@ -23,17 +23,13 @@ func _check() -> void:
 	_check_that(room.camera_bounds(Vector2(viewport.size)) == Rect2(Vector2.ZERO, Vector2(viewport.size)), "Box walls stay within the canvas")
 	_check_that(not room.get_node("WallFloor").y_sort_enabled, "Box wall floor group is flat")
 	var walls := room.get_node("WallFloor/BoxWalls") as TileMapLayer
-	var shades := room.get_node("WallFloor/WallShades") as TileMapLayer
 	var old_floor := room.get_node("WallFloor")
 	var data := room._read("res://cross/map.json")
 	_check_wall_cells("cross", 4)
 	_check_that(walls.get_cell_source_id(Vector2i.ZERO) == -1, "Skip the hidden box wall")
 	_check_that(room.get_node("Collision").get_cell_source_id(Vector2i.ZERO) != -1, "Hidden box wall still collides")
 	_check_that(not room.can_move(room.cell_center(Vector2i(3, 1)), room.cell_center(Vector2i(2, 1))), "A wall blocks movement")
-	_check_that(shades.get_used_cells().size() == data.wallShades.size(), "Draw every shade")
-	for shade: Dictionary in data.wallShades:
-		var cell := Vector2i(int(shade.at[0]), int(shade.at[1]))
-		_check_that(shades.get_cell_atlas_coords(cell) == Vector2i(int(shade.piece), 0), "Shade column at %s" % cell)
+	_check_that(not room.has_node("WallFloor/WallShades"), "Ignore legacy wall shadows")
 	if capture:
 		await _save("cross.png")
 		for frame in 25:
@@ -46,7 +42,6 @@ func _check() -> void:
 	await process_frame
 	_check_that(not is_instance_valid(old_floor), "Replacing a room frees its wall floor")
 	_check_that(not is_instance_valid(walls), "Replacing a room frees its box tiles")
-	_check_that(not is_instance_valid(shades), "Replacing a room frees its shade tiles")
 	var old_door := room.get_node("WallFloor/exit-1")
 	await _check_doors()
 	if not _open("mixed"):
@@ -81,7 +76,7 @@ func _check_that(condition: bool, message: String) -> void:
 func _open(label: String, local_assets := false) -> bool:
 	var folder := "res://" + label
 	var assets := folder.path_join("assets") if local_assets else "res://assets"
-	if not room.open(folder, {"asset_root": assets, "outside_floor": false, "shadows": false}):
+	if not room.open(folder, {"asset_root": assets, "outside_floor": false}):
 		push_error("Cannot open " + label + ": " + str(room.problems))
 		return false
 	viewport.size = room.size * room.tile_size
@@ -133,7 +128,7 @@ func _check_formats() -> void:
 			return
 		_check_that(room.tile_size == 16, "%s uses 16px tiles" % label)
 		_check_wall_cells(label, variants)
-		_check_that(room.has_node("WallFloor/WallShades") == (variants > 1), "%s creates a shade layer only with shade entries" % label)
+		_check_that(not room.has_node("WallFloor/WallShades"), "%s ignores legacy wall shadows" % label)
 		if capture:
 			await _save("%s.png" % label)
 	for label in ["wrong-v1-box", "wrong-v2-box", "wrong-v3-missing-shape", "wrong-v3-other-shape"]:

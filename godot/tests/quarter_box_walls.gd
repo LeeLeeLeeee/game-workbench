@@ -4,7 +4,6 @@ const MapLoader = preload("res://addons/workbench_play/map.gd")
 const RoomPreview = preload("res://addons/workbench_play/room_preview.gd")
 const TILE := 32
 const WALL_SIZE := Vector2(TILE, TILE * 2)
-const SHADE_SIZE := Vector2(TILE, TILE / 2)
 var failures := 0
 var tested_cells := 0
 var capture := false
@@ -71,14 +70,14 @@ func check_position(fixture: Dictionary) -> void:
 		"exits": [{"id": "gate", "cell": cell, "frame": "door-high-closed"}],
 	}
 	var label := "T%d at %s" % [tile, cell]
-	check(room.open_data("res://", data, {"asset_root": "res://assets-%d" % tile, "outside_floor": false, "shadows": false}), label)
+	check(room.open_data("res://", data, {"asset_root": "res://assets-%d" % tile, "outside_floor": false}), label)
 	var shades := shade_sprites(room)
 	var expected: Dictionary = fixture.expected
 	var center := Vector2((cell[0] - cell[1] + rows) * tile / 2.0, (cell[0] + cell[1] + 1) * tile / 4.0)
 	var frame: Sprite2D = room._exits.gate.sprite
 	check(room._wall_pieces.size() == 1 and room._wall_pieces[0].rect.position == point(expected.wall)
 		and room._wall_pieces[0].sort_y == center.y, label + " wall origin and sort point")
-	check(shades.size() == 1 and shades[0].position + shades[0].offset == point(expected.shade), label + " shade origin")
+	check(shades.is_empty(), label + " skips the legacy shade sprite")
 	check(frame.texture != null and frame.position == center and frame.position + frame.offset == point(expected.frame), label + " door origin and sort point")
 	room.free()
 
@@ -94,7 +93,6 @@ func check_room(fixture: Dictionary) -> void:
 	root.add_child(viewport)
 	var preview := RoomPreview.new()
 	preview.map_folder = "res://" + folder
-	preview.shadows = false
 	preview.camera_mode = 0
 	viewport.add_child(preview)
 	var room := preview.room
@@ -149,7 +147,6 @@ func check_viewport(viewport: SubViewport, bounds: Rect2, folder: String) -> voi
 func check_table(room: MapLoader, fixture: Dictionary, map: Dictionary) -> void:
 	var table: Array = fixture.table
 	var wall_index := 0
-	var shade_index := 0
 	var shades := shade_sprites(room)
 	for y in table.size():
 		for x in room.size.x:
@@ -158,12 +155,7 @@ func check_table(room: MapLoader, fixture: Dictionary, map: Dictionary) -> void:
 			var center := Vector2((x - y + room.size.y) * TILE / 2.0, (x + y + 1) * TILE / 4.0)
 			var left := center - Vector2(TILE / 2.0, TILE / 4.0)
 			var label := "%s %s %s" % [fixture.folder, cell, code]
-			if code.begins_with("s"):
-				var region := Rect2(Vector2(code.substr(1).to_int() * TILE, 0), SHADE_SIZE)
-				check(shade_index < shades.size() and shades[shade_index].region_rect == region
-					and shades[shade_index].position + shades[shade_index].offset == left, label + " floor shade")
-				shade_index += 1
-			elif map.walls[y][x] != null:
+			if map.walls[y][x] != null:
 				var col := code.substr(0, 1).hex_to_int()
 				var row := code.substr(1).to_int()
 				var region := Rect2(Vector2(col, row) * WALL_SIZE, WALL_SIZE)
@@ -171,7 +163,7 @@ func check_table(room: MapLoader, fixture: Dictionary, map: Dictionary) -> void:
 					and room._wall_pieces[wall_index].rect == Rect2(left - Vector2(0, 48), WALL_SIZE)
 					and room._wall_pieces[wall_index].sort_y == center.y, label + " bank, variant, origin and depth")
 				wall_index += 1
-	check(room._wall_pieces.size() == wall_index and shades.size() == shade_index, fixture.folder + " wall and shade count")
+	check(room._wall_pieces.size() == wall_index and shades.is_empty(), fixture.folder + " wall and shade count")
 
 func check_pass(room: MapLoader, map: Dictionary, blocked: bool, label: String) -> void:
 	await physics_frame
@@ -263,7 +255,7 @@ func check_review_rooms() -> void:
 	var room := MapLoader.new()
 	room.position.y = 32
 	viewport.add_child(room)
-	var options := {"asset_root": "res://review-assets", "outside_floor": false, "shadows": false}
+	var options := {"asset_root": "res://review-assets", "outside_floor": false}
 	var data := review_map()
 	check(room.open_data("res://", data, options), "Equal-Y review room opens")
 	var actor := Sprite2D.new()
@@ -301,24 +293,13 @@ func check_review_rooms() -> void:
 		"wallShades": [{"at": [1, 0], "set": "stone_box", "piece": 0},
 			{"at": [1, 1], "set": "stone_box", "piece": 1}, {"at": [3, 3], "set": "stone_box", "piece": 2}]}, true)
 	check(room.open_data("res://", data, options) and room.problems.is_empty(), "Raised shade review room opens")
-	check(shade_sprites(room).size() == 1, "Only the flat cell has a shade sprite at its ground origin")
-	for cell in [Vector2i(1, 0), Vector2i(1, 1)]:
-		var heights := {}
-		for piece: MapLoader.HeightPiece in room._pieces_by_cell[cell]:
-			piece._ensure()
-			var image := piece._texture.get_image()
-			var surfaces := piece._surfaces()
-			for pixel in piece._owner.size():
-				if piece._owner[pixel] < 0:
-					continue
-				var offset := Vector2i(pixel % image.get_width(), pixel / image.get_width())
-				var colour := image.get_pixelv(offset)
-				if colour.r8 < 70 and colour.g8 >= 118:
-					heights[surfaces[piece._owner[pixel]].height] = true
-		if cell.y == 0:
-			check(heights.has(16), "Wall shade is blended on the 16px platform")
-		else:
-			check(heights.size() >= 2, "Wall shade follows multiple distinct stair treads")
+	check(shade_sprites(room).is_empty(), "Legacy shade entries have no sprites")
+	# Opening a map with old shadow fields must produce the same raised floor pixels.
+	var with_legacy := await save(viewport, "review-legacy-shades")
+	data.erase("wallShades")
+	check(room.open_data("res://", data, options) and room.problems.is_empty(), "Raised room reopens")
+	var plain := await save(viewport, "review-without-shades")
+	check(with_legacy.get_data() == plain.get_data(), "Platform and stair pixels ignore stored wall shadows")
 	viewport.free()
 
 func check_camera_modes() -> void:
@@ -330,7 +311,6 @@ func check_camera_modes() -> void:
 		var preview := RoomPreview.new()
 		preview.camera_mode = mode
 		preview.map_folder = "res://camera-map"
-		preview.shadows = false
 		viewport.add_child(preview)
 		check(preview.room.has_quarter_box_walls and preview.player != null, "Camera fixture opens an inhabited W96 room")
 		await process_frame

@@ -156,11 +156,11 @@ function boxPieces(value: unknown, roles: readonly string[]): BoxWallPieceOutput
  * variant `v` of a piece is the tile `[atlas[0], v]`. All twelve pieces are there and none is mirrored, so `columns`
  * is twelve and nothing else.
  */
-export function readBoxWallOutput(value: unknown): BoxWallOutput | null {
-  return wallFormat(value) === 'top-box' ? readBoxFields(value) : null
+export function readBoxWallOutput(value: unknown, ignoreShade = false): BoxWallOutput | null {
+  return wallFormat(value) === 'top-box' ? readBoxFields(value, ignoreShade) : null
 }
 
-function readBoxFields(value: unknown): BoxWallOutput | null {
+function readBoxFields(value: unknown, ignoreShade = false): BoxWallOutput | null {
   if (!isRecord(value) || !validTileSize(value.tileSize) || value.file !== 'walls.png' ||
       value.columns !== BOX_WALL_ROLES.length || !isRecord(value.variants) || !Number.isInteger(value.variants.count) ||
       value.variants.pick !== BOX_WALL_VARIANT_PICK) return null
@@ -168,7 +168,7 @@ function readBoxFields(value: unknown): BoxWallOutput | null {
   if (variants < 1 || variants > BOX_WALL_VARIANT_MAX) return null
   const pieces = boxPieces(value.pieces, BOX_WALL_ROLES)
   if (!pieces) return null
-  if (value.shade === undefined) return { tileSize: value.tileSize, columns, variants, pieces, shade: null }
+  if (ignoreShade || value.shade === undefined) return { tileSize: value.tileSize, columns, variants, pieces, shade: null }
   const shade = isRecord(value.shade) && value.shade.file === 'shade.png' ? boxPieces(value.shade.pieces, BOX_SHADE_ROLES) : null
   return shade && { tileSize: value.tileSize, columns, variants, pieces, shade }
 }
@@ -181,21 +181,30 @@ export const boxWallPictureSizes = ({ tileSize, columns, variants, shade }: BoxW
 
 /** W96 requires both banks and a separate strip of four diamond shades. */
 export function readQuarterBoxWallOutput(value: unknown) {
+  const box = readQuarterBoxWallFields(value, false)
+  return box?.shade ? { ...box, shade: box.shade } : null
+}
+
+export function readRoomQuarterBoxWallOutput(value: unknown) {
+  return readQuarterBoxWallFields(value, true)
+}
+
+function readQuarterBoxWallFields(value: unknown, ignoreShade: boolean) {
   if (!isRecord(value) || wallFormat(value) !== 'quarter-box' || value.fallback !== undefined ||
       value.high !== undefined || value.low !== undefined || value.frontHeight !== undefined) return null
-  const box = readBoxFields(value)
-  if (!box?.shade || box.tileSize % 2) return null
+  const box = readBoxFields(value, ignoreShade)
+  if (!box || box.tileSize % 2) return null
   const geometry = quarterBoxGeometry(box.tileSize)
   if (value.tileWidth !== geometry.tileWidth || value.tileHeight !== geometry.tileHeight ||
       value.highHeight !== geometry.highHeight || value.lowHeight !== geometry.lowHeight ||
       !Array.isArray(value.anchor) || value.anchor.length !== 2 ||
       value.anchor[0] !== geometry.anchor[0] || value.anchor[1] !== geometry.anchor[1]) return null
-  return { ...box, shade: box.shade, ...geometry }
+  return { ...box, ...geometry }
 }
 
 export type QuarterBoxWallOutput = NonNullable<ReturnType<typeof readQuarterBoxWallOutput>>
 
-export const quarterBoxWallPictureSizes = ({ tileSize, tileHeight, highHeight, columns, variants }: QuarterBoxWallOutput) => ({
+export const quarterBoxWallPictureSizes = ({ tileSize, tileHeight, highHeight, columns, variants }: Pick<QuarterBoxWallOutput, 'tileSize' | 'tileHeight' | 'highHeight' | 'columns' | 'variants'>) => ({
   walls: { width: columns * tileSize, height: QUARTER_BOX_WALL.banks.length * variants * (highHeight + tileHeight) },
   shade: { width: BOX_SHADE_ROLES.length * tileSize, height: tileHeight }
 })

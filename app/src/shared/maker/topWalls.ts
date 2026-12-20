@@ -1,4 +1,4 @@
-import { BOX_NEIGHBOURS, boxShadeChoice, boxWallChoice } from './boxWalls'
+import { BOX_NEIGHBOURS, boxWallChoice } from './boxWalls'
 import type { CameraView } from './kinds'
 import rules from './topWallRules.json'
 
@@ -222,13 +222,10 @@ export function topWallPiece(choice: TopWallChoice, present: ReadonlySet<number>
 
 /** A W93 「앞면만」 set (`wall.json` version 2). */
 export interface TopFrontWallSet { present: ReadonlySet<number>; fallback: number }
-/** A W95 「상자 안」 set (`wall.json` version 3, shape box); `shade` says whether it has `shade.png`. */
-export interface TopBoxWallSet { shape: 'box'; shade: boolean }
+/** A W95 「상자 안」 set (`wall.json` version 3, shape box). */
+export interface TopBoxWallSet { shape: 'box' }
 export type TopWallSet = TopFrontWallSet | TopBoxWallSet
 const isBox = (set: TopWallSet | undefined): set is TopBoxWallSet => !!set && 'shape' in set
-
-/** `map.json` `wallShades`: the shade piece `piece` of `set` (a column of its `shade.png`) over the floor cell `at`. */
-export interface WallShade { at: [number, number]; set: string; piece: number }
 
 /**
  * `wallPieces` for a top-down map: −1 for no wall and for hidden cells, else the chosen index of the cell's set.
@@ -237,9 +234,6 @@ export interface WallShade { at: [number, number]; set: string; piece: number }
  * - 「상자 안」 cells (W95): `boxWallChoice` on `TopWallRoom.boxCell`. `unfit` lists the cells no piece fits in a closed
  *   room (「그릴 수 없는 벽 칸」) and `unclosed` the drawn cells that touch no room inside (「닫히지 않은 벽」); both
  *   are still drawn.
- * `shades` is `wallShades`: for each room floor cell (never an exit or a wall), the shade cast by the drawn box wall
- * cells north, west and north-west of it whose set has a shade, top row first. The open-cell fallback used for
- * drawing unclosed walls never extends the shaded area beyond the interior.
  */
 export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, TopWallSet>>) {
   const room = topWallRoom(grid)
@@ -266,23 +260,7 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
     if (piece.fallback) substituted++
     return piece.index
   }))
-  const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height
-  const shades: WallShade[] = []
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      if (!room.inside(x, y)) continue
-      const casts = (dx: number, dy: number) => {
-        const cx = x + dx, cy = y + dy
-        const set = inMap(cx, cy) ? setAt(cx, cy) : undefined
-        return isBox(set) && set.shade && pieces[cy][cx] >= 0
-      }
-      const shade = boxShadeChoice(BOX_NEIGHBOURS.reduce((mask, [dx, dy, bit]) => casts(dx, dy) ? mask | bit : mask, 0))
-      if (!shade) continue
-      const [dx, dy] = BOX_NEIGHBOURS.find(([, , bit]) => bit === shade.from) ?? [0, 0]
-      shades.push({ at: [x, y], set: grid.wall(x + dx, y + dy) ?? '', piece: shade.index })
-    }
-  }
-  return { pieces, substituted, unfit, unclosed, shades }
+  return { pieces, substituted, unfit, unclosed }
 }
 
 /**
@@ -290,18 +268,18 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
  * addon by what the room really uses (W95 review 12). `boxSets` are the room's box wall sets and `floorFrames` the door
  * frame props with `exitLayer: "floor"`.
  * - `TOP_WALL_API` 1: a top-down room with a 「앞면만」 wall cell, or an exit with `frameFlip` in any view (W93).
- * - `BOX_WALL_API` 1: a box wall cell, a `wallShades` entry, or an exit whose closed frame is drawn on the floor layer
+ * - `BOX_WALL_API` 1: a box wall cell or an exit whose closed frame is drawn on the floor layer
  *   (an exit's open and locked pictures share the layer of its closed frame, so only that one decides).
- * - `BOX_WALL_API` 2: a quarter box cell or its shade.
+ * - `BOX_WALL_API` 2: a quarter box cell.
  */
 export function wallAddonNeeds(
-  map: { view: CameraView; walls: readonly (readonly (string | null)[])[]; wallShades?: readonly unknown[]
+  map: { view: CameraView; walls: readonly (readonly (string | null)[])[]
     exits: readonly { frame?: string; frameFlip?: boolean }[] },
   boxSets: ReadonlySet<string>, floorFrames: ReadonlySet<string>
 ): { TOP_WALL_API: number; BOX_WALL_API: number } {
   const cells = map.view !== 'side' ? map.walls.flat().flatMap((key) => key === null ? [] : [key]) : []
   const front = (map.view === 'top-down' && cells.some((key) => !boxSets.has(key))) || map.exits.some((exit) => exit.frameFlip === true)
-  const box = cells.some((key) => boxSets.has(key)) || !!map.wallShades?.length
+  const box = cells.some((key) => boxSets.has(key))
   const floor = map.exits.some(({ frame }) => frame !== undefined && floorFrames.has(frame))
   return { TOP_WALL_API: front ? 1 : 0, BOX_WALL_API: box && map.view === 'quarter' ? 2 : box || floor ? 1 : 0 }
 }

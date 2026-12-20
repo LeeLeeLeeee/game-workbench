@@ -101,10 +101,10 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
   const boxSets: Record<string, TopBoxWallSet> = Object.create(null)
   if (map.lowFrontWalls) {
     for (const [name, set] of Object.entries(wallSets)) {
-      if (set.box || set.shape === 'box') boxSets[name] = { shape: 'box', shade: false }
+      if (set.box || set.shape === 'box') boxSets[name] = { shape: 'box' }
     }
     for (const { name, shape } of map.wallSets) {
-      if (shape === 'box') boxSets[name] = { shape: 'box', shade: false }
+      if (shape === 'box') boxSets[name] = { shape: 'box' }
     }
   }
   // Height edits can validate a draft before its saved piece indices have been refreshed.

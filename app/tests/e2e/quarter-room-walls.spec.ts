@@ -130,9 +130,8 @@ function caseRoom(name: string, rows: readonly string[]) {
   placement.walls = rows.map((row) => [...row].map((char) => char === '#' ? wall : null))
   placement.wallSets = [{ name: wall, shape: 'box', height: H, lowHeight: wallJson.lowHeight }]
   placement.exits = rows.flatMap((row, y) => [...row].flatMap((char, x) => char === 'D' ? [{ id: `문${x}-${y}`, cell: [x, y] as Point }] : []))
-  const { pieces, shades } = quarterRoomWallPieces(placement, {})
+  const { pieces } = quarterRoomWallPieces(placement, {})
   placement.wallPieces = pieces
-  if (shades.length) placement.wallShades = shades
   const props = Object.fromEntries(doors.map((d) => [door(d.side, d.height, d.state),
     { exitSet: DOOR_SET, exitSide: d.side, exitState: d.state, exitWallHeight: d.height, folder: 'x' }]))
   writeFileSync(placementPath(game, name), JSON.stringify(reframeExits(placement, { ...placement, exits: [] }, props, {})))
@@ -242,7 +241,6 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   expect(saved.walls.flat().every((key) => key === null || key === wall)).toBe(true)
   expect(saved.wallSets).toEqual([{ name: wall, shape: 'box', height: H, lowHeight: wallJson.lowHeight }])
   expect(saved.wallPieces).toEqual(quarterRoomWallPieces(saved, {}).pieces)
-  expect(saved.wallShades?.length).toBeGreaterThan(0)
 
   // Four doors, one in the middle of each wall: frames by side, all high.
   await roomButton('출입구').click()
@@ -304,7 +302,7 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, 'q_room'), 'map.json'), 'utf8')) as RoomPlacement
   saved = readPlacement(game, 'q_room')
   expect(installed).toMatchObject({ view: 'quarter', lowFrontWalls: true, wallSets: saved.wallSets, walls: saved.walls,
-    wallPieces: saved.wallPieces, wallShades: saved.wallShades })
+    wallPieces: saved.wallPieces })
   expect(installed.exits.map(({ frame }) => frame)).toEqual(saved.exits.map(({ frame }) => frame))
   await shot('published')
 })

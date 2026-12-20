@@ -18,7 +18,7 @@ func _run() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[0].path_join("map.json")))
 	var loader := MapLoader.new()
 	root.add_child(loader)
-	if not loader.open(args[0], {"asset_root": "res://none/", "shadows": false}):
+	if not loader.open(args[0], {"asset_root": "res://none/"}):
 		push_error("cannot open the room: %s" % [loader.problems])
 		quit(1)
 		return

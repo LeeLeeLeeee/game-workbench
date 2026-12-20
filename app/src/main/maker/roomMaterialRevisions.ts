@@ -1,4 +1,3 @@
-import { wallPictures } from '../assets/aixelTileBundle'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -120,8 +119,7 @@ function revision(game: string, { kind, name }: Material): string | null {
     const meta: unknown = JSON.parse(data.toString('utf8'))
     if (!isRecord(meta)) return null
     const images = kind === 'tileset' ? tilesetHashPictures(meta)
-      : meta.version === 3 ? wallPictures(meta)
-      : meta.version === 2 ? ['walls.png'] : ['walls.png', 'walls-low.png']
+      : meta.version === 2 || meta.version === 3 ? ['walls.png'] : ['walls.png', 'walls-low.png']
     if (!images) return null
     const read = (name: string) => readFileSync(file(name))
     const motion = kind === 'tileset' ? readTilesetMotion(meta) : undefined

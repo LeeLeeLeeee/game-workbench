@@ -31,7 +31,7 @@ try {
     return result.stdout
 
 
-def test_wall_pieces_shades_and_exit_sides_match_app(tmp_path):
+def test_wall_pieces_and_exit_sides_match_app(tmp_path):
     rng = random.Random(95)
     grids = [
         [".........", ".##D##F#.", ".#.....F.", ".D.fff.D.", ".#.....F.", ".###d#F#.", "........."],
@@ -43,13 +43,12 @@ def test_wall_pieces_shades_and_exit_sides_match_app(tmp_path):
                  for _ in range(60))
     front = {"regions": list(range(FRONT["required"])), "fallback": 1}
     sets = {"F": front, "f": {**front, "regions": list(range(len(FRONT["pieces"])))},
-            "#": {"shape": "box", "shade": True}, "S": {"shape": "box", "shade": True},
-            "B": {"shape": "box", "shade": None}}
+            "#": {"shape": "box"}, "S": {"shape": "box"}, "B": {"shape": "box"}}
     reference = app_contract(tmp_path, """
 const { topWallPieces, topWallRoom, exitWallSides } = await server.ssrLoadModule('/src/shared/maker/topWalls.ts')
 const { grids, sets } = JSON.parse(readFileSync(0, 'utf8'))
 for (const [name, set] of Object.entries(sets)) {
-  sets[name] = set.shape ? { shape: set.shape, shade: !!set.shade } : { present: new Set(set.regions), fallback: set.fallback }
+  sets[name] = set.shape ? { shape: set.shape } : { present: new Set(set.regions), fallback: set.fallback }
 }
 const result = grids.map(rows => {
   const grid = {
@@ -73,8 +72,6 @@ console.log(JSON.stringify(result))
         result["sides"] = [[list(side) for side in room.exit_sides(cell)] for cell in exits]
         actual.append(result)
     assert actual == json.loads(reference)
-    # North and west are different sets at (1, 1). The combined shade uses the north set's image.
-    assert {"at": [1, 1], "set": "#", "piece": 2} in actual[3]["shades"]
 
 
 def test_box_variant_pictures_match_app_for_counts_one_to_three(tmp_path):
@@ -145,7 +142,7 @@ writeBoxWallFixture(process.argv[2])
     output = read(map_dir / "map.json")
     assert output["terrain"][1][2] == output["terrain"][2][2]
     assert output["wallPieces"][2][6] == FRONT["pieces"].index("right")
-    assert {"at": [2, 2], "set": "box_stone", "piece": 2} in output["wallShades"]
+    assert "wallShades" not in output
     assert all(output["walls"][y][x] is None for _, x, y, *_ in exits)
     assert output["pass"][1][2:4] == "#."
     assert output["exits"] == [
@@ -160,9 +157,10 @@ writeBoxWallFixture(process.argv[2])
         piece = output["wallPieces"][1][2]
         assert image.crop((size * 2, size, size * 3, size * 2)).tobytes() == box_atlas.crop(
             (piece * size, size * 3, (piece + 1) * size, size * 4)).tobytes()
-        assert image.getpixel((2 * size, 2 * size)) != image.getpixel((2 * size + 12, 2 * size + 12))
+        with Image.open(map_dir / "map-ground.png") as ground:
+            assert image.getpixel((2 * size, 2 * size)) == ground.getpixel((2 * size, 2 * size))
     inputs = read(map_dir / "status.json")["steps"]["05-map"]["inputs"]
-    assert any(file.endswith("/box_stone/shade.png") for file in inputs)
+    assert not any(file.endswith("/box_stone/shade.png") for file in inputs)
     assert any(file.endswith("/box_door_side_right_closed/prop.json") for file in inputs)
     decide(map_dir, "redo")
     assert map_tool.run(map_dir) == 0

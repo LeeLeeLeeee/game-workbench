@@ -63,7 +63,7 @@ it.each(['raised', 'stair'])('leaves the ground below a flat edge to the %s cell
     cell.join() === '1,1' && surfaces.some(surface => surface.kind !== 'top'))).toBe(true)
   if (kind !== 'stair') return
 
-  const frame = roomFrame(image, map, {}, [], walls)
+  const frame = roomFrame(image, map, [], walls)
   const preview = roomPreview(frame.ground, frame.sprites)
   const [x, y] = preview.geometry.origin
   expect(pixel(image, 12, 5)[3]).toBe(0)

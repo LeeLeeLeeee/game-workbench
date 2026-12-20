@@ -40,6 +40,7 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
           ...(folder === 'quarter' ? [{ asset: 'baked', at: [176, 80], tag: 'enemy', scale: 1, order: 1 }] : [])
         ],
         ...(folder === 'top-down' ? { feet: { hero: [8, 14] } } : {}),
+        shadowPalette: ["#101820"], wallShades: [{ at: [1, 1], set: "old", piece: 2 }],
         actorAssets: {
           hero: { file: 'res://actor.png', size: [16, 16], anchor: [8, 12] },
           baked: { file: 'res://baked/actor.png', size: [16, 16], anchor: [8, 12] }
@@ -57,8 +58,9 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
     expect(output).toContain('TOP_DOWN_WALK true')
     expect(output).toContain('ACTOR_DEFAULT_FEET true')
     expect(output).toContain('ACTOR_ROOM_FEET true')
-    expect(output).toContain('QUARTER_BAKED_SHADOW true')
-    expect(output).toContain('ACTOR_BAKED_FROM_ASSET true')
+    expect(output).toContain('SIDE_WITHOUT_SHADOWS true')
+    expect(output).toContain('TOP_WITHOUT_SHADOWS true')
+    expect(output).toContain('ACTORS_WITHOUT_SHADOWS true')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

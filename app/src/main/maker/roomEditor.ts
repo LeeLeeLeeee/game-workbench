@@ -32,7 +32,6 @@ import { hasRoomRegistration, registeredDirectory, registerMake, registrationPre
 import { readJsonOptional, sha256, sha256File, writeJsonAtomic } from '../infra/jsonStore'
 import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
 import { readSettings } from '../workbench'
-import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
 import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, roomTerrainMaterialNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
@@ -300,7 +299,7 @@ function roomLayoutVersions({ work, made, inGame }: ReturnType<typeof readRoomDa
 const chooseLayoutMessage = '제작본과 설치본의 맵 형식이 다릅니다. 방 편집에서 이어서 작업할 배치를 고르세요.'
 
 type OpenedRoom = {
-  room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown
+  room: RoomSnapshot; materialRevisions: RoomMaterialRevisions
   installedTerrains: unknown; installedPreviewOutsideApi: unknown; preparedPreviewOutsideApi: unknown
 }
 
@@ -360,14 +359,6 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     if (work !== undefined && applied) placement.doodleApplied = applied
     else delete placement.doodleApplied
   }
-  if (placement.view === 'quarter') {
-    const requested = createMakeStore(game).readSpec(name)?.criteria.palette.colors
-    if (requested?.length) placement.shadowPalette = requested
-    else if (placement.shadowPalette === undefined) {
-      const palette = readPaletteFile(game, readSettings(game).palette || 'palettes/game.gpl')
-      if (palette.ok) placement.shadowPalette = palette.colors
-    }
-  }
   if (readLegacyPaint && hasSpec && placement.terrainEdits === undefined &&
       (existsSync(files.inMaker('02-pixel/terrain.json')) || existsSync(files.inMaker('02-pixel/pixel.png')) ||
        createMakeStore(game).readManifest(name)?.steps.some(({ id }) => id === '02-pixel'))) {
@@ -408,13 +399,15 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     : null
   const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
   const sameSidePreview = side && fallback && equal(terrainColors(fallback), terrainColors(placement))
-  const originalPreview = waitingForLinks && sameTerrainDrawing && (placement.view !== 'side' || sameSidePreview) &&
+  const installedLayout = inGame ?? made
+  const legacyShadows = isRecord(installedLayout) && (installedLayout.shadowPalette !== undefined || installedLayout.wallShades !== undefined)
+  const originalPreview = !legacyShadows && waitingForLinks && sameTerrainDrawing && (placement.view !== 'side' || sameSidePreview) &&
     !originalGround && existsSync(previewFile)
     ? `data:image/png;base64,${readFileSync(previewFile).toString('base64')}` : null
   const originalPreviewMatchesPlacement = !!originalPreview && !!fallback && samePreviewProps(fallback.props, placement.props) &&
     (fallback.version === 1
     ? usedWallNames(placement.walls).size === 0
-    : equal(fallback.walls, placement.walls) && equal(fallback.wallPieces, placement.wallPieces) && equal(fallback.wallShades, placement.wallShades))
+    : equal(fallback.walls, placement.walls) && equal(fallback.wallPieces, placement.wallPieces))
   const store = createMakeStore(game)
   const makerNames = new Set(store.listChars())
   const pictures = roomPictures(game, placement, fromInstalled && !writesWork ? files.installedPicture : files.sourcePicture, resources.warnings)
@@ -460,7 +453,6 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (openedRevision !== files.revision()) throw new Error(conflict)
   return {
     room: snapshot, materialRevisions: resources.materialRevisions,
-    installedShadowPalette: isRecord(inGame) ? inGame.shadowPalette : undefined,
     installedTerrains: isRecord(inGame) ? inGame.terrains : undefined,
     installedPreviewOutsideApi: isRecord(inGame) ? inGame.previewOutsideApi : undefined,
     preparedPreviewOutsideApi: isRecord(made) ? made.previewOutsideApi : undefined
@@ -499,7 +491,7 @@ function inGameIsDraft(inGame: unknown, made: unknown): boolean {
 
 export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
-    'walls', 'wallPieces', 'wallShades', 'exits', 'actors', 'feet', 'seed', 'shadowPalette'] as const
+    'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
   return a.version === b.version && !b.passCheck && editable.every((key) => isDeepStrictEqual(a[key], b[key])) &&
     isDeepStrictEqual(a.terrainOrder, b.terrainOrder) &&
@@ -1585,7 +1577,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game),
     actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
-      equal(current.wallPieces, validated.wallPieces) && equal(current.wallShades, validated.wallShades) && samePreviewProps(current.props, validated.props),
+      equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     originalPreview: sameTerrainDrawing ? room.originalPreview : null,
     originalGround: room.originalGround?.side || (sameTerrain && validated.tilesets.length === 0) ? room.originalGround : null }
@@ -1620,7 +1612,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       }
       const resized = !equal(previous.size, next.size) || !equal(previous.resizeChanges, next.resizeChanges)
       const needsWalls = resized || !equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls) ||
-        !equal(previous.wallShades, next.wallShades) || (next.view === 'top-down' && !equal(previous.exits, next.exits))
+        (next.view === 'top-down' && !equal(previous.exits, next.exits))
       const resources = needsWalls || next.version === 3 || next.tilesets.some(({ lower }) => lower === null)
         ? roomResources(game, settings, next, next.unusedTilesets ?? []) : null
       if (resources) checkEmptyLowerLinks(next.tilesets, resources.tiles)
@@ -1708,7 +1700,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { ino, mtimeNs, ctimeNs } = statSync(files.placement, { bigint: true })
       return sha256(`${ino}:${mtimeNs}:${ctimeNs}`)
     }
-    const { room, materialRevisions, installedShadowPalette, installedTerrains, installedPreviewOutsideApi, preparedPreviewOutsideApi, work, resizeId } = inRoom(game, files, () => {
+    const { room, materialRevisions, installedTerrains, installedPreviewOutsideApi, preparedPreviewOutsideApi, work, resizeId } = inRoom(game, files, () => {
       requireSupportedRoom(readRoomData(files))
       const opened = openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
       return { ...opened, work: readJsonOptional(files.placement),
@@ -1807,7 +1799,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       }
     } else if (!refreshMaterials && existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials &&
       (state.record.roomMaterials.propLights || data.view !== 'quarter' || !roomPropNames(data).size) &&
-      room.inGame && !room.changedMaterials?.length && equal(installedShadowPalette, room.placement.shadowPalette) &&
+      room.inGame && !room.changedMaterials?.length &&
       // Explicit republishing also writes terrain labels, even when the layout already matches.
       equal(installedTerrains, data.terrains) && installedPreviewOutsideApi === previewOutsideApi) {
       return done()
@@ -1836,7 +1828,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
         room.materials, ground.image)
       const stillGround = bakedGround(image)
       const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, image.floor), room.items)
-      const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
+      const frame = roomFrame(image, map, sprites, room.wallSets)
       const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures, room.outsideFloor)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
@@ -1851,9 +1843,9 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           steps: { ...status.steps, [step]: { ...stage, outputs } } })
         // Registration only accepts a published output list. Invalidate it before replacing any files.
         writeStatus([])
-        if (!equal(working.wallShades, map.wallShades) || !equal(working.pass, map.pass) || !equal(working.wallSets, map.wallSets) || !equal(working.wallPieces, map.wallPieces) ||
+        if (!equal(working.pass, map.pass) || !equal(working.wallSets, map.wallSets) || !equal(working.wallPieces, map.wallPieces) ||
           !equal(working.wallPieceOverrides, wallPieceOverrides)) {
-          writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces, wallShades: map.wallShades, wallPieceOverrides })
+          writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces, wallPieceOverrides })
         }
         publishedWork = readJsonOptional(files.placement)
         if (receiptId) receiptId = resizeReceiptId()
@@ -2086,7 +2078,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]
     return set && [set.height, set.lowHeight, set.masks, set.fallback, imageKeys(set.high), imageKeys(set.low),
-      ...(set.box ? [set.box.variants.map(imageKeys), set.box.shades && imageKeys(set.box.shades)] : [])]
+      ...(set.box ? [set.box.variants.map(imageKeys)] : [])]
   })
   const faceSet = map.version === 3 ? room.wallSets[map.heightFaces] : undefined
   const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.low)]] : []
@@ -2096,11 +2088,11 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   })
   const actors = [...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
     const actor = room.actors[name]
-    return actor && [actor.file, actor.anchor, imageKey(actor.image), ...(map.view === 'quarter' && actor.bakedShadow ? [true] : [])]
+    return actor && [actor.file, actor.anchor, imageKey(actor.image)]
   })
   const pictures = map.pictures?.length ? [[PICTURE_API, map.pictures.map(({ id }) => room.pictures?.[id]?.hash)]] : []
   const outside = outsideFloor ? [{ outsideApi: OUTSIDE_API }] : []
-  return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette, ...faces, ...pictures, ...outside]))
+  return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, ...faces, ...pictures, ...outside]))
 }
 
 const roomLoaderApi = (loader: string): number => addonApi(loader, 'LIGHT_API')
@@ -2128,12 +2120,6 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkWallLoader(room, loader)
   if (map.view !== 'quarter') return
-  if (map.actors.some(({ asset }) => room.actors[asset]?.bakedShadow)) {
-    const preview = registrationBytes(game, 'addons/workbench_play/room_preview.gd')?.toString('utf8') ?? ''
-    if ([loader, preview].some((code) => addonApi(code, 'BAKED_SHADOW_API') < 1)) {
-      throw new Error('게임에서 구운 그림자를 쓰려면 새 실행 애드온이 필요합니다.')
-    }
-  }
   const lit = (map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light)
   if (!lit) return
   if (roomLoaderApi(loader) >= ROOM_LIGHT_API) return

@@ -210,11 +210,10 @@ def inside_surface(points, at):
     return max(signs) <= 1e-9 or min(signs) >= -1e-9
 
 
-def height_images(ground, grid, corner, palette, wall_shades=None):
-    """Move the ground texture and its shadow to each visible top, then draw the risers."""
+def height_images(ground, grid, corner):
+    """Move the ground texture to each visible top, then draw the risers."""
     from math import ceil, floor, hypot
     from PIL import Image
-    from shadow import RULES as SHADOW_RULES
 
     def bounds(points):
         xs, ys = zip(*points)
@@ -234,21 +233,11 @@ def height_images(ground, grid, corner, palette, wall_shades=None):
                 a, b = unproject(layout, (x + .5, y + .5))
                 if floor(a) == u and floor(b) == v:
                     base_pixels[x, y] = (0, 0, 0, 0)
-    colors = [tuple(bytes.fromhex(color[1:])) for color in palette]
-    colors.sort(key=lambda rgb: sum(c * weight for c, weight in zip(rgb, SHADOW_RULES["luma"])))
-    dark, light = ((*colors[0], 255), (*colors[-1], 255)) if colors else ((38, 38, 38, 255), (230, 230, 230, 255))
+    dark, light = (38, 38, 38, 255), (230, 230, 230, 255)
     corner_pixels = corner.load() if corner is not None else None
     t = layout["tileSize"]
     sprites = []
     for tile in tiles:
-        shade = wall_shades.get(tile["cell"]) if wall_shades else None
-        if shade is not None:
-            u, v = tile["cell"]
-            ox, oy = project(layout, (u, v))
-            ox, oy = floor(ox + .5) - t // 2, floor(oy + .5)
-            patch = ground.crop((ox, oy, ox + shade.width, oy + shade.height))
-            patch.alpha_composite(shade)
-            shade_pixels = patch.load()
         left, top, right, bottom = bounds([p for s in tile["surfaces"] for p in s["points"]])
         piece = Image.new("RGBA", (right - left, bottom - top))
         rendered = piece.load()
@@ -265,8 +254,6 @@ def height_images(ground, grid, corner, palette, wall_shades=None):
                         if not (0 <= x < width and 0 <= sy < height):
                             continue
                         rendered[out] = pixels[x, sy]
-                        if shade is not None and 0 <= x - ox < shade.width and 0 <= sy - oy < shade.height:
-                            rendered[out] = shade_pixels[x - ox, sy - oy]
                         for edge in s["rims"]:
                             (ax, ay), (bx, by) = s["points"][edge], s["points"][(edge + 1) % 4]
                             cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax)

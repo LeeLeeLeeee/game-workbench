@@ -3443,12 +3443,12 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   await wallClick([2, 5])
   await expect.poll(() => wallDraft().props[0]?.name).toBe('test_prop')
   const foot = roomPropFoot(wallDraft(), [2, 5], [1, 1])
-  const shadowPixel: Point = [foot[0], foot[1] + 2]
-  expectColor(rgba(await appCapture('prop-shadow'), ...shadowPixel), [43, 50, 58, 255])
-  expectColor(rgba(await godotCapture('prop-shadow'), ...shadowPixel), [43, 50, 58, 255])
-  expect(rgba(before, ...shadowPixel)).not.toEqual([43, 50, 58, 255])
+  const floorPixel: Point = [foot[0], foot[1] + 2]
+  const unchangedFloor = rgba(before, ...floorPixel)
+  expectColor(rgba(await appCapture('prop-floor'), ...floorPixel), unchangedFloor)
+  expectColor(rgba(await godotCapture('prop-floor'), ...floorPixel), unchangedFloor)
   const previewMap = JSON.parse(readFileSync(join(game, 'generated/rooms', wallRoom, String(version), 'map.json'), 'utf8'))
-  expect(previewMap.shadowPalette).toEqual(['#101820', '#2b323a', '#5a646e'])
+  expect(previewMap).not.toHaveProperty('shadowPalette')
   await pickAsset('wall_actor')
   await wallClick([4, 3])
   await expect.poll(() => wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [4, 3]))
@@ -5617,7 +5617,7 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
         [...row].map((mark, x) => passEdits.some(edit => edit.x === x && edit.y === y) ? '#' : mark).join(''))
       return {
         ...result,
-        placement: { ...result.placement, brightness: 30, shadowPalette: ['#102030'], tilesets: [{ name: tileset, upper, lower }],
+        placement: { ...result.placement, brightness: 30, tilesets: [{ name: tileset, upper, lower }],
           exits: [{ id: 'return', cell: [2, 2] }], pass, passEdits,
           terrains: result.placement.terrains.map((terrain) => terrain.id === lower ? { ...terrain, material } : terrain) },
         tiles: { ...result.tiles, [tileset]: { ...cuts[0], upper, lower, layout: 16, motion: { durations: [200, 200, 200, 200], cuts } } },

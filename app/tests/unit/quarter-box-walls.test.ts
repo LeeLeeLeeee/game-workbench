@@ -16,7 +16,7 @@ import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 import { cases, positions, wall } from '../fixtures/quarter-box-wall.json'
 import { fixturePng } from '../fixtures/png'
 
-const sets = { [BOX_WALL_SET]: { shape: 'box', shade: true } } as const
+const sets = { [BOX_WALL_SET]: { shape: 'box' } } as const
 const turns = [0, 1, 2, 3] as const
 
 it('reads only the W96 combination, with both banks and the four diamond shades', () => {
@@ -46,7 +46,7 @@ it('reads only the W96 combination, with both banks and the four diamond shades'
   }
 })
 
-it('aligns frames, walls and shades on the rounded floor when the quarter step is a half pixel', () => {
+it('aligns frames and walls on the rounded floor when the quarter step is a half pixel', () => {
   for (const { tileSize, rows, u, v, expected } of positions) {
     expect(quarterBoxPositions({ size: [3, rows], tileSize }, u, v)).toEqual(expected)
   }
@@ -58,7 +58,7 @@ for (const { name, rows, picks } of cases) {
     expect(picks.map(p => [p.r, p.lowFrontWalls])).toEqual(turns.flatMap(r => [[r, false], [r, true]]))
     for (const pick of picks) {
       const r = pick.r as QuarterTurn
-      const { pieces, shades, size, unfit, unclosed } = quarterBoxWallPieces(grid, sets, r)
+      const { pieces, size, unfit, unclosed } = quarterBoxWallPieces(grid, sets, r)
       expect(size).toEqual([pick.table[0].length / 2, pick.table.length])
       expect(unfit).toEqual(pick.unfit)
       expect(unclosed).toEqual(pick.unclosed)
@@ -70,12 +70,7 @@ for (const { name, rows, picks } of cases) {
         const [col, row] = quarterBoxAtlas(index, [u, v], wall.variants.count, pick.lowFrontWalls)
         return col.toString(16) + row
       }))
-      for (const { at: [x, y], piece, set } of shades) {
-        expect(set).toBe(BOX_WALL_SET)
-        expect(table[y][x]).toBe('--')
-        table[y][x] = 's' + piece
-      }
-      expect(table.map(line => line.join(''))).toEqual(pick.table)
+      expect(table.map(line => line.join(''))).toEqual(pick.table.map(line => line.replace(/s[0-3]/g, "--")))
     }
   })
 }
@@ -116,7 +111,7 @@ it('selects all states from the same set, direction and height, falling back onl
   expect(exitSideFrames({ high, low }, 'oak', 'side-right')).toBeNull()
 })
 
-it('keeps v1 pieces independent and accepts shades and room height only for the new contract', () => {
+it('keeps v1 pieces independent and accepts room height only for the new contract', () => {
   const settings: MapSettings = { size: [3, 3], tileSize: 32, view: 'quarter', tilesets: [], props: [], description: '' }
   const base = writeMapOutput({
     version: 1, size: settings.size, tileSize: 32, view: 'quarter', props: [], missingTilesets: [], junctions: 0,
@@ -126,21 +121,21 @@ it('keeps v1 pieces independent and accepts shades and room height only for the 
   const box = { name: BOX_WALL_SET, height: 48, lowHeight: 4, shape: 'box' as const }
   const room: RoomPlacement = { ...base, wallSets: [box, { name: 'old', height: 64, lowHeight: 16 }],
     walls: [[BOX_WALL_SET, 'old:low', null], ...base.walls.slice(1)], wallPieces: [[4, 2, -1], ...base.wallPieces.slice(1)],
-    wallShades: [{ at: [1, 1], set: BOX_WALL_SET, piece: 3 }], wallPieceOverrides: [[1, 0]] }
+    wallPieceOverrides: [[1, 0]] }
   expect(readMapOutput(room, settings)).toEqual(room)
   expect(readMapOutput({ ...room, lowFrontWalls: true }, settings)).toMatchObject({ lowFrontWalls: true })
   for (const patch of [{ lowFrontWalls: 1 }, { wallSets: [{ ...box, lowHeight: 16 }, room.wallSets[1]] },
     { walls: [[BOX_WALL_SET + ':low', null, null], ...room.walls.slice(1)] }, { wallPieceOverrides: [[0, 0]] },
-    { wallPieces: [[12, 2, -1], ...room.wallPieces.slice(1)] }, { wallShades: [{ ...room.wallShades![0], set: 'old' }] }]) {
+    { wallPieces: [[12, 2, -1], ...room.wallPieces.slice(1)] }]) {
     expect(readMapOutput({ ...room, ...patch }, settings)).toBeNull()
   }
   const raised = { ...room, version: 3, heightStep: 16, heights: ['000', '010', '000'], stairs: [], heightFaces: 'old' }
-  expect(readMapOutput(raised, settings)).toEqual(raised)
+  expect(readMapOutput({ ...raised, wallShades: [{ set: "old" }] }, settings)).toEqual(raised)
   expect(readMapOutput({ ...raised, heightFaces: BOX_WALL_SET }, settings)).toBeNull()
   expect(readMapOutput({ ...room, wallSets: [...room.wallSets, { ...box, shape: undefined }] }, settings)).toBeNull()
   expect(roomSceneLayout({ ...room, lowFrontWalls: false })).toEqual(roomSceneLayout(room))
   expect(roomSceneLayout({ ...room, lowFrontWalls: true })).not.toEqual(roomSceneLayout(room))
-  expect(roomWallAddonMissing({ TOP_WALL_API: 1, BOX_WALL_API: 1 }, { ...room, wallShades: undefined }, {}, {}))
+  expect(roomWallAddonMissing({ TOP_WALL_API: 1, BOX_WALL_API: 1 }, room, {}, {}))
     .toContainEqual({ subject: '상자 벽', particle: '을' })
   const boxes = new Set([BOX_WALL_SET])
   expect(wallAddonNeeds(room, boxes, new Set())).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 2 })
