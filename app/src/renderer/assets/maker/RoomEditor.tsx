@@ -757,6 +757,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsGroundMotionAddon ? ['groundMotion' as const] : []),
     ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : [])
   ]
+  const registrationAddonFeatures = addon[0]?.installed && !addon[0].shadowFreeRoom
+    ? [...addonFeatures, 'shadowFreeRoom' as const] : addonFeatures
   const addonWarnings = [
     needsPropLayerAddon && 'Godot에서는 지금 정지 그림',
     needsGroundMotionAddon && '게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)',
@@ -3310,7 +3312,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <div className="room-stage-panel-head"><h2>등록 미리보기</h2>
               <Button variant="text" onClick={() => setRegistrationReview(null)}>닫기</Button></div>
             <p role="status">{registrationReview.message}</p>
-            {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={addonFeatures} wallReasons={wallReasons} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
+            {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={registrationAddonFeatures} wallReasons={wallReasons} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
             {registrationReview.conflict && <>
               <Button aria-describedby={`${reloadHintId}-registration`} onClick={() => onReload()}>최신 방 다시 읽기</Button>
               <p className="caption" id={`${reloadHintId}-registration`}>{reloadHint}</p>

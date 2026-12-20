@@ -179,10 +179,9 @@ export const boxWallPictureSizes = ({ tileSize, columns, variants, shade }: BoxW
   shade: shade && { width: BOX_SHADE_ROLES.length * tileSize, height: tileSize }
 })
 
-/** W96 requires both banks and a separate strip of four diamond shades. */
+/** W96 requires both wall banks. Legacy sets can also carry four diamond shades. */
 export function readQuarterBoxWallOutput(value: unknown) {
-  const box = readQuarterBoxWallFields(value, false)
-  return box?.shade ? { ...box, shade: box.shade } : null
+  return readQuarterBoxWallFields(value, false)
 }
 
 export function readRoomQuarterBoxWallOutput(value: unknown) {
@@ -216,7 +215,7 @@ export const quarterBoxWallPictureSizes = ({ tileSize, tileHeight, highHeight, c
 export const WALL_SHADE_FILE = 'shade.png'
 export function wallShadeSize(value: unknown): { width: number; height: number } | null {
   const quarter = readQuarterBoxWallOutput(value)
-  if (quarter) return quarterBoxWallPictureSizes(quarter).shade
+  if (quarter) return quarter.shade ? quarterBoxWallPictureSizes(quarter).shade : null
   const top = readBoxWallOutput(value)
   return top ? boxWallPictureSizes(top).shade : null
 }

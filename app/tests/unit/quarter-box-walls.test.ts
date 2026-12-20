@@ -19,7 +19,7 @@ import { fixturePng } from '../fixtures/png'
 const sets = { [BOX_WALL_SET]: { shape: 'box' } } as const
 const turns = [0, 1, 2, 3] as const
 
-it('reads only the W96 combination, with both banks and the four diamond shades', () => {
+it('reads both W96 wall banks and validates the legacy shade when declared', () => {
   expect(wallFormat(wall)).toBe('quarter-box')
   expect(readBoxWallOutput(wall)).toBeNull()
   expect(readTopWallOutput(wall)).toBeNull()
@@ -31,7 +31,7 @@ it('reads only the W96 combination, with both banks and the four diamond shades'
   expect(quarterBoxGeometry(12).lowHeight).toBe(2)
   for (const patch of [{ version: 1 }, { shape: undefined }, { view: 'top-down' }, { tileSize: 9, ...quarterBoxGeometry(9) },
     { tileWidth: 31 }, { tileHeight: 32 }, { highHeight: 32 }, { lowHeight: 8 }, { anchor: [16, 48] }, { columns: 11 },
-    { variants: { count: 5, pick: 'cell-sum' } }, { fallback: 0 }, { shade: undefined }, { shade: { ...wall.shade, pieces: [] } },
+    { variants: { count: 5, pick: 'cell-sum' } }, { fallback: 0 }, { shade: { ...wall.shade, pieces: [] } },
     { pieces: wall.pieces.map(piece => ({ ...piece, flipX: false })) }, { pieces: wall.pieces.slice().reverse() }]) {
     expect(readQuarterBoxWallOutput({ ...wall, ...patch })).toBeNull()
   }
@@ -41,6 +41,12 @@ it('reads only the W96 combination, with both banks and the four diamond shades'
   const missing = new Map(files)
   missing.delete('shade.png')
   expect(() => checkTileFiles('wall', missing, null)).toThrow()
+  const { shade, ...currentWall } = wall
+  expect(readQuarterBoxWallOutput(currentWall)?.shade).toBeNull()
+  expect(wallPictures(currentWall)).toEqual(['walls.png'])
+  missing.set('wall.json', Buffer.from(JSON.stringify(currentWall)))
+  expect(checkTileFiles('wall', missing, null).motions).toEqual({ walls: { frameWidth: 384, frameHeight: 512, frameCount: 1 } })
+  expect(() => checkTileFiles('wall', new Map(missing).set(shade.file, files.get(shade.file)!), null)).toThrow(shade.file)
   for (const [name, png] of [['walls.png', fixturePng(384, 256, () => {})], ['shade.png', fixturePng(128, 32, () => {})]] as const) {
     expect(() => checkTileFiles('wall', new Map(files).set(name, png), null)).toThrow(name)
   }
