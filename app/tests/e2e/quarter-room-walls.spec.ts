@@ -1,7 +1,7 @@
 // W96 qgw: a quarter box wall set and its door frames from aixel go into quarter rooms. The editor surrounds a room high
 // on all four sides, frames doors by side and height, lowers the front walls per room (「앞벽 낮게」) and turns the view
 // by 90° with a right-button drag, still editing the right cells. Set QUARTER_WALL_ART to a folder with a real
-// walls.png and shade.png (T=32, four variants) to capture the rooms with real pictures.
+// walls.png (T=32, four variants) to capture the rooms with real pictures.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -205,7 +205,10 @@ test.beforeEach(() => {
   mkdirSync(join(library, 'exports'), { recursive: true })
   writeFileSync(join(library, 'library.json'), tileJson({ schemaVersion: 1, libraryId: TILE_LIBRARY, name: '벽 작업실' }))
   const files = quarterBoxWallFiles()
-  if (ART) for (const name of ['walls.png', 'shade.png']) files.set(name, readFileSync(join(ART, name)))
+  if (ART) files.set('walls.png', readFileSync(join(ART, 'walls.png')))
+  const { shade, ...currentWall } = wallJson
+  files.delete(shade.file)
+  files.set('wall.json', tileJson(currentWall))
   publishTileBundle(library, 'wall', 1, Object.fromEntries(files))
   doors.forEach((d, index) => publishDoor(index, d))
   writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2] }))
@@ -285,19 +288,23 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   await turnBy(-1)
   await expect(turnStatus()).toHaveText(' · 방향 0°')
 
-  // Put in the game: map.json has the W96 set, the room's front height and the saved r=0 pieces. The game came with the
-  // add-on of before W96 (BOX_WALL_API 1); 「앱 것으로 바꾸기」 installs the app's own add-on, which draws W96 walls.
+  // An older loader recognizes W96 but can skip a set without the obsolete shade image.
+  // Publishing requires the new loader before it writes the room to the game.
   const loader = join(game, 'addons/workbench_play/map.gd')
   const appLoader = readFileSync(join(appDir, '../godot/addons/workbench_play/map.gd'), 'utf8')
   expect(appLoader).toMatch(/^const BOX_WALL_API := 2$/m)
-  writeFileSync(loader, appLoader.replace(/^const BOX_WALL_API := 2$/m, 'const BOX_WALL_API := 1'))
+  expect(appLoader).toMatch(/^const SHADOW_FREE_ROOM_API := 1$/m)
+  expect(existsSync(join(registeredRoomPath(game, wall), 'shade.png'))).toBe(false)
+  writeFileSync(loader, appLoader.replace(/^const SHADOW_FREE_ROOM_API := 1$/m, ''))
   await openRoom('q_room')
-  await expect(room().locator('.room-addon-slot').locator('summary').first()).toHaveText('애드온 업데이트 필요 · 자세히')
-  await roomButton('앱 것으로 바꾸기').click()
-  await expect.poll(() => readFileSync(loader, 'utf8')).toBe(appLoader)
   await room().getByRole('region', { name: 'Godot에서 해 보기' })
     .getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }).click()
   await room().getByRole('dialog', { name: / 방을 게임에 넣을까요\?$/ }).getByRole('button', { name: '확인하고 넣기' }).click()
+  const review = room().getByRole('region', { name: '등록 미리보기' })
+  await expect(review.getByText(/그림자 없는 방/)).toBeVisible()
+  expect(existsSync(join(registeredRoomPath(game, 'q_room'), 'map.json'))).toBe(false)
+  await review.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
+  await expect.poll(() => readFileSync(loader, 'utf8')).toBe(appLoader)
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
   const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, 'q_room'), 'map.json'), 'utf8')) as RoomPlacement
   saved = readPlacement(game, 'q_room')

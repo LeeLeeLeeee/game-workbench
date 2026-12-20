@@ -31,6 +31,7 @@ const GROUND_MOTION_API := 1
 const QUARTER_FLOOR_API := 1
 const TOP_WALL_API := 1
 const BOX_WALL_API := 2
+const SHADOW_FREE_ROOM_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -639,7 +640,8 @@ func _marks(tag: String) -> Array[Dictionary]:
 ## add_actor(actor) and add_actor(actor, order) keep the node where the game puts it. In a room with heights, pass the
 ## picture too: add_actor(root, order, picture). root stays on the ground point the game moves; the loader moves only the
 ## picture (a Sprite2D or AnimatedSprite2D under root) to the sort position and draws it at the floor's height (design.md 7-7).
-func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null) -> void:
+## The fourth argument is accepted for older callers and has no effect.
+func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null, _legacy_baked_shadow: Variant = null) -> void:
 	actor.set_meta(ACTOR, true)
 	if not _actors.has(actor):
 		_actors.append(actor)
@@ -1972,6 +1974,59 @@ func _raise(sprite: Sprite2D, height: float) -> void:
 		raise.position.y -= shift
 
 ## Raised floors and stairs as one y-sorted piece per cell (design.md 7-4, 7-6).
+func _game_palette() -> PackedColorArray:
+	var settings := _read("res://.workbench/settings.json")
+	var file = settings.get("palette")
+	if not file is String or file.is_empty():
+		file = "palettes/game.gpl"
+	var path := ("res://" + str(file)).simplify_path()
+	var colors := PackedColorArray()
+	if not path.begins_with("res://") or ".." in path.trim_prefix("res://").split("/") or not FileAccess.file_exists(path):
+		return colors
+	var content := FileAccess.get_file_as_string(path)
+	if path.get_extension().to_lower() != "gpl":
+		var hex_color := RegEx.create_from_string("#[0-9a-fA-F]{6}\\b")
+		for entry in hex_color.search_all(content):
+			var color := Color.html(entry.get_string())
+			if not colors.has(color):
+				colors.append(color)
+		return colors if colors.size() <= 64 else PackedColorArray()
+	var gpl_row := RegEx.create_from_string("^\\s*([0-9]{1,3})\\s+([0-9]{1,3})\\s+([0-9]{1,3})(?:\\s|$)")
+	for line in content.split("\n"):
+		var entry := gpl_row.search(line)
+		if entry == null or line.substr(entry.get_end()).strip_edges() == "transparent":
+			continue
+		var rgb := Vector3i(int(entry.get_string(1)), int(entry.get_string(2)), int(entry.get_string(3)))
+		if rgb != rgb.clamp(Vector3i.ZERO, Vector3i(255, 255, 255)):
+			continue
+		var color := Color8(rgb.x, rgb.y, rgb.z)
+		if not colors.has(color):
+			colors.append(color)
+	return colors if colors.size() <= 64 else PackedColorArray()
+
+func _height_rims(data: Dictionary) -> Array[Color]:
+	var pair = data.get("heightFaceColors")
+	var hex_color := RegEx.create_from_string("^#[0-9a-fA-F]{6}$")
+	if (pair is Array and pair.size() == 2 and pair[0] is String and pair[1] is String
+			and hex_color.search(pair[0]) != null and hex_color.search(pair[1]) != null):
+		return [Color.html(pair[1]), Color.html(pair[0])]
+	var palette := _game_palette()
+	if palette.is_empty():
+		return [Color8(230, 230, 230), Color8(38, 38, 38)]
+	var darkest := palette[0]
+	var lightest := darkest
+	var dark_luma := 2550001
+	var light_luma := -1
+	for color in palette:
+		var luma := color.r8 * 2126 + color.g8 * 7152 + color.b8 * 722
+		if luma < dark_luma:
+			darkest = color
+			dark_luma = luma
+		if luma > light_luma:
+			lightest = color
+			light_luma = luma
+	return [lightest, darkest]
+
 func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 	_height_pieces.clear()
 	_pieces_by_cell.clear()
@@ -1990,7 +2045,7 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 		if atlas.is_compressed():
 			atlas.decompress()
 		corner = atlas.get_region(Rect2i(Vector2i(faces.origin), Vector2i(tile_size, tile_size / 2 + _height_step)))
-	var rims := [Color8(230, 230, 230), Color8(38, 38, 38)]
+	var rims := _height_rims(data)
 	for y in size.y:
 		for x in size.x:
 			var cell := Vector2i(x, y)

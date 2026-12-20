@@ -9,7 +9,7 @@ import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
 import type { RoomResizeChange, RoomResizeReceipt } from './roomResize'
 import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
-import { heightLevel, withoutMapHeight } from './roomHeight'
+import { heightLevel, withoutMapHeight, type HeightFaceColors } from './roomHeight'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
 import { wallAddonNeeds } from './topWalls'
 import { diamondPixel } from './tileset'
@@ -153,6 +153,7 @@ export interface RoomSnapshot {
   settings: MapSettings
   placement: RoomPlacement
   characterReferenceHeight?: number
+  heightFaceColors?: HeightFaceColors
   registered: boolean
   registrationMigration?: RoomRegistrationMigration
   changedMaterials?: RoomMaterialChange[]
@@ -234,7 +235,10 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })
   if (map.items?.length) layout.push({ items: map.items })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
-  if (map.version === 3) layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
+  if (map.version === 3) {
+    layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
+    if (map.heightFaceColors) layout.push(map.heightFaceColors)
+  }
   return JSON.stringify(layout)
 }
 

@@ -25,7 +25,7 @@ import status
 from request_check import UnsupportedMapVersion, registered_root, require_supported_map
 from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
-from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
+from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, game_palette, height_face_colors, read_height
 from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, representative,
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_front_walls, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
@@ -772,18 +772,17 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 return None
 
         initial_result = result_bytes()
-        prior_low_front = None
-        if s["view"] == "quarter":
-            try:
-                prior_result = initial_result
-                if prior_result is None:
-                    archived = recent_files(working.with_name("map.json"), archive_subfolder=map_decisions.MAP_ARCHIVE_OUTPUTS)
-                    if archived:
-                        prior_result = archived[-1].read_bytes()
-                if prior_result is not None:
-                    prior_low_front = json.loads(prior_result).get("lowFrontWalls") is True
-            except (OSError, ValueError, AttributeError):
-                pass
+        try:
+            prior_result = initial_result
+            if prior_result is None:
+                archived = recent_files(working.with_name("map.json"), archive_subfolder=map_decisions.MAP_ARCHIVE_OUTPUTS)
+                if archived:
+                    prior_result = archived[-1].read_bytes()
+            previous_map = json.loads(prior_result) if prior_result is not None else None
+        except (OSError, ValueError):
+            previous_map = None
+        prior_low_front = (previous_map.get("lowFrontWalls") is True
+                           if s["view"] == "quarter" and isinstance(previous_map, dict) else None)
         initial_sha = hashlib.sha256(initial_result).hexdigest() if initial_result is not None else None
         previous_output = None
         if result_record.exists():
@@ -832,6 +831,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 folder = d / STEP / "pictures"
                 folder.mkdir(exist_ok=True)
                 write_png_atomic(folder / "design-background.png", design_image)
+            try:
+                previous_work = json.loads(path.read_bytes())
+            except (FileNotFoundError, ValueError):
+                previous_work = None
+            for target, previous in ((work_output, previous_work), (output, previous_map)):
+                if isinstance(previous, dict):
+                    for field in ("shadowPalette", "wallShades"):
+                        if field in previous:
+                            target[field] = previous[field]
             next_sha = hashlib.sha256(json_bytes(output)).hexdigest()
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha, "previousSha256": initial_sha})
             status.write_json_atomic(result_path, output)
@@ -975,6 +983,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 if any("motion" in ts for ts in scene_sets):
                     motion_overlap_blocks = {}
             height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
+            if height and "heightFaceColors" not in height:
+                colors = height_face_colors(spec["criteria"]["palette"]["colors"] or game_palette(d.parents[2]))
+                if colors:
+                    height["heightFaceColors"] = colors
             used, hidden_pixels, diagnostics = {}, {}, {}
             ground, missing, junctions = render_ground(
                 render_settings, layout["terrain"], layers, scene_sets, layout.get("seed", 1),

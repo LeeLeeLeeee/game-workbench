@@ -122,6 +122,8 @@ function revision(game: string, { kind, name }: Material): string | null {
       : meta.version === 2 || meta.version === 3 ? ['walls.png'] : ['walls.png', 'walls-low.png']
     if (!images) return null
     const read = (name: string) => readFileSync(file(name))
+    if (kind === 'wall' && meta.version === 3 && isRecord(meta.shade) && meta.shade.file === 'shade.png' &&
+        existsSync(resolveInside(game, join(folder, 'shade.png')))) images.push('shade.png')
     const motion = kind === 'tileset' ? readTilesetMotion(meta) : undefined
     return hashRoomMaterial(data, ...images.map(read), ...(motion ? readTilesetMotionPictures(motion, read) ?? [] : []))
   } catch {

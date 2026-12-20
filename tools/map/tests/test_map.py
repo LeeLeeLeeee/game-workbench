@@ -1,4 +1,5 @@
 """Synthetic maps: colour classification, P6 tile conventions, prop placement and local fixes."""
+import hashlib
 import json
 import shutil
 import subprocess
@@ -12,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 import decisions as make_decisions
 import map as map_tool
+import map_geometry as geom
 import map_terrain
 import pixel
 import status
@@ -377,13 +379,19 @@ def test_quarter_map_ignores_legacy_shadow_data(map_dir):
     base(map_dir)
     assert map_tool.run(map_dir, no_props=True) == 0
     path = map_dir / "05-map/placement.json"
-    original = read(path)
-    status.write_json_atomic(path, {**original, "shadowPalette": ["#101820"], "wallShades": [{"set": "old"}]})
+    output = map_dir / "map.json"
+    preview = (map_dir / "map-preview.png").read_bytes()
+    shadows = {"shadowPalette": ["#101820"], "wallShades": [{"set": "old", "at": [1, 1], "piece": 2}]}
+    maker_shadows = {**shadows, "shadowPalette": ["#202830"]}
+    status.write_json_atomic(path, {**read(path), **shadows})
+    status.write_json_atomic(output, {**read(output), **maker_shadows})
+    status.write_json_atomic(map_dir / ".map-output.json", {"version": 1, "sha256": hashlib.sha256(output.read_bytes()).hexdigest()})
     decide(map_dir, "redo")
     assert map_tool.run(map_dir, no_props=True) == 0
-    for file in (path, map_dir / "map.json"):
-        assert "shadowPalette" not in read(file)
-        assert "wallShades" not in read(file)
+    for file, original in ((path, shadows), (output, maker_shadows)):
+        rewritten = read(file)
+        assert map_tool.json_bytes({key: rewritten[key] for key in original}) == map_tool.json_bytes(original)
+    assert (map_dir / "map-preview.png").read_bytes() == preview
 
 
 @pytest.mark.parametrize("source", ["work", "maker", "game"])
@@ -2700,3 +2708,54 @@ def test_layer47_motion_crops_and_bake_match_full_cuts(size):
             assert np.array_equal(np.asarray(decoded.crop(box))[collision], np.asarray(base.crop(box))[collision])
             full.paste(base.crop(box), (x, y), Image.fromarray(collision))
         assert decoded.tobytes() == full.tobytes()
+
+
+def test_preview_mirrors_a_prop_facing_left_about_its_foot():
+    """W60e review 6: the preview draws a left-facing prop and its light as the editor and Godot do."""
+    settings = {"view": "side", "tileSize": 32, "size": [8, 8]}
+    ground = Image.new("RGBA", geom.canvas(settings), (100, 100, 100, 255))
+    sprite = Image.new("RGBA", (8, 8), "#ff0000")
+    sprite.paste(Image.new("RGBA", (4, 8), "#0000ff"), (4, 0))
+    props = {"door": {"image": sprite, "anchor": [2, 8], "footprint": [1, 1],
+                      "light": {"at": [1, 3], "color": "#ffcc66", "radius": 40}}}
+    right = [{"name": "door", "x": 3, "y": 3}]
+    left = [{**right[0], "facing": "left"}]
+    px, py = geom.prop_position(settings, right[0], props["door"])
+    foot_x, y = px + 2, py + 4
+    facing_right, _ = geom.render_preview(settings, ground, right, props)
+    facing_left, _ = geom.render_preview(settings, ground, left, props)
+    assert facing_right.getpixel((foot_x - 2, y))[:3] == (255, 0, 0)
+    assert facing_right.getpixel((foot_x + 5, y))[:3] == (0, 0, 255)
+    # The foot stays put: the picture now reaches 6 pixels left of it, blue side first.
+    assert facing_left.getpixel((foot_x - 6, y))[:3] == (0, 0, 255)
+    assert facing_left.getpixel((foot_x + 1, y))[:3] == (255, 0, 0)
+    assert facing_left.getpixel((foot_x + 2, y))[:3] == (100, 100, 100)
+    assert geom.facing_prop(props["door"], left[0])["light"]["at"] == [7, 3]
+
+
+def test_quarter_preview_mirrors_a_left_facing_prop_and_its_light_about_its_foot(monkeypatch):
+    """R1e: the same lamp as room-versions.test.ts and tests/godot/room-hazards.test.ts, its anchor and light off centre,
+    placed at 「배치 배율」 2 facing left in a quarter room: foot (128, 64), picture from x 100 to 140 and y 40, light at (108, 48)."""
+    settings = {"view": "quarter", "tileSize": 32, "size": [8, 8]}
+    ground = Image.new("RGBA", geom.canvas(settings), (100, 100, 100, 255))
+    sprite = Image.new("RGBA", (20, 12), "#ff0000")
+    sprite.paste(Image.new("RGBA", (10, 12), "#0000ff"), (10, 0))
+    props = {"lamp": {"image": sprite, "anchor": [6, 12], "footprint": [1, 1],
+                      "light": {"at": [16, 4], "color": "#ffcc66", "radius": 40}}}
+    placement = {"name": "lamp", "x": 3, "y": 3, "scale": 2}
+    lights = []
+    light_image = geom.light_image
+    monkeypatch.setattr(geom, "light_image", lambda image, left, top, room_lights, brightness: (
+        lights.append([at for at, _, _ in room_lights]), light_image(image, left, top, room_lights, brightness))[1])
+
+    px, py = geom.prop_position(settings, placement, props["lamp"])
+    assert (px + 6, py + 12) == (128, 64)
+    preview, _ = geom.render_preview(settings, ground, [{**placement, "facing": "left"}], props)
+    assert lights[-1] == [(108, 48)]
+    # Blue side first from x 100, red up to x 139, from y 40 down to the foot.
+    assert preview.getpixel((100, 40))[:3] == (0, 0, 255)
+    assert preview.getpixel((139, 63))[:3] == (255, 0, 0)
+    assert preview.getpixel((100, 39))[:3] != (0, 0, 255)
+    assert preview.getpixel((140, 50))[:3] != (255, 0, 0)
+    geom.render_preview(settings, ground, [placement], props)
+    assert lights[-1] == [(148, 48)]

@@ -331,6 +331,9 @@ test('the loader gives the shared height fixture\'s expected values (app/tests/f
       expect([move.open, move.back], `${move.from} → ${move.to}`).toEqual([want.open, want.open])
     }
     expect(got.actors32).toEqual(expected.actors32)
+    expect(got.actorCalls).toEqual([true, true])
+    const { heightFaceColors } = JSON.parse(readFileSync(join(fixture, 'map-18.json'), 'utf8'))
+    expect(got.heightFaceColors).toEqual(expect.arrayContaining(heightFaceColors))
     expect(got.drawingOrder32).toEqual(expected.drawingOrder32)
     expect(got.treads18).toEqual(expected.treads18)
   } finally {

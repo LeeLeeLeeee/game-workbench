@@ -23,12 +23,14 @@ import { paintRoomWalls, refreshRoomWalls, resolveRoomWalls, surroundRoom } from
 import { resizeRoom } from '../../src/shared/maker/roomResize'
 import { tileEntries } from '../../src/shared/maker/tileset'
 import wallRules from '../../src/shared/maker/wallRules.json'
+import { hashRoomMaterial } from '../../src/main/maker/roomMaterialRevisions'
 import { createMakeStore } from '../../src/main/maker/store'
 import { productionSettings, saveGameMake } from '../../src/main/productionFiles'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells, type RoomDoodleImportSource } from '../../src/shared/maker/roomDoodleImport'
 import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
+import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 import { copyFixtureTree } from '../fixtures/fixture-tree'
 import { tileImage, tilesetFiles, tilesetRoom } from '../fixtures/aixel-tiles'
 import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, makeWallRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
@@ -677,7 +679,9 @@ it.each([
 })
 
 it('preserves v1 pass confirmation while moving a prop and reading the room again', () => {
-  const before = readFileSync(join(registeredRoomPath(game, legacyRoom), 'map.json'))
+  const source = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  writeJsonAtomic(source, { ...JSON.parse(readFileSync(source, 'utf8')), shadowPalette: ['#101820'], wallShades: [] })
+  const before = readFileSync(source)
   const session = randomUUID()
   const { placement, revision } = openRoom(game, legacyRoom)
   const prop = placement.props[0]
@@ -1087,7 +1091,7 @@ it('blocks a pending wall set added to the room with the wall tool', () => {
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: false, message: expect.stringContaining('gray_wall이 아직 확정 전') })
 })
 
-it('opens a legacy room without rendering or rewriting stored shadow data', () => {
+it('preserves independent legacy shadow fields when saving the layout and publishing the map', () => {
   const revision = saveRoomWithWalls([[7, 7]])
   expect(publishRoom(game, 'new_room', revision)).toMatchObject({ ok: true })
   const name = 'new_room'
@@ -1107,6 +1111,22 @@ it('opens a legacy room without rendering or rewriting stored shadow data', () =
   expect(room.placement).not.toHaveProperty('shadowPalette')
   expect(room.placement).not.toHaveProperty('wallShades')
   expect(readFileSync(path)).toEqual(before)
+  const workFile = placementPath(game, name)
+  const workShadows = { shadowPalette: ['#202830'], wallShades: [{ at: [2, 1], set: 'old', piece: 3 }] }
+  writeJsonAtomic(workFile, { ...room.placement, ...workShadows })
+  const loaded = openRoom(game, name)
+  const saved = saveRoom(game, name, randomUUID(), loaded.revision, { ...loaded.placement, brightness: 90 }, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const preserved = (file: string) => {
+    const { shadowPalette, wallShades } = JSON.parse(readFileSync(file, 'utf8'))
+    return JSON.stringify({ shadowPalette, wallShades })
+  }
+  expect(preserved(workFile)).toBe(JSON.stringify(workShadows))
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: true })
+  const publishedShadows = JSON.stringify({ shadowPalette: oldMap.shadowPalette, wallShades: oldMap.wallShades })
+  expect(preserved(join(maker, 'map.json'))).toBe(publishedShadows)
+  expect(preserved(path)).toBe(publishedShadows)
+  expect(preserved(workFile)).toBe(JSON.stringify(workShadows))
 })
 
 it('keeps a valid hand-picked wall piece in the working and published room', () => {
@@ -2337,6 +2357,31 @@ it('publishes a height-only edit with permission and records the height-face mat
   expect(openRoom(game, name).changedMaterials).toEqual([{ kind: 'wall', name: 'gray_wall' }])
 })
 
+it('registers a room with an unchanged legacy wall shade hash', () => {
+  copyWallRoom(resolve('.'), game, true)
+  writeJsonAtomic(join(game, 'workbench-map.json'), { version: 1, maps: [2, 3] })
+  const wall = registeredRoomPath(game, 'gray_wall')
+  for (const [file, bytes] of quarterBoxWallFiles()) writeFileSync(join(wall, file), bytes)
+  const oldHash = hashRoomMaterial(...['wall.json', 'walls.png', 'shade.png'].map(file => readFileSync(join(wall, file))))
+
+  const name = 'raised_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const room = openRoom(game, name)
+  const { passCheck, ...confirmed } = room.placement
+  const saved = saveRoom(game, name, randomUUID(), room.revision, raisedRoom(confirmed), true)
+  if (!saved.ok) throw new Error(saved.message)
+  const interrupted = vi.spyOn(transfer, 'registerMake').mockReturnValueOnce({ ok: false, message: 'interrupted before registration' })
+  try {
+    expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: false, message: 'interrupted before registration' })
+  } finally {
+    interrupted.mockRestore()
+  }
+  expect(JSON.parse(readFileSync(join(game, 'art/make', name, 'map.json'), 'utf8')).materialRevisions.wallSets)
+    .toEqual({ gray_wall: oldHash })
+  expect(registerMake(game, name, { approval: registrationPreview(game, name)?.approval })).toMatchObject({ ok: true })
+  expect(openRoom(game, name)).toMatchObject({ inGame: true, changedMaterials: [] })
+})
+
 it('shows only the height registration reason in the task list', () => {
   registerNewRoom()
   const name = 'new_room'
@@ -2606,7 +2651,7 @@ it('does not replay a brightness edit already saved by another window', () => {
   expect(second.placement.brightness).toBe(70)
 })
 
-it('puts a side-view room with ignored brightness into a game with the old loader', () => {
+it('requires a shadow-free loader to publish a side-view room even when brightness is ignored', () => {
   const source = join(registeredRoomPath(game, legacyRoom), 'map.json')
   const map = JSON.parse(readFileSync(source, 'utf8'))
   writeJsonAtomic(source, { ...map, view: 'side', props: [] })
@@ -2616,16 +2661,24 @@ it('puts a side-view room with ignored brightness into a game with the old loade
   const { passCheck, ...placement } = room.placement
   const saved = saveRoom(game, 'side_room', randomUUID(), room.revision, { ...placement, brightness: 55 }, true)
   if (!saved.ok) throw new Error(saved.message)
-  writeFileSync(join(game, 'addons/workbench_play/map.gd'), 'extends Node2D\n')
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const current = readFileSync(loader, 'utf8')
+  writeFileSync(loader, current.replace(/^const SHADOW_FREE_ROOM_API := 1$/m, ''))
+  expect(publishRoom(game, 'side_room', saved.revision)).toMatchObject({ ok: false, addonOutdated: true })
+  writeFileSync(loader, current)
   const result = publishRoom(game, 'side_room', saved.revision)
   expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
 })
 
-it('requires no new loader for an unlit quarter room with drawable ground', () => {
+it('requires a shadow-free loader for an unlit quarter room with drawable ground', () => {
   registerNewRoom()
   const room = openRoom(game, 'new_room')
   expect(room.placement.terrains.some(({ draw }) => draw !== false)).toBe(true)
-  writeFileSync(join(game, 'addons/workbench_play/map.gd'), 'extends Node2D\n')
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const current = readFileSync(loader, 'utf8')
+  writeFileSync(loader, 'extends Node2D\n')
+  expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: false, addonOutdated: true })
+  writeFileSync(loader, current)
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true })
   const relaid = openRoom(game, 'new_room')
   relaid.placement.terrain[0][1] = lava
@@ -2637,6 +2690,7 @@ it('requires no new loader for an unlit quarter room with drawable ground', () =
   const installed = openRoom(game, 'new_room')
   const dark = saveRoom(game, 'new_room', randomUUID(), installed.revision, { ...installed.placement, brightness: 55 }, true)
   if (!dark.ok) throw new Error(dark.message)
+  writeFileSync(loader, 'extends Node2D\n')
   expect(publishRoom(game, 'new_room', dark.revision)).toMatchObject({ ok: false, message: expect.stringContaining('방 밝기') })
 })
 

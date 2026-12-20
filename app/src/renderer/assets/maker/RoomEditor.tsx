@@ -1026,7 +1026,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const heights = prior?.heights.slice() ?? current.terrain.map((row) => '0'.repeat(row.length))
     const stairs = new Map(prior?.stairs.map((stair) => [stair.cell.join(), stair]))
     // W99 g3 review 1: a room keeps its level; only a room's first raised cell takes it from the side-face set.
-    const height = { heightStep: prior?.heightStep ?? initial.wallSets[faceName].lowHeight, heights, stairs: [...stairs.values()], heightFaces: faceName }
+    const colors = prior?.heightFaceColors ?? initial.heightFaceColors
+    const height = { heightStep: prior?.heightStep ?? initial.wallSets[faceName].lowHeight, heights,
+      stairs: [...stairs.values()], heightFaces: faceName, ...(colors && { heightFaceColors: colors }) }
     let choiceCell: Point | null = null
     let changed = false
     for (const cell of cells) {

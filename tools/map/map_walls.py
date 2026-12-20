@@ -114,6 +114,14 @@ def read_box_atlas(root, name, filename, size, files, digests, invalid):
         return file.convert("RGBA")
 
 
+def append_legacy_shade_digest(root, name, meta, digests):
+    shade = meta.get("shade")
+    if isinstance(shade, dict) and shade.get("file") == "shade.png":
+        path = registered_file(root, name, "shade.png")
+        if path.is_file():
+            digests.append(hashlib.sha256(path.read_bytes()).hexdigest())
+
+
 def read_quarter_box_wall(root, name, tile, meta, digests, invalid):
     height = tile * 3 // 2
     low = (tile + 4) // 8
@@ -130,6 +138,7 @@ def read_quarter_box_wall(root, name, tile, meta, digests, invalid):
     regions = box_regions(meta.get("pieces"), BOX["roles"], invalid)
     files = [registered_file(root, name, "wall.json")]
     image = read_box_atlas(root, name, "walls.png", (columns * tile, 4 * tile * count), files, digests, invalid)
+    append_legacy_shade_digest(root, name, meta, digests)
     return {"name": name, "shape": "box", "height": height, "lowHeight": low, "atlas": image,
             "regions": regions, "variants": count, "files": files,
             "revision": material_revision(digests)}
@@ -156,6 +165,7 @@ def read_top_wall(root, name, tile, meta, digests, invalid):
         height, count = tile, int(variants["count"])
         regions = box_regions(pieces, BOX["roles"], invalid)
         image = atlas("walls.png", (columns * tile, count * tile))
+        append_legacy_shade_digest(root, name, meta, digests)
         extra = {"shape": BOX["format"]["shape"], "variants": count}
     else:
         front_height, fallback = meta.get("frontHeight"), meta.get("fallback")

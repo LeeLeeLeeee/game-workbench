@@ -31,6 +31,11 @@ func _check() -> void:
 		actors[mark.asset] = {"foot": [foot.x, foot.y], "height": height, "sortY": room._actor_sort(actor)}
 		order.append({"name": mark.asset, "sortY": room._actor_sort(actor), "rank": 1, "order": int(mark.order)})
 	out.actors32 = actors
+	var current_actor := Node2D.new()
+	var legacy_actor := Node2D.new()
+	room.add_actor(current_actor, 100, null)
+	room.add_actor(legacy_actor, 101, null, true)
+	out.actorCalls = [current_actor.get_parent() == room, legacy_actor.get_parent() == room]
 	order.append({"name": "wall_3_8", "sortY": room.cell_center(Vector2i(3, 8)).y, "rank": 0, "order": 0})
 	for piece in room._height_pieces:
 		if piece.cell == Vector2i(3, 3):
@@ -44,8 +49,18 @@ func _check() -> void:
 	var room18 = MapLoader.new()
 	root.add_child(room18)
 	out.opened18 = room18.open("res://room18")
+	var painted := {}
 	for piece in room18._height_pieces:
+		piece.bounds()
+		if piece._texture != null:
+			var image: Image = piece._texture.get_image()
+			for y in range(image.get_height()):
+				for x in range(image.get_width()):
+					var color := image.get_pixel(x, y)
+					if color.a8 == 255:
+						painted["#" + color.to_html(false)] = true
 		if piece.cell == Vector2i(7, 7):
 			out.treads18 = piece.tread_tops()
+	out.heightFaceColors = painted.keys()
 	print("RESULT " + JSON.stringify(out))
 	quit()

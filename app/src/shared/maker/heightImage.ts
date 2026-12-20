@@ -34,7 +34,8 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
   }
   const set = Object.hasOwn(wallSets, map.heightFaces) ? wallSets[map.heightFaces] : undefined
   const corner = set?.lowHeight === map.heightStep ? set.low[set.masks[65]] : undefined
-  const dark = [38, 38, 38, 255], light = [230, 230, 230, 255]
+  const [dark, light] = (map.heightFaceColors ?? ['#262626', '#e6e6e6']).map((color) =>
+    [1, 3, 5].map((offset) => parseInt(color.slice(offset, offset + 2), 16)).concat(255))
   const sprites = tiles.map(({ cell, surfaces, sortY }) => {
     const id = map.terrain[cell[1]][cell[0]]
     const style = ground.floor && !stairs.has(cell.join()) && Object.hasOwn(ground.floor.styles, id) ? ground.floor.styles[id] : undefined

@@ -6,7 +6,7 @@ import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileS
 import type { MapCompatibility } from './mapCompatibility'
 import type { Point } from './projection'
 import { isQuarterSides, type QuarterSides, type TilesetSettings } from './tileset'
-import { readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
+import { readHeightFaceColors, readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
 
 export interface QuarterFloor { thickness: number; styles: Record<string, QuarterSides> }
 export interface MapSettings { size: Point; tileSize: number; view: CameraView; floorThickness?: number; tilesets: string[]; wallSets?: string[]; props: string[]; description: string }
@@ -306,7 +306,9 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   if (v.version !== 1 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   if (v.version === 3 && !readMapHeight(v, s)) return null
   // Leave older floor and wall shadow data out of the working placement.
-  const { shadowPalette: _legacyPalette, wallShades: _legacyWallShades, ...map } = v
+  const { shadowPalette: _legacyPalette, wallShades: _legacyWallShades, heightFaceColors, ...map } = v
+  const colors = v.version === 3 ? readHeightFaceColors(heightFaceColors) : undefined
+  if (colors) map.heightFaceColors = colors
   if (map.pictures === undefined) return map as unknown as MapOutput
   const pictures = v.version === 1 ? [] : readMapPictures(v.pictures)
   if (!pictures) return null

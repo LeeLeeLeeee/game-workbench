@@ -42,5 +42,5 @@
     {"from": [2.5, 1.5], "to": [9.5, 1.5], "open": true}
   ],
   "drawingOrder32": ["cliff_56", "cliff_64", "cliff_actor", "cliff_72", "wall_3_8", "flat_back", "plateau_7_5", "raised_actor", "stairs_7_7", "stair_actor", "flat_front"],
-  "heightPreview": {"map.json": [{"size": [448, 224], "origin": [0, 0]}, "a8f43de4725203fb92763a109e5f0fbc5b84cdd8b1d1c20ee1b542b937ac8fa8"], "map-18.json": [{"size": [252, 126], "origin": [0, 0]}, "17bf225b202313cf7a1d27ebb1c4b30e257b4993558bd5ad04f9f3eb0aac1f5f"]}
+  "heightPreview": {"map.json": [{"size": [448, 224], "origin": [0, 0]}, "a8f43de4725203fb92763a109e5f0fbc5b84cdd8b1d1c20ee1b542b937ac8fa8"], "map-18.json": [{"size": [252, 126], "origin": [0, 0]}, "68165fdcb8e697abb08de05c88d74860f491a5723bbc77ae3d4d103964f2548c"]}
 }
