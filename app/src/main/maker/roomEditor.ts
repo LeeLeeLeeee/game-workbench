@@ -221,7 +221,6 @@ function statusRecord(dir: string, name: string, now: string): StatusFile {
   }
 }
 
-/** Create the entire maker folder before exposing it in the asset list. */
 // Legacy projection data stays on disk for old readers, outside the editable layout.
 function keepLegacyShadowFields<T>(value: T, source: unknown): T {
   if (!isRecord(source)) return value
@@ -230,6 +229,7 @@ function keepLegacyShadowFields<T>(value: T, source: unknown): T {
     ...(Object.hasOwn(source, 'wallShades') && { wallShades: source.wallShades }) }
 }
 
+/** Create the entire maker folder before exposing it in the asset list. */
 function createRoomWork(game: string, files: RoomFiles, name: string, settings: MapSettings, placement: RoomPlacement, displayName?: string,
   pictures: { file: string; bytes: Buffer }[] = []) {
   const now = new Date().toISOString()

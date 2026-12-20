@@ -25,6 +25,14 @@ type Material = RoomMaterialChange
 
 export const hashRoomMaterial = (...files: Buffer[]): string => sha256(JSON.stringify(files.map(sha256)))
 
+// Keep the old box-wall hash when the declared file is still present.
+export function legacyWallHashPictures(game: string, folder: string, meta: Record<string, unknown>): Buffer[] {
+  if (meta.version !== 3 || !isRecord(meta.shade) || meta.shade.file !== 'shade.png') return []
+  const rel = join(folder, 'shade.png')
+  if (!existsSync(resolveInside(game, rel))) return []
+  return [readFileSync(resolveInside(game, rel, { mustBeFile: true }))]
+}
+
 /** M41 contract 6-4: still pictures in hash order. null = unreadable variants. */
 function tilesetHashPictures(meta: Record<string, unknown>): string[] | null {
   const images = meta.layout === 47 ? ['tiles.png', 'lower.png'] : ['tiles.png']
@@ -122,10 +130,9 @@ function revision(game: string, { kind, name }: Material): string | null {
       : meta.version === 2 || meta.version === 3 ? ['walls.png'] : ['walls.png', 'walls-low.png']
     if (!images) return null
     const read = (name: string) => readFileSync(file(name))
-    if (kind === 'wall' && meta.version === 3 && isRecord(meta.shade) && meta.shade.file === 'shade.png' &&
-        existsSync(resolveInside(game, join(folder, 'shade.png')))) images.push('shade.png')
+    const legacyPictures = kind === 'wall' ? legacyWallHashPictures(game, folder, meta) : []
     const motion = kind === 'tileset' ? readTilesetMotion(meta) : undefined
-    return hashRoomMaterial(data, ...images.map(read), ...(motion ? readTilesetMotionPictures(motion, read) ?? [] : []))
+    return hashRoomMaterial(data, ...images.map(read), ...legacyPictures, ...(motion ? readTilesetMotionPictures(motion, read) ?? [] : []))
   } catch {
     return null
   }

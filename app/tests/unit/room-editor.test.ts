@@ -2121,13 +2121,14 @@ it('keeps legacy walk confirmation, stable v2 bytes and a v3 layout across a flo
   })
   expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, placement, false)).toMatchObject({ ok: true })
   const opened = openRoom(game, wallRoom)
-  expect(stable(opened.placement)).toEqual(stable(placement))
+  const expected = { ...stable(placement), height: { ...mapHeight(placement), heightFaceColors: ['#101820', '#5a646e'] } }
+  expect(stable(opened.placement)).toEqual(expected)
   const color = { id: 'stone', color: '#808080', name: '돌', pass: 'walk' as const }
   const next = paintRoomTerrain({ ...opened.placement, terrains: [...opened.placement.terrains, color] }, [[0, 1]], color.id)
   expect(saveRoom(game, wallRoom, randomUUID(), opened.revision, next, false)).toMatchObject({ ok: true })
   const painted = openRoom(game, wallRoom).placement
   expect(painted.terrain[1][0]).toBe(color.id)
-  expect(stable(painted)).toEqual(stable(placement))
+  expect(stable(painted)).toEqual(expected)
   expect(roomSceneLayout(placement)).not.toBe(roomSceneLayout(flat))
   const west = { ...raised, stairs: [{ cell: [2, 3] as [number, number], up: 'W' as const }] }
   expect(roomSceneLayout(west)).not.toBe(roomSceneLayout(raised))
@@ -2137,6 +2138,7 @@ it('keeps legacy walk confirmation, stable v2 bytes and a v3 layout across a flo
   expect(blank).not.toHaveProperty('heights')
   expect(blank).not.toHaveProperty('stairs')
   expect(blank).not.toHaveProperty('heightFaces')
+  expect(blank).not.toHaveProperty('heightFaceColors')
 })
 
 function roomWithWideProp() {
@@ -2261,7 +2263,7 @@ it('recovers draft exits and brightness alongside a height edit saved by another
   expect(recovered.recovery).toBeUndefined()
   expect(recovered.placement.exits).toEqual([exit])
   expect(recovered.placement.brightness).toBe(70)
-  expect(mapHeight(recovered.placement)).toEqual(mapHeight(saved))
+  expect(mapHeight(recovered.placement)).toEqual({ ...mapHeight(saved), heightFaceColors: ['#101820', '#5a646e'] })
 })
 
 it('asks which layout to open before creating work from different map versions', () => {
@@ -2359,16 +2361,16 @@ it('publishes a height-only edit with permission and records the height-face mat
 
 it('registers a room with an unchanged legacy wall shade hash', () => {
   copyWallRoom(resolve('.'), game, true)
-  writeJsonAtomic(join(game, 'workbench-map.json'), { version: 1, maps: [2, 3] })
   const wall = registeredRoomPath(game, 'gray_wall')
   for (const [file, bytes] of quarterBoxWallFiles()) writeFileSync(join(wall, file), bytes)
   const oldHash = hashRoomMaterial(...['wall.json', 'walls.png', 'shade.png'].map(file => readFileSync(join(wall, file))))
 
-  const name = 'raised_room'
+  const name = 'new_room'
   expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
   const room = openRoom(game, name)
   const { passCheck, ...confirmed } = room.placement
-  const saved = saveRoom(game, name, randomUUID(), room.revision, raisedRoom(confirmed), true)
+  const walls = resolveRoomWalls(paintRoomWalls(confirmed, [[7, 7]], 'gray_wall', room.wallSets), room.wallSets, room.placement)
+  const saved = saveRoom(game, name, randomUUID(), room.revision, writeMapOutput(walls, roomFootprints(room.props)), true)
   if (!saved.ok) throw new Error(saved.message)
   const interrupted = vi.spyOn(transfer, 'registerMake').mockReturnValueOnce({ ok: false, message: 'interrupted before registration' })
   try {

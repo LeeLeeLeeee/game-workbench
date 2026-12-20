@@ -26,7 +26,7 @@ import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { listMapAssets } from './mapAssetSources'
 import type { RegisteredMapMaterialReader } from './ports'
-import { hashRoomMaterial, readTilesetMotionPictures, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { hashRoomMaterial, legacyWallHashPictures, readTilesetMotionPictures, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
@@ -394,7 +394,7 @@ export function roomResources(game: string, settings: MapSettings,
             output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, pieceHeight)])))
           wallSets[name] = { box: { variants }, height: output.highHeight, lowHeight: output.lowHeight,
             fallback: -1, masks: {}, high: variants[0], low: {}, displayName: readAssetInfo(dirname(file(from, 'wall.json'))).displayName }
-          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes)
+          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
           continue
         }
         if (format === 'top-box') {
@@ -409,7 +409,7 @@ export function roomResources(game: string, settings: MapSettings,
             output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, w)])))
           wallSets[name] = { view: 'top-down', box: { variants }, height: w, lowHeight: w,
             fallback: -1, masks: {}, high: variants[0], low: {}, displayName }
-          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes)
+          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
           continue
         }
         if (format === 'top-front') {
