@@ -21,6 +21,7 @@ const OUTSIDE_FADE: Array[float] = [0.58, 0.4383, 0.3367, 0.2639, 0.2118, 0.1744
 const OUTSIDE_HASH := Vector2i(92821, 68917)
 # The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
 const LIGHT_API := 1
+const BAKED_SHADOW_API := 1
 const LIGHT_ENERGY := 1.1
 const LIGHT_FLATTEN := 0.6
 # Raised floors and stairs (map version 3, design.md 7). Kept in sync with app/src/shared/maker/heightRules.json.
@@ -671,12 +672,17 @@ func _marks(tag: String) -> Array[Dictionary]:
 ## add_actor(actor) and add_actor(actor, order) keep the node where the game puts it. In a room with heights, pass the
 ## picture too: add_actor(root, order, picture). root stays on the ground point the game moves; the loader moves only the
 ## picture (a Sprite2D or AnimatedSprite2D under root) to the sort position and draws it at the floor's height (design.md 7-7).
-func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null) -> void:
-	actor.set_meta(SHADOW_FOOTPRINT, Vector2i.ONE)
+func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null, baked_shadow := false) -> void:
 	actor.set_meta(ACTOR, true)
-	if not _shadow_nodes.has(actor):
-		_shadow_nodes.append(actor)
+	if not _actors.has(actor):
 		_actors.append(actor)
+	if baked_shadow:
+		actor.remove_meta(SHADOW_FOOTPRINT)
+		_shadow_nodes.erase(actor)
+	else:
+		actor.set_meta(SHADOW_FOOTPRINT, Vector2i.ONE)
+		if not _shadow_nodes.has(actor):
+			_shadow_nodes.append(actor)
 	if picture != null and (picture is Sprite2D or picture is AnimatedSprite2D) and actor.is_ancestor_of(picture):
 		actor.y_sort_enabled = true
 		if _lifted.has(actor):

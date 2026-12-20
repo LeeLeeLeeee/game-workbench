@@ -3,11 +3,13 @@ import { buildValueEffectPlan, persistValueEffect } from './aixelValueImport'
 import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, realpathSync } from 'node:fs'
-import { basename, dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type {
   AixelFileCompare, AixelGameValues, AixelImportAnswer, AixelImportApply,
   AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair
 } from '../../shared/aixelImport'
+import { findMotionFor, gameConnection } from '../../shared/motionUse'
+import { registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256 } from '../infra/jsonStore'
@@ -312,7 +314,10 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const sized = 'bodySize' in bundle ? bundle.bodySize : undefined
   const measured = sized?.measure === 'length' ? opaqueLongSide(basePicture) ?? height : height
   const firstScale = (reference: number) => sized ? reference * sized.times / measured : reference / height * bodyHeightRatio
-  const gameHeight = () => gameReferenceHeight(getGameMake(productionSettings(game)))
+  const gameMake = () => getGameMake(productionSettings(game))
+  const gameHeight = () => gameReferenceHeight(gameMake())
+  let camera: ReturnType<typeof gameMake>['view'] | undefined
+  try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
   let alreadySized = false
   // 두 번째 리뷰 3: a sized body without a profile still takes this game's 사람 기준 키.
   if (sized && !isGameScale(referenceHeight)) {
@@ -324,6 +329,20 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const suggestedScale = alreadySized || !isGameScale(referenceHeight) ? 1 : firstScale(referenceHeight)
   // Assigning a new sheet to an existing name keeps its insertion position in persist().
   const previewOrder = new Set([...Object.keys(current?.motions ?? {}), ...bundle.motions.keys()])
+  const gameMotions = [...bundle.motions].map(([name, { motion }]) => ({ name, of: motion.of, dir: motion.dir }))
+  for (const { direction } of bundle.directionPictures.values()) {
+    gameMotions.push({ name: directionName(direction), of: '기준그림', dir: direction })
+  }
+  const walks = !!findMotionFor(gameMotions, 'walk')
+  const role = bundle.goal === 'move' && walks ? 'player' : 'enemy'
+  const registered = prior ? null : registeredAssets(game)
+  const players = registered?.assets.filter(({ kind, name }) => {
+    if (kind !== 'character' || registered.characterDir === null) return false
+    const bytes = read(relative(game, resolve(game, registered.characterDir, name, 'asset.json')).split(sep).join('/'))
+    try { return bytes !== null && JSON.parse(bytes.toString('utf8'))?.role === 'player' } catch { return false }
+  }).length ?? 0
+  const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
+    bundle.goal === 'stand' ? '서 있기만' : '모름'
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -336,10 +355,13 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
           sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
           ...(motion.durations ? { durations: motion.durations } : {}) }
       }),
+      gameConnection: gameConnection(gameMotions, camera === 'side' ? undefined : bundle.directions),
+      bakedShadow: bundle.bakedShadow, ...(camera === 'quarter' ? { quarterRoom: true } : {}),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
-    suggested: prior ? null : { displayName: bundle.name, role: 'enemy', gameScale: suggestedScale }
+    ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
+    suggested: prior ? null : { displayName: bundle.name, role, gameScale: suggestedScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
     ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))].sort((a, b) => a.path.localeCompare(b.path))
@@ -674,6 +696,8 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
   if (plan.motions.some(pair => pair.state === 'game-only')) kept.push('게임에서 만든 동작')
   if (plan.files.some(file => file.state === 'game-owned')) kept.push('짝 그림과 게임 전용 파일')
 
+  if (bundle.bakedShadow) layout.bakedShadow = true
+  else delete layout.bakedShadow
   const layoutBytes = registrationJsonBytes(layout)
   add('asset.json', layoutBytes)
   const marker = previous?.marker ?? migrated?.marker

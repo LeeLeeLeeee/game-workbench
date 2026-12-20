@@ -48,4 +48,12 @@ func _run() -> void:
 	for frame in range(5):
 		await process_frame
 	print("TOP_DOWN_WALK " + str(player.position.x > start.x and player.position.y == start.y))
+
+	top_down.free()
+	var quarter := load("res://quarter/preview.tscn").instantiate() as Node2D
+	root.add_child(quarter)
+	var ordinary := quarter.get("player") as Node2D
+	var baked := quarter.find_child("baked", true, false)
+	var shadow := &"workbench_shadow_footprint"
+	print("QUARTER_BAKED_SHADOW " + str(ordinary.has_meta(shadow) and baked != null and not baked.has_meta(shadow)))
 	quit()

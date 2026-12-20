@@ -2096,7 +2096,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   })
   const actors = [...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
     const actor = room.actors[name]
-    return actor && [actor.file, actor.anchor, imageKey(actor.image)]
+    return actor && [actor.file, actor.anchor, imageKey(actor.image), ...(map.view === 'quarter' && actor.bakedShadow ? [true] : [])]
   })
   const pictures = map.pictures?.length ? [[PICTURE_API, map.pictures.map(({ id }) => room.pictures?.[id]?.hash)]] : []
   const outside = outsideFloor ? [{ outsideApi: OUTSIDE_API }] : []
@@ -2128,6 +2128,12 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkWallLoader(room, loader)
   if (map.view !== 'quarter') return
+  if (map.actors.some(({ asset }) => room.actors[asset]?.bakedShadow)) {
+    const preview = registrationBytes(game, 'addons/workbench_play/room_preview.gd')?.toString('utf8') ?? ''
+    if ([loader, preview].some((code) => addonApi(code, 'BAKED_SHADOW_API') < 1)) {
+      throw new Error('게임에서 구운 그림자를 쓰려면 새 실행 애드온이 필요합니다.')
+    }
+  }
   const lit = (map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light)
   if (!lit) return
   if (roomLoaderApi(loader) >= ROOM_LIGHT_API) return

@@ -106,7 +106,7 @@ static func sector(asset: Dictionary, facing: Vector2) -> String:
 	return order[posmod(roundi((facing.angle() - offset) / (PI / 2.0)), 4)]
 
 
-static func pick(asset: Dictionary, motion: String, facing: Vector2) -> Dictionary:
+static func pick(asset: Dictionary, motion: String, facing: Vector2, idle := false) -> Dictionary:
 	var motions: Variant = asset.get("motions")
 	var fallback := choice(motions, motion, facing.x < 0)
 	var direction := sector(asset, facing)
@@ -123,6 +123,10 @@ static func pick(asset: Dictionary, motion: String, facing: Vector2) -> Dictiona
 			var entry: Variant = motions[name]
 			if entry is Dictionary and entry.get("of") == motion and entry.get("dir") == source:
 				return choice(motions, name, flip)
+	if idle and motions is Dictionary:
+		var basis := "기준그림-" + str(source)
+		if motions.has(basis):
+			return choice(motions, basis, flip)
 	var warning_key := "%s:%s:%s" % [asset.hash(), motion, direction]
 	if not _warned_missing.has(warning_key):
 		_warned_missing[warning_key] = true

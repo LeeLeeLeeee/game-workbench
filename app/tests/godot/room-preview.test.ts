@@ -21,7 +21,10 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
     for (const file of previewScripts) copyFileSync(join(addon, file), join(root, file))
     copyFileSync(join(__dirname, '../fixtures/room-preview.gd'), join(root, 'test.gd'))
     writePng('actor.png', 16, 16)
-    for (const folder of ['side', 'top-down', 'side-empty']) {
+    mkdirSync(join(root, 'baked'))
+    writePng('baked/actor.png', 16, 16)
+    writeFileSync(join(root, 'baked/asset.json'), JSON.stringify({ bakedShadow: true }))
+    for (const folder of ['side', 'top-down', 'side-empty', 'quarter']) {
       const view = folder === 'side-empty' ? 'side' : folder
       mkdirSync(join(root, folder))
       writeFileSync(join(root, folder, 'preview.tscn'), [
@@ -32,9 +35,15 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
         version: 2, size: [40, 6], view, tileSize: 32, pass: Array(6).fill('.'.repeat(40)),
         ground: { file: 'ground.png', size: [1280, 192] },
         // A side room before its player is placed still shows the whole room (review W59a 3).
-        actors: folder === 'side-empty' ? [] : [{ asset: 'hero', at: [144, 80], tag: 'player', scale: 1, order: 0 }],
+        actors: folder === 'side-empty' ? [] : [
+          { asset: 'hero', at: [144, 80], tag: 'player', scale: 1, order: 0 },
+          ...(folder === 'quarter' ? [{ asset: 'baked', at: [176, 80], tag: 'enemy', scale: 1, order: 1 }] : [])
+        ],
         ...(folder === 'top-down' ? { feet: { hero: [8, 14] } } : {}),
-        actorAssets: { hero: { file: 'res://actor.png', size: [16, 16], anchor: [8, 12] } }
+        actorAssets: {
+          hero: { file: 'res://actor.png', size: [16, 16], anchor: [8, 12] },
+          baked: { file: 'res://baked/actor.png', size: [16, 16], anchor: [8, 12] }
+        }
       }))
       writePng(`${folder}/ground.png`, 1280, 192)
     }
@@ -48,6 +57,7 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
     expect(output).toContain('TOP_DOWN_WALK true')
     expect(output).toContain('ACTOR_DEFAULT_FEET true')
     expect(output).toContain('ACTOR_ROOM_FEET true')
+    expect(output).toContain('QUARTER_BAKED_SHADOW true')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

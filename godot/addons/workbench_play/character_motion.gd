@@ -11,6 +11,7 @@ var facing := Vector2.ZERO
 
 var _sprite: Sprite2D
 var _asset: Dictionary
+var _idle_asset: Dictionary
 var _folder: String
 var _names: Dictionary
 var _base: Dictionary
@@ -44,6 +45,8 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_folder = asset_path.get_base_dir()
 	var available := Directions.available_motions(_asset.get("motions"), _folder)
 	_idle_name = Directions.idle_name(available)
+	_idle_asset = _asset.duplicate()
+	_idle_asset["motions"] = available
 	_side = options.get("side", false)
 	_room_feet = options.get("roomFeet", false)
 	_legacy_fall = options.get("legacyFall", false)
@@ -197,8 +200,16 @@ func _resolve(name: String, way: Vector2, left: bool) -> Dictionary:
 		return {}
 	# Side-view art uses horizontal mirroring even when a character has a top/quarter direction set.
 	var base := {"motions": motions}
-	var choice := Directions.pick(base if _side else _asset, name, way)
+	var directional_idle := not _side and name == _idle_name
+	var choice_asset := base if _side else (_idle_asset if directional_idle else _asset)
+	var choice := Directions.pick(choice_asset, name, way, directional_idle)
 	var sheet := _read_sheet(choice.motion)
+	if sheet.is_empty() and directional_idle and choice.motion != name:
+		# An unreadable directional idle can still have a usable direction picture.
+		var without_variant := choice_asset.duplicate(true)
+		without_variant.motions.erase(choice.motion)
+		choice = Directions.pick(without_variant, name, way, true)
+		sheet = _read_sheet(choice.motion)
 	if sheet.is_empty() and choice.motion != name:
 		choice = Directions.pick(base, name, way)
 		sheet = _read_sheet(name)

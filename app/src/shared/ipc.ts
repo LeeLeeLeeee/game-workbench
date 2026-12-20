@@ -14,6 +14,7 @@ export const IPC = {
   addGame: 'wb:add-game',
   renameGame: 'wb:rename-game',
   removeGame: 'wb:remove-game',
+  takeOpenRequest: 'wb:take-open-request',
   setLast: 'wb:set-last',
   setOpenGame: 'wb:set-open-game',
   pickGodotPath: 'wb:pick-godot-path',
@@ -235,6 +236,7 @@ export const IPC = {
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */
 export const EVENTS = {
+  openRequest: 'wb:open-request',
   changed: 'wb:changed',
   aixelGodotImportFailed: 'wb:aixel-godot-import-failed',
   godotImportWait: 'wb:godot-import-wait',
@@ -247,6 +249,7 @@ export const EVENTS = {
 } as const
 
 export interface EventPayloads {
+  [EVENTS.openRequest]: undefined
   [EVENTS.changed]: ChangedEvent
   [EVENTS.aixelGodotImportFailed]: { gameId: string; message: string }
   [EVENTS.godotImportWait]: { gameId: string; waiting: boolean }

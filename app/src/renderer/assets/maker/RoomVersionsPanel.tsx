@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import type { RoomActorImage } from '../../../shared/maker/room'
 import type { RoomPlayCheck } from '../../../shared/maker/roomChecks'
 import { ROOM_TRY_NOTE_MAX, type RoomCheckMark, type RoomVersionEntry, type RoomVersions } from '../../../shared/maker/roomVersions'
 import { Button } from '../../ui'
@@ -33,6 +34,23 @@ export function RoomSavedPanel({ versions }: { versions: RoomVersions }) {
       {!versions.versions.length && <li><span>저장한 판 없음</span></li>}
     </ul>
   </section>
+}
+
+export function newlyImportedActor(actor: RoomActorImage | undefined, savedAt?: string) {
+  const source = actor?.aixel
+  return source && savedAt && Date.parse(source.importedAt) > Date.parse(savedAt) ? source : undefined
+}
+
+export function RoomImportNotices({ actors, placed, savedAt }: {
+  actors: Record<string, RoomActorImage>; placed: readonly string[]; savedAt?: string
+}) {
+  const lines = [...new Set(placed)].flatMap(name => {
+    const actor = Object.hasOwn(actors, name) ? actors[name] : undefined
+    const source = newlyImportedActor(actor, savedAt)
+    return source ? [<div key={name}>{actor?.displayName || name} 새로 가져옴 · aixel {source.exportVersion}번째 묶음 · {source.gameConnection}</div>] : []
+  })
+  if (lines.length < 2) return lines[0] ?? null
+  return <details><summary>캐릭터 {lines.length}개 새로 가져옴</summary>{lines}</details>
 }
 
 export interface RoomPublishAction {
