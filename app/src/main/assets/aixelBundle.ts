@@ -173,13 +173,13 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     inputs.set(file, bytes)
   }
   const directionPictures = new Map<string, { direction: DirectionId; groundY?: number }>()
-  let baseDirectionGroundY: number | undefined
+  let baseRow: number | undefined
   if (directions) {
     if (directions.drawn[0] !== directions.base) throw new Error('asset.json의 방향 목록에서 기준 방향을 먼저 적으세요.')
     const base = motions.get('기준그림')!.motion
     const ground = isRecord(raw.directions) && isRecord(raw.directions.groundY) ? raw.directions.groundY : {}
     const baseY = ground[directions.base]
-    if (isGroundY(baseY, base.frameHeight)) baseDirectionGroundY = baseY
+    if (isGroundY(baseY, base.frameHeight)) baseRow = baseY
     for (const direction of directions.drawn) {
       if (direction === directions.base) continue
       const path = `기준그림-${direction}.png`
@@ -200,8 +200,10 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const goal = manifest.goal === 'stand' || manifest.goal === 'move' ? manifest.goal : null
   const bakedShadow = manifest.shadow === 'baked'
   const basis = motions.get('기준그림')!.motion
-  const groundY = [baseDirectionGroundY, basis.directionGroundY, basis.partRig?.groundY]
-    .find(row => isGroundY(row, basis.frameHeight))
+  // With a baked shadow the motion records where it was placed. The direction row may include a low weapon tip.
+  const baseDirectionGroundY = bakedShadow ? basis.directionGroundY ?? baseRow : baseRow ?? basis.directionGroundY
+  const rigY = basis.partRig?.groundY
+  const groundY = isGroundY(rigY, basis.frameHeight) ? rigY : baseDirectionGroundY
   const motionRefs = Object.fromEntries([...ids].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, motionId]) => [name, { motionId }]))
   const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))
   const cutIds = manifest.version === 2
