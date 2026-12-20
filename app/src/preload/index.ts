@@ -21,6 +21,7 @@ const config: ConfigApi = {
   addGame: invoke('addGame'),
   renameGame: invoke('renameGame'),
   removeGame: invoke('removeGame'),
+  takeOpenRequest: invoke('takeOpenRequest'),
   setLast: invoke('setLast'),
   setOpenGame: invoke('setOpenGame'),
   pickGodotPath: invoke('pickGodotPath'),
@@ -226,6 +227,7 @@ const agents: AgentsApi = {
 }
 
 const events: EventsApi = {
+  onOpenRequest: subscribe(EVENTS.openRequest),
   onChanged: subscribe(EVENTS.changed),
   onAixelGodotImportFailed: subscribe(EVENTS.aixelGodotImportFailed),
   onGodotImportWait: subscribe(EVENTS.godotImportWait),

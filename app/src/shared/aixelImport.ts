@@ -331,6 +331,9 @@ export interface AixelImportPlan {
     motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; durations?: number[] }[]
     colors: number
     detail?: string
+    gameConnection?: string
+    bakedShadow?: boolean
+    quarterRoom?: boolean
     /** W75real2-11: a body aixel sized by its length (물개); 방에서의 크기 measures and names its long side. */
     measure?: 'length'
   }
@@ -340,7 +343,8 @@ export interface AixelImportPlan {
   choices: AixelImportChoice[]
   /** Values the game keeps whatever is picked (4-1 foot). Null on a first install. */
   gameKeeps: (AixelGameValues & { rooms: { rooms: number; placements: number } }) | null
-  /** First install only: suggested values (name from the bundle, role 'enemy', scale from the profile's reference height). */
+  roleWhy?: string
+  /** First install only: suggested name, role, and scale. */
   suggested: AixelGameValues | null
 }
 
@@ -378,6 +382,7 @@ export type AixelImportResult =
       kept: string[]
       /** Effects actually installed or updated while importing a set. */
       installedEffects?: string[]
+      gameConnection?: string
     }
   /** Game or bundle changed after the plan was read. Nothing written; read the plan again. */
   | { status: 'stale'; why: string }

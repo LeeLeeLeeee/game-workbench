@@ -1,7 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
-import { idleMotion } from '../../shared/motionUse'
+import { installedAixel } from '../aixel/library'
+import { isDirectionId } from '../../shared/animation'
+import { readDirections } from '../assets/layout'
+import { characterMotionsForPlay } from '../characterMotions'
+import { gameConnection, idleMotion } from '../../shared/motionUse'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
@@ -291,6 +295,9 @@ export function roomResources(game: string, settings: MapSettings,
     }
   }
 
+  const imports = new Map(installedAixel(game).filter(entry => entry.kind === 'character' && entry.base === 'import')
+    .map(entry => [join(game, entry.dir).normalize('NFC'), entry]))
+  const motionNames = characterMotionsForPlay(game)
   const usedActors = new Set(map.actors?.map(({ asset }) => asset))
   for (const name of new Set([...candidates, ...usedActors])) {
     try {
@@ -302,8 +309,10 @@ export function roomResources(game: string, settings: MapSettings,
       if (kind !== 'character') throw new Error()
       const motions = Object.entries(meta.motions)
         .filter(([id, entry]) => isRecord(entry) && hasMotionPicture(join(game, from), id))
-        .map(([name, entry]) => ({ name, of: isRecord(entry) && typeof entry.of === 'string' ? entry.of : undefined }))
-      const motion = idleMotion(motions)?.name
+        .flatMap(([name, entry]) => isRecord(entry) ? [{ name, of: typeof entry.of === 'string' ? entry.of : undefined,
+          dir: isDirectionId(entry.dir) ? entry.dir : undefined }] : [])
+      const directions = settings.view === 'side' ? undefined : readDirections(meta.directions)
+      const motion = idleMotion(motions, directions, directions?.base)?.name
       if (!motion) throw new Error()
       const frame = meta.motions[motion]
       if (!isRecord(frame)) throw new Error()
@@ -316,7 +325,11 @@ export function roomResources(game: string, settings: MapSettings,
       const base = meta.motions.기준그림
       const anchor = actorAnchor(frame) ?? actorAnchor(base)
       const groundY = actorGround(frame) ?? actorGround(base)
+      const imported = imports.get(join(game, from).normalize('NFC'))
       actors[name] = {
+        ...(meta.bakedShadow === true ? { bakedShadow: true as const } : {}),
+        ...(imported ? { aixel: { exportVersion: imported.source.exportVersion, importedAt: imported.importedAt,
+          gameConnection: gameConnection(motions, directions, motionNames, settings.view === 'side') } } : {}),
         image: { width, height, data: new Uint8Array(image.data) },
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
         ...(meta.role === 'player' || meta.role === 'enemy' || meta.role === 'boss' ||

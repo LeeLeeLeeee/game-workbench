@@ -78,8 +78,9 @@ export function shadeGround(ground: RoomImage, tileWidth: number, palette: reado
 export function shadeRoomGround(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
   sprites: ReturnType<typeof roomSprites>): RoomImage {
   if (map.view !== 'quarter' || !map.shadowPalette?.length) return ground
-  const placements = sprites.flatMap(({ kind, index, at }) => {
-    if (kind === 'exit' || kind === 'wall' || kind === 'height') return []
+  const placements = sprites.flatMap(placement => {
+    const { kind, index, at } = placement
+    if (kind === 'exit' || kind === 'wall' || kind === 'height' || ('bakedShadow' in placement && placement.bakedShadow)) return []
     const footprint: Point = kind === 'prop' ? props[map.props[index].name].footprint : [1, 1]
     return [{ at, footprint }]
   })

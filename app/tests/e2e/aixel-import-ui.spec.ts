@@ -1,6 +1,8 @@
 // aixel에서 가져오기 화면 (M3-import-ui, shots 4-*): empty, first install, same version, new version, and the merge
 // choices. Until M3-merge is linked the choice plans are served by overriding the plan/apply IPC in the main process.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -117,9 +119,57 @@ test('4-3 no library, then pick one: the folder becomes this game\'s library and
   await expect.poll(() => JSON.parse(readFileSync(join(library, 'profiles', 'sprite-lab.json'), 'utf8')).name).toBe('새 게임 이름')
 })
 
+test('B14 external open uses the connected library and shows the requested bundle state', async () => {
+  const child = app.process()
+  const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
+  const handoff = (source: string, exportVersion: number, userData = join(root, 'userData')) =>
+    promisify(execFile)(child.spawnfile, ['.'], {
+      cwd: APP_DIR, timeout: 10000, env: {
+        ...env, QUIET_WINDOW: '1', WB_USER_DATA: userData, GW_OPEN_HANDOFF: '1',
+        GW_OPEN: JSON.stringify({ screen: 'aixel-import', library: source, assetId: ASSET_ID, exportVersion,
+          gameId: 'sprite-lab', folder: join(root, 'ignored-folder') })
+      }
+    })
+  const picture = readFileSync(join(SOURCE, '기준그림.png'))
+  await handoff(library, 3)
+  await expect(page.getByText('3번째 묶음을 아직 찾지 못함 · 다시 읽기')).toBeVisible()
+  await expect(page.getByRole('button', { name: '가져오기', exact: true })).toHaveCount(0)
+  publish(2, picture)
+  await handoff(library, 1)
+  await expect(page.getByText('요청한 1번째보다 새 묶음이 있음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText('aixel 판 2 · 게임에 없음')).toBeVisible()
+  const disconnected = join(root, 'other-library')
+  mkdirSync(disconnected)
+  await handoff(disconnected, 1)
+  await expect(page.getByText('이 라이브러리를 이은 게임이 없습니다 · 설정 › aixel')).toBeVisible()
+  const separate = join(root, 'without-owner')
+  mkdirSync(separate)
+  await expect(handoff(library, 1, separate)).rejects.toMatchObject({ code: 3 })
+  publish(1, picture)
+  await handoff(library, 1)
+  await expect(page.locator('.ai-list').getByText('aixel 판 1 · 게임에 없음')).toBeVisible()
+  await expect(page.getByText('요청한 1번째보다 새 묶음이 있음')).toHaveCount(0)
+
+  await app.close()
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: {
+    ...env, WB_USER_DATA: join(root, 'userData'),
+    GW_OPEN: JSON.stringify({ screen: 'aixel-import', library, assetId: ASSET_ID, exportVersion: 1 })
+  } })
+  page = await app.firstWindow()
+  await expect(page.locator('.ai-list').getByText('aixel 판 1 · 게임에 없음')).toBeVisible()
+  await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '에셋으로 돌아가기' }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
+})
+
 test('4-2 first install asks for the name; the import writes the game values with it', async () => {
   await expect(page.locator('.ai-list').getByText('aixel 판 1 · 게임에 없음')).toBeVisible()
   await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
+  await expect(page.getByText('aixel 목표 모름')).toBeVisible()
+  const enemy = page.getByRole('button', { name: '적', exact: true })
+  await expect(enemy).toHaveAttribute('aria-pressed', 'true')
+  await expect(enemy).toHaveAttribute('aria-description', '제안')
+  await expect(page.getByText(/게임 연결 · 대기 기준그림/)).toBeVisible()
   await shot('4-2-first')
   const effectId = '30792c56-a85a-46f6-bd04-f5116caa1107'
   publishEffect(library, LIBRARY_ID, effectId, '가져오기 시험 이펙트', 1, 12, 2)
@@ -136,8 +186,10 @@ test('4-2 first install asks for the name; the import writes the game values wit
   await name.fill('용암 주술사')
   await page.getByRole('button', { name: '보스' }).click()
   await expect(page.getByRole('button', { name: '보스' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(enemy).toHaveAttribute('aria-description', '제안')
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
+  await expect(page.getByText('aixel 목표 모름')).toHaveCount(0)
   // 1-5: the next step for a character is the room.
   await expect(page.getByRole('button', { name: '방에 놓기', exact: true })).toBeVisible()
   await shot('4-2c-imported')
@@ -350,19 +402,24 @@ test('an open asset gets the new version notice; the update names the values it 
   const dir = join(game, 'assets/characters', ASSET)
   const asset = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
   asset.motions.idle = { ...asset.motions.기준그림 }
+  asset.motions.walk = { ...asset.motions.기준그림 }
+  writeFileSync(join(game, 'workbench-character-motions.json'), JSON.stringify({ version: 1, names: { move: 'walk' } }))
   writeFileSync(join(dir, 'asset.json'), JSON.stringify(asset))
   copyFileSync(join(dir, '기준그림.png'), join(dir, 'idle.png'))
+  copyFileSync(join(dir, '기준그림.png'), join(dir, 'walk.png'))
   await notice.click()
   await expect(page.getByText('aixel 판 2 · 게임 판 1')).toBeVisible()
   await expect(page.locator('.ai-lead')).toContainText(/aixel 판 2 \(\d+월 \d+일 보냄\)/)
-  await expect(page.getByText('게임에서 더한 동작 · 대기')).toBeVisible()
+  await expect(page.getByText(/게임에서 더한 동작 · .*대기/)).toBeVisible()
   await expect(page.getByText('게임 값 유지 · 배율 1배')).toBeVisible()
+  await expect(page.getByText(/게임 연결 · .*이동 없음/)).toBeVisible()
   await expect(page.locator('.ai-import-role')).toHaveText('용암 주술사 · 보스')
   await shot('4-1-newer-no-choices')
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
   await expect(page.getByText('고른 대로 일부는 새 판에서 받고 일부는 게임 것을 남겼습니다', { exact: false })).toHaveCount(0)
   await expect(page.getByText('게임에서 만든 동작')).toBeVisible()
+  await expect(page.getByText(/게임 연결 · 대기 idle · 이동 walk/)).toBeVisible()
   await shot('4-4-fail-real-or-imported')
 })
 

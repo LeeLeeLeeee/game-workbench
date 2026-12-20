@@ -2,6 +2,7 @@ import { queuePositionLabel } from '../shared/agents'
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readTab, type AddGameResult, type AppStateView, type GameView, type StageTarget, type TabId } from '../shared/types'
 import type { AssetLocation } from './assets/AssetsTab'
+import { FLUSH_SAVES_MS, type OpenDelivery } from '../shared/openRequest'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
 import type { ListMemory } from './assets/home/AssetsHome'
 import type { NewAssetLeaveGuard } from './assets/home/NewAsset'
@@ -79,11 +80,11 @@ export function App() {
   const stateRead = useRef(0)
   const newAssetLeaveGuard: NewAssetLeaveGuard = useRef(null)
 
-  const leaveNewAsset = (action: () => void): void => {
+  const leaveNewAsset = useCallback((action: () => void): void => {
     const guard = newAssetLeaveGuard.current
     if (guard) guard(action)
     else action()
-  }
+  }, [])
 
   const refresh = useCallback(async () => {
     const read = ++stateRead.current
@@ -109,6 +110,57 @@ export function App() {
       window.removeEventListener('focus', refresh)
     }
   }, [refresh])
+
+  const [openRequest, setOpenRequest] = useState<OpenDelivery | null>(null)
+  const [openProblem, setOpenProblem] = useState<string | null>(null)
+  const [importBusy, setImportBusy] = useState(false)
+  useEffect(() => {
+    let active = true
+    const take = (): void => {
+      if (!active) return
+      void window.wb.takeOpenRequest().then((request) => {
+        if (active && request) setOpenRequest(request)
+      }).catch((error: unknown) => {
+        if (active) setOpenProblem(errorText(error))
+      })
+    }
+    const off = window.wb.onOpenRequest(take)
+    queueMicrotask(take)
+    return () => { active = false; off() }
+  }, [])
+
+  const stateReady = state !== null
+  useEffect(() => {
+    if (!openRequest || !stateReady || importBusy) return
+    if ('problem' in openRequest) {
+      setOpenProblem(openRequest.problem)
+      setOpenRequest(null)
+      return
+    }
+    let active = true
+    let timeout: ReturnType<typeof setTimeout>
+    void Promise.race([
+      Promise.allSettled([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()]),
+      new Promise((resolve) => { timeout = setTimeout(resolve, FLUSH_SAVES_MS) })
+    ]).then(() => {
+      clearTimeout(timeout)
+      if (!active) return
+      setOpenRequest(null)
+      leaveNewAsset(() => {
+        setOpenProblem(null)
+        setSettingsOpen(false)
+        setExperimentFocus(null)
+        setGameId(openRequest.gameId)
+        setTab('assets')
+        setAssetsRoute((current) => ({ key: current.key + 1, route: {
+          view: 'aixel-import', focus: openRequest.assetId, requestedVersion: openRequest.exportVersion,
+          returnTo: { view: 'home' }, fromLabel: 'aixel에서 열었습니다', backLabel: '에셋으로 돌아가기'
+        } }))
+        void window.wb.setLast({ gameId: openRequest.gameId, tab: 'assets', item: null })
+      })
+    })
+    return () => { active = false; clearTimeout(timeout) }
+  }, [openRequest, stateReady, importBusy, leaveNewAsset])
 
   const tab = savedTab ?? 'todo'
   const games = state?.games ?? []
@@ -325,6 +377,8 @@ export function App() {
 
       <TodoContext.Provider value={todo}><div className="body">
         {!settingsOpen && godotImportNotice}
+        {openProblem && <p role="alert" className="shell-notice shell-aixel-notice">{openProblem}
+          <Button variant="text" onClick={() => setOpenProblem(null)}>닫기</Button></p>}
         {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
         {game?.pathExists && !addProblem && godotImportProblem && <p role="alert" className="shell-notice shell-aixel-notice">{godotImportProblem}
           <Button variant="text" onClick={() => setGodotImportProblems((current) => ({ ...current, [game.id]: null }))}>닫기</Button></p>}
@@ -337,7 +391,7 @@ export function App() {
           onOpenMake={(char) => toAssets(null, char)} onOpenFullRoom={openFullRoom} initialReview={returnReview?.gameId === game.id ? returnReview.key : undefined}
           onRestoredReview={() => setReturnReview(null)} onOpenAsset={toAssets} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
-        {!error && game?.pathExists && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
+        {!error && game?.pathExists && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard} onImportBusy={setImportBusy}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={shownRoute} onRoomShown={showLaunchRoom} onBackToTodo={() => go(game.id, 'todo')}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}

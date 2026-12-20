@@ -197,6 +197,8 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     throw new Error('export.json에서 등록할 파일 목록과 중복 이름을 확인하세요.')
   }
 
+  const goal = manifest.goal === 'stand' || manifest.goal === 'move' ? manifest.goal : null
+  const bakedShadow = manifest.shadow === 'baked'
   const motionRefs = Object.fromEntries([...ids].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, motionId]) => [name, { motionId }]))
   const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))
   const cutIds = manifest.version === 2
@@ -210,7 +212,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.
   const personHeight = isRecord(manifest.bodySize) ? manifest.bodySize.personHeight : undefined
   return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, baseDirectionGroundY, cutIds,
-    bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
+    goal, bakedShadow, bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
 }
 
 export function readAixelBundle(folder: string) {

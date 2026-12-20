@@ -20,7 +20,7 @@ export type AssetsRoute =
   | { view: 'migration'; returnTo: AssetsRoute }
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
   /** aixel에서 가져오기 (M3): `returnTo` is the screen it was opened from. */
-  | { view: 'aixel-import'; focus: string | null; returnTo: AssetsRoute; fromLabel: string; backLabel: string }
+  | { view: 'aixel-import'; focus: string | null; requestedVersion?: number; returnTo: AssetsRoute; fromLabel: string; backLabel: string }
 
 /** W99 g3 (s2-F10): where 「aixel에서 가져오기」 goes back to: a registered asset keeps the motion, cut and side tab it showed. */
 export function importReturn(route: AssetsRoute, at: AssetLocation | undefined): AssetsRoute {
@@ -28,11 +28,12 @@ export function importReturn(route: AssetsRoute, at: AssetLocation | undefined):
 }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
-export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, memory, leaveGuard, onRoomShown, onBackToTodo }: {
+export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, memory, leaveGuard, onRoomShown, onBackToTodo, onImportBusy }: {
   leaveGuard?: NewAssetLeaveGuard
   /** W60d: a registered room opened outside the room list (the app reopened on it). */
   onRoomShown?: () => void
   onBackToTodo?: () => void
+  onImportBusy?: (busy: boolean) => void
   gameId: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
   /** The list's search, filter and last card (kept by App across these screens). */
   memory: ListMemory
@@ -64,7 +65,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     onOpen={(row, notice) => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
       : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })}
     onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
-  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} onRooms={rooms} onSkills={onSkills}
+  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} requestedVersion={route.requestedVersion} onBusy={onImportBusy} onRooms={rooms} onSkills={onSkills}
     from={{ label: route.fromLabel, back: route.backLabel, onBack: () => onRoute(route.returnTo) }} />
   const openMigration = (): void => onRoute({ view: 'migration', returnTo: route })
   if (route.view === 'migration') return <MigrationScreen key={gameId} gameId={gameId} onBack={() => onRoute(route.returnTo)} />

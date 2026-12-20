@@ -1,3 +1,4 @@
+import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MapExit, MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
@@ -58,9 +59,9 @@ export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterRe
 }
 
 /** 「놓을 것」: what the game has registered, one kind at a time. */
-export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd }: {
+export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, onSelect, onDragEnd }: {
   room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight'>
-  map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; selected: RoomAsset | null; disabled: boolean
+  map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
   const [shown, setShown] = useState<RoomItem['kind']>(selected?.kind ?? 'actor')
@@ -85,6 +86,8 @@ export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd
       {names[kind].map((name) => {
         const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : room.items?.[name])?.image
         const count = placed(name)
+        const actor = kind === 'actor' ? room.actors[name] : undefined
+        const newlyImported = count > 0 && newlyImportedActor(actor, savedAt, acknowledged?.[name])
         const height = kind === 'actor' ? roomActorHeight(room, name, room.actors[name].gameScale ?? 1) : null
         const footprint = kind === 'prop' ? room.props[name].footprint : null
         return <button key={name} type="button" className="room-palette-card" disabled={disabled} draggable={!disabled}
@@ -101,7 +104,8 @@ export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd
             <strong>{roomAssetName(room, { kind, name })}</strong>
             {height && <span>{height.label}</span>}
             {footprint && image && <span>{propSizeLabel(footprint, [image.width, image.height])}{room.props[name].animated && ' · 움직임 있음'}</span>}
-            <span>{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
+            {actor?.aixel && <span>aixel {actor.aixel.exportVersion}번째 묶음</span>}
+            <span>{newlyImported && <><span className="room-chip">새로 가져옴</span>{' '}</>}{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
           </span>
         </button>
       })}

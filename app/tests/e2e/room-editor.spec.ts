@@ -5433,6 +5433,62 @@ test('turns a character left, saves numbered versions and compares the newest wi
   await expect(saved.getByRole('listitem').first()).toContainText('2판')
 })
 
+test('B14 shows a motion-only character import newer than the saved room', async () => {
+  copyWallRoom(appDir, game, true)
+  const bundle = join(root, 'bundle')
+  cpSync(join(appDir, 'tests/fixtures/aixel-bundle'), bundle, { recursive: true })
+  const initial = importAixelBundle(bundle, game)
+  expect(initial.status).toBe('installed')
+  const asset = basename(initial.dir)
+  const name = 'aixel 용암 슬라임'
+  await restart()
+  await openWallRoom()
+  await roomButton('놓기').click()
+  await pickAsset(name)
+  const actorCard = () => palette().getByRole('button', { name, exact: true })
+  await expect(actorCard()).toContainText('aixel 1번째 묶음')
+  await wallClick([4, 3])
+  await expect.poll(() => wallDraft().actors.some(actor => actor.asset === asset)).toBe(true)
+  const save = roomButton('판으로 저장')
+  await save.click()
+  const version = (number: number) => join(game, roomVersionsFolder(wallRoom), number + '.json')
+  await expect.poll(() => existsSync(version(1))).toBe(true)
+  await expect(godotRow().getByText(/새로 가져옴/)).toHaveCount(0)
+
+  const manifestPath = join(bundle, 'export.json')
+  const layoutPath = join(bundle, 'asset.json')
+  const walking = join(bundle, '걷기.png')
+  cpSync(join(bundle, '기준그림.png'), walking)
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
+  writeFileSync(layoutPath, JSON.stringify({
+    ...layout, motions: { ...layout.motions, 걷기: layout.motions.기준그림 }
+  }))
+  writeFileSync(manifestPath, JSON.stringify({
+    ...manifest, exportVersion: 2,
+    motions: { ...manifest.motions, 걷기: { motionId: randomUUID() } },
+    files: { ...manifest.files, 'asset.json': sha256File(layoutPath), '걷기.png': sha256File(walking) }
+  }))
+  expect(importAixelBundle(bundle, game).status).toBe('updated')
+  await openWallRoom()
+  await expect(godotRow().getByText(/새로 가져옴 · aixel 2번째 묶음.*이동 걷기/)).toBeVisible()
+  await expect(save).toBeDisabled()
+  await roomButton('놓기').click()
+  await pickAsset(name)
+  await expect(actorCard()).toContainText('aixel 2번째 묶음')
+  await expect(actorCard().getByText('새로 가져옴', { exact: true })).toBeVisible()
+  const placement = wallDraft()
+  await godotRow().getByRole('button', { name: '확인', exact: true }).click()
+  await expect(save).toBeDisabled()
+  expect(existsSync(version(2))).toBe(false)
+  expect(wallDraft()).toEqual(placement)
+  await expect(godotRow().getByText(/새로 가져옴/)).toHaveCount(0)
+  await expect(actorCard()).toContainText('aixel 2번째 묶음')
+  await expect(actorCard().getByText('새로 가져옴', { exact: true })).toHaveCount(0)
+  await openWallRoom()
+  await expect(godotRow().getByText(/새로 가져옴/)).toHaveCount(0)
+})
+
 test('keeps what was tried in Godot for each version and warns before putting in an untried or failed one', async () => {
   copyWallRoom(appDir, game, true)
   // A game that says it reads no app room still gets the code-AI note (W60d: the add-on alone no longer asks for it).

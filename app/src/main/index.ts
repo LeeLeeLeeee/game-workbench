@@ -8,7 +8,10 @@ import { recoverAssetRegistrations } from './assets/transfer'
 import { defaultTargets } from './targets'
 import { registerAssetsIpc } from './assets/ipc'
 import { configLoadWarning, loadConfig, registerConfigIpc } from './config'
-import { createContext } from './context'
+import { createContext, handle } from './context'
+import { parseOpenRequest, readOpenRequest, resolveOpenRequest } from './openRequest'
+import { EVENTS } from '../shared/ipc'
+import { FLUSH_SAVES_MS } from '../shared/openRequest'
 import { registerGymIpc } from './gym/ipc'
 import { enableGym } from './gym/playConnection'
 import { registerMakerIpc } from './maker/ipc'
@@ -22,6 +25,14 @@ import { quietGodotEnv } from './infra/quietGodot'
 
 // Tests point userData at a temp folder so they never touch the real config.
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
+let pendingOpen = readOpenRequest(process.env.GW_OPEN)
+const handoff = process.env.GW_OPEN_HANDOFF === '1'
+delete process.env.GW_OPEN
+delete process.env.GW_OPEN_HANDOFF
+const ownsWindow = app.requestSingleInstanceLock(pendingOpen ? { open: pendingOpen } : {})
+if (handoff) process.exit(ownsWindow ? 3 : 0)
+if (!ownsWindow) process.exit(0)
+
 // W57a: a quiet start (window checks) stays out of the Dock and never comes to the front.
 const quiet = quietWindow(process.env)
 if (quiet.activationPolicy && process.platform === 'darwin') app.setActivationPolicy(quiet.activationPolicy)
@@ -32,13 +43,27 @@ let mainWindow: BrowserWindow | null = null
 const ctx = createContext(() => mainWindow)
 let openGameId: string | null = null
 
+app.on('second-instance', (_event, _args, _cwd, data) => {
+  const request = parseOpenRequest(data && typeof data === 'object' && 'open' in data ? data.open : null)
+  if (!request) return
+  pendingOpen = request
+  if (!app.isReady()) return
+  const win = mainWindow ?? createWindow()
+  if (quiet.quiet) win.showInactive()
+  else {
+    if (win.isMinimized()) win.restore()
+    if (process.platform === 'darwin') app.focus({ steal: true })
+    win.show()
+    win.focus()
+  }
+  ctx.emit(EVENTS.openRequest, undefined)
+})
+
 function setOpenGame(gameId: string | null): void {
   openGameId = gameId
   watchGame(gameId === null ? null : loadConfig().games.find((game) => game.id === gameId) ?? null)
 }
 
-/** How long closing waits for the saves the screen still has. */
-const FLUSH_BEFORE_CLOSE_MS = 3000
 /** The window's waiting saves were sent (or the wait ran out): closing and quitting go on. */
 let savesFlushed = false
 
@@ -47,7 +72,7 @@ async function flushThen(win: BrowserWindow, next: () => void): Promise<void> {
   try {
     await Promise.race([
       win.webContents.executeJavaScript('Promise.allSettled([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()])'),
-      new Promise((resolve) => setTimeout(resolve, FLUSH_BEFORE_CLOSE_MS))
+      new Promise((resolve) => setTimeout(resolve, FLUSH_SAVES_MS))
     ])
   } catch { /* A page that cannot answer has nothing to wait for. */ }
   savesFlushed = true
@@ -143,6 +168,13 @@ app.whenReady().then(() => {
     const notice = win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
     void notice.catch((error: unknown) => console.warn('방 실행 파일 보관 안내를 열지 못했습니다.', error))
   })
+  handle('takeOpenRequest', () => {
+    if (!pendingOpen) return null
+    const request = pendingOpen
+    pendingOpen = null
+    const config = loadConfig()
+    return resolveOpenRequest(request, config.games, openGameId ?? config.last.gameId)
+  })
   startWatchers(ctx)
   registerConfigIpc(ctx, agents, (games) => {
     watchGame(games.find((game) => game.id === openGameId) ?? null)
@@ -154,7 +186,7 @@ app.whenReady().then(() => {
   registerAgentIpc(agents)
   registerAixelIpc(ctx)
   startWorkbenchMcp(ctx)
-  const win = createWindow()
+  const win = mainWindow ?? createWindow()
   const warning = configLoadWarning()
   if (warning) win.webContents.once('did-finish-load', () => {
     void dialog.showMessageBox(win, {

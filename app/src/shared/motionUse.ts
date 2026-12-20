@@ -1,3 +1,5 @@
+import type { CharacterDirections, DirectionId } from './contracts/assets'
+import { CHARACTER_MOTION_DEFAULTS, type CharacterMotionNames } from './characterMotions'
 import motionNames from './motionNames.json'
 
 /**
@@ -23,7 +25,7 @@ export function motionUse(name: string | null | undefined, rules: MotionNameRule
   return MOTION_USES.find((use) => matches(name, rules[use]) || (use === 'attack' && matches(name, rules.shoot))) ?? null
 }
 
-type NamedMotion = { name: string; of?: string | null; unregistered?: boolean }
+type NamedMotion = { name: string; of?: string | null; unregistered?: boolean; dir?: DirectionId }
 
 /** A motion's own name takes precedence over the base name recorded in `of`. */
 export function findNamedMotion<T extends NamedMotion>(motions: readonly T[], names: readonly string[]): T | undefined {
@@ -35,9 +37,60 @@ export function findMotionFor<T extends NamedMotion>(motions: readonly T[], use:
   return (use === 'attack' ? findNamedMotion(motions, rules.shoot) : undefined) ?? findNamedMotion(motions, rules[use])
 }
 
-export function idleMotion<T extends NamedMotion>(motions: readonly T[]): T | undefined {
+const BASIS = '기준그림'
+const DIRECTIONS = {
+  'top-down': ['s', 'e', 'n', 'w'],
+  quarter: ['se', 'ne', 'sw', 'nw']
+} as const
+
+function directionChoice<T extends NamedMotion>(
+  motions: readonly T[], motion: T, directions: CharacterDirections, direction: DirectionId, idle: boolean
+) {
+  const source = directions.flip[direction] ?? direction
+  if (source === directions.base) return { motion, source, flip: source !== direction }
+  const variant = motions.find(candidate => candidate.dir === source && candidate.of === motion.name)
+  const basis = idle ? motions.find(candidate => candidate.name === `${BASIS}-${source}`) : undefined
+  const match = variant ?? basis
+  if (match) return { motion: match, source, flip: source !== direction }
+  return { motion, source: directions.base, flip: direction === 'w' || direction === 'sw' || direction === 'nw' }
+}
+
+export function idleMotion<T extends NamedMotion>(motions: readonly T[], directions?: CharacterDirections, direction?: DirectionId): T | undefined {
   const registered = motions.filter(m => !m.unregistered)
-  return findNamedMotion(registered, motionNames.idle) ?? registered.find(({ name }) => name === '기준그림') ?? registered[0]
+  const idle = findMotionFor(registered, 'idle') ?? registered.find(({ name }) => name === BASIS) ?? registered[0]
+  return idle && directions && direction ? directionChoice(registered, idle, directions, direction, true).motion : idle
+}
+
+export function gameConnection(
+  motions: readonly NamedMotion[], directions?: CharacterDirections, names: CharacterMotionNames = CHARACTER_MOTION_DEFAULTS,
+  side = false
+): string {
+  const registered = motions.filter(motion => !motion.unregistered)
+  return MOTION_USES.map(use => {
+    const label = use === 'walk' ? '이동' : MOTION_USE_LABEL[use]
+    const dash = use === 'walk' && side && names.move === CHARACTER_MOTION_DEFAULTS.move &&
+      registered.some(motion => motion.name === '뛰기' || (motion.of === '뛰기' && motion.dir))
+    const name = use === 'idle' ? idleMotion(registered)?.name : dash ? '뛰기' : names[use === 'walk' ? 'move' : 'attack']
+    if (!name) return `${label} 없음(기준 그림)`
+    const base = registered.find(motion => motion.name === name)
+    const fallback = base ?? registered.find(motion => motion.of === name && motion.dir)
+    if (!fallback) return `${label} 없음(기준 그림)`
+    if (!directions || side) return `${label} ${fallback.name}`
+    const direct: DirectionId[] = base ? [directions.base] : []
+    const substitutions: string[] = []
+    for (const direction of DIRECTIONS[directions.set]) {
+      if (direction === directions.base && base) continue
+      const choice: { motion: NamedMotion; source: DirectionId; flip: boolean } = directionChoice(registered, { name }, directions, direction, use === 'idle')
+      const topic = direction === 'n' ? 'n은' : direction + '는'
+      if (choice.motion.name === `${BASIS}-${choice.source}`) {
+        substitutions.push(`${topic} ${choice.motion.name}${choice.flip ? ' 뒤집기' : ''}`)
+      } else if (choice.motion.name === name && !base) {
+        substitutions.push(`${topic} ${fallback.name}${choice.flip ? ' 뒤집기' : '로 대신'}`)
+      } else if (choice.source === direction) direct.push(direction)
+      else substitutions.push(`${topic} ${choice.source}${choice.flip ? ' 뒤집기' : '로 대신'}`)
+    }
+    return [[label, name, ...direct].join(' '), ...substitutions].join(' · ')
+  }).join(' · ')
 }
 
 /** 「대기 있음, 걷기 없음, 공격 있음」 for the asset screen's 「게임이 쓰는 동작」 line. */

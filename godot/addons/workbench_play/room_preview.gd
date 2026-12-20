@@ -1,6 +1,8 @@
 extends Node2D
 ## Runs the numbered room snapshot in the current project without changing its main scene.
 
+const BAKED_SHADOW_API := 1
+
 const MapLoader = preload("map.gd")
 const SideBody = preload("side_body.gd")
 const SideFight = preload("side_fight.gd")
@@ -149,6 +151,7 @@ func _ready() -> void:
 			sprite.offset.x = anchor.x - float(asset.size[0])
 		sprite.scale = Vector2.ONE * float(mark.scale)
 		var order := int(mark.order)
+		var baked_shadow: bool = registration.get("bakedShadow") == true
 		var actor: Node2D = sprite
 		if heights:
 			# A room with heights: the root keeps the ground point, the picture is lifted (design.md 7-7).
@@ -156,10 +159,10 @@ func _ready() -> void:
 			actor.name = mark.asset
 			actor.add_child(sprite)
 			actor.position = Vector2(mark.at[0], mark.at[1])
-			room.add_actor(actor, order, sprite)
+			room.add_actor(actor, order, sprite, baked_shadow)
 		else:
 			sprite.position = Vector2(mark.at[0], mark.at[1])
-			room.add_actor(sprite, order)
+			room.add_actor(sprite, order, null, baked_shadow)
 		if room_links != null:
 			room_links.offer_player(actor, mark, asset)
 		placed.append({"node": actor, "sprite": sprite, "mark": mark, "registration": registration,

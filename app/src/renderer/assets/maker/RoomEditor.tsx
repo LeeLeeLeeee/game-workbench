@@ -29,7 +29,7 @@ import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
-import { RoomGodotRow, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
+import { RoomGodotRow, RoomImportNotices, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
 import { roomChangeCount, roomChangeSummary, roomLayerChange, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
@@ -565,6 +565,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function chooseComposition(next: Composition) {
     setComposition(next)
     try { window.localStorage.setItem(compositionKey, next) } catch { /* Keep the choice for the open room. */ }
+  }
+  const importNoticeKey = 'wb.room.import-notices:' + JSON.stringify([gameId, name])
+  const [acknowledgedImports, setAcknowledgedImports] = useState<Record<string, string>>(() => {
+    try { return JSON.parse(window.localStorage.getItem(importNoticeKey) ?? '{}') ?? {} } catch { return {} }
+  })
+  function acknowledgeImport(asset: string, importedAt: string) {
+    const next = { ...acknowledgedImports, [asset]: importedAt }
+    setAcknowledgedImports(next)
+    try { window.localStorage.setItem(importNoticeKey, JSON.stringify(next)) } catch { /* Keep the choice for the open room. */ }
   }
   const [comparing, setComparing] = useState(false)
   const [versions, setVersions] = useState<RoomVersions>(() => initial.versions ?? { versions: [], next: 1 })
@@ -2528,6 +2537,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
   const alerts = <>
+    <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
+      acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
     {blockedEntrances.map(({ id, inner, index, canOpen }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>
       <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}</span>
@@ -2784,7 +2795,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             else next.delete(mapCellKey(cell))
             return next
           })} onApply={applyDoodlePass} onAction={chooseDoodleAction} />}
-        {tool === 'place' ? <RoomPalette room={initial} map={map} selected={asset} disabled={locked} onSelect={(next) => {
+        {tool === 'place' ? <RoomPalette room={initial} map={map} savedAt={newestVersion?.savedAt} acknowledged={acknowledgedImports} selected={asset} disabled={locked} onSelect={(next) => {
           if (asset?.kind !== next.kind || asset.name !== next.name) setPlaceScale(1)
           setAsset(next)
           setItem(null)

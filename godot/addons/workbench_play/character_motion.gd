@@ -3,7 +3,8 @@ extends Node
 
 const Directions = preload("directions.gd")
 const SETTINGS := "res://workbench-character-motions.json"
-const DEFAULT_NAMES := {"move": "걷기", "attack": "쏘기", "hit": "맞음", "defeat": "쓰러짐"}
+# Generated from app/src/shared/characterMotionDefaults.json by npm run addon-versions.
+const DEFAULT_NAMES := {"move":"걷기","attack":"쏘기","hit":"맞음","defeat":"쓰러짐"}
 const PRIORITY := {"attack": 1, "hit": 2, "defeat": 3}
 
 var motion := ""
@@ -11,6 +12,7 @@ var facing := Vector2.ZERO
 
 var _sprite: Sprite2D
 var _asset: Dictionary
+var _idle_asset: Dictionary
 var _folder: String
 var _names: Dictionary
 var _base: Dictionary
@@ -31,6 +33,7 @@ var _ms := 0.0
 
 ## The sprite shows its base picture when bound. Its offset places the feet at its origin.
 func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
+	sprite.set_meta(&"workbench_character_asset", asset_path)
 	_names = DEFAULT_NAMES.duplicate()
 	_sheets.clear()
 	_choices.clear()
@@ -44,6 +47,8 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_folder = asset_path.get_base_dir()
 	var available := Directions.available_motions(_asset.get("motions"), _folder)
 	_idle_name = Directions.idle_name(available)
+	_idle_asset = _asset.duplicate()
+	_idle_asset["motions"] = available
 	_side = options.get("side", false)
 	_room_feet = options.get("roomFeet", false)
 	_legacy_fall = options.get("legacyFall", false)
@@ -167,7 +172,7 @@ func _show_travel(ms: float) -> void:
 	if sheet.is_empty() and _travel != "idle":
 		sheet = _pick(_names.move, facing)
 	if _travel == "idle" and _idle_name != "":
-		sheet = _pick(_idle_name, facing)
+		sheet = _pick(_idle_name, facing, true)
 	if sheet.is_empty():
 		sheet = _pick(_base_name, facing) if not _side and facing != Vector2.ZERO else {}
 		_select(sheet)
@@ -182,23 +187,31 @@ func _show_travel(ms: float) -> void:
 	_ms += ms
 	_timed_frame(bool(_sheet.loop))
 
-func _pick(name: String, way: Vector2) -> Dictionary:
+func _pick(name: String, way: Vector2, idle := false) -> Dictionary:
 	# Two headings in the same sector can still have different fallback flips.
 	var sector := "" if _side else Directions.sector(_asset, way)
 	var left: bool = _base.flip if way == Vector2.ZERO else way.x < 0
-	var key := "%s:%d:%s" % [sector, int(left), name]
+	var key := "%s:%d:%d:%s" % [sector, int(left), int(idle), name]
 	if not _choices.has(key):
-		_choices[key] = _resolve(name, way, left)
+		_choices[key] = _resolve(name, way, left, idle)
 	return _choices[key]
 
-func _resolve(name: String, way: Vector2, left: bool) -> Dictionary:
+func _resolve(name: String, way: Vector2, left: bool, idle: bool) -> Dictionary:
 	var motions: Variant = _asset.get("motions")
 	if not motions is Dictionary:
 		return {}
 	# Side-view art uses horizontal mirroring even when a character has a top/quarter direction set.
 	var base := {"motions": motions}
-	var choice := Directions.pick(base if _side else _asset, name, way)
+	var directional_idle := not _side and idle
+	var choice_asset := base if _side else (_idle_asset if directional_idle else _asset)
+	var choice := Directions.pick(choice_asset, name, way, directional_idle)
 	var sheet := _read_sheet(choice.motion)
+	if sheet.is_empty() and directional_idle and choice.motion != name:
+		# An unreadable directional idle can still have a usable direction picture.
+		var without_variant := choice_asset.duplicate(true)
+		without_variant.motions.erase(choice.motion)
+		choice = Directions.pick(without_variant, name, way, true)
+		sheet = _read_sheet(choice.motion)
 	if sheet.is_empty() and choice.motion != name:
 		choice = Directions.pick(base, name, way)
 		sheet = _read_sheet(name)

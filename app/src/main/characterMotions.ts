@@ -18,6 +18,10 @@ function motionName(value: unknown): string | undefined {
   return name !== '.' && name !== '..' && !/[\\/:\u0000-\u001f]/u.test(name) ? name : undefined
 }
 
+export function characterMotionsForPlay(game: string): CharacterMotionNames {
+  try { return readCharacterMotions(game) } catch { return { ...CHARACTER_MOTION_DEFAULTS } }
+}
+
 export function readCharacterMotions(game: string): CharacterMotionNames {
   const names = readFile(game)?.names
   const result = { ...CHARACTER_MOTION_DEFAULTS }

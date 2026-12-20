@@ -9,12 +9,14 @@ import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
 import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
 import { assetOverview } from '../../src/main/assets/overview'
+import type { CharacterDirections } from '../../src/shared/contracts/assets'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
 import { registrationJournalPaths, registrationRecordPath, registrationWorkPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
 import { roomResources } from '../../src/main/maker/roomResources'
 import { defaultMotion, toCandidate } from '../../src/renderer/gym/effects'
-import { idleMotion } from '../../src/shared/motionUse'
+import { CHARACTER_MOTION_DEFAULTS } from '../../src/shared/characterMotions'
+import { gameConnection, idleMotion } from '../../src/shared/motionUse'
 import { arenaRules } from '../../src/shared/arenaCombat'
 import { DEFAULT_SCENE } from '../../src/shared/play/types'
 import { getCharacter, registeredAssets, registeredBasePicture, registeredThumb } from '../../src/main/assets/scan'
@@ -50,7 +52,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function writeManifest(changes: Partial<Record<keyof typeof fixture | 'bodySize', unknown>> = {}) {
+function writeManifest(changes: Partial<Record<keyof typeof fixture | 'bodySize' | 'goal' | 'shadow', unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
 
@@ -574,6 +576,74 @@ function writeMotionEdition(edition: number, name: string, frames: number, frame
   return { motion, bytes, picture }
 }
 
+it('suggests a role only on the first install and ignores the goal in the bundle digest', () => {
+  const waiting = planAixelImport(bundle, game)
+  expect(waiting).toMatchObject({ suggested: { role: 'enemy' }, roleWhy: 'aixel 목표 모름' })
+  const digest = readAixelBundle(bundle).hash
+  writeManifest({ goal: 'unknown' })
+  expect(planAixelImport(bundle, game).roleWhy).toBe('aixel 목표 모름')
+  writeManifest({ goal: 'move' })
+  expect(readAixelBundle(bundle).hash).toBe(digest)
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { role: 'enemy' }, roleWhy: 'aixel 목표 움직임까지 · 걷기 없음' })
+
+  writeMotionEdition(1, 'walk', 2)
+  const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8'))
+  writeManifest({ ...manifest, goal: 'stand' })
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { role: 'enemy' }, roleWhy: 'aixel 목표 서 있기만' })
+  writeSettings(game, { characterDir: 'assets/characters', palette: null })
+  const other = join(game, 'assets/characters/other')
+  mkdirSync(other, { recursive: true })
+  cpSync(join(bundle, png), join(other, png))
+  writeFileSync(join(other, 'asset.json'), JSON.stringify({ ...layout, role: 'player' }))
+  writeManifest({ ...manifest, goal: 'move' })
+  expect(planAixelImport(bundle, game)).toMatchObject({
+    suggested: { role: 'player' }, roleWhy: 'aixel 목표 움직임까지 · 걷기 있음 · 게임에 주인공 1명 있음'
+  })
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).role).toBe('player')
+  writeManifest({ ...manifest, goal: 'stand' })
+  const installed = planAixelImport(bundle, game)
+  expect(installed).toMatchObject({ status: 'same', suggested: null, gameKeeps: { role: 'player' } })
+  expect(installed).not.toHaveProperty('roleWhy')
+})
+
+it('keeps the bundle digest when the baked hint changes and installs or clears the hint on newer editions', () => {
+  const digest = readAixelBundle(bundle).hash
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  writeManifest({ shadow: 'baked' })
+  expect(readAixelBundle(bundle)).toMatchObject({ bakedShadow: true, hash: digest })
+  expect(planAixelImport(bundle, game).status).toBe('same')
+  const installed = join(game, destination, 'asset.json')
+  writeManifest({ shadow: 'baked', exportVersion: 2 })
+  expect(importAixelBundle(bundle, game).status).toBe('updated')
+  expect(JSON.parse(readFileSync(installed, 'utf8')).bakedShadow).toBe(true)
+  writeManifest({ exportVersion: 3 })
+  expect(importAixelBundle(bundle, game).status).toBe('updated')
+  expect(JSON.parse(readFileSync(installed, 'utf8'))).not.toHaveProperty('bakedShadow')
+})
+
+it('describes the game motion and idle fallback for side, top and quarter views', () => {
+  const idle = { name: '서 있기' }
+  const topPicture = { name: '기준그림-e', of: '기준그림', dir: 'e' as const }
+  const quarterPicture = { name: '기준그림-ne', of: '기준그림', dir: 'ne' as const }
+  const topIdle = { name: 'stand-n', of: idle.name, dir: 'n' as const }
+  const motions = [idle, topIdle, topPicture, quarterPicture, { name: 'walk' }]
+  const top: CharacterDirections = { set: 'top-down', base: 's', drawn: ['s', 'e', 'n'], flip: { w: 'e' } }
+  const quarter: CharacterDirections = { set: 'quarter', base: 'se', drawn: ['se', 'ne'], flip: { sw: 'se', nw: 'ne' } }
+  expect(idleMotion(motions, top, 'e')).toBe(topPicture)
+  expect(idleMotion(motions, top, 'n')).toBe(topIdle)
+  expect(idleMotion(motions, quarter, 'nw')).toBe(quarterPicture)
+  expect(idleMotion(motions, quarter, 'sw')).toBe(idle)
+  expect(gameConnection(motions)).toBe('대기 서 있기 · 이동 없음(기준 그림) · 공격 없음(기준 그림)')
+  const names = { ...CHARACTER_MOTION_DEFAULTS, move: 'walk', attack: idle.name }
+  expect(gameConnection(motions, undefined, names)).toBe('대기 서 있기 · 이동 walk · 공격 서 있기')
+  expect(gameConnection([...motions, { name: '뛰기' }], top, undefined, true)).toContain('이동 뛰기')
+  expect(gameConnection(motions, top, names)).toContain('공격 서 있기 s n · e는 s로 대신 · w는 s 뒤집기')
+  expect(gameConnection(motions, top)).toContain('대기 서 있기 s n · e는 기준그림-e · w는 기준그림-e 뒤집기')
+  expect(gameConnection(motions, top, names)).toContain('이동 walk s · e는 s로 대신 · n은 s로 대신 · w는 s 뒤집기')
+  expect(gameConnection(motions, quarter)).toContain('대기 서 있기 se · ne는 기준그림-ne · sw는 se 뒤집기 · nw는 기준그림-ne 뒤집기')
+})
+
 function apply(plan: AixelImportPlan, answers: AixelImportApply['answers'] = {}) {
   return applyAixelImport(game, { bundle: plan.bundle, planHash: plan.planHash, answers, gameValues: plan.suggested ?? undefined })
 }
@@ -971,6 +1041,8 @@ it('starts a migrated registration in the existing game folder using the lock ed
   writeMotionEdition(2, 'attack', 4)
   const plan = planAixelImport(bundle, game)
   expect(plan.installed).toMatchObject({ asset: 'old-slime', dir, exportVersion: 1, base: 'migrate' })
+  expect(plan.suggested).toBeNull()
+  expect(plan).not.toHaveProperty('roleWhy')
   expect(apply(plan)).toMatchObject({ status: 'updated', from: 1, to: 2, dir })
   expect(planAixelImport(bundle, game).status).toBe('same')
   expect(existsSync(join(game, destination))).toBe(false)

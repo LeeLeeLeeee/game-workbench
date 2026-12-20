@@ -47,6 +47,7 @@ export interface ConfigApi {
   renameGame(gameId: string, name: string): Promise<void>
   /** listOnly confirms in the app and removes only the list entry. False when cancelled. */
   removeGame(gameId: string, listOnly?: true): Promise<void | false>
+  takeOpenRequest(): Promise<import('../openRequest').OpenDelivery | null>
   setLast(last: LastLocation): Promise<void>
   setOpenGame(gameId: string | null): Promise<void>
   /** File dialog for the Godot executable. gameId null → global path; else per-game override. Returns the chosen path or null. */
@@ -364,6 +365,7 @@ export interface AgentsApi {
 }
 
 export interface EventsApi {
+  onOpenRequest(listener: () => void): () => void
   onChanged(listener: (event: ChangedEvent) => void): () => void
   onAixelGodotImportFailed(listener: (event: { gameId: string; message: string }) => void): () => void
   onGodotImportWait(listener: (event: { gameId: string; waiting: boolean }) => void): () => void

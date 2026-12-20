@@ -46,6 +46,12 @@ func _initialize() -> void:
 	assert(Directions.pick(quarter, "기준그림", Vector2(-2, 1)) == {"motion": "기준그림", "flip": true, "groundY": 27})
 	assert(Directions.pick(quarter, "기준그림", Vector2(2, -1)) == {"motion": "기준그림-ne", "flip": false, "groundY": 25})
 	assert(Directions.pick(quarter, "기준그림", Vector2(-2, -1)) == {"motion": "기준그림-ne", "flip": true, "groundY": 25})
+	quarter.motions["stand"] = {"frameHeight": 32, "groundY": 22}
+	assert(Directions.pick(quarter, "stand", Vector2(-2, -1), true) == {"motion": "기준그림-ne", "flip": true, "groundY": 25})
+	quarter.motions["stand-ne"] = {"of": "stand", "dir": "ne", "frameHeight": 32, "groundY": 24}
+	assert(Directions.pick(quarter, "stand", Vector2(-2, -1), true) == {"motion": "stand-ne", "flip": true})
+	quarter.motions.erase("stand-ne")
+	assert(Directions.pick(quarter, "stand", Vector2(-2, 1), true) == {"motion": "stand", "flip": true})
 	quarter.motions["기준그림-ne"].directionGroundY = 32
 	assert(Directions.pick(quarter, "기준그림", Vector2(2, -1)) == {"motion": "기준그림-ne", "flip": false})
 	assert(Directions.pick({}, "walk", Vector2.LEFT) == {"motion": "walk", "flip": true})

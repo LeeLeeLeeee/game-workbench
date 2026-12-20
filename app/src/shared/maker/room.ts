@@ -35,6 +35,8 @@ export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: 
 export interface RoomActorImage extends RoomItemImage {
   file: string
   role?: AssetManifest['role']
+  bakedShadow?: true
+  aixel?: { exportVersion: number; importedAt: string; gameConnection: string }
   gameScale?: number
   visibleBounds: { left: number; right: number; height: number } | null
 }
@@ -474,8 +476,9 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     if (!actor) return
     const foot = roomActorFoot(map, entry.asset, actor.anchor)
     const left = entry.facing === 'left'
-    placed.push(sprite(left ? { image: mirroredRoomImage(actor.image) } : actor, entry.at,
-      left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)))
+    placed.push({ ...sprite(left ? { image: mirroredRoomImage(actor.image) } : actor, entry.at,
+      left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)),
+      ...(actor.bakedShadow ? { bakedShadow: true } : {}) })
   })
   map.items?.forEach(({ asset, at, order }, index) => {
     const item = Object.hasOwn(items, asset) ? items[asset] : undefined
