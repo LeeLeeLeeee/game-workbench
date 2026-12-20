@@ -89,31 +89,31 @@ test.afterEach(async () => {
 
 test('imports cut off before the app started are recovered and named on the asset list and import screen', async () => {
   const list = page.getByRole('main', { name: '에셋 목록' })
-  await expect(list.getByText('「불꽃 정령」 · aixel 판 1 복구 완료')).toBeVisible()
+  await expect(list.getByText('「불꽃 정령」 · aixel 1번째 묶음 복구 완료')).toBeVisible()
   await expect(list.getByText('「돌 거인」 · 가져오기 되돌림')).toBeVisible()
   await page.getByRole('button', { name: /^aixel에서 가져오기/ }).click()
-  await expect(page.getByText('「불꽃 정령」 · aixel 판 1 복구 완료')).toBeVisible()
+  await expect(page.getByText('「불꽃 정령」 · aixel 1번째 묶음 복구 완료')).toBeVisible()
   await expect(page.getByText('「돌 거인」 · 가져오기 되돌림')).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: '가져오기 되돌림' }).getByText(' · 게임에 없음')).toBeVisible()
   // The finished one is in the game now; the rolled-back one can be imported again.
-  await expect(page.locator('.ai-list').getByText('aixel 판 1 · 게임 판 1')).toBeVisible()
-  await expect(page.locator('.ai-list').getByText('aixel 판 1 · 게임에 없음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText('aixel 1번째 묶음 · 게임 1번째 묶음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText('aixel 1번째 묶음 · 게임에 없음')).toBeVisible()
   expect(existsSync(join(root, 'game', 'assets/effects', aixelEffectName(FINISHED), 'effect.json'))).toBe(true)
   await page.screenshot({ path: join(SHOTS, 'recovered-on-open.png') })
   // Reading again keeps the notice on screen; nothing is left to recover.
   await page.getByRole('button', { name: '다시 읽기' }).click()
-  await expect(page.getByText('「불꽃 정령」 · aixel 판 1 복구 완료')).toBeVisible()
+  await expect(page.getByText('「불꽃 정령」 · aixel 1번째 묶음 복구 완료')).toBeVisible()
 })
 
 test('dismisses startup recovery notices from the asset list', async () => {
   const list = page.getByRole('main', { name: '에셋 목록' })
-  const notice = page.getByText('「불꽃 정령」 · aixel 판 1 복구 완료')
+  const notice = page.getByText('「불꽃 정령」 · aixel 1번째 묶음 복구 완료')
   const open = page.getByRole('button', { name: 'aixel에서 가져오기 · 새로 1' })
   await expect(open).toBeVisible()
   await expect(list.getByText('「돌 거인」 · 가져오기 되돌림')).toBeVisible()
   await list.getByRole('button', { name: '복구 소식 닫기' }).click()
   await expect(notice).toHaveCount(0)
   await open.click()
-  await expect(page.locator('.ai-list').getByText('aixel 판 1 · 게임에 없음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText('aixel 1번째 묶음 · 게임에 없음')).toBeVisible()
   await expect(notice).toHaveCount(0)
 })

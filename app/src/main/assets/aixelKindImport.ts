@@ -160,7 +160,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
         }
         notes.push(gameTarget
           ? `aixel 자세는 ${name}에 맞췄습니다. 게임에 해당 캐릭터가 없어 지금 게임 연결을 유지합니다.`
-          : `이 아이템의 자세는 ${name}에 맞췄습니다. 해당 캐릭터를 가져오면 이 판에서 자세를 가져올 수 있습니다.`)
+          : `이 아이템의 자세는 ${name}에 맞췄습니다. 해당 캐릭터를 가져오면 이 묶음에서 자세를 가져올 수 있습니다.`)
         if (!gameTarget) {
           delete incomingMeta.poseSet
           incomingPoses = null
@@ -322,12 +322,12 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     const label = (layer: typeof locals.main) => `레이어 ${locals.layers.indexOf(layer) + 1}`
     const incompatible = aliasLayers.find(layer => layer.sheet.anchor.x > bundle.sheet.frameWidth || layer.sheet.anchor.y > bundle.sheet.frameHeight)
     const disabledReason = incompatible
-      ? `${label(incompatible)}의 기준점이 aixel 판 시트를 벗어납니다. 이펙트 화면에서 기준점을 먼저 옮겨 주세요.` : undefined
+      ? `${label(incompatible)}의 기준점이 aixel 묶음 시트를 벗어납니다. 이펙트 화면에서 기준점을 먼저 옮겨 주세요.` : undefined
     if (autoSheet && disabledReason) throw new Error(disabledReason)
     choices.push({ kind: 'effect-sheet', id: effectChoice,
       layers: aliasLayers.map(layer => {
         const changedTimes = bundle.sheet.durations.filter((time, i) => i < layer.sheet.durations.length && time !== layer.sheet.durations[i]).length
-        return [`${label(layer)} · 게임 판 ${frames(layer.sheet)} → aixel 판 ${frames(bundle.sheet)}`,
+        return [`${label(layer)} · 게임 ${frames(layer.sheet)} → aixel 묶음 ${frames(bundle.sheet)}`,
           changedTimes > 0 && `컷 재생 시간 ${changedTimes}개 바뀜`].filter(Boolean).join(' · ')
       }),
       withBundleOnly: autoSheet ? null : conditional, disabledReason })
@@ -439,7 +439,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     if (!sheet) throw new Error('설치할 시트 정보가 없습니다.')
     if (raw && locals && Array.isArray(raw.layers)) {
       const updateAliases = (takeMeta || takeImage) && context.aliasLayers.length > 0
-      if (updateAliases && answers[effectChoice]?.pick !== 'update') throw new Error('시트를 공유하는 레이어를 aixel 판에 맞춰야 가져올 수 있습니다.')
+      if (updateAliases && answers[effectChoice]?.pick !== 'update') throw new Error('시트를 공유하는 레이어를 aixel 묶음에 맞춰야 가져올 수 있습니다.')
       const aliases = new Set(context.aliasLayers.map(layer => layer.id))
       const layers = raw.layers.map((layer: unknown) => {
         if (!isRecord(layer)) return layer

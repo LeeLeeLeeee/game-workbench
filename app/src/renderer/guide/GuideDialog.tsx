@@ -124,7 +124,7 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
     make: <>
       <p className="guide-lead">aixel에서 만들고 확정 → 게임에 보내기 → 여기서 aixel에서 가져오기 · 캐릭터, 동작, 아이템, 방 재료</p>
       <Walkthrough steps={[
-        { title: '게임에 가져오기', screen: 'aixel-import', action: '에셋 → “aixel에서 가져오기” · 처음이면 “aixel 라이브러리 고르기”', result: '에셋 고르기 → 게임 판과 aixel 판 비교 → 가져오기 · 같은 에셋의 다음 판은 원래 등록 위치로, 손수정을 덮어쓰면 확인' }
+        { title: '게임에 가져오기', screen: 'aixel-import', action: '에셋 → “aixel에서 가져오기” · 처음이면 “aixel 라이브러리 고르기”', result: '에셋 고르기 → 게임 쪽과 aixel 묶음 비교 → 가져오기 · 같은 에셋의 다음 묶음은 원래 등록 위치로, 손수정을 덮어쓰면 확인' }
       ]} />
       {open('assets', '에셋')}
     </>,

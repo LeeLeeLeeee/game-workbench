@@ -144,7 +144,7 @@ export interface MigrationBundle {
   files: MigrationFileHashes
 }
 
-export const migrationHandEditNote = '게임은 등록 PNG를 씁니다. aixel 1번째 보냄 묶음에는 고른 손질본이 들어 있습니다. 다음 판을 가져올 때 게임에 반영할 수 있습니다.'
+export const migrationHandEditNote = '게임은 등록 PNG를 씁니다. aixel 1번째 묶음에는 고른 손질본이 들어 있습니다. 다음 묶음을 가져올 때 게임에 반영할 수 있습니다.'
 
 export function isMigrationAseprite(path: string | undefined): boolean {
   return path !== undefined && /\.ase(?:prite)?$/i.test(path)

@@ -253,7 +253,7 @@ test('aixel import: the screen fits the window; the role words stay on one line'
   await menu('에셋').click()
   await expect(page.getByRole('main', { name: '에셋 목록' })).toBeVisible()
   await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
-  await expect(page.locator('.ai-list').getByText('aixel 판 1 · 게임에 없음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText('aixel 1번째 묶음 · 게임에 없음')).toBeVisible()
   for (const [w, h] of SIZES) {
     await size(w, h)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${w} 창 가로 넘침`).toBeLessThanOrEqual(0)

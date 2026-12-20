@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { aixelSendNumber } from '../../shared/aixelImport'
+import { aixelBundleLabel } from '../../shared/aixelImport'
 import { aixelCutIds, aixelEdition, aixelUuid, motionIds, type AixelBundle } from './aixelBundle'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
 import {
@@ -81,7 +81,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source'], s
     if (!registrationPath(game, dir).stat?.isDirectory()) throw new MigratedFolderMissing(dir, path)
     const marker = registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
     if (isRecord(marker) && Object.hasOwn(marker, 'source')) throw new Error(`이전한 캐릭터에 가져오기 출처가 이미 있습니다. ${dir}`)
-    if (source.exportVersion < raw.exportVersion) throw new Error(`aixel ${aixelSendNumber(raw.exportVersion)} 묶음으로 이미 이전했습니다.`)
+    if (source.exportVersion < raw.exportVersion) throw new Error(`aixel ${aixelBundleLabel(raw.exportVersion)}으로 이미 이전했습니다.`)
     return [{ dir, marker, motions, gameFiles, bundleFiles, migratedAt: raw.migratedAt, version: raw.exportVersion,
       check: { path, hash: registrationHash(game, path) } }]
   })
@@ -100,12 +100,12 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
       raw.source.libraryId !== source.libraryId || raw.source.assetId !== source.assetId) {
     throw new Error(`같은 에셋 ID를 다른 출처에서 이미 등록했습니다. ${source.assetId}`)
   }
-  if (record.kind !== bundle.kind) throw new Error('이미 설치한 판과 묶음의 종류가 다릅니다.')
+  if (record.kind !== bundle.kind) throw new Error('설치한 묶음과 가져올 묶음의 종류가 다릅니다.')
   const version = raw.source.exportVersion
-  if (!aixelEdition(version)) throw new Error(`등록 기록의 판을 확인하세요. ${recordPath}`)
-  if (version > source.exportVersion) throw new Error(`게임에 ${aixelSendNumber(version)} 묶음이 이미 들어 있습니다.`)
+  if (!aixelEdition(version)) throw new Error(`등록 기록의 묶음 번호를 확인하세요. ${recordPath}`)
+  if (version > source.exportVersion) throw new Error(`게임에 ${aixelBundleLabel(version)}이 이미 들어 있습니다.`)
   const same = version === source.exportVersion
-  if (same && raw.bundleHash !== bundle.hash) throw new Error('같은 판에 다른 내용이 들어 있습니다.')
+  if (same && raw.bundleHash !== bundle.hash) throw new Error('같은 묶음에 다른 내용이 들어 있습니다.')
 
   const originalMarker = registrationJson(game, `${record.dir}/${REGISTRATION_MARKER}`)
   const dirs = record.kind === 'effect' ? [] : registrationSiblings(game, record)

@@ -382,7 +382,7 @@ it('restores skipped item poses from the same edition while preserving game chan
   expect(read(itemPath)).not.toHaveProperty('poseSet')
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same', notes: [expect.stringContaining('해당 캐릭터를 가져오면')] })
   publish('item', 2, { ...outputs, 'item.png': image(16, 16, 46) }, holder)
-  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('같은 판에 다른 내용') })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('같은 묶음에 다른 내용') })
   publish('item', 2, outputs, holder)
 
   const combat = { damage: { add: 7, multiply: 2 } }
@@ -455,7 +455,7 @@ it('requires consent to resize other effect layers and preserves their game sett
   publishEffect(2, 8, 3)
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'update', bundleSummary: { detail: '이펙트 8×12 · 3장 · 반복' },
-    choices: [{ kind: 'effect-sheet', layers: ['레이어 2 · 게임 판 12×12 2컷 → aixel 판 8×12 3컷 · 컷 재생 시간 2개 바뀜'] }] })
+    choices: [{ kind: 'effect-sheet', layers: ['레이어 2 · 게임 12×12 2컷 → aixel 묶음 8×12 3컷 · 컷 재생 시간 2개 바뀜'] }] })
   expect(apply()).toMatchObject({ status: 'needs-choices', missing: ['effect-sheet'] })
   expect(read(effectPath)).toEqual(original)
   expect(apply({ 'effect-sheet': { kind: 'effect-sheet', pick: 'update' } })).toMatchObject({ status: 'updated', to: 2 })

@@ -122,7 +122,7 @@
 .ai-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .ai-bar-text b { font-size: 13px; }
 .ai-import-role { min-width: 0; overflow-wrap: anywhere; }
-/* 「aixel 3번째 보냄 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
+/* 「aixel 3번째 묶음 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
 .aixel-new-link { padding: 0; border: 0; background: transparent; color: var(--white); font: inherit; font-size: 12px; line-height: 17px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ap-locked { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
 .ap-aixel-version { min-height: 1lh; }

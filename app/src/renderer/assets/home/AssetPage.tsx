@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { aixelSendNumber } from '../../../shared/aixelImport'
+import { aixelBundleLabel } from '../../../shared/aixelImport'
 import { useAssetOverview } from './AssetsHome'
 import { kindOf, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { MakerView } from '../../../shared/types'
@@ -102,7 +102,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
         primary={registeredName && <Button variant="primary" onClick={() => onOpenMaterial(registeredName, true)}>게임에 들어간 에셋 보기</Button>} />
       <div className="ap-message ap-locked">
         {owner && <p className="caption">aixel ID <code>{owner.assetId}</code></p>}
-        <p className="caption ap-aixel-version" role="status">{aixelNew ? `aixel ${aixelSendNumber(aixelNew.latestVersion)} 묶음을 가져올 수 있습니다.` : ''}</p>
+        <p className="caption ap-aixel-version" role="status">{aixelNew ? `aixel ${aixelBundleLabel(aixelNew.latestVersion)}을 가져올 수 있습니다.` : ''}</p>
       </div>
     </div>
   }

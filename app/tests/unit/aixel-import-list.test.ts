@@ -16,7 +16,7 @@ it('labels an asset update by its send number', () => {
       installedVersion: 2, latestVersion: 3, exportedAt: null },
     onOpen: () => undefined
   }))
-  expect(html).toContain('aixel 판 3 · 가져오기에서 보기')
+  expect(html).toContain('aixel 3번째 묶음 · 가져오기에서 보기')
 })
 
 describe('import list order (1-2, 1-6)', () => {
@@ -76,7 +76,7 @@ describe('s2 가져오기 화면 (W99 g1)', () => {
     expect(otherProfilesLine([
       { assetId: 'a', name: 'a', kind: 'prop', profile: '도토리 굴' }, { assetId: 'b', name: 'b', kind: 'prop', profile: '도토리 굴' },
       { assetId: 'c', name: 'c', kind: 'item', profile: '달빛 숲' }
-    ])).toBe('다른 게임 프로필로 보낸 판만 있음 · 「도토리 굴」 2개 · 「달빛 숲」 1개')
+    ])).toBe('다른 게임 프로필로 보낸 묶음만 있음 · 「도토리 굴」 2개 · 「달빛 숲」 1개')
   })
   it('구성안 4: two or more warnings fold under their count; a bundle not brought in never folds (review b2)', () => {
     expect(warningsFold([{ text: '한 줄', warning: true }])).toEqual({ open: ['한 줄'], folded: [] })
