@@ -37,7 +37,7 @@ export type PlayLocation = { kind: 'effect' | 'skill'; id: string }
 export type ExperimentStart = Pick<NewExperiment, 'kind' | 'targetLabel' | 'staging' | 'importedFrom'> & { name: string }
 
 const toCandidate = (kind: string, view: CharacterView): ActorCandidate => ({
-  name: view.name, kind, motions: view.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount, frameIntents: m.frameIntents }))
+  name: view.name, kind, motions: view.motions.map((m) => ({ name: m.name, of: m.of, frameCount: m.sheet.frameCount, frameIntents: m.frameIntents }))
 })
 
 function pickMotion(view: CharacterView | null, pick: ActorPick | null, role: 'attacker' | 'target'): MotionView | null {

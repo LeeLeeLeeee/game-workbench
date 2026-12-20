@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
+import { publishIdleCharacter } from '../fixtures/aixel-idle'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { materialFiles, publishTileBundle, TILE_ASSETS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
 
@@ -80,6 +81,8 @@ test.beforeAll(async () => {
   writeFileSync(join(library, 'profiles', 'sprite-lab.json'), JSON.stringify({ gameId: 'sprite-lab', referenceHeight: 57 }))
 
   publishCharacter(1)
+  publishIdleCharacter(library, LIBRARY_ID, true)
+  publishIdleCharacter(library, LIBRARY_ID, false)
 
   publishAixelBundle(join(library, 'exports', VALUE), LIBRARY_ID, { assetId: VALUE, kind: 'effect', name: '푸른 구슬' },
     { 'asset.json': data({ version: 1, kind: 'effect' }), 'effect.json': data(valueEffect('orb', '푸른 구슬')) })
@@ -122,6 +125,17 @@ const painted = (row: Locator): Promise<number> => row.locator('canvas').evaluat
   let count = 0
   for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) count++
   return count
+})
+
+test('previews one standing frame before installation and keeps a base-only bundle still', async () => {
+  await page.getByRole('button', { name: /서 있는 기사/ }).click()
+  const player = page.getByRole('region', { name: '동작 재생' })
+  await expect(player.getByRole('button', { name: '대기 1컷' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(player.locator('.ai-frame > span')).toBeVisible()
+  await expect(player.getByRole('button', { name: '재생', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: /기준만 있는 기사/ }).click()
+  await expect(page.locator('.ai-stage-tag').filter({ hasText: '기준만 있는 기사' })).toBeVisible()
+  await expect(player).toHaveCount(0)
 })
 
 test('M53 plays a character bundle\'s motions before install, without moving the screen or installing', async () => {

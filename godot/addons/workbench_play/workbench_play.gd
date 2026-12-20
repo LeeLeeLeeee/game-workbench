@@ -7,6 +7,7 @@ signal effect_requested(effect: String, position: Vector2, event: Dictionary)
 signal sound_played(sound: String)
 
 const Core = preload("combat.gd")
+const Directions = preload("directions.gd")
 const Assets = preload("assets.gd")
 const BakedEffects = preload("baked_effects.gd")
 const Judgment = preload("judgment_draw.gd")
@@ -14,8 +15,7 @@ const PROJECTILE_PICTURE_API := 1
 # M38: baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
 const DEFAULT_HURTBOX := {"x":-12,"y":-30,"width":24,"height":30}
-# The idle motion by name: aixel keeps the name the person typed (대기). Same list as app/src/shared/motionUse.ts.
-const IDLE_NAMES := ["idle", "대기", "서 있기", "서있기"]
+const IDLE_NAMES := Directions.IDLE_NAMES
 
 @export_enum("side", "top") var view := "side"
 @export_flags_2d_physics var terrain_mask := 1
@@ -152,8 +152,9 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 	return true
 
 static func idle_motion(motions: Dictionary) -> String:
-	for name in motions:
-		if String(name).strip_edges().to_lower() in IDLE_NAMES: return name
+	var idle := Directions.idle_name(motions)
+	if idle != "": return idle
+	if motions.has("기준그림"): return "기준그림"
 	return "" if motions.is_empty() else motions.keys()[0]
 
 func remove_target(id: String):

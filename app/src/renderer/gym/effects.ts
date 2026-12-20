@@ -1,3 +1,4 @@
+import { findMotionFor, idleMotion } from '../../shared/motionUse'
 import type { EffectProfile, LabDraft } from '../../shared/lab'
 /**
  * 연출 실험 model: an app-side preview of one attack between two registered sprites.
@@ -621,23 +622,22 @@ export function activeEvents(tl: Timeline, profile: EffectProfile, t: number): s
 export interface ActorCandidate {
   name: string
   kind: string
-  motions: { name: string; frameCount: number; frameIntents?: FrameIntent[] }[]
+  motions: { name: string; of?: string; frameCount: number; frameIntents?: FrameIntent[] }[]
 }
 
 /** Attack-like motion for the attacker; the standing pose (idle, then 기준그림) for the target. */
 export function defaultMotion(candidate: ActorCandidate, role: 'attacker' | 'target'): string {
-  const names = candidate.motions.map((motion) => motion.name)
-  const order = role === 'attacker' ? ['attack'] : ['idle', '기준그림']
-  for (const name of order) if (names.includes(name)) return name
-  if (role === 'attacker') return candidate.motions.find((motion) => motion.frameCount > 1)?.name ?? names[0] ?? ''
-  return names[0] ?? ''
+  const { motions } = candidate
+  if (role === 'target') return idleMotion(motions)?.name ?? ''
+  return motions.find((motion) => motion.name === 'attack')?.name ??
+    motions.find((motion) => motion.frameCount > 1)?.name ?? motions[0]?.name ?? ''
 }
 
 function score(candidate: ActorCandidate, role: 'attacker' | 'target'): number {
   const names = new Set(candidate.motions.map((motion) => motion.name))
   let value = candidate.kind === 'character' ? 8 : 0
   if (role === 'attacker' && names.has('attack')) value += 4
-  if (names.has('idle')) value += 2
+  if (findMotionFor(candidate.motions, 'idle')) value += 2
   if (names.has('기준그림')) value += 1
   return value
 }

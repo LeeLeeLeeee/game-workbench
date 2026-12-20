@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { idleMotion } from '../../shared/motionUse'
 import { DEFAULT_ARENA, deliveryOf, legacyArenaDelivery, simulateArena, type ArenaScene, type ArenaPlayResult } from '../../shared/arena'
 import { combatSceneProblems, type CombatScene, type CombatRunInput, type CombatRunResult } from '../../shared/combat'
 import { arenaRules } from '../../shared/arenaCombat'
@@ -94,10 +95,9 @@ function stageArena(arena: ArenaInput, repo: string, engine: ArenaEngine, makeCh
     files.push({ path: m.file, sha256: sha256(bytes) })
     art[key] = { path: `res://${relative(game.path, destination).replaceAll('\\', '/')}`, width: m.sheet.frameWidth, height: m.sheet.frameHeight, durations: durationsOf(m) }
   }
-  const idleOf = (v: CharacterView): MotionView | undefined => v.motions.find((m) => m.name === 'idle') ?? v.motions[0]
   saveArt('attack', motion)
-  saveArt('idle', idleOf(attacker))
-  saveArt('target', idleOf(target))
+  saveArt('idle', idleMotion(attacker.motions))
+  saveArt('target', idleMotion(target.motions))
   if (prop) saveArt('prop', prop.motions[0])
   files.push(...installArenaRuntime(repo, dir, engine))
   const runScript = `res://${relative(game.path, dir).replaceAll('\\', '/')}/runtime.gd`

@@ -1,3 +1,5 @@
+import motionNames from './motionNames.json'
+
 /**
  * What a character motion is for in the game (대기, 걷기, 공격). aixel names a motion as the person typed it (「걷기」),
  * older bundles and hand-made folders use the English names; both count. The Godot add-on keeps the same list
@@ -28,8 +30,12 @@ export function findNamedMotion<T extends NamedMotion>(motions: readonly T[], na
   return motions.find(({ name }) => matches(name, names)) ?? motions.find(({ of }) => matches(of, names))
 }
 
-export function findMotionFor<T extends NamedMotion>(motions: readonly T[], use: MotionUse, rules: MotionNameRules): T | undefined {
+export function findMotionFor<T extends NamedMotion>(motions: readonly T[], use: MotionUse, rules: MotionNameRules = motionNames): T | undefined {
   return (use === 'attack' ? findNamedMotion(motions, rules.shoot) : undefined) ?? findNamedMotion(motions, rules[use])
+}
+
+export function idleMotion<T extends NamedMotion>(motions: readonly T[]): T | undefined {
+  return findMotionFor(motions, 'idle') ?? motions.find(({ name }) => name === '기준그림') ?? motions[0]
 }
 
 /** 「대기 있음, 걷기 없음, 공격 있음」 for the asset screen's 「게임이 쓰는 동작」 line. */

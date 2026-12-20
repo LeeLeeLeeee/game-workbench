@@ -1,3 +1,4 @@
+import { idleMotion } from './motionUse'
 import type { ArenaCast, ArenaMotion, ArenaRules, ArenaShape, ArenaState, ArenaVictim, CombatEvent } from './arena'
 import { contactPoint, forward, place, rectangle } from './arenaGeometry'
 import { attackBoxes, blocked, deliveryOf, frameAt, moveArena } from './play/combatPrimitives'
@@ -29,7 +30,7 @@ export function arenaRules(view: CombatView, scene: CombatScene, target?: { moti
     hurtboxes: m.hurtboxes, loop: m.loop
   })
   return { view, hurtbox: scene.hurtbox ?? DEFAULT_SCENE.hurtbox, floorY: COMBAT_FLOOR, ...(damage && { itemDamage: damage }),
-    idle: data(motions.find((m) => m.name === 'idle') ?? motions[0]),
+    idle: data(idleMotion(motions)),
     reactions: { light: data(motions.find((m) => m.name === scene.reactions.light)),
       heavy: data(motions.find((m) => m.name === scene.reactions.heavy)), down: data(motions.find((m) => m.name === scene.reactions.down)),
       death: data(motions.find((m) => m.name === scene.reactions.death)) } }

@@ -12,7 +12,11 @@ import { assetOverview } from '../../src/main/assets/overview'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
 import { registrationJournalPaths, registrationRecordPath, registrationWorkPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
-import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
+import { roomResources } from '../../src/main/maker/roomResources'
+import { defaultMotion } from '../../src/renderer/gym/effects'
+import { arenaRules } from '../../src/shared/arenaCombat'
+import { DEFAULT_SCENE } from '../../src/shared/play/types'
+import { getCharacter, registeredAssets, registeredBasePicture, registeredThumb } from '../../src/main/assets/scan'
 import { parseMotionLayout } from '../../src/main/assets/layout'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
@@ -1465,4 +1469,26 @@ it('M53: a character plan carries each motion sheet with its play times; plannin
     sheet: { path: join(realpathSync(bundle), 'attack.png'), frameWidth: 2, frameHeight: 2, frameCount: 4 } })
   expect(existsSync(join(game, destination))).toBe(false)
   expect(existsSync(join(game, '.workbench/aixel-imports'))).toBe(false)
+})
+
+it.each([
+  ['서 있기', 1, '서 있기'], ['서있기', 1, '서있기'], ['대기', 2, '대기'], ['IDLE', 1, 'IDLE'], ['attack', 1, '기준그림']
+] as const)('uses the standing frame in the room, card and arena after importing %s', (name, frames, expected) => {
+  writeMotionEdition(1, name, frames)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.bundleSummary.motions).toContainEqual(expect.objectContaining({
+    name, frames, sheet: expect.objectContaining({ path: join(realpathSync(bundle), name + '.png') })
+  }))
+  expect(apply(plan).status).toBe('installed')
+  const room = roomResources(game, { view: 'top-down', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [] }, [])
+  expect(room.actors[shortName].file).toBe(join(destination, expected + '.png'))
+  expect(registeredThumb(game, shortName)).toMatchObject({ frameCount: 1, frameWidth: expected === '기준그림' ? 64 : 2 })
+  expect(registeredBasePicture(game, shortName)).toBe(join(game, destination, png))
+
+  const target = getCharacter(game, shortName)!
+  const motions = target.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount }))
+  expect(defaultMotion({ name: shortName, kind: 'character', motions }, 'target')).toBe(expected)
+  const standing = target.motions.find((m) => m.name === expected)!
+  expect(arenaRules('side', DEFAULT_SCENE, target).idle?.durations).toEqual(standing.durations ?? [Math.round(1000 / standing.fps)])
 })

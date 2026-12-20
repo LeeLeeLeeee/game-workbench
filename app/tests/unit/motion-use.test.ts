@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import motionNames from '../../src/shared/motionNames.json'
-import { combatMotionLine, motionUse } from '../../src/shared/motionUse'
+import { combatMotionLine, idleMotion, motionUse } from '../../src/shared/motionUse'
 import { readMotionNameRules } from '../../src/main/assets/playAssets'
 
 describe('motion use (1-1)', () => {
@@ -15,6 +15,16 @@ describe('motion use (1-1)', () => {
   it('keeps older bundles with English names and direction motions by `of`', () => {
     expect(combatMotionLine([{ name: 'idle' }, { name: 'Walk' }, { name: 'attack-left', of: 'attack' }], motionNames)).toBe('대기 있음, 걷기 있음, 공격 있음')
     expect(motionUse('뛰기', motionNames)).toBeNull()
+  })
+
+  it('prefers an idle name, then a direction of idle, the base picture and the first motion', () => {
+    const first = { name: '공격' }, base = { name: '기준그림' }
+    const facing = { name: '왼쪽', of: '대기' }, standing = { name: '서 있기' }
+    expect(idleMotion([first, base, facing, standing])).toBe(standing)
+    expect(idleMotion([first, base, facing])).toBe(facing)
+    expect(idleMotion([first, base])).toBe(base)
+    expect(idleMotion([first])).toBe(first)
+    expect(idleMotion([])).toBeUndefined()
   })
 
   it('counts shooting as attack in the asset summary', () => {

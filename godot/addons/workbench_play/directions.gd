@@ -1,9 +1,24 @@
 extends RefCounted
 
+# Generated from app/src/shared/motionNames.json by npm run addon-versions.
+const IDLE_NAMES := ["idle","대기","서 있기","서있기"]
 const TOP_DOWN := ["e", "s", "w", "n"]
 const QUARTER := ["se", "sw", "nw", "ne"]
 
 static var _warned_missing: Dictionary = {}
+
+
+static func idle_name(motions: Variant) -> String:
+	if not motions is Dictionary:
+		return ""
+	for name: String in motions:
+		if name.strip_edges().to_lower() in IDLE_NAMES:
+			return name
+	for name: String in motions:
+		var entry: Variant = motions[name]
+		if entry is Dictionary and str(entry.get("of", "")).strip_edges().to_lower() in IDLE_NAMES:
+			return name
+	return ""
 
 
 static func choice(motions: Variant, motion: String, flip: bool) -> Dictionary:

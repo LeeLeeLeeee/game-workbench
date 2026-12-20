@@ -8,6 +8,13 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
+// Standalone games and room previews ship GDScript without the app's JSON files.
+const directions = join(app, '..', 'godot', 'addons', 'workbench_play', 'directions.gd')
+const { idle } = JSON.parse(readFileSync(join(app, 'src/shared/motionNames.json'), 'utf8'))
+const script = readFileSync(directions, 'utf8')
+const updated = script.replace(/^const IDLE_NAMES := .*$/m, () => `const IDLE_NAMES := ${JSON.stringify(idle)}`)
+if (updated !== script) writeFileSync(directions, updated)
+
 const sha = (content) => createHash('sha256').update(content).digest('hex')
 for (const [name, output] of [['workbench_play', 'playAddonVersions.json'], ['gym', 'gymAddonVersions.json']]) {
   const addon = join(app, '..', 'godot', 'addons', name)

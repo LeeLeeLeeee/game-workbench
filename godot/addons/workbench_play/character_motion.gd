@@ -15,6 +15,7 @@ var _folder: String
 var _names: Dictionary
 var _base: Dictionary
 var _base_name: String
+var _idle_name: String
 var _anchor: Vector2
 var _side: bool
 var _room_feet: bool
@@ -40,6 +41,7 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_select({}, true)
 	_sprite = sprite
 	_asset = _read(asset_path)
+	_idle_name = Directions.idle_name(_asset.get("motions"))
 	_folder = asset_path.get_base_dir()
 	_side = options.get("side", false)
 	_room_feet = options.get("roomFeet", false)
@@ -160,8 +162,8 @@ func _show_travel(ms: float) -> void:
 		sheet = _pick("뛰기", facing)
 	if sheet.is_empty() and _travel != "idle":
 		sheet = _pick(_names.move, facing)
-	if _side and _travel == "idle":
-		sheet = _pick("대기", facing)
+	if _travel == "idle" and _idle_name != "":
+		sheet = _pick(_idle_name, facing)
 	if sheet.is_empty():
 		sheet = _pick(_base_name, facing) if not _side and facing != Vector2.ZERO else {}
 		_select(sheet)

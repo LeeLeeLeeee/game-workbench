@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
+import { idleMotion } from '../../shared/motionUse'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
@@ -15,7 +16,7 @@ import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparen
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { isGroundY, readAssetInfo } from '../assets/layout'
 import { readPropLayers } from '../assets/propLayers'
-import { registeredAsset, registeredAssets } from '../assets/scan'
+import { isPlainName, registeredAsset, registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
@@ -299,8 +300,10 @@ export function roomResources(game: string, settings: MapSettings,
       if (!isRecord(meta) || !isRecord(meta.motions)) throw new Error()
       const kind = meta.kind ?? (registeredSource(name, 'prop.json') ? 'prop' : 'character')
       if (kind !== 'character') throw new Error()
-      const motionIds = Object.keys(meta.motions).filter((id) => /^[a-z0-9_-]+$/.test(id))
-      const motion = ['idle', 'stand', ...motionIds, '기준그림'].find((id) => existsSync(join(game, from, `${id}.png`)))
+      const motions = Object.entries(meta.motions)
+        .filter(([id]) => isPlainName(id) && existsSync(join(game, from, id + '.png')))
+        .map(([name, entry]) => ({ name, of: isRecord(entry) && typeof entry.of === 'string' ? entry.of : undefined }))
+      const motion = idleMotion(motions)?.name
       if (!motion) throw new Error()
       const frame = meta.motions[motion]
       if (!isRecord(frame)) throw new Error()

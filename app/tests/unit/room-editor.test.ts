@@ -412,7 +412,7 @@ it('uses the game baseline and measures an actor without its transparent frame p
   expect(openRoom(game, legacyRoom).characterReferenceHeight).toBe(TEMPLATE_HUMAN_HEIGHT)
 })
 
-it('uses a registered character base picture when there is no motion', () => {
+it('prefers the registered base picture to walking when there is no idle motion', () => {
   const folder = registeredRoomPath(game, 'still_knight')
   mkdirSync(folder)
   const frame = { frameWidth: 80, frameHeight: 64, frameCount: 1, anchor: { x: 41, y: 58 } }
@@ -428,7 +428,11 @@ it('uses a registered character base picture when there is no motion', () => {
 
   cpSync(picture, join(folder, 'walk.png'))
   writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { ...meta.motions, walk: frame } })
-  expect(openRoom(game, legacyRoom).actors.still_knight.file).toBe(join('assets/characters/still_knight', 'walk.png'))
+  expect(openRoom(game, legacyRoom).actors.still_knight.file).toBe(join('assets/characters/still_knight', '기준그림.png'))
+
+  cpSync(picture, join(folder, '서 있기.png'))
+  writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { walk: frame, ...meta.motions, '서 있기': frame } })
+  expect(openRoom(game, legacyRoom).actors.still_knight.file).toBe(join('assets/characters/still_knight', '서 있기.png'))
 })
 
 it('uses the imported foot row for actor previews and scenes and lets the room override it', () => {

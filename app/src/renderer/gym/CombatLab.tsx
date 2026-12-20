@@ -16,7 +16,7 @@ import { DEFAULT_ARENA, deliveryOf, type ArenaScene, type Delivery } from '../..
 import { useArenaLab } from './ArenaLab'
 import { useAttackerItem } from './heldWeapon'
 import type { ReplayParts } from './ArenaReplay'
-import { findMotionFor } from '../motionUse'
+import { idleMotion } from '../../shared/motionUse'
 
 /** Box fields in words (the labels showed width and height). */
 const AXIS = { x: 'x', y: 'y', width: '폭', height: '높이' } as const
@@ -220,7 +220,7 @@ export function CombatLab({ gameId, playLocation, start, onPlayAsset, onExperime
     message, onPlayAsset, onRequestMotion, playLocation,
     onReactionsSaved: (name, reactions) => setAssets((current) => ({ ...current, [name]: { ...current[name], reactions, reactionWarnings: [] } })), run: runs[kind], godot,
     experiment: () => onExperiment({ name: `${skill.name} · 피격`, kind: 'staging', targetLabel: skill.name,
-      staging: { bundle, conditions: { target: { name: targetName, motion: (target && findMotionFor(target.motions, 'idle'))?.name ?? target?.motions[0]?.name ?? '', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat: scene } }, importedFrom: null }),
+      staging: { bundle, conditions: { target: { name: targetName, motion: idleMotion(target?.motions ?? [])?.name ?? '', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat: scene } }, importedFrom: null }),
     modes: <div className="view-tabs" role="group" aria-label="장면 종류">
       <button type="button" className="view-tab" aria-pressed={!scene.arena} onClick={() => { playhead.seek(0); setScene((s) => ({ ...s, arena: undefined })) }}>한 번 맞히기</button>
       <button type="button" className="view-tab" aria-pressed={!!scene.arena} onClick={() => { if (scene.arena) return; playhead.seek(0); setScene((s) => ({ ...s, arena: structuredClone(DEFAULT_ARENA), map: s.map ?? Object.values(assets).find((v) => v.kind === 'map')?.name ?? null })) }}>맵 전투</button>

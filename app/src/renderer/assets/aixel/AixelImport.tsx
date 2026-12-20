@@ -297,11 +297,11 @@ function MotionPlayer({ gameId, plan, compare }: {
   gameId: string; plan: AixelImportPlan; compare: boolean
 }) {
   const playable = useMemo(() => plan.bundleSummary.motions
-    .filter((motion) => motion.sheet && (motion.frames > 1 || (compare && motion.name !== '기준그림')))
+    .filter((motion) => motion.sheet && (motion.frames > 1 || motionUse(motion.name) === 'idle' || (compare && motion.name !== '기준그림')))
     .map((motion) => ({ ...motion, file: compare ? plan.files.find((file) => file.images?.bundle?.path === motion.sheet?.path) : undefined })),
   [plan.bundleSummary.motions, plan.files, compare])
   const [picked, setPicked] = useState<string | null>(null)
-  const motion = playable.find((m) => m.name === picked) ?? playable[0]
+  const motion = playable.find((m) => m.name === picked) ?? playable.find((m) => motionUse(m.name) === 'idle') ?? playable[0]
   const sheet = useImage(gameId, motion?.sheet ?? null, false, plan.planHash)
   const gameRef = motion?.file?.images?.game ?? null
   const game = useImage(gameId, gameRef, false, motion?.file?.game ?? null)

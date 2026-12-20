@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import { findMotionFor } from '../../shared/motionUse'
 import { characterMotionSummary } from '../../shared/animation'
 import { isMotionHand } from '../../shared/weapon'
 import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
@@ -97,7 +98,7 @@ function judgmentKey(character: string, motion: string): string {
 }
 
 /** A plain folder/file name; rejects anything that could leave the character folder. */
-function isPlainName(name: string): boolean {
+export function isPlainName(name: string): boolean {
   return name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
 }
 
@@ -150,8 +151,7 @@ function isCompanion(name: string, names: string[], suffix: string): boolean {
  * Motion names in this asset's manifest order first, then the rest by name.
  * `<m>_n` (normal map) and `<m>_albedo` (reserved) are not motions when `<m>.png` is there.
  */
-function motionNames(ctx: AssetContext, character: string, order: string[]): string[] {
-  const all = pngNames(ctx.charRoot, character)
+function motionNames(all: string[], order: string[]): string[] {
   const names = all.filter((name) => !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo'))
   const rank = (name: string): number => {
     const i = order.indexOf(name)
@@ -286,7 +286,7 @@ function readMotions(ctx: AssetContext, character: string, normalImage = false, 
   const layout = manifest ?? readAssetLayout(join(ctx.charRoot, character))
   const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
   const shade = wallShadeSize(readWallJson(join(ctx.charRoot, character, 'wall.json')))
-  return motionNames(ctx, character, Object.keys(layout.motions)).flatMap((motion) => {
+  return motionNames(pngNames(ctx.charRoot, character), Object.keys(layout.motions)).flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
     return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production, shade) ?? []
   })
@@ -567,7 +567,7 @@ export function styleRefOptions(gamePath: string): StyleRefOption[] {
     .map(({ name, title, kind }) => ({ name, title, kind }))
 }
 
-/** A registered asset's card picture: the first frame of its reference (or first) motion, at most 64 px. */
+/** A registered asset's card picture: the first frame of its idle, reference or first motion, at most 64 px. */
 export function registeredThumb(gamePath: string, name: string): SpriteSheet | null {
   if (!isPlainName(name)) return null
   const settings = readSettings(gamePath)
@@ -575,11 +575,14 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
   const charRoot = resolve(gamePath, settings.characterDir)
   const dir = join(charRoot, name)
   const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
-  const motion = ['idle', ...REFERENCE_MOTIONS].find((m) => pictures.includes(m)) ?? pictures[0]
-  if (motion === undefined) return null
+  if (!pictures.length) return null
   try {
+    const motions = readAssetLayout(dir).motions
+    const ordered = motionNames(pictures, Object.keys(motions))
+    const idle = findMotionFor(ordered.map((name) => ({ name, of: motions[name]?.of })), 'idle')
+    const motion = idle?.name ?? REFERENCE_MOTIONS.find((name) => pictures.includes(name)) ?? pictures[0]
     const source = PNG.sync.read(readFileSync(join(dir, `${motion}.png`)))
-    const layout = readAssetLayout(dir).motions[motion]
+    const layout = motions[motion]
     const frameWidth = layout?.frameWidth ?? source.width
     const frameHeight = layout?.frameHeight ?? source.height
     return pngThumbnail(source, Math.min(frameWidth, source.width), Math.min(frameHeight, source.height))
