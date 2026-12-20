@@ -11,7 +11,7 @@ import {
   boxWallFace, boxWallFixture
 } from '../fixtures/box-wall'
 import { TOP_WALL_SET, topWallFixture } from '../fixtures/top-wall'
-import { BOX_SHADE_ROLES, BOX_WALL_ROLES, boxShadeChoice, boxWallChoice, boxWallVariant } from '../../src/shared/maker/boxWalls'
+import { BOX_SHADE_ROLES, BOX_WALL_ROLES, boxWallChoice, boxWallVariant } from '../../src/shared/maker/boxWalls'
 import {
   EXIT_SIDES, exitWallSide, exitWallSides, readExitLayer, TOP_WALL_REQUIRED, TOP_WALL_ROLES, topWallPieces, topWallRole, topWallRoom, wallAddonNeeds,
   type TopWallGrid, type TopWallSet
@@ -20,11 +20,11 @@ import { readExitFrameFields } from '../../src/shared/maker/prop'
 import { boxWallPictureSizes, isTopWallJson, readBoxWallOutput, readTopWallOutput, wallFormat, wallOutputSizes } from '../../src/shared/maker/wall'
 
 /**
- * `#` box wall with a shade, `n` box wall of a set without a shade, `f` 「앞면만」 wall (W93), `D` exit with a door frame,
+ * `#` box wall, `n` box wall of another set, `f` 「앞면만」 wall (W93), `D` exit with a door frame,
  * `d` exit without one. Every other character is an open cell.
  */
 const SETS: Record<string, TopWallSet> = {
-  box: { shape: 'box', shade: true }, plain: { shape: 'box', shade: false },
+  box: { shape: 'box' }, plain: { shape: 'box' },
   front: { present: new Set(Array.from({ length: TOP_WALL_REQUIRED }, (_, index) => index)), fallback: 0 }
 }
 function grid(rows: string[]): TopWallGrid {
@@ -41,14 +41,6 @@ function room(rows: string[]) {
   const roles = result.pieces.map((row) => row.map((index) => index < 0 ? null : TOP_WALL_ROLES[index]))
   return { ...result, roles, role: (x: number, y: number) => roles[y][x] }
 }
-const shadeAt = (rows: string[]) => {
-  const { shades } = room(rows)
-  return (x: number, y: number) => {
-    const found = shades.find(({ at }) => at[0] === x && at[1] === y)
-    return found ? BOX_SHADE_ROLES[found.piece] : null
-  }
-}
-
 /** Every floor mask 0–255: the piece's index as one hex digit (`-` hidden), and whether it fits. aixel's test holds the same text. */
 const GOLDEN_ROLES =
   '-1612a2a41212a2a000082820000828251512a2a01812a2a00008282000082823b3b21213b3b212193930000939300003b3b21213b3b21219393000093930000' +
@@ -223,49 +215,6 @@ describe('boxWallVariant', () => {
   })
 })
 
-describe('wall shades', () => {
-  it('casts from the walls above and to the left only, merging the two in the corner cell', () => {
-    const shade = shadeAt(['#####', '#...#', '#...#', '#####'])
-    expect([shade(1, 1), shade(2, 1), shade(3, 1)]).toEqual(['both', 'top', 'top'])
-    expect([shade(1, 2), shade(2, 2), shade(3, 2)]).toEqual(['left', null, null])
-    expect(room(['#####', '#...#', '#...#', '#####']).shades[0]).toEqual({ at: [1, 1], set: 'box', piece: 2 })
-  })
-
-  it('stops at a door, leaving only the end of the wall beside it, and never covers an exit or the outside', () => {
-    const rows = [' ##D## ', ' #...# ', ' D...# ', ' #...# ', ' ##### ', '       ']
-    const shade = shadeAt(rows)
-    expect([shade(2, 1), shade(3, 1), shade(4, 1)]).toEqual(['both', 'point', 'top'])
-    expect([shade(2, 2), shade(2, 3)]).toEqual(['point', 'left'])
-    expect([shade(3, 0), shade(1, 2), shade(2, 5), shade(6, 1)]).toEqual([null, null, null, null])
-  })
-
-  it('puts a point where a wall corner juts into the room', () => {
-    const shade = shadeAt(['#######', '###...#', '###...#', '#.....#', '#######'])
-    expect([shade(3, 1), shade(3, 2), shade(1, 3), shade(2, 3), shade(3, 3), shade(4, 3)]).toEqual(['both', 'left', 'both', 'top', 'point', null])
-  })
-
-  it('draws the shade of the casting cell\'s set and none from a set without one or from a 「앞면만」 wall', () => {
-    expect(room(['nnnnn', '#...n', '#...n', '#####']).shades).toEqual([
-      { at: [1, 1], set: 'box', piece: 1 }, { at: [1, 2], set: 'box', piece: 1 }
-    ])
-    expect(room(['fffff', 'f...f', 'fffff']).shades).toEqual([])
-  })
-
-  it('casts only onto enclosed floor, even beside an open wall or the outside of a double wall', () => {
-    expect(room(['....', '.##.', '....']).shades).toEqual([])
-    expect(room(['       ', ' ##### ', ' ##.## ', ' ##### ', '       ']).shades)
-      .toEqual([{ at: [3, 2], set: 'box', piece: 2 }])
-  })
-
-  it('names a shade for every caster mask', () => {
-    expect(boxShadeChoice(0)).toBeNull()
-    expect(boxShadeChoice(1 | 128)).toEqual({ index: 0, from: 1 })
-    expect(boxShadeChoice(64)).toEqual({ index: 1, from: 64 })
-    expect(boxShadeChoice(1 | 64 | 128)).toEqual({ index: 2, from: 1 })
-    expect(boxShadeChoice(128)).toEqual({ index: 3, from: 128 })
-  })
-})
-
 describe('wall.json formats', () => {
   const files = boxWallFixture()
   const box = () => JSON.parse(files[`assets/${BOX_WALL_SET}/wall.json`].toString())
@@ -386,7 +335,6 @@ describe('wallAddonNeeds', () => {
   it('asks for the box wall marker by what the room uses: a box wall cell, a shade, or a frame on the floor layer', () => {
     expect(wallAddonNeeds(map([['box', null]]), boxSets, none)).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 1 })
     expect(wallAddonNeeds(map([['box', 'front']]), boxSets, none)).toEqual({ TOP_WALL_API: 1, BOX_WALL_API: 1 })
-    expect(wallAddonNeeds(map([[null]], { wallShades: [{ at: [0, 0], set: 'box', piece: 0 }] }), boxSets, none)).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 1 })
     expect(wallAddonNeeds(map([[null]], { exits: [{ frame: 'flat_door' }] }), none, new Set(['flat_door']))).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 1 })
     // Open and locked pictures follow the closed frame's layer: a standing closed frame keeps the old addon (review 5).
     expect(wallAddonNeeds(map([[null]], { exits: [{ frame: 'door', openFrame: 'flat_door', lockedFrame: 'flat_door' }] }), none, new Set(['flat_door'])))
@@ -471,7 +419,6 @@ describe('hand-made box wall fixture', () => {
   it('fills the wall fields of a map for the two sample rooms, framing each door by its wall', () => {
     const cross = boxRoomFixture(BOX_CROSS_ROOM)
     expect(new Set(cross.wallPieces.flat().filter((piece) => piece >= 0)).size).toBe(12)
-    expect(cross.wallShades.length).toBeGreaterThan(0)
     const doors = boxRoomFixture(BOX_DOOR_ROOM)
     expect(doors.exits.map(({ cell, frame }) => [...cell, frame])).toEqual([
       [3, 0, 'box_door_up_closed'], [0, 2, 'box_door_side_closed'], [6, 2, 'box_door_side_right_closed'], [3, 4, 'box_door_down_closed']

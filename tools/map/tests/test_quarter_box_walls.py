@@ -91,7 +91,7 @@ def test_stage_05_matches_quarter_box_table(map_dir, tmp_path, case):
         assert valid_layout(s, output, {terrain["id"] for terrain in output["terrains"]})
         assert output.get("lowFrontWalls", False) is low
         assert output["wallSets"] == [{"name": NAME, "shape": "box", "height": 48, "lowHeight": 4}]
-        shades = {tuple(shade["at"]): shade["piece"] for shade in output.get("wallShades", [])}
+        assert "wallShades" not in output
         markers = []
         for y, row in enumerate(rows):
             for x, cell in enumerate(row):
@@ -100,12 +100,9 @@ def test_stage_05_matches_quarter_box_table(map_dir, tmp_path, case):
                 assert output["walls"][y][x] == (NAME if cell == "#" else None)
                 assert output["pass"][y][x] == ("#" if cell == "#" else ".")
                 assert piece == (-1 if mark in ("--", "DD") or mark[0] == "s" else int(mark[0], 16))
-                assert shades.get((x, y)) == (int(mark[1]) if mark[0] == "s" else None)
                 px, py = position(s, x, y)
                 if piece != -1:
                     markers.append(((px + 16, py - 47), (piece + 1, int(mark[1]) + 1, 200, 255)))
-                if mark[0] == "s":
-                    markers.append(((px + 16, py + 8), (100, int(mark[1]) + 1, 200, 255)))
         assert [tuple(door["cell"]) for door in output["exits"]] == [(x, y) for _, x, y in exits]
         if case["name"] == "rect":
             for door, side in zip(output["exits"], ("up", "side", "side_right", "down"), strict=True):
@@ -125,7 +122,7 @@ def test_stage_05_matches_quarter_box_table(map_dir, tmp_path, case):
 
     if case["name"] == "rect":
         inputs = read(map_dir / "status.json")["steps"]["05-map"]["inputs"]
-        assert any(path.endswith("stone_box/shade.png") for path in inputs)
+        assert not any(path.endswith("stone_box/shade.png") for path in inputs)
         assert any(path.endswith("gate_side_right_low_locked/prop.json") for path in inputs)
         decide(map_dir, "redo")
         assert map_tool.run(map_dir) == 0
@@ -203,17 +200,11 @@ def test_missing_low_door_warning_survives_an_unchanged_05_run(map_dir, tmp_path
         assert read(map_dir / "map.json")["exits"][0]["frame"] == "gate_down_high_closed"
 
 
-def test_05_accepts_platform_next_to_low_front_and_moves_raised_shades(map_dir, tmp_path):
+def test_05_accepts_platform_next_to_low_front_and_ignores_legacy_shades(map_dir, tmp_path):
     fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
     subprocess.run([sys.executable, str(fixture), str(tmp_path), "--b8"], check=True)
     shade_atlas = register_walls(tmp_path) / NAME / "shade.png"
-    treads = [(5, 12, (110, 55, 200, 255)), (10, 8, (120, 55, 200, 255))]
-    with Image.open(shade_atlas) as shade:
-        for piece in range(4):
-            for sy, _, color in treads:
-                shade.putpixel((piece * TILE + TILE // 2, sy), color)
-        shade.save(shade_atlas)
-    s, walls = rectangle(map_dir)
+    _, walls = rectangle(map_dir)
     assert map_tool.run(map_dir, no_props=True, walls=walls) == 0
     path = map_dir / "05-map/placement.json"
     draft = read(path)
@@ -225,17 +216,15 @@ def test_05_accepts_platform_next_to_low_front_and_moves_raised_shades(map_dir, 
     write(path, draft)
     decide(map_dir, "redo")
     assert map_tool.run(map_dir) == 0
-    output = read(map_dir / "map.json")
-    shades = {tuple(shade["at"]): shade["piece"] for shade in output["wallShades"]}
-    x, y = position(s, 2, 2)
-    dx, dy = output["preview"]["origin"]
-    marker = (100, shades[2, 2] + 1, 200, 255)
-    with Image.open(map_dir / "map-preview.png") as preview, Image.open(map_dir / "map-ground.png") as ground:
-        assert preview.getpixel((x + 16 + dx, y + 8 - 16 + dy)) == marker
-        assert ground.getpixel((x + 16, y + 8)) != marker
-        x, y = position(s, 2, 3)
-        for sy, rise, color in treads:
-            assert preview.getpixel((x + 16 + dx, y + sy - rise + dy)) == color
+    assert "wallShades" not in read(map_dir / "map.json")
+    first = (map_dir / "map-preview.png").read_bytes()
+    assert shade_atlas.exists()
+    shade_atlas.unlink()
+    draft["wallShades"] = [{"at": [2, 2], "set": NAME, "piece": 0}]
+    write(path, draft)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    assert (map_dir / "map-preview.png").read_bytes() == first
 
     for changes, coordinate in [
         ({"lowFrontWalls": False}, "(6, 5)"),

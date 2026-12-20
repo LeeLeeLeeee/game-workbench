@@ -244,7 +244,7 @@ async function captureRaised(cell: [number, number], preview: string[] = [], { l
       preview: { size: [256, 128], origin: [0, 0] }, props: [], terrain: [], terrains: [], missingTilesets: [], junctions: 0,
       tilesets: [], wallSets: [], walls: [], wallPieces: [], exits: [], feet: {}, passEdits: [], pass: Array(8).fill('........'), seed: 1,
       actors: [{ asset: 'hero', at: center, scale: 1, tag: 'npc', order: 0 }],
-      actorAssets: { hero: { file: 'res://hero.png', size: [12, 24], anchor: [6, 24] } }, shadowPalette: [],
+      actorAssets: { hero: { file: 'res://hero.png', size: [12, 24], anchor: [6, 24] } },
       heightStep: 16, heights: ['00000000', '00000000', '00000000', `000${level}0000`, '00000000', '00000000', '00000000', '00000000'],
       stairs: [], heightFaces: 'faces'
     }))
@@ -304,7 +304,7 @@ test('a side-face wall set without its front corner piece is named in a warning 
   expect(log.join('\n')).toMatch(/faces.*65/)
 })
 
-test('the loader gives the shared height fixture\'s expected values (app/tests/fixtures/height-room)', async () => {
+for (const source of ['explicit', 'legacy', 'game'] as const) test(`the loader gives the shared height fixture's expected values (${source} palette)`, async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')
   const fixture = join(app, 'tests/fixtures/height-room')
   const expected = JSON.parse(readFileSync(join(fixture, 'expected.json'), 'utf8'))
@@ -314,10 +314,17 @@ test('the loader gives the shared height fixture\'s expected values (app/tests/f
     cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
     cpSync(join(app, 'tests/fixtures/height-fixture.gd'), join(game, 'height-fixture.gd'))
     cpSync(join(fixture, 'expected.json'), join(game, 'expected.json'))
+    mkdirSync(join(game, 'palettes'))
+    writeFileSync(join(game, 'palettes/game.gpl'), 'GIMP Palette\n16 24 32 ink\n90 100 110 stone\n')
     for (const [folder, file] of [['room32', 'map.json'], ['room18', 'map-18.json']]) {
       mkdirSync(join(game, folder))
       const map = JSON.parse(readFileSync(join(fixture, file), 'utf8'))
-      cpSync(join(fixture, file), join(game, folder, 'map.json'))
+      if (folder === 'room18' && source !== 'explicit') delete map.heightFaceColors
+      if (folder === 'room18') {
+        if (source === 'game') delete map.shadowPalette
+        else map.shadowPalette = source === 'legacy' ? ['#e7cf9a', 'invalid', '#203040'] : ['#201812', '#a0937c']
+      }
+      writeFileSync(join(game, folder, 'map.json'), JSON.stringify(map))
       writeFileSync(join(game, folder, 'map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
     }
     const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://height-fixture.gd'], { timeout: 30_000 })
@@ -331,6 +338,10 @@ test('the loader gives the shared height fixture\'s expected values (app/tests/f
       expect([move.open, move.back], `${move.from} → ${move.to}`).toEqual([want.open, want.open])
     }
     expect(got.actors32).toEqual(expected.actors32)
+    expect(got.actorCalls).toEqual([true, true])
+    const { heightFaceColors } = JSON.parse(readFileSync(join(fixture, 'map-18.json'), 'utf8'))
+    const colors = source === 'explicit' ? heightFaceColors : source === 'legacy' ? ['#203040', '#e7cf9a'] : ['#101820', '#5a646e']
+    expect(got.heightFaceColors).toEqual(expect.arrayContaining(colors))
     expect(got.drawingOrder32).toEqual(expected.drawingOrder32)
     expect(got.treads18).toEqual(expected.treads18)
   } finally {
@@ -338,7 +349,7 @@ test('the loader gives the shared height fixture\'s expected values (app/tests/f
   }
 })
 
-test('an actor that moves itself in its own _process gets its raised shadow and lift in the same frame (height close review P3-2)', async () => {
+test('an actor that moves itself in its own _process gets its lift in the same frame (height close review P3-2)', async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')
   const fixture = join(app, 'tests/fixtures/height-room')
   const game = mkdtempSync(join(tmpdir(), 'wb-height-late-'))
@@ -356,10 +367,9 @@ test('an actor that moves itself in its own _process gets its raised shadow and 
     const got = JSON.parse(stdout.split('RESULT ')[1])
     expect(got.opened).toBe(true)
     // The walker climbs the west stair (9, 5) from the ground (10, 5), so its lift changes along the way.
-    const frames: { actor: number[]; casters: number[][]; lift: number; height: number }[] = got.frames.slice(1)
+    const frames: { lift: number; height: number }[] = got.frames.slice(1)
     expect(new Set(frames.map(({ height }) => height)).size).toBeGreaterThan(1)
     for (const frame of frames) {
-      expect(frame.casters, JSON.stringify(frame)).toContainEqual(frame.actor)
       expect(frame.lift + frame.height, JSON.stringify(frame)).toBe(0)
     }
   } finally {
@@ -368,7 +378,7 @@ test('an actor that moves itself in its own _process gets its raised shadow and 
 })
 
 for (const flat of [false, true]) {
-  test(`an actor the game frees (an enemy that dies) leaves the loader without script errors or stale entries${flat ? ', in a flat room without shadows' : ''} (W7-B0)`, async () => {
+  test(`an actor the game frees (an enemy that dies) leaves the loader without script errors or stale entries${flat ? ', in a flat room' : ''} (W7-B0)`, async () => {
     test.skip(!existsSync(godot), 'Godot executable is missing')
     const fixture = join(app, 'tests/fixtures/height-room')
     const game = mkdtempSync(join(tmpdir(), 'wb-actor-freed-'))
@@ -388,7 +398,7 @@ for (const flat of [false, true]) {
       const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://actor-freed.gd', '--',
         'res://room', ...(flat ? ['flat'] : [])], { timeout: 30_000 })
       expect(stderr).not.toMatch(/SCRIPT ERROR|Freed Object|previously freed|Cannot convert argument/)
-      expect(JSON.parse(stdout.split('RESULT ')[1])).toEqual({ opened: true, ghosts: 0, lifted: 0, actors: 0, shadow_nodes: 0, casters: 0 })
+      expect(JSON.parse(stdout.split('RESULT ')[1])).toEqual({ opened: true, ghosts: 0, lifted: 0, actors: 0 })
     } finally {
       rmSync(game, { recursive: true, force: true })
     }

@@ -13,6 +13,7 @@ import { roomMaterialChoices, roomResources } from '../../src/main/maker/roomRes
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, tilesetRoom, wallFiles } from '../fixtures/aixel-tiles'
 import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
+import { boxWallSetFiles } from '../fixtures/box-wall'
 import { quarterBoxGeometry } from '../../src/shared/maker/quarterBoxWalls'
 
 let root: string
@@ -238,6 +239,25 @@ it('rejects the wrong version, extra hashed files, invalid dimensions, and a mis
   writeFileSync(join(bundle, 'walls-low.png'), tileImage(96, 16, 12))
   expect(planAixelImport(bundle, game).status).toBe('blocked')
   expect(registeredAssets(game).assets).toHaveLength(0)
+})
+
+it.each([
+  ['W95 with legacy shade', () => Object.entries(boxWallSetFiles()).map(([path, bytes]) => [basename(path), bytes] as const), true],
+  ['W95 without shade', () => Object.entries(boxWallSetFiles()).map(([path, bytes]) => [basename(path), bytes] as const), false],
+  ['W96 with legacy shade', quarterBoxWallFiles, true],
+  ['W96 without shade', quarterBoxWallFiles, false]
+] as const)('installs %s and keeps its wall files', (_title, wallFiles, legacy) => {
+  const files = Object.fromEntries(wallFiles())
+  if (!legacy) {
+    const wall = JSON.parse(files['wall.json'].toString())
+    delete wall.shade
+    delete files['shade.png']
+    files['wall.json'] = tileJson(wall)
+  }
+  const result = importAixelBundle(publishTileBundle(library, 'wall', 1, files), game)
+  expect(result.status).toBe('installed')
+  for (const [file, bytes] of Object.entries(files)) expect(readFileSync(join(game, result.dir, file))).toEqual(bytes)
+  expect(existsSync(join(game, result.dir, 'shade.png'))).toBe(legacy)
 })
 
 it.each([true, false])('blocks a change of quarter wall format before overwriting an installed set (v1 first: %s)', legacyFirst => {

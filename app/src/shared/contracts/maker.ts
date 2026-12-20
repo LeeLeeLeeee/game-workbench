@@ -27,7 +27,7 @@ export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerR
 export type MakerRegistrationBackup = { path: string; backup: string }
 
 export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[]; notice?: string }
-  | { ok: false; message: string; nextAction?: 'migrate-registration' | 'restore-character-basis' }
+  | { ok: false; message: string; nextAction?: 'migrate-registration' | 'restore-character-basis'; addonOutdated?: true }
 
 export interface RegistrationChoiceImages {
   game: string

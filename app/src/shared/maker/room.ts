@@ -9,8 +9,7 @@ import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
 import type { RoomResizeChange, RoomResizeReceipt } from './roomResize'
 import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
-import { heightLevel, withoutMapHeight } from './roomHeight'
-import { shadeRoomGround } from './shadow'
+import { heightLevel, withoutMapHeight, type HeightFaceColors } from './roomHeight'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
 import { wallAddonNeeds } from './topWalls'
 import { diamondPixel } from './tileset'
@@ -35,7 +34,6 @@ export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: 
 export interface RoomActorImage extends RoomItemImage {
   file: string
   role?: AssetManifest['role']
-  bakedShadow?: true
   aixel?: { exportVersion: number; importedAt: string; gameConnection: string }
   gameScale?: number
   visibleBounds: { left: number; right: number; height: number } | null
@@ -155,6 +153,7 @@ export interface RoomSnapshot {
   settings: MapSettings
   placement: RoomPlacement
   characterReferenceHeight?: number
+  heightFaceColors?: HeightFaceColors
   registered: boolean
   registrationMigration?: RoomRegistrationMigration
   changedMaterials?: RoomMaterialChange[]
@@ -225,6 +224,10 @@ export interface RoomExitRename { from: string; to: string }
 export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
   pairedLinks?: { exit: string; link: RoomExitLink }[]; renamedLinks?: RoomRenamedLink[] } | { ok: false; message: string; draft: string }
 
+export function roomRenderPlacement(map: RoomPlacement, fallback?: HeightFaceColors): RoomPlacement {
+  return map.version === 3 && !map.heightFaceColors && fallback ? { ...map, heightFaceColors: fallback } : map
+}
+
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
     // Names the user gives terrains do not change the scene, so they stay out of the key.
@@ -233,18 +236,20 @@ export function roomSceneLayout(map: RoomPlacement): string {
   // Rooms at the default brightness keep the layout key their scenes were made with.
   if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
-  if (map.wallShades?.length) layout.push({ wallShades: map.wallShades })
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })
   if (map.items?.length) layout.push({ items: map.items })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
-  if (map.version === 3) layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
+  if (map.version === 3) {
+    layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
+    if (map.heightFaceColors) layout.push(map.heightFaceColors)
+  }
   return JSON.stringify(layout)
 }
 
 export function sameRoomPlacementIgnoringTerrainLabels(before: RoomPlacement, after: RoomPlacement, scope: 'draft' | 'game' = 'draft'): boolean {
   if (scope === 'game') {
     const groundResize = (map: RoomPlacement) => map.view === 'side' && !map.tilesets.length ? map.resizeChanges ?? [] : []
-    const details = (map: RoomPlacement) => JSON.stringify([map.passEdits, map.seed, map.shadowPalette, groundResize(map)])
+    const details = (map: RoomPlacement) => JSON.stringify([map.passEdits, map.seed, groundResize(map)])
     return roomSceneLayout(before) === roomSceneLayout(after) && details(before) === details(after)
   }
   return JSON.stringify({ ...before, terrains: mapTerrainsWithoutLabels(before.terrains) }) ===
@@ -259,7 +264,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, wallShades, propPassageMigrated, items, pictures, resizeChanges, doodleApplied, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, pictures, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
@@ -349,14 +354,10 @@ function extendWall(source: RoomImage, depth: number, left: boolean, right: bool
   return image
 }
 
-export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces' | 'wallShades' | 'terrain' | 'terrains' | 'lowFrontWalls'>,
+export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces' | 'terrain' | 'terrains' | 'lowFrontWalls'>,
   sets: RoomWallSets, floor?: RoomImage['floor']) {
   const result: ReturnType<typeof sprite>[] = []
   if (map.view === 'top-down') {
-    for (const { at: [x, y], set, piece } of map.wallShades ?? []) {
-      const image = Object.hasOwn(sets, set) ? sets[set].box?.shades?.[piece] : undefined
-      if (image) result.push(sprite({ image }, [x * map.tileSize, y * map.tileSize], [0, 0], 1, -1, -3, 'wall', y * map.size[0] + x))
-    }
     // Front pieces rise from the cell's bottom and sort at the cell centre. Box pieces sit flat in their cell.
     map.walls.forEach((row, y) => row.forEach((key, x) => {
       const set = key === null || !Object.hasOwn(sets, key) ? undefined : sets[key]
@@ -372,11 +373,6 @@ export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'siz
   if (map.view !== 'quarter') return result
   const hidden = new Set(map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
   const open = (x: number, y: number) => !map.terrain[y]?.[x] || hidden.has(map.terrain[y][x])
-  // W96 shades lie on the floor under every wall, frame and actor (`quarterBoxPositions`: the floor's top-left).
-  for (const { at: [x, y], set, piece } of map.wallShades ?? []) {
-    const image = Object.hasOwn(sets, set) ? sets[set].box?.shades?.[piece] : undefined
-    if (image) result.push(sprite({ image }, mapCellPosition(map, x, y), [0, 0], 1, -1, -3, 'wall', y * map.size[0] + x))
-  }
   map.walls.forEach((row, y) => row.forEach((key, x) => {
     if (key === null) return
     const [name, level] = key.split(':')
@@ -451,7 +447,6 @@ export function roomWallAddonMissing(installed: ReturnType<typeof wallAddonNeeds
   if (topMissing && wallNames.some((name) => !boxes.has(name))) subjects.push({ subject: '위에서 본 앞면 벽', particle: '을' })
   if (topMissing && map.exits.some(({ frameFlip }) => frameFlip)) subjects.push({ subject: '뒤집힌 문틀', particle: '을' })
   if (boxMissing && (needs.BOX_WALL_API === 2 || wallNames.some((name) => boxes.has(name)))) subjects.push({ subject: '상자 벽', particle: '을' })
-  if (boxMissing && map.wallShades?.length) subjects.push({ subject: '벽 그늘', particle: '을' })
   if (boxMissing && map.exits.some(({ frame }) => frame !== undefined && floors.has(frame)))
     subjects.push({ subject: '바닥 층 문틀', particle: '을' })
   return subjects
@@ -477,8 +472,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const foot = roomActorFoot(map, entry.asset, actor.anchor)
     const left = entry.facing === 'left'
     placed.push({ ...sprite(left ? { image: mirroredRoomImage(actor.image) } : actor, entry.at,
-      left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)),
-      ...(actor.bakedShadow ? { bakedShadow: true } : {}) })
+      left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)) })
   })
   map.items?.forEach(({ asset, at, order }, index) => {
     const item = Object.hasOwn(items, asset) ? items[asset] : undefined
@@ -523,12 +517,11 @@ function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: rea
   return { ...ground, data }
 }
 
-export function roomFloorFrame(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
-  sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
+export function roomFloorFrame(ground: RoomImage, map: RoomPlacement, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
   // Raised tops and stair treads sample this floor image before placements are drawn.
-  const shaded = hatchUnreachableFloor(shadeRoomGround(ground, map, props, sprites), map, unreachable, hatchOpacity)
-  if (map.version !== 3) return { ground: shaded, raised: null }
-  const frame = roomHeightImages(shaded, map, walls, ground)
+  const hatched = hatchUnreachableFloor(ground, map, unreachable, hatchOpacity)
+  if (map.version !== 3) return { ground: hatched, raised: null }
+  const frame = roomHeightImages(hatched, map, walls, ground)
   const raised = frame.sprites.map(({ image, x, y, sortY }, index) => ({
     ...sprite({ image }, [x, y], [0, 0], 1, -1, 0, 'height', index), sortY
   }))
@@ -539,9 +532,8 @@ export function roomFrameSprites(sprites: ReturnType<typeof roomSprites>, raised
   return raised ? [...sprites, ...raised].sort((a, b) => a.layer - b.layer || a.sortY - b.sortY || a.order - b.order) : sprites
 }
 
-export function roomFrame(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
-  sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
-  const floor = roomFloorFrame(ground, map, props, sprites, walls, unreachable, hatchOpacity)
+export function roomFrame(ground: RoomImage, map: RoomPlacement, sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
+  const floor = roomFloorFrame(ground, map, walls, unreachable, hatchOpacity)
   return { ground: floor.ground, sprites: roomFrameSprites(sprites, floor.raised) }
 }
 

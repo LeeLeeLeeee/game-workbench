@@ -117,12 +117,8 @@ export function drawStage(ctx: CanvasRenderingContext2D, scale: number, d: Stage
   ctx.fillStyle = '#2b323d'
   ctx.fillRect(-16, floor, W + 32, 1)
 
-  // Contact shadows keep the two actors readable on one floor.
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'
   const ta = layout.target
-  ctx.fillRect(f.target.x + Math.round(ta.width * 0.2), floor + 1, Math.round(ta.width * 0.6), 2)
   const at = layout.attacker
-  ctx.fillRect(f.attacker.x + Math.round(at.width * 0.25), floor + 1, Math.round(at.width * 0.5), 2)
 
   for (const ghost of f.ghosts) sprite(ctx, d.attacker, ghost.frame, ghost.x, at.y, at.flip, 0, ghost.alpha)
   d.under?.(ctx)

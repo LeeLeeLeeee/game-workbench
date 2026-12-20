@@ -49,8 +49,8 @@ func run() -> void:
 	layout_checks()
 	if capture_dir != "--layout":
 		await capture_checks()
-	check(room.open("res://assets/characters/test_room", {"shadows": false}), "reopen room with shadows disabled")
-	check(not room.has_node("Shadows"), "no shadow layer with opt-out")
+	check(room.open("res://assets/characters/test_room"), "reopen room")
+	check(not room.has_node("Shadows"), "no shadow layer")
 	print("wall room: %d failures" % failures)
 	quit(1 if failures else 0)
 
@@ -117,9 +117,7 @@ func layout_checks() -> void:
 	check(behind_cell == Vector2i(5, 4) and room.pass_at(behind_cell) == "walk", "low wall behind spot is in walkable cell (5, 4)")
 	check(front_cell == Vector2i(7, 4) and room.pass_at(front_cell) == "walk", "low wall front spot is in walkable cell (7, 4)")
 	var walls := room.get_node("Walls") as TileMapLayer
-	var shadows := room.get_node("Shadows") as Node2D
-	check(room.get_node("Ground").z_index < shadows.z_index and shadows.z_index < walls.z_index
-		and shadows.z_index < room.get_node("Prop0").z_index and shadows.z_index < hero.z_index, "shadows above ground and behind all pieces")
+	check(room.get_node("Ground").z_index < walls.z_index, "ground behind walls")
 	check(room.y_sort_enabled and walls.y_sort_enabled and walls.visible, "visible walls sort with the room")
 	check(walls.get_used_cells().size() == 20, "painted wall cells")
 	for cell in walls.get_used_cells():
@@ -174,7 +172,6 @@ func walk_to_exit() -> void:
 	check(exited and room.exit_at(hero.position) == "door", "walk out through doorway")
 
 func capture_checks() -> void:
-	await shadow_checks()
 	hero.position = room.cell_center(Vector2i(4, 0)) + Vector2(-7, 0)
 	status.text = "Behind the back wall"
 	var snapshot := await image("wall-back-behind")
@@ -247,23 +244,3 @@ func capture_checks() -> void:
 	check(pixel(snapshot, door + Vector2(-14, -32)) == Color("#eeb74d"), "visible doorway")
 	walk_to_exit()
 	await image("wall-exit")
-
-func shadow_checks() -> void:
-	hero.position = room.cell_center(Vector2i(4, 4))
-	status.text = "Ground shadows under the actor and prop"
-	var prop := room.get_node("Prop0") as Sprite2D
-	var original := prop.position
-	prop.position = room.cell_center(Vector2i(2, 4))
-	var shadows := room.get_node("Shadows") as Node2D
-	var shaded := await image("wall-shadows")
-	shadows.hide()
-	var plain := await image()
-	shadows.show()
-	var shade := Color8(43, 50, 58)
-	for foot in [hero.position, prop.position]:
-		var sample: Vector2 = foot + Vector2(-5, 2)
-		var actual := pixel(shaded, sample)
-		check(actual == shade and actual != pixel(plain, sample), "palette shadow at foot %s: %s, expected %s" % [foot, actual, shade])
-		var outside: Vector2 = foot + Vector2(12, 2)
-		check(pixel(shaded, outside) == pixel(plain, outside), "shadow stops inside the footprint")
-	prop.position = original

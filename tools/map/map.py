@@ -25,16 +25,15 @@ import status
 from request_check import UnsupportedMapVersion, registered_root, require_supported_map
 from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
-from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
+from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, game_palette, height_face_colors, read_height
 from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, representative,
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_front_walls, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import (exit_sprites, framed_cells, material_revision, read_wall, reframe_quarter_exits, reframe_top_exits,
                        registered_door_frames,
-                       quarter_wall_shade, registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
+                       registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
-from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
 from top_walls import top_wall_pieces
 
@@ -623,7 +622,6 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
                 raise ValueError(f"{name}: 낮은 조각 높이가 {height['heightStep']}px인 벽 세트를 단의 옆면으로 고르세요.") from exc
     exits = list(exits.values())
     stats = {"substituted": 0, "unclosed": [], "unfit": []}
-    shades = []
     boxes = {name: wall for name, wall in sets.items() if not top and wall.get("shape") == "box"}
     if boxes:
         for row in walls:
@@ -656,13 +654,12 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
             frames = framed_cells(exits)
             changed.update(frames ^ framed_cells(old_exits))
             pieces, stats["substituted"] = resolve_pieces(walls, frames, sets, pieces, changed)
-    if top and (strokes or doors or "wallShades" in layout or any("shape" in wall_set for wall_set in sets.values())):
+    if top and (strokes or doors or any("shape" in wall_set for wall_set in sets.values())):
         stats = top_wall_pieces(walls, top_room(walls, exits), sets)
-        pieces, shades = stats["pieces"], stats["shades"]
+        pieces = stats["pieces"]
     if boxes:
         box_stats = top_wall_pieces(walls, top_room(walls, exits), boxes)
         stats.update({key: box_stats[key] for key in ("unfit", "unclosed")})
-        shades = box_stats["shades"]
         pieces = [[box_stats["pieces"][y][x] if wall in boxes else pieces[y][x] for x, wall in enumerate(row)]
                   for y, row in enumerate(walls)]
         for name, wall in boxes.items():
@@ -677,8 +674,6 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
             pieces[y][x] = layout["wallPieces"][y][x]
         if keep:
             structure["wallPieceOverrides"] = keep
-    if shades:
-        structure["wallShades"] = shades
     return structure, sets, stats
 
 
@@ -777,18 +772,17 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 return None
 
         initial_result = result_bytes()
-        prior_low_front = None
-        if s["view"] == "quarter":
-            try:
-                prior_result = initial_result
-                if prior_result is None:
-                    archived = recent_files(working.with_name("map.json"), archive_subfolder=map_decisions.MAP_ARCHIVE_OUTPUTS)
-                    if archived:
-                        prior_result = archived[-1].read_bytes()
-                if prior_result is not None:
-                    prior_low_front = json.loads(prior_result).get("lowFrontWalls") is True
-            except (OSError, ValueError, AttributeError):
-                pass
+        try:
+            prior_result = initial_result
+            if prior_result is None:
+                archived = recent_files(working.with_name("map.json"), archive_subfolder=map_decisions.MAP_ARCHIVE_OUTPUTS)
+                if archived:
+                    prior_result = archived[-1].read_bytes()
+            previous_map = json.loads(prior_result) if prior_result is not None else None
+        except (OSError, ValueError):
+            previous_map = None
+        prior_low_front = (previous_map.get("lowFrontWalls") is True
+                           if s["view"] == "quarter" and isinstance(previous_map, dict) else None)
         initial_sha = hashlib.sha256(initial_result).hexdigest() if initial_result is not None else None
         previous_output = None
         if result_record.exists():
@@ -837,6 +831,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 folder = d / STEP / "pictures"
                 folder.mkdir(exist_ok=True)
                 write_png_atomic(folder / "design-background.png", design_image)
+            try:
+                previous_work = json.loads(path.read_bytes())
+            except (FileNotFoundError, ValueError):
+                previous_work = None
+            for target, previous in ((work_output, previous_work), (output, previous_map)):
+                if isinstance(previous, dict):
+                    for field in ("shadowPalette", "wallShades"):
+                        if field in previous:
+                            target[field] = previous[field]
             next_sha = hashlib.sha256(json_bytes(output)).hexdigest()
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha, "previousSha256": initial_sha})
             status.write_json_atomic(result_path, output)
@@ -980,6 +983,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 if any("motion" in ts for ts in scene_sets):
                     motion_overlap_blocks = {}
             height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
+            render_face_colors = height.get("heightFaceColors")
+            if height and render_face_colors is None:
+                legacy = previous_map.get("shadowPalette") if isinstance(previous_map, dict) else None
+                render_face_colors = height_face_colors(legacy) or height_face_colors(game_palette(d.resolve().parents[2]))
             used, hidden_pixels, diagnostics = {}, {}, {}
             ground, missing, junctions = render_ground(
                 render_settings, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
@@ -1030,9 +1037,6 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             actor_images = registered_actors(d, actors)
             items = layout.get("items", [])
             item_images = registered_items(d, items)
-            palette = ()
-            if s["view"] == "quarter":
-                palette = [color.lower() for color in spec["criteria"]["palette"]["colors"]] or game_palette(d.resolve().parents[2])
             if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
                 summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
             if missing_items := sorted({item["asset"] for item in items} - item_images.keys()):
@@ -1092,8 +1096,6 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
             if picture_outputs:
                 output["pictures"] = layout["pictures"]
-            if palette:
-                output["shadowPalette"] = palette
             if "lowFrontWalls" in layout:
                 output["lowFrontWalls"] = layout["lowFrontWalls"]
             if "brightness" in layout:
@@ -1121,29 +1123,21 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                         name: prop_light_hash(placed_props[name]) for name in sorted(light_names)
                     }
             output["pass"] = pass_rows(output, footprints)
-            grid = HeightGrid(output) if height else None
+            height_preview = {**output, "heightFaceColors": render_face_colors} if render_face_colors else output
+            grid = HeightGrid(height_preview) if height else None
             corner = None
             if grid:
                 wall_set = wall_sets[output["heightFaces"]]
                 x, y = wall_set["regions"][wall_set["masks"][65]]
                 w, h = s["tileSize"], s["tileSize"] // 2 + grid.step
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
-            raised_shades, floor_shades = {}, []
-            for shade in structure.get("wallShades", ()):
-                cell = tuple(shade["at"])
-                if grid and (grid.level(cell) or cell in grid.stairs):
-                    raised_shades[cell] = quarter_wall_shade(s["tileSize"], shade, wall_sets)
-                else:
-                    floor_shades.append(shade)
             sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets,
-                                    floor_shades, layout.get("lowFrontWalls") is True),
+                                    layout.get("lowFrontWalls") is True),
                        *exit_sprites(s, structure["exits"], placed_props, bool(height), quarter_box)]
             placed_sprites = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
                 s, ground, layout["props"], placed_props, sprites, placed_sprites,
-                palette, (entry["at"] for entries, images in ((actors, actor_images), (items, item_images))
-                          for entry in entries if entry["asset"] in images), grid, corner, output.get("brightness", 100),
-                pictures, raised_shades)
+                grid, corner, output.get("brightness", 100), pictures)
             work_output = {**output, "terrainEdits": merged}
             if review_settings:
                 work_output["terrainReviewSettings"] = review_settings

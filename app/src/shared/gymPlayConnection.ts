@@ -23,6 +23,7 @@ export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection 
 export interface PlayAddonState {
   installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; propLayers: boolean; effectLayers: boolean; groundMotion: boolean; quarterFloor: boolean; old: string[]; edited: string[]; token: string; backup?: string
   wallApis: ReturnType<typeof wallAddonNeeds>
+  shadowFreeRoom: boolean
   /**
    * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
    * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put

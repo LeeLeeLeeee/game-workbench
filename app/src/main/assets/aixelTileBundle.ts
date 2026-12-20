@@ -90,9 +90,11 @@ export function wallPictures(raw: unknown): string[] {
   switch (wallFormat(raw)) {
     case 'quarter': return ['walls.png', 'walls-low.png']
     case 'top-front': return ['walls.png']
-    case 'quarter-box':
-      if (!readQuarterBoxWallOutput(raw)) throw new Error('wall.json의 쿼터뷰 상자 벽 조각, 높이와 그늘 구성을 확인하세요.')
-      return ['walls.png', 'shade.png']
+    case 'quarter-box': {
+      const output = readQuarterBoxWallOutput(raw)
+      if (!output) throw new Error('wall.json의 쿼터뷰 상자 벽 조각, 높이와 그늘 구성을 확인하세요.')
+      return output.shade ? ['walls.png', 'shade.png'] : ['walls.png']
+    }
     case 'top-box': {
       const output = readBoxWallOutput(raw)
       if (!output) throw new Error('wall.json의 상자 벽 조각, 변형과 그늘 구성을 확인하세요.')
@@ -171,7 +173,7 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     const box = readQuarterBoxWallOutput(raw)!
     const { walls, shade } = quarterBoxWallPictureSizes(box)
     check('walls.png', walls.width, walls.height)
-    check('shade.png', shade.width, shade.height)
+    if (box.shade) check('shade.png', shade.width, shade.height)
     return { motions, detail: `벽 세트 쿼터뷰 · 상자 · 조각 ${box.pieces.length} · 변형 ${box.variants}` }
   }
   if (format === 'top-box') {

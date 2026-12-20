@@ -9,7 +9,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitNameReserved, roomExitRoomMissing, roomLinkedExitIds, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitNameReserved, roomExitRoomMissing, roomLinkedExitIds, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
@@ -477,7 +477,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const givenExitIds = useRef(new Set([...initial.placement.exits.map(({ id }) => id), ...roomLinkedExitIds(initial.linksHere ?? [])]))
   /** W99 g1 review 1: the names each exit (by its name now) held since the room opened; it may take one of them back. */
   const heldExitIds = useRef(new Map(initial.placement.exits.map(({ id }) => [id, new Set([id])])))
-  /** Review 8: grids, wall pieces and shades are turned again only when they change, not while a placement moves. */
+  /** Review 8: grids and wall pieces are turned again only when they change, not while a placement moves. */
   const turnedGrounds = useRef<{ from: unknown[]; ground: TurnedGround } | null>(null)
   /** The board's look of a room, turned by `r` (a turned room is drawn without heights). */
   const turnView = useCallback((room: RoomPlacement): RoomPlacement => {
@@ -757,6 +757,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsGroundMotionAddon ? ['groundMotion' as const] : []),
     ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : [])
   ]
+  const registrationAddonFeatures = addon[0]?.installed && !addon[0].shadowFreeRoom
+    ? [...addonFeatures, 'shadowFreeRoom' as const] : addonFeatures
   const addonWarnings = [
     needsPropLayerAddon && 'Godot에서는 지금 정지 그림',
     needsGroundMotionAddon && '게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)',
@@ -767,13 +769,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
   const showOriginal = !r && !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
     sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
-    initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces && map.wallShades === initial.placement.wallShades &&
+    initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && !map.items?.length && map.exits.length === 0 &&
     // The registered picture is baked, so lighting and layered props need the live stage.
     (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light || initial.props[name]?.layers)
   const wallSprites = useMemo(() => roomWallSprites({ ...stageSettings, version: stageMap.version, walls: stageMap.walls, wallPieces: stageMap.wallPieces,
-    wallShades: stageMap.wallShades, terrains: map.terrains, terrain: stageMap.terrain, lowFrontWalls: map.lowFrontWalls }, initial.wallSets, background.floor),
-    [stageSettings, initial.wallSets, stageMap.version, stageMap.walls, stageMap.wallPieces, stageMap.wallShades, stageMap.terrain, map.terrains, map.lowFrontWalls, background.floor])
+    terrains: map.terrains, terrain: stageMap.terrain, lowFrontWalls: map.lowFrontWalls }, initial.wallSets, background.floor),
+    [stageSettings, initial.wallSets, stageMap.version, stageMap.walls, stageMap.wallPieces, stageMap.terrain, map.terrains, map.lowFrontWalls, background.floor])
   const { fallbacks: wallFallbacks, unfit, unclosed, mixed: mixedWalls } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls,
     wallPieces: map.wallPieces, exits: map.exits, wallSets: map.wallSets }, initial.wallSets, r), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits, map.wallSets, r])
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
@@ -1026,7 +1028,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const heights = prior?.heights.slice() ?? current.terrain.map((row) => '0'.repeat(row.length))
     const stairs = new Map(prior?.stairs.map((stair) => [stair.cell.join(), stair]))
     // W99 g3 review 1: a room keeps its level; only a room's first raised cell takes it from the side-face set.
-    const height = { heightStep: prior?.heightStep ?? initial.wallSets[faceName].lowHeight, heights, stairs: [...stairs.values()], heightFaces: faceName }
+    const colors = prior ? prior.heightFaceColors : initial.heightFaceColors
+    const height = { heightStep: prior?.heightStep ?? initial.wallSets[faceName].lowHeight, heights,
+      stairs: [...stairs.values()], heightFaces: faceName, ...(colors && { heightFaceColors: colors }) }
     let choiceCell: Point | null = null
     let changed = false
     for (const cell of cells) {
@@ -2051,12 +2055,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [visual, stageMap, sprites, initial.props, initial.actors, initial.items, preview, wallSprites])
   const unreachable = useMemo((): Point[] | undefined => r ? reachability?.cells.map(viewCell) : reachability?.cells, [r, reachability, viewCell])
   const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
-  // Keep the water's shadow mask and lighting at their saved positions until the placement is dropped.
+  // Keep lighting at the saved positions while dragging over animated water.
   const holdFloor = moving && animateGround
   const floorMap = holdFloor ? stageMap : visual
   const floorSprites = holdFloor ? sprites : displayed
-  const floor = useMemo(() => roomFloorFrame(background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity),
-    [background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity])
+  const floor = useMemo(() => roomFloorFrame(background, roomRenderPlacement(floorMap, initial.heightFaceColors),
+    initial.wallSets, unreachable, hatchOpacity), [background, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
   const brightness = roomViewLit(map.view) ? map.brightness ?? 100 : 100
@@ -3308,7 +3312,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <div className="room-stage-panel-head"><h2>등록 미리보기</h2>
               <Button variant="text" onClick={() => setRegistrationReview(null)}>닫기</Button></div>
             <p role="status">{registrationReview.message}</p>
-            {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={addonFeatures} wallReasons={wallReasons} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
+            {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={registrationAddonFeatures} wallReasons={wallReasons} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
             {registrationReview.conflict && <>
               <Button aria-describedby={`${reloadHintId}-registration`} onClick={() => onReload()}>최신 방 다시 읽기</Button>
               <p className="caption" id={`${reloadHintId}-registration`}>{reloadHint}</p>

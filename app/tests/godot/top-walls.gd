@@ -20,7 +20,7 @@ func _check() -> void:
 		viewport.add_child(room)
 		var folder: String = "res://" + label
 		var assets := "res://assets" if label == "quarter" else folder.path_join("assets")
-		if not room.open(folder, {"asset_root": assets, "outside_floor": false, "shadows": false}):
+		if not room.open(folder, {"asset_root": assets, "outside_floor": false}):
 			quit(1)
 			return
 		var walls := room.get_node("Walls") as TileMapLayer

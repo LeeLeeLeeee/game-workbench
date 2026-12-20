@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readMapOutput, writeMapOutput, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { roomSprites, roomWallAddonMissing, roomWallSprites, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
-import { resizeRoom } from '../../src/shared/maker/roomResize'
 import {
-  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, pickClosedFrame, reframeExits, refreshBoxWalls, resolveRoomWalls, roomWallFallbacks,
+  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, pickClosedFrame, reframeExits, resolveRoomWalls, roomWallFallbacks,
   surroundRoom, topRoomWallPieces, topWallGrid, type RoomWallSets
 } from '../../src/shared/maker/roomWalls'
 import { TOP_WALL_REQUIRED, topWallPieces, type ExitSide } from '../../src/shared/maker/topWalls'
@@ -39,68 +38,32 @@ const boxRoom = () => writeMapOutput({ ...blank(boxFixture.size), ...boxFixture,
   id: 'right', cell: [6, 2], framePosition: 'cell', frame: boxDoorName('side-right', 'closed'), openFrame: boxDoorName('side-right', 'open')
 }] }, {})
 
-it('validates shade cells on top-down floors, away from walls and exits', () => {
+it('ignores legacy cast shadows and keeps the wall layout', () => {
   const room = boxRoom()
-  const shade = room.wallShades![0]
   const settings: MapSettings = { size: room.size, tileSize: tile, view: 'top-down', tilesets: [], props: [], wallSets: [BOX_WALL_SET], description: '' }
-  expect(readMapOutput(room, settings)).toMatchObject({ wallShades: room.wallShades })
-  for (const wrong of [
-    [shade, shade], [{ ...shade, at: [-1, 1] }], [{ ...shade, at: [0, 0] }],
-    [{ ...shade, at: [6, 2] }], [{ ...shade, piece: 4 }], [{ ...shade, set: '../stone' }], [{ ...shade, set: 'unknown_wall' }]
-  ]) expect(readMapOutput({ ...room, wallShades: wrong }, settings)).toBeNull()
-  expect(readMapOutput({ ...room, version: 1 }, settings)).toBeNull()
-  expect(readMapOutput({ ...room, view: 'quarter' }, { ...settings, view: 'quarter' })).toBeNull()
+  expect(readMapOutput({ ...room, wallShades: [{ at: [-1, 2], set: '../old' }] }, settings)).toEqual(readMapOutput(room, settings))
+  expect(readMapOutput({ ...room, version: 1, wallShades: 'old' }, settings))
+    .toEqual(readMapOutput({ ...room, version: 1 }, settings))
+  expect(readMapOutput({ ...room, wallShades: 'old', view: 'quarter' }, settings)).toBeNull()
 })
 
-it('keeps saved shades for unreadable wall sets while recomputing readable sets', () => {
-  const room = boxRoom()
-  const saved = room.wallShades!
-  expect(refreshBoxWalls(room, {})).toBe(room)
-
-  const other = 'other_box'
-  room.wallSets.push({ name: other, height: tile, lowHeight: tile })
-  room.walls[0][3] = other
-  const variants = [topSet().high]
-  const shades = Object.fromEntries([0, 1, 2, 3].map((piece) => [piece, roomImage(tile, tile)]))
-  const readable = { ...topSet(), box: { variants, shades } }
-  expect(refreshBoxWalls(room, { [other]: readable }).wallShades).toEqual(saved)
-  const at = saved[0].at
-  const wallShades = saved.filter(({ at: [x, y] }) => x !== 3 || y !== 1)
-  const open = refreshBoxWalls({ ...room, wallShades }, { [other]: readable })
-  expect(open.wallShades).toEqual(wallShades)
-  // The top opening now has a wall. Close the remaining gaps before expecting a new indoor shade.
-  room.exits.push({ id: 'left', cell: [0, 2] }, { id: 'bottom', cell: [3, 4] })
-  const updated = refreshBoxWalls({ ...room, wallShades, exits: [...room.exits, { id: 'new', cell: at }] }, { [other]: readable })
-  expect(updated.wallShades?.filter(({ set }) => set === BOX_WALL_SET)).toEqual(wallShades.slice(1))
-  expect(updated.wallShades).toContainEqual({ at: [3, 1], set: other, piece: 0 })
-  expect(refreshBoxWalls(room, { [BOX_WALL_SET]: { ...readable, box: { variants } } }).wallShades).toBeUndefined()
-})
-
-it('moves the surviving saved shades when resizing with an unreadable wall set', () => {
-  const room = boxRoom()
-  const { placement } = resizeRoom(room, [5, 5], { mode: 'edge', anchor: [2, 0], terrain: 'floor' }, {}, {})
-  expect(placement.wallShades).toEqual(room.wallShades!.filter(({ at: [x] }) => x >= 2)
-    .map((shade) => ({ ...shade, at: [shade.at[0] - 2, shade.at[1]] })))
-})
-
-it('uses cell variants and draws shades, box walls and floor frames under the y-sorted front walls', () => {
+it('uses cell variants and draws box walls and floor frames under the y-sorted front walls', () => {
   const room = boxRoom()
   room.wallSets.push({ name: TOP_WALL_SET, height: tile, lowHeight: tile })
   room.walls[3][6] = TOP_WALL_SET
   const variants = [topSet().high, topSet().high, topSet().high]
-  const shades = Object.fromEntries([0, 1, 2, 3].map((piece) => [piece, roomImage(tile, tile)]))
-  const mixed: RoomWallSets = { ...sets, [BOX_WALL_SET]: { ...topSet(), high: variants[0], box: { variants, shades } } }
+  const mixed: RoomWallSets = { ...sets, [BOX_WALL_SET]: { ...topSet(), high: variants[0], box: { variants } } }
   const closed: RoomPropImage = { image: roomImage(tile, tile), footprint: [1, 1], anchor: [tile / 2, tile], exitLayer: 'floor' }
   const open = { ...closed, exitLayer: undefined, image: roomImage(tile, tile) }
   const props = { [room.exits[0].frame!]: closed, [room.exits[0].openFrame!]: open }
   const wallSprites = roomWallSprites(room, mixed)
   const sprites = roomSprites(room, props, {}, { id: 'right', picture: 'openFrame' }, wallSprites)
-  expect([...new Set(sprites.map(({ layer }) => layer))]).toEqual([-3, -2, -1, 0])
+  expect([...new Set(sprites.map(({ layer }) => layer))]).toEqual([-2, -1, 0])
   expect(sprites.find(({ kind }) => kind === 'exit')).toMatchObject({ layer: -1, x: 6 * tile, y: 2 * tile })
   expect(sprites.find(({ kind }) => kind === 'exit')?.prop.image).toBe(open.image)
   expect(sprites.find(({ x, y, layer }) => x === tile && y === 0 && layer === -2)?.prop.image).toBe(variants[1][room.wallPieces[0][1]])
   expect(roomWallAddonMissing({ TOP_WALL_API: 1, BOX_WALL_API: 0 }, room, mixed, props).map(({ subject }) => subject))
-    .toEqual(['상자 벽', '벽 그늘', '바닥 층 문틀'])
+    .toEqual(['상자 벽', '바닥 층 문틀'])
   expect(roomWallAddonMissing({ TOP_WALL_API: 0, BOX_WALL_API: 1 }, room, mixed, props).map(({ subject }) => subject))
     .toEqual(['위에서 본 앞면 벽'])
 })

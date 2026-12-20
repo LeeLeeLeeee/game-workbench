@@ -48,7 +48,7 @@ export async function finishMake(gameId: string, char: string, metadata?: AssetR
     const notice = `게임에 넣었지만 출구로 들어갈 장면을 만들지 못했습니다. ${sceneProblem}`
     return { ...registered, notice: registered.notice ? `${registered.notice} ${notice}` : notice }
   }
-  if (registered.nextAction) return registered
+  if (registered.nextAction || registered.addonOutdated) return registered
   let stop = ''
   try { stop = String((JSON.parse(prepared.stdout) as { stop?: unknown }).stop ?? '') } catch { stop = prepared.stderr.trim().split('\n').at(-1) ?? '' }
   return { ...registered, message: stop && !stop.includes('모두') ? `${registered.message} (${stop})` : registered.message }

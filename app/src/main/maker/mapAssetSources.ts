@@ -4,7 +4,7 @@ import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readRoomMapOutput, type Map
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem, propSizeLabel } from '../../shared/maker/prop'
 import { readTilesetMotion, readTilesetOutput, tileDimensions, type TilesetMotion, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
-import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, readQuarterBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
+import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, readRoomQuarterBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { aixelMaterialId, EMPTY_LOWER_MATERIAL, materialLabel, readRegisteredTileMaterials, tileSettings, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { pngThumbnail } from '../infra/pngThumb'
@@ -94,23 +94,19 @@ function mapWallChoice(
 ): { tileSize: number; view: 'quarter' | 'top-down'; atlas: PNG; pieceHeight: number } | null {
   const format = wallFormat(raw)
   if (format === 'quarter-box') {
-    const box = readQuarterBoxWallOutput(raw)
+    const box = readRoomQuarterBoxWallOutput(raw)
     if (!box) return null
-    const { walls, shade } = quarterBoxWallPictureSizes(box)
-    const atlas = image('walls.png'), strip = image('shade.png')
-    if (atlas?.width !== walls.width || atlas.height !== walls.height || strip?.width !== shade.width || strip.height !== shade.height) return null
+    const { walls } = quarterBoxWallPictureSizes(box)
+    const atlas = image('walls.png')
+    if (atlas?.width !== walls.width || atlas.height !== walls.height) return null
     return { tileSize: box.tileSize, view: 'quarter', atlas, pieceHeight: box.highHeight + box.tileHeight }
   }
   if (format === 'top-box') {
-    const box = readBoxWallOutput(raw)
+    const box = readBoxWallOutput(raw, true)
     if (!box) return null
-    const { walls, shade } = boxWallPictureSizes(box)
+    const { walls } = boxWallPictureSizes(box)
     const atlas = image('walls.png')
     if (atlas?.width !== walls.width || atlas.height !== walls.height) return null
-    if (shade) {
-      const strip = image('shade.png')
-      if (strip?.width !== shade.width || strip.height !== shade.height) return null
-    }
     return { tileSize: box.tileSize, view: 'top-down', atlas, pieceHeight: box.tileSize }
   }
   if (format === 'top-front') {

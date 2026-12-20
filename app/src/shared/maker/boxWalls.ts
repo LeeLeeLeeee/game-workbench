@@ -72,15 +72,3 @@ export function boxWallChoice(floorMask: number): BoxWallChoice {
  * The app and Godot use this same sum; `map.json` does not store it.
  */
 export const boxWallVariant = (x: number, y: number, count: number): number => (x + y) % count
-
-/**
- * The shade piece of a floor cell from the walls that cast on it, as a mask of N=1, W=64, NW=128 (light comes from the
- * upper left, so only walls above and to the left cast): `top`, `left`, `both`, or `point` when only the diagonal does.
- * `index` is the column in `shade.png`; `from` is the caster whose set the shade is drawn from. null: no shade.
- */
-export function boxShadeChoice(casters: number): { index: number; from: number } | null {
-  const key = (casters & 65) || (casters & 128)
-  const cast: Record<string, string> = rules.shade.cast
-  if (!key) return null
-  return { index: BOX_SHADE_ROLES.indexOf(cast[String(key)]), from: rules.shade.from.find((bit) => casters & bit) ?? 0 }
-}

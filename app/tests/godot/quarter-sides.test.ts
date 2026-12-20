@@ -46,14 +46,14 @@ function roomMap(thickness: number, color?: string): MapV3 {
     version: 3, size, tileSize, view, terrain, terrains, heights: ['200', '000', '000'], heightStep: 4, heightFaces: 'stone', stairs: [],
     walls: [[null, null, null], [null, null, null], [null, null, 'stone']],
     wallPieces: [[-1, -1, -1], [-1, -1, -1], [-1, -1, 0]], wallSets: [{ name: 'stone', height: 4, lowHeight: 4 }],
-    pass: ['...', '.#.', '..#'], shadowPalette: ['#202020', '#e0e0e0'],
+    pass: ['...', '.#.', '..#'],
     props: [], preview: { size: [24, 12], origin: [0, 0] }, missingTilesets: [], junctions: 0, tilesets: [],
     exits: [], actors: [], feet: {}, passEdits: [], seed: 1,
     ground: { file: 'map-ground.png', size: [24, 12 + thickness], floor: { thickness, styles: { rock: { ...quarterSides, color } } } }
   }
 }
 
-it('composites the editor pixels for transparent raised floors, shadows and walls at the same depth as an actor', () => {
+it('composites the editor pixels for transparent raised floors and walls at the same depth as an actor', () => {
   const wall = rgba(composition.wall)
   const walls = { stone: { height: 4, lowHeight: 4, masks: { 65: 0 }, fallback: 0, high: { 0: wall }, low: { 0: wall } } }
   const actors: RoomSnapshot['actors'] = {
@@ -69,7 +69,7 @@ it('composites the editor pixels for transparent raised floors, shadows and wall
     const { width, height, data } = rgba(composition.ground, ...map.ground.size, 8)
     const ground: RoomImage = { width, height, data: new Uint8Array(data), floor: map.ground.floor }
     const sprites = roomSprites(map, {}, actors, undefined, roomWallSprites(map, walls, ground.floor))
-    const frame = roomFrame(ground, map, {}, sprites, walls)
+    const frame = roomFrame(ground, map, sprites, walls)
     const preview = roomPreview(frame.ground, frame.sprites)
     expect(sprites.filter(({ index, kind }) => kind === 'wall' || (kind === 'actor' && index === 0))
       .map(({ sortY }) => sortY)).toEqual([10, 10])
@@ -78,7 +78,7 @@ it('composites the editor pixels for transparent raised floors, shadows and wall
   }
 })
 
-it.skipIf(!existsSync(godot))('renders the baked curved floor and composites raised floors, shadows, walls and actors', () => {
+it.skipIf(!existsSync(godot))('renders the baked curved floor and composites raised floors, walls and actors', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-quarter-sides-'))
   const png = (file: string, image: PNG) => writeFileSync(join(root, file), PNG.sync.write(image))
   try {

@@ -1,7 +1,6 @@
 extends Node2D
 ## Runs the numbered room snapshot in the current project without changing its main scene.
 
-const BAKED_SHADOW_API := 1
 
 const MapLoader = preload("map.gd")
 const SideBody = preload("side_body.gd")
@@ -13,7 +12,6 @@ const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
 const Directions = preload("directions.gd")
 @export var walk_speed := 80.0
-@export var shadows := true
 @export var silhouettes := true
 @export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
 ## The old outside floor (darker copies of the whole room), for a game whose installed map.gd has no OUTSIDE_API (W11-M1).
@@ -91,7 +89,7 @@ func _ready() -> void:
 	hud.add_child(info_label)
 	_fit_info()
 	get_viewport().size_changed.connect(_fit_info)
-	if not room.open_data(folder, data, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes,
+	if not room.open_data(folder, data, {"asset_root": data.get("assetRoot", "res://assets/characters"), "silhouettes": silhouettes,
 			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
@@ -151,7 +149,6 @@ func _ready() -> void:
 			sprite.offset.x = anchor.x - float(asset.size[0])
 		sprite.scale = Vector2.ONE * float(mark.scale)
 		var order := int(mark.order)
-		var baked_shadow: bool = registration.get("bakedShadow") == true
 		var actor: Node2D = sprite
 		if heights:
 			# A room with heights: the root keeps the ground point, the picture is lifted (design.md 7-7).
@@ -159,10 +156,10 @@ func _ready() -> void:
 			actor.name = mark.asset
 			actor.add_child(sprite)
 			actor.position = Vector2(mark.at[0], mark.at[1])
-			room.add_actor(actor, order, sprite, baked_shadow)
+			room.add_actor(actor, order, sprite)
 		else:
 			sprite.position = Vector2(mark.at[0], mark.at[1])
-			room.add_actor(sprite, order, null, baked_shadow)
+			room.add_actor(sprite, order)
 		if room_links != null:
 			room_links.offer_player(actor, mark, asset)
 		placed.append({"node": actor, "sprite": sprite, "mark": mark, "registration": registration,

@@ -114,27 +114,33 @@ def read_box_atlas(root, name, filename, size, files, digests, invalid):
         return file.convert("RGBA")
 
 
+def append_legacy_shade_digest(root, name, meta, digests):
+    shade = meta.get("shade")
+    if isinstance(shade, dict) and shade.get("file") == "shade.png":
+        path = registered_file(root, name, "shade.png")
+        if path.is_file():
+            digests.append(hashlib.sha256(path.read_bytes()).hexdigest())
+
+
 def read_quarter_box_wall(root, name, tile, meta, digests, invalid):
     height = tile * 3 // 2
     low = (tile + 4) // 8
-    columns, shades = len(BOX["roles"]), BOX["shade"]["roles"]
-    variants, shade = meta.get("variants"), meta.get("shade")
+    columns = len(BOX["roles"])
+    variants = meta.get("variants")
     fields = {"tileSize": tile, "tileWidth": tile, "tileHeight": tile // 2, "highHeight": height,
               "lowHeight": low, "anchor": [tile // 2, height + (tile + 2) // 4], "file": "walls.png", "columns": columns}
     if (not 8 <= tile <= 64 or tile % 2 or any(meta.get(key) != value for key, value in fields.items())
             or any(key in meta for key in ("frontHeight", "fallback", "flipX", "high", "low"))
             or not isinstance(variants, dict) or not json_integer(variants.get("count"))
-            or not 1 <= variants["count"] <= BOX["variants"]["max"] or variants.get("pick") != BOX["variants"]["pick"]
-            or not isinstance(shade, dict) or shade.get("file") != "shade.png"):
+            or not 1 <= variants["count"] <= BOX["variants"]["max"] or variants.get("pick") != BOX["variants"]["pick"]):
         raise invalid()
     count = int(variants["count"])
     regions = box_regions(meta.get("pieces"), BOX["roles"], invalid)
-    box_regions(shade.get("pieces"), shades, invalid)
     files = [registered_file(root, name, "wall.json")]
     image = read_box_atlas(root, name, "walls.png", (columns * tile, 4 * tile * count), files, digests, invalid)
-    shade_image = read_box_atlas(root, name, "shade.png", (len(shades) * tile, tile // 2), files, digests, invalid)
+    append_legacy_shade_digest(root, name, meta, digests)
     return {"name": name, "shape": "box", "height": height, "lowHeight": low, "atlas": image,
-            "regions": regions, "shade": shade_image, "variants": count, "files": files,
+            "regions": regions, "variants": count, "files": files,
             "revision": material_revision(digests)}
 
 
@@ -159,14 +165,8 @@ def read_top_wall(root, name, tile, meta, digests, invalid):
         height, count = tile, int(variants["count"])
         regions = box_regions(pieces, BOX["roles"], invalid)
         image = atlas("walls.png", (columns * tile, count * tile))
-        shade = None
-        if "shade" in meta:
-            shade_meta, roles = meta["shade"], BOX["shade"]["roles"]
-            if not isinstance(shade_meta, dict) or shade_meta.get("file") != "shade.png":
-                raise invalid()
-            box_regions(shade_meta.get("pieces"), roles, invalid)
-            shade = atlas("shade.png", (len(roles) * tile, tile))
-        extra = {"shape": BOX["format"]["shape"], "variants": count, "shade": shade}
+        append_legacy_shade_digest(root, name, meta, digests)
+        extra = {"shape": BOX["format"]["shape"], "variants": count}
     else:
         front_height, fallback = meta.get("frontHeight"), meta.get("fallback")
         front_height = 1 if front_height is None else front_height
@@ -496,13 +496,8 @@ def wall_line(x, y, end_x, end_y):
             y += sy
 
 
-def top_wall_sprites(s, walls, pieces, sets, shades):
+def top_wall_sprites(s, walls, pieces, sets):
     w = s["tileSize"]
-    for shade in shades:
-        x, y = shade["at"]
-        column = shade["piece"] * w
-        image = sets[shade["set"]]["shade"].crop((column, 0, column + w, w))
-        yield (-3, 0, -1), x * w, y * w, image
     for y, row in enumerate(walls):
         for x, name in enumerate(row):
             if name is None:
@@ -521,18 +516,11 @@ def top_wall_sprites(s, walls, pieces, sets, shades):
             yield (layer, math.floor((y + .5) * w + .5), -1), x * w, (y + 1) * w - height, image
 
 
-def quarter_wall_shade(tile, shade, sets):
-    column = shade["piece"] * tile
-    return sets[shade["set"]]["shade"].crop((column, 0, column + tile, tile // 2))
-
-
-def wall_sprites(s, walls, pieces, sets, shades=(), low_front=False):
+def wall_sprites(s, walls, pieces, sets, low_front=False):
     if s["view"] == "top-down":
-        yield from top_wall_sprites(s, walls, pieces, sets, shades)
+        yield from top_wall_sprites(s, walls, pieces, sets)
         return
     w, h = s["tileSize"], s["tileSize"] // 2
-    for shade in shades:
-        yield (-2, 0, -1), *position(s, *shade["at"]), quarter_wall_shade(w, shade, sets)
     for y, row in enumerate(walls):
         for x, wall in enumerate(row):
             if wall is None:

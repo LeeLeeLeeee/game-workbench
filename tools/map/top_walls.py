@@ -144,8 +144,7 @@ def box_choice(mask):
 
 
 def top_wall_pieces(walls, room, sets):
-    result = {"pieces": [[-1] * len(row) for row in walls], "substituted": 0, "unfit": [], "unclosed": [], "shades": []}
-    casters = {}
+    result = {"pieces": [[-1] * len(row) for row in walls], "substituted": 0, "unfit": [], "unclosed": []}
     for cell, name in room.walls.items():
         x, y = cell
         wall_set = sets.get(name)
@@ -161,8 +160,6 @@ def top_wall_pieces(walls, room, sets):
                 result["unclosed"].append([x, y])
             elif not fit:
                 result["unfit"].append([x, y])
-            if wall_set.get("shade") is not None:
-                casters[cell] = floor
         elif cell not in room.hidden:
             role, substitute = front_choice(room.front_neighbors(cell), room.front_floor(cell))
             present = wall_set["regions"]
@@ -173,18 +170,4 @@ def top_wall_pieces(walls, room, sets):
                 index = alternate if alternate in present else wall_set["fallback"]
             result["pieces"][y][x] = index
 
-    shade = BOX["shade"]
-    if casters:
-        # An eligible caster must consider the receiving cell part of its own floor.
-        faces = {(dx, dy): bit for bit, (dx, dy) in OFFSETS.items()}
-        reverse = {bit: faces[-dx, -dy] for bit, (dx, dy) in OFFSETS.items()}
-        for x, y in sorted(room.inside, key=lambda cell: (cell[1], cell[0])):
-            sources = {bit: neighbor((x, y), bit) for bit in shade["from"]}
-            sources = {bit: cell for bit, cell in sources.items() if casters.get(cell, 0) & reverse[bit]}
-            if not sources:
-                continue
-            role = shade["cast"].get(str(sum(sources)))
-            if role is None:
-                role = shade["cast"][str(sum(bit for bit in sources if bit in SIDES))]
-            result["shades"].append({"at": [x, y], "set": room.walls[next(iter(sources.values()))], "piece": shade["roles"].index(role)})
     return result

@@ -74,7 +74,7 @@ const baseMap: RoomPlacement = {
   version: 2, view: 'quarter', tileSize: 16, size: [16, 12],
   ground: { file: 'map-ground.png', size: [224, 112] }, preview: { size: [224, 112], origin: [0, 0] },
   props: [], actors: [{ asset: 'hero', at: [112, 60], scale: 1, tag: 'npc', order: 0 }],
-  shadowPalette: [], terrain: [], terrains: [], missingTilesets: [], junctions: 0, tilesets: [], wallSets: [], walls: [],
+  terrain: [], terrains: [], missingTilesets: [], junctions: 0, tilesets: [], wallSets: [], walls: [],
   wallPieces: [], exits: [], feet: {}, passEdits: [], pass: Array(12).fill('.'.repeat(16)), seed: 1
 }
 

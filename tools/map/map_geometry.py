@@ -12,7 +12,6 @@ from pathlib import Path
 import numpy as np
 
 from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height, unproject
-from shadow import shade_ground, shadow_stamp
 from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
 from top_walls import BOX
 
@@ -165,19 +164,6 @@ def valid_v2(s, layout, ids, in_map):
     exits = layout["exits"]
     if len({e["id"] for e in exits}) != len(exits) or len({tuple(e["cell"]) for e in exits}) != len(exits):
         return False
-    if "wallShades" in layout:
-        shade_sets = wall_names if s["view"] == "top-down" else quarter_boxes
-        if (s["view"] != "top-down" and not shade_sets) or not entries("wallShades", lambda shade: pair(shade.get("at")) and in_map(*shade["at"])
-                                                   and asset_name(shade.get("set")) and shade["set"] in shade_sets
-                                                   and type(shade.get("piece")) is int
-                                                   and 0 <= shade["piece"] < len(BOX["shade"]["roles"])):
-            return False
-        taken = {tuple(e["cell"]) for e in exits}
-        for shade in layout["wallShades"]:
-            x, y = shade["at"]
-            if (x, y) in taken or layout["walls"][y][x] is not None:
-                return False
-            taken.add((x, y))
     if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
         return False
     if not entries("actors", lambda a: asset_name(a.get("asset")) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
@@ -1435,12 +1421,12 @@ def preview_picture(source, resolution, x, y, width, height):
     return Image.fromarray(out)
 
 
-def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None,
-                   brightness=100, pictures=(), raised_shades=None):
+def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), heights=None, corner=None,
+                   brightness=100, pictures=()):
     from PIL import Image
     size = ground.size
     sprites = list(extra_sprites)
-    shadows, stamps, lights = [], {}, []
+    stamps, lights = {}, []
     for index, p in enumerate(placements):
         prop = facing_prop(props[p["name"]], p)
         px, py = prop_position(s, p, prop)
@@ -1452,12 +1438,6 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
         layer = (1 if p.get("front", False) else -2) if s["view"] == "side" else 0
         rise = heights.level((p["x"], p["y"])) * heights.step if heights else 0
         order = (layer, 0 if s["view"] == "side" else height_sort_y(sort_y, rise), p.get("order", index))
-        if s["view"] == "quarter" and palette:
-            footprint = tuple(prop.get("footprint", (1, 1)))
-            if footprint not in stamps:
-                stamps[footprint] = shadow_stamp(s["tileSize"], footprint)
-            dimensions, (sx, sy), mask = stamps[footprint]
-            shadows.append((dimensions, mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
         sprite_x = math.floor(px + dx + ax * (1 - scale) + .5)
         sprite_y = math.floor(py + dy + ay * (1 - scale) - rise + .5)
         sprites.append((order, sprite_x, sprite_y, image))
@@ -1467,13 +1447,10 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
             # The stage puts the light at the scaled picture's point (roomLights), not the 1× one.
             factor = image.width / prop["image"].width
             lights.append(((sprite_x + light["at"][0] * factor, sprite_y + light["at"][1] * factor), rgb, light["radius"]))
-    if s["view"] == "quarter" and palette:
-        dimensions, (sx, sy), mask = stamps.get((1, 1)) or shadow_stamp(s["tileSize"], (1, 1))
-        shadows.extend((dimensions, mask, math.floor(x + .5) + sx, math.floor(y + .5) + sy) for x, y in actor_feet)
     sprites.extend(actors)
-    shaded = shade_ground(ground, shadows, palette)
+    floor_image = ground
     if heights:
-        shaded, raised = height_images(shaded, heights, corner, palette, raised_shades)
+        floor_image, raised = height_images(ground, heights, corner)
         sprites.extend(raised)
     left = min([0, *(x for _, x, _, _ in sprites)])
     top = min([0, *(y for _, _, y, _ in sprites)])
@@ -1485,7 +1462,7 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
     pictures = sorted(pictures, key=lambda item: item[0]["order"])
     back = any(p["layer"] == "back" for p, _ in pictures)
     if quarter:
-        floor = Image.new("RGBA", (1, 1)) if back else shaded
+        floor = Image.new("RGBA", (1, 1)) if back else floor_image
         preview = light_image(outside_floor(floor, ground, s, left, top, right - left, bottom - top), left, top, lights, brightness)
     else:
         preview = Image.new("RGBA", (right - left, bottom - top))
@@ -1509,9 +1486,9 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
 
     draw_pictures("back")
     if back:
-        preview.alpha_composite(light_image(shaded, 0, 0, lights, brightness), (-left, -top))
+        preview.alpha_composite(light_image(floor_image, 0, 0, lights, brightness), (-left, -top))
     elif not quarter:
-        preview.paste(shaded, (-left, -top))
+        preview.paste(floor_image, (-left, -top))
     for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
         preview.alpha_composite(light_image(image, x, y, lights, brightness), (x - left, y - top))
     draw_pictures("front")

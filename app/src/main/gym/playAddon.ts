@@ -43,6 +43,7 @@ const supportsPropLayers = (loader: string): boolean => addonApi(loader, 'PROP_L
 export const EFFECT_LAYER_API = 1
 const supportsEffectLayers = (main: string): boolean => addonApi(main, 'EFFECT_LAYER_API') >= EFFECT_LAYER_API
 const supportsQuarterFloor = (loader: string): boolean => addonApi(loader, 'QUARTER_FLOOR_API') >= 1
+export const supportsShadowFreeRoom = (loader: string): boolean => addonApi(loader, 'SHADOW_FREE_ROOM_API') >= 1
 export const wallAddonApis = (loader: string): PlayAddonState['wallApis'] => ({
   TOP_WALL_API: addonApi(loader, 'TOP_WALL_API'),
   BOX_WALL_API: addonApi(loader, 'BOX_WALL_API')
@@ -207,7 +208,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
   const state: PlayAddonState = {
     installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), quarterFloor: supportsQuarterFloor(loader), wallApis: wallAddonApis(loader),
-    old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
+    shadowFreeRoom: supportsShadowFreeRoom(loader), old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state
   let gameProblem: string | undefined

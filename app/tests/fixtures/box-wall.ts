@@ -149,7 +149,7 @@ export function boxRoomFixture(rows: readonly string[], tile = BOX_WALL_TILE) {
     wall: (x, y) => at(x, y) === '#' ? BOX_WALL_SET : null,
     exit: (x, y) => at(x, y) === 'D' ? 'framed' : at(x, y) === 'd' ? 'open' : null
   }
-  const { pieces, shades } = topWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box', shade: true } })
+  const { pieces } = topWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box' } })
   const room = topWallRoom(grid)
   const cells = rows.flatMap((row, y) => [...row].flatMap((char, x) => 'Dd'.includes(char) ? [[x, y] as [number, number]] : []))
   const exits = cells.map(([x, y], index) => {
@@ -161,6 +161,6 @@ export function boxRoomFixture(rows: readonly string[], tile = BOX_WALL_TILE) {
   })
   return {
     grid, size, tileSize: tile, wallSets: [{ name: BOX_WALL_SET, height: tile, lowHeight: tile }],
-    walls: rows.map((_, y) => Array.from({ length: size[0] }, (_, x) => grid.wall(x, y))), wallPieces: pieces, wallShades: shades, exits
+    walls: rows.map((_, y) => Array.from({ length: size[0] }, (_, x) => grid.wall(x, y))), wallPieces: pieces, exits
   }
 }

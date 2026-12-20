@@ -11,9 +11,9 @@ export interface RoomWallSet {
   /** W93: a top-down set (wall.json v2). `high` holds its pieces by index, already mirrored where `flipX`; `masks` and `low`
    * are empty and `lowHeight` equals `height` (the piece height). Missing: a quarter set. */
   view?: 'top-down'
-  /** A box set's piece rows and optional shade strip. The first row is also in high. A quarter (W96) set has no `view`:
-   * its rows are the high bank then the low bank (`quarterBoxAtlas`), and its shade strip is required. */
-  box?: { variants: Record<number, RoomImage>[]; shades?: Record<number, RoomImage> }
+  /** A box set's piece rows. The first row is also in high. A quarter (W96) set has no `view`:
+   * its rows are the high bank then the low bank (`quarterBoxAtlas`). */
+  box?: { variants: Record<number, RoomImage>[] }
   displayName?: string
   height: number
   lowHeight: number
@@ -47,19 +47,18 @@ export function quarterBoxNames(room: Pick<MapV2, 'view' | 'wallSets'>, sets: Ro
 
 /**
  * W96: the box walls of a quarter room seen after `r` clockwise turns (view coordinates): pieces of the W96 cells (−1
- * elsewhere), shades, unfit and unclosed cells. Every wall and exit closes the room; the rule does not depend on the
- * pictures, so a set that is not loaded is drawn the same (a W96 set always has a shade).
+ * elsewhere), unfit and unclosed cells. Every wall and exit closes the room.
  */
 export function quarterRoomWallPieces(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits' | 'wallSets'>, sets: RoomWallSets, r: QuarterTurn = 0) {
-  const boxes: Record<string, TopBoxWallSet> = Object.fromEntries([...quarterBoxNames(room, sets)].map((name) => [name, { shape: 'box', shade: true }]))
+  const boxes: Record<string, TopBoxWallSet> = Object.fromEntries([...quarterBoxNames(room, sets)].map((name) => [name, { shape: 'box' }]))
   return quarterBoxWallPieces(topWallGrid(room), boxes, r)
 }
 
-/** Saves the r=0 pieces and shades of the W96 cells; other cells keep theirs. Unchanged rows stay the same objects. */
+/** Saves the r=0 pieces of the W96 cells; other cells keep theirs. Unchanged rows stay the same objects. */
 function withQuarterBoxPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
   const names = quarterBoxNames(room, sets)
-  if (!names.size && !room.wallShades) return room
-  const { pieces, shades } = quarterRoomWallPieces(room, sets)
+  if (!names.size) return room
+  const { pieces } = quarterRoomWallPieces(room, sets)
   let changed = false
   const wallPieces = room.wallPieces.map((row, y) => {
     const next = row.map((piece, x) => {
@@ -70,12 +69,7 @@ function withQuarterBoxPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlac
     changed = true
     return next
   })
-  const saved = room.wallShades
-  const sameShades = shades.length === 0 ? saved === undefined : saved?.length === shades.length && shades.every(({ at, set, piece }, i) =>
-    saved[i].at[0] === at[0] && saved[i].at[1] === at[1] && saved[i].set === set && saved[i].piece === piece)
-  if (!changed && sameShades) return room
-  const { wallShades: _old, ...rest } = room
-  return { ...rest, wallPieces, ...(shades.length && { wallShades: shades }) }
+  return changed ? { ...room, wallPieces } : room
 }
 
 const BACK_ROLES: ReadonlySet<number> = new Set(['top', 'left', 'outer-top-left', 'inner-top-left'].map((role) => TOP_WALL_ROLES.indexOf(role as typeof TOP_WALL_ROLES[number])))
@@ -152,7 +146,7 @@ export function topWallGrid(room: Pick<MapV2, 'size' | 'walls' | 'exits'>): TopW
 
 const topWallSets = (sets: RoomWallSets): Record<string, TopWallSet> => Object.fromEntries(Object.entries(sets)
   .filter(([, set]) => set.view === 'top-down')
-  .map(([name, set]) => [name, set.box ? { shape: 'box' as const, shade: !!set.box.shades }
+  .map(([name, set]) => [name, set.box ? { shape: 'box' as const }
     : { present: new Set(Object.keys(set.high).map(Number)), fallback: set.fallback }]))
 
 const ALL_TOP_PIECES: ReadonlySet<number> = new Set(TOP_WALL_ROLES.keys())
@@ -183,31 +177,14 @@ export function topRoomWallPieces(room: Pick<MapV2, 'size' | 'walls' | 'wallPiec
 
 /** Replaces only the changed rows, so an unchanged room stays the same object. */
 function withTopWallPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
-  const { pieces, shades: drawnShades } = topRoomWallPieces(room, sets)
+  const { pieces } = topRoomWallPieces(room, sets)
   let changed = false
   const wallPieces = room.wallPieces.map((row, y) => {
     if (row.every((piece, x) => piece === pieces[y][x])) return row
     changed = true
     return pieces[y]
   })
-  const saved = room.wallShades
-  let shades = drawnShades
-  if (saved?.length) {
-    const names = usedWallNames(room.walls)
-    const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
-    const unavailable = saved.filter(({ at: [x, y], set }) =>
-      !Object.hasOwn(sets, set) && names.has(set) && room.walls[y]?.[x] === null && !exits.has(cellKey([x, y])))
-    if (unavailable.length) {
-      const byCell = new Map(drawnShades.map((shade) => [cellKey(shade.at), shade]))
-      for (const shade of unavailable) byCell.set(cellKey(shade.at), shade)
-      shades = [...byCell.values()].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0])
-    }
-  }
-  const sameShades = shades.length === 0 ? saved === undefined : saved?.length === shades.length && shades.every(({ at, set, piece }, i) =>
-    saved?.[i].at[0] === at[0] && saved[i].at[1] === at[1] && saved[i].set === set && saved[i].piece === piece)
-  if (!changed && sameShades) return room
-  const { wallShades: _old, ...rest } = room
-  return { ...rest, wallPieces, ...(shades.length && { wallShades: shades }) }
+  return changed ? { ...room, wallPieces } : room
 }
 
 /** `unfit` and `unclosed` of a quarter room are view cells of turn `r` (W96: the pieces follow the screen). */
@@ -252,7 +229,7 @@ export function roomWallFallbacks(room: Parameters<typeof roomWallStatus>[0], se
 export function refreshBoxWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
   if (room.view === 'quarter') return withQuarterBoxPieces(room, sets)
   if (room.view !== 'top-down') return room
-  if (!room.wallShades && ![...usedWallNames(room.walls)].some((name) => sets[name]?.box)) return room
+  if (![...usedWallNames(room.walls)].some((name) => sets[name]?.box)) return room
   return withTopWallPieces(room, sets)
 }
 

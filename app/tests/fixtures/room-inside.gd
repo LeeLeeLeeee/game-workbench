@@ -26,10 +26,14 @@ func _initialize() -> void:
 	var ground := Image.load_from_file(ProjectSettings.globalize_path(room.path_join(data.ground.file)))
 	ground.convert(Image.FORMAT_RGBA8)
 	var images: Array[Image] = []
-	for script in [load(args[1]), NewLoader]:
+	var old_loader = load(args[1])
+	for script in [old_loader, NewLoader]:
+		var options := {"asset_root": "res://none/"}
+		if script == old_loader:
+			options.shadow_palette = PackedColorArray()
 		var loader = script.new()
 		root.add_child(loader)
-		if not loader.open(room, {"asset_root": "res://none/", "shadows": false}):
+		if not loader.open(room, options):
 			push_error("cannot open the room")
 			quit(1)
 			return

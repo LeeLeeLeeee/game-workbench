@@ -14,7 +14,7 @@ import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint, readExitFrameFi
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readExitLayer } from '../../shared/maker/topWalls'
-import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, readQuarterBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
+import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, readRoomQuarterBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
@@ -26,7 +26,7 @@ import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { listMapAssets } from './mapAssetSources'
 import type { RegisteredMapMaterialReader } from './ports'
-import { hashRoomMaterial, readTilesetMotionPictures, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { hashRoomMaterial, legacyWallHashPictures, readTilesetMotionPictures, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
@@ -327,7 +327,6 @@ export function roomResources(game: string, settings: MapSettings,
       const groundY = actorGround(frame) ?? actorGround(base)
       const imported = imports.get(join(game, from).normalize('NFC'))
       actors[name] = {
-        ...(meta.bakedShadow === true ? { bakedShadow: true as const } : {}),
         ...(imported ? { aixel: { exportVersion: imported.source.exportVersion, importedAt: imported.importedAt,
           gameConnection: gameConnection(motions, directions, motionNames, settings.view === 'side') } } : {}),
         image: { width, height, data: new Uint8Array(image.data) },
@@ -383,44 +382,34 @@ export function roomResources(game: string, settings: MapSettings,
           return pixels(image)
         }
         if (format === 'quarter-box') {
-          // W96: rows of the high bank, then of the low bank, each piece T × (H + T/2); shades T × T/2.
-          const output = readQuarterBoxWallOutput(meta)
+          // W96: rows of the high bank, then of the low bank, each piece T × (H + T/2).
+          const output = readRoomQuarterBoxWallOutput(meta)
           if (!output) throw new Error()
-          const { walls, shade } = quarterBoxWallPictureSizes(output)
+          const { walls } = quarterBoxWallPictureSizes(output)
           const bytes = readFileSync(file(from, 'walls.png'))
-          const shadeBytes = readFileSync(file(from, 'shade.png'))
-          const atlas = PNG.sync.read(bytes), strip = PNG.sync.read(shadeBytes)
-          if (atlas.width !== walls.width || atlas.height !== walls.height ||
-              strip.width !== shade.width || strip.height !== shade.height) throw new Error()
+          const atlas = PNG.sync.read(bytes)
+          if (atlas.width !== walls.width || atlas.height !== walls.height) throw new Error()
           const pieceHeight = output.highHeight + output.tileHeight
           const variants = Array.from({ length: 2 * output.variants }, (_, y) => Object.fromEntries(
             output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, pieceHeight)])))
-          const shades = Object.fromEntries(output.shade.map(({ index, atlas: [x] }) => [index, crop(strip, x, 0, output.tileHeight)]))
-          wallSets[name] = { box: { variants, shades }, height: output.highHeight, lowHeight: output.lowHeight,
+          wallSets[name] = { box: { variants }, height: output.highHeight, lowHeight: output.lowHeight,
             fallback: -1, masks: {}, high: variants[0], low: {}, displayName: readAssetInfo(dirname(file(from, 'wall.json'))).displayName }
-          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, shadeBytes)
+          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
           continue
         }
         if (format === 'top-box') {
-          const output = readBoxWallOutput(meta)
+          const output = readBoxWallOutput(meta, true)
           if (!output) throw new Error()
           const displayName = readAssetInfo(dirname(file(from, 'wall.json'))).displayName
-          const { walls, shade } = boxWallPictureSizes(output)
+          const { walls } = boxWallPictureSizes(output)
           const bytes = readFileSync(file(from, 'walls.png'))
           const atlas = PNG.sync.read(bytes)
           if (atlas.width !== walls.width || atlas.height !== walls.height) throw new Error()
           const variants = Array.from({ length: output.variants }, (_, y) => Object.fromEntries(
             output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, w)])))
-          const shadeBytes = shade ? readFileSync(file(from, 'shade.png')) : null
-          let shades: Record<number, RoomImage> | undefined
-          if (shadeBytes && shade && output.shade) {
-            const strip = PNG.sync.read(shadeBytes)
-            if (strip.width !== shade.width || strip.height !== shade.height) throw new Error()
-            shades = Object.fromEntries(output.shade.map(({ index, atlas: [x] }) => [index, crop(strip, x, 0, w)]))
-          }
-          wallSets[name] = { view: 'top-down', box: { variants, shades }, height: w, lowHeight: w,
+          wallSets[name] = { view: 'top-down', box: { variants }, height: w, lowHeight: w,
             fallback: -1, masks: {}, high: variants[0], low: {}, displayName }
-          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...(shadeBytes ? [shadeBytes] : []))
+          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
           continue
         }
         if (format === 'top-front') {

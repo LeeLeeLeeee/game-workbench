@@ -119,6 +119,18 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await expect(lab.getByRole('spinbutton', { name: '밀림 값 (px)' })).toHaveValue('24')
   const canvas = lab.getByRole('img', { name: /연출 미리보기/ })
   await expect(canvas).toHaveAttribute('data-contact-x', /\d/)
+  await painted()
+  const floor = await canvas.evaluate((el: HTMLCanvasElement) => {
+    const ctx = el.getContext('2d')!
+    const edge = ctx.getImageData(0, 0, 1, el.height).data
+    let y = 0
+    while (y < el.height && edge[y * 4] !== 43) y++
+    while (y < el.height && edge[y * 4] === 43) y++
+    if (y === el.height) return null
+    const row = ctx.getImageData(0, y, el.width, 1).data
+    return [...new Set(Array.from({ length: el.width }, (_, x) => row[x * 4]))]
+  })
+  expect(floor).toEqual([26])
   const intent = lab.getByRole('group', { name: '선택한 프레임' })
   const frames = lab.getByRole('region', { name: '타임라인' })
 

@@ -41,7 +41,6 @@ it.skipIf(!existsSync(godot))('plays ground motion with the room clock and opens
       mkdirSync(join(root, name))
       writeFileSync(join(root, name, 'map.json'), JSON.stringify({
         version: 2, size: [3, 3], view: 'quarter', tileSize: 16, pass: ['...', '...', '...'],
-        shadowPalette: ['#666666'],
         terrainOrder: ['sky', 'stone', 'water'],
         tilesets: [{ name: 'overlay', upper: 'stone', lower: null }, { name: 'lake' }, { name: 'river' }],
         ground: { file: 'map-ground.png', size: [48, 24], motion: spec }
@@ -56,7 +55,7 @@ it.skipIf(!existsSync(godot))('plays ground motion with the room clock and opens
     const line = result.stdout.split('\n').find(line => line.startsWith('GROUND_MOTION:'))
     expect(line, result.stdout + result.stderr).toBeDefined()
     const output = JSON.parse(line!.slice('GROUND_MOTION:'.length))
-    expect(output.order).toEqual([-3, -3, -2, true, true])
+    expect(output.order).toEqual([-3, -3, true, true])
     expect(output.positions).toEqual([[[16, 8, 0]], [[16, 8, 16], [16, 16, 8]]])
     const ends = groups.map(({ durations }) => {
       let end = 0

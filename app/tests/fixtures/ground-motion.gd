@@ -11,14 +11,13 @@ func _check() -> void:
 		return
 	var floor_sprite := room.get_node("Ground") as Node2D
 	var motion := room.get_node_or_null("GroundMotion") as Node2D
-	var shadows := room.get_node("Shadows") as Node2D
 	if motion == null:
 		print(room.problems)
 		quit(2)
 		return
 	var output := {
-		"order": [floor_sprite.z_index, motion.z_index, shadows.z_index,
-			floor_sprite.get_index() + 1 == motion.get_index(), motion.get_index() < shadows.get_index()],
+		"order": [floor_sprite.z_index, motion.z_index,
+			floor_sprite.get_index() + 1 == motion.get_index(), not room.has_node("Shadows")],
 		"positions": [], "samples": []
 	}
 	for group: Dictionary in motion.get("groups"):

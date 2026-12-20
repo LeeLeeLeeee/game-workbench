@@ -10,6 +10,49 @@ FIELDS = ("heightStep", "heights", "stairs", "heightFaces")
 UP = {"N": (0, -1), "W": (-1, 0)}
 
 
+def limited_palette(colors):
+    unique = list(dict.fromkeys(colors))
+    return unique if len(unique) <= 64 else []
+
+
+def game_palette(game):
+    """Read the configured game palette. Use the usual path in manually wired projects."""
+    game = game.resolve()
+    config = game / ".workbench/settings.json"
+    try:
+        settings = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
+        name = settings.get("palette") if isinstance(settings, dict) else None
+        file = (game / (name if isinstance(name, str) and name else "palettes/game.gpl")).resolve()
+        file.relative_to(game)
+        text = file.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return []
+    if file.suffix.lower() != ".gpl":
+        return limited_palette(re.findall(r"#[0-9a-f]{6}\b", text.lower()))
+    colors = []
+    for line in text.splitlines():
+        fields = line.split(maxsplit=3)
+        if len(fields) < 3 or fields[3:] == ["transparent"] or not all(re.fullmatch(r"[0-9]{1,3}", v) for v in fields[:3]):
+            continue
+        rgb = tuple(map(int, fields[:3]))
+        if max(rgb) <= 255:
+            colors.append("#%02x%02x%02x" % rgb)
+    return limited_palette(colors)
+
+
+def height_face_colors(palette):
+    if not isinstance(palette, (list, tuple)):
+        return None
+    colors = [color.lower() for color in palette if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color)]
+    if not colors:
+        return None
+
+    def luma(color):
+        return sum(value * weight for value, weight in zip(bytes.fromhex(color[1:]), (2126, 7152, 722)))
+
+    return [min(colors, key=luma), max(colors, key=luma)]
+
+
 def read_height(settings, layout):
     step, rows, stairs, faces = (layout.get(name) for name in FIELDS)
     w, h = settings["size"]
@@ -30,7 +73,12 @@ def read_height(settings, layout):
             raise ValueError("방의 계단 배치 형식을 읽을 수 없습니다.")
         seen.add(tuple(cell))
     if stairs or any(any(level != "0" for level in row) for row in rows):
-        return dict(zip(FIELDS, (step, rows, stairs, faces)))
+        height = dict(zip(FIELDS, (step, rows, stairs, faces)))
+        colors = layout.get("heightFaceColors")
+        if isinstance(colors, list) and len(colors) == 2 and all(
+                isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in colors):
+            height["heightFaceColors"] = colors
+        return height
     return {}
 
 
@@ -210,11 +258,10 @@ def inside_surface(points, at):
     return max(signs) <= 1e-9 or min(signs) >= -1e-9
 
 
-def height_images(ground, grid, corner, palette, wall_shades=None):
-    """Move the ground texture and its shadow to each visible top, then draw the risers."""
+def height_images(ground, grid, corner):
+    """Move the ground texture to each visible top, then draw the risers."""
     from math import ceil, floor, hypot
     from PIL import Image
-    from shadow import RULES as SHADOW_RULES
 
     def bounds(points):
         xs, ys = zip(*points)
@@ -234,21 +281,12 @@ def height_images(ground, grid, corner, palette, wall_shades=None):
                 a, b = unproject(layout, (x + .5, y + .5))
                 if floor(a) == u and floor(b) == v:
                     base_pixels[x, y] = (0, 0, 0, 0)
-    colors = [tuple(bytes.fromhex(color[1:])) for color in palette]
-    colors.sort(key=lambda rgb: sum(c * weight for c, weight in zip(rgb, SHADOW_RULES["luma"])))
-    dark, light = ((*colors[0], 255), (*colors[-1], 255)) if colors else ((38, 38, 38, 255), (230, 230, 230, 255))
+    dark, light = (tuple(bytes.fromhex(color[1:])) + (255,)
+                   for color in layout.get("heightFaceColors", ("#262626", "#e6e6e6")))
     corner_pixels = corner.load() if corner is not None else None
     t = layout["tileSize"]
     sprites = []
     for tile in tiles:
-        shade = wall_shades.get(tile["cell"]) if wall_shades else None
-        if shade is not None:
-            u, v = tile["cell"]
-            ox, oy = project(layout, (u, v))
-            ox, oy = floor(ox + .5) - t // 2, floor(oy + .5)
-            patch = ground.crop((ox, oy, ox + shade.width, oy + shade.height))
-            patch.alpha_composite(shade)
-            shade_pixels = patch.load()
         left, top, right, bottom = bounds([p for s in tile["surfaces"] for p in s["points"]])
         piece = Image.new("RGBA", (right - left, bottom - top))
         rendered = piece.load()
@@ -265,8 +303,6 @@ def height_images(ground, grid, corner, palette, wall_shades=None):
                         if not (0 <= x < width and 0 <= sy < height):
                             continue
                         rendered[out] = pixels[x, sy]
-                        if shade is not None and 0 <= x - ox < shade.width and 0 <= sy - oy < shade.height:
-                            rendered[out] = shade_pixels[x - ox, sy - oy]
                         for edge in s["rims"]:
                             (ax, ay), (bx, by) = s["points"][edge], s["points"][(edge + 1) % 4]
                             cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax)

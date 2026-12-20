@@ -31,7 +31,7 @@ func _check() -> void:
 	var material := spray.material as CanvasItemMaterial
 	var third := flow.sprite_frames.get_frame_texture(&"default", 2) as AtlasTexture
 	var bounds: Rect2 = room.camera_bounds(Vector2(48, 32))
-	var ground_foot: Vector2 = torch.get_meta("workbench_ground_foot", Vector2.INF)
+	var ground_foot: Vector2 = room.cell_center(Vector2i(1, 0)) + Vector2(0, room.tile_size / 4.0)
 	var output := {
 		"torchRaise": absf(torch_raise.position.y),
 		"loop": [flow.frame == start[0], spray.frame == start[1]],

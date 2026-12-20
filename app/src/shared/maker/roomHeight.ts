@@ -8,9 +8,26 @@ import type { EditableMap, MapSettings, MapV3 } from './map'
 import type { Point } from './projection'
 
 export interface MapStair { cell: Point; up: 'N' | 'W' }
-export interface MapHeight { heightStep: number; heights: string[]; stairs: MapStair[]; heightFaces: string }
+/** Dark and light paint for raised-floor rims and faces without a wall texture. */
+export type HeightFaceColors = [dark: string, light: string]
+export interface MapHeight { heightStep: number; heights: string[]; stairs: MapStair[]; heightFaces: string; heightFaceColors?: HeightFaceColors }
 
-export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; stairs?: unknown; heightFaces?: unknown }, map: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): MapHeight | null {
+const faceColor = (value: unknown): value is string => typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)
+export function readHeightFaceColors(value: unknown): HeightFaceColors | undefined {
+  return Array.isArray(value) && value.length === 2 && value.every(faceColor) ? [value[0], value[1]] : undefined
+}
+
+export function paletteHeightFaceColors(palette: readonly unknown[]): HeightFaceColors | undefined {
+  const colors = palette.filter(faceColor)
+  if (!colors.length) return
+  const luma = (color: string) => 2126 * parseInt(color.slice(1, 3), 16) +
+    7152 * parseInt(color.slice(3, 5), 16) + 722 * parseInt(color.slice(5, 7), 16)
+  const dark = colors.reduce((a, b) => luma(b) < luma(a) ? b : a)
+  const light = colors.reduce((a, b) => luma(b) > luma(a) ? b : a)
+  return [dark.toLowerCase(), light.toLowerCase()]
+}
+
+export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; stairs?: unknown; heightFaces?: unknown; heightFaceColors?: unknown }, map: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): MapHeight | null {
   const { heightStep, heights, stairs, heightFaces } = value
   const [cols, rows] = map.size
   // W99 g3 (B14): one level is the side-face set's low piece (checked against it in roomHeightIssue), at most one cell.
@@ -25,17 +42,18 @@ export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; 
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= cols || y >= rows || seen.has(stair.cell.join())) return null
     seen.add(stair.cell.join())
   }
-  return { heightStep, heights, stairs, heightFaces }
+  const colors = readHeightFaceColors(value.heightFaceColors)
+  return { heightStep, heights, stairs, heightFaces, ...(colors && { heightFaceColors: colors }) }
 }
 
 export function mapHeight(map: EditableMap): MapHeight | null {
   if (map.version !== 3) return null
-  const { heightStep, heights, stairs, heightFaces } = map
-  return { heightStep, heights, stairs, heightFaces }
+  const { heightStep, heights, stairs, heightFaces, heightFaceColors } = map
+  return { heightStep, heights, stairs, heightFaces, ...(heightFaceColors && { heightFaceColors }) }
 }
 
 export function withoutMapHeight<T extends EditableMap>(map: T) {
-  const { heightStep, heights, stairs, heightFaces, ...flat } = map as T & Partial<MapHeight>
+  const { heightStep, heights, stairs, heightFaces, heightFaceColors, ...flat } = map as T & Partial<MapHeight>
   return { ...flat, version: 2 as const }
 }
 
@@ -101,10 +119,10 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
   const boxSets: Record<string, TopBoxWallSet> = Object.create(null)
   if (map.lowFrontWalls) {
     for (const [name, set] of Object.entries(wallSets)) {
-      if (set.box || set.shape === 'box') boxSets[name] = { shape: 'box', shade: false }
+      if (set.box || set.shape === 'box') boxSets[name] = { shape: 'box' }
     }
     for (const { name, shape } of map.wallSets) {
-      if (shape === 'box') boxSets[name] = { shape: 'box', shade: false }
+      if (shape === 'box') boxSets[name] = { shape: 'box' }
     }
   }
   // Height edits can validate a draft before its saved piece indices have been refreshed.
