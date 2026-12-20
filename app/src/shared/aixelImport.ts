@@ -17,7 +17,7 @@ export interface AixelSource {
   exportVersion: number
 }
 
-export const aixelSendNumber = (version: number): string => `${version}번째 보냄`
+export const aixelBundleLabel = (version: number): string => `${version}번째 묶음`
 
 export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set'
 
@@ -85,7 +85,7 @@ export type AixelBase =
 
 // ───────────────────────── Library list (left column, 4-*) ─────────────────────────
 
-/** What one library entry means for this game. UI: new → 새로, newer → 새 판, same → 같은 판. */
+/** What one library entry means for this game. UI: new → 새로, newer → 새 묶음, same → 같은 묶음. */
 export type AixelEntryStatus = 'new' | 'newer' | 'same' | 'older' | 'blocked'
 
 export interface AixelLibraryEntry {
@@ -363,11 +363,11 @@ export interface AixelImportApply {
 
 export const propLayerKeepNotice = (firstCutEdited: boolean) => firstCutEdited
   ? '게임에서 고친 첫 컷이 있어 새 레이어를 받지 않았습니다'
-  : '게임에서 고친 소품 정보나 레이어가 있어 게임 판을 유지했습니다'
+  : '게임에서 고친 소품 정보나 레이어가 있어 게임 묶음을 유지했습니다'
 
 export const tileMotionKeepNotice = (picturesEdited: boolean, bundleMoves: boolean) => picturesEdited
-  ? `게임에서 고친 타일 그림이 있어 ${bundleMoves ? '움직임' : '새 판'}을 받지 않았습니다`
-  : '게임에서 고친 타일 정보나 물결 그림이 있어 게임 판을 유지했습니다'
+  ? `게임에서 고친 타일 그림이 있어 ${bundleMoves ? '움직임' : '새 묶음'}을 받지 않았습니다`
+  : '게임에서 고친 타일 정보나 물결 그림이 있어 게임 묶음을 유지했습니다'
 
 export type AixelImportResult =
   | {

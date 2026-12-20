@@ -112,7 +112,7 @@ for (const mode of ['single', 'batch', 'named update'] as const) {
         await expect(list.getByText(/정상 소품 · 가져오기 불가/)).toHaveCount(0)
         expect(registered(valid.assetId)).toBe(true)
         for (const { assetId } of bundles) expect(registered(assetId)).toBe(false)
-        await expect(list.getByText('판 선택 필요', { exact: false })).toHaveCount(0)
+        await expect(list.getByText('묶음 선택 필요', { exact: false })).toHaveCount(0)
         await page.screenshot({ path: testInfo.outputPath('batch.png') })
 
         const [wall, prop, top] = bundles
@@ -138,11 +138,11 @@ for (const mode of ['single', 'batch', 'named update'] as const) {
         })
       } else if (named) {
         await install.click()
-        await expect(list.getByRole('button', { name: /돌담.*게임 판 1/ })).toBeVisible()
+        await expect(list.getByRole('button', { name: /돌담.*게임 1번째 묶음/ })).toBeVisible()
         publish(library, 'wall', '회색 벽', '', quarterWallFiles(65), { assetId: named.assetId, exportVersion: 2 })
         await reread.click()
-        await expect(list.getByRole('button', { name: /돌담.*새 판/ })).toBeVisible()
-        await list.getByRole('button', { name: '방 재료 새 판 1개 한꺼번에 가져오기' }).click()
+        await expect(list.getByRole('button', { name: /돌담.*새 묶음/ })).toBeVisible()
+        await list.getByRole('button', { name: '방 재료 새 묶음 1개 한꺼번에 가져오기' }).click()
         await expect(issue('돌담', 'wall.json의 조각 구성과 벽 높이를 확인하세요.')).toBeVisible()
         await expect(list.getByText(/회색 벽 · 가져오기 불가/)).toHaveCount(0)
         await page.screenshot({ path: testInfo.outputPath('named-update.png') })

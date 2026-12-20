@@ -54,7 +54,7 @@ interface AssetsTabProps {
   initialRoomTool?: RoomAssetRequest['tool']
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
-  /** aixel에서 가져오기 at one aixel asset (새 판 알림). */
+  /** aixel에서 가져오기 at one aixel asset (새 묶음 알림). */
   onMigration?: () => void
   /** `at`: the motion, cut and side tab shown, to come back to (W99 g3). */
   onAixelImport?: (assetId: string | null, at?: AssetLocation) => void

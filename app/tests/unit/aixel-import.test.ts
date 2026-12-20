@@ -197,7 +197,7 @@ it('W75 두 번째 리뷰 3: a body size without a profile is scaled by the game
 it('W75 두 번째 리뷰 7: rejects a changed body size under the same edition', () => {
   importAixelBundle(bundle, game)
   writeManifest({ bodySize: { measure: 'length', times: 1, cells: 58, personHeight: 48 } })
-  expect(() => importAixelBundle(bundle, game)).toThrow('같은 판에 다른 내용')
+  expect(() => importAixelBundle(bundle, game)).toThrow('같은 묶음에 다른 내용')
 })
 
 it('W75: refuses a body size it cannot read', () => {
@@ -386,7 +386,7 @@ it('returns the same registration after a game-side rename and hand edit', () =>
 it('rejects changed content under the same edition', () => {
   importAixelBundle(bundle, game)
   writeManifest({ name: '같은 판의 새 이름' })
-  expect(() => importAixelBundle(bundle, game)).toThrow('같은 판에 다른 내용')
+  expect(() => importAixelBundle(bundle, game)).toThrow('같은 묶음에 다른 내용')
 })
 
 it('fast-forwards an untouched install to a newer edition, keeping a game-side rename', () => {
@@ -459,7 +459,7 @@ it('stops an older edition after a newer one', () => {
   importAixelBundle(bundle, game)
   writeManifest()
   writeFileSync(join(bundle, png), readFileSync(join(fixtureDir, png)))
-  expect(() => importAixelBundle(bundle, game)).toThrow('게임에 2번째 보냄 묶음이 이미 들어 있습니다.')
+  expect(() => importAixelBundle(bundle, game)).toThrow('게임에 2번째 묶음이 이미 들어 있습니다.')
 })
 
 it('rejects a replaced file or incorrect frame layout before installing', () => {
@@ -793,7 +793,7 @@ it.each([
   expect(readFileSync(join(target, 'attack.png'))).toEqual(gameAttack)
   if (handEdit) {
     expect(record()).toMatchObject({ aixelMigrationHandEdits: ['attack.png'] })
-    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining('aixel 1번째 보냄 묶음에는 고른 손질본이 들어 있습니다')])
+    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining('aixel 1번째 묶음에는 고른 손질본이 들어 있습니다')])
   }
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same' })
 

@@ -5,7 +5,7 @@ import { badge, unchecked } from './statusBadge'
 // ───────────────────────── Asset statuses (spec §3) ─────────────────────────
 
 /** aixel owns the sheet of an imported effect's `aixel` layer (contract 6-4); the next version replaces it. */
-export const AIXEL_EFFECT_SHEET_BLOCK = 'aixel에서 관리하는 시트입니다. 프레임 크기, 프레임 수, 프레임 시간, 반복, 기준점은 aixel에서 고칩니다. 다음 판을 가져오면 aixel 값으로 바뀝니다.'
+export const AIXEL_EFFECT_SHEET_BLOCK = 'aixel에서 관리하는 시트입니다. 프레임 크기, 프레임 수, 프레임 시간, 반복, 기준점은 aixel에서 고칩니다. 다음 묶음을 가져오면 aixel 값으로 바뀝니다.'
 
 export function partRigLabel({ body, hasPartRig }: Pick<CharacterView, 'body' | 'hasPartRig'>): string {
   if (!hasPartRig) return '부위 리그 없음'

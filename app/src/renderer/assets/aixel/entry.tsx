@@ -1,6 +1,6 @@
 import './aixel-import.css'
 import { useEffect, useRef, useState } from 'react'
-import type { AixelNewVersion, AixelNotices } from '../../../shared/aixelImport'
+import { aixelBundleLabel, type AixelNewVersion, type AixelNotices } from '../../../shared/aixelImport'
 import type { MigrationMakerLock } from '../../../shared/migration'
 import type { AixelOpenTarget } from '../../../shared/aixelOpen'
 import { Button } from '../../ui'
@@ -23,11 +23,11 @@ function useOnChange(gameId: string, read: () => void, poll = false, enabled = t
   }, [gameId, poll, enabled])
 }
 
-/** 「aixel에서 가져오기 · 새 판 1 · 새로 1」 (Main.src.html, Make.src.html). Counts only when a library is set. */
+/** 「aixel에서 가져오기 · 새 묶음 1 · 새로 1」 (Main.src.html, Make.src.html). Counts only when a library is set. */
 export function AixelImportButton({ notices, onOpen, primary }: { notices: AixelNotices | null; onOpen: () => void; primary?: boolean }) {
   const newer = notices?.newVersions.length
   const fresh = notices?.fresh
-  const label = ['aixel에서 가져오기', newer ? `새 판 ${newer}` : '', fresh ? `새로 ${fresh}` : ''].filter(Boolean).join(' · ')
+  const label = ['aixel에서 가져오기', newer ? `새 묶음 ${newer}` : '', fresh ? `새로 ${fresh}` : ''].filter(Boolean).join(' · ')
   return <Button variant={primary ? "primary" : undefined} onClick={onOpen}>{label}</Button>
 }
 
@@ -51,9 +51,9 @@ export function AixelRecoveryNotice({ recovered = [], rolledBack = [], onDismiss
   if (recovered.length === 0 && rolledBack.length === 0) return null
   return <div className="ai-recovered">
     <div className="ai-recovered-items" role="status">
-      {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>「{r.displayName}」 · aixel 판 {r.exportVersion} 복구 완료</b></span>)}
+      {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>「{r.displayName}」 · aixel {aixelBundleLabel(r.exportVersion)} 복구 완료</b></span>)}
       {rolledBack.map((r) => <span key={`undone-${r.assetId}`}><b>「{r.displayName}」 · 가져오기 되돌림</b>
-        <span className="ai-sub"> · {r.exportVersion === null ? '게임에 없음' : `게임 판 ${r.exportVersion} 유지`}</span></span>)}
+        <span className="ai-sub"> · {r.exportVersion === null ? '게임에 없음' : `게임 ${aixelBundleLabel(r.exportVersion)} 유지`}</span></span>)}
     </div>
     {onDismiss && <Button onClick={onDismiss}>복구 소식 닫기</Button>}
   </div>
@@ -83,11 +83,11 @@ export function AixelPaletteNotice({ gameId, notice, onDone }: { gameId: string;
   </div>
 }
 
-/** 「aixel 판 3 · 가져오기에서 보기」 (Editor.src.html). */
+/** 「aixel 3번째 묶음 · 가져오기에서 보기」 (Editor.src.html). */
 export function AixelNewVersionLink({ notice, onOpen }: { notice: AixelNewVersion | undefined; onOpen: (assetId: string) => void }) {
   if (!notice) return null
   return <button type="button" className="aixel-new-link" style={{ minHeight: 36 }} onClick={(event) => { event.stopPropagation(); onOpen(notice.assetId) }}>
-    aixel 판 {notice.latestVersion} · 가져오기에서 보기
+    aixel {aixelBundleLabel(notice.latestVersion)} · 가져오기에서 보기
   </button>
 }
 
