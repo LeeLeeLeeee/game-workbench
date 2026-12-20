@@ -157,7 +157,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await attached.getByLabel('소리 1 시점', { exact: true }).selectOption('frame')
   await attached.getByLabel('소리 1 프레임', { exact: true }).selectOption('2')
   await expect.poll(() => skill().sounds?.[0]).toMatchObject({ at: 'frame', frame: 2 })
-  await expect(values.getByRole('status')).toHaveText('저장됨')
+  await expect(sheet.locator('.screen-head-status')).toHaveText(/^저장됨/)
   await menu('에셋').click()
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
