@@ -124,7 +124,7 @@
 
 - 기존 쿼터뷰는 판 1, 위에서 본 「앞면만」은 [판 2](export-bundle-spec.md#위에서-본-벽-세트-w93)입니다. 기존 쿼터뷰 묶음을 자동 변환하지 않습니다. 이미 설치한 벽 세트와 `wallFormat`이 다르면 칸 크기가 같아도 교체를 막습니다. aixel에서 다른 이름의 새 세트로 만들어 보내야 합니다.
 - [위에서 본 상자 벽](export-bundle-spec.md#위에서-본-상자-벽-세트-w95)은 판 3, `view: "top-down"`, `shape: "box"`입니다. `boxWallPictureSizes`로 `walls.png`(12T × nT)와 선택 그림 `shade.png`(4T × T)를 검사합니다. T는 칸 크기, n은 변형 수입니다. `shade`를 적었으면 그림이 있어야 합니다.
-- [쿼터뷰 상자 벽](export-bundle-spec.md#쿼터뷰-상자-벽-세트-w96)은 판 3, `view: "quarter"`, `shape: "box"`입니다. `readQuarterBoxWallOutput`이 짝수 칸 크기, 두 높이, 기준점, 12열의 순서와 변형, 그늘 네 조각을 검사합니다. `quarterBoxWallPictureSizes`에 맞춰 `walls.png`(12T × 4Tn)와 `shade.png`(4T × T/2)를 모두 검사합니다. 두 벌 중 하나가 빠지거나 그림 크기가 다르면 가져올 수 없습니다.
+- [쿼터뷰 상자 벽](export-bundle-spec.md#쿼터뷰-상자-벽-세트-w96)은 판 3, `view: "quarter"`, `shape: "box"`입니다. `readQuarterBoxWallOutput`이 짝수 칸 크기, 두 높이, 기준점, 12열의 순서와 변형을 검사합니다. `quarterBoxWallPictureSizes`에 맞춰 `walls.png`(12T × 4Tn)를 검사합니다. 옛 묶음에 `shade`가 있으면 네 조각과 `shade.png`(4T × T/2)를 검사하고 보존합니다. 새 묶음은 두 항목을 생략합니다.
 
 가져오기 목록은 벽 세트의 시점이 게임 시점과 다르면 「이 게임의 지금 제작 설정과 다릅니다 · 시점(묶음 탑다운, 게임 쿼터뷰)」처럼 알리고, 가져오기는 허용합니다. 그런 벽 세트는 가져온 뒤 「방에 놓기」 대신 같은 까닭과 다음 할 일(aixel에서 다시 만들기)을 보입니다. 방 편집은 시점이나 칸 크기가 방과 다른 벽 세트를 지금처럼 까닭(「시점이 방과 다릅니다」)과 함께 쓰지 않습니다. 옆보기 게임에는 벽 세트가 없습니다. 위에서 본 방의 벽과 출구의 `frameFlip`은 이를 그리는 애드온(`map.gd`의 `TOP_WALL_API` 1 이상)이 있어야 게임에서 보입니다. 위에서 본 상자 벽, 벽 그늘, 바닥 층 문틀(`exitLayer: "floor"`)은 `BOX_WALL_API` 1 이상이 있어야 보입니다. 쿼터뷰 상자 벽이나 그 그늘을 쓰는 방은 `BOX_WALL_API` 2 이상이 필요합니다. 앱은 방이 실제로 쓰는 것만 따져(`wallAddonNeeds`) 모자란 표식이 있는 게임에 방을 넣을 때 애드온 갱신을 먼저 안내합니다. W93 방은 `BOX_WALL_API`가 없는 지금 애드온으로 계속 열립니다([맵 설계 2-6절](../map-wall/design.md#위에서-본-상자-벽-w95)).
 

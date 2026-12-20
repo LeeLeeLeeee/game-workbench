@@ -41,6 +41,8 @@ def game_palette(game):
 
 
 def height_face_colors(palette):
+    if not isinstance(palette, (list, tuple)):
+        return None
     colors = [color.lower() for color in palette if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color)]
     if not colors:
         return None

@@ -186,6 +186,33 @@ roomTest('shows the unconfirmed material beside map confirmation and opens the m
   await expect(page.getByRole('heading', { name: roomTiles, exact: true })).toBeVisible()
 })
 
+roomTest('blocks maker finish with the old room add-on and publishes after updating', async ({ room: { game, start } }) => {
+  const migration = registrationPreview(game, legacyRoom)
+  expect(migration?.state).toBe('migrate')
+  expect(registerMake(game, legacyRoom, { approval: migration?.approval })).toEqual({ ok: true })
+  copyFinishedRoomTiles(appDir, game)
+  prepareRevisedRoom(game, 'needs_review')
+  const maker = join(game, 'art/make', legacyRoom)
+  const revised = readFileSync(join(maker, 'map.json'))
+  writeFileSync(placementPath(game, legacyRoom), JSON.stringify({ ...JSON.parse(revised.toString()), terrainEdits: [] }))
+  const installed = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const before = readFileSync(installed)
+  expect(before).not.toEqual(revised)
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const current = readFileSync(loader, 'utf8')
+  writeFileSync(loader, current.replace(/^const SHADOW_FREE_ROOM_API := 1$/m, ''))
+
+  const page = await start()
+  await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /draft_cave_arena/ }).click()
+  await page.getByRole('button', { name: / 확정하고 게임에 넣기$/ }).click()
+  await expect(page.getByText('그림자 없는 방을 그리려면 새 실행 애드온이 필요합니다.', { exact: true })).toBeVisible()
+  expect(readFileSync(installed)).toEqual(before)
+
+  await page.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
+  await expect.poll(() => readFileSync(loader, 'utf8')).toBe(current)
+  await expect.poll(() => readFileSync(installed)).toEqual(revised)
+})
+
 roomTest('refreshes the map format notice in an open Todo decision when the window regains focus', async ({ room: { game, start } }) => {
   copyFinishedRoomTiles(appDir, game)
   readsNoAppRooms(game)

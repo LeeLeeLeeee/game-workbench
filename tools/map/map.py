@@ -983,10 +983,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 if any("motion" in ts for ts in scene_sets):
                     motion_overlap_blocks = {}
             height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
-            if height and "heightFaceColors" not in height:
-                colors = height_face_colors(spec["criteria"]["palette"]["colors"] or game_palette(d.parents[2]))
-                if colors:
-                    height["heightFaceColors"] = colors
+            render_face_colors = height.get("heightFaceColors")
+            if height and render_face_colors is None:
+                legacy = previous_map.get("shadowPalette") if isinstance(previous_map, dict) else None
+                render_face_colors = height_face_colors(legacy) or height_face_colors(game_palette(d.resolve().parents[2]))
             used, hidden_pixels, diagnostics = {}, {}, {}
             ground, missing, junctions = render_ground(
                 render_settings, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
@@ -1123,7 +1123,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                         name: prop_light_hash(placed_props[name]) for name in sorted(light_names)
                     }
             output["pass"] = pass_rows(output, footprints)
-            grid = HeightGrid(output) if height else None
+            height_preview = {**output, "heightFaceColors": render_face_colors} if render_face_colors else output
+            grid = HeightGrid(height_preview) if height else None
             corner = None
             if grid:
                 wall_set = wall_sets[output["heightFaces"]]

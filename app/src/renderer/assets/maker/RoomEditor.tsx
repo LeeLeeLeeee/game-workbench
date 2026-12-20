@@ -9,7 +9,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitNameReserved, roomExitRoomMissing, roomLinkedExitIds, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitNameReserved, roomExitRoomMissing, roomLinkedExitIds, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
@@ -1028,7 +1028,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const heights = prior?.heights.slice() ?? current.terrain.map((row) => '0'.repeat(row.length))
     const stairs = new Map(prior?.stairs.map((stair) => [stair.cell.join(), stair]))
     // W99 g3 review 1: a room keeps its level; only a room's first raised cell takes it from the side-face set.
-    const colors = prior?.heightFaceColors ?? initial.heightFaceColors
+    const colors = prior ? prior.heightFaceColors : initial.heightFaceColors
     const height = { heightStep: prior?.heightStep ?? initial.wallSets[faceName].lowHeight, heights,
       stairs: [...stairs.values()], heightFaces: faceName, ...(colors && { heightFaceColors: colors }) }
     let choiceCell: Point | null = null
@@ -2059,8 +2059,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const holdFloor = moving && animateGround
   const floorMap = holdFloor ? stageMap : visual
   const floorSprites = holdFloor ? sprites : displayed
-  const floor = useMemo(() => roomFloorFrame(background, floorMap, initial.wallSets, unreachable, hatchOpacity),
-    [background, floorMap, initial.wallSets, unreachable, hatchOpacity])
+  const floor = useMemo(() => roomFloorFrame(background, roomRenderPlacement(floorMap, initial.heightFaceColors),
+    initial.wallSets, unreachable, hatchOpacity), [background, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
   const brightness = roomViewLit(map.view) ? map.brightness ?? 100 : 100

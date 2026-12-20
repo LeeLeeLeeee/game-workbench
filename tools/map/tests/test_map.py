@@ -2408,7 +2408,8 @@ def test_redo_checks_all_archive_destinations_before_moving(map_dir):
     assert existing.is_symlink()
 
 
-def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path):
+@pytest.mark.parametrize("legacy", [None, ["#e7cf9a", "invalid", "#203040"]])
+def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path, monkeypatch, legacy):
     fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
     subprocess.run([sys.executable, str(fixture), str(tmp_path), "--b8"], check=True)
     s = {**SETTINGS, "view": "quarter", "tileSize": 32}
@@ -2424,6 +2425,18 @@ def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path):
     assert map_tool.run(map_dir) == 0
     assert [file.read_bytes() for file in images] == original
 
+    if legacy:
+        status.write_json_atomic(result, {**read(result), "shadowPalette": legacy})
+        receipt = map_dir / ".map-output.json"
+        status.write_json_atomic(receipt, {**read(receipt), "sha256": status.sha256(result)})
+    chosen = []
+    height_grid = map_tool.HeightGrid
+
+    def record_height_grid(output):
+        chosen.append(output.get("heightFaceColors"))
+        return height_grid(output)
+
+    monkeypatch.setattr(map_tool, "HeightGrid", record_height_grid)
     raised = read(layout)
     raised.update(version=3, heightStep=16, heightFaces="gray_wall", brightness=70,
                   heights=["00000000", "00000000", "00100000", *["00000000"] * 5],
@@ -2435,9 +2448,12 @@ def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path):
     decide(map_dir, "redo")
     dirt = "color:#805030"
     assert map_tool.run(map_dir, cells=[(1, 0, dirt)]) == 0
+    assert chosen == [["#203040", "#e7cf9a"] if legacy else ["#101820", "#5a646e"]]
+    assert read(result).get("shadowPalette") == legacy
     for file in (layout, result):
         after = read(file)
         assert after["terrain"][0][1] == dirt
+        assert "heightFaceColors" not in after
         for key in ("version", "heightStep", "heights", "stairs", "heightFaces", "walls",
                     "wallPieces", "exits", "passEdits", "actors", "feet", "brightness"):
             assert after[key] == raised[key]

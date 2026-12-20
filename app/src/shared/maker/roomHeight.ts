@@ -17,7 +17,7 @@ export function readHeightFaceColors(value: unknown): HeightFaceColors | undefin
   return Array.isArray(value) && value.length === 2 && value.every(faceColor) ? [value[0], value[1]] : undefined
 }
 
-export function paletteHeightFaceColors(palette: readonly string[]): HeightFaceColors | undefined {
+export function paletteHeightFaceColors(palette: readonly unknown[]): HeightFaceColors | undefined {
   const colors = palette.filter(faceColor)
   if (!colors.length) return
   const luma = (color: string) => 2126 * parseInt(color.slice(1, 3), 16) +

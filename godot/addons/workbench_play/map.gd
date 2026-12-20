@@ -2010,7 +2010,14 @@ func _height_rims(data: Dictionary) -> Array[Color]:
 	if (pair is Array and pair.size() == 2 and pair[0] is String and pair[1] is String
 			and hex_color.search(pair[0]) != null and hex_color.search(pair[1]) != null):
 		return [Color.html(pair[1]), Color.html(pair[0])]
-	var palette := _game_palette()
+	var palette := PackedColorArray()
+	var legacy = data.get("shadowPalette")
+	if legacy is Array:
+		for hex in legacy:
+			if hex is String and hex_color.search(hex) != null:
+				palette.append(Color.html(hex))
+	if palette.is_empty():
+		palette = _game_palette()
 	if palette.is_empty():
 		return [Color8(230, 230, 230), Color8(38, 38, 38)]
 	var darkest := palette[0]

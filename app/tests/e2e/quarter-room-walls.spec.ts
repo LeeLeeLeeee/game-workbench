@@ -301,7 +301,7 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
     .getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }).click()
   await room().getByRole('dialog', { name: / 방을 게임에 넣을까요\?$/ }).getByRole('button', { name: '확인하고 넣기' }).click()
   const review = room().getByRole('region', { name: '등록 미리보기' })
-  await expect(review.getByText(/그림자 없는 방/)).toBeVisible()
+  await expect(review.getByText('그림자 없는 방을 그리려면 새 실행 애드온이 필요합니다.', { exact: true })).toBeVisible()
   expect(existsSync(join(registeredRoomPath(game, 'q_room'), 'map.json'))).toBe(false)
   await review.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
   await expect.poll(() => readFileSync(loader, 'utf8')).toBe(appLoader)

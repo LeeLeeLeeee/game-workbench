@@ -304,7 +304,7 @@ test('a side-face wall set without its front corner piece is named in a warning 
   expect(log.join('\n')).toMatch(/faces.*65/)
 })
 
-test('the loader gives the shared height fixture\'s expected values (app/tests/fixtures/height-room)', async () => {
+for (const source of ['explicit', 'legacy', 'game'] as const) test(`the loader gives the shared height fixture's expected values (${source} palette)`, async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')
   const fixture = join(app, 'tests/fixtures/height-room')
   const expected = JSON.parse(readFileSync(join(fixture, 'expected.json'), 'utf8'))
@@ -314,10 +314,17 @@ test('the loader gives the shared height fixture\'s expected values (app/tests/f
     cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
     cpSync(join(app, 'tests/fixtures/height-fixture.gd'), join(game, 'height-fixture.gd'))
     cpSync(join(fixture, 'expected.json'), join(game, 'expected.json'))
+    mkdirSync(join(game, 'palettes'))
+    writeFileSync(join(game, 'palettes/game.gpl'), 'GIMP Palette\n16 24 32 ink\n90 100 110 stone\n')
     for (const [folder, file] of [['room32', 'map.json'], ['room18', 'map-18.json']]) {
       mkdirSync(join(game, folder))
       const map = JSON.parse(readFileSync(join(fixture, file), 'utf8'))
-      cpSync(join(fixture, file), join(game, folder, 'map.json'))
+      if (folder === 'room18' && source !== 'explicit') delete map.heightFaceColors
+      if (folder === 'room18') {
+        if (source === 'game') delete map.shadowPalette
+        else map.shadowPalette = source === 'legacy' ? ['#e7cf9a', 'invalid', '#203040'] : ['#201812', '#a0937c']
+      }
+      writeFileSync(join(game, folder, 'map.json'), JSON.stringify(map))
       writeFileSync(join(game, folder, 'map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
     }
     const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://height-fixture.gd'], { timeout: 30_000 })
@@ -333,7 +340,8 @@ test('the loader gives the shared height fixture\'s expected values (app/tests/f
     expect(got.actors32).toEqual(expected.actors32)
     expect(got.actorCalls).toEqual([true, true])
     const { heightFaceColors } = JSON.parse(readFileSync(join(fixture, 'map-18.json'), 'utf8'))
-    expect(got.heightFaceColors).toEqual(expect.arrayContaining(heightFaceColors))
+    const colors = source === 'explicit' ? heightFaceColors : source === 'legacy' ? ['#203040', '#e7cf9a'] : ['#101820', '#5a646e']
+    expect(got.heightFaceColors).toEqual(expect.arrayContaining(colors))
     expect(got.drawingOrder32).toEqual(expected.drawingOrder32)
     expect(got.treads18).toEqual(expected.treads18)
   } finally {

@@ -10,6 +10,8 @@ import { makeDisplayName, readCharacterCopy } from '../maker/management'
 import { requireMapOutputMaterials } from '../maker/mapAssetSources'
 import { mapRegistrationVersionProblem } from '../../shared/maker/map'
 import { readMapCompatibility } from '../maker/mapCompatibility'
+import { supportsShadowFreeRoom } from '../gym/playAddon'
+import { roomPictureLoader } from './mapPictures'
 import { verifyRoomOutputMaterials } from '../maker/roomMaterialRevisions'
 import { createMakeStore } from '../maker/store'
 import { makeDir } from '../productionFiles'
@@ -60,6 +62,15 @@ function copyTree(gamePath: string, from: string, to: string): void {
 
 /** art/make/<char>/registered.json: this make was put in the game as that asset folder (game-relative). */
 const REGISTERED = 'registered.json'
+
+export class RoomShadowAddonError extends Error {}
+
+export function requireShadowFreeRoomAddon(game: string): void {
+  const loader = registrationBytes(game, roomPictureLoader)
+  if (loader && !supportsShadowFreeRoom(loader.toString('utf8'))) {
+    throw new RoomShadowAddonError('그림자 없는 방을 그리려면 새 실행 애드온이 필요합니다.')
+  }
+}
 
 export function hasRoomRegistration(game: string, name: string, destination = registeredDirectory(game, name)): boolean {
   return lstatSync(destination, { throwIfNoEntry: false }) !== undefined ||
@@ -404,6 +415,7 @@ function registerMakeOnce(gamePath: string, char: string, options?: RegisterOpti
     if (spec?.kind === 'character' && isGameScale(options?.metadata?.gameScale)) metadata.gameScale = options.metadata.gameScale
     const requireRegistrableMap = () => {
       if (spec?.kind !== 'map') return
+      requireShadowFreeRoomAddon(gamePath)
       const { reason } = readMapRegistrationVersions(gamePath, relative(gamePath, join(makeDir(gamePath), char)), dir, spec.map)
       if (reason) throw new Error(reason)
     }
@@ -461,7 +473,8 @@ function registerMakeOnce(gamePath: string, char: string, options?: RegisterOpti
       return registerLegacy(gamePath, char, view, destination, metadata)
     })
   } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    return { ok: false, message: error instanceof Error ? error.message : String(error),
+      ...(error instanceof RoomShadowAddonError && { addonOutdated: true }) }
   }
 }
 

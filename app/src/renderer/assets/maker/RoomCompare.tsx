@@ -1,6 +1,6 @@
 import { Button } from '../../ui'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { roomFrame, roomPreview, roomSprites, roomWallSprites, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { roomFrame, roomPreview, roomRenderPlacement, roomSprites, roomWallSprites, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { ComparisonDivider } from './ComparisonDivider'
 
@@ -13,7 +13,7 @@ function roomPicture(room: RoomSnapshot, map: RoomPlacement) {
     ? registeredRoomGround(settings, map, room.originalGround, drawn) : null
   const ground = registered ?? drawn
   const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, ground.floor), room.items)
-  const frame = roomFrame(ground, map, sprites, room.wallSets)
+  const frame = roomFrame(ground, roomRenderPlacement(map, room.heightFaceColors), sprites, room.wallSets)
   return roomPreview(frame.ground, frame.sprites)
 }
 

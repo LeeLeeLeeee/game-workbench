@@ -275,7 +275,7 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 
 #### 조각 고르기
 
-Workbench가 `topWallPieces`(`topWalls.ts`)로 칸마다 조각을 골라 `map.json`의 `wallPieces`에 씁니다. 세트를 `{ shape: 'box', shade }`로 넘기면 그 세트의 칸은 아래 규칙을 따릅니다. 상자 벽은 이웃 벽이 아니라 **바닥이 어느 쪽에 있는지**로 면을 고릅니다. 표는 `boxWallRules.json`(aixel `resources/rules/boxWallRules.json`과 같은 바이트)이고 식은 `boxWalls.ts`의 `boxWallChoice`입니다.
+Workbench가 `topWallPieces`(`topWalls.ts`)로 칸마다 조각을 골라 `map.json`의 `wallPieces`에 씁니다. 세트를 `{ shape: 'box' }`로 넘기면 그 세트의 칸은 아래 규칙을 따릅니다. 상자 벽은 이웃 벽이 아니라 **바닥이 어느 쪽에 있는지**로 면을 고릅니다. 표는 `boxWallRules.json`(aixel `resources/rules/boxWallRules.json`과 같은 바이트)이고 식은 `boxWalls.ts`의 `boxWallChoice`입니다.
 
 - **방 닫기.** 방 안과 밖은 W93의 `topWallRoom` 그대로입니다. 모든 세트의 벽과 모든 출구가 막힌 칸이고, 맵 가장자리에서 막힌 칸을 지나지 않고 닿는 빈 칸이 방 밖입니다. 문틀이 없는 출구도 방을 닫습니다.
 - **면 고르기에서 출구.** 출구는 문틀이 있든 없든 바닥이 아닙니다(`TopWallRoom.boxCell`). 출구는 벽 줄 안에 선 칸이므로, 출구 옆의 벽은 곧은 면 그대로입니다. 문틀을 붙이거나 떼도 옆 벽의 조각이 바뀌지 않습니다. 문틀 없는 출구의 끝 마감 조각은 W93처럼 아직 없습니다.

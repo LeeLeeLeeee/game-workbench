@@ -1099,7 +1099,9 @@ it('preserves independent legacy shadow fields when saving the layout and publis
   const maker = join(game, 'art/make', name)
   const path = join(registered, 'map.json')
   const oldMap = { ...JSON.parse(readFileSync(path, 'utf8')), shadowPalette: ['#101820'], wallShades: [{ at: [1, 1], set: 'old', piece: 2 }] }
-  for (const folder of [registered, maker]) writeJsonAtomic(join(folder, 'map.json'), oldMap)
+  writeJsonAtomic(path, oldMap)
+  writeJsonAtomic(join(maker, 'map.json'), { ...oldMap, shadowPalette: ['#304050'],
+    wallShades: [{ at: [3, 1], set: 'old', piece: 1 }] })
   const recordFile = join(maker, 'registered-v2.json')
   const record = JSON.parse(readFileSync(recordFile, 'utf8'))
   record.files['map.json'].sha256 = sha256File(path)
@@ -1119,14 +1121,14 @@ it('preserves independent legacy shadow fields when saving the layout and publis
   if (!saved.ok) throw new Error(saved.message)
   const preserved = (file: string) => {
     const { shadowPalette, wallShades } = JSON.parse(readFileSync(file, 'utf8'))
-    return JSON.stringify({ shadowPalette, wallShades })
+    return { shadowPalette, wallShades }
   }
-  expect(preserved(workFile)).toBe(JSON.stringify(workShadows))
+  expect(preserved(workFile)).toEqual(workShadows)
   expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: true })
-  const publishedShadows = JSON.stringify({ shadowPalette: oldMap.shadowPalette, wallShades: oldMap.wallShades })
-  expect(preserved(join(maker, 'map.json'))).toBe(publishedShadows)
-  expect(preserved(path)).toBe(publishedShadows)
-  expect(preserved(workFile)).toBe(JSON.stringify(workShadows))
+  const publishedShadows = { shadowPalette: oldMap.shadowPalette, wallShades: oldMap.wallShades }
+  expect(preserved(join(maker, 'map.json'))).toEqual(publishedShadows)
+  expect(preserved(path)).toEqual(publishedShadows)
+  expect(preserved(workFile)).toEqual(workShadows)
 })
 
 it('keeps a valid hand-picked wall piece in the working and published room', () => {
@@ -2264,6 +2266,34 @@ it('recovers draft exits and brightness alongside a height edit saved by another
   expect(recovered.placement.exits).toEqual([exit])
   expect(recovered.placement.brightness).toBe(70)
   expect(mapHeight(recovered.placement)).toEqual({ ...mapHeight(saved), heightFaceColors: ['#101820', '#5a646e'] })
+})
+
+it.each([
+  { palette: ['#e7cf9a', 'invalid', '#203040'], colors: ['#203040', '#e7cf9a'] },
+  { palette: undefined, colors: ['#101820', '#5a646e'] }
+])('opens an unchanged legacy v3 room with preview colors $colors', ({ palette, colors }) => {
+  copyWallRoom(resolve('.'), game, true)
+  writeJsonAtomic(join(game, 'workbench-map.json'), { version: 1, maps: [2, 3] })
+  const name = 'legacy_raised'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toEqual({ ok: true })
+  const flat = openRoom(game, name)
+  const { passCheck, ...confirmed } = flat.placement
+  const saved = saveRoom(game, name, randomUUID(), flat.revision, raisedRoom(confirmed), true)
+  if (!saved.ok) throw new Error(saved.message)
+  const published = publishRoom(game, name, saved.revision)
+  if (!published.ok) throw new Error(published.message)
+  const installed = join(registeredRoomPath(game, name), 'map.json')
+  const work = placementPath(game, name)
+  for (const file of [installed, work]) {
+    const map = JSON.parse(readFileSync(file, 'utf8'))
+    writeJsonAtomic(file, { ...map, heightFaceColors: undefined, shadowPalette: file === installed ? palette : ['#aa0000'] })
+  }
+  const original = readFileSync(work)
+
+  const opened = openRoom(game, name)
+  expect(opened).toMatchObject({ inGame: true, heightFaceColors: colors })
+  expect(opened.placement).not.toHaveProperty('heightFaceColors')
+  expect(readFileSync(work)).toEqual(original)
 })
 
 it('asks which layout to open before creating work from different map versions', () => {

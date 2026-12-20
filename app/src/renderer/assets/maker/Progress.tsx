@@ -1,4 +1,5 @@
 import { isRoomBoundaryProblem, ROOM_BOUNDARY_NOT_FOUND } from '../../../shared/maker/files'
+import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/humanCheck'
 import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
@@ -201,6 +202,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   } | null>(null)
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
   const pendingDoodlePick = useRef<{ assetKey: string; file: string } | null>(null)
+  const [addonRetry, setAddonRetry] = useState<{ assetKey: string; message: string; run: () => void }>()
   const [migrationPrompt, setMigrationPrompt] = useState<{ assetKey: string; message: string }>()
   const [migratedAsset, setMigratedAsset] = useState<string>()
   const [receipt, setReceipt] = useState<{ assetKey: string; backups: MakerRegistrationBackup[] }>()
@@ -572,6 +574,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const act = async (call: () => Promise<MakerActionResult & { keepSelection?: boolean }>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
     setMigrationPrompt(undefined)
+    setAddonRetry(undefined)
     // 할 일 holds this asset from the start: main saves the decision and readies the agent before it answers, and the list
     // can change meanwhile (W30-3 review). Only a registration moves on, once it has answered.
     onRequested?.()
@@ -587,7 +590,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setNotice(result.autoRun)
       const receiptShown = result.register?.ok && showRegistrationReceipt(result.register.backups, result.register.notice)
       if (result.register && !result.register.ok) {
-        if (result.register.nextAction === 'migrate-registration') {
+        if (result.register.addonOutdated) {
+          setAddonRetry({ assetKey, message: result.register.message, run: finish })
+        } else if (result.register.nextAction === 'migrate-registration') {
           setMigrationPrompt({ assetKey, message: `확정했습니다. ${result.register.message}` })
         } else if (result.register.nextAction !== 'restore-character-basis') {
           setProblems([{ field: 'register', message: `${registrationFailed}. ${result.register.message} 이유를 해결한 뒤 ${job.kind === 'material' ? '다시 등록할 수 있습니다.' : '다시 넣을 수 있습니다.'}` }])
@@ -631,8 +636,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setReceipt(undefined)
     const result = await window.wb.makerRegister(gameId, view.char, approval)
     if (!result.ok) {
+      if (result.addonOutdated) setAddonRetry({ assetKey, message: result.message, run: () => registerWithApproval(approval) })
       onChanged()
-      return { ok: false, problems: [{ field: 'register', message: result.message }] }
+      return { ok: false, problems: result.addonOutdated ? [] : [{ field: 'register', message: result.message }] }
     }
     const migration = registration?.state === 'migrate'
     if (migration || registration?.state === 'repair') {
@@ -983,12 +989,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {!working && summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
       <span className="read-gap" />
     </>}
-    notice={paintNotice || rebaseNotice || recoveredCells > 0 || restoredProps.length > 0 || problems.length > 0 ? <div className="mk-problems">
+    notice={paintNotice || rebaseNotice || recoveredCells > 0 || restoredProps.length > 0 || problems.length > 0 || addonRetry?.assetKey === assetKey ? <div className="mk-problems">
       {paintNotice && <p role="status">{paintNotice}</p>}
       {rebaseNotice && <p role="status">{rebaseNotice}</p>}
       {recoveredCells > 0 && <p role="status">복구한 칸 {recoveredCells}개</p>}
       {restoredProps.length > 0 && <p role="status">복구한 소품 이동 {restoredProps.length}개</p>}
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
+      {addonRetry?.assetKey === assetKey && <>
+        <p>{addonRetry.message}</p>
+        <PlayAddonUpdate gameId={gameId} feature="shadowFreeRoom" onUpdated={addonRetry.run} />
+      </>}
     </div> : undefined}
     side={<div className="mk-side review-side">
       {failedTerrain && <p id={reasonId + '-terrain-failure'} className="mk-room-failure-note">

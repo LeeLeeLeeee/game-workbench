@@ -224,6 +224,10 @@ export interface RoomExitRename { from: string; to: string }
 export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
   pairedLinks?: { exit: string; link: RoomExitLink }[]; renamedLinks?: RoomRenamedLink[] } | { ok: false; message: string; draft: string }
 
+export function roomRenderPlacement(map: RoomPlacement, fallback?: HeightFaceColors): RoomPlacement {
+  return map.version === 3 && !map.heightFaceColors && fallback ? { ...map, heightFaceColors: fallback } : map
+}
+
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
     // Names the user gives terrains do not change the scene, so they stay out of the key.
