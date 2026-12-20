@@ -662,6 +662,7 @@ it.each([
   writeFileSync(join(bundle, png), bytes)
   writeFileSync(join(bundle, 'asset.json'), asset)
   writeManifest({ shadow, ...(row === 'manifest' && { groundY: 17 }), profile: { gameId: 'size-reference', version: 1 },
+    ...(row === 'direction' && { version: 2, motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] } } }),
     files: { ...fixture.files, [png]: sha256(bytes), 'asset.json': sha256(asset) } })
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale: 57 / height } })
