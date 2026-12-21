@@ -25,10 +25,25 @@ export function heightSortY(groundY: number, height: number): number {
   return groundY + height * rules.sortHeightRatio
 }
 
-export function heightGrid(map: HeightGrid) {
+export function heightConnections(map: Pick<HeightGrid, 'heights' | 'stairs'>) {
   const stairs = new Map(map.stairs.map(({ cell, up }) => [cell.join(), up]))
   const stair = (cell: Point) => stairs.get(cell.join())
   const level = (cell: Point) => heightLevel(map, ...cell)
+  function edge(a: Point, b: Point): boolean {
+    const dx = b[0] - a[0], dy = b[1] - a[1]
+    if (Math.abs(dx) + Math.abs(dy) !== 1) return false
+    const upA = stair(a), upB = stair(b)
+    const ka = level(a), kb = level(b)
+    if (!upA && !upB) return ka === kb
+    if (upA && upB) return upA === upB && ka === kb && (upA === 'N' ? dy === 0 : dx === 0)
+    const axis = (upA ?? upB) === 'N' ? -dy : -dx
+    return upA ? axis !== 0 && kb === ka + Number(axis > 0) : axis !== 0 && ka === kb + Number(axis < 0)
+  }
+  return { level, stair, edge }
+}
+
+export function heightGrid(map: HeightGrid) {
+  const { level, stair, edge: connected } = heightConnections(map)
   // A hazard cell is ground like '.' (map.gd reads '!' as walk).
   const walk = (cell: Point) => walkable(map, cell)
   function at(ground: Point): number {
@@ -38,16 +53,7 @@ export function heightGrid(map: HeightGrid) {
     const fraction = up === 'N' ? 1 - (v - cell[1]) : up === 'W' ? 1 - (u - cell[0]) : 0
     return (level(cell) + fraction) * map.heightStep
   }
-  function edge(a: Point, b: Point): boolean {
-    const dx = b[0] - a[0], dy = b[1] - a[1]
-    if (Math.abs(dx) + Math.abs(dy) !== 1 || !walk(a) || !walk(b)) return false
-    const upA = stair(a), upB = stair(b)
-    const ka = level(a), kb = level(b)
-    if (!upA && !upB) return ka === kb
-    if (upA && upB) return upA === upB && ka === kb && (upA === 'N' ? dy === 0 : dx === 0)
-    const axis = (upA ?? upB) === 'N' ? -dy : -dx
-    return upA ? axis !== 0 && kb === ka + Number(axis > 0) : axis !== 0 && ka === kb + Number(axis < 0)
-  }
+  const edge = (a: Point, b: Point) => connected(a, b) && walk(a) && walk(b)
   function canMove(from: Point, to: Point): boolean {
     const [ax, ay] = unprojectHeight(map, from)
     const [bx, by] = unprojectHeight(map, to)
