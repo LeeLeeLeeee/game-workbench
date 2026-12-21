@@ -17,7 +17,7 @@ import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { directoryExists } from '../infra/pathGuard'
 import { identityBelongsHere, readGameIdentity } from '../gameIdentity'
 import { isRecord, readSettings } from '../workbench'
-import { aixelAssetName, aixelBundleHeader, aixelEffectName, listedBundle, readAixelBundle, type AixelBundle } from './aixelBundle'
+import { aixelAssetName, aixelBundleHeader, aixelEffectName, interruptedBundles, listedBundle, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { gameReferenceHeight } from '../../shared/maker/kinds'
@@ -526,8 +526,9 @@ function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiv
   if (!safeRegistrationPath(id) || id.includes('/') || (receiver && !receiver.aixelLibrary)) throw new Error('받는 게임과 라이브러리를 확인하세요.')
   const library = receiver?.aixelLibrary ? realpathSync(receiver.aixelLibrary) : target ? dirname(dirname(dirname(folder))) : dirname(dirname(folder))
   const dedicated = join(library, 'exports-by-game', id, bundle.source.assetId)
+  const previous = () => interruptedBundles(library, id).get(bundle.source.assetId)?.folder
   if (target) {
-    if (folder !== dedicated) throw new Error('묶음 경로와 받는 게임이 다릅니다.')
+    if (folder !== dedicated && folder !== previous()) throw new Error('묶음 경로와 받는 게임이 다릅니다.')
     checkGameArt(game, bundle)
     return
   }
@@ -535,7 +536,7 @@ function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiv
   let latest: unknown
   try { latest = registrationJson(library, 'exports-by-game/' + id + '/' + bundle.source.assetId + '/export.json') }
   catch (error) { if (!(error instanceof SyntaxError)) throw error }
-  if (listedBundle(latest, bundle.source.assetId, id)) {
+  if (listedBundle(latest, bundle.source.assetId, id) || previous()) {
     throw new Error('이 게임에 새로 보낸 묶음이 있습니다. 목록을 다시 읽어 주세요.')
   }
 }

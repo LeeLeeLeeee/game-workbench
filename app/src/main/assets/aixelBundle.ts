@@ -1,5 +1,5 @@
 import { isGameScale, type DirectionId } from '../../shared/contracts/assets'
-import { statSync } from 'node:fs'
+import { type Dirent, existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
@@ -50,6 +50,34 @@ export function listedBundle(raw: unknown, assetId: string, gameId?: string) {
   if (gameId ? !targetProfile : target !== undefined) return
   return { kind: raw.kind, libraryId: raw.libraryId, assetId, exportVersion: raw.exportVersion,
     name: raw.name, files: raw.files, profile: raw.profile, exportedAt: raw.exportedAt, doorSet: raw.doorSet, targetProfile }
+}
+
+// While aixel swaps folders, the last published bundle can be in .old-*.
+// Ignore unfinished .tmp-* folders and any backup superseded by a normal folder.
+export function interruptedBundles(library: string, gameId: string) {
+  const root = join(library, 'exports-by-game', gameId)
+  const backups = new Map<string, { folder: string; version: number }>()
+  let entries: Dirent[]
+  try {
+    entries = readdirSync(root, { withFileTypes: true })
+  } catch {
+    return backups
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^\.old-[a-f0-9]{8}$/.test(entry.name)) continue
+    try {
+      const raw = registrationJson(library, 'exports-by-game/' + gameId + '/' + entry.name + '/export.json')
+      if (!isRecord(raw) || !aixelUuid(raw.assetId)) continue
+      const bundle = listedBundle(raw, raw.assetId, gameId)
+      if (!bundle || existsSync(join(root, bundle.assetId)) || (backups.get(bundle.assetId)?.version ?? 0) >= bundle.exportVersion) continue
+      const info = registrationJson(library, 'library.json')
+      if (!isRecord(info) || info.libraryId !== bundle.libraryId) continue
+      backups.set(bundle.assetId, { folder: join(root, entry.name), version: bundle.exportVersion })
+    } catch {
+      // A successful swap also removes the temporary folder.
+    }
+  }
+  return backups
 }
 
 export function motionIds(raw: unknown, { lock = false, requireBasis = true } = {}) {

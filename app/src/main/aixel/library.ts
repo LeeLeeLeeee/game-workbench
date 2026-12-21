@@ -11,7 +11,7 @@ import type {
 import { aixelBundleLabel, usesAixelRoomFormat } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
-import { aixelBundleExportedAt, aixelBundleKind, listedBundle } from '../assets/aixelBundle'
+import { aixelBundleExportedAt, aixelBundleKind, interruptedBundles, listedBundle } from '../assets/aixelBundle'
 import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../shared/playAssets'
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
@@ -68,17 +68,21 @@ export interface LibraryBundle {
 
 /** A dedicated send supersedes the default bundle for this game only. */
 export function readBundles(library: string, gameId?: string): LibraryBundle[] {
-  const legacy = readFolder(join(library, 'exports'))
+  const legacy = readFolder(library)
   if (!gameId || !safeRegistrationPath(gameId) || gameId.includes('/')) return legacy
   const latest = new Map(legacy.map(bundle => [bundle.source.assetId, bundle]))
-  for (const bundle of readFolder(join(library, 'exports-by-game', gameId), gameId)) latest.set(bundle.source.assetId, bundle)
+  for (const bundle of readFolder(library, gameId)) latest.set(bundle.source.assetId, bundle)
   return [...latest.values()]
 }
 
-function readFolder(root: string, gameId?: string): LibraryBundle[] {
+function readFolder(library: string, gameId?: string): LibraryBundle[] {
+  const root = gameId ? join(library, 'exports-by-game', gameId) : join(library, 'exports')
   const bundles: LibraryBundle[] = []
-  for (const name of folders(root)) {
-    const folder = join(root, name)
+  const paths = new Map(folders(root).map(name => [name, join(root, name)]))
+  if (gameId) {
+    for (const [id, backup] of interruptedBundles(library, gameId)) paths.set(id, backup.folder)
+  }
+  for (const [name, folder] of paths) {
     const raw = listedBundle(readJson(join(folder, 'export.json')), name, gameId)
     if (!raw) continue
     const { targetProfile } = raw
