@@ -352,7 +352,18 @@ it('aligns an existing game only with confirmation and keeps its project backup'
   const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
   const project = join(game.path, 'project.godot')
   const original = 'config_version=5\r\n\r\n[application]\r\nconfig/name="Mine"'
-  mkdirSync(game.path)
+  const scene = join(game.path, 'generated/rooms/room/published.tscn')
+  const sceneText = [
+    '[gd_scene load_steps=2 format=3]',
+    '[ext_resource type="Script" path="res://generated/rooms/_runtime/room_preview.gd" id="1"]',
+    '[node name="Room" type="Node2D"]',
+    'script = ExtResource("1")',
+    'map_folder = "res://assets/maps/room"',
+    'map_json = "{}"',
+    'camera_mode = 1'
+  ].join('\n')
+  mkdirSync(join(game.path, 'generated/rooms/room'), { recursive: true })
+  writeFileSync(scene, sceneText)
   writeFileSync(project, original)
   writeFileSync(file, JSON.stringify({ games: [game] }))
   const { invoke } = await register()
@@ -363,14 +374,54 @@ it('aligns an existing game only with confirmation and keeps its project backup'
   expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'available' })
   await invoke('alignPixelScreen', game.id, game.path)
   expect(readFileSync(project, 'utf8')).toBe(original)
-  expect(readdirSync(game.path)).toEqual(['project.godot'])
+  expect(readdirSync(game.path).sort()).toEqual(['generated', 'project.godot'])
   await invoke('alignPixelScreen', game.id, game.path)
   expect(confirm).toHaveBeenCalledTimes(2)
+  expect(readFileSync(scene, 'utf8')).toBe(sceneText)
   expect(readFileSync(project, 'utf8')).toMatch(/^config_version=5\r\n[\s\S]*\r\n\[display\]\r\n/)
   const backups = join(game.path, '.workbench/project-godot-backups')
   expect(readdirSync(backups)).toHaveLength(1)
   expect(readFileSync(join(backups, readdirSync(backups)[0]), 'utf8')).toBe(original)
   expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'enabled' })
+})
+
+it.each([
+  ['runtime', '직접 고친 실행 코드가 있어 자동 적용 불가'],
+  ['node', '직접 고친 방 장면이 있어 자동 적용 불가'],
+  ['script', '직접 고친 방 장면이 있어 자동 적용 불가']
+])('refuses pixel scaling for a custom room %s', async (custom, reason) => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
+  const project = join(game.path, 'project.godot')
+  const original = '[application]\nrun/main_scene="res://generated/rooms/room/published.tscn"\n'
+  const runtime = join(game.path, 'generated/rooms/_runtime/room_preview.gd')
+  const scene = join(game.path, 'generated/rooms/room/published.tscn')
+  const knownRuntime = readFileSync(resolve('../godot/addons/workbench_play/room_preview.gd'), 'utf8')
+  const runtimeContent = custom === 'runtime' ? knownRuntime + '\n# Mine\n' : knownRuntime
+  const scriptPath = custom === 'script' ? 'res://custom.gd' : 'res://generated/rooms/_runtime/room_preview.gd'
+  const sceneContent = [
+    '[gd_scene load_steps=2 format=3]',
+    `[ext_resource type="Script" path="${scriptPath}" id="1"]`,
+    '[node name="Room" type="Node2D"]',
+    'script = ExtResource("1")',
+    'map_folder = "res://assets/maps/room"',
+    'map_json = "{}"',
+    ...(custom === 'node' ? ['', '[node name="Custom" type="Sprite2D" parent="."]'] : [])
+  ].join('\n')
+  mkdirSync(join(game.path, 'generated/rooms/_runtime'), { recursive: true })
+  mkdirSync(join(game.path, 'generated/rooms/room'))
+  writeFileSync(runtime, runtimeContent)
+  writeFileSync(scene, sceneContent)
+  writeFileSync(project, original)
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { invoke } = await register()
+  vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+  await expect(invoke('alignPixelScreen', game.id, game.path)).rejects.toThrow(
+    `${reason} · ${custom === 'runtime' ? runtime : scene}`)
+  expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  expect(readFileSync(project, 'utf8')).toBe(original)
+  expect(readFileSync(runtime, 'utf8')).toBe(runtimeContent)
+  expect(readFileSync(scene, 'utf8')).toBe(sceneContent)
 })
 
 it('preserves an existing display block without prompting or touching the project', async () => {

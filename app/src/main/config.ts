@@ -22,7 +22,7 @@ import { checkEditor, writeGymProject } from './gym/projectFile'
 import { openEditor, playGodotScene } from './infra/godotRunner'
 import { directoryExists, resolveInside } from './infra/pathGuard'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
-import { refreshInstalledRoomRuntime } from './maker/roomRuntime'
+import { assertRoomPixelScreenCompatible, refreshInstalledRoomRuntime } from './maker/roomRuntime'
 import { productionSettings, saveGameMake } from './productionFiles'
 import { PLAY_ADDON_MAPS, writeMapCompatibility } from './maker/mapCompatibility'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
@@ -625,6 +625,7 @@ export function registerConfigIpc(
     const file = resolveInside(game.path, 'project.godot')
     const original = readFileSync(file)
     if (pixelScreenStatus(original.toString('utf8')) !== 'available') return
+    assertRoomPixelScreenCompatible(game.path)
     const options: MessageBoxOptions = {
       type: 'question', buttons: ['취소', '배율 적용'], defaultId: 0, cancelId: 0,
       message: '게임 화면 배율을 맞출까요?',
@@ -636,6 +637,7 @@ export function registerConfigIpc(
     if (getGame(gameId).path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
     checkEditor(game.path)
     if (!original.equals(readFileSync(file))) throw new Error('project.godot가 바뀌었습니다. 다시 누르세요.')
+    assertRoomPixelScreenCompatible(game.path)
     refreshInstalledRoomRuntime(game.path, roomScripts())
     const text = original.toString('utf8')
     const eol = text.includes('\r\n') ? '\r\n' : '\n'

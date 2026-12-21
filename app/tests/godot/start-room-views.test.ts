@@ -31,8 +31,52 @@ func _ready() -> void:
 	print("START %s %s %s %s" % [scene.scene_file_path if scene != null else "", str(hero != null), str(fight != null and fight.hint == "Z 공격"),
 		str(hero != null and start != null and (hero as Node2D).position.distance_to(start) < 1.0)])
 	if ProjectSettings.get_setting("workbench_pixel_screen/enabled", false):
-		await verify_pixel_screen(scene)
+		if OS.get_cmdline_user_args().is_empty():
+			await verify_pixel_screen(scene)
+		else:
+			await verify_review(scene, OS.get_cmdline_user_args()[0])
 	get_tree().quit()
+
+func verify_review(scene: Node, check: String) -> void:
+	var screen: Node = scene.pixel_screen
+	var world: SubViewport = screen.world
+	var camera := world.get_camera_2d()
+	match check:
+		"fixed", "follow", "top":
+			assert(screen.camera_zoom(scene.room.camera_bounds(Vector2(224, 128) if check == "top" else Vector2(192, 96))) == 2,
+				"The test room must be small enough for automatic 2×")
+			assert(camera.zoom == Vector2.ONE, "This camera must stay at 1×")
+			if check != "top":
+				assert(("_player" in camera) == (check == "follow"))
+		"coordinates":
+			get_tree().root.size = Vector2i(1200, 800)
+			screen._fit()
+			camera.force_update_scroll()
+			assert(scene.has_method("screen_to_game"), "The room must expose window-to-game coordinates")
+			var center: Vector2 = scene.screen_to_game(Vector2(600, 400))
+			assert(center.is_equal_approx(camera.get_screen_center_position()))
+			var offset: Vector2 = scene.screen_to_game(Vector2(648, 432)) - center
+			assert(offset.is_equal_approx(Vector2(12, 8)), "Both integer scaling and 2× camera zoom must be undone")
+		"content":
+			var content := world.get_node_or_null("UserContent")
+			assert(content != null, "User content must be instantiated inside the game viewport")
+			assert(content.get_meta("viewport_at_ready") == world, "User nodes must see the game viewport from _ready")
+		"key":
+			var cell: Vector2i = scene.room.cell_at(scene.player.position - Vector2(0, 0.001))
+			var long_name := "동쪽 복도와 인쇄실을 연결하는 오래된 잠긴 문에서 활자와 종이를 보관하는 서쪽 창고로 들어가는 두 번째 출입구"
+			scene.links._exits = {long_name: {"cell": [cell.x, cell.y]}}
+			scene.links._closed = {long_name: "key"}
+			scene.links._show_key_notice(long_name)
+			for i in 5:
+				await get_tree().process_frame
+			var notice: Label = scene.links._key_notice
+			assert(notice.get_parent() == scene.exit_label.get_parent(), "The key notice must share the HUD rows")
+			var door_rect: Rect2 = scene.exit_label.get_global_rect()
+			var notice_rect := notice.get_global_rect()
+			var keys_rect: Rect2 = scene.info_label.get_global_rect()
+			assert(door_rect.end.y < notice_rect.position.y and notice_rect.end.y < keys_rect.position.y)
+			assert(scene.exit_label.get_line_count() >= 2)
+	print("PIXEL REVIEW OK ", check)
 
 func verify_pixel_screen(scene: Node) -> void:
 	var screen: Node = scene.get("pixel_screen") if "pixel_screen" in scene else null
@@ -83,8 +127,10 @@ func verify_pixel_screen(scene: Node) -> void:
 `
 
 // W62b: a room seen from above and a quarter-view room chosen as the start room open from Godot's ▶ like a side room.
-it.skipIf(!existsSync(godot)).each([false, true])(
-  'starts top, quarter and side rooms with pixel scaling %s', (pixelScreen) => {
+it.skipIf(!existsSync(godot)).each([
+  { pixelScreen: false, review: '' }, { pixelScreen: true, review: '' },
+  ...['fixed', 'follow', 'top', 'coordinates', 'content', 'key'].map(review => ({ pixelScreen: true, review }))
+])('starts rooms with pixel scaling $pixelScreen $review', ({ pixelScreen, review }) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-start-views-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -102,8 +148,15 @@ it.skipIf(!existsSync(godot)).each([false, true])(
     write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
     write('probe.gd', probe)
     for (const file of previewScripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
+    if (review === 'content') {
+      write('custom.gd', 'extends Node2D\nfunc _ready() -> void:\n\tset_meta("viewport_at_ready", get_viewport())\n')
+      write('custom.tscn', '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://custom.gd" id="1"]\n' +
+        '[node name="UserContent" type="Node2D"]\nscript = ExtResource("1")\n')
+    }
     const rooms = {
-      lawn: { view: 'top-down', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 88] },
+      lawn: review === 'top'
+        ? { view: 'top-down', size: [14, 8], tileSize: 16, ground: [224, 128], at: [72, 88] }
+        : { view: 'top-down', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 88] },
       yard: { view: 'quarter', size: [6, 6], tileSize: 32, ground: [192, 96], at: [96, 40] },
       hall: { view: 'side', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 144] }
     }
@@ -116,25 +169,31 @@ it.skipIf(!existsSync(godot)).each([false, true])(
         actors: [{ asset: 'knight', at: room.at, tag: 'player', scale: 1, order: 0 }],
         actorAssets: { knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] } }
       }
+      if (review && name !== (review === 'top' ? 'lawn' : 'yard')) continue
       write(`generated/rooms/${name}/published.tscn`, [
         '[gd_scene load_steps=2 format=3]', '', '[ext_resource type="Script" path="res://generated/rooms/_runtime/room_preview.gd" id="1"]',
+        ...(review === 'content' ? ['[ext_resource type="PackedScene" path="res://custom.tscn" id="2"]'] : []),
         '', '[node name="Room" type="Node2D"]', 'script = ExtResource("1")',
+        ...(review === 'content' ? ['game_content = ExtResource("2")'] : []),
+        ...(review === 'fixed' ? ['camera_mode = 0'] : review === 'follow' ? ['camera_mode = 1'] : []),
         `map_folder = "res://assets/maps/${name}"`, `map_json = ${JSON.stringify(JSON.stringify(map))}`, ''
       ].join('\n'))
     }
     for (const name of Object.keys(rooms)) {
+      if (review && name !== (review === 'top' ? 'lawn' : 'yard')) continue
       const display = pixelScreen
         ? '\n[display]\nwindow/size/window_width_override=1440\nwindow/size/window_height_override=810\n\n[workbench_pixel_screen]\nenabled=true\n'
         : ''
       write('project.godot', '[application]\nconfig/name="Start room views"\n\n[autoload]\nProbe="*res://probe.gd"\n' + display)
       expect(setGameStartRoom(root, name, true)).toEqual({ ok: true })
       expect(readFileSync(join(root, 'project.godot'), 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
-      const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60'], { encoding: 'utf8', timeout: 60_000 })
+      const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', ...(review ? ['--', review] : [])], { encoding: 'utf8', timeout: 60_000 })
       const output = run.stdout + run.stderr
       expect(run.status, output).toBe(0)
       expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
       expect(output).toContain(`START res://generated/rooms/${name}/published.tscn true true true`)
-      if (pixelScreen) expect(output).toContain('PIXEL SCREEN OK')
+      if (review) expect(output).toContain(`PIXEL REVIEW OK ${review}`)
+      else if (pixelScreen) expect(output).toContain('PIXEL SCREEN OK')
     }
   } finally {
     rmSync(root, { recursive: true, force: true })

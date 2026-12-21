@@ -14,7 +14,10 @@ const Directions = preload("directions.gd")
 const PixelScreen = preload("pixel_screen.gd")
 @export var walk_speed := 80.0
 @export var silhouettes := true
-@export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
+enum CameraMode { FIXED, FOLLOW_1X, FOLLOW_2X, AUTO }
+@export_enum("Fixed", "Follow 1×", "Follow 2×", "Auto") var camera_mode: int = CameraMode.AUTO
+## Optional scene for world nodes, instantiated inside the room's game viewport.
+@export var game_content: PackedScene
 ## The old outside floor (darker copies of the whole room), for a game whose installed map.gd has no OUTSIDE_API (W11-M1).
 @export var outside_floor_copies := false
 
@@ -96,6 +99,13 @@ func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	camera.limit_right = ceili(bounds.end.x)
 	camera.limit_bottom = ceili(bounds.end.y)
 	camera.force_update_scroll()
+
+## Translate a root-window point to world coordinates, including letterboxing and the game camera.
+func screen_to_game(window_position: Vector2) -> Vector2:
+	if pixel_screen == null:
+		return get_viewport().get_canvas_transform().affine_inverse() * window_position
+	var viewport_position := (window_position - pixel_screen.text.position) / pixel_screen.units()
+	return pixel_screen.world.get_canvas_transform().affine_inverse() * viewport_position
 
 func _ready() -> void:
 	var folder := scene_file_path.get_base_dir() if map_folder.is_empty() else map_folder
@@ -248,11 +258,17 @@ func _ready() -> void:
 	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
-	if room.view != "side" and player != null and camera_mode != 0 and (room.view == "quarter" or pixel_screen != null):
+	var bounds := room.camera_bounds(ground_size)
+	var magnification := 1
+	if room.view == "quarter":
+		match camera_mode:
+			CameraMode.FOLLOW_2X:
+				magnification = 2
+			CameraMode.AUTO:
+				magnification = pixel_screen.camera_zoom(bounds) if pixel_screen != null else 2
+	if room.view != "side" and player != null and camera_mode != CameraMode.FIXED and (room.view == "quarter" or pixel_screen != null):
 		var following := MapLoader.QuarterCamera.new()
 		game_canvas.add_child(following)
-		var bounds := room.camera_bounds(ground_size)
-		var magnification := pixel_screen.camera_zoom(bounds) if pixel_screen != null else camera_mode
 		following.follow(player, bounds, magnification)
 		camera = following
 	else:
@@ -260,16 +276,13 @@ func _ready() -> void:
 		camera.position = ground_size / 2.0
 		game_canvas.add_child(camera)
 		if pixel_screen != null and room.view != "side":
-			var bounds := room.camera_bounds(ground_size)
 			camera.position = bounds.get_center().round()
-			camera.zoom = Vector2.ONE * pixel_screen.camera_zoom(bounds)
+			camera.zoom = Vector2.ONE * magnification
 	camera.make_current()
-	if room.has_quarter_box_walls and camera_mode == 0 and pixel_screen == null:
-		var bounds := room.camera_bounds(ground_size)
+	if room.has_quarter_box_walls and camera_mode == CameraMode.FIXED and pixel_screen == null:
 		_fit_quarter_camera(camera, bounds)
 		get_viewport().size_changed.connect(_fit_quarter_camera.bind(camera, bounds))
 	if room.view == "side":
-		var bounds := room.camera_bounds(ground_size)
 		side_camera_bounds = bounds
 		camera.position = bounds.get_center()
 		side_camera = camera
@@ -293,6 +306,8 @@ func _ready() -> void:
 	if player != null:
 		walk_start = room.safe_spot(player.position, room.spot("player"))
 	_process(0.0)
+	if game_content != null:
+		game_canvas.add_child(game_content.instantiate())
 
 func _process(delta: float) -> void:
 	if player == null or exit_label == null:

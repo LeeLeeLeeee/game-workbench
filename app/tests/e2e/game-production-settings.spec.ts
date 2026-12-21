@@ -62,6 +62,17 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     const align = dialog.getByRole('button', { name: '화면 배율 맞추기' })
     const project = join(game, 'project.godot')
     const originalProject = readFileSync(project, 'utf8')
+    const runtime = join(game, 'generated/rooms/_runtime')
+    const preview = join(runtime, 'room_preview.gd')
+    const customized = 'extends Node2D\n# 사용자 실행 코드\n'
+    mkdirSync(runtime, { recursive: true })
+    writeFileSync(preview, customized)
+    await align.click()
+    await expect(dialog.getByRole('alert')).toContainText('직접 고친 실행 코드가 있어 자동 적용 불가')
+    await expect(dialog.getByRole('alert')).toContainText(preview)
+    expect(readFileSync(preview, 'utf8')).toBe(customized)
+    expect(readFileSync(project, 'utf8')).toBe(originalProject)
+    rmSync(runtime, { recursive: true })
     await app.evaluate(({ dialog: nativeDialog }) => {
       nativeDialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
     })
