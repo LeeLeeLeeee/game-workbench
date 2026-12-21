@@ -222,7 +222,8 @@ it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells fro
   }
   const targetId = (state: string) => cellId(target.side, state, target.height)
   const name = (state: string) => aixelAssetName(targetId(state))
-  function send(version: number, hasLocked: boolean, declareCells = false) {
+  const publication = join(library, 'exports', '.door-sets', set + '.json')
+  function send(version: number, hasLocked: boolean, declareCells = false, committed = declareCells) {
     const cells = slots.flatMap(({ side, height }) =>
       (hasLocked ? ['closed', 'open', 'locked'] : ['closed', 'open']).map(state => cellId(side, state, height)))
     for (const { side, height } of slots) {
@@ -240,6 +241,10 @@ it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells fro
         publish('prop', version, { 'prop.json': data(frame), 'prop.png': image(16, quarter ? 32 : 16) },
           { doorSet: { assetId: set, side, state, height, ...(declareCells && { cells }) } })
       }
+    }
+    if (committed) {
+      mkdirSync(dirname(publication), { recursive: true })
+      writeFileSync(publication, data({ version: 1, libraryId: character.libraryId, assetId: set, exportVersion: version, cells }))
     }
   }
   const install = (state: string) => importAixelBundle(folder(targetId(state)), game)
@@ -274,6 +279,10 @@ it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells fro
   const localPicture = join(game, closed.dir, name('closed') + '.png')
   const localPixels = image(16, quarter ? 32 : 16, 111)
   writeFileSync(localPicture, localPixels)
+  send(3, false, true, false)
+  expect(install('closed').status).toBe('already-installed')
+  expect.soft(read(marker).aixelDoorSet, 'a cell exposed before the set commits must not certify removal').toBeUndefined()
+  expect.soft(pick()?.lockedFrame).toBe(name('locked'))
   send(3, false, true)
   expect(install('closed').status).toBe('already-installed')
   expect.soft(read(marker)).toMatchObject({ ...oldMarker, aixelDoorSet: { hasLocked: false } })
@@ -286,7 +295,12 @@ it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells fro
   expect(exitPicturesNote(view, { ...exit, lockedFrame: name('locked') }, props)).not.toContain('직접 고르기')
 
   send(4, true)
+  rmSync(folder(cellId(slots[0].side, 'open', slots[0].height)), { recursive: true })
   install('closed')
+  expect.soft(read(marker).aixelDoorSet).toMatchObject({ hasLocked: false, exportVersion: 3 })
+  expect.soft(pick()?.lockedFrame, 'a newer partial copy without a confirmed list must preserve removal').toBe(name('closed'))
+  send(4, true, true)
+  expect(install('closed').status).toBe('already-installed')
   expect(pick()?.lockedFrame).toBe(name('locked'))
 })
 

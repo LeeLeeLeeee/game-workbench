@@ -4,9 +4,8 @@ import type { AixelSource } from '../../shared/aixelImport'
 import { readExitFrameFields } from '../../shared/maker/prop'
 import { EXIT_SIDES } from '../../shared/maker/topWalls'
 import { isRecord } from '../../shared/validators'
-import { sha256 } from '../infra/jsonStore'
 import { aixelUuid } from './aixelIdentity'
-import { registrationBytes, registrationJson, withRegistrationDirectoryListing } from './registrationOutput'
+import { registrationJson } from './registrationOutput'
 
 const doorNamespace = Buffer.from('652e61a6c5f44e86a1fbd171a5bf4350', 'hex')
 const states = ['closed', 'open', 'locked'] as const
@@ -19,15 +18,16 @@ function cellId(set: string, side: string, state: string, height?: string) {
   return hash.subarray(0, 16).toString('hex').replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5')
 }
 
-interface DoorSetPublication { hasLocked: boolean; cells: string[] }
+interface DoorSetPublication { hasLocked: boolean; cells: string[]; exportVersion: number }
 
-/** Only the authored cell list can prove that the locked column was omitted. */
+/** The cell list is usable after aixel commits that exact set version. */
 export function readDoorSetPublication(folder: string, source: AixelSource, meta: Record<string, unknown>): DoorSetPublication | undefined {
   const fields = readExitFrameFields(meta)
   if (!fields || basename(folder) !== source.assetId || (fields.exitWallHeight ? meta.exitLayer !== undefined : meta.exitLayer !== 'floor')) return
   try {
     const manifest = registrationJson(folder, 'export.json')
-    if (!isRecord(manifest) || !isRecord(manifest.doorSet) || !aixelUuid(manifest.doorSet.assetId)) return
+    if (!isRecord(manifest) || manifest.assetId !== source.assetId || manifest.libraryId !== source.libraryId ||
+        manifest.exportVersion !== source.exportVersion || !isRecord(manifest.doorSet) || !aixelUuid(manifest.doorSet.assetId)) return
     const doorSet = manifest.doorSet
     const set = manifest.doorSet.assetId
     const root = dirname(folder)
@@ -40,34 +40,20 @@ export function readDoorSetPublication(folder: string, source: AixelSource, meta
       side === doorSet.side && state === doorSet.state && height === doorSet.height)) return
     const ids = cells.map(cell => cell.id)
     const published = doorSet.cells
-    if (published !== undefined) {
-      if (!Array.isArray(published) || !published.includes(source.assetId) || published.some(id => !ids.includes(id)) ||
-          new Set(published).size !== published.length) return
-      if (published.length === ids.length) return { hasLocked: true, cells: ids }
-      const unlocked = cells.filter(cell => cell.state !== 'locked')
-      if (published.length === unlocked.length && unlocked.every(cell => published.includes(cell.id))) {
-        return { hasLocked: false, cells: ids }
-      }
-      return
+    if (!Array.isArray(published) || !published.includes(source.assetId) || published.some(id => !ids.includes(id)) ||
+        new Set(published).size !== published.length) return
+    const proof = registrationJson(root, '.door-sets/' + set + '.json')
+    const { libraryId, exportVersion } = source
+    if (!isRecord(proof) || proof.version !== 1 || proof.assetId !== set || proof.libraryId !== libraryId ||
+        proof.exportVersion !== exportVersion || !Array.isArray(proof.cells) || proof.cells.length !== published.length ||
+        new Set(proof.cells).size !== published.length || !proof.cells.every(id => published.includes(id))) return
+    if (published.length === ids.length) return { hasLocked: true, cells: ids, exportVersion }
+    const unlocked = cells.filter(cell => cell.state !== 'locked')
+    if (published.length === unlocked.length && unlocked.every(cell => published.includes(cell.id))) {
+      return { hasLocked: false, cells: ids, exportVersion }
     }
-    return withRegistrationDirectoryListing(root, () => {
-      for (const { id, side, state, height } of cells) {
-        const exported = registrationJson(root, id + '/export.json')
-        const bytes = registrationBytes(root, id + '/prop.json')
-        if (!isRecord(exported) || exported.version !== 2 || exported.kind !== 'prop' || exported.libraryId !== source.libraryId ||
-            exported.assetId !== id || exported.exportVersion !== source.exportVersion || !isRecord(exported.doorSet) ||
-            exported.doorSet.assetId !== set || exported.doorSet.side !== side || exported.doorSet.state !== state ||
-            exported.doorSet.height !== height || !isRecord(exported.files) || !bytes || exported.files['prop.json'] !== sha256(bytes)) return
-        const prop: unknown = JSON.parse(bytes.toString('utf8'))
-        if (!isRecord(prop) || prop.tileSize !== meta.tileSize || prop.exitLayer !== meta.exitLayer) return
-        const other = readExitFrameFields(prop)
-        if (!other || other.exitSet !== fields.exitSet || other.exitState !== state ||
-            other.exitSide !== side || other.exitWallHeight !== height) return
-      }
-      return { hasLocked: true, cells: ids }
-    })
   } catch {
-    // An unreadable sibling cannot prove omission. Its own import is validated independently.
+    // A missing or unreadable proof leaves the set status unconfirmed.
     return
   }
 }
@@ -78,18 +64,21 @@ export function readInstalledDoorCell(raw: unknown) {
   if (type !== 'asset-tool' || !aixelUuid(assetId) || typeof libraryId !== 'string' || !libraryId.trim() ||
       typeof exportVersion !== 'number' || !Number.isSafeInteger(exportVersion) || exportVersion < 1) return
   const evidence = raw.aixelDoorSet
-  const publication = isRecord(evidence) && typeof evidence.hasLocked === 'boolean' && Array.isArray(evidence.cells) &&
+  const evidenceVersion = isRecord(evidence) && evidence.exportVersion !== undefined ? evidence.exportVersion : exportVersion
+  const publication = typeof evidenceVersion === 'number' && Number.isSafeInteger(evidenceVersion) &&
+    evidenceVersion >= 1 && evidenceVersion <= exportVersion && isRecord(evidence) && typeof evidence.hasLocked === 'boolean' && Array.isArray(evidence.cells) &&
     (evidence.cells.length === 12 || evidence.cells.length === 18) && evidence.cells.every(aixelUuid) &&
     new Set(evidence.cells).size === evidence.cells.length && evidence.cells.includes(assetId)
-    ? { hasLocked: evidence.hasLocked, cells: evidence.cells } : undefined
+    ? { hasLocked: evidence.hasLocked, cells: evidence.cells, exportVersion: evidenceVersion } : undefined
   return { assetId, libraryId, exportVersion, publication }
 }
 
 export function withdrawnDoorCells(cells: ReadonlyMap<string, NonNullable<ReturnType<typeof readInstalledDoorCell>>>) {
   const key = (library: string, asset: string) => library + ':' + asset
   const latest = new Map<string, { version: number; hasLocked: boolean }>()
-  for (const { libraryId, exportVersion, publication } of cells.values()) {
+  for (const { libraryId, publication } of cells.values()) {
     if (!publication) continue
+    const { exportVersion } = publication
     for (const id of publication.cells) {
       const cell = key(libraryId, id)
       const previous = latest.get(cell)
@@ -98,8 +87,8 @@ export function withdrawnDoorCells(cells: ReadonlyMap<string, NonNullable<Return
       }
     }
   }
-  return [...cells].flatMap(([name, { libraryId, assetId, exportVersion }]) => {
+  return [...cells].flatMap(([name, { libraryId, assetId }]) => {
     const publication = latest.get(key(libraryId, assetId))
-    return publication && !publication.hasLocked && publication.version >= exportVersion ? [name] : []
+    return publication && !publication.hasLocked ? [name] : []
   })
 }

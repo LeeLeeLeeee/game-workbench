@@ -223,24 +223,26 @@ def installed_door_cell(root, name):
     publication = raw.get("aixelDoorSet")
     if isinstance(publication, dict) and type(publication.get("hasLocked")) is bool:
         cells = publication.get("cells")
-        if (isinstance(cells, list) and len(cells) in (12, 18)
+        evidence_version = publication.get("exportVersion", version)
+        if (type(evidence_version) is int and 1 <= evidence_version <= version
+                and isinstance(cells, list) and len(cells) in (12, 18)
                 and all(isinstance(key, str) and DOOR_CELL_ID.fullmatch(key) for key in cells)
                 and len(set(cells)) == len(cells) and cell in cells):
-            return library, cell, version, (publication["hasLocked"], cells)
-    return library, cell, version, None
+            return library, cell, (evidence_version, publication["hasLocked"], cells)
+    return library, cell, None
 
 
 def withdrawn_door_cells(cells):
     latest = {}
-    for library, _, version, publication in cells.values():
+    for library, _, publication in cells.values():
         if not publication:
             continue
-        has_locked, ids = publication
+        version, has_locked, ids = publication
         for cell in ids:
             key = (library, cell)
             latest[key] = max(latest.get(key, (0, False)), (version, has_locked))
-    return {name for name, (library, cell, version, _) in cells.items()
-            if (evidence := latest.get((library, cell))) and evidence[0] >= version and not evidence[1]}
+    return {name for name, (library, cell, _) in cells.items()
+            if (evidence := latest.get((library, cell))) and not evidence[1]}
 
 
 def registered_door_frames(root, tile, *, quarter=False):
