@@ -15,7 +15,7 @@ const progressText: Record<GameExportPhase, string> = {
 const jsonWarning = '내보낸 게임에서 방이 빠질 수 있습니다. Godot macOS 내보내기 프리셋의 포함 필터에 *.json을 넣으세요.'
 
 /** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game (W65d). */
-export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?: (name: string) => void }) {
+export function GameExport({ gameId, active, onOpenRoom }: { gameId: string; active: boolean; onOpenRoom: (name: string, registered: boolean) => void }) {
   const [result, setResult] = useState<GameExportState>()
   const [rooms, setRooms] = useState<(ExportRooms & { choices: ReturnType<typeof exportRoomChoices> }) | null>(null)
   const [review, setReview] = useState<GameExportApproval | null>(null)
@@ -42,10 +42,17 @@ export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?
 
   useEffect(() => {
     let current = true
+    if (!active) return
+    setRooms(null)
     // The list is only a note before exporting: when it cannot be read, the note is left out.
     Promise.resolve().then(() => window.wb.assetOverview(gameId)).then((overview) => { if (current) setRooms({ ...exportRooms(overview), choices: exportRoomChoices(overview) }) }, () => undefined)
     return () => { current = false }
-  }, [gameId])
+  }, [gameId, active])
+
+  function openRoom(name: string) {
+    const choice = rooms?.choices.find((row) => row.name === name)
+    if (choice) onOpenRoom(name, choice.registered)
+  }
 
   async function start(approval?: GameExportApproval) {
     setActionError('')
@@ -83,15 +90,15 @@ export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?
       {rooms.start ? `시작 방 ${rooms.start.title}${rooms.start.tried !== undefined ? `(${rooms.start.tried}판 해 보기 장면)` : ''}` : '시작 방을 정하지 않았습니다'}
       {` · 게임에 든 방 ${rooms.count}개`}
     </p>}
-    {onOpenRoom && rooms && rooms.count > 0 && <label>시작 방을 정하려면 방 편집에서 지정하세요.
-      <select className="input" aria-label="편집할 방" value="" onChange={(event) => onOpenRoom(event.target.value)}>
+    {rooms && rooms.count > 0 && <label>시작 방을 정하려면 방 편집에서 지정하세요.
+      <select className="input" aria-label="편집할 방" value="" onChange={(event) => openRoom(event.target.value)}>
         <option value="" disabled>편집할 방 고르기</option>
         {rooms.choices.map(({ name, title }) => <option key={name} value={name}>{title} · {name}</option>)}
       </select>
     </label>}
     {rooms?.behind.map((room) => <p key={room.name} className="field-help">
       「{room.title}」 · 내보낼 판 {room.inGame}판 · 저장한 판 {room.latest}판
-      {onOpenRoom && <> <Button variant="text" onClick={() => onOpenRoom(room.name)}>저장한 {room.latest}판 열기</Button></>}
+      <Button variant="text" onClick={() => openRoom(room.name)}>저장한 {room.latest}판 열기</Button>
     </p>)}
     <div className="path-row">
       <Button onClick={() => void start()} disabled={result === undefined || phase !== null || review !== null}>게임 내보내기</Button>

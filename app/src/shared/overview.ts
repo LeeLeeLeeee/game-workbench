@@ -94,8 +94,8 @@ export interface ExportRooms {
 
 export function exportRoomChoices(overview: Pick<AssetOverview, 'makes' | 'registered'>) {
   return [
-    ...overview.registered.filter((row) => row.kind === 'map').map((row) => ({ name: row.name, title: row.title, room: row.room })),
-    ...overview.makes.filter((row) => row.kind === 'map' && row.inGame).map((row) => ({ name: row.char, title: row.title, room: row.room }))
+    ...overview.registered.filter((row) => row.kind === 'map').map((row) => ({ name: row.name, registered: true, title: row.title, room: row.room })),
+    ...overview.makes.filter((row) => row.kind === 'map' && row.inGame).map((row) => ({ name: row.char, registered: false, title: row.title, room: row.room }))
   ]
 }
 

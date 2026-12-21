@@ -15,7 +15,7 @@ import { newSkill, TEMPLATES } from '../../src/shared/playAssets'
 import { EVENTS, IPC } from '../../src/shared/ipc'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { motionTilesetFiles, publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
-import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
+import { createRoom, openRoom, publishRoom, recordRoomInGame, saveRoomVersion } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { chooseTilesetVariant, diamondPixel } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
@@ -6200,4 +6200,133 @@ test('roomedit review 9 uses async lookup and reports a corrupt other room', asy
   await wallClick([2, 0])
   await expect(room().getByText(/other_room.*연결/)).toBeVisible({ timeout: 3000 })
   expect(wallDraft().exits).toHaveLength(0)
+})
+
+const settingsTab = (name: string) => page.getByRole('dialog').getByRole('group', { name: '설정 탭' })
+  .getByRole('button', { name, exact: true })
+
+async function prepareExportRooms(openFirst = false) {
+  copyWallRoom(appDir, game, true)
+  for (const name of ['export_a', 'export_b']) {
+    expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+    expect(saveRoomVersion(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true })
+    expect(publishRoom(game, name, openRoom(game, name).revision, undefined, undefined, join(appDir, '../godot/addons/workbench_play'))).toMatchObject({ ok: true })
+    recordRoomInGame(game, name, 1)
+  }
+  await restart()
+  if (!openFirst) return
+  await card('make', 'export_a').or(card('registered', 'export_a')).first().click()
+  await openRoomTab()
+}
+
+async function openExportSettings() {
+  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  await settingsTab('내보내기').click()
+}
+
+async function returnFromExportRoom() {
+  await roomButton('내보내기로 돌아가기').click()
+  await page.getByRole('dialog').getByTitle('닫기 (Esc)').click()
+}
+
+test('내보내기 왕복 · 같은 방을 다시 고쳐도 두 번의 변경 모두 저장한다', async () => {
+  await prepareExportRooms(true)
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_a')
+  await expect(room()).toHaveCount(1)
+  await roomButton('벽').click()
+  await wallClick([2, 2])
+  const walls = () => readPlacement(game, 'export_a').walls
+  await expect.poll(() => walls()[2][2]).toBe('gray_wall')
+  await returnFromExportRoom()
+  await roomButton('벽').click()
+  await wallClick([3, 3])
+  await expect.poll(() => [walls()[2][2], walls()[3][3]]).toEqual(['gray_wall', 'gray_wall'])
+})
+
+test('내보내기 왕복 · B를 시작 방으로 정하면 원래 A에서 다시 정할 수 있다', async () => {
+  await prepareExportRooms(true)
+  await roomButton('게임 시작 방으로 정하기').click()
+  await expect(room().getByText(/^게임 시작 방으로 정함/)).toBeVisible()
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_b')
+  await roomButton('게임 시작 방으로 정하기').click()
+  await expect(room().getByText(/^게임 시작 방으로 정함/)).toBeVisible()
+  await returnFromExportRoom()
+  await expect(roomButton('게임 시작 방으로 정하기')).toBeEnabled()
+})
+
+test('내보내기 왕복 · 방 칸에서 방향키와 Enter를 쓴다', async () => {
+  await prepareExportRooms()
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_a')
+  await roomButton('벽').click()
+  await roomCanvas().focus()
+  await roomCanvas().press('ArrowRight')
+  await roomCanvas().press('ArrowDown')
+  await roomCanvas().press('Enter')
+  await expect.poll(() => readPlacement(game, 'export_a').walls[1][1]).toBe('gray_wall')
+})
+
+test('내보내기 왕복 · 방 복제와 재료 가져오기를 쓴다', async () => {
+  await prepareExportRooms(true)
+  await roomButton('벽').click()
+  await wallClick([2, 2])
+  await expect.poll(() => readPlacement(game, 'export_a').walls[2][2]).toBe('gray_wall')
+  await roomButton('판으로 저장').click()
+  await expect(republish()).toHaveText('저장한 방 2판을 게임에 넣기')
+  await openExportSettings()
+  await page.getByRole('button', { name: '저장한 2판 열기', exact: true }).click()
+  await expect(room().getByRole('button', { name: /^이 방으로 새 방( 만들기)?$/ })).toBeEnabled()
+  await roomButton('출입구').click()
+  await roomButton('문틀 소품 가져오기').click()
+  await page.getByRole('button', { name: '방 편집으로 돌아가기' }).click()
+  await expect(roomButton('출입구')).toHaveAttribute('aria-pressed', 'true')
+  await returnFromExportRoom()
+})
+
+test('내보내기 왕복 · 저장하지 못한 모델 이름과 오류를 보존한다', async () => {
+  await prepareExportRooms()
+  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  await settingsTab('에이전트').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('details').filter({ hasText: '모델 목록 새로 받기' }).getByText('자세히', { exact: true }).click()
+  await dialog.getByLabel('Claude Code 모델', { exact: true }).selectOption('직접 입력')
+  const typed = dialog.getByLabel('Claude Code 모델 직접 입력', { exact: true })
+  await typed.fill('bad model')
+  await typed.blur()
+  const error = dialog.getByText('모델 이름에는 띄어쓰기나 줄바꿈을 넣을 수 없습니다.')
+  await expect(error).toBeVisible()
+  await settingsTab('내보내기').click()
+  await dialog.getByLabel('편집할 방').selectOption('export_a')
+  await roomButton('내보내기로 돌아가기').click()
+  await settingsTab('에이전트').click()
+  await expect(typed).toHaveValue('bad model')
+  await expect(error).toBeVisible()
+})
+
+test('내보내기 왕복 · 설정 탭을 바꿔도 내보내기 확인을 이어 간다', async () => {
+  await app!.evaluate(({ ipcMain }, channel) => {
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => ({ kind: 'review', approval: { enableEtc2: true, withoutJson: true } }))
+  }, IPC.exportGame)
+  await openExportSettings()
+  await page.getByRole('button', { name: '게임 내보내기', exact: true }).click()
+  const proceed = page.getByRole('button', { name: '설정을 켜고 계속' })
+  await expect(proceed).toBeVisible()
+  await settingsTab('게임').click()
+  await expect(proceed).toBeHidden()
+  await settingsTab('내보내기').click()
+  await expect(proceed).toBeVisible()
+})
+
+test('내보내기 왕복 · 캐릭터에서 보던 효과 탭을 유지한다', async () => {
+  await prepareExportRooms()
+  await card('registered', 'wall_actor').click()
+  const effects = page.getByRole('tab', { name: '효과', exact: true })
+  await effects.click()
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_b')
+  await returnFromExportRoom()
+  await expect(effects).toHaveAttribute('aria-selected', 'true', { timeout: 5000 })
 })

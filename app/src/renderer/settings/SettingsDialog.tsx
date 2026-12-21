@@ -1,7 +1,6 @@
 import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
-import { RoomEditor } from '../assets/maker/RoomEditor'
 import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validFloorThickness, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
@@ -115,11 +114,13 @@ interface SettingsDialogProps {
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
   godotImportNotice: ReactNode
+  editingRoom: boolean
+  onOpenRoom: (name: string, registered: boolean) => void
   onClose: () => void
 }
 
 /** Settings artboard: one modal dialog. Production fields save as you type. */
-export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, gameId, gameName, globalGodotPath, godotImportNotice, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, gameId, gameName, globalGodotPath, godotImportNotice, editingRoom, onOpenRoom, onClose }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -182,8 +183,9 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
 
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
-  }, [])
+    if (editingRoom) dialog?.close()
+    else if (dialog && !dialog.open) dialog.showModal()
+  }, [editingRoom])
 
   // Once the fields are there: open 「자세히」 and put the cursor in the asset folder field.
   const fieldsReady = view !== null && form !== null
@@ -314,7 +316,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     setNameDraft(null)
   }
 
-  const [exportRoom, setExportRoom] = useState<string | null>(null)
+  const [visitedExport, setVisitedExport] = useState(false)
   const close = (): void => {
     void changeGame(async () => {
       await commitGodotPath()
@@ -327,6 +329,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     if (next !== 'export') return setTab(next)
     void changeGame(async () => {
       await Promise.all([commitGodotPath(), save.flush(), makeSave.flush()])
+      setVisitedExport(true)
       setTab(next)
     })
   }
@@ -359,18 +362,15 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   return (
     <dialog
       ref={ref}
-      className={exportRoom ? 'settings-room' : 'settings'}
-      aria-labelledby={exportRoom ? undefined : `${id}-title`}
-      aria-label={exportRoom ? '방 편집' : undefined}
+      className="settings"
+      aria-labelledby={`${id}-title`}
       aria-describedby={help ? `${id}-desc` : undefined}
       onCancel={(e) => {
         e.preventDefault()
-        if (!exportRoom && !paletteBusy && !gameBusy) close()
+        if (!paletteBusy && !gameBusy) close()
       }}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {exportRoom ? <RoomEditor gameId={gameId} name={exportRoom} backLabel="내보내기로 돌아가기"
-        onBack={() => setExportRoom(null)} /> : <>
       {godotImportNotice}
       <div className="settings-head">
         <div className="settings-title">
@@ -557,8 +557,12 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
           </details>
         </div>
       )}
-      {view && form && tab === 'export' && <div className="settings-grid" hidden={help}>
-        <GameExport key={gameId + ':' + view.path} gameId={gameId} onOpenRoom={setExportRoom} />
+      {view && form && visitedExport && <div className="settings-grid" hidden={help || tab !== 'export'}>
+        <GameExport key={gameId + ':' + view.path} gameId={gameId} active={tab === 'export' && !editingRoom}
+          onOpenRoom={(name, registered) => void changeGame(async () => {
+            await Promise.all([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()])
+            onOpenRoom(name, registered)
+          })} />
         <ExportExclusions key={view.path} gameId={gameId} />
       </div>}
       {view && form && <div className="settings-grid" hidden={help || tab !== 'agent'}>
@@ -611,7 +615,6 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
           : <p className="caption">{tab === 'game' ? '' : '자동 저장'}</p>}
         <Button disabled={paletteBusy || gameBusy} onClick={close}>닫기</Button>
       </div>
-      </>}
     </dialog>
   )
 }

@@ -212,7 +212,10 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
     <p id={`${blockedId}-description`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{descriptionMissing && '설명 필요'}</p>
     {choices && setup && <div className="room-list-materials">
       {choices.tilesets.length === 0 && <p className="caption">{viewName(setup.view)} {setup.tileSize}px 0개 · 없으면 색 블록 바닥</p>}
-      <Button variant="text" onClick={onImport}>aixel에서 가져오기</Button>
+      <Button variant="text" onClick={() => {
+        if (picked.tilesets === null && used.tilesets.length) update({ picked: used })
+        onImport()
+      }}>aixel에서 가져오기</Button>
     </div>}
     {choices && MAP_ASSET_FIELDS.some(({ key }) => choices[key].length > 0) && <details>
       <summary>쓸 재료 · {MAP_ASSET_FIELDS.reduce((count, { key }) => count + choices[key].length, 0)}개</summary>

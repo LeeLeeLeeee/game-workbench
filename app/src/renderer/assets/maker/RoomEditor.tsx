@@ -1,5 +1,5 @@
 import { GameCodeHandoff } from '../GameCodeHandoff'
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
@@ -252,7 +252,7 @@ interface EditorProps {
   onBack: () => void
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
-  initialTool?: RoomAssetRequest['tool']
+  initialTool?: RoomAssetRequest['tool'] | 'place'
   /** `tool`: open that room's editor on this tool (W65d: 「그 방 열기」 from an exit opens it on 출구). */
   onOpenMaterial?: (name: string, registered?: boolean, tool?: RoomAssetRequest['tool']) => void
   onRoomCreated?: (name: string) => void
@@ -282,7 +282,14 @@ const exitTitle = (id: string, index: number): string => isEditorExitName(id) ? 
 /** Screen pixels of horizontal drag per 90° turn of the view (W96 「돌려 보기」). */
 const TURN_STEP = 48
 
+// A room behind the export route must reopen from disk, including the current start room.
+export const RoomEditorActive = createContext(true)
+
 export function RoomEditor(props: EditorProps) {
+  return useContext(RoomEditorActive) ? <OpenRoomEditor {...props} /> : null
+}
+
+function OpenRoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [{ attempt, edit }, setRequest] = useState({ attempt: 0, edit: false })
   const [loaded, setLoaded] = useState<{ attempt: number; room: RoomOpen } | null>(null)

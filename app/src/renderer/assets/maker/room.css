@@ -8,11 +8,10 @@
   padding: 4px 6px;
 }
 .room-controls, .room-create { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.room-create-screen, .settings-room {
+.room-create-screen {
   width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   color: var(--white); background: var(--charcoal);
 }
-.settings-room[open] { display: flex; flex-direction: column; }
 .room-create { max-width: 600px; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 16px; margin: auto; padding: 24px; }
 .room-create h2 { margin: 0; }
 .room-create input[type="number"] { width: 58px; }
