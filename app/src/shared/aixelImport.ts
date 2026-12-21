@@ -234,6 +234,7 @@ export type AixelImportChoice =
       motion: string | null
       pixels: AixelPixelCounts | null
       related?: string[]
+      wallSet?: true
       propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number }
       effectLayers?: true
       /** M41: a moving tileset is chosen as one group. `bundleMoves` = the arriving version has water cuts. */
@@ -310,12 +311,20 @@ export type AixelPlanStatus =
   /** Cannot import; `why` says why (older version, same version with other content, other library, unreadable bundle). */
   | 'blocked'
 
+export interface AixelImportComparison {
+  bundleHash: string
+  manifestHash: string | null
+  files: { path: string; hash: string | null }[]
+}
+
 export interface AixelImportPlan {
   /**
    * Hash over the bundle hash, every game file the plan read (registered folder, registration record,
    * lock file, skill files, settings) and the choice list. applyAixelImport rebuilds the plan and refuses on a mismatch.
    */
   planHash: string
+  comparison?: AixelImportComparison
+  unreadableBundle?: true
   status: AixelPlanStatus
   /** Korean sentence; set when status is blocked. */
   why: string | null
@@ -354,6 +363,7 @@ export interface AixelImportPlan {
 export interface AixelImportApply {
   bundle: string
   planHash: string
+  comparison?: AixelImportComparison
   /** One answer per choice id of the plan. */
   answers: Record<string, AixelImportAnswer>
   /** Returned when the selected replacement does not fit rooms that use it. */
@@ -386,7 +396,7 @@ export type AixelImportResult =
       gameConnection?: string
     }
   /** Game or bundle changed after the plan was read. Nothing written; read the plan again. */
-  | { status: 'stale'; why: string }
+  | { status: 'stale'; why: string; gameChanged?: boolean }
   /** Answers missing or not matching a choice. Nothing written. */
   | { status: 'needs-choices'; missing: string[]; why: string }
   /** The selected replacement does not fit rooms that use it. Nothing written. */

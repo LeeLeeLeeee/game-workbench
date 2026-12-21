@@ -4,7 +4,7 @@ import { PLAY_ID } from '../../shared/playAssets'
 import { isRecord } from '../workbench'
 import { aixelEdition } from './aixelBundle'
 import { aixelEffectName, aixelUuid } from './aixelIdentity'
-import { registrationJson, registrationPath } from './registrationOutput'
+import { registrationBytes, registrationPath } from './registrationOutput'
 import { validHash } from './registrationState'
 
 export const effectSetRoot = 'assets/effect-sets'
@@ -15,8 +15,9 @@ interface InstalledSet extends InstalledAixelEffectSet {
   importedAt: string
 }
 
-export function readSet(game: string, id: string): InstalledSet | null {
-  const raw = registrationJson(game, effectSetRoot + '/' + id + '/set.json')
+export function readSet(game: string, id: string,
+  bytes = registrationBytes(game, effectSetRoot + '/' + id + '/set.json')): InstalledSet | null {
+  const raw: unknown = bytes === null ? undefined : JSON.parse(bytes.toString('utf8'))
   if (!isRecord(raw) || raw.version !== 1 || raw.id !== id || typeof raw.name !== 'string' || !raw.name.trim() ||
       !validHash(raw.bundleHash) || typeof raw.importedAt !== 'string' || !isRecord(raw.phases) || !isRecord(raw.source)) return null
   const { libraryId, assetId, exportVersion, type } = raw.source

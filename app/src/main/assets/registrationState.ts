@@ -163,8 +163,10 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
   }
   if (raw.preservedBackups !== undefined) {
     const outputs = raw.kind === 'map' ? mapRootOutputs : choiceOutputs(raw.kind, asset)
+    // Legacy wall shading may survive as an archived original after a replacement.
+    const backupOutputs = raw.kind === 'wall' ? [...outputs, 'shade.png'] : outputs
     if (!Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
-      !isRecord(file) || typeof file.path !== 'string' || (!outputs.includes(file.path) && !characterPartOutput(raw.kind, file.path) &&
+      !isRecord(file) || typeof file.path !== 'string' || (!backupOutputs.includes(file.path) && !characterPartOutput(raw.kind, file.path) &&
         !registrationChoicePath(raw.kind, asset, file.path, 'output')) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
       throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')

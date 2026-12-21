@@ -4,7 +4,7 @@ import { basename, join, relative, sep } from 'node:path'
 import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { tileMotionKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
 import { isTilesetMotionPath, readTilesetMotion } from '../../shared/maker/tileset'
-import { wallFormat } from '../../shared/maker/wall'
+import { readBoxWallOutput, readQuarterBoxWallOutput, wallFormat } from '../../shared/maker/wall'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { aixelAssetName, type AixelBundle } from './aixelBundle'
@@ -21,6 +21,7 @@ type TileBundle = Extract<AixelBundle, { kind: AixelTileKind }>
 const settingsPath = '.workbench/settings.json'
 const lowWall = 'walls-low.png'
 const highWall = 'walls.png'
+const wallSpec = 'wall.json'
 const wallShade = 'shade.png'
 const choiceId = (path: string) => 'file:' + path
 const agedEditors = new Set(['tiles.aseprite', 'walls.aseprite'])
@@ -58,8 +59,9 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     try { installedMetadata = tileMetadata(installedBytes, metadata) }
     catch { /* An update can replace unreadable metadata. */ }
   }
+  const incomingMetadata = tileMetadata(bundle.inputs.get(metadata), metadata)
   const format = kind === 'wall' && wallFormat(installedMetadata)
-  if (format && format !== wallFormat(tileMetadata(bundle.inputs.get(metadata), metadata))) {
+  if (format && format !== wallFormat(incomingMetadata)) {
     throw new Error('기존 벽 세트와 형식이 다릅니다. aixel에서 다른 이름의 새 벽 세트로 만들어 보내세요.')
   }
   const oldMaterials = isRecord(previous?.marker) ? readAixelMaterials(previous.marker.materials) : null
@@ -111,7 +113,30 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     deletedMotionFiles: deleted.filter(row => isTilesetMotionPath(row.path)).length,
     deletesVariants: deleted.some(row => row.path === TILESET_VARIANTS),
     picturesEdited: editedRows.some(row => ['tiles.png', 'lower.png', TILESET_VARIANTS].includes(row.path)),
-    bundleMoves: !!readTilesetMotion(tileMetadata(bundle.inputs.get(metadata), metadata)) }
+    bundleMoves: !!readTilesetMotion(incomingMetadata) }
+  // A changed or unreadable box grid cannot be mixed with the new spec.
+  const boxRows = [rows.get(highWall), rows.get(wallSpec), shade].filter(row => row !== undefined)
+  const readBox = format === 'quarter-box' ? readQuarterBoxWallOutput : readBoxWallOutput
+  const oldBox = readBox(installedMetadata)
+  const newBox = readBox(incomingMetadata)
+  const wallSet = (format === 'top-box' || format === 'quarter-box') && newBox &&
+    (!oldBox || oldBox.tileSize !== newBox.tileSize || oldBox.variants !== newBox.variants) &&
+    boxRows.some(row => row.game !== null && row.game !== row.base)
+  if (wallSet) {
+    const picture = rows.get(highWall)
+    let keepGameDisabledReason: string | undefined
+    const local = new Map(boxRows.flatMap(row => {
+      const bytes = readAsset(row.path)
+      return bytes ? [[row.path, bytes] as const] : []
+    }))
+    try { checkTileFiles('wall', local, null) }
+    catch (error) {
+      keepGameDisabledReason = error instanceof Error ? error.message : String(error)
+    }
+    choices.push({ kind: 'file', id: choiceId(highWall), path: highWall, motion: null, pixels: picture?.pixels ?? null,
+      related: boxRows.filter(row => row.path !== highWall).map(row => row.path), wallSet: true,
+      ...(keepGameDisabledReason && { keepGameDisabledReason }) })
+  }
   if (editedRows.length) {
     const first = rows.get('tiles.png')
     choices.push({ kind: 'file', id: choiceId('tiles.png'), path: 'tiles.png', motion: null, pixels: first?.pixels ?? null,
@@ -119,7 +144,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
   }
   for (const row of rows.values()) {
     files.push(row)
-    if (motionTileset || row.path === lowWall) continue
+    if (motionTileset || wallSet || row.path === lowWall) continue
     const pair = row.path === highWall ? rows.get(lowWall) : undefined
     if (!changedInGame(row) && !(pair && changedInGame(pair)) &&
         !(removedEditedVariant && (row.path === TILESET_VARIANTS || row.path === metadata)) &&
@@ -155,7 +180,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     .sort((a, b) => a.path.localeCompare(b.path))
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan }))
   return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash,
-    read, readAsset, current, displayName, rows, metadata, installedMetadata, oldMaterials, motionTileset, tileMotion }
+    read, readAsset, current, displayName, rows, metadata, installedMetadata, oldMaterials, motionTileset, tileMotion, wallSet }
 }
 
 export function persistTileKind(game: string, context: ReturnType<typeof buildTilePlan>, answers: AixelImportApply['answers'],
@@ -173,7 +198,11 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
     return { status: 'kept-installed', dir, asset: gameAsset, from: previous.version, to: previous.version,
       received: [], kept: [tileMotionKeepNotice(context.tileMotion.picturesEdited, context.tileMotion.bundleMoves)] }
   }
-  const takeMeta = context.motionTileset || take(metadata)
+  if (context.wallSet && previous && answers[choiceId(highWall)]?.pick === 'keep-game') {
+    return { status: 'kept-installed', dir, asset: gameAsset, from: previous.version, to: previous.version,
+      received: [], kept: ['게임의 벽 규격과 손수정 그림을 유지했습니다.'] }
+  }
+  const takeMeta = context.motionTileset || context.wallSet || take(metadata)
   const materials = takeMeta ? bundle.materials : oldMaterials
   const selected = new Map<string, Buffer>()
   const received: string[] = []
@@ -188,7 +217,7 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
     const answer = answers[choiceId(path)]?.pick
     const optionalRemoved = (path === TILESET_VARIANTS || path === wallShade || context.motionTileset) && !row.bundle
     const wantsFile = path === wallShade ? wantsShade : wantsVariants
-    const useBundle = context.motionTileset || (optionalRemoved ? answer === 'take-bundle' || !wantsFile && answer !== 'keep-game' : take(path))
+    const useBundle = context.motionTileset || context.wallSet || (optionalRemoved ? answer === 'take-bundle' || !wantsFile && answer !== 'keep-game' : take(path))
     const bytes = useBundle ? bundle.inputs.get(path) : context.readAsset(path)
     if (bytes) selected.set(path, bytes)
     if (useBundle && row.game !== row.bundle) received.push(path)
@@ -246,12 +275,23 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   const at = new Date().toISOString()
   const registrationId = previous?.record.registrationId ?? randomUUID()
   const sourceId = previous?.record.sourceId ?? source.assetId
+  const transactionId = randomUUID()
+  const preservedBackups = [...previous?.record.preservedBackups ?? []]
+  if (context.wallSet) {
+    [...writes.values()].forEach((write, index) => {
+      const row = rows.get(write.path)
+      if (!write.gamePath && row?.game && row.game !== row.bundle) {
+        preservedBackups.push({ path: row.path, transactionId, index })
+      }
+    })
+  }
   const markerFiles = Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes !== null)
     .map(write => [write.path, fileHash(write.bytes)]))
   const record = {
     version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset, kind, dir, registrationId, sourceId, source,
     at: previous?.record.at ?? at, updatedAt: at, revision: (previous?.record.revision ?? 0) + 1,
-    transactionId: randomUUID(), bundleHash: bundle.hash, files, assetJsonFields: [],
+    transactionId, bundleHash: bundle.hash, files, assetJsonFields: [],
+    ...(preservedBackups.length && { preservedBackups }),
     ...(materials ? { aixelMaterials: materials, aixelBundleMaterials: bundle.materials } : {}),
     aixelBundleFiles: bundle.hashes,
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(write => write.gamePath).map(write => [write.path, fileHash(write.bytes)])),

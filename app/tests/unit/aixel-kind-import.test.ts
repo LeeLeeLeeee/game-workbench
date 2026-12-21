@@ -636,7 +636,14 @@ it('bakes the members of a shared skill picture bundle without suggesting their 
     { id: 'body', loop: true }, { id: 'tail', loop: true }, { id: 'glow', loop: true }
   ])
   expect(existsSync(join(game, 'assets/effects', castId, 'baked/latest.json'))).toBe(true)
-  expect(planAixelImport(bundle, game).status).toBe('same')
+  const plan = planAixelImport(bundle, game)
+  expect(plan.status).toBe('same')
+  const setPath = plan.installed!.dir + '/set.json'
+  const edited = { ...read(join(game, setPath)), name: '게임에서 고친 스킬 이름' }
+  writeFileSync(join(game, setPath), data(edited))
+  expect(applyAixelImport(game, { bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {} }))
+    .toMatchObject({ status: 'stale', gameChanged: true, why: expect.stringContaining(setPath + ' 변경') })
+  expect(read(join(game, setPath))).toEqual(edited)
 })
 
 const effectSheetLayer = (id: string, shade = false) => ({
