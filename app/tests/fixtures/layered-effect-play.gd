@@ -29,7 +29,7 @@ func _run() -> void:
 		var attacker := Attacker.new()
 		root.add_child(attacker)
 		var baked = BakedEffects.new()
-		var cast := {"id": 1, "done": false, "ready": false}
+		var cast := {"id": 1, "done": false, "ready": false, "shot": {"x": 100, "y": 100}}
 		var event := {"time": 0, "seq": 0, "kind": "cast", "castId": 1, "direction": {"x": 1, "y": 0}}
 		var projectile: bool = run.get("projectile", false)
 		baked.request(run.effect, "projectile" if projectile else "attacker", Vector2.ZERO, event, cast, 1.0, false, projectile)

@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { expect, test } from '@playwright/test'
 import { bakeEffect } from '../../src/main/assets/effectBake'
-import { newEffectLayer, type SheetSpec } from '../../src/shared/playAssets'
+import { newEffectLayer, newSkill, skillDefinition, type SheetSpec } from '../../src/shared/playAssets'
 
 // M38 E6 (m38-effect-layers.md 2절, 6-4): Godot plays a layer effect the app baked. Each layer's lasts ends it at
 // the lifetime formula, add layers get the additive material, a changed or misplaced layer file stops the effect, an
@@ -120,6 +120,91 @@ test('M38 E6: Godot이 레이어 이펙트를 수명 식대로 틀고, 더하기
     // 날아감 칸: nativeValues라 옛 그림 길로 가지 않고 층마다 지연(폭발 50ms)을 지킴.
     expect(ids(projectile.times[0])).not.toContain('boom')
     expect(ids(projectile.times[1])).toContain('boom')
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('Godot keeps native and legacy projectile pictures on the judgment shape until impact', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const game = mkdtempSync(join(tmpdir(), 'wb-projectile-picture-'))
+  try {
+    cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(__dirname, '../fixtures/projectile-picture.gd'), join(game, 'projectile-picture.gd'))
+    writeFileSync(join(game, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+    const hurtbox = { id: 'body', from: 0, to: 0, box: { x: -2, y: -2, width: 4, height: 4 } }
+    writeFileSync(join(game, 'actor.json'), JSON.stringify({ motions: { attack: { durations: [100], hurtboxes: [hurtbox] } } }))
+    const projectileEffects: Record<string, string> = {}
+    for (const id of ['native', 'legacy']) {
+      const dir = join(game, 'assets/effects', id)
+      const file = id === 'native' ? 'layers/body.png' : 'sheet.png'
+      const sheet: SheetSpec = { file, frameWidth: 16, frameHeight: 16, frameCount: 2, durations: [20, 20], loop: id === 'native', anchor: { x: 8, y: 8 } }
+      const material = { style: 'sheet' as const, sheet }
+      const effect = id === 'native'
+        ? { version: 2, id, name: id, layers: [{ ...newEffectLayer('body', material), attach: 'attacker' }] }
+        : { version: 1, id, name: id, ...material }
+      mkdirSync(join(dir, id === 'native' ? 'layers' : ''), { recursive: true })
+      writeFileSync(join(dir, file), sheetPng(16, 16, 2))
+      writeFileSync(join(dir, 'effect.json'), JSON.stringify(effect))
+      const baked = bakeEffect(game, { effectId: id, seed: 1, sampleMs: 20 })
+      expect(baked, JSON.stringify(baked)).toMatchObject({ ok: true })
+      for (const pierce of [false, true]) {
+        const skillId = id + (pierce ? '-pierce' : '-stop')
+        const skill = newSkill(skillId, skillId, 'actor', 'attack', 1, 0, 'projectile')
+        if (!skill.combat) throw new Error('Expected projectile combat')
+        skill.anchors = { shot: [{ frame: 0, x: 2, y: 0 }] }
+        skill.combat.delivery = { kind: 'projectile', speed: 1000, radius: 1, lifetimeMs: 100, origin: 'shot', pierce }
+        const path = join(game, 'assets/skills', skillId)
+        mkdirSync(path, { recursive: true })
+        writeFileSync(join(path, 'skill.json'), JSON.stringify(skillDefinition(skill)))
+        projectileEffects[skillId] = id
+      }
+    }
+    writeFileSync(join(game, 'workbench-skills.json'), JSON.stringify({ version: 1, projectileEffects }))
+
+    const melee = newSkill('melee', 'melee', 'actor', 'attack', 1, 0, 'melee', 'top')
+    melee.hitboxes = [{ id: 'front', from: 0, to: 0, group: 1, box: { x: 10, y: -3, width: 15, height: 6 } }]
+    melee.effects = [{ effect: 'native', at: 'start', frame: 0, when: 'always', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1, flip: true }]
+    const meleePath = join(game, 'assets/skills/melee')
+    mkdirSync(meleePath, { recursive: true })
+    writeFileSync(join(meleePath, 'skill.json'), JSON.stringify(skillDefinition(melee)))
+
+    const { stdout, stderr } = await run(godot, ['--headless', '--path', game, '--script', 'res://projectile-picture.gd'],
+      { timeout: 20_000, env: { ...process.env, XDG_DATA_HOME: game } })
+    expect(stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
+    type Shape = { kind: string; x: number; y: number }
+    type Frame = { shapes: Shape[]; sprites: [number, number][] }
+    type Cast = { skill: string; view: string; hits: string[]; walls: Shape[]; frames: Frame[] }
+    const line = stdout.split(/\r?\n/).find((text) => text.startsWith('{"runs":'))
+    expect(line, stdout).toBeDefined()
+    const { runs } = JSON.parse(line ?? '') as { runs: Cast[] }
+    expect(runs).toHaveLength(13)
+    for (const { skill, view, hits, walls, frames } of runs) {
+      if (skill === 'melee') {
+        expect(hits).toEqual(['0'])
+        expect(frames[0].shapes[0]?.kind).toBe('rect')
+        for (const frame of frames) expect(frame.sprites).toEqual([[320, 40]])
+        continue
+      }
+      const pierce = skill.endsWith('-pierce')
+      expect(hits, `${view} ${skill}`).toEqual(pierce ? ['0', '1'] : ['0'])
+      expect(walls).toHaveLength(pierce ? 1 : 0)
+      const flying = frames.filter(({ shapes }) => shapes.length)
+      expect(flying.length).toBeGreaterThan(10)
+      expect(flying[0].shapes[0].x).toBeGreaterThan(320)
+      expect(flying.at(-1)?.shapes[0].x).toBeGreaterThan(330)
+      if (view === 'side') expect(flying.at(-1)?.shapes[0].y).toBe(40)
+      else expect(flying.at(-1)?.shapes[0].y).toBeGreaterThan(40)
+      for (const [tick, { shapes, sprites }] of frames.entries()) {
+        const label = `${view} ${skill} tick ${tick}`
+        expect(sprites, label).toHaveLength(shapes.length)
+        for (const [index, { x, y }] of shapes.entries()) {
+          expect(sprites[index][0], label).toBeCloseTo(x, 4)
+          expect(sprites[index][1], label).toBeCloseTo(y, 4)
+        }
+      }
+      expect(frames.at(-1)).toEqual({ shapes: [], sprites: [] })
+    }
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
