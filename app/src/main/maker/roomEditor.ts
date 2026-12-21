@@ -41,7 +41,7 @@ import { captureRoomMaterialRevisions, installedRoomMaterialChanges, roomMateria
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { readRoomWalls, roomResources } from './roomResources'
-import { installedRoomRuntime, legacyInstalledRoomRuntime, previewScripts, refreshInstalledRoomRuntime, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
+import { previewScripts, refreshInstalledRoomRuntime, restorePublishedRoomRuntime, runtimeForRoomPublication, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
@@ -678,11 +678,11 @@ export function inspectRoomLayout(game: string, name: string, source: 'work' | '
 }
 
 export function viewRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = false): RoomOpen {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = false, scripts?: string): RoomOpen {
   const files = roomFiles(game, name)
   const data = readRoomData(files)
   const readOnly = roomVersionProblem(data)
-  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice, layout, edit)
+  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice, layout, edit, scripts)
   const makerPreview = files.inMaker('map-preview.png')
   const gamePreview = files.inGame('map-preview.png')
   const paths = unsupportedMapVersion(data.inGame) ? [gamePreview, makerPreview] : [makerPreview, gamePreview]
@@ -700,11 +700,12 @@ export function openRoom(game: string, name: string, draft?: string, readLegacyP
 }
 
 function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = true): RoomOpen {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = true, scripts?: string): RoomOpen {
   // The registration preview checks for an active lock, so read it before taking the room lock.
   const preview = readRegistration(game, files.maker, name, files.registered).state === 'v1'
     ? registrationPreview(game, name) : undefined
   return inRoom(game, files, () => {
+    if (scripts) restorePublishedRoomRuntime(game, name, scripts)
     const revision = files.revision()
     const versions = roomLayoutVersions(readRoomData(files))
     if (versions && !layout) return { layoutChoice: { ...versions, revision } }
@@ -2316,8 +2317,7 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   const data = { ...map, roomId: files.name, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
   const scene = installedSideScene(game, files.name)
-  const runtime = existsSync(scene) && readFileSync(scene, 'utf8').includes(`path="res://${legacyInstalledRoomRuntime}/room_preview.gd"`)
-    ? legacyInstalledRoomRuntime : installedRoomRuntime
+  const runtime = runtimeForRoomPublication(game, files.name, existsSync(scene) ? readFileSync(scene, 'utf8') : undefined)
   writeInstalledRoomRuntime(game, scripts, runtime)
   writeGeneratedFile(scene, `[gd_scene load_steps=2 format=3]
 

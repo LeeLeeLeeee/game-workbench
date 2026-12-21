@@ -248,8 +248,8 @@ it.each([
   const { onRoomRuntimeBackup } = await import('../../src/main/maker/roomRuntime')
   const notice = vi.fn((directory: string, files: string[]) => {
     expect(directory.startsWith(join(game.path, '.workbench/room-runtime-backups') + '/')).toBe(true)
-    expect(files).toEqual(['room_preview.gd'])
-    expect(readFileSync(join(directory, 'room_preview.gd'), 'utf8')).toBe(edited)
+    expect(files).toEqual([`${relativeRuntime}/room_preview.gd`])
+    expect(readFileSync(join(directory, relativeRuntime, 'room_preview.gd'), 'utf8')).toBe(edited)
     expect(readFileSync(preview, 'utf8')).toBe(edited)
   })
   onRoomRuntimeBackup(notice)

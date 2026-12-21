@@ -1899,7 +1899,7 @@ it('recovers and registers key doors and items with a locked-only picture', () =
   expect(readFileSync(join(game, runtimeFile), 'utf8')).toBe(installedRuntime)
   const backupFolder = join(game, '.workbench', 'room-runtime-backups')
   const [backup] = readdirSync(backupFolder)
-  expect(readFileSync(join(backupFolder, backup, 'room_links.gd'), 'utf8')).toBe(editedRuntime)
+  expect(readFileSync(join(backupFolder, backup, runtimeFile), 'utf8')).toBe(editedRuntime)
   expect(JSON.parse(readFileSync(join(game, dirname(preview.scene.path), 'map.json'), 'utf8'))).toMatchObject({ roomId: name, exits, items })
   const scene = readFileSync(join(game, 'generated/rooms', name, 'published.tscn'), 'utf8')
   expect(JSON.parse(JSON.parse(scene.match(/^map_json = (.+)$/m)![1]))).toMatchObject({
@@ -1921,10 +1921,30 @@ it('publishes a new room with scripts outside the old Workbench runtime', () => 
   expect(readFileSync(links)).toEqual(readFileSync(join(addonScripts, 'room_links.gd')))
 })
 
+it.each(['opening the room', 'trying a version', 'republishing'])('restores the dedicated runtime after an old app republishes, when %s', (operation) => {
+  const { name } = publishExitPictureRoom()
+  const scene = join(game, 'generated/rooms', name, 'published.tscn')
+  const dedicated = 'generated/workbench_room_runtime'
+  const legacy = 'generated/rooms/_runtime'
+  const original = readFileSync(scene, 'utf8')
+  const customNode = '\n[node name="CustomMarker" type="Marker2D" parent="."]\nposition = Vector2(12, 20)\n'
+  const edited = operation === 'republishing' ? original : original + customNode
+  writeFileSync(scene, edited.replace(dedicated, legacy))
+  if (operation === 'opening the room') {
+    expect(viewRoom(game, name, undefined, undefined, undefined, undefined, false, addonScripts)).toHaveProperty('placement')
+  } else if (operation === 'trying a version') {
+    expect(tryRoomVersion(game, name, openRoom(game, name).revision, addonScripts)).toMatchObject({ ok: true })
+  } else {
+    expect(writeRegisteredRoomScene(game, name, addonScripts)).toBeUndefined()
+  }
+  expect(readFileSync(scene, 'utf8')).toBe(edited)
+})
+
 it('keeps an already published room on the legacy runtime when republishing it', () => {
   const { name } = publishExitPictureRoom()
   const scene = join(game, 'generated/rooms', name, 'published.tscn')
   const legacy = 'generated/rooms/_runtime'
+  rmSync(join(game, '.workbench/room-runtime-paths'), { recursive: true, force: true })
   writeFileSync(scene, readFileSync(scene, 'utf8').replace('generated/workbench_room_runtime', legacy))
   const legacyLinks = join(game, legacy, 'room_links.gd')
   mkdirSync(dirname(legacyLinks), { recursive: true })

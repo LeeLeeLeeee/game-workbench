@@ -29,6 +29,8 @@ const waitForChild = { timeout: 5000 }
 const godot = fileURLToPath(new URL('./fixtures/gym/fake-godot.mjs', import.meta.url))
 let root: string
 let log: string
+let teardown: AbortController
+let editorTest: Promise<void> | undefined
 let fixture: ReturnType<typeof aixelTorchFixture>
 const onGodotFailure = vi.fn()
 const calls = (): string[][] => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : []
@@ -44,7 +46,15 @@ function headless(options: Pick<HeadlessGodotOptions, 'ensureImportGamePath' | '
   return runGodotHeadless({ executable: godot, cwd: game, args: ['--headless', '--path', game], ...options })
 }
 
+async function afterEditorExit(exited: Promise<unknown>, signal: AbortSignal, next: () => Promise<void>) {
+  await exited
+  if (signal.aborted) return
+  await next()
+}
+
 beforeEach(() => {
+  teardown = new AbortController()
+  editorTest = undefined
   root = mkdtempSync(join(tmpdir(), 'workbench-aixel-godot-'))
   log = join(root, 'calls')
   fixture = aixelTorchFixture(root)
@@ -60,6 +70,8 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  teardown.abort()
+  await editorTest?.catch(() => undefined)
   await ensureGodotImported(godot, fixture.game).catch(() => undefined)
   await Promise.all(childExits)
   vi.unstubAllEnvs()
@@ -161,10 +173,20 @@ it.each(['already imported', 'ensure import'])('holds a headless run (%s) throug
   expect((await running).code).toBe(0)
 })
 
-it('waits for an import before opening the editor and skips background imports until the editor exits', async () => {
+it('waits for an import before opening the editor and skips background imports until the editor exits', () => {
+  editorTest = checkImportDuringEditor(teardown.signal)
+  return editorTest
+})
+
+async function checkImportDuringEditor(signal: AbortSignal) {
   const { game } = fixture
   const importRelease = join(root, 'import-release')
   const editorRelease = join(root, 'editor-release')
+  const releaseChildren = () => {
+    writeFileSync(importRelease, '')
+    writeFileSync(editorRelease, '')
+  }
+  signal.addEventListener('abort', releaseChildren, { once: true })
   const notice = vi.fn()
   const scene = 'res://room.tscn'
   vi.stubEnv('FAKE_GODOT_IMPORT_RELEASE', importRelease)
@@ -192,18 +214,36 @@ it('waits for an import before opening the editor and skips background imports u
     const editor = vi.mocked(spawn).mock.results[1].value
     const exited = once(editor, 'exit')
     writeFileSync(editorRelease, '')
-    await exited
-    fixture.publish(5, 96)
-    expect(install(godot).status).toBe('updated')
-    await headless()
-    expect(calls().filter(args => args.includes('--import'))).toHaveLength(2)
+    await afterEditorExit(exited, signal, async () => {
+      fixture.publish(5, 96)
+      expect(install(godot).status).toBe('updated')
+      await headless()
+      expect(calls().filter(args => args.includes('--import'))).toHaveLength(2)
+    })
   } finally {
-    writeFileSync(importRelease, '')
-    writeFileSync(editorRelease, '')
+    signal.removeEventListener('abort', releaseChildren)
+    releaseChildren()
     await Promise.allSettled([opening, ensureGodotImported(godot, game)])
     const editor = vi.mocked(spawn).mock.results[1]?.value
     if (editor?.exitCode === null && editor.signalCode === null) await once(editor, 'exit')
   }
+}
+
+it('stops a deferred Godot import when teardown starts before the editor exits', async () => {
+  const { game } = fixture
+  const editorRelease = join(root, 'editor-release')
+  vi.stubEnv('FAKE_GODOT_EDITOR_RELEASE', editorRelease)
+  await openEditor(godot, game)
+  const editor = vi.mocked(spawn).mock.results[0].value
+  const resume = afterEditorExit(once(editor, 'exit'), teardown.signal, async () => {
+    fixture.publish(2, 48)
+    expect(install(godot).status).toBe('updated')
+    await headless()
+  })
+  teardown.abort()
+  writeFileSync(editorRelease, '')
+  await resume
+  expect(calls()).toEqual([['--path', game, '-e']])
 })
 
 it('shows the wait while opening a room in Godot after an import', async () => {

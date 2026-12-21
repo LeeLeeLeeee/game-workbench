@@ -13,6 +13,35 @@ export const legacyInstalledRoomRuntime = 'generated/rooms/_runtime'
 export const installedRoomRuntime = 'generated/workbench_room_runtime'
 const installedRoomRuntimes = [legacyInstalledRoomRuntime, installedRoomRuntime] as const
 const backupFolder = '.workbench/room-runtime-backups'
+const runtimePaths = '.workbench/room-runtime-paths'
+const legacyScript = `path="res://${legacyInstalledRoomRuntime}/room_preview.gd"`
+const dedicatedScript = `path="res://${installedRoomRuntime}/room_preview.gd"`
+
+function runtimePathRecord(game: string, room: string): string {
+  return resolveInside(game, join(runtimePaths, room))
+}
+
+export function runtimeForRoomPublication(game: string, room: string, scene: string | undefined): typeof installedRoomRuntimes[number] {
+  const record = runtimePathRecord(game, room)
+  if (scene?.includes(legacyScript) && !existsSync(record)) return legacyInstalledRoomRuntime
+  writeGeneratedFile(record, installedRoomRuntime + '\n')
+  return installedRoomRuntime
+}
+
+/** Older Workbench versions recreate published.tscn. Retain the intended runtime outside that file. */
+export function restorePublishedRoomRuntime(game: string, room: string, scripts: string): void {
+  if (!existsSync(runtimePathRecord(game, room))) return
+  const path = resolveInside(game, join('generated/rooms', room, 'published.tscn'))
+  if (!existsSync(path)) return
+  const scene = readFileSync(path, 'utf8')
+  const updated = scene.replace(/^[ \t]*\[ext_resource[^\r\n]*\]/gm, resource => {
+    if (!resource.includes(legacyScript)) return resource
+    return resource.replace(legacyScript, dedicatedScript).replace(/[ \t]+uid="[^"]*"/, '')
+  })
+  if (updated === scene) return
+  writeInstalledRoomRuntime(game, scripts, installedRoomRuntime)
+  writeGeneratedFile(path, updated)
+}
 const knownVersions: Record<string, string[]> = versions
 
 let notifyBackup: ((directory: string, files: string[]) => void) | undefined
@@ -49,11 +78,13 @@ export function writeInstalledRoomRuntime(game: string, scripts: string, runtime
       const root = resolveInside(game, backupFolder)
       mkdirSync(root, { recursive: true })
       directory = mkdtempSync(join(root, 'runtime-'))
-      for (const { file, original } of edited) writeFileSync(join(directory, file), original, { flag: 'wx' })
+      const originalFolder = join(directory, runtime)
+      mkdirSync(originalFolder, { recursive: true })
+      for (const { file, original } of edited) writeFileSync(join(originalFolder, file), original, { flag: 'wx' })
     } catch (error) {
       throw new Error(`직접 고친 방 실행 파일을 보관하지 못했습니다. 게임 폴더 안 ${backupFolder} 경로를 확인하세요.`, { cause: error })
     }
-    notifyBackup?.(directory, edited.map(({ file }) => file))
+    notifyBackup?.(directory, edited.map(({ file }) => `${runtime}/${file}`))
   }
   for (const { target, bytes } of files) writeGeneratedFile(target, bytes)
 }
@@ -94,6 +125,12 @@ export function refreshInstalledRoomRuntime(game: string, scripts: string): void
   try {
     for (const runtime of installedRoomRuntimes) {
       if (lstatSync(join(game, runtime), { throwIfNoEntry: false })) writeInstalledRoomRuntime(game, scripts, runtime)
+    }
+    const records = resolveInside(game, runtimePaths)
+    if (existsSync(records)) {
+      for (const entry of readdirSync(records, { withFileTypes: true })) {
+        if (entry.isFile()) restorePublishedRoomRuntime(game, entry.name, scripts)
+      }
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
