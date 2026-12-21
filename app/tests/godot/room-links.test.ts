@@ -76,6 +76,7 @@ it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters th
 
     const checks = ['CLOSED', 'OPEN_FRAME', 'MISSING', 'LOCKED_NOTICE', 'COUNT_NOTICE', 'STAYED', 'OPENED', 'ARRIVED',
       'QUARTER_OUT_OF_RANGE', 'QUARTER_LOCKED', 'QUARTER_OPEN', 'QUARTER_OPEN_NOTICE_EXPIRED',
+      'LEGACY_KEYS_MERGED', 'LEGACY_DOORS_MERGED', 'LEGACY_KEYS_REOPEN',
       'LOCK_WITH_LINK_ERROR', 'LONG_LABEL_FITS', 'INFO_RETURNS_AFTER_WRAP', 'OPEN_WITH_LINK_ERROR', 'LOCK_RETURNS_AFTER_OPEN', 'DOWN_CLEARS_LOCK', 'DOWN_CLEARS_OPEN_TIMER']
     const args = ['--fixed-fps', '60', '--script', 'res://test.gd']
     const source = run(project, ...args)

@@ -454,7 +454,7 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
 }
 
 type QuarterFrame = ReturnType<typeof quarterBoxFrame>
-type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet' | 'exitLayer'> & {
+type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet' | 'exitLayer' | 'doorSetLockRemoved'> & {
   exitWallHeight?: QuarterFrame['height']
 }>>
 const frameSets = (props: FrameProps) => new Set(Object.values(props).flatMap(({ exitSet }) => exitSet ? [exitSet] : []))
@@ -480,7 +480,8 @@ type ExitFrames = { frame: string } & Pick<WallExit, 'openFrame' | 'lockedFrame'
 export function exitSideFrames(props: FrameProps, set: string, side: string | undefined, height?: QuarterFrame['height']): Omit<ExitFrames, 'frameFlip'> | null {
   const named = (state: string) => Object.keys(props).sort().find((name) =>
     props[name].exitSet === set && props[name].exitSide === side &&
-    props[name].exitWallHeight === height && props[name].exitState === state)
+    props[name].exitWallHeight === height && props[name].exitState === state &&
+    (state !== 'locked' || !props[name].doorSetLockRemoved))
   const frame = named('closed')
   if (!frame) return null
   const openFrame = named('open')
@@ -590,11 +591,13 @@ const frameView = (prop: FrameViewFields): CameraView | null => prop.exitWallHei
 
 /** B21 (W99): what does not fit in the pictures picked for an exit (`exitPictureFits`), short notes joined by 「 · 」. */
 export function exitPicturesNote(view: CameraView, exit: Pick<WallExit, DoorPicture | 'opens'>,
-  props: Readonly<Record<string, FrameViewFields>>): string {
+  props: Readonly<Record<string, FrameViewFields & Pick<RoomPropImage, 'doorSetLockRemoved'>>>): string {
   const pictures = (['frame', 'openFrame', ...(exit.opens === 'key' ? ['lockedFrame' as const] : [])] as DoorPicture[])
     .flatMap((picture) => { const name = exit[picture]; return name && Object.hasOwn(props, name) ? [{ picture, prop: props[name] }] : [] })
   const notes = pictures.flatMap(({ picture, prop }) => prop.exitState && !exitStateFits(picture, prop)
     ? [`${DOOR_STATE_LABEL[DOOR_PICTURE_STATE[picture]]}에 ${DOOR_STATE_LABEL[prop.exitState]} 그림`] : [])
+  if (exit.opens === 'key' && exit.frame && (!exit.lockedFrame || exit.lockedFrame === exit.frame) &&
+      props[exit.frame]?.doorSetLockRemoved) notes.push('이 벌에 잠김 그림 없음 · 직접 고르기')
   if (exit.frame && exit.frame === exit.openFrame) notes.push('닫힘·열림 같은 그림')
   const label = (id: CameraView) => CAMERA_VIEWS.find((entry) => entry.id === id)?.label ?? id
   const other = pictures.map(({ prop }) => frameView(prop)).find((drawnFor) => drawnFor && drawnFor !== view)

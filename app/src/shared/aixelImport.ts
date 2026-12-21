@@ -318,6 +318,7 @@ export interface AixelImportComparison {
 }
 
 export interface AixelImportPlan {
+  refreshDoorSet?: boolean
   /**
    * Hash over the bundle hash, every game file the plan read (registered folder, registration record,
    * lock file, skill files, settings) and the choice list. applyAixelImport rebuilds the plan and refuses on a mismatch.

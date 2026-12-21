@@ -531,7 +531,11 @@ def wall_grid(layout):
     return layout["walls"] if "walls" in layout else [[None] * len(row) for row in layout["terrain"]]
 
 
-def rebase_structure(original, latest, strokes, doors):
+def initial_exit_fields(view):
+    return {"framePosition": "cell"} if view == "top-down" else {}
+
+
+def rebase_structure(original, latest, strokes, doors, view):
     before, saved = wall_grid(original), wall_grid(latest)
     old_exits = {e["id"]: e for e in original.get("exits", [])}
     saved_exits = {e["id"]: e for e in latest.get("exits", [])}
@@ -541,8 +545,9 @@ def rebase_structure(original, latest, strokes, doors):
     accepted = {}
     for name, door in doors.items():
         x, y = cell = tuple(door["cell"])
-        if ((old_exits.get(name) != saved_exits.get(name) and saved_exits.get(name) != door)
-                or (old_cells.get(cell) != saved_cells.get(cell) and saved_cells.get(cell) != door)
+        wanted = door if name in old_exits else initial_exit_fields(view) | door
+        if ((old_exits.get(name) != saved_exits.get(name) and saved_exits.get(name) != wanted)
+                or (old_cells.get(cell) != saved_cells.get(cell) and saved_cells.get(cell) != wanted)
                 or (saved[y][x] is not None and before[y][x] != saved[y][x])):
             conflicts.add(cell)
         else:
@@ -577,7 +582,7 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
     exits = {entry["id"]: entry for entry in old_exits}
     top = s["view"] == "top-down"
     for name, door in doors.items():
-        saved = exits.get(name, {"framePosition": "cell"} if top else {})
+        saved = exits.get(name, initial_exit_fields(s["view"]))
         # The exit keeps its opening condition and link when the command supplies pictures.
         if not top:
             replace = {"id", "cell", "frame", "openFrame"}
@@ -630,18 +635,19 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
                     raise ValueError(f"{key}: 쿼터뷰 상자 벽은 세트 이름만 쓰고 방의 「앞벽 낮게」로 높이를 정합니다.")
     if s["view"] == "quarter" and exits and (boxes or manual_doors):
         low_front = layout.get("lowFrontWalls") is True
-        frames = registered_door_frames(registered_root(d), s["tileSize"], quarter=True)
+        frames, withdrawn = registered_door_frames(registered_root(d), s["tileSize"], quarter=True)
         exits, stats["doorNotes"] = reframe_quarter_exits(
             walls, exits, previous, old_exits, frames, manual_doors, doors, boxes, low_front,
-            prior_low_front is not None and low_front != prior_low_front)
+            prior_low_front is not None and low_front != prior_low_front, withdrawn=withdrawn)
 
     if strokes or doors:
         for name in sorted(names):
             wall_set = sets[name]
             declarations[name] = {key: wall_set[key] for key in ("name", "height", "lowHeight")}
         if top and exits:
-            frames = registered_door_frames(registered_root(d), s["tileSize"])
-            exits = reframe_top_exits(walls, exits, previous, old_exits, frames, manual_doors & doors.keys(), sets)
+            frames, withdrawn = registered_door_frames(registered_root(d), s["tileSize"])
+            exits = reframe_top_exits(walls, exits, previous, old_exits, frames, manual_doors & doors.keys(), sets,
+                                     withdrawn=withdrawn)
             for exit in exits:
                 door = doors.get(exit["id"], {})
                 if "openFrame" not in door:
@@ -1020,7 +1026,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if original_layout is None:
                 original_layout = layout
             elif strokes or doors:
-                active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors)
+                active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors, s["view"])
             structure, wall_sets, wall_stats = room_structure(
                 d, s, layout, active_strokes, active_doors, manual_doors & active_doors.keys(), height, prior_low_front)
             quarter_box = s["view"] == "quarter" and any(wall.get("shape") == "box" for wall in wall_sets.values())

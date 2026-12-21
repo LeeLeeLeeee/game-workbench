@@ -34,9 +34,9 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 	if not player.is_empty():
 		_last = player.node.position
 		facing = Vector2.LEFT if player.left else Vector2.RIGHT
-		var chosen := _pick_for(player, skills.values(), used)
-		if not chosen.main.is_empty():
-			player_play = _play(player, chosen.main)
+		var attacks := _configured_attacks(player, skills.values(), used)
+		if not attacks.is_empty():
+			player_play = attacks[0].play
 		if player_play != null:
 			hint = "Z 공격"
 			player_play.hit_received.connect(_on_enemy_hit)
@@ -57,16 +57,11 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
 		if player.is_empty():
 			continue
-		var chosen := _pick_for(enemy, skills.values(), used)
-		for id: String in [chosen.main, chosen.ranged if enemy.role == "boss" else ""]:
-			if id.is_empty():
-				continue
-			var play := _play(enemy, id)
-			if play == null:
-				continue
+		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
+			var play: Node2D = attack.play
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
 			play.hit_received.connect(_on_player_hit.bind(play))
-			enemy.plays.append({"play": play, "reach": _reach(skills[id]), "thrown": _kind(skills[id]) == "projectile"})
+			enemy.plays.append(attack)
 	# Hits on the hero go to player_life.gd through side_fight.gd's _on_player_hit (W62a).
 	if _life() != null:
 		_life().fell.connect(_let_go_of_hero)

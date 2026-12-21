@@ -34,6 +34,7 @@ var _core
 var _attacker: Node2D
 var _sprite: Node2D
 var _attack_pose: Callable
+var _projectile_position: Callable
 var _motion := {}
 var _motion_ms := 0
 var _uses_weapon := false
@@ -103,6 +104,7 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	var sprite: Variant = attacker if attacker is Sprite2D or attacker is AnimatedSprite2D else options.get("sprite")
 	_sprite = sprite if sprite is Sprite2D or sprite is AnimatedSprite2D else null
 	_attack_pose = options.get("attackPose", Callable())
+	_projectile_position = options.get("projectilePosition", Callable())
 	_motion = motion
 	_motion_ms = durations.reduce(func(total, ms): return total + int(ms), 0)
 	_uses_weapon = data.get("effects", []).any(func(ref): return ref.get("attach") == "weapon") \
@@ -336,6 +338,9 @@ func _cue_point(current: Dictionary) -> Dictionary:
 
 func get_attacker_z_index() -> int:
 	return _attacker.z_index
+
+func projectile_display_position(point: Vector2) -> Vector2:
+	return _projectile_position.call(point) if _projectile_position.is_valid() else point
 
 func get_baked_anchor(attach: String, event: Dictionary, current: Dictionary):
 	if attach == "weapon": return _weapon_anchor(current, true)

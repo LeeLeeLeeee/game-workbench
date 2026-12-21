@@ -1436,13 +1436,13 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           <button type="button" className="ai-go" onClick={next.go}>{next.label}</button></>
           : <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button>
       })()
-        : plan.status !== 'same' && result?.status !== 'already-installed' && <>
+        : (plan.status !== 'same' || plan.refreshDoorSet) && result?.status !== 'already-installed' && <>
           {installing && busy !== plan.source.assetId && <span className="ai-sub">다른 에셋 가져오는 중</span>}
           {plan.shadowChange && !roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => choose(null)}>취소</button>}
           {roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => setResult(null)}>취소</button>}
           {plan.kind === 'character' && values && <span className="ai-sub ai-import-role">{values.displayName.trim() || plan.name} · {roleLabel(values.role)}</span>}
-          <button type="button" className={roomApproval ? 'ai-go ai-confirm' : 'ai-go'} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !planFits || left > 0 || nameMissing || plan.status === 'blocked'} onClick={() => void install(roomApproval?.roomApproval)}>
-            {busy === plan.source.assetId ? '가져오는 중' : roomApproval ? '확인하고 가져오기' : failed ? '다시 시도' : keepingGame ? '게임 쪽 유지' : '가져오기'}</button>
+          <button type="button" className={roomApproval ? 'ai-go ai-confirm' : 'ai-go'} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !planFits || (!plan.refreshDoorSet && left > 0) || nameMissing || plan.status === 'blocked'} onClick={() => void install(roomApproval?.roomApproval)}>
+            {busy === plan.source.assetId ? '가져오는 중' : roomApproval ? '확인하고 가져오기' : failed ? '다시 시도' : plan.refreshDoorSet ? '문틀 벌 기록 갱신' : keepingGame ? '게임 쪽 유지' : '가져오기'}</button>
         </>}
     </footer>}
   </div>

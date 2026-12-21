@@ -2178,6 +2178,20 @@ def test_exit_frame_draws_over_same_row_front_wall_at_odd_tile_size(frame_positi
     assert preview.getpixel((24, 24)) == (255, 0, 0, 255)
 
 
+@pytest.mark.parametrize("view", ["top-down", "side", "quarter"])
+def test_rebase_new_exit_uses_the_same_frame_position_as_the_command(view):
+    door = {"id": "gate", "cell": [0, 0]}
+    original = {"terrain": [[0]], "exits": []}
+    fitted = {**door, "framePosition": "cell"}
+    same = fitted if view == "top-down" else door
+    different = door if view == "top-down" else fitted
+    for saved, conflicts in [(same, []), (different, [(0, 0)])]:
+        latest = {**original, "exits": [saved]}
+        _, accepted, actual = map_tool.rebase_structure(original, latest, [], {"gate": door}, view)
+        assert actual == conflicts
+        assert accepted == ({} if conflicts else {"gate": door})
+
+
 def test_cli_exit_frame_position_defaults_only_for_new_top_down_exits(map_dir, tmp_path):
     fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
     subprocess.run([sys.executable, str(fixture), str(tmp_path)], check=True)

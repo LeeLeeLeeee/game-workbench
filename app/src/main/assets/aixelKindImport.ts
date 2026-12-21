@@ -10,6 +10,7 @@ import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { aixelAssetName, aixelEffectName, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
+import { readDoorSetPublication, readInstalledDoorCell } from './aixelDoorSet'
 import { aixelMaker, installedPoseCharacter, readInstalledAixel } from './aixelInstalled'
 import { itemFits, itemProduction, propFits, sheetFits } from './aixelKindBundle'
 import { fileHash, readAixelLayout } from './aixelMerge'
@@ -346,7 +347,13 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   }
   const displayName = typeof raw?.name === 'string' && kind === 'effect' ? raw.name
     : typeof current?.displayName === 'string' ? current.displayName : bundle.name
+  const aixelDoorSet = kind === 'prop' ? readDoorSetPublication(folder, source, incomingMeta) : undefined
+  const installedDoor = readInstalledDoorCell(previous?.marker)
+  const refreshDoorSet = !!(same && aixelDoorSet && installedDoor?.assetId === source.assetId &&
+    installedDoor.libraryId === source.libraryId && installedDoor.exportVersion === source.exportVersion &&
+    JSON.stringify(installedDoor.publication) !== JSON.stringify(aixelDoorSet))
   const plan = {
+    ...(refreshDoorSet && { refreshDoorSet }),
     status: same ? 'same' : previous ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind, bundle: folder, exportedAt: bundle.exportedAt,
     installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version, displayName, importedAt: previous.record.updatedAt, base: 'import' } : null,
@@ -358,8 +365,8 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))]
     .sort((a, b) => a.path.localeCompare(b.path))
-  const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan }))
-  return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash,
+  const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan, aixelDoorSet }))
+  return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash, aixelDoorSet,
     read, readAsset, current, displayName, raw, locals, image, metadata, poses, grouped, forcedBundle, defaults,
     layeredProp, firstCutEdited, layerRows,
     incomingImage, incomingMeta, incomingPoses, localMeta, localPoses, gameTarget, bundleTarget, gameTargetName, bundleTargetName,
@@ -523,7 +530,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
   const markerFiles = Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes !== null && !write.path.startsWith('baked/'))
     .map(write => [write.path, fileHash(write.bytes)]))
   add(REGISTRATION_MARKER, registrationJsonBytes({ version: 1, sourceId, registrationId, source, kind,
-    profile: bundle.profile, rig: bundle.rig, files: markerFiles }))
+    profile: bundle.profile, rig: bundle.rig, files: markerFiles, aixelDoorSet: context.aixelDoorSet }))
   const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
   const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent', settingsHash: context.settingsHash,

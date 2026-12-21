@@ -28,7 +28,7 @@ export type RoomPlacement = EditableMap & {
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set (W93), chosen by the wall an exit stands in. */
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
   exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor'
-  exitWallHeight?: ExitFrameFields['exitWallHeight'] }
+  exitWallHeight?: ExitFrameFields['exitWallHeight']; doorSetLockRemoved?: boolean }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string }
 export interface RoomActorImage extends RoomItemImage {
