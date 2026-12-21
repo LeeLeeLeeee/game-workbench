@@ -9,12 +9,23 @@ import { applyImport, planImport } from '../../src/main/aixel/importApi'
 import { ensureGodotImported, openEditor, playGodotScene, reimportGodot, runGodotHeadless, type HeadlessGodotOptions } from '../../src/main/infra/godotRunner'
 import { aixelTorchFixture } from '../fixtures/aixel-torch'
 
-const { processList } = vi.hoisted(() => ({ processList: vi.fn(() => '') }))
+const { processList, childExits } = vi.hoisted(() => ({
+  processList: vi.fn(() => ''),
+  childExits: [] as Promise<void>[]
+}))
 vi.mock('node:child_process', async importOriginal => {
   const actual = await importOriginal<typeof import('node:child_process')>()
-  return { ...actual, spawn: vi.fn(actual.spawn), execFileSync: processList }
+  const spawnWithExit = (...args: Parameters<typeof spawn>) => {
+    const child = actual.spawn(...args)
+    childExits.push(new Promise<void>(resolve => child.once('close', () => resolve())))
+    return child
+  }
+  return { ...actual, spawn: vi.fn(spawnWithExit), execFileSync: processList }
 })
 
+// A busy test runner can take longer to start and reap the fake Godot processes.
+vi.setConfig({ testTimeout: 15_000 })
+const waitForChild = { timeout: 5000 }
 const godot = fileURLToPath(new URL('./fixtures/gym/fake-godot.mjs', import.meta.url))
 let root: string
 let log: string
@@ -39,6 +50,7 @@ beforeEach(() => {
   fixture = aixelTorchFixture(root)
   mkdirSync(join(fixture.game, '.godot'))
   processList.mockReset().mockReturnValue('')
+  childExits.length = 0
   vi.mocked(spawn).mockClear()
   onGodotFailure.mockClear()
   vi.stubEnv('FAKE_GODOT_LOG', log)
@@ -47,7 +59,9 @@ beforeEach(() => {
   expect(initial.status, JSON.stringify(initial)).toBe('installed')
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await ensureGodotImported(godot, fixture.game).catch(() => undefined)
+  await Promise.all(childExits)
   vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
@@ -60,7 +74,7 @@ it('returns the installation while Godot imports and holds headless runs until t
 
   const running = headless()
   try {
-    await vi.waitFor(() => expect(calls()).toEqual([['--headless', '--path', fixture.game, '--import']]), { timeout: 1500 })
+    await vi.waitFor(() => expect(calls()).toEqual([['--headless', '--path', fixture.game, '--import']]), waitForChild)
   } finally {
     writeFileSync(release, '')
     await running
@@ -95,13 +109,13 @@ it('runs one more import if a newer picture is installed during the current scan
 
   let running: ReturnType<typeof headless> | undefined
   try {
-    await vi.waitFor(() => expect(calls()).toEqual([importArgs]))
+    await vi.waitFor(() => expect(calls()).toEqual([importArgs]), waitForChild)
     vi.stubEnv('FAKE_GODOT_IMPORT_RELEASE', nextRelease)
     fixture.publish(3, 64)
     expect(install(godot).status).toBe('updated')
     running = headless()
     writeFileSync(release, '')
-    await vi.waitFor(() => expect(calls()).toEqual([importArgs, importArgs]))
+    await vi.waitFor(() => expect(calls()).toEqual([importArgs, importArgs]), waitForChild)
   } finally {
     writeFileSync(release, '')
     writeFileSync(nextRelease, '')
@@ -132,12 +146,12 @@ it.each(['already imported', 'ensure import'])('holds a headless run (%s) throug
   const importing = reimportGodot(godot, game)
   const running = headless({ ensureImportGamePath: mode === 'ensure import' ? game : undefined })
   try {
-    await vi.waitFor(() => expect(calls()).toEqual([importArgs]))
+    await vi.waitFor(() => expect(calls()).toEqual([importArgs]), waitForChild)
     vi.stubEnv('FAKE_GODOT_IMPORT_RELEASE', nextRelease)
     fixture.publish(2, 48)
     expect(install(godot).status).toBe('updated')
     writeFileSync(release, '')
-    await vi.waitFor(() => expect(calls().filter(args => args.includes('--import'))).toHaveLength(2))
+    await vi.waitFor(() => expect(calls().filter(args => args.includes('--import'))).toHaveLength(2), waitForChild)
     expect(vi.mocked(spawn).mock.calls.map(call => call[1])).toEqual([importArgs, importArgs])
   } finally {
     writeFileSync(release, '')
@@ -159,7 +173,7 @@ it('waits for an import before opening the editor and skips background imports u
   expect(install(godot).status).toBe('updated')
   let opening: Promise<void> | undefined
   try {
-    await vi.waitFor(() => expect(calls()).toHaveLength(1))
+    await vi.waitFor(() => expect(calls()).toHaveLength(1), waitForChild)
     opening = openEditor(godot, game, scene, notice)
     expect(notice.mock.calls).toEqual([[true]])
     expect(spawn).toHaveBeenCalledTimes(1)
@@ -168,7 +182,7 @@ it('waits for an import before opening the editor and skips background imports u
     writeFileSync(importRelease, '')
     await opening
     expect(notice.mock.calls).toEqual([[true], [false]])
-    await vi.waitFor(() => expect(calls()[1]).toEqual(['--path', game, '-e', scene]))
+    await vi.waitFor(() => expect(calls()[1]).toEqual(['--path', game, '-e', scene]), waitForChild)
 
     fixture.publish(4, 80)
     expect(install(godot).status).toBe('updated')
