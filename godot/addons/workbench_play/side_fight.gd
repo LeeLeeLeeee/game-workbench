@@ -4,6 +4,7 @@ extends Node2D
 ## one node per attacker skill, as README.md 「공격 시작과 피격 처리」 shows.
 
 const PLAY := "res://addons/workbench_play/workbench_play.gd"
+const Assets = preload("assets.gd")
 const SideBody = preload("side_body.gd")
 const Directions = preload("directions.gd")
 const SKILLS := "res://assets/skills"
@@ -39,7 +40,7 @@ var _z_down := false
 ## Picks a character's skills from skill.json contents: the ones the game uses (a name in workbench-skills.json) first,
 ## then by id in natural order (skill-2 before skill-10). "main" is the first, "ranged" the first other one that is thrown
 ## (projectile), for a boss to use from afar. Ids are "" when there is none.
-static func pick(skills: Array, used: Dictionary, character: String) -> Dictionary:
+static func _ranked_skills(skills: Array, used: Dictionary, character: String) -> Array:
 	var own := skills.filter(func(skill) -> bool:
 		return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
 			and _kind(skill) in KINDS)
@@ -47,6 +48,10 @@ static func pick(skills: Array, used: Dictionary, character: String) -> Dictiona
 		if used.has(a.id) != used.has(b.id):
 			return used.has(a.id)
 		return String(a.id).naturalnocasecmp_to(b.id) < 0)
+	return own
+
+static func pick(skills: Array, used: Dictionary, character: String) -> Dictionary:
+	var own := _ranked_skills(skills, used, character)
 	var result := {"main": "", "ranged": ""}
 	if own.is_empty():
 		return result
@@ -57,29 +62,39 @@ static func pick(skills: Array, used: Dictionary, character: String) -> Dictiona
 			break
 	return result
 
-func _pick_for(fighter: Dictionary, skills: Array, used: Dictionary) -> Dictionary:
-	var ready := skills.filter(func(skill: Dictionary) -> bool:
-		return skill.get("character") == fighter.mark.asset and _has_attack_motion(fighter, skill))
-	return pick(ready, used, fighter.mark.asset)
+func _ready_skills(fighter: Dictionary, skills: Array, used: Dictionary) -> Array:
+	return _ranked_skills(skills, used, fighter.mark.asset).filter(func(skill: Dictionary) -> bool:
+		return _has_attack_motion(fighter, skill))
+
+func _configured_attacks(fighter: Dictionary, skills: Array, used: Dictionary, boss := false) -> Array[Dictionary]:
+	var attacks: Array[Dictionary] = []
+	for skill: Dictionary in _ready_skills(fighter, skills, used):
+		var thrown := _kind(skill) == "projectile"
+		if not attacks.is_empty() and not thrown:
+			continue
+		var play := _play(fighter, skill.id)
+		if play == null:
+			continue
+		attacks.append({"play": play, "reach": _reach(skill), "thrown": thrown})
+		if not boss or attacks.size() == 2:
+			break
+	return attacks
 
 func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
 	var name: Variant = skill.get("motion")
+	var first: Variant = skill.get("activeStart")
 	var last: Variant = skill.get("activeEnd")
-	if not name is String or name.is_empty() or not (last is int or last is float) or last < 0:
+	if not name is String or name.is_empty() or not (first is int or first is float) or not (last is int or last is float):
 		return false
-	for key: String in fighter.motions:
-		var entry: Variant = fighter.motions[key]
-		if not entry is Dictionary or (key != name and entry.get("of") != name):
-			continue
-		var layout := [entry.get("frameWidth"), entry.get("frameHeight"), entry.get("frameCount")]
-		if not layout.all(func(value: Variant) -> bool:
-			return (value is int or value is float) and value > 0 and value == floor(value)):
-			continue
-		if layout[2] <= last:
-			continue
-		if _has_visible_attack_frames(fighter.folder.path_join(key + ".png"), int(layout[0]), int(layout[1]), int(layout[2])):
-			return true
-	return false
+	var timing := Assets.motion({"motions": fighter.motions}, name, 10.0)
+	if timing.is_empty() or first < 0 or last < first or timing.durations.size() <= last:
+		return false
+	var layout := [timing.get("frameWidth"), timing.get("frameHeight"), timing.get("frameCount")]
+	if not layout.all(func(value: Variant) -> bool:
+		return (value is int or value is float) and value > 0 and value == floor(value)):
+		return false
+	return layout[2] > last and _has_visible_attack_frames(fighter.folder.path_join(timing.name + ".png"),
+		int(layout[0]), int(layout[1]), int(layout[2]))
 
 func _has_visible_attack_frames(path: String, width: int, height: int, count: int) -> bool:
 	var image: Image
@@ -149,9 +164,9 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if fighter.mark.get("tag", "") in HP and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
-		var chosen := _pick_for(player, skills.values(), used)
-		if not chosen.main.is_empty():
-			player_play = _play(player, chosen.main)
+		var attacks := _configured_attacks(player, skills.values(), used)
+		if not attacks.is_empty():
+			player_play = attacks[0].play
 		if player_play != null:
 			hint = "Z 공격"
 			player_play.hit_received.connect(_on_enemy_hit)
@@ -175,16 +190,11 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
 		if player.is_empty():
 			continue
-		var chosen := _pick_for(enemy, skills.values(), used)
-		for id: String in [chosen.main, chosen.ranged if enemy.role == "boss" else ""]:
-			if id.is_empty():
-				continue
-			var play := _play(enemy, id)
-			if play == null:
-				continue
+		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
+			var play: Node2D = attack.play
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP, {"hurtBoxY": _hurt_box_y.bind(player)})
 			play.hit_received.connect(_on_player_hit.bind(play))
-			enemy.plays.append({"play": play, "reach": _reach(skills[id]), "thrown": _kind(skills[id]) == "projectile"})
+			enemy.plays.append(attack)
 	if _life() != null:
 		_life().fell.connect(_let_go_of_hero)
 
@@ -226,7 +236,7 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	return play
 
 func _play_options(fighter: Dictionary, view: String) -> Dictionary:
-	var options := {"view": view, "sprite": fighter.sprite}
+	var options := {"view": view, "sprite": fighter.sprite, "projectilePosition": _shot_position}
 	var pictures := _character_motion(fighter)
 	if pictures != null:
 		options.attackPose = func(motion: String, way: Vector2) -> Dictionary:
@@ -576,14 +586,16 @@ func _draw_shots_for(play: Node2D) -> void:
 	for shot: Dictionary in play.state.get("shots", []):
 		if _has_projectile_picture(play, shot.id):
 			continue
-		var position := Vector2(shot.x, shot.y)
-		# Collision stays in the room plane. Only the fallback drawing follows the floor height.
-		if room.view == "quarter":
-			var point: Vector2 = room.to_local(position)
-			point.y -= room.height_at(point)
-			position = room.to_global(point)
-		var center := to_local(position)
+		var center := to_local(_shot_position(Vector2(shot.x, shot.y)))
 		draw_circle(center, float(play.delivery.radius), Color("d4d4d5"))
+
+func _shot_position(position: Vector2) -> Vector2:
+	# Quarter-room collision stays in the room plane. Only the drawing follows the floor height.
+	if room.view != "quarter":
+		return position
+	var point: Vector2 = room.to_local(position)
+	point.y -= room.height_at(point)
+	return room.to_global(point)
 
 func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
 	# The preview also runs with the game's installed addon. Check the live layers it actually drew.

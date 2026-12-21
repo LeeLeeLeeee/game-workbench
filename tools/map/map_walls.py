@@ -261,10 +261,7 @@ def registered_door_frames(root, tile, *, quarter=False):
                     or meta.get("exitState") not in ("closed", "open", "locked")):
                 continue
             height = meta.get("exitWallHeight")
-            if quarter and "exitLayer" in meta:
-                continue
-            if "exitWallHeight" in meta and (not quarter or height not in ("high", "low")
-                    or meta.get("tileSize") != tile):
+            if "exitWallHeight" in meta and (height not in ("high", "low") or "exitLayer" in meta):
                 continue
             anchor = meta.get("anchor")
             if not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor):
@@ -272,17 +269,20 @@ def registered_door_frames(root, tile, *, quarter=False):
             with Image.open(registered_file(root, folder.name, f"{folder.name}.png")) as image:
                 if image.format != "PNG":
                     continue
-                if height and (image.size != (tile, tile * 2)
-                        or anchor != [tile // 2, tile * 3 // 2 + (tile + 2) // 4]):
-                    continue
+                size = image.size
                 image.load()
         except (OSError, ValueError):
             continue
-        values = meta["exitSet"], meta["exitSide"], meta["exitState"]
-        frames[folder.name] = (*values, height) if quarter else (*values, meta.get("exitLayer") == "floor")
         if cell := installed_door_cell(root, folder.name):
             cells[folder.name] = cell
-    return frames, {name for name in withdrawn_door_cells(cells) if frames[name][2] == "locked"}
+        if quarter and "exitLayer" in meta:
+            continue
+        if height and (not quarter or meta.get("tileSize") != tile or size != (tile, tile * 2)
+                       or anchor != [tile // 2, tile * 3 // 2 + (tile + 2) // 4]):
+            continue
+        values = meta["exitSet"], meta["exitSide"], meta["exitState"]
+        frames[folder.name] = (*values, height) if quarter else (*values, meta.get("exitLayer") == "floor")
+    return frames, {name for name in withdrawn_door_cells(cells) if name in frames and frames[name][2] == "locked"}
 
 
 def side_frames(names, frame_set, side):

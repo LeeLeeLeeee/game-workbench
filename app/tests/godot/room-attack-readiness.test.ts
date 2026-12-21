@@ -78,10 +78,32 @@ it.skipIf(!existsSync(godot))('assigns Z to an available attack when older skill
 
 it.skipIf(!existsSync(godot))('draws a grey projectile at the quarter room floor height without changing its shot position', () => inProject(project => {
   const output = runGodot(project)
+  expect.soft(output).toContain('QUARTER_NATIVE_PICTURE (96.0, 32.0)')
+  expect.soft(output).toContain('QUARTER_LEGACY_PICTURE (96.0, 32.0)')
+  for (const view of ['TOP', 'SIDE']) {
+    expect.soft(output).toContain(view + '_NATIVE_PICTURE (96.0, 48.0)')
+    expect.soft(output).toContain(view + '_LEGACY_PICTURE (96.0, 48.0)')
+  }
   expect.soft(output).toContain('QUARTER_FLAT true')
   expect.soft(output).toContain('QUARTER_RAISED true')
   expect.soft(output).toContain('QUARTER_PLANE_CLEAR true')
   expect.soft(output).toContain('QUARTER_SHOT_UNCHANGED true')
   expect(output).toContain('TOP_PLANE true')
   expect(output).toContain('SIDE_PLANE true')
+}))
+
+
+it.skipIf(!existsSync(godot))('checks the timing of the same motion variant as the skill will play', () => inProject((project, write) => {
+  const motions = { attack: { ...appearance, frameCount: 2 }, attack_e: { ...appearance, of: 'attack', dir: 'e' }, good: appearance }
+  write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', motions }))
+  for (const [name, motion] of Object.entries(motions)) {
+    write(`assets/hero/${name}.png`, fixturePng(motion.frameCount * 16, 16, data => data.fill(255)))
+  }
+  write('assets/skills/skill-1/skill.json', JSON.stringify(newSkill('skill-1', 'short direct', 'hero', 'attack', 6, 4, 'melee', 'top')))
+  expect.soft(roomPlayerAttack(project, 'hero', rules)).toEqual({ hasSkill: false, motion: '공격' })
+  write('assets/skills/skill-2/skill.json', JSON.stringify(newSkill('skill-2', 'valid', 'hero', 'good', 6, 4, 'melee', 'top')))
+  const output = runGodot(project, '--headless', '--', 'variants')
+  expect.soft(output).toContain('Z_AFTER_SHORT_DIRECT skill-2')
+  write('assets/skills/skill-0/skill.json', JSON.stringify(newSkill('skill-0', 'configure failure', 'hero', 'good', 6, 4, 'melee', 'top')))
+  expect(runGodot(project, '--headless', '--', 'variants')).toContain('Z_AFTER_CONFIGURE skill-2')
 }))

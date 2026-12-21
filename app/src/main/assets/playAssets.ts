@@ -14,6 +14,7 @@ import { skillSoundIds } from '../../shared/skillFeedback'
 import { within } from '../infra/pathGuard'
 import { DISPLAY_EDGE } from '../../shared/display'
 import { isRecord } from '../../shared/validators'
+import { isDirectionId } from '../../shared/animation'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { deleteSkillPathLink } from './pathStore'
 import { readSkillNames, setSkillProjectileEffect, skillNamesForDeletion } from './skillNames'
@@ -316,15 +317,41 @@ export function readMotionNameRules(file: string): MotionNameRulesResult {
   return { rules }
 }
 
-function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: SkillFile[], rules: MotionNameRules) {
+function attackTimingLength(entry: unknown): number {
+  if (!isRecord(entry)) return 0
+  const durations = entry.durations
+  if (durations !== undefined && !Array.isArray(durations)) return 0
+  if (durations?.length) {
+    return durations.every(ms => typeof ms === 'number' && Number.isFinite(ms) && ms > 0) ? durations.length : 0
+  }
+  return typeof entry.frameCount === 'number' && Number.isInteger(entry.frameCount) && entry.frameCount > 0 ? entry.frameCount : 0
+}
+
+function roomAttackChoices(game: string, actor: ReturnType<typeof getCharacter>, skills: SkillFile[], rules: MotionNameRules) {
   const motions = actor?.kind === 'character' ? actor.motions.filter(motion => motion.hasVisibleFrames) : []
-  const ready = motions.flatMap((motion) =>
-    motion.expectedFrames !== null && motion.expectedFrames <= motion.sheet.frameCount &&
-    motion.checks.some(({ id, status }) => id === 'size' && status === 'pass')
-      ? [{ ...motion, frameCount: motion.expectedFrames }] : [])
+  const manifest = actor?.kind === 'character' ? readJson(join(game, actor.dir, 'asset.json')) : null
+  const rows = manifest && 'value' in manifest && isRecord(manifest.value) && isRecord(manifest.value.motions)
+    ? manifest.value.motions
+    : {}
+  const ready = (name: string) => {
+    // Keep the runtime's order: direct timing first, then the first directional timing in asset.json.
+    const chosen = attackTimingLength(rows[name]) > 0 ? name : Object.keys(rows).find(key => {
+      const row = rows[key]
+      return isRecord(row) && row.of === name && isDirectionId(row.dir) && attackTimingLength(row) > 0
+    })
+    if (chosen === undefined) return undefined
+    const motion = motions.find(motion => motion.name === chosen)
+    if (!motion || motion.expectedFrames === null || motion.expectedFrames > motion.sheet.frameCount ||
+      !motion.checks.some(({ id, status }) => id === 'size' && status === 'pass')) return undefined
+    const row = rows[chosen]
+    if (!isRecord(row) || row.frameWidth !== motion.sheet.frameWidth || row.frameHeight !== motion.sheet.frameHeight ||
+      row.frameCount !== motion.expectedFrames) return undefined
+    return { ...motion, frameCount: Math.min(motion.expectedFrames, attackTimingLength(row)) }
+  }
   const existing = skills.find((skill) => {
     if (skill.version !== 2 || skill.character !== actor?.name || !['melee', 'dash', 'projectile', 'area'].includes(deliveryOf(skill)?.kind ?? '')) return false
-    return ready.some(motion => (motion.name === skill.motion || motion.of === skill.motion) && skill.activeEnd < motion.frameCount)
+    const motion = ready(skill.motion)
+    return motion && skill.activeEnd < motion.frameCount
   })
   if (existing) return { existing, attack: null, missingFrames: false }
   const choices: { label: RoomAttackMotion; kind: 'projectile' | 'melee'; names: readonly string[] }[] = [
@@ -332,8 +359,11 @@ function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: Skill
     { label: '공격', kind: 'melee', names: rules.attack }
   ]
   for (const { label, kind, names } of choices) {
-    const motion = findNamedMotion(ready, names)
-    if (motion) return { existing, attack: { motion, label, kind }, missingFrames: false }
+    const readyMotions = motions.filter(motion => ready(motion.of ?? motion.name) !== undefined)
+    const candidate = findNamedMotion(readyMotions, names)
+    const motionName = candidate?.of ?? candidate?.name
+    const motion = motionName === undefined ? undefined : ready(motionName)
+    if (motion && motionName !== undefined) return { existing, attack: { motion, motionName, label, kind }, missingFrames: false }
   }
   const missingFrames = choices.some(({ names }) => findNamedMotion(motions, names) !== undefined)
   return { existing, attack: null, missingFrames }
@@ -343,7 +373,7 @@ const MISSING_ATTACK_FRAMES = '공격 동작의 프레임 정보가 없습니다
 
 export function roomPlayerAttack(game: string, character: string, result: MotionNameRulesResult): RoomPlayerAttackStatus {
   if ('error' in result) throw new Error(result.error)
-  const { existing, attack, missingFrames } = roomAttackChoices(getCharacter(game, character), roomAttackSkills(game), result.rules)
+  const { existing, attack, missingFrames } = roomAttackChoices(game, getCharacter(game, character), roomAttackSkills(game), result.rules)
   if (existing) return { hasSkill: true, motion: null }
   return { hasSkill: false, motion: attack?.label ?? null, ...(missingFrames ? { missingFrames } : {}) }
 }
@@ -353,17 +383,17 @@ export function createRoomPlayerAttack(game: string, character: string, view: Co
   try {
     const skills = roomAttackSkills(game)
     const actor = getCharacter(game, character)
-    const { existing, attack, missingFrames } = roomAttackChoices(actor, skills, result.rules)
+    const { existing, attack, missingFrames } = roomAttackChoices(game, actor, skills, result.rules)
     if (existing) return { ok: true, id: existing.id }
     if (!attack) return { ok: false, message: missingFrames ? MISSING_ATTACK_FRAMES : '주인공에게 쏘기나 공격 동작이 없습니다.' }
-    const { motion, label, kind } = attack
+    const { motion, motionName, label, kind } = attack
     const names = new Set(skills.map(({ name }) => name))
     const displayName = actor?.displayName ?? character
     const nameWith = (suffix: string) => displayName.slice(0, 39 - label.length - suffix.length).trimEnd() + ' ' + label + suffix
     let name = nameWith('')
     for (let number = 2; names.has(name); number++) name = nameWith(' ' + number)
     const { frameCount } = motion
-    return createSkill(game, newSkill('new', name, character, motion.of ?? motion.name, frameCount, defaultHitFrame(frameCount, motion.frameIntents), kind, view))
+    return createSkill(game, newSkill('new', name, character, motionName, frameCount, defaultHitFrame(frameCount, motion.frameIntents), kind, view))
   } catch (error) { return fail(error) }
 }
 

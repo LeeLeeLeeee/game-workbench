@@ -4,9 +4,32 @@ const RoomMap = preload("res://addons/workbench_play/map.gd")
 const TopFight = preload("res://addons/workbench_play/top_fight.gd")
 const SideFight = preload("res://addons/workbench_play/side_fight.gd")
 
+const Play = preload("res://addons/workbench_play/workbench_play.gd")
+const Core = preload("res://addons/workbench_play/combat.gd")
+
 class ShotPlay extends Node2D:
 	var delivery := {"kind": "projectile", "radius": 4}
 	var state := {"shots": []}
+
+class RetryPlay extends Node2D:
+	signal hit_received
+
+class RetryHost extends Node2D:
+	var room
+	var player: Node2D
+	var life
+
+class RetryFight extends "res://addons/workbench_play/top_fight.gd":
+	func _fighter(actor: Dictionary, _data: Dictionary) -> Dictionary:
+		return actor
+
+	func _play(_actor: Dictionary, skill_id: String) -> Node2D:
+		if skill_id == "skill-0":
+			return null
+		print("Z_AFTER_CONFIGURE ", skill_id)
+		var play := RetryPlay.new()
+		add_child(play)
+		return play
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -14,6 +37,8 @@ func _initialize() -> void:
 func _run() -> void:
 	if "skills" in OS.get_cmdline_user_args():
 		_check_skills()
+	elif "variants" in OS.get_cmdline_user_args():
+		_check_variants()
 	else:
 		await _check_projectiles()
 	quit()
@@ -24,12 +49,47 @@ func _check_skills() -> void:
 	var fighter := {"mark": {"asset": "hero"}, "folder": "res://assets/hero", "motions": manifest.motions}
 	var skills := fight.read_skills()
 	if skills.has("skill-2"):
-		print("Z_AFTER_SHORT ", fight._pick_for(fighter, [skills["skill-1"], skills["skill-2"]], {}).main)
-		print("Z_AFTER_BLANK ", fight._pick_for(fighter, [skills["skill-0"], skills["skill-2"]], {}).main)
+		print("Z_AFTER_SHORT ", fight._ready_skills(fighter, [skills["skill-1"], skills["skill-2"]], {})[0].id)
+		print("Z_AFTER_BLANK ", fight._ready_skills(fighter, [skills["skill-0"], skills["skill-2"]], {})[0].id)
 		var good: Dictionary = skills["skill-1"].duplicate()
 		good.motion = "attack"
-		print("Z_WITH_VALID ", fight._pick_for(fighter, [good, skills["skill-2"]], {}).main)
+		print("Z_WITH_VALID ", fight._ready_skills(fighter, [good, skills["skill-2"]], {})[0].id)
 	fight.free()
+
+func _check_variants() -> void:
+	var fight := TopFight.new()
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/hero/asset.json"))
+	var fighter := {"mark": {"asset": "hero"}, "folder": "res://assets/hero", "motions": manifest.motions}
+	print("Z_AFTER_SHORT_DIRECT ", fight._ready_skills(fighter, fight.read_skills().values(), {})[0].id)
+	fight.free()
+	var retry := RetryFight.new()
+	var host := RetryHost.new()
+	host.player = Node2D.new()
+	host.add_child(host.player)
+	fighter.node = host.player
+	fighter.left = false
+	retry.start(host, {}, [fighter])
+	retry.free()
+	host.free()
+
+func _picture_position(fight: Node2D, point: Vector2, legacy: bool) -> Vector2:
+	var play := Play.new()
+	fight.add_child(play)
+	play.set("_attacker", fight)
+	play.set("_projectile_position", fight._play_options({"sprite": fight}, "top").projectilePosition)
+	var baked = play.get("_baked")
+	var texture := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	var event := {"direction": {"x": 1, "y": 0}}
+	var cast := {"shot": {"x": point.x, "y": point.y}, "done": false, "ready": false}
+	baked._layers.append({"data": {"cells": {"frameCount": 1, "durations": [100], "anchor": {"x": 0, "y": 0}},
+		"textures": [texture], "layer": {"follow": "world"}}, "start": 0, "edge": 100, "frame": 0,
+		"event": event, "cast": cast, "body": true, "projectile_picture": true, "legacy_picture": legacy,
+		"attach": "projectile", "offset": Vector2.ZERO, "scale": 1.0, "flip": false})
+	baked.step(play, Core.new(play, {"view": "top"}), 0, [])
+	var displayed: Vector2 = baked._layers[0].sprite.global_position
+	assert(cast.shot.x == point.x and cast.shot.y == point.y)
+	play.free()
+	return displayed
 
 func _check_projectiles() -> void:
 	var map := RoomMap.new()
@@ -48,6 +108,8 @@ func _check_projectiles() -> void:
 		fight.set_physics_process(false)
 		var flat := Vector2(64, 32)
 		var raised := Vector2(96, 48)
+		print(view.to_upper() + "_NATIVE_PICTURE ", _picture_position(fight, raised, false))
+		print(view.to_upper() + "_LEGACY_PICTURE ", _picture_position(fight, raised, true))
 		play.state.shots = [{"id": 1, "x": flat.x, "y": flat.y}, {"id": 2, "x": raised.x, "y": raised.y}]
 		fight.queue_redraw()
 		await process_frame

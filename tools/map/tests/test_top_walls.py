@@ -391,3 +391,32 @@ def test_map_does_not_pick_a_withdrawn_lock_but_keeps_a_saved_one(tmp_path, quar
 
     assert reframe(door, [], {"gate"})["lockedFrame"] == "door_closed"
     assert reframe(saved, [saved], set()) == saved
+
+
+def test_quarter_collects_door_set_record_even_if_picture_anchor_cannot_be_picked(tmp_path):
+    from uuid import uuid4
+
+    from map_walls import registered_door_frames
+
+    cells = [str(uuid4()) for _ in range(18)]
+    for name, side, state, anchor, cell, version in (
+        ("updated", "up", "closed", [9, 28], cells[0], 2),
+        ("old_lock", "down", "locked", [8, 28], cells[1], 1),
+    ):
+        folder = tmp_path / name
+        folder.mkdir()
+        write(folder / "prop.json", {
+            "exitFrame": True, "exitSet": "gate", "exitSide": side, "exitState": state,
+            "anchor": anchor, "footprint": [1, 1], "tileSize": 16, "exitWallHeight": "high",
+        })
+        Image.new("RGBA", (16, 32), "white").save(folder / f"{name}.png")
+        marker = {"kind": "prop", "source": {"type": "asset-tool", "libraryId": "test",
+                                            "assetId": cell, "exportVersion": version}}
+        if name == "updated":
+            marker["aixelDoorSet"] = {"hasLocked": False, "cells": cells}
+        write(folder / ".workbench-registration", marker)
+
+    frames, withdrawn = registered_door_frames(tmp_path, 16, quarter=True)
+    assert "updated" not in frames
+    assert "old_lock" in frames
+    assert withdrawn == {"old_lock"}

@@ -192,8 +192,10 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 			continue
 		var layer: Dictionary = entry.data.layer
 		if not entry.has("sprite") or entry.projectile_picture or entry.attach == "weapon" or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
-			# The projectile picture uses the same live position as collision, including on its first frame.
+			# Use the live shot every frame and project it onto the room floor for drawing.
 			var anchor = core.vec(entry.cast.shot) if entry.projectile_picture else owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
+			if entry.projectile_picture and owner.has_method("projectile_display_position"):
+				anchor = owner.projectile_display_position(anchor)
 			if anchor == null:
 				if not entry.has("sprite"): continue
 			else:

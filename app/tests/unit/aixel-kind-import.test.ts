@@ -222,7 +222,9 @@ it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells fro
   }
   const targetId = (state: string) => cellId(target.side, state, target.height)
   const name = (state: string) => aixelAssetName(targetId(state))
-  function send(version: number, hasLocked: boolean) {
+  function send(version: number, hasLocked: boolean, declareCells = false) {
+    const cells = slots.flatMap(({ side, height }) =>
+      (hasLocked ? ['closed', 'open', 'locked'] : ['closed', 'open']).map(state => cellId(side, state, height)))
     for (const { side, height } of slots) {
       for (const state of ['closed', 'open', 'locked']) {
         assetId = cellId(side, state, height)
@@ -236,7 +238,7 @@ it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells fro
           exitFrame: true, exitSide: side, exitState: state, exitSet: 'door_test',
           ...(quarter ? { exitWallHeight: height } : { exitLayer: 'floor' }) }
         publish('prop', version, { 'prop.json': data(frame), 'prop.png': image(16, quarter ? 32 : 16) },
-          { doorSet: { assetId: set, side, state, height } })
+          { doorSet: { assetId: set, side, state, height, ...(declareCells && { cells }) } })
       }
     }
   }
@@ -263,7 +265,19 @@ it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells fro
   install('open')
   expect(pick()?.lockedFrame).toBe(name('locked'))
   send(3, false)
-  install('closed')
+  const closed = install('closed')
+  expect.soft(pick()?.lockedFrame, 'a partial copy with all closed and open cells must not hide an installed lock').toBe(name('locked'))
+
+  const marker = join(game, closed.dir, '.workbench-registration')
+  const { aixelDoorSet: _priorEvidence, ...oldMarker } = read(marker)
+  writeFileSync(marker, data(oldMarker))
+  const localPicture = join(game, closed.dir, name('closed') + '.png')
+  const localPixels = image(16, quarter ? 32 : 16, 111)
+  writeFileSync(localPicture, localPixels)
+  send(3, false, true)
+  expect(install('closed').status).toBe('already-installed')
+  expect.soft(read(marker)).toMatchObject({ ...oldMarker, aixelDoorSet: { hasLocked: false } })
+  expect(readFileSync(localPicture)).toEqual(localPixels)
   expect(pick()).toEqual({ frame: name('closed'), openFrame: name('open'), lockedFrame: name('closed') })
   const props = room().props
   expect(props[name('locked')].exitState).toBe('locked')
