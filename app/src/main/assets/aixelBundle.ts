@@ -220,8 +220,16 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     goal, bakedShadow, groundY, bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
 }
 
-export function readAixelBundle(folder: string) {
-  const manifest = registrationJson(folder, 'export.json')
+/** Identify the publication even when a later content check fails. */
+export function aixelBundleHeader(folder: string, manifest: unknown) {
+  if (!isRecord(manifest) || !aixelBundleKind(manifest.version, manifest.kind) ||
+      !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) ||
+      !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) return null
+  const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
+  return { source, kind: manifest.kind, name: manifest.name, exportedAt: aixelBundleExportedAt(folder, manifest.exportedAt) }
+}
+
+export function readAixelBundle(folder: string, manifest: unknown = registrationJson(folder, 'export.json')) {
   if (!isRecord(manifest) || manifest.kind !== 'effect-set') return readBasicBundle(folder, manifest)
   const { version, assetId, libraryId, exportVersion, name, files } = manifest
   const rig = parseAixelRig(manifest.rig)

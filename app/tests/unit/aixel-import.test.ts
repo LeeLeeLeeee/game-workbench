@@ -711,7 +711,7 @@ it('describes the game motion and idle fallback for side, top and quarter views'
 })
 
 function apply(plan: AixelImportPlan, answers: AixelImportApply['answers'] = {}) {
-  return applyAixelImport(game, { bundle: plan.bundle, planHash: plan.planHash, answers, gameValues: plan.suggested ?? undefined })
+  return applyAixelImport(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, answers, gameValues: plan.suggested ?? undefined })
 }
 
 function skillFile() {
@@ -720,12 +720,27 @@ function skillFile() {
   return join(path, 'skill.json')
 }
 
+it('names the earlier character registration when two first previews overlap', () => {
+  const earlier = join(root, 'earlier')
+  cpSync(fixtureDir, earlier, { recursive: true })
+  writeFileSync(join(earlier, 'export.json'), JSON.stringify({
+    ...fixture, assetId: '737ba706-195e-4b09-a72d-913d135fa888', name: '먼저 등록한 캐릭터'
+  }))
+  const plan = planAixelImport(bundle, game)
+  const registered = importAixelBundle(earlier, game)
+  expect(registered.status).toBe('installed')
+  const stale = applyAixelImport(game, { bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {}, gameValues: plan.suggested! })
+  expect(stale).toMatchObject({ status: 'stale', why: expect.stringContaining(registered.dir + '/asset.json') })
+  expect(existsSync(join(game, destination))).toBe(false)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+})
+
 it('rejects a plan when the game file changes after preview', () => {
   importAixelBundle(bundle, game)
   writeEdition2()
   const plan = planAixelImport(bundle, game)
   writeFileSync(join(game, destination, 'asset.json'), JSON.stringify({ ...layout, role: 'boss' }))
-  expect(apply(plan)).toMatchObject({ status: 'stale' })
+  expect(apply(plan)).toMatchObject({ status: 'stale', gameChanged: true, why: expect.stringContaining(destination + '/asset.json 변경') })
   expect(record()).toHaveProperty('revision', 1)
 })
 

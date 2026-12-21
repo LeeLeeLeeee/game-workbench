@@ -7,6 +7,8 @@ import { buildProfile } from '../../src/main/aixel/profile'
 import { getGameMake, productionSettings, saveGameMake } from '../../src/main/productionFiles'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import { aixelMaker } from '../../src/main/assets/aixelInstalled'
+import { readV2, registrationBackups } from '../../src/main/assets/registrationState'
 import { aixelMaterialId } from '../../src/main/assets/aixelTileBundle'
 import { registeredAssets } from '../../src/main/assets/scan'
 import { roomMaterialChoices, roomResources } from '../../src/main/maker/roomResources'
@@ -258,6 +260,41 @@ it.each([
   expect(result.status).toBe('installed')
   for (const [file, bytes] of Object.entries(files)) expect(readFileSync(join(game, result.dir, file))).toEqual(bytes)
   expect(existsSync(join(game, result.dir, 'shade.png'))).toBe(legacy)
+})
+
+it.each(['top-down', 'quarter'] as const)('keeps the painted %s box wall and its old variant spec together', view => {
+  const old = view === 'quarter' ? Object.fromEntries(quarterBoxWallFiles())
+    : Object.fromEntries(Object.entries(boxWallSetFiles()).map(([path, bytes]) => [basename(path), bytes]))
+  const spec = JSON.parse(old['wall.json'].toString())
+  const sheet = PNG.sync.read(old['walls.png'])
+  const edited = tileImage(sheet.width, sheet.height, 12)
+  const bundle = publishTileBundle(library, 'wall', 1, old)
+  const { dir } = importAixelBundle(bundle, game)
+  const dest = join(game, dir)
+  writeFileSync(join(dest, 'walls.png'), edited)
+  const next = {
+    ...old,
+    'wall.json': tileJson({ ...spec, variants: { ...spec.variants, count: spec.variants.count - 1 } }),
+    'walls.png': tileImage(sheet.width, sheet.height * (spec.variants.count - 1) / spec.variants.count, 13)
+  }
+  publishTileBundle(library, 'wall', 2, next)
+  expect(planAixelImport(bundle, game)).toMatchObject({
+    status: 'update', choices: [{ id: 'file:walls.png', kind: 'file', related: expect.arrayContaining(['wall.json']) }]
+  })
+  expect(apply(bundle, { 'file:walls.png': keep })).toMatchObject({ status: 'kept-installed', to: 1 })
+  expect(readFileSync(join(dest, 'wall.json'))).toEqual(old['wall.json'])
+  expect(readFileSync(join(dest, 'walls.png'))).toEqual(edited)
+  expect(apply(bundle, { 'file:walls.png': take })).toMatchObject({ status: 'updated', to: 2 })
+  expect(readFileSync(join(dest, 'wall.json'))).toEqual(next['wall.json'])
+  expect(readFileSync(join(dest, 'walls.png'))).toEqual(next['walls.png'])
+  const backups = () => registrationBackups(readV2(game, aixelMaker(TILE_ASSETS.wall.id), basename(dir))!)
+  const archived = backups()
+  expect(archived.map(file => file.path).sort()).toEqual(['wall.json', 'walls.png'])
+  expect(readFileSync(join(game, archived.find(file => file.path === 'wall.json')!.backup))).toEqual(old['wall.json'])
+  expect(readFileSync(join(game, archived.find(file => file.path === 'walls.png')!.backup))).toEqual(edited)
+  publishTileBundle(library, 'wall', 3, next)
+  expect(apply(bundle)).toMatchObject({ status: 'updated', to: 3 })
+  expect(backups()).toEqual(archived)
 })
 
 it.each([true, false])('blocks a change of quarter wall format before overwriting an installed set (v1 first: %s)', legacyFirst => {

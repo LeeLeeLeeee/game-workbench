@@ -56,7 +56,7 @@ function publishBlockedBundles(library: string) {
   ]
 }
 
-for (const mode of ['single', 'batch', 'named update'] as const) {
+for (const mode of ['single', 'batch', 'named update', 'new edition after listing'] as const) {
   test(`shows why invalid bundles are blocked in ${mode} import`, async ({}, testInfo) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-aixel-blocked-'))
     const game = join(root, 'game')
@@ -70,9 +70,11 @@ for (const mode of ['single', 'batch', 'named update'] as const) {
     writeFileSync(join(game, '.workbench/settings.json'), tileJson({ characterDir: 'assets/characters' }))
     writeFileSync(join(game, 'art/make/_game.json'), tileJson({ version: 1, tileSize: 32, view: 'quarter' }))
     writeFileSync(join(library, 'library.json'), tileJson({ schemaVersion: 1, libraryId: TILE_LIBRARY, name: '가져오기 시험' }))
-    const bundles = mode === 'named update' ? [] : publishBlockedBundles(library)
+    const bundles = mode === 'named update' || mode === 'new edition after listing' ? [] : publishBlockedBundles(library)
     const valid = mode === 'batch' ? publish(library, 'prop', '정상 소품', '', propFiles(), { exportedAt: '2026-12-01T00:00:00.000Z' }) : null
     const named = mode === 'named update' ? publish(library, 'wall', '돌담', '', quarterWallFiles()) : null
+    const newer = mode === 'new edition after listing' ? publish(library, 'wall', '처음 돌담', '', quarterWallFiles()) : null
+    if (newer) publish(library, 'prop', '먼저 고른 소품', '', propFiles(), { exportedAt: '2026-12-03T00:00:00.000Z' })
     const registered = (assetId: string) => existsSync(join(game, 'assets/characters', aixelAssetName(assetId)))
     const config: AppConfig = {
       games: [{ id: 'map', path: game, name: '가져오기 시험', godotPath: null, aixelLibrary: library }],
@@ -93,7 +95,31 @@ for (const mode of ['single', 'batch', 'named update'] as const) {
         expect(await page.evaluate((path) => window.wb.aixelPlan('map', path), folder)).toMatchObject({ status: 'blocked', why: reason })
       }
 
-      if (mode === 'single') {
+      if (newer) {
+        const oldRow = list.getByRole('button', { name: /처음 돌담/ })
+        const status = page.locator('.ai-bar').getByRole('status')
+        await list.getByRole('button', { name: /먼저 고른 소품/ }).click()
+        await expect(oldRow).toBeVisible()
+        await page.evaluate(() => {
+          const mismatches: string[] = []
+          document.body.dataset.editionMismatches = JSON.stringify(mismatches)
+          new MutationObserver(() => {
+            const list = document.querySelector('.ai-list')
+            const bar = document.querySelector('.ai-bar')
+            if (list?.textContent?.includes('처음 돌담') && bar?.textContent?.includes('wall.json의 조각 구성과 벽 높이')) {
+              mismatches.push('새 묶음의 오류가 옛 행에 표시됨')
+              document.body.dataset.editionMismatches = JSON.stringify(mismatches)
+            }
+          }).observe(document.body, { childList: true, subtree: true, characterData: true })
+        })
+        publish(library, 'wall', '다시 보낸 돌담', '', quarterWallFiles(65), { assetId: newer.assetId, exportVersion: 2 })
+        await oldRow.click()
+        await expect(status).toContainText('wall.json의 조각 구성과 벽 높이를 확인하세요.')
+        await expect(list.getByRole('button', { name: /다시 보낸 돌담/ })).toBeVisible({ timeout: 3000 })
+        await expect(page.locator('body')).toHaveAttribute('data-edition-mismatches', '[]')
+        await expect(install).toBeDisabled()
+        expect(registered(newer.assetId)).toBe(false)
+      } else if (mode === 'single') {
         for (const [index, { name, reason }] of bundles.entries()) {
           await page.locator('.ai-list').getByRole('button', { name: new RegExp(name) }).click()
           const status = page.locator('.ai-bar').getByRole('status')

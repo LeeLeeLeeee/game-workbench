@@ -16,7 +16,7 @@ import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contrac
 import { sha256 } from '../infra/jsonStore'
 import { directoryExists } from '../infra/pathGuard'
 import { isRecord, readSettings } from '../workbench'
-import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
+import { aixelAssetName, aixelBundleHeader, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { gameReferenceHeight } from '../../shared/maker/kinds'
@@ -452,17 +452,53 @@ function bundleIds(bundle: AixelBundle): string[] {
   return [bundle.source.assetId, ...(bundle.kind === 'effect-set' ? bundle.members.keys() : [])]
 }
 
+function comparisonSnapshot(built: ReturnType<typeof buildPlan>, manifestHash: string | null) {
+  const { context } = built
+  const files = built.kind === 'set'
+    ? built.context.members.flatMap(member => member.context.checks)
+    : built.context.checks
+  return { bundleHash: context.bundle.hash, manifestHash, files: Array.from(new Map(files.map(file => [file.path, file])).values()) }
+}
+
+function staleComparison(before: AixelImportApply['comparison'], after: ReturnType<typeof comparisonSnapshot>): AixelImportResult {
+  const retry = '계획을 다시 읽으세요.'
+  const changes: string[] = []
+  if (!isRecord(before) || !Array.isArray(before.files)) {
+    return { status: 'stale', why: '계획을 본 뒤 게임 파일이나 묶음이 바뀌었습니다. ' + retry }
+  }
+  if (before.manifestHash !== after.manifestHash) changes.push('aixel 묶음의 export.json 변경')
+  else if (before.bundleHash !== after.bundleHash) changes.push('aixel 묶음 내용 변경')
+  const old = new Map(before.files.filter(file => isRecord(file) && typeof file.path === 'string')
+    .map(file => [file.path, file.hash]))
+  const current = new Map(after.files.map(file => [file.path, file.hash]))
+  const gameChanges = [...new Set([...old.keys(), ...current.keys()])].flatMap(path => {
+    const from = old.get(path) ?? null
+    const to = current.get(path) ?? null
+    return from === to ? [] : [path + (from === null ? ' 추가' : to === null ? ' 삭제' : ' 변경')]
+  })
+  changes.push(...gameChanges.slice(0, 8))
+  if (gameChanges.length > 8) changes.push('그 외 ' + (gameChanges.length - 8) + '개')
+  return { status: 'stale', why: changes.length ? changes.join(' · ') + '. ' + retry : '비교 결과가 바뀌었습니다. ' + retry,
+    gameChanged: gameChanges.length > 0 }
+}
+
 export function planAixelImport(bundle: string, game: string): AixelImportPlan {
   let origin: ReturnType<typeof readAixelBundle> | undefined
+  let header: ReturnType<typeof aixelBundleHeader> = null
   try {
     const folder = realpathSync(bundle)
-    origin = readAixelBundle(folder)
+    const bytes = registrationBytes(folder, 'export.json')
+    const manifest: unknown = bytes ? JSON.parse(bytes.toString('utf8')) : null
+    header = aixelBundleHeader(folder, manifest)
+    origin = readAixelBundle(folder, manifest)
     for (const id of bundleIds(origin)) recover(game, id)
-    return buildPlan(folder, realpathSync(game), origin).context.plan
+    const built = buildPlan(folder, realpathSync(game), origin)
+    return { ...built.context.plan, comparison: comparisonSnapshot(built, fileHash(bytes)) }
   } catch (error) {
-    return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: origin?.kind ?? 'character',
-      source: origin?.source ?? { type: 'asset-tool', libraryId: '', assetId: '', exportVersion: 0 },
-      name: origin?.name ?? basename(bundle), exportedAt: origin?.exportedAt ?? null, installed: null,
+    return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: header?.kind ?? 'character',
+      source: header?.source ?? { type: 'asset-tool', libraryId: '', assetId: '', exportVersion: 0 },
+      name: header?.name ?? basename(bundle), exportedAt: header?.exportedAt ?? null, installed: null,
+      ...(!origin && { unreadableBundle: true }),
       bundleSummary: { base: null, motions: [], colors: 0 }, choices: [], motions: [], files: [],
       gameKeeps: null, suggested: null }
   }
@@ -791,7 +827,9 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
       try { built = buildPlan(folder, game, bundle) } catch (error) { return { status: 'stale', why: errorText(error) } }
       const { context } = built
       const { plan } = context
-      if (plan.planHash !== request.planHash) return { status: 'stale', why: '계획을 본 뒤 게임 파일이나 묶음이 바뀌었습니다. 계획을 다시 읽으세요.' }
+      if (plan.planHash !== request.planHash) {
+        return staleComparison(request.comparison, comparisonSnapshot(built, fileHash(registrationBytes(folder, 'export.json'))))
+      }
       if (plan.status === 'same') {
         return { status: 'already-installed', dir: context.dir, asset: context.gameAsset, from: bundle.source.exportVersion,
           to: bundle.source.exportVersion, received: [], kept: [] }
@@ -835,7 +873,7 @@ export function importAixelBundle(folder: string, game: string, checkpoint?: (po
   const plan = planAixelImport(folder, game)
   if (plan.status === 'blocked') throw new Error(plan.why ?? '묶음을 읽을 수 없습니다.')
   if (plan.choices.some(choice => choice.kind !== 'item-made-for' && !(choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion)))) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
-  const result = apply(game, { bundle: plan.bundle, planHash: plan.planHash, answers: {}, gameValues: plan.suggested ?? undefined }, checkpoint)
+  const result = apply(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {}, gameValues: plan.suggested ?? undefined }, checkpoint)
   if ('why' in result) throw new Error(result.why)
   const { status, dir } = result
   return status === 'updated' ? { status, dir, from: result.from, to: result.to } : { status, dir }

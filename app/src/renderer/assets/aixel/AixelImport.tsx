@@ -149,12 +149,13 @@ function ErrorDetails({ reason }: { reason: string }) {
   return <details className="ai-sub"><summary>오류 자세히</summary>{reason}</details>
 }
 
-// A bundle that failed validation before it could be read has no source identity.
-const unreadablePlan = (plan: AixelImportPlan): boolean => plan.status === 'blocked' && !plan.source.assetId
+const unreadablePlan = (plan: AixelImportPlan): boolean => plan.unreadableBundle === true
+const sameSource = (a: AixelImportPlan['source'], b: AixelLibraryEntry['source']): boolean =>
+  a.assetId === b.assetId && a.libraryId === b.libraryId
 
-const planOf = (plan: AixelImportPlan | null, entry: AixelLibraryEntry | null): boolean =>
-  plan !== null && entry !== null && (unreadablePlan(plan) ? plan.bundle === entry.bundle
-    : plan.source.assetId === entry.source.assetId && plan.source.libraryId === entry.source.libraryId)
+const planForEdition = (plan: AixelImportPlan | null, entry: AixelLibraryEntry | null): boolean =>
+  plan !== null && entry !== null && sameSource(plan.source, entry.source) &&
+  plan.source.exportVersion === entry.source.exportVersion
 
 function blockedPlanText(plan: AixelImportPlan): string {
   const why = plan.why || '묶음을 가져올 수 없습니다.'
@@ -165,7 +166,7 @@ function blockedPlanText(plan: AixelImportPlan): string {
 const rowName = (row: AixelLibraryEntry): string => row.installed?.displayName ?? row.name
 
 /** `warning`: brought in, with something to know (a format warning); otherwise the bundle was not brought in. */
-type BatchProblem = { text: string; blockedSource?: string; warning?: boolean }
+type BatchProblem = { text: string; blockedSource?: string; blockedVersion?: number; warning?: boolean }
 
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
   const versions = `aixel ${aixelBundleLabel(entry.source.exportVersion)} · ${entry.installed ? `게임 ${aixelBundleLabel(entry.installed.exportVersion)}` : '게임에 없음'}`
@@ -396,16 +397,17 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
   const tileMotion = choice.tileMotion
   const grouped = choice.propLayers || choice.effectLayers || tileMotion
   const pick = answer?.kind === 'file' ? answer.pick : grouped ? 'keep-game' : null
-  const wallPair = plan.kind === 'wall' && choice.path === 'walls.png'
+  const wallPair = plan.kind === 'wall' && choice.related?.includes('walls-low.png')
+  const wallSet = choice.wallSet
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
   const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림'
-    : tileMotion ? '타일 그림과 물결' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? choiceMotionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
-  const message = choice.propLayers?.firstCutEdited ? '게임에서 첫 컷 수정'
+    : tileMotion ? '타일 그림과 물결' : wallSet ? '벽 규격과 그림' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? choiceMotionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
+  const message = wallSet ? '게임에서 수정 · aixel 묶음의 벽 규격 변경' : choice.propLayers?.firstCutEdited ? '게임에서 첫 컷 수정'
     : tileMotion?.picturesEdited ? '게임에서 타일 그림 수정'
     : remove ? 'aixel 묶음에 변형 그림 없음'
     : file?.state === 'game-changed' ? '게임에서 수정' : '양쪽 모두 변경'
   const nextLabel = remove ? '변형 그림 지우기' : 'aixel 묶음으로 바꾸기'
-  const keepBody = tileMotion?.bundleMoves ? 'aixel 묶음의 물결 움직임은 가져오지 않습니다.'
+  const keepBody = wallSet ? '게임의 벽 규격과 손수정 그림을 함께 유지합니다.' : tileMotion?.bundleMoves ? 'aixel 묶음의 물결 움직임은 가져오지 않습니다.'
     : remove ? '변형 그림을 남기려면 게임의 타일셋 정보도 유지해야 합니다.' : ''
   const pixelsChanged = !!choice.pixels?.game && `고친 픽셀 ${choice.pixels.game}개 덮음`
   const nextBody = choice.propLayers ? [
@@ -420,10 +422,12 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
       pixelsChanged,
       '고친 그림 원본 보관'
     ].filter(Boolean).join(' · ')
+      : wallSet ? '벽 규격과 그림을 함께 바꿉니다. 기존 규격과 손수정 원본은 등록 기록에 보관합니다.'
       : remove ? '게임에서 고친 변형 그림을 지웁니다.'
         : choice.pixels && !wallPair ? `게임에서 고친 ${choice.pixels.game}픽셀이 덮입니다.`
           : '게임에서 고친 내용이 덮입니다.'
-  const pictures = (wallPair || choice.effectLayers ? plan.files.filter(f => f.path === choice.path || choice.related?.includes(f.path)) : [file])
+  const pictures = (wallPair || wallSet || choice.effectLayers
+    ? [file, ...choice.related?.map(path => plan.files.find(f => f.path === path)) ?? []] : [file])
     .filter((file): file is AixelFileCompare => !!file?.images)
   return <section className="ai-card" aria-label={`${label}`}>
     <header><b>{label}</b><span className="ai-sub">{message}</span>
@@ -433,14 +437,14 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
       <div className="ai-options" style={pictures.length ? { gridColumn: 3 } : undefined}>
         <Option title="게임 쪽 선택" body={choice.keepGameDisabledReason ?? keepBody} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
         <Option title={nextLabel} body={nextBody} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
-        {(tileMotion || (!choice.motion && !wallPair && !grouped)) && <details className="ai-sub">
+        {(tileMotion || wallSet || (!choice.motion && !wallPair && !grouped)) && <details className="ai-sub">
           <summary>함께 비교한 파일</summary>
           <ul>{[choice.path, ...(choice.related ?? [])].map(path => <li key={path}>{path}</li>)}</ul>
         </details>}
       </div>
     </div>
     {pictures.slice(1).map((picture, index) => <div className="ai-file" key={picture.path}>
-      <FilePictures gameId={gameId} plan={plan} file={picture} label={wallPair ? '낮은 벽' : `레이어 그림 ${index + 2}`} />
+      <FilePictures gameId={gameId} plan={plan} file={picture} label={wallPair ? '낮은 벽' : wallSet ? '그늘 그림' : `레이어 그림 ${index + 2}`} />
     </div>)}
   </section>
 }
@@ -851,9 +855,9 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         const resolved = new Set<BatchProblem>()
         await Promise.allSettled(recheck.map(async (issue) => {
           const row = issue.blockedSource && rows.get(issue.blockedSource)
-          if (!row) return
+          if (!row || issue.blockedVersion !== row.source.exportVersion) { resolved.add(issue); return }
           const checked = await window.wb.aixelPlan(gameId, row.bundle)
-          if (checked.status !== 'blocked') resolved.add(issue)
+          if (checked.status !== 'blocked' || !planForEdition(checked, row)) resolved.add(issue)
         }))
         if (ticket !== libraryTicket.current) return
         if (resolved.size) setBatchProblems((current) => current.filter((issue) => !resolved.has(issue)))
@@ -879,15 +883,24 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const selectedSource = entry ? sourceKey(gameId, entry.source) : null
   shown.current = selectedSource
 
-  const loadPlan = useCallback(async (bundle: string, key: string) => {
+  const loadPlan = useCallback(async (row: AixelLibraryEntry) => {
+    const key = sourceKey(gameId, row.source)
     const ticket = ++planTicket.current
     const fresh = (): boolean => ticket === planTicket.current && shown.current === key
     setPlanProblem(null)
     try {
-      const asked = window.wb.aixelPlan(gameId, bundle)
+      const asked = window.wb.aixelPlan(gameId, row.bundle)
       holdThumbs(asked)
       const next = await asked
       if (!fresh()) return
+      if (!planForEdition(next, row)) {
+        setPlan(null)
+        setPlanProblem(next.source.assetId
+          ? '묶음이 바뀌었습니다. 목록을 다시 읽으세요.'
+          : '검사한 묶음 번호를 확인할 수 없습니다. 목록을 다시 읽으세요.')
+        await read()
+        return
+      }
       const before = last.current
       setPlan(next)
       // Only answers whose files, values and motion did not change carry over (import-contract.md 계획 해시).
@@ -909,23 +922,19 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       setPlan(null)
       setPlanProblem(errorText(e))
     }
-  }, [gameId])
+  }, [gameId, read])
+  useEffect(() => { setResult(null) }, [selectedSource, reread])
   useEffect(() => {
-    setResult(null)
     // A scale question belongs to the character it was asked for.
     setScalePrompt(null)
     // A reload of the same bundle keeps the plan on screen (no layout shift); another bundle starts empty.
     const previous = last.current.plan
-    if (previous && !planOf(previous, entry)) { setPlan(null); setAnswers({}) }
-    if (entry && selectedSource) void loadPlan(entry.bundle, selectedSource)
+    if (previous && (!entry || !sameSource(previous.source, entry.source))) { setPlan(null); setAnswers({}) }
+    if (entry) void loadPlan(entry)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the picked bundle or its version changes
   }, [entry?.bundle, entry?.source.exportVersion, gameId, loadPlan, reread, selectedSource])
 
-  // The plan must be for the bundle and version the list shows; otherwise the list is read again first.
-  const planFits = plan !== null && planOf(plan, entry) && (unreadablePlan(plan) || plan.source.exportVersion === entry?.source.exportVersion)
-  useEffect(() => {
-    if (planOf(plan, entry) && !planFits) void read()
-  }, [plan, entry, planFits, read])
+  const planFits = planForEdition(plan, entry)
 
   const counts = useMemo(() => ({
     all: entries.length, newer: entries.filter((e) => e.status === 'newer').length,
@@ -1020,14 +1029,18 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         const name = rowName(row)
         try {
           const next = await window.wb.aixelPlan(gameId, row.bundle)
+          if (!planForEdition(next, row)) {
+            issues.push({ text: `${name} · 묶음 다시 확인 필요` })
+            continue
+          }
           if (next.status === 'blocked') {
-            issues.push({ text: `${name} · 가져오기 불가 · ${blockedPlanText(next)}`, blockedSource: sourceKey(gameId, row.source) })
+            issues.push({ text: `${name} · 가져오기 불가 · ${blockedPlanText(next)}`,
+              blockedSource: sourceKey(gameId, row.source), blockedVersion: row.source.exportVersion })
             continue
           }
           const id = row.source.assetId
           const fromSet = installedBySets.has(id)
-          const listedVersion = next.source.assetId === id && next.source.exportVersion === row.source.exportVersion
-          if (listedVersion && next.status === 'same') {
+          if (next.status === 'same') {
             if (fromSet) installed.add(id)
             continue
           }
@@ -1036,11 +1049,11 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           const listedUpdate = row.status === 'newer' && next.status === 'update' && next.installed && row.installed &&
             next.installed.exportVersion === row.installed.exportVersion && next.installed.asset === row.installed.asset
           const firstInstall = row.status === 'new' && next.status === 'first-install'
-          if (!listedVersion || !(firstInstall || newerThanSet || listedUpdate)) {
+          if (!(firstInstall || newerThanSet || listedUpdate)) {
             issues.push({ text: `${name} · 묶음 선택 필요` })
             continue
           }
-          const done = await window.wb.aixelApply(gameId, { bundle: row.bundle, planHash: next.planHash, answers: {} })
+          const done = await window.wb.aixelApply(gameId, { bundle: row.bundle, planHash: next.planHash, comparison: next.comparison, answers: {} })
           if ('why' in done) { issues.push({ text: `${name} · ${done.why}` }); continue }
           if (done.status === 'kept-installed') { issues.push({ text: `${name} · ${done.kept.join(' · ')}` }); continue }
           if (done.status === 'already-installed') continue
@@ -1069,14 +1082,14 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   }
 
   const install = async (roomApproval?: string): Promise<void> => {
-    if (!plan || plan.status === 'blocked' || !selectedSource || !planFits || busy) return
+    if (!plan || !entry || plan.status === 'blocked' || !selectedSource || !planFits || busy) return
     const target = plan.source.assetId
-    const folder = entry?.bundle ?? plan.bundle
+    const folder = entry.bundle
     setBusy(target)
     // B19 (W99): the count of an earlier 한꺼번에 가져오기 is not this install's result.
     setBatchNote('')
     try {
-      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, answers, roomApproval, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
+      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, answers, roomApproval, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
       if (finished) {
         editedValues.current.delete(selectedSource)
@@ -1094,8 +1107,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       // Another asset was picked meanwhile: its screen stays; only the list learns about the install.
       if (shown.current !== selectedSource) { if (finished) await read(); return }
       setResult(next)
-      if (next.status === 'stale') { await loadPlan(folder, selectedSource); return }
-      if (next.status === 'failed' && !next.unchanged) { await read(); await loadPlan(folder, selectedSource) }
+      if (next.status === 'stale') { await loadPlan(entry); return }
+      if (next.status === 'failed' && !next.unchanged) { await read(); await loadPlan(entry) }
       if (finished) {
         if (plan.status === 'first-install' && values) setSaved(values)
         await read()
@@ -1200,8 +1213,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const keepingGame = plan?.choices.some(choice => choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion) && answers[choice.id]?.pick !== 'take-bundle')
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
-  const unreadable = plan !== null && unreadablePlan(plan)
-  const edition = unreadable ? entry?.source.exportVersion : plan?.source.exportVersion
+  const edition = plan?.source.exportVersion
   const v = edition === undefined ? '' : aixelBundleLabel(edition)
   const listedInstall = plan?.status === 'blocked' ? entry?.installed : plan?.installed
   const nameMissing = plan?.kind === 'character' && plan.status === 'first-install' && !values?.displayName.trim()
@@ -1238,7 +1250,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         </button> : <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
           ? '일괄 가져오기 완료' : '일괄 가져올 에셋 없음'}</span>}
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
-        <BatchWarnings problems={batchProblems} />
+        <BatchWarnings problems={batchProblems.filter(issue => !issue.blockedSource || entries.some(row =>
+          issue.blockedSource === sourceKey(gameId, row.source) && issue.blockedVersion === row.source.exportVersion))} />
         {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt} onClick={() => void republishRooms()}>
           {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
         </button>}
@@ -1301,17 +1314,17 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         {libraryProblem !== null && <div className="ai-empty-line">
           <b role="status">라이브러리 읽기 실패</b><ErrorDetails reason={libraryProblem} />
         </div>}
-        {entry && !planOf(plan, entry) && (planProblem !== null ? <section className="ai-empty-line">
+        {entry && !planFits && (planProblem !== null ? <section className="ai-empty-line">
           <b role="status">묶음 읽기 실패</b>
-          <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={() => void loadPlan(entry.bundle, sourceKey(gameId, entry.source))}>다시 시도</button>
+          <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={() => void loadPlan(entry)}>다시 시도</button>
           <ErrorDetails reason={planProblem} />
         </section> : <p className="ai-empty-line" role="status">묶음 읽는 중</p>)}
-        {entry && plan && planOf(plan, entry) && <>
+        {entry && plan && planFits && <>
           <header className="ai-title">
-            <h2>{listedInstall?.displayName ?? (unreadable ? entry.name : plan.name)}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[entry.kind]}</span>
+            <h2>{listedInstall?.displayName ?? plan.name}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[entry.kind]}</span>
           </header>
           <p className="ai-sub ai-lead">
-            aixel {v}{dated(unreadable ? entry.exportedAt : plan.exportedAt, '보냄')}
+            aixel {v}{dated(plan.exportedAt, '보냄')}
             {listedInstall && <> · 게임 {aixelBundleLabel(listedInstall.exportVersion)}{dated(listedInstall.importedAt, listedInstall.base === 'migrate' ? '이전' : '가져옴')}</>}
             {!listedInstall && !imported && ' · 게임에 없음'}
             {plan.status === 'update' && plan.installed?.exportVersion === plan.source.exportVersion && ' · 새로 찾은 자세 있음'}
@@ -1393,7 +1406,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       </main>
     </div>
 
-    {entry && plan && planOf(plan, entry) && <footer className="ai-bar">
+    {entry && plan && planFits && <footer className="ai-bar">
       <div className="ai-bar-text" role="status">
         {busy === plan.source.assetId ? <b>가져오는 중</b>
           : plan.status === 'blocked' ? <><b>가져오기 불가</b><span className="ai-warn">{blockedPlanText(plan)}</span></>
@@ -1403,7 +1416,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
             {failed.why && <ErrorDetails reason={failed.why} />}
           </>
             : result?.status === 'kept-installed' ? <b>{result.kept[0]}</b>
-            : result?.status === 'stale' ? <><b>묶음이 바뀜 · 다시 비교함</b><ErrorDetails reason={result.why} /></>
+            : result?.status === 'stale' ? <><b>{result.gameChanged ? '게임 파일이 바뀜 · 다시 비교함' : '묶음이 바뀜 · 다시 비교함'}</b><span className="ai-sub">{result.why}</span></>
             : imported ? <b>가져옴</b>
             : plan.status === 'same' || result?.status === 'already-installed' ? <b>같은 묶음</b>
             : left > 0 ? <b>선택 {left}개 남음</b>
@@ -1424,7 +1437,6 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           : <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button>
       })()
         : plan.status !== 'same' && result?.status !== 'already-installed' && <>
-          {!planFits && <span className="ai-sub">묶음 다시 읽는 중</span>}
           {installing && busy !== plan.source.assetId && <span className="ai-sub">다른 에셋 가져오는 중</span>}
           {plan.shadowChange && !roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => choose(null)}>취소</button>}
           {roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => setResult(null)}>취소</button>}
