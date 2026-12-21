@@ -15,7 +15,7 @@ import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoom
 import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
-import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom, wallReloadProblem } from '../../../shared/maker/roomWalls'
+import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom, usedWallNames, wallReloadProblem } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -182,7 +182,12 @@ export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, waitFo
   const name = typedName ?? (usedIds.has(autoName.toLowerCase()) ? suggestId(autoName, usedIds) : autoName)
   const id = useId()
   const [size, setSize] = useState<[string, string]>(() => [String(sourceSize[0]), String(sourceSize[1])])
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'waiting' | 'creating' | null>(null)
+  const cancelled = useRef(false)
+  useEffect(() => {
+    cancelled.current = false
+    return () => { cancelled.current = true }
+  }, [])
   const [copyPerimeter, setCopyPerimeter] = useState(false)
   const [problem, setProblem] = useState('')
   async function submit(event: FormEvent) {
@@ -193,15 +198,17 @@ export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, waitFo
       requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus())
       return
     }
-    setBusy(true)
+    setBusy('waiting')
     setProblem('')
     try {
       await waitForSource()
+      if (cancelled.current) return
+      setBusy('creating')
       const result = await window.wb.makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])], displayName, copyPerimeter && perimeterWalls > 0)
       if (result.ok) onCreated(name)
       else setProblem(result.message ?? '방 만들기 실패')
     } catch (error) { setProblem(errorText(error)) }
-    finally { setBusy(false) }
+    finally { setBusy(null) }
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
     <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
@@ -221,8 +228,8 @@ export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, waitFo
     </div>
     <label>가로 칸 수 <input required type="number" min={8} max={128} value={size[0]} onChange={(event) => setSize([event.target.value, size[1]])} /></label>
     <label>세로 칸 수 <input required type="number" min={8} max={128} value={size[1]} onChange={(event) => setSize([size[0], event.target.value])} /></label>
-    <Button type="submit" variant="primary" disabled={busy}>새 방 만들기</Button>
-    <Button onClick={onCancel} disabled={busy}>취소</Button>
+    <Button type="submit" variant="primary" disabled={!!busy}>새 방 만들기</Button>
+    <Button onClick={() => { cancelled.current = true; onCancel() }} disabled={busy === 'creating'}>취소</Button>
     {problem && <span role="alert">{problem}</span>}
   </form>
 }
@@ -684,7 +691,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     wallSkipped: string[]; directionCell: Point | null; heightNotice: string
   } | null>(null)
   const latest = useRef(initial.placement)
-  const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: null as SaveFailure | null, draft: '' })
+  const save = useRef({ revision: initial.revision, wallRevision: initial.wallRevision, base: initial.placement, pending: [] as EditTask[], task: null as Promise<void> | null, running: false, blocked: null as SaveFailure | null, draft: '' })
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], name, upper, lower }] : []), [initial.tiles, map.tilesets])
@@ -831,14 +838,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     try {
       while (queue.pending.length > 0) {
         const task = queue.pending.shift()!
-        const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm, task.restorePass, task.renames, task.claims)
+        const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm, task.restorePass, task.renames, task.claims, queue.wallRevision)
         if (!result.ok) throw result
         queue.revision = result.revision
         queue.base = task.placement
-        if (result.disconnected?.length) {
-          const titles = result.disconnected.map(title => `「${title}」`).join(', ')
-          setNotice(`${titles}에서 오던 길 끊김 · 그 방에서 다시 고르기`)
-        }
         const otherExits = (room: string) => initial.linkRooms?.find(({ name }) => name === room)?.exits ?? []
         const returned = result.returnLinks?.map(({ room, exit }) => {
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
@@ -865,7 +868,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         // What needs doing (a room to put in again, a link not fixed) goes to 「알림」, which stays whatever tool is open (review 2).
         const inGameRooms = [...new Set(renamed.filter(({ inGame }) => inGame).map(({ room }) =>
           initial.linkRooms?.find(({ name }) => name === room)?.title ?? room))]
-        const warnings = [inGameRooms.length > 0 &&
+        const disconnected = result.disconnected?.map(title => `「${title}」`).join(', ')
+        const warnings = [disconnected && `${disconnected}에서 오던 길 끊김 · 그 방에서 다시 고르기`,
+          inGameRooms.length > 0 &&
           `${inGameRooms.map((title) => `「${title}」`).join(', ')} 연결도 고침 · 두 방 모두 게임에 다시 넣어야 문이 이어짐`,
           result.returnLinkProblem].filter((line): line is string => !!line)
         if (warnings.length) setLinkWarning(warnings.join(' '))
@@ -938,6 +943,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!queue.running) {
       window.wbFlushRoomSaves ??= flushRoomSaves
       const running = flush()
+      queue.task = running
       roomSaves.add(running)
       void running.finally(() => roomSaves.delete(running))
     }
@@ -959,12 +965,29 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (request !== wallRequest.current) return
       if (!result) return setWallChange('')
       if (!apply) return setWallChange('벽 세트가 바뀌었습니다. 배치와 되돌리기 기록은 그대로 둡니다.')
-      const problem = wallReloadProblem(latest.current, initial.wallSets, result.wallSets)
-      if (problem) return setWallChange(`${problem} · 기존 그림 유지 · 벽 세트나 배치를 고친 뒤 다시 읽으세요.`)
-      setSnapshot(current => ({ ...current, ...result }))
-      if (!Object.hasOwn(result.wallSets, wall)) setWall(Object.keys(result.wallSets).sort()[0] ?? '')
-      setSceneFresh(false)
-      setOutsideSincePublish(true)
+      const { wallRevision, wallSetProblems } = result
+      const wallSets = { ...result.wallSets }
+      for (const id of Object.keys(wallRevision?.hashes ?? {})) wallSets[id] ??= initial.wallSets[id]
+      const placements = [
+        { label: '현재 배치', placement: latest.current },
+        ...(stroke.current ? [{ label: '그리는 중', placement: stroke.current.placement }] : []),
+        ...history.current.undo.map(({ placement }) => ({ label: '되돌리기', placement })),
+        ...history.current.redo.map(({ placement }) => ({ label: '다시 하기', placement }))
+      ]
+      for (const { label, placement } of placements) {
+        const problem = wallReloadProblem(placement, initial.wallSets, wallSets)
+        if (problem) return setWallChange(`${label} · ${problem} · 기존 그림 유지 · 벽 세트나 배치를 고친 뒤 다시 읽으세요.`)
+      }
+      // Pending saves can use this revision only after every retained placement passed the check.
+      save.current.wallRevision = wallRevision
+      setSnapshot(current => ({ ...current, wallSets, wallRevision, wallSetProblems }))
+      if (!Object.hasOwn(wallSets, wall)) setWall(Object.keys(wallSets).sort()[0] ?? '')
+      const room = latest.current
+      const used = usedWallNames(room.walls, room.version === 3 ? room.heightFaces : undefined)
+      if ([...used].some(id => initial.wallRevision?.hashes[id] !== wallRevision?.hashes[id])) {
+        setSceneFresh(false)
+        setOutsideSincePublish(true)
+      }
       setWallChange('')
     } catch (error) {
       if (request === wallRequest.current) setWallChange(errorText(error))
@@ -1394,14 +1417,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   // B22 (W99): a new exit takes no name this room had since it opened or another room's link still names, so removing an
   // exit never hands its links to the next one.
-  function reservedExitIds() {
-    const linked = window.wb.makerRoomLinkedIds(gameId, name)
+  async function reservedExitIds() {
+    const linked = await window.wb.makerRoomLinkedIds(gameId, name)
+    if (latest.current !== map) {
+      setNotice('확인 중 배치가 바뀌었습니다. 출입구를 다시 선택하세요.')
+      return null
+    }
     if (linked.ok) return new Set([...givenExitIds.current, ...linked.ids])
     setNotice(linked.message)
     return null
   }
 
-  function chooseDoodleAction(action: 'exit' | 'side-pass', cell: Point) {
+  async function chooseDoodleAction(action: 'exit' | 'side-pass', cell: Point) {
     chooseTool(action === 'exit' ? 'exit' : 'pass')
     if (action === 'side-pass') {
       setLayers((layers) => ({ ...layers, pass: { visible: true, opacity: layers.pass.opacity || 100 } }))
@@ -1410,7 +1437,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     setExitIndex(null)
     setExitMode('new')
-    const reserved = reservedExitIds()
+    const reserved = await reservedExitIds()
     if (!reserved) return
     setExitDraft({ id: nextRoomExitId(reserved), frame: '', openFrame: '' })
     setDoodleExit(cell)
@@ -1447,7 +1474,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </>
   }
 
-  function putExit(cell: Point, fromDoodle = false) {
+  async function putExit(cell: Point, fromDoodle = false) {
     if (doodleExit && !fromDoodle) return
     const current = latest.current
     const existing = current.exits.findIndex(({ cell: [x, y] }) => x === cell[0] && y === cell[1])
@@ -1469,7 +1496,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       return
     }
     const { id, frame, openFrame } = exitDraft
-    const reserved = reservedExitIds()
+    const reserved = await reservedExitIds()
     if (!reserved) return
     const exitID = id || nextRoomExitId(reserved)
     if (id && current.exits.some((exit) => exit.id === id)) {
@@ -1868,7 +1895,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return !save.current.running && !save.current.blocked && !save.current.pending.length
   }
   async function waitForSource() {
-    if (!await settled()) throw new Error(save.current.blocked?.message ?? '방 저장 중 · 저장을 마친 뒤 다시 시도하세요.')
+    const queue = save.current
+    while (queue.running) await queue.task
+    if (queue.blocked || queue.pending.length) throw new Error(queue.blocked?.message ?? '방 저장 중 · 저장을 마친 뒤 다시 시도하세요.')
   }
   async function saveVersion(): Promise<RoomVersions | null> {
     if (!await settled()) return null
@@ -2000,6 +2029,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         save.current.base = next
         save.current.revision = room.revision
         setMap(next)
+        save.current.wallRevision = room.wallRevision
         setSnapshot(room)
         setScene(room.scene)
         setSceneFresh(room.sceneCurrent)
@@ -2301,10 +2331,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...map.actors.map((actor, index) => ({ kind: 'actor' as const, index, order: actor.order })),
     ...(map.items ?? []).map((item, index) => ({ kind: 'item' as const, index, order: item.order }))
   ].sort((a, b) => a.order - b.order), [map.props, map.actors, map.items])
-  const updateExit = (patch: Partial<RoomPlacement['exits'][number]>) => {
+  const updateExit = async (patch: Partial<RoomPlacement['exits'][number]>) => {
     const held = exit ? heldExitIds.current.get(exit.id) ?? new Set([exit.id]) : new Set([exitDraft.id])
     // W99 g1 review 1: a name a removed exit had or another room's link names would quietly take over those links.
-    const reserved = patch.id ? reservedExitIds() : null
+    const reserved = patch.id ? await reservedExitIds() : null
     if (patch.id && !reserved) return
     if (patch.id && reserved && roomExitNameReserved(patch.id, reserved, held)) {
       setNotice(`「${patch.id}」 · 지운 출입구나 다른 방 연결이 쓰는 이름 · 다른 이름 쓰기`)

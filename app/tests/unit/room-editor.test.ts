@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom } from '../../src/main/maker/roomEditor'
+import { changedRoomWalls, incomingRoomLinks, acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom } from '../../src/main/maker/roomEditor'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
@@ -3348,4 +3348,51 @@ it('keeps both layouts when a resize draft conflicts with an edit at the old siz
   const archive = JSON.parse(readFileSync(join(game, recovered.recoveryArchive!), 'utf8'))
   expect(archive).toMatchObject({ size: [16, 12], passEdits: other.passEdits })
   expect(existsSync(join(game, draft))).toBe(false)
+})
+
+it('roomedit review 1 preserves hand-picked pieces on a stale wall save', () => {
+  copyWallRoom(resolve('.'), game)
+  const name = 'new_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, name)
+  const next = resolveRoomWalls(paintRoomWalls(room.placement, [[6, 6]], 'gray_wall', room.wallSets), room.wallSets, room.placement)
+  next.wallPieces[6][6] = 0
+  expect(saveRoom(game, name, randomUUID(), room.revision, next, false)).toMatchObject({ ok: true })
+  const before = openRoom(game, name)
+  expect(before.placement.wallPieceOverrides).toEqual([[6, 6]])
+  const path = registeredRoomPath(game, 'gray_wall')
+  for (const [file, bytes] of quarterBoxWallFiles()) writeFileSync(join(path, file), bytes)
+  const edited = paintRoomWalls(before.placement, [[2, 3]], 'gray_wall', before.wallSets)
+  const result = saveRoom(game, name, randomUUID(), before.revision, edited, false, undefined, undefined, [], before.wallRevision)
+  expect(result).toMatchObject({ ok: false, draft: expect.any(String), message: expect.stringMatching(/gray_wall.*벽 세트/) })
+  expect(readPlacement(game, name)).toMatchObject({ wallPieceOverrides: [[6, 6]], wallPieces: before.placement.wallPieces })
+})
+
+it('roomedit review 2 reports an unreadable incoming room before deleting', () => {
+  copyWallRoom(resolve('.'), game)
+  expect(createRoom(game, wallRoom, 'other_room', [8, 8])).toEqual({ ok: true })
+  writeFileSync(placementPath(game, 'other_room'), '{')
+  expect(() => incomingRoomLinks(game, wallRoom)).toThrow(/other_room/)
+})
+
+it('roomedit review 10 decodes only changed wall images on focus', () => {
+  copyWallRoom(resolve('.'), game)
+  const path = registeredRoomPath(game, 'gray_wall')
+  cpSync(path, registeredRoomPath(game, 'second_wall'), { recursive: true })
+  const room = openRoom(game, wallRoom)
+  const decode = vi.spyOn(PNG.sync, 'read')
+  try {
+    expect(changedRoomWalls(game, wallRoom, room.wallRevision)).toBeNull()
+    expect(decode).not.toHaveBeenCalled()
+    const metadata = join(path, 'wall.json')
+    const mismatch = registeredRoomPath(game, 'wrong_size')
+    cpSync(path, mismatch, { recursive: true })
+    writeFileSync(join(mismatch, 'wall.json'), JSON.stringify({ ...JSON.parse(readFileSync(metadata, 'utf8')), tileSize: 999 }))
+    expect(changedRoomWalls(game, wallRoom, room.wallRevision)?.wallSetProblems).toContain('wrong_size · 한 칸 크기가 방과 다릅니다.')
+    expect(decode).not.toHaveBeenCalled()
+    writeFileSync(metadata, readFileSync(metadata, 'utf8') + ' ')
+    const result = changedRoomWalls(game, wallRoom, room.wallRevision)
+    expect(Object.keys(result!.wallSets)).toEqual(['gray_wall'])
+    expect(decode).toHaveBeenCalledTimes(2)
+  } finally { decode.mockRestore() }
 })

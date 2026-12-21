@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
@@ -36,7 +37,7 @@ import { readSettings } from '../workbench'
 import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
-import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, roomTerrainMaterialNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { captureRoomMaterialRevisions, installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, roomTerrainMaterialNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { readRoomWalls, roomResources } from './roomResources'
@@ -740,10 +741,11 @@ export function gameRoomFormats(game: string): AixelRoomFormat[] {
   })
 }
 
-export function changedRoomWalls(game: string, name: string, revision?: string) {
+export function changedRoomWalls(game: string, name: string, revision?: RoomSnapshot['wallRevision']) {
   const { work, made, inGame } = readRoomData(roomFiles(game, name))
-  const walls = readRoomWalls(game, roomSettings(game, name, work ?? inGame ?? made))
-  return walls.wallRevision === revision ? null : walls
+  const settings = roomSettings(game, name, work ?? inGame ?? made)
+  const walls = readRoomWalls(game, settings, revision)
+  return equal(walls.wallRevision, revision) ? null : walls
 }
 
 function roomLinkTitle(game: string, files: RoomFiles): string {
@@ -760,15 +762,13 @@ function sideRoomLinks(game: string, current: string, incomingOnly = false): { l
   for (const [name, registered] of sideRoomNames(game, current)) {
     try {
       const files = roomFiles(game, name)
-      const { work, made, inGame } = readRoomData(files)
+      const { work, made, inGame, errors } = readRoomData(files)
+      if (incomingOnly && errors.length) throw errors[0]
       let title: string | undefined
       const titleOf = (): string => title ??= (() => { try { return roomLinkTitle(game, files) } catch { return name } })()
       for (const copy of [work, inGame, made]) {
-        if (!isRecord(copy) || !Array.isArray(copy.exits)) continue
-        for (const entry of copy.exits) {
-          if (!isRecord(entry) || typeof entry.id !== 'string' || !isRecord(entry.link)) continue
-          const { room, exit } = entry.link
-          if (room === current && typeof exit === 'string') linksHere.set(`${name}\n${entry.id}\n${exit}`, { room: name, title: titleOf(), exit: entry.id, to: exit })
+        for (const { room, exit, id } of outgoingLinks(copy, incomingOnly)) {
+          if (room === current) linksHere.set(`${name}\n${id}\n${exit}`, { room: name, title: titleOf(), exit: id, to: exit })
         }
       }
       if (incomingOnly) continue
@@ -777,9 +777,71 @@ function sideRoomLinks(game: string, current: string, incomingOnly = false): { l
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
       if (!map || map.version === 1) continue
       linkRooms.push({ name, title: titleOf(), exits: map.exits.map(({ id }) => id), registered })
-    } catch { /* A room that cannot be read is not offered. */ }
+    } catch {
+      if (incomingOnly) throw linkReadError(name)
+      // Opening a room still offers the destinations we could read.
+    }
   }
   return { linkRooms: linkRooms.sort((a, b) => a.title.localeCompare(b.title, 'ko')), linksHere: [...linksHere.values()] }
+}
+
+function linkReadError(name: string) {
+  return new Error(`${name} 방의 출입구 연결을 확인할 수 없습니다. 그 방의 파일을 확인한 뒤 다시 시도하세요.`)
+}
+
+function outgoingLinks(copy: unknown, strict: boolean) {
+  if (copy === undefined || (isRecord(copy) && copy.version === 1 && copy.exits === undefined)) return []
+  if (!isRecord(copy) || !Array.isArray(copy.exits)) {
+    if (strict) throw new Error('출입구 목록 없음')
+    return []
+  }
+  return copy.exits.flatMap((entry: unknown) => {
+    if (isRecord(entry) && entry.link === undefined) return []
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !isRecord(entry.link) ||
+        typeof entry.link.room !== 'string' || (entry.link.exit !== undefined && typeof entry.link.exit !== 'string')) {
+      if (strict) throw new Error('출입구 연결을 읽을 수 없습니다.')
+      return []
+    }
+    return typeof entry.link.exit === 'string' ? [{ id: entry.id, room: entry.link.room, exit: entry.link.exit }] : []
+  })
+}
+
+// Only index outgoing links, never entire rooms. A save independently rechecks the files at the write boundary.
+const linkIndex = new Map<string, { stamp: string; links: ReturnType<typeof outgoingLinks> }>()
+
+export async function incomingExitIds(game: string, current: string) {
+  const ids = new Set<string>()
+  const maker = resolveInside(game, join('art', 'make'))
+  const registered = dirname(registeredDirectory(game, current))
+  for (const root of [maker, registered]) {
+    const entries = await readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
+    await Promise.all(entries.map(async entry => {
+      const { name } = entry
+      if (!entry.isDirectory() || !ASSET_NAME.test(name) || name === current) return
+      const paths = root === maker ? ['map.json', join(step, 'placement.json')] : ['map.json']
+      for (const path of paths) {
+        const file = join(root, name, path)
+        try {
+          const stat = await lstat(file, { bigint: true })
+          const stamp = `${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}`
+          let item = linkIndex.get(file)
+          if (item?.stamp !== stamp) {
+            const safe = resolveInside(game, relative(game, file), { mustBeFile: true })
+            item = { stamp, links: outgoingLinks(JSON.parse(await readFile(safe, 'utf8')), true) }
+            linkIndex.set(file, item)
+          }
+          for (const link of item.links) if (link.room === current) ids.add(link.exit)
+        } catch (error) {
+          if (!isRecord(error) || error.code !== 'ENOENT') throw linkReadError(name)
+          linkIndex.delete(file)
+        }
+      }
+    }))
+  }
+  return [...ids]
 }
 
 export function incomingRoomLinks(game: string, name: string) {
@@ -858,6 +920,11 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
         const data = readRoomData(target)
         const raw = data.work ?? data.inGame ?? data.made
         found = linked(raw)
+        for (const [kind, copy] of [['등록본', data.inGame], ['제작본', data.made]] as const) {
+          if (copy === raw) continue
+          const missed = linked(copy).filter(id => !found.includes(id))
+          if (missed.length) problems.push(`${name} ${kind}의 ${missed.join(', ')} 연결에 이전 이름이 남았습니다. 작업본의 연결을 확인하고 다시 게임에 넣으세요.`)
+        }
         all = ids(raw)
         if (!found.length) return
         if (data.work === undefined) openRoomLocked(game, target.name, target)
@@ -1627,7 +1694,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
 }
 
 export function saveRoom(game: string, name: string, session: string, revision: string, placement: RoomPlacement,
-  confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims: string[] = []): RoomSave {
+  confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims: string[] = [],
+  wallRevision?: RoomSnapshot['wallRevision']): RoomSave {
   const draft = roomDraftPath(name, session)
   const draftFile = resolveInside(game, draft)
   try {
@@ -1661,6 +1729,14 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         (next.view === 'top-down' && !equal(previous.exits, next.exits))
       const resources = needsWalls || next.version === 3 || next.tilesets.some(({ lower }) => lower === null)
         ? roomResources(game, settings, next, next.unusedTilesets ?? []) : null
+      if (wallRevision) {
+        const hashes = resources?.wallRevisions ?? captureRoomMaterialRevisions(game, { walls: next.walls, tilesets: [] }).wallSets
+        for (const id of usedWallNames(next.walls, next.version === 3 ? next.heightFaces : undefined)) {
+          if ((hashes[id] ?? null) !== (wallRevision.hashes[id] ?? null)) {
+            throw new Error(`${id} 벽 세트가 바뀌어 저장하지 못했습니다. 초안을 보관했습니다. 벽 세트를 확인한 뒤 초안을 다시 여세요.`)
+          }
+        }
+      }
       if (resources) checkEmptyLowerLinks(next.tilesets, resources.tiles)
       if (needsWalls && resources) {
         next = refreshBoxWalls(next, resources.wallSets)
@@ -1690,10 +1766,24 @@ export function saveRoom(game: string, name: string, session: string, revision: 
           ? [[rename.from, rename.to]] : []))
       // An edit may have waited behind another save. Recheck new names and removed destinations at the write boundary.
       const removed = previous.exits.filter(({ id }) => !has(next.exits, id) && !renamesHere.has(id))
-      const incoming = claims.length || removed.length ? incomingRoomLinks(game, name) : []
+      const incoming = claims.length || removed.length || renamesHere.size ? incomingRoomLinks(game, name) : []
       const taken = claims.find(id => has(next.exits, id) && !has(previous.exits, id) && incoming.some(link => link.to === id))
       if (taken) throw new Error(`「${taken}」 · 다른 방 연결이 쓰는 이름 · 초안을 열어 다른 이름을 쓰세요.`)
       const disconnected = [...new Set(incoming.filter(link => has(removed, link.to)).map(link => link.title))]
+      for (const exit of next.exits) {
+        const link = exit.link
+        if (!link) continue
+        const old = previous.exits.find(({ id }) => (renamesHere.get(id) ?? id) === exit.id)?.link
+        if (old?.room === link.room && old.exit === link.exit) continue
+        const data = link.room === name ? { work: next, inGame: undefined, made: undefined, errors: [] }
+          : readRoomData(roomFiles(game, link.room))
+        if (data.errors.length) throw linkReadError(link.room)
+        const target = data.work ?? data.inGame ?? data.made
+        if (!isRecord(target) || !Array.isArray(target.exits) ||
+            (link.exit && !target.exits.some(entry => isRecord(entry) && entry.id === link.exit))) {
+          throw new Error(`${link.room} 방의 ${link.exit ?? ''} 출입구를 찾을 수 없습니다. 초안을 열어 연결을 다시 고르세요.`)
+        }
+      }
       if (revision !== files.revision()) throw new Error(conflict)
       writeJsonAtomic(files.placement, keepLegacyShadowFields(next, rawPrevious))
       const saved = files.revision()

@@ -3163,6 +3163,7 @@ test('roomedit checks a queued new exit again at save time and keeps its draft',
     await expect.poll(() => wallDraft().walls[3][3]).toBe('gray_wall')
     await roomButton('출입구').click()
     await wallClick([2, 0])
+    await expect(roomButton('출입구 빼기')).toBeVisible()
     linkFromOtherRoom('exit_1')
   } finally {
     await release()
@@ -6060,4 +6061,104 @@ test('g5 shows why a damaged saved room cannot be compared', async ({}, testInfo
   await expect(reopenedFooter.getByRole('button', { name: '1판과 견주기', exact: true })).toBeDisabled()
   await page.screenshot({ scale: 'css', path: testInfo.outputPath('room-version-damaged.png') })
   await expect(reopenedFooter.getByText('1판 읽기 실패', { exact: true })).toBeInViewport({ ratio: 1, timeout: 2000 })
+})
+
+for (const active of [false, true]) test(`roomedit review 3 keeps walls in ${active ? 'an unfinished stroke' : 'undo history'}`, async () => {
+  copyWallRoom(appDir, game)
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  if (!active) {
+    await wallClick([3, 3])
+    await expect.poll(() => wallDraft().walls[3][3]).toBe('gray_wall')
+    await roomButton('벽 지우기').click()
+    await wallClick([3, 3])
+    await expect.poll(() => wallDraft().walls[3][3]).toBeNull()
+  }
+  writeFileSync(join(registeredRoomPath(game, 'gray_wall'), 'walls.png'), 'broken')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const reload = roomButton('벽 세트 다시 읽기')
+  await expect(reload).toBeVisible()
+  if (active) {
+    await page.mouse.move(...await cell(wallSettings, [3, 3]))
+    await page.mouse.down()
+  }
+  try {
+    await reload.evaluate((button: HTMLButtonElement) => button.click())
+    await expect(room().getByText(/gray_wall.*기존 그림 유지/)).toBeVisible({ timeout: 2000 })
+  } finally { if (active) await page.mouse.up() }
+  if (!active) await roomButton('되돌리기').click()
+  await expect(room().getByText(/gray_wall 벽 세트가 바뀌어 저장하지 못했습니다/)).toBeVisible()
+  expect(wallDraft().walls[3][3]).toBeNull()
+})
+
+test('roomedit review 7 keeps a deletion warning across a paired exit in the same save', async () => {
+  copyWallRoom(appDir, game)
+  expect(createRoom(game, wallRoom, 'other_room', [8, 8], '옆 방')).toEqual({ ok: true })
+  await restart()
+  await openWallRoom()
+  await roomButton('출입구').click()
+  await wallClick([2, 0])
+  await expect.poll(() => wallDraft().exits.length).toBe(1)
+  const other = readPlacement(game, 'other_room')
+  other.exits = [{ id: 'gate', cell: [2, 1], link: { room: wallRoom, exit: 'exit_1' } },
+    { id: 'second', cell: [3, 1], link: { room: wallRoom } }]
+  writeFileSync(placementPath(game, 'other_room'), JSON.stringify(other))
+  const release = await holdFirstWallSave()
+  try {
+    await roomButton('벽').click()
+    await wallClick([3, 3])
+    await expect.poll(() => wallDraft().walls[3][3]).toBe('gray_wall')
+    await roomButton('출입구').click()
+    await wallClick([2, 0])
+    await roomButton('출입구 빼기').click()
+    await roomButton('새 출입구').click()
+    await wallClick([3, 0])
+    await expect(roomButton('출입구 빼기')).toBeVisible()
+  } finally { await release() }
+  await expect.poll(() => wallDraft().exits[0]?.link?.exit).toBe('second')
+  await expect(room().getByText(/「옆 방」에서 오던 길 끊김/)).toBeVisible({ timeout: 2000 })
+})
+
+for (const cancel of [true, false]) test(`roomedit review 8 ${cancel ? 'cancels a pending copy' : 'ignores another room save'}`, async () => {
+  copyWallRoom(appDir, game)
+  if (!cancel) cpSync(registeredRoomPath(game, wallRoom), registeredRoomPath(game, 'other_room'), { recursive: true })
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  const release = await holdFirstWallSave()
+  try {
+    await wallClick([1, 0])
+    await expect.poll(() => wallDraft().walls[0][1]).toBe('gray_wall')
+    if (!cancel) {
+      await list()
+      await card('registered', 'other_room').click({ timeout: 3000 })
+      await openRoomTab()
+    }
+    await copyRoom()
+    const form = room().getByRole('form', { name: '이 방으로 새 방' })
+    await fillRoomFile(form, 'edge_copy')
+    await form.getByRole('button', { name: '새 방 만들기' }).click()
+    if (!cancel) {
+      await expect.poll(() => existsSync(placementPath(game, 'edge_copy')), { timeout: 2500 }).toBe(true)
+      return
+    }
+    await form.getByRole('button', { name: '취소' }).click({ timeout: 2000 })
+    await expect(form).toHaveCount(0)
+  } finally { await release() }
+  await page.evaluate(() => window.wbFlushRoomSaves?.())
+  expect(existsSync(placementPath(game, 'edge_copy'))).toBe(false)
+})
+
+test('roomedit review 9 uses async lookup and reports a corrupt other room', async () => {
+  copyWallRoom(appDir, game)
+  expect(createRoom(game, wallRoom, 'other_room', [8, 8])).toEqual({ ok: true })
+  await restart()
+  await openWallRoom()
+  await roomButton('출입구').click()
+  expect(await app!.evaluate(({ ipcMain }, channel) => ipcMain.listenerCount(channel), IPC.makerRoomLinkedIds)).toBe(0)
+  writeFileSync(placementPath(game, 'other_room'), '{')
+  await wallClick([2, 0])
+  await expect(room().getByText(/other_room.*연결/)).toBeVisible({ timeout: 3000 })
+  expect(wallDraft().exits).toHaveLength(0)
 })

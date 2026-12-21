@@ -193,7 +193,7 @@ export interface RoomSnapshot {
   recovery?: { draft: string; conflicts: RoomConflict[] }
   recoveryArchive?: string
   originalPreview: string | null
-  wallRevision?: string
+  wallRevision?: { hashes: Record<string, string | null>; stamps: Record<string, string> }
   wallSetProblems: string[]
   originalPreviewMatchesPlacement: boolean
   originalGround: RegisteredRoomGround | null

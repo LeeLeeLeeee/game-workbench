@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { installedAixel } from '../aixel/library'
@@ -361,17 +361,18 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)
     }
   }
-  const walls = readRoomWalls(game, settings, candidates, usedWallNames(map.walls), warnings)
+  const walls = readRoomWalls(game, settings, undefined, candidates, usedWallNames(map.walls), warnings)
   materialRevisions.wallSets = walls.wallRevisions
   return { tiles, materials, props, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings }
 }
 
-export function readRoomWalls(game: string, settings: MapSettings, candidates = registeredNames(game),
-  usedWalls = new Set<string>(), warnings: string[] = []) {
+export function readRoomWalls(game: string, settings: MapSettings, known?: RoomSnapshot['wallRevision'],
+  candidates = registeredNames(game), usedWalls = new Set<string>(), warnings: string[] = []) {
   const { registeredSource, file, pixels } = resourceFiles(game)
   const [w, h] = [settings.tileSize, mapTileHeight(settings)]
   const wallSets: RoomSnapshot['wallSets'] = Object.create(null)
   const wallRevisions: RoomMaterialRevisions['wallSets'] = Object.create(null)
+  const stamps: Record<string, string> = Object.create(null)
   const wallSetProblems: string[] = []
   if (wallView(settings.view)) {
     for (const name of new Set([...candidates, ...usedWalls])) {
@@ -390,10 +391,23 @@ export function readRoomWalls(game: string, settings: MapSettings, candidates = 
         const mismatch = view !== settings.view ? '시점이 방과 다릅니다.'
           : meta.tileSize !== w || (!top && (meta.tileWidth !== w || meta.tileHeight !== h)) ? '한 칸 크기가 방과 다릅니다.' : null
         if (mismatch) {
+          stamps[name] = mismatch
           wallSetProblems.push(`${name} · ${mismatch}`)
           throw new Error(mismatch)
         }
         if (format === null) throw new Error()
+        // Send only the changed banks. Content hashes still guard the actual save.
+        const directory = dirname(file(from, 'wall.json'))
+        stamps[name] = readdirSync(directory).filter(entry =>
+          ['walls.png', 'walls-low.png', 'shade.png', 'wall.json', 'asset.json'].includes(entry))
+          .sort().map(entry => {
+            const { ino, size, mtimeNs, ctimeNs } = statSync(file(from, entry), { bigint: true })
+            return `${entry}:${ino}:${size}:${mtimeNs}:${ctimeNs}`
+          }).join('|')
+        if (known?.stamps[name] === stamps[name]) {
+          if (known.hashes[name]) wallRevisions[name] = known.hashes[name]
+          continue
+        }
         const crop = (atlas: PNG, x: number, y: number, pieceHeight: number) => {
           const image = new PNG({ width: w, height: pieceHeight })
           PNG.bitblt(atlas, image, x * w, y * pieceHeight, w, pieceHeight, 0, 0)
@@ -481,7 +495,7 @@ export function readRoomWalls(game: string, settings: MapSettings, candidates = 
     }
   }
   wallSetProblems.sort()
-  const wallRevision = JSON.stringify([wallRevisions, wallSetProblems, Object.values(wallSets).map(set => set.displayName)])
+  const wallRevision = { hashes: wallRevisions, stamps }
   return { wallSets, wallRevisions, wallSetProblems, wallRevision }
 }
 

@@ -62,3 +62,10 @@ it.each(['top-down', 'quarter'] as const)('refuses a smaller %s variant bank wit
   expect(wallReloadProblem(room, old, {})).toMatch(/gray_wall.*2,3/)
   expect(JSON.stringify(room)).toBe(before)
 })
+
+it('roomedit review 4 rejects swapped quarter masks even when the numbers are present', () => {
+  const room = resolveRoomWalls(paintRoomWalls(writeMapOutput(legacy, {}), [[2, 3]], 'gray_wall', wallSets), wallSets, writeMapOutput(legacy, {}))
+  const set = { ...wallSets.gray_wall, high: { 3: { width: 1, height: 1, data: new Uint8Array(4) } } }
+  expect(wallReloadProblem(room, { gray_wall: set }, { gray_wall: { ...set, masks: { ...set.masks, 68: 1, 17: 0 } } }))
+    .toMatch(/gray_wall.*2,3.*조각/)
+})

@@ -100,7 +100,7 @@ const maker: MakerApi = {
   makerRoomCreate: invoke('makerRoomCreate'),
   makerRoomSave: invoke('makerRoomSave'),
   makerRoomImportPicture: invoke('makerRoomImportPicture'),
-  makerRoomLinkedIds: (...args) => ipcRenderer.sendSync(IPC.makerRoomLinkedIds, ...args) as InvokeResult<'makerRoomLinkedIds'>,
+  makerRoomLinkedIds: invoke('makerRoomLinkedIds'),
   makerRoomDraft: (...args) => ipcRenderer.sendSync(IPC.makerRoomDraft, ...args) as InvokeResult<'makerRoomDraft'>,
   makerRoomScene: invoke('makerRoomScene'),
   makerRoomAcknowledgeResize: invoke('makerRoomAcknowledgeResize'),

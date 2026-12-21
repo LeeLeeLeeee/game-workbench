@@ -690,6 +690,12 @@ export function wallReloadProblem(room: RoomPlacement, old: RoomWallSets, next: 
         saved && room.view === 'quarter' && (saved.shape === 'box') !== !!after.box) {
       return `${name} · ${at} · 벽 모양이 달라짐`
     }
+    if (before && room.view === 'quarter' && !before.box) {
+      const masks = new Set([...Object.keys(before.masks), ...Object.keys(after.masks)])
+      if (before.fallback !== after.fallback || [...masks].some(mask => before.masks[Number(mask)] !== after.masks[Number(mask)])) {
+        return `${name} · ${at} · 벽 조각 배정이 달라짐`
+      }
+    }
     const size = saved ?? before
     if (size && (size.height !== after.height || size.lowHeight !== after.lowHeight)) return `${name} · ${at} · 벽 높이가 달라짐`
     const count = (set?: RoomWallSet) => (set?.box?.variants.length ?? 0) / (isQuarterBoxSet(set) ? 2 : 1)
