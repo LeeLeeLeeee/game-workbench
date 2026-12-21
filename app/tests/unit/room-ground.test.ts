@@ -1109,3 +1109,68 @@ it.each([[10, 1496], [8, 1024]])('composites a translucent quarter overlay once 
     expect(alpha.filter(value => value !== 128).length, set.name).toBe(0)
   }
 })
+
+const moving = (first: RoomTiles & { name: string }, last: RoomTiles) =>
+  ({ ...first, motion: { cuts: [first, first, first, last], durations: [120, 100, 160, 200] } })
+
+it.each(['side', 'top-down', 'quarter'] as const)('keeps moving pairs and covers disjoint in Godot draw order in %s', view => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view, tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'stone'])
+  const pair = (upper: string, lower: string) =>
+    layerPair(layerTiles(settings, 'grass', upper), layerTiles(settings, 'sand', lower), 0)
+  const cover = (color: string) => {
+    const set = layerTiles(settings, 'stone', color, 128)
+    // Leave an opaque interior that must keep moving away from the shared edge.
+    set.tiles[15] = layerTiles(settings, 'stone', color).tiles[15]
+    return set
+  }
+  const sets = [moving(pair(layerColors[1], layerColors[0]), pair('#ad564c', '#896154')),
+    moving(cover(layerColors[2]), cover('#324d62'))]
+  const { result, motion } = expectLayerParity(settings, map, sets)
+  const baked = renderGroundMotion(settings, map, sets, undefined, result.image)!
+  expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
+  expect(baked.motion.groups.map(group => group.tileset)).toEqual(['grass_sand', 'stone'])
+  const w = settings.tileSize, h = mapTileHeight(settings)
+  const drawn = new Set<number>()
+  let covered = 0
+  for (const { rows, places, durations } of baked.motion.groups) {
+    const group = new Set<number>()
+    for (const [left, top, row] of places) {
+      for (let k = 0; k < durations.length; k++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (pixel(baked.image, x + k * w, (rows[0] + row) * h + y)[3]) group.add((top + y) * result.image.width + left + x)
+      }
+    }
+    for (const i of group) {
+      if (drawn.has(i)) covered++
+      drawn.add(i)
+    }
+  }
+  // These pixels were drawn twice in the atlas before paired layers participated in overlap checks.
+  expect(covered).toBe(0)
+  expect(result.motionOverlaps).toBe({ side: 939, 'top-down': 896, quarter: 224 }[view])
+})
+
+it('tracks an animated unpainted 47-tile foundation under a moving cover', () => {
+  const { settings, map, sets } = layer47Cases('expected').find(({ name }) => name === 'a-three-sand-grass-water')!
+  const [way] = sets
+  const room = { ...map, terrain: [['grass', 'grass', 'water'], ['grass', 'water', 'water'], ['water', 'water', 'water']],
+    terrains: [...map.terrains, { id: 'void', name: 'void', color: '#101018' }], terrainOrder: ['void', 'sand', 'water', 'grass'] }
+  const foundation = { ...way, name: 'foundation', upper: 'sand', lower: 'void' }
+  const later = { ...foundation, tiles: { ...foundation.tiles, 255: layerTiles(settings, 'sand', '#607890').tiles[15] } }
+  const water = layerTiles(settings, 'water', layerColors[3], 128)
+  const { result } = expectLayerParity(settings, room, [moving(foundation, later), way,
+    moving(water, layerTiles(settings, 'water', '#487890', 128))])
+  expect(result.layer47).toBe('way')
+  expect(result.motionOverlaps).toBeGreaterThan(0)
+})
+
+it('discards the motion of a cell replaced by an overlay next to hidden terrain', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const terrains = map.terrains.map(t => t.id === 'sand' ? { ...t, draw: false as const } : t)
+  const pair = (color: string) => layerPair(layerTiles(settings, 'grass', color), layerTiles(settings, 'sand', layerColors[0]), 0)
+  const { result } = expectLayerParity(settings, { ...map, terrains }, [
+    moving(pair(layerColors[1]), pair('#ad564c')),
+    moving(layerTiles(settings, 'grass', layerColors[2]), layerTiles(settings, 'grass', '#324d62'))])
+  expect(result.motionOverlaps).toBe(0)
+})
