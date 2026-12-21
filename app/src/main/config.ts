@@ -7,7 +7,8 @@ import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
 import { installedAixelProfileCandidate } from './aixel/library'
-import { registrationJson, registrationPath, safeRegistrationPath } from './assets/registrationOutput'
+import { GAME_IDENTITY, readGameIdentity } from './gameIdentity'
+import { registrationPath } from './assets/registrationOutput'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
 import type { AgentOrchestrator } from './agents/orchestrator'
 import { readPalette } from './assets/scan'
@@ -46,21 +47,8 @@ function configFile(): string {
   return join(app.getPath('userData'), 'config.json')
 }
 
-const GAME_IDENTITY = '.workbench/game-id.json'
-
 function canonicalFolder(path: string): string {
   try { return realpathSync(path) } catch { return resolve(path) }
-}
-
-function readGameIdentity(folder: string): { id: string; folder: string } | undefined {
-  let value: unknown
-  try { value = registrationJson(folder, GAME_IDENTITY) } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error
-  }
-  if (isRecord(value) && value.version === 1 && safeRegistrationPath(value.id) && !value.id.includes('/') &&
-      typeof value.folder === 'string' && isAbsolute(value.folder) && !value.folder.includes('\0')) {
-    return { id: value.id, folder: value.folder }
-  }
 }
 
 function saveGameIdentity(folder: string, id: string): void {

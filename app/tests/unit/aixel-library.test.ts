@@ -348,3 +348,15 @@ it('selects only this game’s latest character over the old bundle for lists an
   json(target, { ...raw, targetProfile: { gameId: 'a', version: 1 }, exportVersion: 4 })
   expect(view('b')).toMatchObject({ entries: [{ source: { exportVersion: 1 } }] })
 })
+
+it('keeps a single entry per asset when two games and a legacy profile have the same character', () => {
+  bundle(A, 5, { gameId: 'a', version: 1 })
+  const raw = JSON.parse(readFileSync(join(library, 'exports', A, 'export.json'), 'utf8'))
+  for (const [gameId, exportVersion] of [['a', 7], ['b', 6]] as const) {
+    json(join(library, 'exports-by-game', gameId, A, 'export.json'), { ...raw, targetProfile: { gameId, version: 1 }, exportVersion })
+  }
+  const view = (gameId: string) => readLibraryView({ path: game, aixelLibrary: library }, { gameId })
+  expect(view('a')).toMatchObject({ entries: [{ source: { exportVersion: 7 } }], otherProfiles: [] })
+  expect(view('b')).toMatchObject({ entries: [{ source: { exportVersion: 6 } }], otherProfiles: [] })
+  expect(view('c')).toMatchObject({ entries: [], otherProfiles: [{ assetId: A }] })
+})

@@ -90,7 +90,18 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   if (target !== undefined && (manifest.kind !== 'character' || !isRecord(target) || !nonempty(target.gameId) || !aixelEdition(target.version))) {
     throw new Error('export.json의 받는 게임 ID와 판을 확인하세요.')
   }
-  const destination = target === undefined ? {} : { targetProfile: { gameId: target.gameId, version: target.version } }
+  if (target && manifest.creationHeight !== undefined && !isGameScale(manifest.creationHeight)) {
+    throw new Error('제작 당시 사람 기준 키를 확인하세요.')
+  }
+  const configuration = manifest.rigConfiguration
+  if (configuration !== undefined && (manifest.kind !== 'character' || !aixelEdition(configuration))) {
+    throw new Error('export.json의 몸 설정 번호를 확인하세요.')
+  }
+  const destination = {
+    ...(target && { targetProfile: { gameId: target.gameId, version: target.version } }),
+    ...(target && isGameScale(manifest.creationHeight) && { creationHeight: manifest.creationHeight }),
+    ...(configuration && { rigConfiguration: configuration })
+  }
   const profile = manifest.profile
   if (profile !== null && (!isRecord(profile) || !nonempty(profile.gameId) || !aixelEdition(profile.version))) {
     throw new Error('export.json의 게임 프로필 ID와 판을 확인하세요.')

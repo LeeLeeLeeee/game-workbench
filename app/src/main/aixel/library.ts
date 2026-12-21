@@ -160,10 +160,12 @@ export function installedAixelProfileCandidate(gamePath: string): string | undef
         const { source } = record
         if (source.type !== 'asset-tool' || source.assetId !== assetId || !text(source.libraryId) || !edition(source.exportVersion)) continue
         const marker = registrationJson(gamePath, `${record.dir}/${REGISTRATION_MARKER}`)
-        if (!isRecord(marker) || marker.version !== 1 || !isRecord(marker.source) || !isRecord(marker.profile)) continue
+        if (!isRecord(marker) || marker.version !== 1 || !isRecord(marker.source)) continue
+        const profile = marker.targetProfile ?? marker.profile
+        if (!isRecord(profile)) continue
         if (marker.source.type !== source.type || marker.source.assetId !== assetId || marker.source.libraryId !== source.libraryId ||
-            marker.source.exportVersion !== source.exportVersion || !edition(marker.profile.version)) continue
-        const id = marker.profile.gameId
+            marker.source.exportVersion !== source.exportVersion || !edition(profile.version)) continue
+        const id = profile.gameId
         if (safeRegistrationPath(id) && !id.includes('/')) ids.add(id)
       } catch { /* A missing or damaged registration cannot suggest a profile. */ }
     }
