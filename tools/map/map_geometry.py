@@ -1116,7 +1116,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                         bitmask |= bit
                 has_hidden = bool(hidden & {ts["upper"], ts["lower"]})
                 pure_corner = layered and count == 1 and (
-                    s["view"] == "quarter" or ts.get("lowerEmpty") or ts is overlays.get(ids[0]))
+                    ts.get("lowerEmpty") or ts is overlays.get(ids[0]))
                 if has_hidden or pure_corner or shared_edges:
                     clear(at, layer)
                 if has_hidden and all(terrain_id in hidden for terrain_id in ids):

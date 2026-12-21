@@ -815,7 +815,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         if (set?.layout !== 16) continue
         const bitmask = corners.reduce((sum, { bit }, i) => sum + (ids[i] === set.upper ? bit : 0), 0)
         const hasHidden = hidden.has(set.upper) || (set.lower !== null && hidden.has(set.lower))
-        const pureCorner = order && count === 1 && (settings.view === 'quarter' || set.lowerEmpty || set === overlays.get(ids[0]))
+        const pureCorner = order && count === 1 && (set.lowerEmpty || set === overlays.get(ids[0]))
         if (hasHidden || pureCorner || sharedEdges) clear(left, top, layer)
         if (hasHidden && ids.every((id) => hidden.has(id))) continue
         const frame = frameAt(set)

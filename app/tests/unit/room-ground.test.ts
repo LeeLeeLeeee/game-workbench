@@ -1115,12 +1115,22 @@ it.each([[10, 1496], [8, 1024]])('composites a translucent quarter overlay once 
   const map = layerRoom(8, ['sand', 'sand', 'sand', 'sand'])
   const sand = layerTiles(settings, 'sand', layerColors[0], 128)
   const grass = layerTiles(settings, 'grass', layerColors[1])
-  for (const set of [sand, layerPair(grass, sand, 0)]) {
+  for (const set of tileSize === 8 ? [sand] : [sand, layerPair(grass, sand, 0)]) {
     const { result } = expectLayerParity(settings, map, [set])
     const alpha = result.image.data.filter((value, i) => i % 4 === 3 && value > 0)
     expect(alpha.length).toBe(painted)
     expect(alpha.filter(value => value !== 128).length, set.name).toBe(0)
   }
+})
+
+it('preserves the cell and corner blend of an existing 8×4 translucent quarter pair', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 8, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'sand', 'sand', 'sand'])
+  const pair = layerPair(layerTiles(settings, 'grass', layerColors[1]), layerTiles(settings, 'sand', layerColors[0], 128), 0)
+  const legacy = renderRoomGround(settings, { terrains: map.terrains, terrain: map.terrain }, [pair])
+  const { result } = expectLayerParity(settings, map, [pair])
+  expect(result.image.data.filter((value, i) => i % 4 === 3 && value === 192)).toHaveLength(1024)
+  expectSamePixels(result.image, legacy.image, 'no shared edges at even height')
 })
 
 const moving = (first: RoomTiles & { name: string }, last: RoomTiles) =>
