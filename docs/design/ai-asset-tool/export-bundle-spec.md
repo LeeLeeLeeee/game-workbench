@@ -30,6 +30,7 @@ exports/<assetId>/
 | `creationHeight` | 게임을 지정한 캐릭터의 제작 당시 사람 기준 키(px). 기록이 없으면 생략합니다. 캐릭터 그림의 실제 키와 다를 수 있습니다. |
 | `rigConfiguration` | 여러 몸 설정을 쓰는 캐릭터의 설정 번호(1 이상 정수). 생략하면 처음 설정입니다. 같은 단계 판 번호를 다른 설정에서 다시 쓸 수 있습니다. |
 | `targetProfile` | 받는 게임을 고른 캐릭터에만 씁니다. `{ "gameId": "...", "version": 1 }`은 대상 프로필의 ID와 보낼 당시 판입니다. 제작 출처인 `profile`은 그대로 둡니다. |
+| `targetCamera` | 받는 게임을 지정한 캐릭터의 발송 당시 시점입니다. `side`, `top-down`, `quarter` 중 하나입니다. 이 필드가 없는 기존 묶음도 읽습니다. |
 | `rig` | 캐릭터의 리그 요약. `body`는 `"biped"`, `"quadruped"`, `"custom"`, `null` 중 하나. `weaponPart`와 `hasPartRig`는 불리언. 리그가 없으면 `null`, `false`, `false`를 각각 기록합니다. |
 | `goal` | 캐릭터 선택 값. `"stand"`는 서 있기만, `"move"`는 움직임까지입니다. Workbench는 첫 설치 역할을 제안할 때만 읽고 묶음 해시에는 넣지 않습니다. |
 | `shadow` | 옛 캐릭터 묶음에서만 읽습니다. `"baked"`는 모든 동작 시트와 기준그림·방향 기준그림에 발밑 그림자가 들어 있다는 뜻입니다. Workbench는 이 값을 묶음 해시에서 빼고 `asset.json`에 `bakedShadow: true`를 기록합니다. 새 묶음은 그림자를 굽지 않고 이 필드를 생략합니다. |

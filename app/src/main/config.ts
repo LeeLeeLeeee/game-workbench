@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, dialog, shell, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
@@ -7,7 +7,7 @@ import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
 import { installedAixelProfileCandidate } from './aixel/library'
-import { GAME_IDENTITY, readGameIdentity } from './gameIdentity'
+import { canonicalFolder, GAME_IDENTITY, identityBelongsHere, readGameIdentity } from './gameIdentity'
 import { registrationPath } from './assets/registrationOutput'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
 import type { AgentOrchestrator } from './agents/orchestrator'
@@ -47,26 +47,12 @@ function configFile(): string {
   return join(app.getPath('userData'), 'config.json')
 }
 
-function canonicalFolder(path: string): string {
-  try { return realpathSync(path) } catch { return resolve(path) }
-}
-
 function saveGameIdentity(folder: string, id: string): void {
   writeJsonAtomic(registrationPath(folder, GAME_IDENTITY).path, { version: 1, id, folder: canonicalFolder(folder) })
 }
 
 function availableGameId(id: string | undefined, games: GameEntry[]): id is string {
   return id !== undefined && !games.some(game => game.id === id)
-}
-
-function identityBelongsHere(original: string, folder: string): boolean {
-  if (canonicalFolder(original) === canonicalFolder(folder)) return true
-  // Treat the folder as moved only when the recorded path is absent.
-  try {
-    return lstatSync(original, { throwIfNoEntry: false }) === undefined
-  } catch {
-    return false
-  }
 }
 
 function defaultConfig(): AppConfig {

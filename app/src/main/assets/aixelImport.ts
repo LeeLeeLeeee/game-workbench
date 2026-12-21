@@ -10,14 +10,14 @@ import type {
 } from '../../shared/aixelImport'
 import { characterMotionsForPlay } from '../characterMotions'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
-import { registeredAssets } from './scan'
+import { readPalette, registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { directoryExists } from '../infra/pathGuard'
-import { readGameIdentity } from '../gameIdentity'
+import { identityBelongsHere, readGameIdentity } from '../gameIdentity'
 import { isRecord, readSettings } from '../workbench'
-import { aixelAssetName, aixelBundleHeader, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
+import { aixelAssetName, aixelBundleHeader, aixelEffectName, listedBundle, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { gameReferenceHeight } from '../../shared/maker/kinds'
@@ -492,24 +492,50 @@ function staleComparison(before: AixelImportApply['comparison'], after: ReturnTy
 
 export type ImportReceiver = Pick<import('../../shared/types').GameEntry, 'id' | 'aixelLibrary'>
 
-function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiver?: ImportReceiver): void {
+function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
+  if (!bundle.targetCamera) return
+  const camera = getGameMake(productionSettings(game)).view
+  if (camera !== bundle.targetCamera) throw new Error('보낼 때와 게임의 시점이 다릅니다. 시점을 맞춘 뒤 다시 보내세요.')
+  const { palette, paletteIssue } = readPalette(game, readSettings(game).palette)
+  if (paletteIssue) throw new Error('게임 팔레트를 확인하세요. ' + paletteIssue)
+  if (!palette) return
+  const allowed = new Set(palette.map(color => Number.parseInt(color.slice(1), 16)))
+  for (const [path, bytes] of bundle.inputs) {
+    const { data } = readImage(bytes, path)
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue
+      const rgb = data[i] << 16 | data[i + 1] << 8 | data[i + 2]
+      if (!allowed.has(rgb)) throw new Error(path + '에 현재 게임 팔레트 밖 색이 있습니다. 색을 맞춘 뒤 다시 보내세요.')
+    }
+  }
+}
+
+function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiver?: ImportReceiver): string | undefined {
   if (bundle.kind !== 'character') return
   const target = bundle.targetProfile
-  const id = receiver?.id ?? readGameIdentity(game)?.id
+  const identity = receiver ? undefined : readGameIdentity(game)
+  const id = receiver?.id ?? (identity && identityBelongsHere(identity.folder, game) ? identity.id : undefined)
+  if (target && !id) throw new Error('받는 게임을 확인할 수 없습니다. 먼저 Workbench에 게임을 등록하세요.')
   if (target && target.gameId !== id) throw new Error('다른 게임에 보낸 묶음입니다.')
   if (!target && basename(dirname(dirname(folder))) === 'exports-by-game') throw new Error('받는 게임 표시가 없는 묶음입니다.')
-  if (!id && !receiver) return
+  if (!id && !receiver) {
+    if (bundle.profile) return '옛 묶음의 제작 게임(' + bundle.profile.gameId + ')과 현재 게임이 같은지 확인하지 못했습니다. Workbench에 게임을 등록하면 확인할 수 있습니다.'
+    return
+  }
   if (!target && bundle.profile && bundle.profile.gameId !== id) throw new Error('다른 게임에 보낸 묶음입니다.')
   if (!safeRegistrationPath(id) || id.includes('/') || (receiver && !receiver.aixelLibrary)) throw new Error('받는 게임과 라이브러리를 확인하세요.')
   const library = receiver?.aixelLibrary ? realpathSync(receiver.aixelLibrary) : target ? dirname(dirname(dirname(folder))) : dirname(dirname(folder))
   const dedicated = join(library, 'exports-by-game', id, bundle.source.assetId)
   if (target) {
     if (folder !== dedicated) throw new Error('묶음 경로와 받는 게임이 다릅니다.')
+    checkGameArt(game, bundle)
     return
   }
   if (folder.startsWith(join(library, 'exports-by-game') + sep)) throw new Error('받는 게임 표시가 없는 묶음입니다.')
-  const latest = registrationJson(library, 'exports-by-game/' + id + '/' + bundle.source.assetId + '/export.json')
-  if (isRecord(latest) && isRecord(latest.targetProfile) && latest.targetProfile.gameId === id) {
+  let latest: unknown
+  try { latest = registrationJson(library, 'exports-by-game/' + id + '/' + bundle.source.assetId + '/export.json') }
+  catch (error) { if (!(error instanceof SyntaxError)) throw error }
+  if (listedBundle(latest, bundle.source.assetId, id)) {
     throw new Error('이 게임에 새로 보낸 묶음이 있습니다. 목록을 다시 읽어 주세요.')
   }
 }
@@ -523,10 +549,12 @@ export function planAixelImport(bundle: string, game: string, receiver?: ImportR
     const manifest: unknown = bytes ? JSON.parse(bytes.toString('utf8')) : null
     header = aixelBundleHeader(folder, manifest)
     origin = readAixelBundle(folder, manifest)
-    checkReceiver(folder, game, origin, receiver)
+    const warning = checkReceiver(folder, game, origin, receiver)
     for (const id of bundleIds(origin)) recover(game, id)
     const built = buildPlan(folder, realpathSync(game), origin)
-    return { ...built.context.plan, comparison: comparisonSnapshot(built, fileHash(bytes)) }
+    const plan: AixelImportPlan = built.context.plan
+    if (warning) plan.notes = [...(plan.notes ?? []), warning]
+    return { ...plan, comparison: comparisonSnapshot(built, fileHash(bytes)) }
   } catch (error) {
     return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: header?.kind ?? 'character',
       source: header?.source ?? { type: 'asset-tool', libraryId: '', assetId: '', exportVersion: 0 },
@@ -911,6 +939,7 @@ export function applyAixelImport(game: string, request: AixelImportApply, onPict
 export function importAixelBundle(folder: string, game: string, checkpoint?: (point: RegistrationCheckpoint) => void) {
   const plan = planAixelImport(folder, game)
   if (plan.status === 'blocked') throw new Error(plan.why ?? '묶음을 읽을 수 없습니다.')
+  for (const note of plan.notes ?? []) console.warn(note)
   if (plan.choices.some(choice => choice.kind !== 'item-made-for' && !(choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion)))) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
   const result = apply(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {}, gameValues: plan.suggested ?? undefined }, checkpoint)
   if ('why' in result) throw new Error(result.why)

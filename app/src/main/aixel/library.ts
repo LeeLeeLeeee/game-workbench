@@ -11,7 +11,7 @@ import type {
 import { aixelBundleLabel, usesAixelRoomFormat } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
-import { aixelBundleExportedAt, aixelBundleKind } from '../assets/aixelBundle'
+import { aixelBundleExportedAt, aixelBundleKind, listedBundle } from '../assets/aixelBundle'
 import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../shared/playAssets'
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
@@ -79,13 +79,9 @@ function readFolder(root: string, gameId?: string): LibraryBundle[] {
   const bundles: LibraryBundle[] = []
   for (const name of folders(root)) {
     const folder = join(root, name)
-    const raw = readJson(join(folder, 'export.json'))
-    if (!isRecord(raw) || !aixelBundleKind(raw.version, raw.kind) || !text(raw.libraryId) || !uuid(raw.assetId) || raw.assetId !== name ||
-        !edition(raw.exportVersion) || !text(raw.name) || !isRecord(raw.files)) continue
-    const target = raw.targetProfile
-    const targetProfile = gameId && raw.kind === 'character' && isRecord(target) && target.gameId === gameId && edition(target.version)
-      ? { gameId, version: target.version } : undefined
-    if (gameId ? !targetProfile : target !== undefined) continue
+    const raw = listedBundle(readJson(join(folder, 'export.json')), name, gameId)
+    if (!raw) continue
+    const { targetProfile } = raw
     const profile = raw.profile
     const files: Record<string, string> = {}
     for (const [path, hash] of Object.entries(raw.files)) if (typeof hash === 'string') files[path] = hash
