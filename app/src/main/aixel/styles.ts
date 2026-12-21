@@ -169,11 +169,24 @@ function paletteName(library: string, ref: { paletteId: string; version: number 
   }
 }
 
+function availableStyleVersion(library: string, ref: AixelStyleRef, latest: StyleVersion | null): StyleVersion | null {
+  return latest && ref.version <= latest.version ? readVersion(library, ref.styleId, ref.version) : null
+}
+
+/** Validate the exact game setting while holding the library's style lock. */
+export function requireStyleVersion(library: string, ref: AixelStyleRef): void {
+  let latest: StyleVersion | null
+  try { latest = readCurrent(library, ref.styleId) } catch { latest = null }
+  if (!availableStyleVersion(library, ref, latest)) {
+    throw new Error(`화풍 「${ref.name}」 ${ref.version}판을 읽을 수 없습니다. 게임 설정에서 사용할 화풍을 다시 고르세요.`)
+  }
+}
+
 function chosenState(library: string, ref: AixelStyleRef, settings: GameSettings): AixelStyleChosen {
   let latest: StyleVersion | null = null
   try { latest = readCurrent(library, ref.styleId) } catch { latest = null }
   // aixel reads a saved version only through a readable current file that has reached it (src/core/styles.ts readStyle).
-  const saved = latest && ref.version <= latest.version ? readVersion(library, ref.styleId, ref.version) : null
+  const saved = availableStyleVersion(library, ref, latest)
   const test = saved ? readTests(library, ref.styleId).find((entry) => entry.version === ref.version) : undefined
   const palette = saved?.paletteRef ?? null
   return {

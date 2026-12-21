@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { saveRegistrationSettings } from '../../src/main/assets/registrationTransaction'
 import { readManagedLock } from '../../src/main/aixel/library'
 import { createMigration, migrationView, type MigrationCli } from '../../src/main/aixel/migration'
 import { migrationReplay, migrationReplaySites } from '../../src/main/aixel/migrationReplay'
@@ -13,6 +14,51 @@ import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 describe('aixel migration', () => {
+  it.each([false, true])('waits for the style lock and verifies the selected archived version (deleted: %s)', async (deleted) => {
+    const root = mkdtempSync(join(tmpdir(), 'wb-migration-style-'))
+    try {
+      const game = join(root, 'copy')
+      const library = { root: join(root, 'library'), libraryId: 'migration-test' }
+      const styles = join(library.root, 'styles')
+      mkdirSync(game)
+      mkdirSync(join(styles, 'ink'), { recursive: true })
+      writeFileSync(join(library.root, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: library.libraryId, name: '작업실', createdAt: '2026-12-08T00:00:00.000Z' }))
+      const style = { schemaVersion: 1, styleId: 'ink', name: '먹선', description: '', representativeImages: [],
+        pixelization: { outline: { mode: 'keep' }, dithering: 'off', edgeMidtones: true }, paletteRef: null }
+      const profile = join(library.root, 'profiles', 'copy.json')
+      writeFileSync(join(styles, 'ink.json'), JSON.stringify({ ...style, version: 2 }))
+      writeFileSync(join(styles, 'ink', 'v1.json'), JSON.stringify({ ...style, version: 1 }))
+      saveRegistrationSettings(game, { aixelStyle: { styleId: 'ink', version: 1, name: '먹선' } })
+      const surveyed = vi.fn()
+      const cli: MigrationCli = async <T>() => {
+        surveyed()
+        return { ok: true, value: { retained: [], entries: [] } as T }
+      }
+      const migration = createMigration({ cli, replay: async () => [] })
+      const lock = join(styles, '.lock')
+      mkdirSync(join(lock, `${process.pid}-387f2472-a70b-45a2-aabd-07a8a58dd9c1`), { recursive: true })
+      const outcome = Promise.allSettled([migration.survey({ source: { mode: 'game', root: game, gameId: 'copy' }, library })])
+      try {
+        await new Promise(done => setTimeout(done, 120))
+        expect.soft(existsSync(profile)).toBe(false)
+        expect.soft(surveyed).not.toHaveBeenCalled()
+      } finally {
+        if (deleted) rmSync(join(styles, 'ink.json'))
+        rmSync(lock, { recursive: true })
+      }
+      const [result] = await outcome
+      if (deleted) {
+        expect(result).toMatchObject({ status: 'rejected', reason: expect.objectContaining({ message: expect.stringContaining('먹선') }) })
+        expect(existsSync(profile)).toBe(false)
+      } else {
+        expect(result.status).toBe('fulfilled')
+        expect(JSON.parse(readFileSync(profile, 'utf8')).styleRef).toEqual({ styleId: 'ink', version: 1 })
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it.each([false, true])('replays a room with its own links (empty lower: %s) and still requires the linked tileset', async (emptyLower) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-migration-tileset-'))
     try {
