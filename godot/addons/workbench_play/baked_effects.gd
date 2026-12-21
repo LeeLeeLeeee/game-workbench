@@ -114,10 +114,11 @@ func request(id: String, attach: String, offset: Vector2, event: Dictionary, cas
 	var baked := _read_bake(id)
 	for data in baked.values():
 		var legacy_picture: bool = projectile_picture and not data.native_values
-		var layer_attach: String = attach if legacy_picture else data.layer.get("attach", attach)
+		var layer_attach: String = data.layer.get("attach", attach)
 		if attach == "weapon" and layer_attach == "attacker": layer_attach = "weapon"
 		var invocation := {"id":id,"data":data,"attach":layer_attach,"offset":offset,
-			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile","projectile_picture":legacy_picture}
+			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile",
+			"projectile_picture":projectile_picture,"legacy_picture":legacy_picture}
 		var trigger = data.layer.get("trigger")
 		if not legacy_picture and trigger is Dictionary:
 			_waiting.append(invocation)
@@ -132,7 +133,7 @@ func _schedule(invocation: Dictionary, event: Dictionary) -> void:
 	seen[key] = true
 	var entry := invocation.duplicate()
 	entry.event = event
-	entry.start = int(event.time) + (0 if entry.projectile_picture else int(entry.data.layer.get("delayMs", 0)))
+	entry.start = int(event.time) + (0 if entry.legacy_picture else int(entry.data.layer.get("delayMs", 0)))
 	entry.frame = 0
 	entry.edge = entry.start + int(entry.data.cells.durations[0])
 	# M38 lasts (2절): {ms} ends after the loop it is in, start + ceil(ms ÷ loop) × loop. The body never reads it.
@@ -145,7 +146,7 @@ func _schedule(invocation: Dictionary, event: Dictionary) -> void:
 
 ## The layer's lasts ("once", "cast" or {"ms"}), or null for an old layer, the projectile body and a legacy picture.
 static func _lasts(entry: Dictionary) -> Variant:
-	if entry.body or entry.projectile_picture: return null
+	if entry.body or entry.legacy_picture: return null
 	var lasts = entry.data.layer.get("lasts")
 	if lasts is String and lasts in ["once", "cast"]: return lasts
 	if lasts is Dictionary and (lasts.get("ms") is float or lasts.get("ms") is int) and float(lasts.ms) > 0: return lasts
@@ -183,7 +184,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 		while now >= entry.edge:
 			entry.frame += 1
 			if entry.frame == cells.frameCount:
-				if once or ended or not (cells.loop or entry.projectile_picture or timed): break
+				if once or ended or not (cells.loop or entry.legacy_picture or timed): break
 				entry.frame = 0
 			entry.edge += int(cells.durations[entry.frame])
 		if entry.frame == cells.frameCount or (entry.body and ended) or (timed and now >= entry.end):
@@ -191,7 +192,8 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 			continue
 		var layer: Dictionary = entry.data.layer
 		if not entry.has("sprite") or entry.projectile_picture or entry.attach == "weapon" or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
-			var anchor = owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
+			# The projectile picture uses the same live position as collision, including on its first frame.
+			var anchor = core.vec(entry.cast.shot) if entry.projectile_picture else owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
 			if anchor == null:
 				if not entry.has("sprite"): continue
 			else:
