@@ -317,15 +317,14 @@ export function readMotionNameRules(file: string): MotionNameRulesResult {
 }
 
 function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: SkillFile[], rules: MotionNameRules) {
-  const motions = actor?.kind === 'character' ? actor.motions : []
+  const motions = actor?.kind === 'character' ? actor.motions.filter(motion => motion.hasVisibleFrames) : []
   const ready = motions.flatMap((motion) =>
     motion.expectedFrames !== null && motion.expectedFrames <= motion.sheet.frameCount &&
     motion.checks.some(({ id, status }) => id === 'size' && status === 'pass')
       ? [{ ...motion, frameCount: motion.expectedFrames }] : [])
   const existing = skills.find((skill) => {
     if (skill.version !== 2 || skill.character !== actor?.name || !['melee', 'dash', 'projectile', 'area'].includes(deliveryOf(skill)?.kind ?? '')) return false
-    const motion = findSkillMotion(ready, skill.motion)
-    return motion !== undefined && skill.activeEnd < motion.frameCount
+    return ready.some(motion => (motion.name === skill.motion || motion.of === skill.motion) && skill.activeEnd < motion.frameCount)
   })
   if (existing) return { existing, attack: null, missingFrames: false }
   const choices: { label: RoomAttackMotion; kind: 'projectile' | 'melee'; names: readonly string[] }[] = [

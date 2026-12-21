@@ -71,12 +71,34 @@ func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
 		var entry: Variant = fighter.motions[key]
 		if not entry is Dictionary or (key != name and entry.get("of") != name):
 			continue
-		if not (entry.get("frameCount") is int or entry.get("frameCount") is float) or entry.frameCount <= last:
+		var layout := [entry.get("frameWidth"), entry.get("frameHeight"), entry.get("frameCount")]
+		if not layout.all(func(value: Variant) -> bool:
+			return (value is int or value is float) and value > 0 and value == floor(value)):
 			continue
-		var path: String = fighter.folder.path_join(key + ".png")
-		if ResourceLoader.exists(path, "Texture2D") or FileAccess.file_exists(path):
+		if layout[2] <= last:
+			continue
+		if _has_visible_attack_frames(fighter.folder.path_join(key + ".png"), int(layout[0]), int(layout[1]), int(layout[2])):
 			return true
 	return false
+
+func _has_visible_attack_frames(path: String, width: int, height: int, count: int) -> bool:
+	var image: Image
+	if FileAccess.file_exists(path):
+		image = Image.load_from_file(path)
+	elif ResourceLoader.exists(path, "Texture2D"):
+		var texture := _texture(path)
+		if texture != null:
+			image = texture.get_image()
+	if image == null or image.is_empty():
+		return false
+	if image.get_height() != height or image.get_width() % width != 0 or image.get_width() / width < count:
+		return false
+	if image.is_compressed() and image.decompress() != OK:
+		return false
+	var playable_width := width * count
+	if playable_width < image.get_width():
+		image = image.get_region(Rect2i(0, 0, playable_width, height))
+	return image.get_used_rect().has_area()
 
 static func _kind(skill: Dictionary) -> String:
 	var combat: Variant = skill.get("combat")
@@ -554,7 +576,13 @@ func _draw_shots_for(play: Node2D) -> void:
 	for shot: Dictionary in play.state.get("shots", []):
 		if _has_projectile_picture(play, shot.id):
 			continue
-		var center := to_local(Vector2(shot.x, shot.y))
+		var position := Vector2(shot.x, shot.y)
+		# Collision stays in the room plane. Only the fallback drawing follows the floor height.
+		if room.view == "quarter":
+			var point: Vector2 = room.to_local(position)
+			point.y -= room.height_at(point)
+			position = room.to_global(point)
+		var center := to_local(position)
 		draw_circle(center, float(play.delivery.radius), Color("d4d4d5"))
 
 func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:

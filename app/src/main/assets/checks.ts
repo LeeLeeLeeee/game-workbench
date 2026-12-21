@@ -19,6 +19,7 @@ export interface SheetAnalysis {
   /** Frames to play (at least 1). */
   frameCount: number
   expectedFrames: number | null
+  hasVisibleFrames: boolean
   /** `8 / 8`, `5 / 6`, or `8`. */
   framesLabel: string
   checks: AutoCheck[]
@@ -107,10 +108,13 @@ export function analyzeSheet(
   const off = new Map<string, OffColorAcc>()
   const paletteSet = palette ? new Set(palette) : null
   let semiTransparent = 0
+  let hasVisibleFrames = false
+  const playableWidth = Math.min(expectedFrames ?? actualFrames, actualFrames) * frameWidth
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4
       const alpha = data[i + 3]
+      if (alpha > 0 && x < playableWidth) hasVisibleFrames = true
       if (alpha > 0 && alpha < 255) semiTransparent++
       if (alpha !== 255) continue
       const hex = toHex(data[i], data[i + 1], data[i + 2])
@@ -144,6 +148,7 @@ export function analyzeSheet(
     frameHeight: height,
     frameCount: Math.max(1, actualFrames),
     expectedFrames,
+    hasVisibleFrames,
     framesLabel: expectedFrames === null ? `${actualFrames}` : `${actualFrames} / ${expectedFrames}`,
     checks: [
       sizeCheck(width, height, layout, layoutIssue),

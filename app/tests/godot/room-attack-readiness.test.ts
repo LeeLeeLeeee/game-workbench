@@ -1,0 +1,87 @@
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { expect, it } from 'vitest'
+import { createRoomPlayerAttack, readMotionNameRules, roomPlayerAttack } from '../../src/main/assets/playAssets'
+import { newSkill } from '../../src/shared/playAssets'
+import { fixturePng } from '../fixtures/png'
+
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const rules = readMotionNameRules(join(__dirname, '../../src/shared/motionNames.json'))
+const appearance = { frameWidth: 16, frameHeight: 16, frameCount: 6 }
+
+function inProject(run: (project: string, write: (file: string, content: string | Buffer) => void) => void) {
+  const project = mkdtempSync(join(tmpdir(), 'wb-room-attack-'))
+  const write = (path: string, content: string | Buffer) => {
+    const file = join(project, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, content)
+  }
+  try {
+    write('project.godot', '[application]\nconfig/name="Room attack test"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+    write('.workbench/settings.json', JSON.stringify({ characterDir: 'assets', defaultFps: 10 }))
+    cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(project, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(__dirname, '../fixtures/room-attack-readiness.gd'), join(project, 'test.gd'))
+    run(project, write)
+  } finally {
+    rmSync(project, { force: true, recursive: true })
+  }
+}
+
+function runGodot(project: string, ...args: string[]) {
+  const result = spawnSync(godot, ['--path', project, '--resolution', '128x96', '--script', 'res://test.gd', ...args], { encoding: 'utf8', timeout: 20_000 })
+  const output = result.stdout + result.stderr
+  expect(result.status, output).toBe(0)
+  expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
+  return output
+}
+
+it('does not offer a wholly transparent attack sheet, but accepts visible pixels', () => inProject((project, write) => {
+  write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', motions: { attack: appearance } }))
+  write('assets/hero/attack.png', fixturePng(96, 16, data => data.fill(0)))
+  expect.soft(roomPlayerAttack(project, 'hero', rules)).toEqual({ hasSkill: false, motion: null })
+  expect.soft(createRoomPlayerAttack(project, 'hero', 'top', rules).ok).toBe(false)
+  write('assets/hero/attack.png', fixturePng(96, 16, data => { data[3] = 128 }))
+  expect(roomPlayerAttack(project, 'hero', rules)).toEqual({ hasSkill: false, motion: '공격' })
+}))
+
+it.skipIf(!existsSync(godot))('assigns Z to an available attack when older skills declare unusable sheets', () => inProject((project, write) => {
+  const motions = { short: appearance, blank: appearance, attack: appearance }
+  write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', motions }))
+  write('assets/hero/short.png', fixturePng(80, 16, data => data.fill(255)))
+  write('assets/hero/blank.png', fixturePng(96, 16, data => data.fill(0)))
+  write('assets/hero/attack.png', fixturePng(96, 16, data => data.fill(255)))
+  write('assets/skills/skill-1/skill.json', JSON.stringify(newSkill('skill-1', 'short', 'hero', 'short', 6, 4, 'melee', 'top')))
+  expect(createRoomPlayerAttack(project, 'hero', 'top', rules)).toEqual({ ok: true, id: 'skill-2' })
+  write('assets/skills/skill-0/skill.json', JSON.stringify(newSkill('skill-0', 'blank', 'hero', 'blank', 6, 4, 'melee', 'top')))
+  const check = (output: string) => {
+    expect.soft(output).toContain('Z_AFTER_SHORT skill-2')
+    expect.soft(output).toContain('Z_AFTER_BLANK skill-2')
+    expect(output).toContain('Z_WITH_VALID skill-1')
+  }
+  check(runGodot(project, '--headless', '--', 'skills'))
+  write('export_presets.cfg', [
+    '[preset.0]', 'name="macOS"', 'platform="macOS"', 'runnable=true',
+    'export_filter="all_resources"', 'include_filter="*.json"', 'exclude_filter=""',
+    '', '[preset.0.options]', ''
+  ].join('\n'))
+  const pack = join(project, 'room.pck')
+  for (const args of [['--import'], ['--export-pack', 'macOS', pack]]) {
+    const result = spawnSync(godot, ['--headless', '--path', project, ...args], { encoding: 'utf8', timeout: 20_000 })
+    expect(result.status, result.stdout + result.stderr).toBe(0)
+  }
+  const exportedGame = join(project, 'exported')
+  mkdirSync(exportedGame)
+  check(runGodot(exportedGame, '--main-pack', pack, '--', 'skills'))
+}))
+
+it.skipIf(!existsSync(godot))('draws a grey projectile at the quarter room floor height without changing its shot position', () => inProject(project => {
+  const output = runGodot(project)
+  expect.soft(output).toContain('QUARTER_FLAT true')
+  expect.soft(output).toContain('QUARTER_RAISED true')
+  expect.soft(output).toContain('QUARTER_PLANE_CLEAR true')
+  expect.soft(output).toContain('QUARTER_SHOT_UNCHANGED true')
+  expect(output).toContain('TOP_PLANE true')
+  expect(output).toContain('SIDE_PLANE true')
+}))
