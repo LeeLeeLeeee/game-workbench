@@ -28,6 +28,7 @@ import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodl
 import { roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomVersionsFolder } from '../../src/shared/maker/roomVersions'
 import { copyRegistrationSnapshot, copyV1RegistrationGame, missingRegistrationGame } from '../fixtures/registration-game'
+import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
@@ -408,24 +409,53 @@ test('sent room doodle gives a quarter-view notice even with a quarter-view sent
   await expect(moreMenu().getByRole('button', { name: '낙서에서 가져오기' })).toHaveCount(0)
 })
 
-test('a quarter room supported by the game loader does not suggest the play add-on', async () => {
+test('shows recovery when the room loader was moved to the add-on update backup', async () => {
   createRoomWithSentDoodle(game, 'quarter')
-  rmSync(join(game, 'addons/workbench_play'), { recursive: true, force: true })
-  const marker = join(game, 'workbench-map.json')
-  writeFileSync(marker, JSON.stringify({ version: 1, maps: [] }))
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2, 3] }))
+  const addon = join(game, 'addons/workbench_play')
+  const backup = '.workbench/addon-backups/workbench_play-stopped'
+  const before = Object.fromEntries(readdirSync(addon, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile()).map(entry => {
+      const file = join(entry.parentPath, entry.name)
+      return [file.slice(addon.length + 1), sha256File(file)]
+    }))
+  mkdirSync(join(game, backup), { recursive: true })
+  cpSync(addon, join(game, backup, 'workbench_play'), { recursive: true })
+  rmSync(addon, { recursive: true })
+  writeFileSync(join(game, '.workbench/addon-update.json'), JSON.stringify({
+    version: 1, backup, staging: 'addons/.workbench_play-update-stopped', before
+  }))
+  await openSentDoodleRoom()
+  const slot = room().locator('.room-addon-slot')
+  await expect(slot.locator('summary')).toContainText('애드온 바꾸기 중단')
+  await slot.locator('summary').click()
+  await expect(slot.getByRole('button', { name: '되돌리기' })).toBeVisible()
+})
+
+test('requires the declared game loader to be attached', async () => {
+  createRoomWithSentDoodle(game, 'quarter')
+  rmSync(join(game, 'addons/workbench_play/map.gd'))
+  useOwnRoomLoader(game, ['pictures'], false)
   await openSentDoodleRoom()
   await roomButton('방 그림').click()
   const addon = () => room().locator('.room-addon-slot')
-  await expect(addon().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
+  await expect(addon().getByRole('button', { name: '앱 것으로 바꾸기' })).toBeVisible()
+  await expect(addon().locator('summary', { hasText: '게임의 방 로더 사용' })).toHaveCount(0)
+})
 
-  writeFileSync(marker, JSON.stringify({ version: 1, maps: [2, 3] }))
+test('uses the active game loader for room pictures even with an old add-on installed', async () => {
+  createRoomWithSentDoodle(game, 'quarter')
+  const file = join(game, 'addons/workbench_play/map.gd')
+  const addon = () => room().locator('.room-addon-slot')
+  writeFileSync(file, 'extends Node2D\n')
+  useOwnRoomLoader(game, ['pictures'])
   await openSentDoodleRoom()
   await roomButton('방 그림').click()
   const ownLoader = addon().locator('summary', { hasText: '게임의 방 로더 사용' })
   await expect(ownLoader).toBeVisible()
   await ownLoader.click()
   await expect(addon().getByText(/이 게임은 방 형식 \d+을 지원합니다/)).toBeVisible()
-  await expect(addon().getByRole('button', { name: '앱의 애드온 넣기' })).toHaveCount(0)
+  await expect(addon().getByRole('button', { name: /앱의 애드온 넣기|앱 것으로 바꾸기/ })).toHaveCount(0)
 })
 
 test('lists installed wall sets separately from wall sets used in the new room', async () => {
@@ -6015,6 +6045,22 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   await strips.dispose()
   await page.clock.resume()
   await expect.poll(() => readPlacement(game, legacyRoom).terrain[4].slice(4, 6)).toEqual([lava, lava])
+  rmSync(loader)
+  useOwnRoomLoader(game, ['pictures'])
+  await list()
+  await openLegacy()
+  await expect(overlay).toBeVisible()
+  await expect(addonSummary).toContainText('게임의 방 로더 사용')
+  await addonSummary.click()
+  const stoppedMotion = room().getByText('게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)', { exact: true })
+  await expect(stoppedMotion).toBeVisible()
+  useOwnRoomLoader(game, ['pictures', 'groundMotion'])
+  await list()
+  await openLegacy()
+  await expect(overlay).toBeVisible()
+  await expect(addonSummary).toContainText('게임의 방 로더 사용')
+  await addonSummary.click()
+  await expect(stoppedMotion).toHaveCount(0)
 })
 
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {

@@ -20,7 +20,7 @@ var _key_run := {"count": 0, "picked": {}, "opened": {}}
 var _picked_keys: Dictionary
 var _opened_key_doors: Dictionary
 var _key_notice: Label
-var _key_notice_spot := Vector2.ZERO
+var _key_notice_exit := ""
 var _key_notice_width := 0.0
 var _fallback_player: Node2D
 var _mark: Dictionary
@@ -169,7 +169,7 @@ func _show_key_notice(id: String) -> void:
 	else:
 		_host.add_child(notice)
 		_key_notice_width = notice.get_combined_minimum_size().x
-		_key_notice_spot = _room.exit_spot(id)
+		_key_notice_exit = id
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_key_notice = notice
@@ -183,7 +183,9 @@ func _fit_key_notice() -> void:
 		return
 	var to_view := _host.get_global_transform_with_canvas()
 	var viewport := _host.get_viewport_rect()
-	_key_notice.visible = viewport.has_point(to_view * _key_notice_spot)
+	var spot := _room.exit_spot(_key_notice_exit)
+	var picture := _room.exit_picture_bounds_on_screen(_key_notice_exit)
+	_key_notice.visible = viewport.intersects(picture) if picture.has_area() else viewport.has_point(to_view * spot)
 	if not _key_notice.visible:
 		return
 
@@ -196,7 +198,7 @@ func _fit_key_notice() -> void:
 	var fit := minf(1.0, minf(available.x / padded.size.x, available.y / padded.size.y))
 	_key_notice.scale = Vector2.ONE * fit
 
-	var anchor := _key_notice_spot - Vector2(_key_notice.size.x * fit / 2.0, _room.tile_size + _key_notice.size.y * fit)
+	var anchor := spot - Vector2(_key_notice.size.x * fit / 2.0, _room.tile_size + _key_notice.size.y * fit)
 	var bounds := to_view * Rect2(anchor + padded.position * fit, padded.size * fit)
 	var limit := (frame.end - bounds.size).max(frame.position)
 	var shift := bounds.position.clamp(frame.position, limit) - bounds.position

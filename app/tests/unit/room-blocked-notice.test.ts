@@ -52,7 +52,7 @@ it('advises the one layer step the room can take when a 47-piece tileset stays o
   const title = '「잔디길」(47장)은 층으로 겹치지 않음'
   const reversed = room(['grass', 'sand'])
   expect(blockedNotice('layout47', 'way', tiles, reversed, undefined, ['reversed'], previewFor(reversed)))
-    .toBe(`${title} · 층 순서에서 「모래」 아래, 「풀밭」 위로 바꾸면 겹쳐 그림`)
+    .toBe(`${title} · 층 순서에서 「풀밭」 지형을 「모래」 바로 위로 옮기면 겹쳐 그림`)
   expect(blockedNotice('layout47', 'way', tiles, room(['sand', 'grass']), undefined, ['several']))
     .toBe(`${title} · 47장은 한 방에 하나만 겹침 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`)
   const covered = room(['sand', 'grass'], { tilesets: [{ name: 'way', upper: 'grass', lower: 'sand' }, { name: 'sandCover', upper: 'grass', lower: null }] })
@@ -66,7 +66,7 @@ it('advises the one layer step the room can take when a 47-piece tileset stays o
   const swapped = room(['sand', 'grass'], { tilesets: [{ name: 'way', upper: 'sand', lower: 'grass' }] })
   swapped.terrains = swapped.terrains.map((terrain) => ({ ...terrain, label: terrain.id === 'sand' ? 'stone' : 'grass' }))
   expect(blockedNotice('layout47', 'way', tiles, swapped, undefined, ['reversed'], previewFor(swapped)))
-    .toBe(`${title} · 층 순서에서 「grass」 아래, 「stone」 위로 바꾸면 겹쳐 그림`)
+    .toBe(`${title} · 층 순서에서 「stone」 지형을 「grass」 바로 위로 옮기면 겹쳐 그림`)
 })
 
 it('checks if moving the reversed layer exposes a second 47-piece candidate', () => {
@@ -85,8 +85,11 @@ it('checks if moving the reversed layer exposes a second 47-piece candidate', ()
   const moved = renderRoomGround(preview.settings, { ...map, terrainOrder: movedOrder }, preview.sets)
   expect(moved.layer47).toBeNull()
   expect(moved.stops47.filter(({ reasons }) => reasons.includes('several')).map(({ name }) => name)).toEqual(['way', 'bank'])
+  const otherOrder = moveTerrainInOrder(terrainOrder, map.terrains, 'sand', terrainOrder.indexOf('grass'))
+  expect(otherOrder).toEqual(['sand', 'grass', 'water'])
+  expect(renderRoomGround(preview.settings, { ...map, terrainOrder: otherOrder }, preview.sets).layer47).toBe('way')
   expect(blockedNotice('layout47', 'way', images, map, undefined, current.stops47[0].reasons, preview))
-    .toBe('「잔디길」(47장)은 층으로 겹치지 않음 · 층 순서에서 「모래」 아래, 「풀밭」 위로 바꿔도 겹쳐 그리지 않음')
+    .toBe('「잔디길」(47장)은 층으로 겹치지 않음 · 층 순서에서 「모래」 지형을 「풀밭」 바로 아래로 옮기면 겹쳐 그림')
 })
 
 it('counts as color blocks only the overlay cells the ground leaves as blocks: no repeated material, no hidden terrain (W84 리뷰)', () => {

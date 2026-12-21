@@ -26,7 +26,7 @@ import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets } from '../assets/scan'
-import { pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
+import { checkRoomPictureLoader, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -473,7 +473,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
     tiles: resources.tiles, materials: resources.materials, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
-    ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game) } : {}),
+    ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
@@ -1090,7 +1090,7 @@ export function importRoomPicture(game: string, name: string, source: string | n
       const resolution = Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10)
       const picture: MapPicture = { id, file, at: [0, 0], layer: 'back', order: 0,
         ...(resolution > 1 && { display: 'smooth', resolution }) }
-      return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game) }
+      return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game, placement.version) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
@@ -1600,7 +1600,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const recoveredRoom: RoomSnapshot = {
       ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
-      ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game),
+      ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game, selected.version),
         props: selectedResources.props, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
         warnings: selectedResources.warnings, wallRevision: selectedResources.wallRevision, wallSetProblems: selectedResources.wallSetProblems,
         originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
@@ -1682,7 +1682,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const pictures = roomPictures(game, validated, files.sourcePicture, resources.warnings)
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
-    pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game),
+    pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game, validated.version),
     actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
@@ -2268,7 +2268,10 @@ function checkWallLoader(room: RoomSnapshot, loader: string): void {
 
 function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const map = room.placement
-  if (map.pictures?.length && roomPictureAddonOutdated(game)) throw new Error(pictureLoaderOldMessage)
+  if (map.pictures?.length) {
+    const { problem } = checkRoomPictureLoader(game, map.version)
+    if (problem) throw new Error(problem)
+  }
   const file = join(game, 'addons/workbench_play/map.gd')
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkWallLoader(room, loader)
