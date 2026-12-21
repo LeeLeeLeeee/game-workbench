@@ -684,8 +684,15 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         x0, y0, x1, y1 = max(0, left), max(0, top), min(width, left + w), min(height, top + h)
         return (np.s_[y0:y1, x0:x1], np.s_[y0 - top:y1 - top, x0 - left:x1 - left])
 
-    def clear(at):
-        base.paste((0, 0, 0, 0), (at[0], at[1], at[0] + w, at[1] + h), footprint)
+    # Rounding a half-row can put two adjacent diamonds on the same pixel.
+    # Replace the preceding stack once, then blend the distinct layers of this corner.
+    shared_edges = layered and s["view"] == "quarter" and h % 2 == 1
+
+    def clear(at, layer=None):
+        box = (at[0], at[1], at[0] + w, at[1] + h)
+        if shared_edges and layer is not None:
+            layer.paste((0, 0, 0, 0), box, footprint)
+        base.paste((0, 0, 0, 0), box, footprint)
         if owners is not None:
             dest, src = slices(at)
             owners[dest][mask[src]] = -1
@@ -881,6 +888,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
             if terrain_id in hidden:
                 continue
+            if shared_edges:
+                clear(at)
             if terrain_id in direct:
                 paint(base, material_tile(terrain_id, at[0] + ox, at[1] + oy), at, terrain_id)
                 continue
@@ -1033,7 +1042,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                 blocked_corners += 1
                                 junctions += count > 2
                                 continue
-                            clear(at)
+                            clear(at, layer)
                             if base_pair:
                                 bitmask = sum(bit for i, (_, _, bit) in enumerate(corners) if cell_ranks[i] >= sorted_ranks[1])
                                 tile = strip_hidden(base_pair, bitmask) if lowest in hidden else frame_at(base_pair)["tiles"][bitmask]
@@ -1079,20 +1088,20 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                     if ids[i] == ts["upper"]:
                         bitmask |= bit
                 has_hidden = bool(hidden & {ts["upper"], ts["lower"]})
-                if has_hidden:
-                    clear(at)
-                    if all(terrain_id in hidden for terrain_id in ids):
-                        continue
+                pure_corner = layered and count == 1 and (
+                    s["view"] == "quarter" or ts.get("lowerEmpty") or ts is overlays.get(ids[0]))
+                if has_hidden or pure_corner or shared_edges:
+                    clear(at, layer)
+                if has_hidden and all(terrain_id in hidden for terrain_id in ids):
+                    continue
                 frame = frame_at(ts)
                 if count == 1 and "variants" in frame:
                     tile = pure_tile(ts, "upper" if bitmask == 15 else "lower", x, y, vary=True)
                 else:
                     tile = strip_hidden(ts, bitmask) if has_hidden and count > 1 else frame["tiles"][bitmask]
                 mark_used(ts, at)
-                if layered and count == 1 and (ts.get("lowerEmpty") or ts is overlays.get(ids[0])):
-                    clear(at)
-                    if bitmask == 15:
-                        mark_motion(ts, bitmask, at, x, y, vary=True)
+                if pure_corner and bitmask == 15:
+                    mark_motion(ts, bitmask, at, x, y, vary=True)
                 paint(layer, tile, at, ids[0] if count == 1 else ts["upper"],
                       paired_tile=(ts, bitmask) if count > 1 else None)
         layer.putalpha(ImageChops.darker(layer.getchannel("A"), field))

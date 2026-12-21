@@ -501,7 +501,11 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     const [left, top] = mapCellPosition(settings, x, y)
     return [left - originX, top - originY]
   }
-  const clear = (left: number, top: number): void => footprint(left, top, (i) => {
+  // Rounding a half-row can put two adjacent diamonds on the same pixel.
+  // Replace the preceding stack once, then blend the distinct layers of this corner.
+  const sharedEdges = order && settings.view === 'quarter' && h % 2 === 1
+  const clear = (left: number, top: number, layer?: RoomImage): void => footprint(left, top, (i) => {
+    if (sharedEdges && layer) layer.data.fill(0, i * 4, i * 4 + 4)
     image.data.fill(0, i * 4, i * 4 + 4)
     if (owners) owners[i] = -1
   })
@@ -544,6 +548,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       if (options?.bounds && !overlaps(left, top)) continue
       footprint(left, top, (i) => { field[i] = 255 })
       if (hidden.has(id)) continue
+      if (sharedEdges) clear(left, top)
       const texture = direct.get(id)
       if (texture) {
         compositeRoomImage(image, materialTile(texture, left + originX, top + originY), left, top, undefined, pick(-2), owner(id))
@@ -732,7 +737,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 if (count > 2) junctions++
                 continue
               }
-              clear(left, top)
+              clear(left, top, layer)
               if (basePair) {
                 const bitmask = layerMask(sortedRanks[1])
                 const tile = hidden.has(lowest) ? stripHidden(basePair, bitmask) : frameAt(basePair).tiles[bitmask]
@@ -784,18 +789,14 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         if (set?.layout !== 16) continue
         const bitmask = corners.reduce((sum, { bit }, i) => sum + (ids[i] === set.upper ? bit : 0), 0)
         const hasHidden = hidden.has(set.upper) || (set.lower !== null && hidden.has(set.lower))
-        if (hasHidden) {
-          clear(left, top)
-          if (ids.every((id) => hidden.has(id))) continue
-        }
+        const pureCorner = order && count === 1 && (settings.view === 'quarter' || set.lowerEmpty || set === overlays.get(ids[0]))
+        if (hasHidden || pureCorner || sharedEdges) clear(left, top, layer)
+        if (hasHidden && ids.every((id) => hidden.has(id))) continue
         const frame = frameAt(set)
         const tile = count === 1 && frame.variants ? pureTile(set, frame, bitmask === 15 ? 'upper' : 'lower', seed, x, y)
           : hasHidden && count > 1 ? stripHidden(set, bitmask) : frame.tiles[bitmask]
         used(set, left, top)
-        if (order && count === 1 && (set.lowerEmpty || set === overlays.get(ids[0]))) {
-          clear(left, top)
-          if (bitmask === 15) markMotion(set, bitmask, true, x, y, left, top)
-        }
+        if (pureCorner && bitmask === 15) markMotion(set, bitmask, true, x, y, left, top)
         const track = count === 1 || set.lower === null ? owner(ids[0]) : pairedOwner(set.upper, set.lower, bitmask)
         compositeRoomImage(layer, tile, left, top, order ? inside : undefined, pick(bitmask), track)
       }

@@ -1096,3 +1096,16 @@ it.each(['side', 'top-down', 'quarter'] as const)('ignores a hidden repeat benea
   expect(result.blockedCorners).toBe(0)
   expect(result).toEqual(renderRoomGround(settings, { ...map, terrains }, sets))
 })
+
+it.each([[10, 1496], [8, 1024]])('composites a translucent quarter overlay once at tile width %i', (tileSize, painted) => {
+  const settings: MapSettings = { size: [8, 8], tileSize, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'sand', 'sand', 'sand'])
+  const sand = layerTiles(settings, 'sand', layerColors[0], 128)
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  for (const set of [sand, layerPair(grass, sand, 0)]) {
+    const { result } = expectLayerParity(settings, map, [set])
+    const alpha = result.image.data.filter((value, i) => i % 4 === 3 && value > 0)
+    expect(alpha.length).toBe(painted)
+    expect(alpha.filter(value => value !== 128).length, set.name).toBe(0)
+  }
+})
