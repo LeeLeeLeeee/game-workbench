@@ -297,6 +297,40 @@ it.each(['top-down', 'quarter'] as const)('keeps the painted %s box wall and its
   expect(backups()).toEqual(archived)
 })
 
+it.each(['removed shade', 'damaged spec'] as const)('archives a box wall with %s and installs the next bundle', issue => {
+  const old = Object.fromEntries(quarterBoxWallFiles())
+  const bundle = publishTileBundle(library, 'wall', 1, old)
+  const { dir } = importAixelBundle(bundle, game)
+  const dest = join(game, dir)
+  const spec = JSON.parse(old['wall.json'].toString())
+  const sheet = PNG.sync.read(old['walls.png'])
+  const nextHeight = sheet.height * (spec.variants.count - 1) / spec.variants.count
+  const damaged = issue === 'damaged spec'
+  const edited = tileImage(sheet.width, damaged ? nextHeight : sheet.height, 12)
+  const originalSpec = damaged ? tileJson({ ...spec, columns: 0 }) : old['wall.json']
+  writeFileSync(join(dest, 'wall.json'), originalSpec)
+  writeFileSync(join(dest, 'walls.png'), edited)
+  const { 'shade.png': shade, ...core } = old
+  const next = {
+    ...core,
+    'wall.json': tileJson({ ...spec, shade: undefined, variants: { ...spec.variants, count: spec.variants.count - 1 } }),
+    'walls.png': tileImage(sheet.width, nextHeight, 13)
+  }
+  publishTileBundle(library, 'wall', 2, next)
+  expect(planAixelImport(bundle, game)).toMatchObject({
+    status: 'update', choices: [{ id: 'file:walls.png', wallSet: true, related: ['wall.json', 'shade.png'],
+      ...(damaged && { keepGameDisabledReason: expect.any(String) }) }]
+  })
+  expect(apply(bundle, { 'file:walls.png': take })).toMatchObject({ status: 'updated', to: 2 })
+  expect(existsSync(join(dest, 'shade.png'))).toBe(false)
+  publishTileBundle(library, 'wall', 3, next)
+  expect(apply(bundle)).toMatchObject({ status: 'updated', to: 3 })
+  const backups = registrationBackups(readV2(game, aixelMaker(TILE_ASSETS.wall.id), basename(dir))!)
+  expect(Object.fromEntries(backups.map(file => [file.path, readFileSync(join(game, file.backup))]))).toEqual({
+    'wall.json': originalSpec, 'walls.png': edited, 'shade.png': shade
+  })
+})
+
 it.each([true, false])('blocks a change of quarter wall format before overwriting an installed set (v1 first: %s)', legacyFirst => {
   const legacy = wallFiles()
   const box = Object.fromEntries(quarterBoxWallFiles())

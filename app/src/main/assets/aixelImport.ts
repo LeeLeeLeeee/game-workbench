@@ -455,7 +455,7 @@ function bundleIds(bundle: AixelBundle): string[] {
 function comparisonSnapshot(built: ReturnType<typeof buildPlan>, manifestHash: string | null) {
   const { context } = built
   const files = built.kind === 'set'
-    ? built.context.members.flatMap(member => member.context.checks)
+    ? [built.context.setCheck, ...built.context.members.flatMap(member => member.context.checks)]
     : built.context.checks
   return { bundleHash: context.bundle.hash, manifestHash, files: Array.from(new Map(files.map(file => [file.path, file])).values()) }
 }

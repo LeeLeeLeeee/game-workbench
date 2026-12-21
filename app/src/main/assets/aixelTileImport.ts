@@ -114,12 +114,13 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     deletesVariants: deleted.some(row => row.path === TILESET_VARIANTS),
     picturesEdited: editedRows.some(row => ['tiles.png', 'lower.png', TILESET_VARIANTS].includes(row.path)),
     bundleMoves: !!readTilesetMotion(incomingMetadata) }
-  // A changed box grid makes the old wall sheet incompatible with the new spec.
+  // A changed or unreadable box grid cannot be mixed with the new spec.
   const boxRows = [rows.get(highWall), rows.get(wallSpec), shade].filter(row => row !== undefined)
   const readBox = format === 'quarter-box' ? readQuarterBoxWallOutput : readBoxWallOutput
   const oldBox = readBox(installedMetadata)
   const newBox = readBox(incomingMetadata)
-  const wallSet = !!oldBox && !!newBox && (oldBox.tileSize !== newBox.tileSize || oldBox.variants !== newBox.variants) &&
+  const wallSet = (format === 'top-box' || format === 'quarter-box') && newBox &&
+    (!oldBox || oldBox.tileSize !== newBox.tileSize || oldBox.variants !== newBox.variants) &&
     boxRows.some(row => row.game !== null && row.game !== row.base)
   if (wallSet) {
     const picture = rows.get(highWall)

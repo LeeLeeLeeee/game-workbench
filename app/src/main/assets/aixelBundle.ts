@@ -222,11 +222,12 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
 
 /** Identify the publication even when a later content check fails. */
 export function aixelBundleHeader(folder: string, manifest: unknown) {
-  if (!isRecord(manifest) || !aixelBundleKind(manifest.version, manifest.kind) ||
-      !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) ||
-      !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) return null
+  if (!isRecord(manifest) || !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) ||
+      !aixelEdition(manifest.exportVersion)) return null
   const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
-  return { source, kind: manifest.kind, name: manifest.name, exportedAt: aixelBundleExportedAt(folder, manifest.exportedAt) }
+  const kind = aixelBundleKind(manifest.version, manifest.kind) ? manifest.kind : null
+  const name = nonempty(manifest.name) ? manifest.name : null
+  return { source, kind, name, exportedAt: aixelBundleExportedAt(folder, manifest.exportedAt) }
 }
 
 export function readAixelBundle(folder: string, manifest: unknown = registrationJson(folder, 'export.json')) {

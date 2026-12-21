@@ -1321,7 +1321,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         </section> : <p className="ai-empty-line" role="status">묶음 읽는 중</p>)}
         {entry && plan && planFits && <>
           <header className="ai-title">
-            <h2>{listedInstall?.displayName ?? plan.name}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[entry.kind]}</span>
+            <h2>{listedInstall?.displayName ?? (plan.status === 'blocked' ? entry.name : plan.name)}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[entry.kind]}</span>
           </header>
           <p className="ai-sub ai-lead">
             aixel {v}{dated(plan.exportedAt, '보냄')}

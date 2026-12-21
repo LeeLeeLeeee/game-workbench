@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { aixelAssetName } from '../../src/main/assets/aixelIdentity'
@@ -56,7 +56,7 @@ function publishBlockedBundles(library: string) {
   ]
 }
 
-for (const mode of ['single', 'batch', 'named update', 'new edition after listing'] as const) {
+for (const mode of ['single', 'batch', 'named update', 'new edition after listing', 'damaged name after listing'] as const) {
   test(`shows why invalid bundles are blocked in ${mode} import`, async ({}, testInfo) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-aixel-blocked-'))
     const game = join(root, 'game')
@@ -70,10 +70,11 @@ for (const mode of ['single', 'batch', 'named update', 'new edition after listin
     writeFileSync(join(game, '.workbench/settings.json'), tileJson({ characterDir: 'assets/characters' }))
     writeFileSync(join(game, 'art/make/_game.json'), tileJson({ version: 1, tileSize: 32, view: 'quarter' }))
     writeFileSync(join(library, 'library.json'), tileJson({ schemaVersion: 1, libraryId: TILE_LIBRARY, name: '가져오기 시험' }))
-    const bundles = mode === 'named update' || mode === 'new edition after listing' ? [] : publishBlockedBundles(library)
+    const afterListing = mode === 'new edition after listing' || mode === 'damaged name after listing'
+    const bundles = mode === 'named update' || afterListing ? [] : publishBlockedBundles(library)
     const valid = mode === 'batch' ? publish(library, 'prop', '정상 소품', '', propFiles(), { exportedAt: '2026-12-01T00:00:00.000Z' }) : null
     const named = mode === 'named update' ? publish(library, 'wall', '돌담', '', quarterWallFiles()) : null
-    const newer = mode === 'new edition after listing' ? publish(library, 'wall', '처음 돌담', '', quarterWallFiles()) : null
+    const newer = afterListing ? publish(library, 'wall', '처음 돌담', '', quarterWallFiles()) : null
     if (newer) publish(library, 'prop', '먼저 고른 소품', '', propFiles(), { exportedAt: '2026-12-03T00:00:00.000Z' })
     const registered = (assetId: string) => existsSync(join(game, 'assets/characters', aixelAssetName(assetId)))
     const config: AppConfig = {
@@ -95,7 +96,19 @@ for (const mode of ['single', 'batch', 'named update', 'new edition after listin
         expect(await page.evaluate((path) => window.wb.aixelPlan('map', path), folder)).toMatchObject({ status: 'blocked', why: reason })
       }
 
-      if (newer) {
+      if (newer && mode === 'damaged name after listing') {
+        await list.getByRole('button', { name: /먼저 고른 소품/ }).click()
+        const oldRow = list.getByRole('button', { name: /처음 돌담/ })
+        await expect(oldRow).toBeVisible()
+        const path = join(newer.folder, 'export.json')
+        writeFileSync(path, tileJson({ ...JSON.parse(readFileSync(path, 'utf8')), name: '' }))
+        await oldRow.click()
+        await expect(page.locator('.ai-bar').getByRole('status'))
+          .toContainText('export.json에서 지원하는 묶음의 종류, 출처와 이름을 확인하세요.', { timeout: 3000 })
+        await expect(oldRow).toBeVisible()
+        await expect(install).toBeDisabled()
+        expect(registered(newer.assetId)).toBe(false)
+      } else if (newer) {
         const oldRow = list.getByRole('button', { name: /처음 돌담/ })
         const status = page.locator('.ai-bar').getByRole('status')
         await list.getByRole('button', { name: /먼저 고른 소품/ }).click()

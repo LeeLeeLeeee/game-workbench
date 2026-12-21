@@ -5,7 +5,7 @@ import type { AixelInstallResult } from './aixelFiles'
 import { effectSetRoot, readSet } from './aixelEffectSetStore'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildValueEffectPlan, persistValueEffect } from './aixelValueImport'
-import { registrationPath } from './registrationOutput'
+import { registrationBytes, registrationPath } from './registrationOutput'
 import type { RegistrationCheckpoint } from './registrationTransaction'
 
 type SetBundle = Extract<AixelBundle, { kind: 'effect-set' }>
@@ -24,11 +24,14 @@ export function buildSetPlan(folder: string, game: string, bundle: SetBundle) {
   const { source } = bundle
   const gameAsset = aixelEffectName(source.assetId)
   const dir = effectSetRoot + '/' + gameAsset
-  const previous = readSet(game, gameAsset)
+  const setPath = dir + '/set.json'
+  const setBytes = registrationBytes(game, setPath)
+  const previous = readSet(game, gameAsset, setBytes)
+  const setCheck = { path: setPath, hash: setBytes === null ? null : sha256(setBytes) }
   if (previous?.source.libraryId !== undefined && previous.source.libraryId !== source.libraryId) {
     throw new Error('다른 라이브러리에서 들인 같은 묶음 ID입니다.')
   }
-  if (!previous && registrationPath(game, dir + '/set.json').stat) throw new Error('같은 ID의 스킬 그림 묶음이 이미 있습니다. ' + dir)
+  if (!previous && setBytes !== null) throw new Error('같은 ID의 스킬 그림 묶음이 이미 있습니다. ' + dir)
   const version = previous?.source.exportVersion ?? 0
   if (version > source.exportVersion) throw new Error(`게임에 ${aixelBundleLabel(version)}이 이미 들어 있습니다.`)
   if (version === source.exportVersion && previous?.bundleHash !== bundle.hash) throw new Error('같은 묶음에 다른 내용이 들어 있습니다.')
@@ -53,8 +56,8 @@ export function buildSetPlan(folder: string, game: string, bundle: SetBundle) {
     motions: [], choices: same ? [] : members.flatMap(({ id, context }) => context.plan.choices.map(choice => memberChoice(id, choice))),
     gameKeeps: null, suggested: null
   } satisfies Omit<AixelImportPlan, 'planHash'>
-  const planHash = sha256(JSON.stringify({ bundle: bundle.hash, previous, members: members.map(member => member.context.plan.planHash), plan }))
-  return { plan: { ...plan, planHash }, bundle, previous, dir, gameAsset, members, summary }
+  const planHash = sha256(JSON.stringify({ bundle: bundle.hash, setCheck, members: members.map(member => member.context.plan.planHash), plan }))
+  return { plan: { ...plan, planHash }, bundle, previous, dir, gameAsset, members, summary, setCheck }
 }
 
 export function persistSet(game: string, context: ReturnType<typeof buildSetPlan>,
