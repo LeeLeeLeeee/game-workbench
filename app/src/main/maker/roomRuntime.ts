@@ -59,7 +59,8 @@ export function roomRuntimeBackupDetail(directory: string, files: string[], game
     groups.set(folder, names)
   }
   const groupsText = Array.from(groups, ([folder, names]) => [`${folder}/`, ...names.map(name => `  ${name}`)].join('\n'))
-  return [...groupsText, `보관 폴더 (게임 폴더 기준)\n${relative(game, directory).split(sep).join('/')}`].join('\n\n')
+  const backupPath = relative(game, directory).split(sep).join('/\n')
+  return [...groupsText, `보관 폴더 (게임 폴더 기준)\n${backupPath}`].join('\n\n')
 }
 
 export function writeGeneratedFile(path: string, bytes: Buffer | string): void {
