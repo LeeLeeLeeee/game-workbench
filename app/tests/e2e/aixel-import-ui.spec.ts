@@ -4,7 +4,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -155,6 +155,21 @@ test('B14 external open uses the connected library and shows the requested bundl
   await handoff(library, 1)
   await expect(page.getByText('요청한 1번째보다 새 묶음이 있음')).toBeVisible()
   await expect(page.locator('.ai-list').getByText('aixel 2번째 묶음 · 게임에 없음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText(/이전 방식 묶음/)).toBeVisible()
+  const dedicated = join(library, 'exports-by-game', 'sprite-lab', ASSET_ID)
+  cpSync(bundle(), dedicated, { recursive: true })
+  const manifest = JSON.parse(readFileSync(join(bundle(), 'export.json'), 'utf8'))
+  const profilePath = join(library, 'profiles', 'sprite-lab.json')
+  const profile = JSON.parse(readFileSync(profilePath, 'utf8'))
+  writeFileSync(join(dedicated, 'export.json'), JSON.stringify({ ...manifest, exportVersion: 3,
+    creationHeight: 47, profile: { gameId: 'other', version: 1 }, targetProfile: { gameId: 'sprite-lab', version: profile.version } }))
+  await handoff(library, 3)
+  await expect(page.locator('.ai-list').getByText('aixel 3번째 묶음 · 게임에 없음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText('aixel 2번째 묶음 · 게임에 없음')).toHaveCount(0)
+  await expect(page.locator('.ai-list').getByText(/이전 방식 묶음/)).toHaveCount(0)
+  await expect(page.getByText(/표시 배율이 정수배가 아니어서/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
+  rmSync(dedicated, { recursive: true })
   const disconnected = join(root, 'other-library')
   mkdirSync(disconnected)
   await handoff(disconnected, 1)

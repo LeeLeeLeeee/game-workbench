@@ -10,13 +10,14 @@ import type {
 } from '../../shared/aixelImport'
 import { characterMotionsForPlay } from '../characterMotions'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
-import { registeredAssets } from './scan'
+import { readPalette, registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { directoryExists } from '../infra/pathGuard'
+import { identityBelongsHere, readGameIdentity } from '../gameIdentity'
 import { isRecord, readSettings } from '../workbench'
-import { aixelAssetName, aixelBundleHeader, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
+import { aixelAssetName, aixelBundleHeader, aixelEffectName, interruptedBundles, listedBundle, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { gameReferenceHeight } from '../../shared/maker/kinds'
@@ -319,22 +320,22 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const heightGroundY = bundle.bakedShadow ? bundle.groundY : undefined
   const height = opaqueHeight(basePicture, heightGroundY) ?? (heightGroundY === undefined
     ? bundle.motions.get('기준그림')!.motion.frameHeight : heightGroundY + 1)
-  const library = 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' ? settings.aixelLibrary : dirname(dirname(folder))
+  const library = bundle.targetProfile ? dirname(dirname(dirname(folder)))
+    : 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' && settings.aixelLibrary ? settings.aixelLibrary : dirname(dirname(folder))
+  const origin = bundle.profile
   let referenceHeight: unknown
-  let creationHeight = bundle.bodyPersonHeight
+  let creationHeight = bundle.bodyPersonHeight ?? bundle.creationHeight ?? null
   let profileHash: string | null = null
-  if (bundle.profile && safeRegistrationPath(bundle.profile.gameId) && !bundle.profile.gameId.includes('/')) {
+  if (origin && safeRegistrationPath(origin.gameId) && !origin.gameId.includes('/') && (!bundle.targetProfile || creationHeight === null)) {
     try {
-      const bytes = registrationBytes(library, 'profiles/' + bundle.profile.gameId + '.json')
+      const bytes = registrationBytes(library, 'profiles/' + origin.gameId + '.json')
       const profile: unknown = bytes === null ? null : JSON.parse(bytes.toString('utf8'))
-      if (isRecord(profile) && profile.gameId === bundle.profile.gameId) {
+      if (isRecord(profile) && profile.gameId === origin.gameId) {
         referenceHeight = profile.referenceHeight
-        if (creationHeight === null && profile.version === bundle.profile.version && isGameScale(referenceHeight)) {
-          creationHeight = referenceHeight
-        }
+        if (creationHeight === null && profile.version === origin.version && isGameScale(referenceHeight)) creationHeight = referenceHeight
       }
       profileHash = fileHash(bytes)
-    } catch { /* A missing profile leaves the source picture at its original size. */ }
+    } catch { /* A missing creation profile leaves only the measured picture. */ }
   }
   const bodyHeightRatio = bundle.rig.body === 'quadruped' ? 0.5 : 1
   // W75 fallback: scale to the body's requested multiple of the reference height, using its height or length.
@@ -345,15 +346,20 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const gameHeight = () => gameReferenceHeight(gameMake())
   let camera: ReturnType<typeof gameMake>['view'] | undefined
   try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
-  let alreadySized = false
-  // 두 번째 리뷰 3: a sized body without a profile still takes this game's 사람 기준 키.
-  if (sized && !isGameScale(referenceHeight)) {
-    referenceHeight = gameHeight()
-    alreadySized = creationHeight === referenceHeight
-  } else if (!prior && creationHeight !== null) {
-    try { alreadySized = creationHeight === gameHeight() } catch { /* Keep the profile-based suggestion. */ }
+  let suggestedScale = 1
+  if (bundle.targetProfile) {
+    // A tall boss or short animal must keep its proportion to a person in the new game.
+    const targetHeight = gameHeight()
+    suggestedScale = creationHeight === null ? firstScale(targetHeight) : targetHeight / creationHeight
+  } else {
+    // Older bundles keep their profile-based sizing rules.
+    if (sized && !isGameScale(referenceHeight)) referenceHeight = gameHeight()
+    let alreadySized = false
+    if (!prior && creationHeight !== null) {
+      try { alreadySized = creationHeight === gameHeight() } catch { /* Keep the profile-based suggestion. */ }
+    }
+    if (!alreadySized && isGameScale(referenceHeight)) suggestedScale = firstScale(referenceHeight)
   }
-  const suggestedScale = alreadySized || !isGameScale(referenceHeight) ? 1 : firstScale(referenceHeight)
   // Assigning a new sheet to an existing name keeps its insertion position in persist().
   const previewOrder = new Set([...Object.keys(current?.motions ?? {}), ...bundle.motions.keys()])
   const gameMotions = [...bundle.motions].map(([name, { motion }]) => ({ name, of: motion.of, dir: motion.dir }))
@@ -371,6 +377,8 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   }).length ?? 0
   const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
     bundle.goal === 'stand' ? '서 있기만' : '모름'
+  const notes = previous?.handEditFiles.length ? [migrationHandEditNote] : []
+  if (bundle.targetProfile && !prior && !Number.isInteger(suggestedScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -390,7 +398,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
     ...(shadowChanged && !previous?.same ? { shadowChange: bundle.bakedShadow
       ? '이번 묶음에만 발밑 그림자가 있습니다. 가져오면 그림자가 있는 그림으로 교체하고 발 줄도 함께 바꿉니다.'
       : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
-    ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
+    ...(notes.length ? { notes } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: suggestedScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
@@ -482,7 +490,58 @@ function staleComparison(before: AixelImportApply['comparison'], after: ReturnTy
     gameChanged: gameChanges.length > 0 }
 }
 
-export function planAixelImport(bundle: string, game: string): AixelImportPlan {
+export type ImportReceiver = Pick<import('../../shared/types').GameEntry, 'id' | 'aixelLibrary'>
+
+function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
+  if (!bundle.targetCamera) return
+  const camera = getGameMake(productionSettings(game)).view
+  if (camera !== bundle.targetCamera) throw new Error('보낼 때와 게임의 시점이 다릅니다. 시점을 맞춘 뒤 다시 보내세요.')
+  const { palette, paletteIssue } = readPalette(game, readSettings(game).palette)
+  if (paletteIssue) throw new Error('게임 팔레트를 확인하세요. ' + paletteIssue)
+  if (!palette) return
+  const allowed = new Set(palette.map(color => Number.parseInt(color.slice(1), 16)))
+  for (const [path, bytes] of bundle.inputs) {
+    const { data } = readImage(bytes, path)
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue
+      const rgb = data[i] << 16 | data[i + 1] << 8 | data[i + 2]
+      if (!allowed.has(rgb)) throw new Error(path + '에 현재 게임 팔레트 밖 색이 있습니다. 색을 맞춘 뒤 다시 보내세요.')
+    }
+  }
+}
+
+function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiver?: ImportReceiver): string | undefined {
+  if (bundle.kind !== 'character') return
+  const target = bundle.targetProfile
+  const identity = receiver ? undefined : readGameIdentity(game)
+  const id = receiver?.id ?? (identity && identityBelongsHere(identity.folder, game) ? identity.id : undefined)
+  if (target && !id) throw new Error('받는 게임을 확인할 수 없습니다. 먼저 Workbench에 게임을 등록하세요.')
+  if (target && target.gameId !== id) throw new Error('다른 게임에 보낸 묶음입니다.')
+  if (!target && basename(dirname(dirname(folder))) === 'exports-by-game') throw new Error('받는 게임 표시가 없는 묶음입니다.')
+  if (!id && !receiver) {
+    if (bundle.profile) return '옛 묶음의 제작 게임(' + bundle.profile.gameId + ')과 현재 게임이 같은지 확인하지 못했습니다. Workbench에 게임을 등록하면 확인할 수 있습니다.'
+    return
+  }
+  if (!target && bundle.profile && bundle.profile.gameId !== id) throw new Error('다른 게임에 보낸 묶음입니다.')
+  if (!safeRegistrationPath(id) || id.includes('/') || (receiver && !receiver.aixelLibrary)) throw new Error('받는 게임과 라이브러리를 확인하세요.')
+  const library = receiver?.aixelLibrary ? realpathSync(receiver.aixelLibrary) : target ? dirname(dirname(dirname(folder))) : dirname(dirname(folder))
+  const dedicated = join(library, 'exports-by-game', id, bundle.source.assetId)
+  const previous = () => interruptedBundles(library, id).get(bundle.source.assetId)?.folder
+  if (target) {
+    if (folder !== dedicated && folder !== previous()) throw new Error('묶음 경로와 받는 게임이 다릅니다.')
+    checkGameArt(game, bundle)
+    return
+  }
+  if (folder.startsWith(join(library, 'exports-by-game') + sep)) throw new Error('받는 게임 표시가 없는 묶음입니다.')
+  let latest: unknown
+  try { latest = registrationJson(library, 'exports-by-game/' + id + '/' + bundle.source.assetId + '/export.json') }
+  catch (error) { if (!(error instanceof SyntaxError)) throw error }
+  if (listedBundle(latest, bundle.source.assetId, id) || previous()) {
+    throw new Error('이 게임에 새로 보낸 묶음이 있습니다. 목록을 다시 읽어 주세요.')
+  }
+}
+
+export function planAixelImport(bundle: string, game: string, receiver?: ImportReceiver): AixelImportPlan {
   let origin: ReturnType<typeof readAixelBundle> | undefined
   let header: ReturnType<typeof aixelBundleHeader> = null
   try {
@@ -491,9 +550,12 @@ export function planAixelImport(bundle: string, game: string): AixelImportPlan {
     const manifest: unknown = bytes ? JSON.parse(bytes.toString('utf8')) : null
     header = aixelBundleHeader(folder, manifest)
     origin = readAixelBundle(folder, manifest)
+    const warning = checkReceiver(folder, game, origin, receiver)
     for (const id of bundleIds(origin)) recover(game, id)
     const built = buildPlan(folder, realpathSync(game), origin)
-    return { ...built.context.plan, comparison: comparisonSnapshot(built, fileHash(bytes)) }
+    const plan: AixelImportPlan = built.context.plan
+    if (warning) plan.notes = [...(plan.notes ?? []), warning]
+    return { ...plan, comparison: comparisonSnapshot(built, fileHash(bytes)) }
   } catch (error) {
     return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: header?.kind ?? 'character',
       source: header?.source ?? { type: 'asset-tool', libraryId: '', assetId: '', exportVersion: 0 },
@@ -786,7 +848,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
   } satisfies RegistrationV2 & Record<string, unknown>
   const markerBytes = registrationJsonBytes({
     ...(isRecord(marker) ? marker : {}), version: 1, sourceId, registrationId: id, source,
-    rig: bundle.rig, motions: motionRefs, profile: bundle.profile,
+    rig: bundle.rig, motions: motionRefs, profile: bundle.profile, targetProfile: bundle.targetProfile,
     files: { 'asset.json': fileHash(layoutBytes), ...Object.fromEntries(Object.entries(files).map(([path, file]) => [path, file.sha256])) }
   })
   add(REGISTRATION_MARKER, markerBytes)
@@ -807,7 +869,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     to: source.exportVersion, received, kept, picturesChanged, gameConnection: connection }
 }
 
-function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
+function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (point: RegistrationCheckpoint) => void, receiver?: ImportReceiver): AixelInstallResult {
   let folder: string
   let game: string
   let bundle: ReturnType<typeof readAixelBundle>
@@ -815,6 +877,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
     folder = realpathSync(request.bundle)
     game = realpathSync(gameFolder)
     bundle = readAixelBundle(folder)
+    checkReceiver(folder, game, bundle, receiver)
   } catch (error) { return { status: 'stale', why: errorText(error) } }
   try {
     for (const id of bundleIds(bundle)) recover(game, id)
@@ -868,8 +931,8 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
   }
 }
 
-export function applyAixelImport(game: string, request: AixelImportApply, onPicturesChanged?: () => void): AixelImportResult {
-  const { picturesChanged, ...result } = apply(game, request)
+export function applyAixelImport(game: string, request: AixelImportApply, onPicturesChanged?: () => void, receiver?: ImportReceiver): AixelImportResult {
+  const { picturesChanged, ...result } = apply(game, request, undefined, receiver)
   if (picturesChanged) onPicturesChanged?.()
   return result
 }
@@ -877,6 +940,7 @@ export function applyAixelImport(game: string, request: AixelImportApply, onPict
 export function importAixelBundle(folder: string, game: string, checkpoint?: (point: RegistrationCheckpoint) => void) {
   const plan = planAixelImport(folder, game)
   if (plan.status === 'blocked') throw new Error(plan.why ?? '묶음을 읽을 수 없습니다.')
+  for (const note of plan.notes ?? []) console.warn(note)
   if (plan.choices.some(choice => choice.kind !== 'item-made-for' && !(choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion)))) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
   const result = apply(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {}, gameValues: plan.suggested ?? undefined }, checkpoint)
   if ('why' in result) throw new Error(result.why)

@@ -333,3 +333,30 @@ describe('installed summary and recovery lines', () => {
     expect(lines).toEqual({ recovered: [{ assetId: A, displayName: '게임 1', exportVersion: 3 }], rolledBack: [{ assetId: B, displayName: '에셋 2', exportVersion: null }] })
   })
 })
+
+it('selects only this game’s latest character over the old bundle for lists and notices', () => {
+  bundle(A, 1)
+  installed(A, 1)
+  const raw = JSON.parse(readFileSync(join(library, 'exports', A, 'export.json'), 'utf8'))
+  const target = join(library, 'exports-by-game', 'b', A, 'export.json')
+  json(target, { ...raw, profile: { gameId: 'a', version: 1 }, targetProfile: { gameId: 'b', version: 1 }, exportVersion: 3 })
+  const args = { path: game, aixelLibrary: library }
+  const view = (gameId: string) => readLibraryView(args, { gameId })
+  expect(view('b')).toMatchObject({ entries: [{ source: { exportVersion: 3 } }], otherProfiles: [] })
+  expect(readNotices({ ...args, id: 'b' }).newVersions).toMatchObject([{ assetId: A, latestVersion: 3 }])
+  expect(view('a')).toMatchObject({ entries: [{ source: { exportVersion: 1 } }] })
+  json(target, { ...raw, targetProfile: { gameId: 'a', version: 1 }, exportVersion: 4 })
+  expect(view('b')).toMatchObject({ entries: [{ source: { exportVersion: 1 } }] })
+})
+
+it('keeps a single entry per asset when two games and a legacy profile have the same character', () => {
+  bundle(A, 5, { gameId: 'a', version: 1 })
+  const raw = JSON.parse(readFileSync(join(library, 'exports', A, 'export.json'), 'utf8'))
+  for (const [gameId, exportVersion] of [['a', 7], ['b', 6]] as const) {
+    json(join(library, 'exports-by-game', gameId, A, 'export.json'), { ...raw, targetProfile: { gameId, version: 1 }, exportVersion })
+  }
+  const view = (gameId: string) => readLibraryView({ path: game, aixelLibrary: library }, { gameId })
+  expect(view('a')).toMatchObject({ entries: [{ source: { exportVersion: 7 } }], otherProfiles: [] })
+  expect(view('b')).toMatchObject({ entries: [{ source: { exportVersion: 6 } }], otherProfiles: [] })
+  expect(view('c')).toMatchObject({ entries: [], otherProfiles: [{ assetId: A }] })
+})

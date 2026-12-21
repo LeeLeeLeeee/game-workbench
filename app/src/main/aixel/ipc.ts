@@ -203,14 +203,14 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelPlan', (gameId, bundle) => {
     const game = getGame(gameId)
     if (!inside(bundle, game.aixelLibrary)) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
-    return planImport(bundle, game.path)
+    return planImport(bundle, game.path, game)
   })
   handle('aixelApply', (gameId, request) => {
     const game = getGame(gameId)
     if (!inside(request.bundle, game.aixelLibrary)) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
     const result = applyImport(game.path, request, {
       godot: godotPathFor(game), onGodotFailure: message => ctx.emit(EVENTS.aixelGodotImportFailed, { gameId, message })
-    })
+    }, game)
     if (result.status === 'installed' || result.status === 'updated') ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     return result
   })
