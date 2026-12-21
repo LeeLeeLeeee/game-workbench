@@ -30,11 +30,37 @@ func _ready() -> void:
 	var start = scene.get("walk_start") if scene != null else null
 	print("START %s %s %s %s" % [scene.scene_file_path if scene != null else "", str(hero != null), str(fight != null and fight.hint == "Z 공격"),
 		str(hero != null and start != null and (hero as Node2D).position.distance_to(start) < 1.0)])
+	if ProjectSettings.get_setting("workbench_pixel_screen/enabled", false):
+		verify_pixel_screen(scene)
 	get_tree().quit()
+
+func verify_pixel_screen(scene: Node) -> void:
+	var screen: Node = scene.get("pixel_screen") if "pixel_screen" in scene else null
+	assert(screen != null, "The game viewport must be separate from the window")
+	var world: SubViewport = screen.world
+	var root := get_tree().root
+	var zoom := 2.0 if scene.room.view == "quarter" else 1.0
+	assert(world.size == Vector2i(480, 270))
+	assert(scene.room.get_viewport() == world)
+	assert(scene.life._hearts.get_viewport() == world)
+	assert(scene.exit_label.get_viewport() == root)
+	assert(scene.info_label.get_viewport() == root)
+	assert(world.get_camera_2d().zoom == Vector2.ONE * zoom)
+	assert(screen._picture.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST)
+	assert(world.snap_2d_transforms_to_pixel)
+	root.size = Vector2i(1200, 800)
+	screen._fit()
+	scene._fit_info()
+	assert(screen._picture.scale == Vector2(2, 2))
+	assert(screen.text.position == Vector2(120, 130))
+	assert(scene.exit_label.get_theme_font_size("font_size") == 22)
+	assert(scene.exit_label.get_theme_constant("outline_size") == 4)
+	print("PIXEL SCREEN OK")
 `
 
 // W62b: a room seen from above and a quarter-view room chosen as the start room open from Godot's ▶ like a side room.
-it.skipIf(!existsSync(godot))('starts the game in a start room seen from above or in quarter view', () => {
+it.skipIf(!existsSync(godot)).each([false, true])(
+  'starts top, quarter and side rooms with pixel scaling %s', (pixelScreen) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-start-views-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -54,13 +80,15 @@ it.skipIf(!existsSync(godot))('starts the game in a start room seen from above o
     for (const file of previewScripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
     const rooms = {
       lawn: { view: 'top-down', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 88] },
-      yard: { view: 'quarter', size: [10, 10], tileSize: 32, ground: [320, 160], at: [160, 72] }
+      yard: { view: 'quarter', size: [6, 6], tileSize: 32, ground: [192, 96], at: [96, 40] },
+      hall: { view: 'side', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 144] }
     }
     for (const [name, room] of Object.entries(rooms)) {
       png(`assets/maps/${name}/map-ground.png`, room.ground[0], room.ground[1])
       const map = {
         version: 2, size: room.size, view: room.view, tileSize: room.tileSize, assetRoot: 'res://assets/maps',
-        pass: Array(room.size[1]).fill('.'.repeat(room.size[0])), ground: { file: 'map-ground.png', size: room.ground },
+        pass: [...Array(room.size[1] - 1).fill('.'.repeat(room.size[0])),
+          (room.view === 'side' ? '#'.repeat(room.size[0]) : '.'.repeat(room.size[0]))], ground: { file: 'map-ground.png', size: room.ground },
         actors: [{ asset: 'knight', at: room.at, tag: 'player', scale: 1, order: 0 }],
         actorAssets: { knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] } }
       }
@@ -71,7 +99,10 @@ it.skipIf(!existsSync(godot))('starts the game in a start room seen from above o
       ].join('\n'))
     }
     for (const name of Object.keys(rooms)) {
-      write('project.godot', '[application]\nconfig/name="Start room views"\n\n[autoload]\nProbe="*res://probe.gd"\n')
+      const display = pixelScreen
+        ? '\n[display]\nwindow/size/window_width_override=1440\nwindow/size/window_height_override=810\n\n[workbench_pixel_screen]\nenabled=true\n'
+        : ''
+      write('project.godot', '[application]\nconfig/name="Start room views"\n\n[autoload]\nProbe="*res://probe.gd"\n' + display)
       expect(setGameStartRoom(root, name, true)).toEqual({ ok: true })
       expect(readFileSync(join(root, 'project.godot'), 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
       const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60'], { encoding: 'utf8', timeout: 60_000 })
@@ -79,6 +110,7 @@ it.skipIf(!existsSync(godot))('starts the game in a start room seen from above o
       expect(run.status, output).toBe(0)
       expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
       expect(output).toContain(`START res://generated/rooms/${name}/published.tscn true true true`)
+      if (pixelScreen) expect(output).toContain('PIXEL SCREEN OK')
     }
   } finally {
     rmSync(root, { recursive: true, force: true })

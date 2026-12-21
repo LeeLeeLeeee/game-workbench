@@ -11,6 +11,7 @@ const RoomObjects = preload("room_objects.gd")
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
 const Directions = preload("directions.gd")
+const PixelScreen = preload("pixel_screen.gd")
 @export var walk_speed := 80.0
 @export var silhouettes := true
 @export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
@@ -28,10 +29,12 @@ var exit_label: Label
 ## In a room with heights: the cell the player stands on, why the last move stopped, and what the loader could not use,
 ## in Korean (the output window has the same in English).
 var info_label: Label
+var pixel_screen: PixelScreen
 var heights := false
 ## Side rooms (W59a): the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
 var side_body: SideBody
 var side_camera: Camera2D
+var side_camera_bounds: Rect2
 var controls := ""
 ## Z attack and enemies: side_fight.gd in side rooms (W59c), top_fight.gd in the other views (W62b).
 var fight: SideFight
@@ -47,12 +50,31 @@ const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계
 
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
 func _fit_info() -> void:
+	if pixel_screen != null:
+		var unit := pixel_screen.units()
+		var margin := PixelScreen.MARGIN * unit
+		var width := pixel_screen.text.size.x - 2.0 * margin
+		pixel_screen.style(info_label)
+		info_label.position.x = margin
+		info_label.size = Vector2(width, 0.0)
+		if exit_label != null:
+			pixel_screen.style(exit_label)
+			# The hearts have their own row in the game viewport.
+			exit_label.position = Vector2(margin, 26.0 * unit)
+			exit_label.size = Vector2(width, 0.0)
+		_place_info_below_exit()
+		return
 	var width := maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0)
 	info_label.size = Vector2(width, 0.0)
 	if exit_label != null:
 		exit_label.size.x = width
 
 func _place_info_below_exit() -> void:
+	if pixel_screen != null:
+		var unit := pixel_screen.units()
+		var exit_height := exit_label.get_minimum_size().y if exit_label != null and not exit_label.text.is_empty() else 0.0
+		info_label.position.y = 26.0 * unit + exit_height + 2.0 * unit
+		return
 	info_label.position.y = maxf(24.0, exit_label.position.y + exit_label.size.y + 2.0)
 
 func _fit_quarter_camera(camera: Camera2D, bounds: Rect2) -> void:
@@ -62,6 +84,10 @@ func _fit_quarter_camera(camera: Camera2D, bounds: Rect2) -> void:
 	camera.force_update_scroll()
 
 func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
+	if pixel_screen != null:
+		camera.zoom = Vector2.ONE * pixel_screen.camera_zoom(bounds)
+		camera.force_update_scroll()
+		return
 	var available := get_viewport().get_visible_rect().size
 	var fit := minf(available.x / bounds.size.x, available.y / bounds.size.y)
 	if side_body == null:
@@ -84,15 +110,21 @@ func _ready() -> void:
 	if not data is Dictionary:
 		push_error("Cannot read the room snapshot: " + folder)
 		return
+	var game_canvas: Node = self
+	if ProjectSettings.get_setting("workbench_pixel_screen/enabled", false):
+		pixel_screen = PixelScreen.new()
+		add_child(pixel_screen)
+		game_canvas = pixel_screen.world
 	room = MapLoader.new()
 	room.name = "Room"
-	add_child(room)
+	game_canvas.add_child(room)
 	var hud := CanvasLayer.new()
-	add_child(hud)
+	game_canvas.add_child(hud)
+	var text_canvas: Node = pixel_screen.text if pixel_screen != null else hud
 	info_label = Label.new()
 	info_label.position = Vector2(8, 24)
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud.add_child(info_label)
+	text_canvas.add_child(info_label)
 	_fit_info()
 	get_viewport().size_changed.connect(_fit_info)
 	if not room.open_data(folder, data, {"asset_root": data.get("assetRoot", "res://assets/characters"), "silhouettes": silhouettes,
@@ -197,7 +229,7 @@ func _ready() -> void:
 		life.setup(self, hud, player_picture, player_file, character_motion)
 	fight = SideFight.new() if room.view == "side" else TopFight.new()
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
-	add_child(fight)
+	game_canvas.add_child(fight)
 	fight.start(self, data, placed)
 	if not fight.hint.is_empty():
 		controls += (" · " if not controls.is_empty() else "") + fight.hint
@@ -218,31 +250,41 @@ func _ready() -> void:
 	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
-	if room.view == "quarter" and player != null and camera_mode != 0:
+	if room.view != "side" and player != null and camera_mode != 0 and (room.view == "quarter" or pixel_screen != null):
 		var following := MapLoader.QuarterCamera.new()
-		add_child(following)
-		following.follow(player, room.camera_bounds(ground_size), camera_mode)
+		game_canvas.add_child(following)
+		var bounds := room.camera_bounds(ground_size)
+		var magnification := pixel_screen.camera_zoom(bounds) if pixel_screen != null else camera_mode
+		following.follow(player, bounds, magnification)
 		camera = following
 	else:
 		camera = Camera2D.new()
 		camera.position = ground_size / 2.0
-		add_child(camera)
+		game_canvas.add_child(camera)
+		if pixel_screen != null and room.view != "side":
+			var bounds := room.camera_bounds(ground_size)
+			camera.position = bounds.get_center().round()
+			camera.zoom = Vector2.ONE * pixel_screen.camera_zoom(bounds)
 	camera.make_current()
-	if room.has_quarter_box_walls and camera_mode == 0:
+	if room.has_quarter_box_walls and camera_mode == 0 and pixel_screen == null:
 		var bounds := room.camera_bounds(ground_size)
 		_fit_quarter_camera(camera, bounds)
 		get_viewport().size_changed.connect(_fit_quarter_camera.bind(camera, bounds))
 	if room.view == "side":
 		var bounds := room.camera_bounds(ground_size)
+		side_camera_bounds = bounds
 		camera.position = bounds.get_center()
 		side_camera = camera
 		_fit_side_camera(camera, bounds)
-		get_viewport().size_changed.connect(_fit_side_camera.bind(camera, bounds))
+		if pixel_screen == null:
+			get_viewport().size_changed.connect(_fit_side_camera.bind(camera, bounds))
 	exit_label = Label.new()
 	exit_label.position = Vector2(8, 6)
 	exit_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud.add_child(exit_label)
+	text_canvas.add_child(exit_label)
 	exit_label.resized.connect(_place_info_below_exit)
+	if pixel_screen != null:
+		exit_label.minimum_size_changed.connect(_place_info_below_exit)
 	_fit_info()
 	if room_links != null:
 		add_child(room_links)
@@ -259,7 +301,17 @@ func _process(delta: float) -> void:
 		return
 	if side_body != null:
 		# room_links.gd writes exit_label in side rooms.
-		side_camera.position = (player.position - Vector2(0, room.tile_size)).round()
+		var center := (player.position - Vector2(0, room.tile_size)).round()
+		if pixel_screen != null:
+			var half := Vector2(PixelScreen.BASE) / (side_camera.zoom * 2.0)
+			var left := side_camera_bounds.position + half
+			var right := side_camera_bounds.end - half
+			center = center.clamp(left, right.max(left))
+			if right.x < left.x:
+				center.x = side_camera_bounds.get_center().x
+			if right.y < left.y:
+				center.y = side_camera_bounds.get_center().y
+		side_camera.position = center
 		return
 	var direction := Vector2(
 		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),

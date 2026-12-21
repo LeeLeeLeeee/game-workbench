@@ -6,7 +6,7 @@ import { sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 
 /** The scripts room_preview.gd can load from its own folder (W59). */
-export const previewScripts = ['assets.gd', 'map.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd', 'directions.gd', 'character_motion.gd', 'room_preview.gd']
+export const previewScripts = ['assets.gd', 'map.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd', 'directions.gd', 'character_motion.gd', 'pixel_screen.gd', 'room_preview.gd']
 export const installedRoomRuntime = 'generated/rooms/_runtime'
 const backupFolder = '.workbench/room-runtime-backups'
 const knownVersions: Record<string, string[]> = versions

@@ -157,9 +157,16 @@ func _show_key_notice(id: String) -> void:
 	notice.text = "열쇠 필요"
 	notice.z_index = 100
 	notice.add_theme_constant_override("outline_size", KEY_NOTICE_OUTLINE)
-	_host.add_child(notice)
+	var screen: Node = _host.get("pixel_screen") if "pixel_screen" in _host else null
+	if screen != null:
+		screen.style(notice)
+		screen.text.add_child(notice)
+	else:
+		_host.add_child(notice)
 	var bounds := notice.get_combined_minimum_size()
-	_key_notice_anchor = _room.exit_spot(id) - Vector2(bounds.x / 2.0, _room.tile_size + bounds.y)
+	_key_notice_anchor = _room.exit_spot(id) - Vector2(0.0, _room.tile_size)
+	if screen == null:
+		_key_notice_anchor -= Vector2(bounds.x / 2.0, bounds.y)
 	_key_notice = notice
 	_fit_key_notice()
 	var expiry := notice.create_tween()
@@ -168,6 +175,15 @@ func _show_key_notice(id: String) -> void:
 
 func _fit_key_notice() -> void:
 	if not is_instance_valid(_key_notice):
+		return
+	var screen: Node = _host.get("pixel_screen") if "pixel_screen" in _host else null
+	if screen != null:
+		var anchor: Vector2 = (_room.get_global_transform_with_canvas() * _key_notice_anchor) * screen.units()
+		var bounds := _key_notice.get_combined_minimum_size()
+		var margin := Vector2.ONE * 8.0 * float(screen.units())
+		var minimum := Vector2(margin.x, 26.0 * float(screen.units()))
+		var limit: Vector2 = (screen.text.size - bounds - margin).max(minimum)
+		_key_notice.position = (anchor - Vector2(bounds.x / 2.0, bounds.y)).clamp(minimum, limit)
 		return
 	# Clamp in viewport coordinates so camera movement and zoom are included.
 	var to_view := _host.get_global_transform_with_canvas()

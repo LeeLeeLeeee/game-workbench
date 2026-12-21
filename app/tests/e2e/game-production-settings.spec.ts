@@ -59,6 +59,21 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     const open = page.getByRole('button', { name: '게임 설정', exact: true })
     await open.click()
     const dialog = page.getByRole('dialog')
+    const align = dialog.getByRole('button', { name: '화면 배율 맞추기' })
+    const project = join(game, 'project.godot')
+    const originalProject = readFileSync(project, 'utf8')
+    await app.evaluate(({ dialog: nativeDialog }) => {
+      nativeDialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+    })
+    await align.click()
+    await expect(align).toBeEnabled()
+    expect(readFileSync(project, 'utf8')).toBe(originalProject)
+    await app.evaluate(({ dialog: nativeDialog }) => {
+      nativeDialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+    })
+    await align.click()
+    await expect(dialog.getByText('기준 화면 480 × 270px · 창에 맞춰 정수 배율로 표시')).toBeVisible()
+    expect(readFileSync(project, 'utf8')).toContain('[workbench_pixel_screen]\nenabled=true')
     await dialog.locator('details').filter({ hasText: '목록에 표시할 이름' }).getByText('자세히', { exact: true }).click()
     const motionNames = dialog.getByRole('form', { name: '캐릭터 동작 이름' })
     const values = [

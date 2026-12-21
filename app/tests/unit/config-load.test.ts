@@ -9,7 +9,7 @@ import { IPC, type InvokeArgs, type InvokeMethod } from '../../src/shared/ipc'
 const h = vi.hoisted(() => ({ dir: '', failRename: false }))
 vi.mock('electron', () => ({
   app: { getPath: () => h.dir, getAppPath: () => resolve('.') },
-  dialog: { showOpenDialog: vi.fn(), showMessageBoxSync: vi.fn(() => 0) }, shell: {}, ipcMain: { handle: vi.fn() }
+  dialog: { showOpenDialog: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(() => 0) }, shell: {}, ipcMain: { handle: vi.fn() }
 }))
 vi.mock('../../src/main/infra/godotRunner', async (original) => ({
   ...await original<typeof import('../../src/main/infra/godotRunner')>(), openEditor: vi.fn(), playGodotScene: vi.fn()
@@ -346,4 +346,45 @@ it('preserves unrecognized settings through unrelated saves', async () => {
     ...original, last: { ...last, tab: 'assets' }, agents: { ...agents, defaultAgent: 'codex' }
   })
   expect(readdirSync(h.dir)).toEqual(['config.json'])
+})
+
+it('aligns an existing game only with confirmation and keeps its project backup', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
+  const project = join(game.path, 'project.godot')
+  const original = 'config_version=5\r\n\r\n[application]\r\nconfig/name="Mine"'
+  mkdirSync(game.path)
+  writeFileSync(project, original)
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { invoke } = await register()
+  const confirm = vi.mocked(dialog.showMessageBox)
+  confirm.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    .mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'available' })
+  await invoke('alignPixelScreen', game.id, game.path)
+  expect(readFileSync(project, 'utf8')).toBe(original)
+  expect(readdirSync(game.path)).toEqual(['project.godot'])
+  await invoke('alignPixelScreen', game.id, game.path)
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(readFileSync(project, 'utf8')).toMatch(/^config_version=5\r\n[\s\S]*\r\n\[display\]\r\n/)
+  const backups = join(game.path, '.workbench/project-godot-backups')
+  expect(readdirSync(backups)).toHaveLength(1)
+  expect(readFileSync(join(backups, readdirSync(backups)[0]), 'utf8')).toBe(original)
+  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'enabled' })
+})
+
+it('preserves an existing display block without prompting or touching the project', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
+  const project = join(game.path, 'project.godot')
+  const original = 'config_version=5\n\n[display] ; author settings\nwindow/size/viewport_width=800\n'
+  mkdirSync(game.path)
+  writeFileSync(project, original)
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { invoke } = await register()
+
+  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'custom' })
+  await invoke('alignPixelScreen', game.id, game.path)
+  expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  expect(readFileSync(project, 'utf8')).toBe(original)
+  expect(readdirSync(game.path)).toEqual(['project.godot'])
 })
