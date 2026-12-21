@@ -34,6 +34,7 @@ import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 import { copyFixtureTree } from '../fixtures/fixture-tree'
 import { tileImage, tilesetFiles, tilesetRoom } from '../fixtures/aixel-tiles'
 import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, makeWallRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
+import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 
 vi.setConfig({ testTimeout: 60_000 })
 
@@ -2888,7 +2889,7 @@ it('compares a placed prop light with the light used when the room was installed
 })
 
 
-it('keeps the imported picture bytes in the working room, registered room and Godot scene', () => {
+it.each(['bundled', 'own'])('keeps the imported picture bytes with the %s loader', (support) => {
   const original = openRoom(game, legacyRoom)
   original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
   expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false)).toMatchObject({ ok: true })
@@ -2935,7 +2936,13 @@ it('keeps the imported picture bytes in the working room, registered room and Go
   const loaderPath = join(scripts, 'map.gd')
   const loader = readFileSync(loaderPath, 'utf8')
   if (!loader.includes('const PICTURE_API')) writeFileSync(loaderPath, loader + '\nconst PICTURE_API := 1\n')
-  cpSync(scripts, join(game, 'addons/workbench_play'), { recursive: true })
+  if (support === 'own') {
+    useOwnRoomLoader(game, ['groundMotion'])
+    expect(publishRoom(game, name, saved.revision)).toMatchObject({
+      ok: false, message: expect.stringContaining('게임의 방 로더가 이 방 형식의 그림을 지원하는지 확인할 수 없습니다.')
+    })
+    useOwnRoomLoader(game, ['pictures'])
+  } else cpSync(scripts, join(game, 'addons/workbench_play'), { recursive: true })
   const published = publishRoom(game, name, saved.revision)
   if (!published.ok || !('room' in published)) throw new Error(published.ok ? published.reopenProblem : published.message)
   expect(published.room).toMatchObject({ inGame: true, pictureAddonOutdated: false })

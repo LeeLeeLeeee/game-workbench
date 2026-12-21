@@ -66,6 +66,7 @@ const REGISTERED = 'registered.json'
 export class RoomShadowAddonError extends Error {}
 
 export function requireShadowFreeRoomAddon(game: string): void {
+  if (readMapCompatibility(game).ownRoomLoader) return
   const loader = registrationBytes(game, roomPictureLoader)
   if (loader && !supportsShadowFreeRoom(loader.toString('utf8'))) {
     throw new RoomShadowAddonError('그림자 없는 방을 그리려면 새 실행 애드온이 필요합니다.')

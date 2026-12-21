@@ -536,6 +536,14 @@ func exit_spot(id: String) -> Vector2:
 	var point := cell_center(Vector2i(_point(_exits[id].data.cell)))
 	return point + Vector2(0, tile_size / 2.0) if view == "side" else point
 
+func exit_picture_bounds_on_screen(id: String) -> Rect2:
+	if not _exits.has(id):
+		return Rect2()
+	var sprite: Sprite2D = _exits[id].sprite
+	if not sprite.is_visible_in_tree() or sprite.texture == null:
+		return Rect2()
+	return sprite.get_global_transform_with_canvas() * sprite.get_rect()
+
 func _quarter_box_frame(meta: Dictionary) -> bool:
 	return view == "quarter" and meta.get("exitFrame") == true and meta.get("exitWallHeight") in ["high", "low"]
 

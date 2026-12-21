@@ -141,5 +141,16 @@ func _run() -> void:
 		links._show_key_notice("gate")
 		var view_notice := links.get("_key_notice") as Label
 		await _notice_at_high_zoom(view_camera, view_notice)
+		if view == "side":
+			var gate: Vector2 = _room().exit_spot("gate")
+			var sprite := _room().get_node("gate") as Sprite2D
+			var frame := sprite.get_viewport_rect()
+			view_camera.zoom = Vector2.ONE
+			view_camera.position = gate - Vector2(0, frame.size.y / 2.0 + 2.0)
+			view_camera.force_update_scroll()
+			await _frames()
+			assert(not frame.has_point(_room().get_global_transform_with_canvas() * gate))
+			assert(frame.intersects(sprite.get_global_transform_with_canvas() * sprite.get_rect()))
+			assert(view_notice.visible and _notice_on_screen(view_notice), "A partially visible door keeps the notice on screen")
 	print("KEY_DOORS_OK")
 	quit()

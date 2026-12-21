@@ -1,4 +1,8 @@
+export const ROOM_LOADER_FEATURES = ['pictures', 'groundMotion', 'propLayers', 'quarterFloor'] as const
+export type RoomLoaderFeature = typeof ROOM_LOADER_FEATURES[number]
+
 export interface MapCompatibility {
+  ownRoomLoader?: { features: RoomLoaderFeature[] }
   maps: number[]
   missing?: true
   problem?: string
