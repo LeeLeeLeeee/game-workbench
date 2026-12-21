@@ -7,8 +7,9 @@ import { expect, it } from 'vitest'
 import { readPlayAddon } from '../../src/main/gym/playAddon'
 import { TOP_WALL_ROLES, type TopWallRole } from '../../src/shared/maker/topWalls'
 import { topDoorFiles, topDoorName, TOP_DOOR_STATES, TOP_WALL_SET, writeTopWallFixture } from '../fixtures/top-wall'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
 const ground = [9, 20, 31, 255]
 const player = [251, 61, 73, 255]

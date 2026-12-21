@@ -9,8 +9,9 @@ import { roomFrame, roomPreview, roomSprites, roomWallSprites, type RoomSnapshot
 import { renderRoomGround, type RoomImage } from '../../src/shared/maker/roomGround'
 import { curvedQuarterTiles, input, picture, quarterRoom } from '../fixtures/quarter-sides'
 import composition from '../fixtures/quarter-sides/composition.json'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 function rgba(rows: string[], width = rows[0].length, height = rows.length, left = 0) {
   const png = new PNG({ width, height })

@@ -6,6 +6,9 @@ import { parseSpec, type TilesetSpecFile } from '../../src/shared/maker/files'
 import type { CameraView } from '../../src/shared/maker/kinds'
 import { replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'grass_dirt'

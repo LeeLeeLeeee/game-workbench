@@ -9,6 +9,7 @@ import { assetOverview } from '../../src/main/assets/overview'
 import { changedRoomWalls, incomingRoomLinks, acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom } from '../../src/main/maker/roomEditor'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import * as transfer from '../../src/main/assets/transfer'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 const { registrationPreview } = transfer
 import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
@@ -1924,7 +1925,7 @@ it('keeps exit picture positions through save and publish', () => {
   expect(pixel(132, 62)).toEqual([212, 77, 150, 255])
 })
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('python', 'godot').godot ?? ''
 it.skipIf(!existsSync(godot))('keeps exit picture positions in Godot when a published door opens and closes', () => {
   const { name } = publishExitPictureRoom()
   writeFileSync(join(game, 'test-door.gd'), `extends SceneTree

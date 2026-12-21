@@ -6,11 +6,12 @@ import { join } from 'node:path'
 import type { AppConfig, Attempt, GymFailure, RunMeta } from '../../src/shared/types'
 import type { BugMemo } from '../../src/shared/bugMemos'
 import { MANUAL_AGENTS } from './agents-off'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const APP_DIR = join(__dirname, '..', '..')
 const REPO = join(APP_DIR, '..')
 const EXAMPLE = join(REPO, 'examples/pixel-knights')
-const GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const GODOT = requirePrereqs('python', 'godot').godot ?? ''
 test.skip(!existsSync(GODOT), 'Godot is not installed')
 let root = ''
 let game = ''

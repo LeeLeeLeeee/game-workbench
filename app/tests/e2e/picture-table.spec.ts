@@ -6,9 +6,10 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { displayRect, pictureAt, type DisplayRect } from '../../src/shared/display'
 import { mapPictureFile, readMapPictures, roomPictureOrder } from '../../src/shared/maker/map'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const app = join(__dirname, '..', '..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 type GodotPicture = DisplayRect & { id: string; filter: string; mipmaps: boolean; z: number }
 const common = { width: 80, height: 40, at: [-3, 5], layer: 'back', order: 0 }
 const pictures = [

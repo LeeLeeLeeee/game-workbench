@@ -7,8 +7,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { RunResult, SavedInput } from '../../src/shared/types'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const GODOT = requirePrereqs('godot').godot ?? ''
 const EXAMPLE = fileURLToPath(new URL('../../../examples/pixel-knights', import.meta.url))
 
 /** Walk right off the ledge (leaves the floor at frame 94), press jump 5 frames later (frame 98). */

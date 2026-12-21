@@ -16,7 +16,6 @@ const LIBRARY_ID = 'library-bulk'
 const CHARACTER = '6a1f0c2e-3b7d-4e55-9a10-6c2b8d4e7f01'
 const BUNDLES = 24
 
-test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
 
 let root = ''
 let app: ElectronApplication

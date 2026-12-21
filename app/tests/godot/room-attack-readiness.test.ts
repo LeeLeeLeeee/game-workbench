@@ -6,8 +6,9 @@ import { expect, it } from 'vitest'
 import { createRoomPlayerAttack, readMotionNameRules, roomPlayerAttack } from '../../src/main/assets/playAssets'
 import { newSkill } from '../../src/shared/playAssets'
 import { fixturePng } from '../fixtures/png'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const rules = readMotionNameRules(join(__dirname, '../../src/shared/motionNames.json'))
 const appearance = { frameWidth: 16, frameHeight: 16, frameCount: 6 }
 

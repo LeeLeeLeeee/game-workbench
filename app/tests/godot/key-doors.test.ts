@@ -5,12 +5,12 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
-const missingGodot = version.error !== undefined && 'code' in version.error && version.error.code === 'ENOENT'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries keys between rooms', () => {
+it.skipIf(!godot)('keeps the right-wall key notice visible and carries keys between rooms', () => {
+  const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
   expect(version.status, version.error?.message ?? version.stderr).toBe(0)
   const project = mkdtempSync(join(tmpdir(), 'wb-key-doors-'))
   const write = (path: string, content: string | Buffer) => {

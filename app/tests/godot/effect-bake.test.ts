@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { bakeEffect } from '../../src/main/assets/effectBake'
 import { newEffectLayer, newSkill, skillDefinition, TEMPLATES } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const trigger = { kind: 'motion', id: 'step' } as const
 const ringEffect = { version: 2, id: 'ring', name: 'Ring', layers: [
   { ...newEffectLayer('ring-layer', TEMPLATES.ring), attach: 'ground', trigger, delayMs: 2, follow: 'anchor', order: -2, offsetX: 3 }

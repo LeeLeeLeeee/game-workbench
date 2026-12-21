@@ -7,6 +7,9 @@ import { readV2 } from '../../src/main/assets/registrationState'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('ink-archive')
 
 it('lets a material retain metadata and adopt matching tiles independently', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-registration-file-choices-'))

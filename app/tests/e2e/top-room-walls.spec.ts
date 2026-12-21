@@ -19,9 +19,10 @@ import { TOP_DOOR_STATES, topDoorFiles, topDoorName, topWallSetFiles, TOP_WALL_S
 import { BOX_DOOR_STATES, BOX_WALL_SET, boxDoorFiles, boxDoorName, boxWallSetFiles, type BoxDoorState } from '../fixtures/box-wall'
 import type { ExitSide } from '../../src/shared/maker/topWalls'
 import { MANUAL_AGENTS } from './agents-off'
+import { captureDir } from '../fixtures/test-run'
 
 const appDir = join(__dirname, '../..')
-const SHOTS = process.env.TOP_WALL_SHOTS ?? join(appDir, 'test-results', 'top-wall-shots')
+const SHOTS = captureDir('TOP_WALL_SHOTS', 'top-wall-shots', appDir)
 const wall = aixelAssetName(TILE_ASSETS.wall.id)
 const doorSides: readonly ExitSide[] = ['up', 'side', 'down']
 const doorId = (side: ExitSide, state: string) =>

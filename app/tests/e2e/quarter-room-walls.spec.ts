@@ -22,9 +22,10 @@ import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 import { cases, wall as wallJson } from '../fixtures/quarter-box-wall.json'
 import { copyRoomExample, placementPath, readPlacement, registeredRoomPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
+import { captureDir } from '../fixtures/test-run'
 
 const appDir = join(__dirname, '../..')
-const SHOTS = process.env.QUARTER_WALL_SHOTS ?? join(appDir, 'test-results', 'quarter-wall-shots')
+const SHOTS = captureDir('QUARTER_WALL_SHOTS', 'quarter-wall-shots', appDir)
 const ART = process.env.QUARTER_WALL_ART
 const T = wallJson.tileSize, H = wallJson.highHeight
 const wall = aixelAssetName(TILE_ASSETS.wall.id)

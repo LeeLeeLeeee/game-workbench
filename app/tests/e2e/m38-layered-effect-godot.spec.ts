@@ -7,11 +7,12 @@ import { PNG } from 'pngjs'
 import { expect, test } from '@playwright/test'
 import { bakeEffect } from '../../src/main/assets/effectBake'
 import { newEffectLayer, newSkill, skillDefinition, type SheetSpec } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 // M38 E6 (m38-effect-layers.md 2절, 6-4): Godot plays a layer effect the app baked. Each layer's lasts ends it at
 // the lifetime formula, add layers get the additive material, a changed or misplaced layer file stops the effect, an
 // imported texture stands in for a missing PNG (.pck), and a projectile slot keeps each layer's delay.
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const run = promisify(execFile)
 
 type Drawn = { id: string; frame: number; add: boolean; z: number }

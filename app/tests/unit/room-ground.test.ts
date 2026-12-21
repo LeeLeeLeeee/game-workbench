@@ -13,6 +13,9 @@ import { chooseTilesetVariant, diamondPixel, tileEntries, tilesetMasks, type Til
 import { hashRoomMaterial } from '../../src/main/maker/roomMaterialRevisions'
 import { roomResources } from '../../src/main/maker/roomResources'
 import { copyRoomExample, roomTiles } from '../fixtures/rooms'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const ids = ['🌋', 'stone', '\uE000']
 

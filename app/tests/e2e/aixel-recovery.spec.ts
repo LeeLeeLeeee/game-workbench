@@ -10,15 +10,15 @@ import * as core from '../../src/main/assets/aixelImport'
 import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
+import { captureDir } from '../fixtures/test-run'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
-const SHOTS = process.env.AIXEL_SHOTS ?? join(APP_DIR, 'test-results', 'aixel-import-shots')
+const SHOTS = captureDir('AIXEL_SHOTS', 'aixel-import-shots', APP_DIR)
 const LIBRARY_ID = 'library-fixture'
 const FINISHED = '6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
 const ROLLED = '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e'
 
-test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
 
 let root = ''
 let app: ElectronApplication

@@ -11,6 +11,9 @@ import { writePathFixture } from '../fixtures/paths'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 import type { AppConfig } from '../../src/shared/types'
 import { DEFAULT_SCENE, type CombatScene } from '../../src/shared/combat'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
+
+requirePrereqs('python')
 
 // 스킬 한 장 (Skill.dc.html, 2026-11-15): 목록 opens a skill as one sheet; 에이전트와 다듬기 asks the agent (started by
 // 자동 이어서 실행 — a fake agent, never the real CLIs), its result is written with tools/gym/gym.py as an agent would,

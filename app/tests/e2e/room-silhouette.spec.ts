@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const app = join(__dirname, '../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const GROUND = [90, 100, 110, 255]
 const BOX = [180, 100, 60, 255]
 const HERO = [145, 180, 100, 255]

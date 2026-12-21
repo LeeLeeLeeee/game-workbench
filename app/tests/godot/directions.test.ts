@@ -3,8 +3,9 @@ import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 it.skipIf(!existsSync(godot))('picks drawn and mirrored directions, and warns once about a missing motion', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-directions-'))

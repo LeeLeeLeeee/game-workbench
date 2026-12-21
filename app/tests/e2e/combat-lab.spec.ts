@@ -13,6 +13,10 @@ import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
+import { PREREQS } from '../fixtures/test-prereqs'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
+
+requirePrereqs('python')
 
 const APP = join(__dirname, '../..')
 const REPO = join(APP, '..')
@@ -119,7 +123,7 @@ test.beforeEach(async () => {
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   mkdirSync(userData)
-  const godot = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  const godot = PREREQS.godot.value(process.env)
   const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath: godot }], godotPath: godot, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   mkdirSync(SHOTS, { recursive: true })

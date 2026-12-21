@@ -7,8 +7,9 @@ import { expect, it } from 'vitest'
 import { ensureGodotImported } from '../../src/main/infra/godotRunner'
 import { adoptRoomMainScene } from '../../src/main/maker/roomMainScene'
 import { refreshInstalledRoomRuntime } from '../../src/main/maker/roomRuntime'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 it.skipIf(!existsSync(godot))('runs a new game\'s first tried room from Godot\'s main scene without gym parse errors', async () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-first-play-'))

@@ -12,6 +12,9 @@ import { confirmGate } from '../../src/main/maker/usecases'
 import type { MakerView } from '../../src/shared/contracts/maker'
 import { IPC } from '../../src/shared/ipc'
 import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const appDir = fileURLToPath(new URL('../../', import.meta.url))
 const mock = vi.hoisted(() => ({ game: '', handlers: new Map<string, (...args: unknown[]) => unknown>() }))

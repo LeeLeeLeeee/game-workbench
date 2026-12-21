@@ -7,9 +7,10 @@ import { fixturePng } from '../fixtures/png'
 import { runCombat } from '../../src/main/gym/combat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 it.skipIf(!existsSync(godot))('native physics agrees on hit, miss, wall, prop, stun and death without modifying input assets', async () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-combat-godot-'))

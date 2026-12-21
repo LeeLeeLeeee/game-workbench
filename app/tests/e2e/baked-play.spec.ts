@@ -10,8 +10,9 @@ import { combatLayerOptions } from '../../src/renderer/gym/combatPlayback'
 import type { CombatEvent } from '../../src/shared/arena'
 import { displayRect, type DisplayRect } from '../../src/shared/display'
 import { newEffectLayer, newSkill, skillDefinition, TEMPLATES, type SheetSpec, type SkillEffect } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 test('Godot plays app-baked pixel and smooth sheets with facing offsets and isolated frame mipmaps', async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')

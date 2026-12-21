@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { fixturePng } from '../fixtures/png'
 import { newSkill } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 it.skipIf(!existsSync(godot))('a target stands in the motion aixel named 대기, not the first motion (1-1)', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-motion-use-godot-'))

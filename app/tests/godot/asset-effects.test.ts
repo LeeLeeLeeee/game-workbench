@@ -11,12 +11,13 @@ import { writeSettings } from '../../src/main/workbench'
 import type { AssetEffect } from '../../src/shared/assetEffects'
 import { effectMargin } from '../../src/shared/effectShader'
 import type { PreviewInput, capture } from './asset-effects-preview'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 declare global {
   interface Window { FxPreview: { capture: typeof capture } }
 }
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const width = 48
 const height = 24
 const middleRow = height / 2

@@ -15,6 +15,9 @@ import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/as
 import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { readSettings } from '../../src/main/workbench'
 import { copyAsV1RegistrationGame, copyV1RegistrationGame, registrationGameMaterials, type RegistrationGame } from '../fixtures/registration-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('ink-archive')
 
 vi.setConfig({ testTimeout: 60_000 })
 

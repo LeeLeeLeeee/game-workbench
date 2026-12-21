@@ -8,9 +8,10 @@ import { PNG } from 'pngjs'
 import { roomPreview, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { roomImage, type RoomImage } from '../../src/shared/maker/roomGround'
 import { lightRoomImage, lightRoomSprite, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const app = join(__dirname, '../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 function saveImage(file: string, { width, height, data }: RoomImage) {
   const image = new PNG({ width, height })

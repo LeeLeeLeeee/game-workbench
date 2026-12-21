@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 // W99 g3 B14: one level is the map's heightStep (the side-face set's low piece), not half the cell: 8px and 4px at 16px.
 it.skipIf(!existsSync(godot)).each([8, 4])('loops independent prop layers and applies the same height and draw order as the prop (one level %ipx)', (heightStep) => {

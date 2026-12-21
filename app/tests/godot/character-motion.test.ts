@@ -6,9 +6,10 @@ import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-const hasGodot = godot.includes('/') ? existsSync(godot) : spawnSync(godot, ['--version']).status === 0
+const godot = requirePrereqs('godot').godot ?? ''
+const hasGodot = godot !== ''
 
 it.skipIf(!hasGodot)('connects the room hero’s pictures in three views and lets handwritten games opt in', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-character-motion-'))

@@ -7,8 +7,9 @@ import { runArenaChecks } from '../../src/main/gym/arena'
 import { DEFAULT_ARENA } from '../../src/shared/arena'
 import { DEFAULT_SCENE } from '../../src/shared/combat'
 import type { EffectFile, SkillFile } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const repo = join(__dirname, '../../..'), godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const repo = join(__dirname, '../../..'), godot = requirePrereqs('godot').godot ?? ''
 it.skipIf(!existsSync(godot))('game-side arena agrees with app replay on projectile, movement, wall, multi-hit, block and invulnerability', async () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-arena-'))
   try {

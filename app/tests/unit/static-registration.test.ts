@@ -11,6 +11,9 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { tilesetCanvas, tileEntries, type TilesetOutput } from '../../src/shared/maker/tileset'
 import type { TilesetSpecFile } from '../../src/shared/maker/files'
 import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('ember-miner', 'ink-archive')
 
 vi.setConfig({ testTimeout: 30_000 })
 

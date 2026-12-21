@@ -5,8 +5,9 @@ import { PNG } from 'pngjs'
 import { expect, test } from 'vitest'
 import { migrationReplay } from '../../src/main/aixel/migrationReplay'
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 test.skipIf(!existsSync(godot))('migration checks load scenes without running actors and reject broken resources', async () => {
   const root = mkdtempSync(join(tmpdir(), 'workbench-test-replay-'))

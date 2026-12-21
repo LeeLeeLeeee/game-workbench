@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { prependTestPython } from '../fixtures/python-setup'
-import { findTestPython, requireTestPython, testPythonCandidates } from '../fixtures/test-python'
+import { findTestPython, testPythonCandidates, useTestPython } from '../fixtures/test-python'
 
 let home: string
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'test-python-')) })
@@ -61,7 +61,7 @@ it('reports the configured path if it fails even when PATH has a usable Python',
   vi.stubEnv('WB_TEST_PYTHON', missing)
 
   expect(findTestPython(['python3'])).toBe(fallback)
-  expect(requireTestPython).toThrow(`WB_TEST_PYTHON에 지정한 Python을 쓸 수 없습니다 (${missing}).`)
+  expect(useTestPython).toThrow(`WB_TEST_PYTHON에 지정한 Python을 쓸 수 없습니다 (${missing}).`)
 })
 
 it('skips Python 3.9 with the required packages and accepts Python 3.10', () => {

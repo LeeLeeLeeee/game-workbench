@@ -3,8 +3,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const GODOT = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const GODOT = requirePrereqs('godot').godot ?? ''
 
 it.skipIf(!existsSync(GODOT))('distinguishes missing, malformed and invalid-size maps while keeping the current room', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-size-'))

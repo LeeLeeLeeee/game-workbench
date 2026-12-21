@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? (process.platform === 'darwin' ? '/Applications/Godot_mono.app/Contents/MacOS/Godot' : 'godot')
+const godot = requirePrereqs('godot').godot
 const runner = join(__dirname, '../../../godot/tests/box_walls.mjs')
 
-it.skipIf(!existsSync(godot) && spawnSync(godot, ['--version']).status !== 0)(
+it.skipIf(!godot)(
   'loads and draws box walls and doors in Godot', () => {
     const result = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 90_000 })
     const output = result.stdout + result.stderr

@@ -9,9 +9,10 @@ import { getCharacter } from '../../src/main/assets/scan'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 import { newSkill, TEMPLATES, type SkillEffect } from '../../src/shared/playAssets'
 import fixture from '../fixtures/weapon-tip.json'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 it.skipIf(!existsSync(godot)).each([false, true])('app and Godot combat events agree with weapon effect: %s', async (withWeapon) => {
   const game = mkdtempSync(join(tmpdir(), 'wb-combat-weapon-parity-'))
