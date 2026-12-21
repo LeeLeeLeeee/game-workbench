@@ -120,6 +120,7 @@ Workbench는 동작 시트와 그 시트의 `directionGroundY`를 함께 설치�
 
 - `item.json`의 `size`는 정사각형 아이콘의 한 변입니다. `grip`은 잡는 칸의 `[x, y]` 또는 `null`입니다. 자세가 있으면 `poseSet`에 `version: 1`, `sheet: "item.poses.png"`, `poses`를 넣습니다. `poses`의 `held`, `raised`, `swing_a`, `swing_b`에 각각 `cell`(0부터 시작), `grip`, `tip`, `angle`을 적습니다. PNG는 이 순서대로 아이콘 크기의 네 자세를 한 줄에 넣습니다. 아이콘은 06이 가리키는 05 판에서 가져옵니다. 최신 05 판과 다르면 06을 다시 확정해야 보낼 수 있습니다. `combat`과 `poseSet.madeFor`는 게임이 관리합니다.
 - 손에 드는 아이템의 선택 필드 `item.json.hold`에는 `hand`(`left` 또는 `right`)와 `layer`(`front` 또는 `back`) 중 하나 이상을 넣습니다. 생략한 값은 동작의 손 정보에서 읽습니다. aixel의 참고 그림 방향은 작업 화면에 저장합니다. 게임에서 자세 시트가 등록된 아이템을 장착하면 재생 중인 동작 방향의 손 정보를 씁니다.
+- 묶음에는 줍기 영역을 넣지 않습니다. GW의 「해 보기」에서 주인공 발밑 점이 아이템을 놓은 점에서 반 칸 이내(32px 타일에서 이웃 칸 중심까지 거리의 절반인 16px)에 오면 줍습니다.
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
 - **문틀 소품 (W93).** `exitFrame: true`인 소품은 선택 필드 `exitSide`, `exitState`, `exitSet`을 함께 넣을 수 있습니다. 셋은 모두 넣거나 모두 뺍니다. 세 필드가 없는 옛 문틀은 지금처럼 사람이 출입구마다 고릅니다.
   - `exitSide`: 문틀이 서는 벽의 방향. `"up"`, `"down"`, `"side"`, `"side-right"`(W95) 중 하나입니다. 위에서 봄은 위쪽 벽(방이 남쪽)이 `up`, 아래쪽 벽이 `down`, 왼쪽 벽(방이 동쪽)이 `side`, 오른쪽 벽이 `side-right`입니다. 벌에 `side-right`의 닫힌 문틀이 없으면 오른쪽 벽은 W93처럼 `side` 그림을 출입구 `frameFlip`으로 뒤집어 씁니다. 빛이 한쪽에서 오는 상자 벽의 문틀은 뒤집으면 빛도 뒤집히므로 네 방향을 따로 그립니다. 쿼터뷰 상자 벽은 [네 방향과 높이](#쿼터뷰-상자-벽-세트-w96)를 따릅니다. 옛 쿼터뷰 판 1은 화면 오른쪽 위 변(N)이 `up`, 왼쪽 아래 변(S)이 `down`이고, 왼쪽 위 변(W)과 오른쪽 아래 변(E)은 각각 `up`, `down`을 뒤집어 씁니다.
