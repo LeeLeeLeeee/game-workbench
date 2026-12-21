@@ -75,3 +75,30 @@ def test_w99_g3_level_is_the_side_face_low_piece():
         check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 8, "shape": "box"}})
     with pytest.raises(ValueError, match="낮은 조각 높이가 8px"):
         check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 16}})
+
+
+def test_stair_face_uses_each_tread_edge_only_with_floor_style():
+    from PIL import Image
+    from map_height import height_images
+
+    layout = dict(size=[8, 8], tileSize=32, heightStep=8, heights=["00000000"] * 8,
+                  terrain=[["sand"] * 8 for _ in range(8)],
+                  stairs=[dict(cell=[3, 4], up="N"), dict(cell=[5, 2], up="W")])
+    ground = Image.new("RGBA", (256, 136), (213, 173, 111, 255))
+    wall = Image.new("RGBA", (32, 24), (255, 0, 255, 255))
+
+    def render():
+        base, sprites = height_images(ground, HeightGrid(layout), wall)
+        for _, x, y, picture in sprites:
+            base.alpha_composite(picture, (x, y))
+        return base
+
+    assert render().getpixel((111, 53)) == (255, 0, 255, 255)
+    layout["ground"] = dict(floor=dict(thickness=8, styles=dict(sand=dict(left=70, right=45, drop=1))))
+    result = render()
+    for y in (52, 58, 64, 70):
+        assert result.getpixel((111, y)) == (213, 173, 111, 255)
+        assert result.getpixel((111, y + 1)) == (149, 121, 78, 255)
+        assert result.getpixel((176, y + 1)) == (96, 78, 50, 255)
+    layout["terrains"] = [dict(id="sand", draw=False)]
+    assert render().getpixel((111, 53)) == (255, 0, 255, 255)

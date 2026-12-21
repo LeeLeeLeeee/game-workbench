@@ -2335,7 +2335,7 @@ class HeightPiece extends Node2D:
 			var bottom := low
 			while bottom < high:
 				var top := mini((floori(float(bottom) / step) + 1) * step, high)
-				surfaces.append({"kind": kind, "low": bottom, "span": Vector2(start, end), "start": _p(a.x, a.y, 0), "end": _p(b.x, b.y, 0),
+				surfaces.append({"kind": kind, "low": bottom, "rise": high, "span": Vector2(start, end), "start": _p(a.x, a.y, 0), "end": _p(b.x, b.y, 0),
 					"points": [_p(a.x, a.y, top), _p(b.x, b.y, top), _p(b.x, b.y, bottom), _p(a.x, a.y, bottom)]})
 				bottom = top
 		var top_surface := func(u0: float, v0: float, u1: float, v1: float, height: int, edges: Array) -> void:
@@ -2406,8 +2406,7 @@ class HeightPiece extends Node2D:
 		var image := Image.create_empty(maxi(_size.x, 1), maxi(_size.y, 1), false, Image.FORMAT_RGBA8)
 		var t: int = room.tile_size
 		var step: int = room._height_step
-		var style: Dictionary = room._floor_styles.get(cell, {}) if stair.is_empty() else {}
-		var rise: int = room._level(cell) * step
+		var style: Dictionary = {} if not stair.is_empty() and room._hidden_floor.has(cell) else room._floor_styles.get(cell, {})
 		for surface: Dictionary in surfaces:
 			if band >= 0 and band_of(surface) != band:
 				continue
@@ -2438,7 +2437,7 @@ class HeightPiece extends Node2D:
 							var b: Vector2 = surface.end
 							var edge := ceili(a.y + (at.x - a.x) * (b.y - a.y) / (b.x - a.x) - 0.5) - 1
 							color = floor_image.get_pixel(x, edge)
-							if y + rise - edge > style.drop:
+							if y + surface.rise - edge > style.drop:
 								var tint := Color.html(style.color) if style.has("color") else color
 								var light: int = style.left if surface.kind == "south" else style.right
 								color = Color8((tint.r8 * light + 50) / 100, (tint.g8 * light + 50) / 100,

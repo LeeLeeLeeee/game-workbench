@@ -205,7 +205,7 @@ def tile_surfaces(layout, grid=None):
             a, b = ((start, v), (end, v)) if kind == "south" else ((u, start), (u, end))
             for bottom in range(low, high, step):
                 top = min(bottom + step, high)
-                surfaces.append(dict(kind=kind, low=bottom, high=top, span=(start, end), start=p(*a), end=p(*b),
+                surfaces.append(dict(kind=kind, low=bottom, high=top, rise=high, span=(start, end), start=p(*a), end=p(*b),
                                      points=(p(*a, top), p(*b, top), p(*b, bottom), p(*a, bottom))))
 
         def top(u0, v0, u1, v1, height, rims=()):
@@ -285,8 +285,13 @@ def height_images(ground, grid, corner):
                    for color in layout.get("heightFaceColors", ("#262626", "#e6e6e6")))
     corner_pixels = corner.load() if corner is not None else None
     t = layout["tileSize"]
+    styles = layout.get("ground", {}).get("floor", {}).get("styles", {})
+    hidden = {t["id"] for t in layout.get("terrains", ()) if t.get("draw") is False}
     sprites = []
     for tile in tiles:
+        cx, cy = tile["cell"]
+        terrain = layout["terrain"][cy][cx] if styles and tile["cell"] in grid.stairs else None
+        style = styles.get(terrain) if terrain not in hidden else None
         left, top, right, bottom = bounds([p for s in tile["surfaces"] for p in s["points"]])
         piece = Image.new("RGBA", (right - left, bottom - top))
         rendered = piece.load()
@@ -311,6 +316,15 @@ def height_images(ground, grid, corner):
                     else:
                         (ax, ay), (bx, by) = s["start"], s["end"]
                         u = (px - ax) / (bx - ax)
+                        if style:
+                            edge = ceil(ay + u * (by - ay) - .5) - 1
+                            color = pixels[x, edge]
+                            if y + s["rise"] - edge > style["drop"]:
+                                tint = bytes.fromhex(style["color"][1:]) if "color" in style else color[:3]
+                                lightness = style["left" if s["kind"] == "south" else "right"]
+                                color = tuple((c * lightness + 50) // 100 for c in tint) + (color[3],)
+                            rendered[out] = color
+                            continue
                         f = s["span"][0] + u * (s["span"][1] - s["span"][0])
                         sx = min(t - 1, max(0, floor(f * t / 2 if s["kind"] == "south" else t - f * t / 2)))
                         sy = floor(t / 4 + f * t / 4 + py - (ay + u * (by - ay)) + step + s["low"])

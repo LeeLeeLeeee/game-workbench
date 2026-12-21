@@ -90,8 +90,10 @@ function stepPreviews(root: string) {
     tileWidth: 32, tileHeight: 16, high: art, low: art, pieces: [{ index: 0, mask: 65, atlas: [0, 0] }]
   }))
   const walls = { edge: { height: 8, lowHeight: 8, masks: { 65: 0 }, fallback: 0, high: { 0: wall }, low: { 0: wall } } }
-  return ['along', 'cross'].map(label => {
-    const { settings, map, sets } = stepEdge(label === 'along' ? 5 : 3)
+  return ['along', 'cross', 'lip', 'mixed'].map(label => {
+    const { settings, map, sets } = stepEdge(label === 'cross' ? 3 : 5)
+    if (label === 'mixed') delete sets[0].quarterSides
+    if (label === 'lip') for (const set of sets) set.quarterSides = { left: 70, right: 45, drop: 1 }
     const { image } = renderRoomGround(settings, map, sets)
     map.ground = { file: 'map-ground.png', size: [image.width, image.height], floor: image.floor }
     mkdirSync(join(root, label))
@@ -103,11 +105,26 @@ function stepPreviews(root: string) {
     const { image: preview, geometry } = roomPreview(frame.ground, frame.sprites)
     expect(geometry).toEqual({ size: [256, 136], origin: [0, 0] })
     const pixel = (x: number, y: number) => Array.from(preview.data.slice((y * preview.width + x) * 4, (y * preview.width + x + 1) * 4))
+    if (label === 'mixed') {
+      expect(pixel(111, 53)).toEqual([255, 0, 255, 255])
+      expect(pixel(176, 53)).toEqual([47, 70, 39, 255])
+      return { label, preview }
+    }
     // The curved hole has two shaded sides and an empty column between them.
-    expect(pixel(119, 92)).toEqual(label === 'along' ? [149, 121, 78, 255] : [73, 109, 61, 255])
+    expect(pixel(119, 92)).toEqual(label === 'cross' ? [73, 109, 61, 255] : [149, 121, 78, 255])
     expect(pixel(125, 92)).toEqual([0, 0, 0, 0])
     expect(pixel(138, 92)).toEqual([47, 70, 39, 255])
-    if (label === 'along') {
+    // North and west stairs have opposite lit faces. Count the lip from each tread.
+    expect(preview.data.some((r, i, data) => i % 4 === 0 && r === 255 && data[i + 2] === 255)).toBe(false)
+    if (label !== 'cross') {
+      for (const y of [52, 58, 64, 70]) {
+        expect(pixel(111, y)).toEqual(label === 'lip' ? [213, 173, 111, 255] : [149, 121, 78, 255])
+        expect(pixel(111, y + 1)).toEqual([149, 121, 78, 255])
+        expect(pixel(176, y)).toEqual(label === 'lip' ? [104, 155, 87, 255] : [47, 70, 39, 255])
+        expect(pixel(176, y + 1)).toEqual([47, 70, 39, 255])
+      }
+      expect(pixel(126, 63)).toEqual([96, 78, 50, 255])
+      expect(pixel(161, 63)).toEqual([73, 109, 61, 255])
       let cliff = 0, landing = 0
       for (let y = 0; y < preview.height; y++) for (let x = 0; x < preview.width; x++) {
         if (preview.data[(y * preview.width + x) * 4] !== 104) continue

@@ -143,7 +143,7 @@ export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: P
 
 export type HeightSurface =
   | { kind: 'top'; points: Point[]; height: number; rims: number[] }
-  | { kind: 'south' | 'east'; points: Point[]; low: number; high: number; from: Point; to: Point; span: [number, number] }
+  | { kind: 'south' | 'east'; points: Point[]; low: number; high: number; rise: number; from: Point; to: Point; span: [number, number] }
 export interface HeightTile { cell: Point; sortY: number; surfaces: HeightSurface[] }
 
 export function heightTileSurfaces(map: HeightGrid & Partial<Pick<MapV3, 'terrain' | 'terrains'>>, floor?: QuarterFloor): HeightTile[] {
@@ -164,7 +164,7 @@ export function heightTileSurfaces(map: HeightGrid & Partial<Pick<MapV3, 'terrai
       const from = p(...a, 0), to = p(...b, 0)
       for (let bottom = low; bottom < high;) {
         const top = Math.min((Math.floor(bottom / step) + 1) * step, high)
-        surfaces.push({ kind, low: bottom, high: top, from, to, span: [start, end],
+        surfaces.push({ kind, low: bottom, high: top, rise: high, from, to, span: [start, end],
           points: [p(...a, top), p(...b, top), p(...b, bottom), p(...a, bottom)] })
         bottom = top
       }
