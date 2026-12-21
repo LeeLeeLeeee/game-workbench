@@ -2,13 +2,14 @@ extends Node
 ## Play-test pickups and switches (W60f). room_preview.gd makes one, calls setup() with the placed characters and, once
 ## the exits are set up, attach(); everything else runs here.
 ## Pickups: characters whose role (tag) is "item" or "treasure", and pictures placed from the room editor's 아이템 tab
-## (map.json "items" with "itemAssets"), vanish when the player touches them. A line under the info lines counts them.
+## (map.json "items" with "itemAssets"), vanish when the player approaches their placement point. A line under the info lines counts them.
 ## Switches: an exit whose "opens" is "switch" stays closed (room_links.gd) until the player stands at its prop
 ## ("switch" is the prop's order, as map.gd numbers props) and presses ↑ or Z.
 
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")
 const PICKUP_TAGS := ["item", "treasure"]
+const PICKUP_RADIUS_TILES := 0.5
 const NOTICE_SECONDS := 2.0
 
 ## Keys line addition, empty when the room has no switch.
@@ -39,7 +40,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 	_links = links
 	for entry: Dictionary in placed:
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
-			_pickups.append({"node": entry.node, "sprite": entry.sprite})
+			_pickups.append({"node": entry.node})
 	var item_assets: Dictionary = data.get("itemAssets", {})
 	var key_occurrences := {}
 	for item: Dictionary in data.get("items", []):
@@ -56,7 +57,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 		var sprite := _item_sprite(item, item_assets.get(item.get("asset", ""), {}))
 		if sprite != null:
 			room.add_actor(sprite, order)
-			_pickups.append({"node": sprite, "sprite": sprite, "key_id": key_id})
+			_pickups.append({"node": sprite, "key_id": key_id})
 	_total = _pickups.size()
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
@@ -120,10 +121,7 @@ func _prop(order: int) -> Sprite2D:
 			return child
 	return null
 
-func _player_rect() -> Variant:
-	var player: Variant = _host.get("player") if is_instance_valid(_host) else null
-	if not player is Node2D or not is_instance_valid(player):
-		return null
+func _player_rect(player: Node2D) -> Rect2:
 	# Heights rooms wrap the picture in a Node2D that keeps the ground point.
 	if player is Sprite2D:
 		return _rect(player)
@@ -138,7 +136,7 @@ func _rect(node: Node2D) -> Rect2:
 	return Rect2(node.global_position, Vector2.ZERO)
 
 func _physics_process(delta: float) -> void:
-	var rect: Variant = _player_rect()
+	var player := _host.get("player") as Node2D if is_instance_valid(_host) else null
 	var up_down := Input.is_physical_key_pressed(KEY_UP)
 	var z_down := Input.is_physical_key_pressed(KEY_Z)
 	var used := (up_down and not _up_was_down) or (z_down and not _z_was_down)
@@ -149,18 +147,19 @@ func _physics_process(delta: float) -> void:
 		if _notice_left <= 0.0:
 			_notice = ""
 			_show()
-	if rect == null:
+	if not is_instance_valid(player):
 		return
+	var at := _room.to_local(player.global_position)
+	var radius := _room.tile_size * PICKUP_RADIUS_TILES
 	for pickup: Dictionary in _pickups.duplicate():
-		var sprite: Variant = pickup.sprite
-		if not is_instance_valid(sprite) or not rect.intersects(_rect(sprite)):
+		var node: Node2D = pickup.node
+		if not is_instance_valid(node) or _pickup_distance_squared(_room.to_local(node.global_position) - at) > radius * radius:
 			continue
 		_pickups.erase(pickup)
 		_taken += 1
 		var key_id: String = pickup.get("key_id", "")
 		if not key_id.is_empty():
 			_links.take_key(key_id)
-		var node: Node2D = pickup.node
 		var fade := create_tween()
 		fade.tween_property(node, "modulate:a", 0.0, 0.15)
 		fade.tween_callback(node.queue_free)
@@ -169,6 +168,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _links.try_key_door():
 		return
+	var rect := _player_rect(player)
 	var reach := float(_room.tile_size) / 2.0
 	for entry: Dictionary in _switches.duplicate():
 		var prop: Sprite2D = entry.prop
@@ -181,6 +181,12 @@ func _physics_process(delta: float) -> void:
 			_notice = "스위치로 %s을 열었습니다" % RoomLinks.door_name(entry.id)
 			_notice_left = NOTICE_SECONDS
 			_show()
+
+func _pickup_distance_squared(offset: Vector2) -> float:
+	if _room.view == "quarter":
+		# Invert the map's diamond projection on the offset (map.gd cell_center), in tile-size pixels.
+		offset = Vector2(offset.x + 2.0 * offset.y, -offset.x + 2.0 * offset.y)
+	return offset.length_squared()
 
 func _show() -> void:
 	if _label == null:

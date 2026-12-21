@@ -77,3 +77,56 @@ it.skipIf(!existsSync(godot))('lights a side room, picks things up and opens an 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.skipIf(!existsSync(godot)).each(['top-down', 'side', 'quarter'])('uses a half-tile pickup radius in a %s room regardless of picture size', view => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-pickup-radius-'))
+  const write = (path: string, content: string | Buffer) => writeFileSync(join(root, path), content)
+  const png = (path: string, width: number, height: number, ink: [number, number, number, number]) => {
+    const image = new PNG({ width, height })
+    const [x, y, w, h] = ink
+    for (let row = y; row < y + h; row++) {
+      image.data.fill(255, (row * width + x) * 4, (row * width + x + w) * 4)
+    }
+    write(path, PNG.sync.write(image))
+  }
+  try {
+    write('project.godot', '[application]\nconfig/name="Pickup radius test"\n')
+    for (const file of previewScripts) copyFileSync(join(addon, file), join(root, file))
+    copyFileSync(join(__dirname, '../fixtures/pickup-radius.gd'), join(root, 'test.gd'))
+    write('room.tscn', ['[gd_scene load_steps=2 format=3]', '',
+      '[ext_resource type="Script" path="res://room_preview.gd" id="1"]', '',
+      '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', ''].join('\n'))
+    const quarter = view === 'quarter'
+    const ground: [number, number] = quarter ? [256, 128] : [256, 256]
+    png('map-ground.png', ...ground, [0, 0, ...ground])
+    png('hero.png', 56, 40, [24, 16, 8, 12])
+    png('padded.png', 66, 64, [31, 28, 4, 4])
+    png('small.png', 4, 4, [0, 0, 4, 4])
+    const side = view === 'side'
+    const padded = side ? [80, 128] : [144, 64]
+    const small = side ? [200, 128] : [208, 64]
+    const start = quarter ? [176, 80] : [144, 128]
+    write('map.json', JSON.stringify({
+      version: 2, size: [8, 8], view, tileSize: 32,
+      pass: side ? [...Array(4).fill('........'), ...Array(4).fill('########')] : Array(8).fill('........'),
+      ground: { file: 'map-ground.png', size: ground },
+      actors: [{ asset: 'hero', at: start, tag: 'player', scale: 1, order: 0 }],
+      actorAssets: { hero: { file: 'res://hero.png', size: [56, 40], anchor: [28, 28] } },
+      items: [{ asset: 'padded', at: padded, order: 1 }, { asset: 'small', at: small, order: 2 }],
+      itemAssets: {
+        padded: { file: 'res://padded.png', anchor: [33, 30] },
+        small: { file: 'res://small.png', anchor: [2, 2] }
+      }
+    }))
+    const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--quit-after', '150',
+      '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 15_000 })
+    const output = run.stdout + run.stderr
+    expect(run.status, output).toBe(0)
+    expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
+    const result = /PICKUP_RADIUS (\[.*\])/.exec(output)
+    expect(result, output).not.toBeNull()
+    expect(JSON.parse(result![1])).toEqual(view === 'side' ? [0, 0, 0, 0, 1, 1, 2] : [0, 0, 0, 1, 1, 2])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
