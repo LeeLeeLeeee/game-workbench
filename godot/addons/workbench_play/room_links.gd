@@ -223,9 +223,14 @@ func _inside(id: String) -> Vector2:
 			return spot + Vector2(step.x * _room.tile_size, 0) if _room.view == "side" else _room.cell_center(cell + step)
 	return spot
 
+func _show_exit_text(text: String) -> void:
+	_label.text = text
+	if _label.get_parent() is VBoxContainer:
+		_label.visible = not text.is_empty()
+
 func _process(delta: float) -> void:
 	if _hero_down():
-		_label.text = ""
+		_show_exit_text("")
 		_open_notice_left = 0.0
 		if is_instance_valid(_key_notice):
 			_key_notice.hide()
@@ -266,7 +271,7 @@ func _process(delta: float) -> void:
 		lines.append(_notice)
 	if lines.is_empty() and not id.is_empty():
 		lines.append(door_name(id))
-	_label.text = "\n".join(lines)
+	_show_exit_text("\n".join(lines))
 
 func _nearby_closed_exit(at: Vector2) -> String:
 	# Like pickups, measure from the player's foot in cell units in all three views.

@@ -215,8 +215,6 @@ func _show() -> void:
 
 func _process(_delta: float) -> void:
 	# The info label above changes height (wrapping, heights rooms rewrite it every frame): stay right under it.
-	if _label != null and is_instance_valid(_info):
+	if _label != null and is_instance_valid(_info) and not _label.get_parent() is VBoxContainer:
 		var shown := _info.text.strip_edges()
 		_label.position = _info.position + Vector2(0, _info.get_combined_minimum_size().y if not shown.is_empty() else 0.0)
-		if _label.autowrap_mode != TextServer.AUTOWRAP_OFF:
-			_label.size = Vector2(_info.size.x, 0.0)

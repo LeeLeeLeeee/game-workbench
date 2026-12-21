@@ -29,6 +29,7 @@ var exit_label: Label
 ## In a room with heights: the cell the player stands on, why the last move stopped, and what the loader could not use,
 ## in Korean (the output window has the same in English).
 var info_label: Label
+var _hud_rows: VBoxContainer
 var pixel_screen: PixelScreen
 var heights := false
 ## Side rooms (W59a): the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
@@ -54,15 +55,12 @@ func _fit_info() -> void:
 		var unit := pixel_screen.units()
 		var margin := PixelScreen.MARGIN * unit
 		var width := pixel_screen.text.size.x - 2.0 * margin
-		pixel_screen.style(info_label)
-		info_label.position.x = margin
-		info_label.size = Vector2(width, 0.0)
-		if exit_label != null:
-			pixel_screen.style(exit_label)
-			# The hearts have their own row in the game viewport.
-			exit_label.position = Vector2(margin, 26.0 * unit)
-			exit_label.size = Vector2(width, 0.0)
-		_place_info_below_exit()
+		# Keep the native text rows below the hearts drawn in the game viewport.
+		_hud_rows.position = Vector2(margin, 26.0 * unit)
+		_hud_rows.size.x = width
+		_hud_rows.add_theme_constant_override("separation", int(4.0 * unit))
+		for label: Label in _hud_rows.get_children():
+			pixel_screen.style(label)
 		return
 	var width := maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0)
 	info_label.size = Vector2(width, 0.0)
@@ -70,11 +68,6 @@ func _fit_info() -> void:
 		exit_label.size.x = width
 
 func _place_info_below_exit() -> void:
-	if pixel_screen != null:
-		var unit := pixel_screen.units()
-		var exit_height := exit_label.get_minimum_size().y if exit_label != null and not exit_label.text.is_empty() else 0.0
-		info_label.position.y = 26.0 * unit + exit_height + 2.0 * unit
-		return
 	info_label.position.y = maxf(24.0, exit_label.position.y + exit_label.size.y + 2.0)
 
 func _fit_quarter_camera(camera: Camera2D, bounds: Rect2) -> void:
@@ -121,6 +114,11 @@ func _ready() -> void:
 	var hud := CanvasLayer.new()
 	game_canvas.add_child(hud)
 	var text_canvas: Node = pixel_screen.text if pixel_screen != null else hud
+	if pixel_screen != null:
+		_hud_rows = VBoxContainer.new()
+		_hud_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_canvas.add_child(_hud_rows)
+		text_canvas = _hud_rows
 	info_label = Label.new()
 	info_label.position = Vector2(8, 24)
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -282,9 +280,11 @@ func _ready() -> void:
 	exit_label.position = Vector2(8, 6)
 	exit_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text_canvas.add_child(exit_label)
-	exit_label.resized.connect(_place_info_below_exit)
-	if pixel_screen != null:
-		exit_label.minimum_size_changed.connect(_place_info_below_exit)
+	if _hud_rows == null:
+		exit_label.resized.connect(_place_info_below_exit)
+	else:
+		_hud_rows.move_child(exit_label, 0)
+		exit_label.hide()
 	_fit_info()
 	if room_links != null:
 		add_child(room_links)
@@ -337,6 +337,8 @@ func _process(delta: float) -> void:
 		player.position = walk_start
 	if links == null:
 		exit_label.text = room.exit_at(player.position)
+		if _hud_rows != null:
+			exit_label.visible = not exit_label.text.is_empty()
 	if heights:
 		var lines: Array[String] = [_standing()]
 		if not stopped.is_empty():

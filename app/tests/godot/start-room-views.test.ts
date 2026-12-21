@@ -31,7 +31,7 @@ func _ready() -> void:
 	print("START %s %s %s %s" % [scene.scene_file_path if scene != null else "", str(hero != null), str(fight != null and fight.hint == "Z 공격"),
 		str(hero != null and start != null and (hero as Node2D).position.distance_to(start) < 1.0)])
 	if ProjectSettings.get_setting("workbench_pixel_screen/enabled", false):
-		verify_pixel_screen(scene)
+		await verify_pixel_screen(scene)
 	get_tree().quit()
 
 func verify_pixel_screen(scene: Node) -> void:
@@ -55,6 +55,30 @@ func verify_pixel_screen(scene: Node) -> void:
 	assert(screen.text.position == Vector2(120, 130))
 	assert(scene.exit_label.get_theme_font_size("font_size") == 22)
 	assert(scene.exit_label.get_theme_constant("outline_size") == 4)
+	scene.objects._total = 1
+	scene.objects.attach(scene.info_label)
+	var pickup: Label = scene.objects._label
+	var cell: Vector2i = scene.room.cell_at(scene.player.position - Vector2(0, 0.001))
+	var long_name := "동쪽 복도와 인쇄실을 연결하는 오래된 잠긴 문에서 활자와 종이를 보관하는 서쪽 창고로 들어가는 두 번째 출입구"
+	for door_name: String in ["east", long_name, "east"]:
+		scene.links._exits = {door_name: {"cell": [cell.x, cell.y]}}
+		scene.links._closed = {door_name: "key"}
+		for i in 5:
+			await get_tree().process_frame
+		assert(scene.exit_label.text.begins_with("열쇠 필요") and scene.exit_label.text.contains(door_name))
+		assert(scene.info_label.text.contains("Z 공격"))
+		assert(scene.exit_label.get_line_count() == (2 if door_name == long_name else 1))
+		var door_rect: Rect2 = scene.exit_label.get_global_rect()
+		var info_rect: Rect2 = scene.info_label.get_global_rect()
+		assert(scene.exit_label.visible)
+		assert(not door_rect.intersects(info_rect) and door_rect.end.y < info_rect.position.y,
+			"Overlapping room HUD: door %s, keys %s" % [door_rect, info_rect])
+		assert(pickup.text == "주운 것 0/1" and info_rect.end.y < pickup.get_global_rect().position.y)
+	scene.links._closed.clear()
+	for i in 5:
+		await get_tree().process_frame
+	assert(scene.exit_label.text.is_empty() and not scene.exit_label.visible)
+	assert(is_equal_approx(scene.info_label.get_global_rect().position.y, screen.text.get_global_rect().position.y + 26.0 * screen.units()))
 	print("PIXEL SCREEN OK")
 `
 
