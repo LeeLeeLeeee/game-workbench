@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { prependTestPython } from '../fixtures/python-setup'
-import { findTestPython, testPythonCandidates, useTestPython } from '../fixtures/test-python'
+import { findTestPython, testPythonCandidates, useTestPython } from '../fixtures/test-python.mjs'
 
 let home: string
 beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'test-python-')) })
@@ -59,9 +59,13 @@ it('reports the configured path if it fails even when PATH has a usable Python',
   writePython(fallback)
   vi.stubEnv('PATH', home)
   vi.stubEnv('WB_TEST_PYTHON', missing)
+  vi.stubEnv('WB_TEST_PYTHON_UNAVAILABLE', undefined)
 
   expect(findTestPython(['python3'])).toBe(fallback)
-  expect(useTestPython).toThrow(`WB_TEST_PYTHON에 지정한 Python을 쓸 수 없습니다 (${missing}).`)
+  expect(useTestPython()).toBeUndefined()
+  expect(process.env.WB_TEST_PYTHON).toBeUndefined()
+  expect(process.env.WB_TEST_PYTHON_UNAVAILABLE).toBe(missing)
+  expect(useTestPython()).toBeUndefined()
 })
 
 it('skips Python 3.9 with the required packages and accepts Python 3.10', () => {
@@ -85,4 +89,10 @@ it('passes python3 calls to the override with its arguments intact', () => {
     teardown()
   }
   expect(process.env.PATH).toBe(originalPath)
+})
+
+it('requires pytest alongside the image libraries', () => {
+  const python = join(home, 'no-pytest')
+  writeFileSync(python, '#!/bin/sh\ncase "$2" in *pytest*) exit 1;; esac\nprintf "3 10\\n%s\\n" "$0"\n', { mode: 0o755 })
+  expect(findTestPython([python])).toBeUndefined()
 })

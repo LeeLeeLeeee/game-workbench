@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -26,7 +26,7 @@ const CASES = MODES.flatMap((mode) => SIZES.flatMap((size) => [
   [false, true].map((flip) => ({ ...mode, ...size, anchor, at, scale, flip })))))))
 
 test('app display rectangles and filters agree with Godot Sprite2D placements', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = mkdtempSync(join(tmpdir(), 'wb-display-'))
   try {
     writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Display table"\n')

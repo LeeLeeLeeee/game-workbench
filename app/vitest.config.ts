@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import { useTestPython } from './tests/fixtures/test-python'
+import { useTestPython } from './tests/fixtures/test-python.mjs'
 import { startTestRun } from './tests/fixtures/test-run'
 
 // Python is a prerequisite like the others: files that use it declare it (tests/fixtures/test-prereqs.ts).

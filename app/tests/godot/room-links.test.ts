@@ -9,7 +9,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters the installed room in Godot and in the export', () => {
+it('opens a gate after clearing enemies and enters the installed room in Godot and in the export', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'wb-room-links-'))
   const project = join(scratch, 'game')
   const write = (path: string, content: string | Buffer) => {

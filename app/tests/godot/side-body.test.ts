@@ -10,7 +10,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 const godot = requirePrereqs('godot').godot ?? ''
 
 // W59a: the room preview's player walks, falls and jumps in a side room (side_body.gd).
-it.skipIf(!existsSync(godot))('lets the side room player land, stop at walls, jump through platforms and come back after a fall', () => {
+it('lets the side room player land, stop at walls, jump through platforms and come back after a fall', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-side-body-'))
   const writePng = (path: string, width: number, height: number) => {
     const png = new PNG({ width, height, fill: true })

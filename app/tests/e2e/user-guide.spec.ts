@@ -9,10 +9,11 @@ import { join } from 'node:path'
 import { TOPICS } from '../../src/renderer/guide/guideTopics'
 import { MCP_TOOL_NAMES } from '../../src/shared/mcpCatalog'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
+import { captureDir } from '../fixtures/test-run'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters')
-const SHOTS = '/tmp/wb-workbench-mcp-claude/screenshots'
+const SHOTS = join(captureDir('WB_SHOTS', 'captures', join(__dirname, '../..')), 'user-guide')
 let root = ''
 let userData = ''
 let app: ElectronApplication | null = null

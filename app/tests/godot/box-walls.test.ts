@@ -6,7 +6,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 const godot = requirePrereqs('godot').godot
 const runner = join(__dirname, '../../../godot/tests/box_walls.mjs')
 
-it.skipIf(!godot)(
+it(
   'loads and draws box walls and doors in Godot', () => {
     const result = spawnSync(process.execPath, [runner], { encoding: 'utf8', timeout: 90_000 })
     const output = result.stdout + result.stderr

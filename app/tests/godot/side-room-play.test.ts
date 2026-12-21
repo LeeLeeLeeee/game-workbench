@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -21,7 +21,7 @@ const skill = (id: string, character: string) => ({
 
 // W59 together: the hero walks (side_body), clears the room with Z (side_fight) and walks out through the
 // 「적을 다 잡으면」 exit into the installed linked room (room_links), where it still moves and falls back to the door.
-it.skipIf(!existsSync(godot))('clears a side room with the player and walks out into the linked room', () => {
+it('clears a side room with the player and walks out into the linked room', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-side-room-play-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -15,7 +15,7 @@ import { requirePrereqs } from '../fixtures/e2e-prereqs'
 const godot = requirePrereqs('godot').godot ?? ''
 
 test('Godot plays app-baked pixel and smooth sheets with facing offsets and isolated frame mipmaps', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = mkdtempSync(join(tmpdir(), 'wb-smooth-bake-godot-'))
   try {
     cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })

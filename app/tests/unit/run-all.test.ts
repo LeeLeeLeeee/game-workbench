@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -75,7 +75,7 @@ it.skipIf(process.platform === 'win32')('starts test:all when invoked through a 
     const npm = join(cwd, 'npm.cjs')
     writeFileSync(npm, 'process.exitCode = 1\n')
     writeFileSync(join(cwd, 'python3'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-    const env = { ...process.env, npm_execpath: npm, PATH: cwd }
+    const env = { ...process.env, npm_execpath: npm, PATH: cwd, WB_TEST_PYTHON: join(cwd, 'python3') }
     const result = spawnSync(process.execPath, [link], { encoding: 'utf8', env, timeout: 4000, killSignal: 'SIGKILL' })
     expect(result.error).toBeUndefined()
     expect(result.stdout).toContain('=== 단위 ===')
@@ -86,6 +86,35 @@ it.skipIf(process.platform === 'win32')('starts test:all when invoked through a 
     expect(scope).toContain('gym:')
     expect(scope).toContain('tools/gym')
     expect(result.status).toBe(1)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+it('test:all launches Python through the override, or reports an allowed missing Python', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'wb-test-all-python-'))
+  try {
+    const npm = join(cwd, 'npm.cjs')
+    const log = join(cwd, 'python.log')
+    const python = join(cwd, 'chosen-python')
+    writeFileSync(npm, 'process.exitCode = 1\n')
+    writeFileSync(python, [
+      '#!/bin/sh',
+      'case "$2" in',
+      '  "import PIL, numpy"*) printf "3 10\\n%s\\n" "$0";;',
+      '  -m) printf "%s\\n" "$*" > "$WB_REVIEW_LOG";;',
+      '  *) exit 1;;',
+      'esac',
+      ''
+    ].join('\n'), { mode: 0o755 })
+    const env = { ...process.env, npm_execpath: npm, PATH: cwd, WB_TEST_PYTHON: python, WB_REVIEW_LOG: log }
+    const chosen = spawnSync(process.execPath, [fileURLToPath(runner)], { encoding: 'utf8', env, timeout: 8000 })
+    expect(chosen.stdout).toContain('=== Python ===')
+    expect(readFileSync(log, 'utf8')).toContain('-u -m pytest')
+    const skipped = spawnSync(process.execPath, [fileURLToPath(runner)], { encoding: 'utf8',
+      env: { ...env, WB_TEST_PYTHON: join(cwd, 'missing'), WB_TEST_SKIP_MISSING: 'python' }, timeout: 8000 })
+    expect(skipped.stdout).toContain('시험 준비물 없음(python), WB_TEST_SKIP_MISSING으로 건너뜀')
+    expect(skipped.stderr).not.toContain('spawn python3')
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

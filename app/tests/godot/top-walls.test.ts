@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -149,7 +149,7 @@ it('reports TOP_WALL_API support and flags an installed loader without the marke
   }
 })
 
-it.skipIf(!existsSync(godot))('blocks wall cells and draws both wall heights, mirrored frames and actors in Godot', () => {
+it('blocks wall cells and draws both wall heights, mirrored frames and actors in Godot', () => {
   const project = mkdtempSync(join(tmpdir(), 'wb-top-walls-'))
   try {
     testRoom(project)
@@ -178,7 +178,7 @@ it.skipIf(!existsSync(godot))('blocks wall cells and draws both wall heights, mi
   }
 })
 
-it.skipIf(!existsSync(godot))('mirrors the drawn layer and light of a door as its state changes', () => {
+it('mirrors the drawn layer and light of a door as its state changes', () => {
   const project = mkdtempSync(join(tmpdir(), 'wb-layered-doors-'))
   try {
     testRoom(project)

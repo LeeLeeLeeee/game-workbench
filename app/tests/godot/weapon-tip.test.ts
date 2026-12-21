@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -13,7 +13,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('uses the attack frame for signals and baked layers, follows missing tips and freezes after the motion', () => {
+it('uses the attack frame for signals and baked layers, follows missing tips and freezes after the motion', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-tip-godot-'))
   try {
     cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })

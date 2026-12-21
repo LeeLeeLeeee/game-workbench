@@ -15,12 +15,13 @@ import type { PlayBundle } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import { PREREQS } from '../fixtures/test-prereqs'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
+import { captureDir } from '../fixtures/test-run'
 
 requirePrereqs('python')
 
 const APP = join(__dirname, '../..')
 const REPO = join(APP, '..')
-const SHOTS = '/tmp/wb-combat-review'
+const SHOTS = join(captureDir('WB_SHOTS', 'captures', join(__dirname, '../..')), 'combat-lab')
 let root = '', game = '', userData = ''
 let app: ElectronApplication
 let page: Page

@@ -11,7 +11,7 @@ const APP_DIR = join(__dirname, '..', '..')
 const REPO = join(APP_DIR, '..')
 const EXAMPLE = join(REPO, 'examples/pixel-knights')
 const GODOT = requirePrereqs('python', 'godot').godot ?? ''
-test.skip(!existsSync(GODOT), 'Godot is not installed')
+
 
 let root = ''
 let game = ''

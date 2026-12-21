@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig, Attempt, GymFailure, RunMeta } from '../../src/shared/types'
@@ -12,7 +12,7 @@ const APP_DIR = join(__dirname, '..', '..')
 const REPO = join(APP_DIR, '..')
 const EXAMPLE = join(REPO, 'examples/pixel-knights')
 const GODOT = requirePrereqs('python', 'godot').godot ?? ''
-test.skip(!existsSync(GODOT), 'Godot is not installed')
+
 let root = ''
 let game = ''
 let app: ElectronApplication

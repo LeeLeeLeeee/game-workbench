@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -47,7 +47,7 @@ function appRow(box: CombatBox, hurt: CombatBox | null, aimAt: [number, number])
 }
 
 test('the skill screen and the game agree, point by point, on what a top-view attack box touches', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = mkdtempSync(join(tmpdir(), 'wb-ground-'))
   try {
     writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Ground"\n')

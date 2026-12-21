@@ -3,6 +3,7 @@ import { checkPrereqsOf } from './test-prereqs'
 
 /** Before any check runs: what the chosen test files need, all at once (see test-prereqs). */
 export function setup(project: TestProject): void {
+  if (project.config.testNamePattern) return
   try {
     checkPrereqsOf(project.vitest.state.getPaths())
   } catch (error) {

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -9,7 +9,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 const godot = requirePrereqs('godot').godot ?? ''
 
 // W99 g3 B14: one level is the map's heightStep (the side-face set's low piece), not half the cell: 8px and 4px at 16px.
-it.skipIf(!existsSync(godot)).each([8, 4])('loops independent prop layers and applies the same height and draw order as the prop (one level %ipx)', (heightStep) => {
+it.each([8, 4])('loops independent prop layers and applies the same height and draw order as the prop (one level %ipx)', (heightStep) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-prop-layers-'))
   const json = (path: string, value: unknown) => writeFileSync(join(root, path), JSON.stringify(value))
   const png = (path: string, width: number, height: number) =>

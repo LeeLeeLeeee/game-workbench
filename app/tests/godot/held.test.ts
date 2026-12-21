@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -8,7 +8,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('plays marked, sided and legacy grips on Sprite2D and AnimatedSprite2D', () => {
+it('plays marked, sided and legacy grips on Sprite2D and AnimatedSprite2D', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-held-'))
   const run = (...args: string[]) => {
     const result = spawnSync(godot, ['--headless', '--path', game, ...args], { encoding: 'utf8', timeout: 20000 })

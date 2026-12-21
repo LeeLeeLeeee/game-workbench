@@ -38,7 +38,7 @@ function godot(args: string[], timeout: number): string {
   return stderr
 }
 
-describe.skipIf(!existsSync(GODOT))('gym core loop (headless Godot)', () => {
+describe('gym core loop (headless Godot)', () => {
   let game = ''
   let runs = 0
 

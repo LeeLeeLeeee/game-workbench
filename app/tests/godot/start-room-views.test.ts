@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -35,7 +35,7 @@ func _ready() -> void:
 `
 
 // W62b: a room seen from above and a quarter-view room chosen as the start room open from Godot's ▶ like a side room.
-it.skipIf(!existsSync(godot))('starts the game in a start room seen from above or in quarter view', () => {
+it('starts the game in a start room seen from above or in quarter view', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-start-views-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })

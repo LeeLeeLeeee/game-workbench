@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -7,7 +7,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('picks drawn and mirrored directions, and warns once about a missing motion', () => {
+it('picks drawn and mirrored directions, and warns once about a missing motion', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-directions-'))
   try {
     copyFileSync(join(__dirname, '../../../godot/addons/workbench_play/directions.gd'), join(game, 'directions.gd'))

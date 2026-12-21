@@ -9,7 +9,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
 
-test.skipIf(!existsSync(godot))('migration checks load scenes without running actors and reject broken resources', async () => {
+test('migration checks load scenes without running actors and reject broken resources', async () => {
   const root = mkdtempSync(join(tmpdir(), 'workbench-test-replay-'))
   try {
     writeFileSync(join(root, 'project.godot'), 'config_version=5\n[autoload]\nBroken="*res://unrelated.gd"\n')

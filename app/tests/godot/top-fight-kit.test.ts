@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -45,7 +45,7 @@ const actorAssets = {
 // W62b review: in rooms seen from above and quarter-view rooms, side-made kit skills hit straight ahead both ways, the
 // hero loses health, falls and starts the room again (W62a), a shot cast while walking flies the way the hero faced, and
 // a hero without an attack is told so.
-it.skipIf(!existsSync(godot))('fights with side-made kit skills from above, falls and starts again', () => {
+it('fights with side-made kit skills from above, falls and starts again', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-top-fight-kit-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })

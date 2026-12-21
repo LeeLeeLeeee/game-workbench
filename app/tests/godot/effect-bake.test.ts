@@ -179,7 +179,7 @@ const importedGame = once(() => {
   return game
 })
 
-it.skipIf(!existsSync(godot))('plays baked cells at a motion event, mirrors their anchor and skips a stale bake', () => {
+it('plays baked cells at a motion event, mirrors their anchor and skips a stale bake', () => {
   const first = play(copy(ringGame(), 'ring-before-import'), 'verify-ring.gd')
   expect(first.status, first.stdout + first.stderr).toBe(0)
   expect(first.stderr).not.toContain('SCRIPT ERROR')
@@ -193,7 +193,7 @@ it.skipIf(!existsSync(godot))('plays baked cells at a motion event, mirrors thei
   expect(stale.stdout).toContain('구운 이펙트 없음 · ring')
 }, 30000)
 
-it.skipIf(!existsSync(godot))('plays all four E5 baked materials when a delayed motion feedback executes', () => {
+it('plays all four E5 baked materials when a delayed motion feedback executes', () => {
   materialsGame()
   const result = play(copy(importedGame(), 'materials'), 'verify-materials.gd')
   expect(result.status, result.stdout + result.stderr).toBe(0)

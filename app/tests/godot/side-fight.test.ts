@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -20,7 +20,7 @@ const skill = (id: string, character: string) => ({
 })
 
 // W59c: in a side room's 「해 보기」, Z swings the hero's skill and enemies patrol, chase and strike back.
-it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol and fight back in a side room', () => {
+it('lets the hero strike with Z and enemies patrol and fight back in a side room', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-side-fight-'))
   try {
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Side fight test"\n')

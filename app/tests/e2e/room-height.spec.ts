@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -49,7 +49,7 @@ async function check(game: string, queries: unknown) {
 }
 
 test('the loader reads raised floors and stairs: heights, walking across cell edges and cliff collision', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = makeRoom({})
   try {
     const result = await check(game, {
@@ -93,7 +93,7 @@ test('the loader reads raised floors and stairs: heights, walking across cell ed
 })
 
 test('the loader refuses a version 3 map whose heights do not match the room', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = makeRoom({ heights: heights.slice(1) })
   try {
     expect((await check(game, {})).opened).toBe(false)
@@ -103,7 +103,7 @@ test('the loader refuses a version 3 map whose heights do not match the room', a
 })
 
 test('the loader refuses stairs that are not one whole cell between levels k and k + 1, naming the cell (review P2-4)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const cases: [Record<string, unknown>, string][] = [
     [{ stairs: [...stairs, { cell: [2.5, 5], up: 'N' }] }, '(2.5, 5)'],
     [{ stairs: [...stairs, { cell: [3, 5], up: 'N' }] }, '(3, 5)'],
@@ -127,7 +127,7 @@ test('the loader refuses stairs that are not one whole cell between levels k and
 })
 
 test('a lifted picture follows its root\'s scale, the room it is in now, and is the one the silhouette uses (review P2-5–P2-7)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = makeRoom({})
   try {
     cpSync(join(app, 'tests/fixtures/height-actors.gd'), join(game, 'height-actors.gd'))
@@ -177,14 +177,14 @@ async function previewInfo(map: Record<string, unknown>, at: [number, number], k
 }
 
 test('the player still walks to the cliff when frames come 0.05 ms apart (W68a review)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   // Each frame walks 0.004 px: the steps add up to the raised floor's west edge (2, 3), where the cliff stops it.
   const info = (await previewInfo({}, [1.5, 3.7], 'right', true)).text
   expect(info.split('\n')[0]).toBe('칸 (1, 3) · 0층 · 막힘: 절벽')
 })
 
 test('the preview scene says in Korean where the player stands, why it stopped and what the loader could not use (Opus review P3-1)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   // Walking right from (1.5, 3.7) reaches the raised floor's west edge (2, 3) first. The room names a side-face wall set
   // that is not in the game.
   const stopped = (await previewInfo({}, [1.5, 3.7], 'right')).text
@@ -197,7 +197,7 @@ test('the preview scene says in Korean where the player stands, why it stopped a
 })
 
 test('the preview scene wraps a long info line inside the screen (height close review P3-1)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   // A 256px-wide screen: the missing side-face line and the refused stair line are each wider than that.
   for (const info of [await previewInfo({}, [1.5, 3.7], 'right'),
     await previewInfo({ stairs: [...stairs, { cell: [4, 6], up: 'W' }] }, [1.5, 3.7], 'none')]) {
@@ -266,7 +266,7 @@ async function captureRaised(cell: [number, number], preview: string[] = [], { l
 const at = (image: PNG, x: number, y: number) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)]
 
 test('a raised cell draws its lifted floor and side faces, and a hero standing on it is drawn one step up', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   // Cell (3, 3): ground diamond centre (128, 56); its top is lifted 16px to centre (128, 40).
   const image = await captureRaised([3, 3], ['silhouettes = false'])
   expect(at(image, 128, 30)).toEqual(HERO) // the hero's body, 16px above where it would stand on flat ground
@@ -276,7 +276,7 @@ test('a raised cell draws its lifted floor and side faces, and a hero standing o
 })
 
 test('the raised cell hides the feet of a hero behind it and shows a silhouette there; a hero in front stays in front', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   // Behind: (3, 2), centre (144, 48). The raised cell's east face covers x 140, y 42–58.
   const behind = await captureRaised([3, 2], ['silhouettes = false'])
   expect(at(behind, 140, 46)).toEqual(FACE)
@@ -290,7 +290,7 @@ test('the raised cell hides the feet of a hero behind it and shows a silhouette 
 })
 
 test('a 3-step cliff still leaves a hero right in front of it in front, as the 1-step cell does (review P2-1)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   // The same pixels as the 1-step test: the hero at (3, 4) over the south face, and the face over a hero behind at (3, 2).
   const front = await captureRaised([3, 4], ['silhouettes = false'], { level: 3 })
   expect(at(front, 116, 50)).toEqual(HERO)
@@ -299,14 +299,14 @@ test('a 3-step cliff still leaves a hero right in front of it in front, as the 1
 })
 
 test('a side-face wall set without its front corner piece is named in a warning (review P3-10)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const log: string[] = []
   await captureRaised([3, 3], ['silhouettes = false'], { masks: [68, 17, 20, 64, 1], log })
   expect(log.join('\n')).toMatch(/faces.*65/)
 })
 
 for (const source of ['explicit', 'legacy', 'game'] as const) test(`the loader gives the shared height fixture's expected values (${source} palette)`, async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const fixture = join(app, 'tests/fixtures/height-room')
   const expected = JSON.parse(readFileSync(join(fixture, 'expected.json'), 'utf8'))
   const game = mkdtempSync(join(tmpdir(), 'wb-height-fixture-'))
@@ -351,7 +351,7 @@ for (const source of ['explicit', 'legacy', 'game'] as const) test(`the loader g
 })
 
 test('an actor that moves itself in its own _process gets its lift in the same frame (height close review P3-2)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const fixture = join(app, 'tests/fixtures/height-room')
   const game = mkdtempSync(join(tmpdir(), 'wb-height-late-'))
   try {
@@ -380,7 +380,7 @@ test('an actor that moves itself in its own _process gets its lift in the same f
 
 for (const flat of [false, true]) {
   test(`an actor the game frees (an enemy that dies) leaves the loader without script errors or stale entries${flat ? ', in a flat room' : ''} (W7-B0)`, async () => {
-    test.skip(!existsSync(godot), 'Godot executable is missing')
+
     const fixture = join(app, 'tests/fixtures/height-room')
     const game = mkdtempSync(join(tmpdir(), 'wb-actor-freed-'))
     try {
@@ -407,7 +407,7 @@ for (const flat of [false, true]) {
 }
 
 test('the loader lifts a picture with nodes of its own: the game\'s offset and position stay as set, and leaving the room puts it back (W7-B1 review)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const fixture = join(app, 'tests/fixtures/height-room')
   const game = mkdtempSync(join(tmpdir(), 'wb-actor-offset-'))
   try {
@@ -438,7 +438,7 @@ test('the loader lifts a picture with nodes of its own: the game\'s offset and p
 })
 
 test('next_step walks an actor up and down the raised floor by a stair, never through a closed cell edge (W7-B5)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const fixture = join(app, 'tests/fixtures/height-room')
   const game = mkdtempSync(join(tmpdir(), 'wb-next-step-'))
   try {
@@ -471,7 +471,7 @@ test('next_step walks an actor up and down the raised floor by a stair, never th
 })
 
 test('a room the loader cannot open says why in Korean: a missing ground picture, or one Godot has not imported (W7-B012 close P3-1)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = makeRoom({})
   try {
     // Imported once: a .import file and its .ctex under .godot/imported.

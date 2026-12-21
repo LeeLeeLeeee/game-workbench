@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -10,7 +10,7 @@ const godot = requirePrereqs('godot').godot ?? ''
 
 // W99 g3 review 2: map.gd takes the same step range as TS and Python. Below one px per tread a ground stair's first tread
 // sits at height 0, its band is -1 and HeightPiece reads -1 as "every surface", drawing the stair twice.
-it.skipIf(!existsSync(godot))('map.gd refuses a level lower than one px per tread, as the TS and Python readers do', () => {
+it('map.gd refuses a level lower than one px per tread, as the TS and Python readers do', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-height-step-'))
   try {
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Height step test"\n')

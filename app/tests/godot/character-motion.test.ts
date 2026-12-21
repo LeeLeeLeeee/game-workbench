@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -9,9 +9,8 @@ import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
-const hasGodot = godot !== ''
 
-it.skipIf(!hasGodot)('connects the room hero’s pictures in three views and lets handwritten games opt in', () => {
+it('connects the room hero’s pictures in three views and lets handwritten games opt in', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-character-motion-'))
   const write = (path: string, data: string) => writeFileSync(join(root, path), data)
   const png = (path: string, width: number, height: number, tone = 255) => {

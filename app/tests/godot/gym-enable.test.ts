@@ -10,7 +10,7 @@ const repo = join(__dirname, '../../..')
 const knights = join(repo, 'examples/pixel-knights')
 const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('installs and imports Gym in a game copy, then passes its existing headless check', async () => {
+it('installs and imports Gym in a game copy, then passes its existing headless check', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-gym-enable-'))
   const game = join(root, 'game')
   try {

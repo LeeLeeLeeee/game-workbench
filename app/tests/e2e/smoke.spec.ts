@@ -17,7 +17,6 @@ const APP_DIR = join(__dirname, '..', '..')
 const EXAMPLE = join(APP_DIR, '..', 'examples', 'pixel-knights')
 const SHOTS = captureDir('WB_SHOTS', 'shots', APP_DIR)
 
-test.skip(!existsSync(GODOT), 'Godot is not installed')
 test.describe.configure({ mode: 'serial' })
 
 let root = ''

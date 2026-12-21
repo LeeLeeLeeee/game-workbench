@@ -1,9 +1,10 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkPrereqsOf, declaredPrereqs, missingPrereqsMessage, PREREQS, requirePrereqs } from '../fixtures/test-prereqs'
-import { CAPTURE_DIRS, CAPTURE_FILES, captureDir, runName, startTestRun } from '../fixtures/test-run'
+import { checkPrereqsOf, declaredPrereqs, missingPrereqsMessage, PREREQS, prereqState, requirePrereqs } from '../fixtures/test-prereqs'
+import { CAPTURE_DIRS, CAPTURE_FILES, captureDir, runName, runResults, startTestRun } from '../fixtures/test-run'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -28,13 +29,30 @@ describe('시험 준비물 (이슈 6)', () => {
 
   it('requirePrereqs: 있으면 경로, 없으면 실패, 허락하면 undefined(그 시험이 이유를 달고 건너뜀)', () => {
     const godot = join(temp(), 'Godot')
-    writeFileSync(godot, '')
+    writeFileSync(godot, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
     vi.stubEnv('GODOT_BIN', godot)
     expect(need('godot')).toEqual({ godot })
     vi.stubEnv('GODOT_BIN', '/nonexistent/Godot')
     expect(() => need('godot')).toThrow(/godot: Godot 실행 파일 없음/)
     vi.stubEnv('WB_TEST_SKIP_MISSING', 'godot')
     expect(need('godot')).toEqual({ godot: undefined })
+  })
+
+  it('PATH의 Godot를 찾으면 절대 경로를 돌려준다', () => {
+    const dir = temp()
+    const godot = join(dir, 'review-godot')
+    writeFileSync(godot, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    expect(prereqState(['godot'], { GODOT_BIN: 'review-godot', PATH: dir }).values.godot).toBe(godot)
+  })
+
+  it('Godot 경로가 디렉터리나 실행할 수 없는 파일이면 준비물 없음이다', () => {
+    const dir = temp()
+    const file = join(dir, 'Godot')
+    writeFileSync(file, 'not an executable')
+    for (const path of [dir, file]) {
+      expect(prereqState(['godot'], { GODOT_BIN: path }).blocking).toContain('- godot:')
+      expect(prereqState(['godot'], { GODOT_BIN: path, WB_TEST_SKIP_MISSING: 'godot' }).skipped).toEqual(['godot'])
+    }
   })
 
   it('Godot 경로는 GODOT_BIN 하나로 읽고, 옛 이름 WB_TEST_GODOT는 경고하고 쓴다', () => {
@@ -51,7 +69,7 @@ describe('시험 준비물 (이슈 6)', () => {
     const plain = join(dir, 'plain.test.ts')
     writeFileSync(python, `${declare("'python'")}\n`)
     writeFileSync(plain, 'const x = 1\n')
-    expect(() => checkPrereqsOf([python, plain], {})).toThrow(/- python: Pillow와 NumPy가 든 Python 3\.10 이상 없음/)
+    expect(() => checkPrereqsOf([python, plain], {})).toThrow(/- python: Pillow, NumPy, pytest가 든 Python 3\.10 이상 없음/)
     expect(() => checkPrereqsOf([plain], {})).not.toThrow()
     expect(() => checkPrereqsOf([python], { WB_TEST_SKIP_MISSING: 'python' })).not.toThrow()
   })
@@ -66,6 +84,40 @@ describe('시험 준비물 (이슈 6)', () => {
     expect(() => declaredPrereqs(declare("'gpu'"))).toThrow('알 수 없는 시험 준비물: gpu')
     expect(() => checkPrereqsOf([a, b], { GODOT_BIN: '/nonexistent/Godot' })).toThrow(/- godot:/)
     expect(() => checkPrereqsOf([b], { GODOT_BIN: '/nonexistent/Godot' })).not.toThrow()
+  })
+})
+
+describe('시험 이름 선택과 실행 도구', () => {
+  const cli = (args: string[], overrides: NodeJS.ProcessEnv = {}) => {
+    const env = { ...process.env, ...overrides }
+    delete env.WB_TEST_SKIP_MISSING
+    if (overrides.WB_TEST_SKIP_MISSING) env.WB_TEST_SKIP_MISSING = overrides.WB_TEST_SKIP_MISSING
+    return spawnSync(process.execPath, args, { env, encoding: 'utf8', timeout: 20_000 })
+  }
+
+  it('리포터를 바꿔도 고른 화면 시험에서 Godot 누락을 실패로 보여 준다', () => {
+    const result = cli(['node_modules/@playwright/test/cli.js', 'test', 'tests/e2e/smoke.spec.ts', '--reporter=list',
+      '--workers=1', '--max-failures=1'], { GODOT_BIN: join(temp(), 'missing-godot') })
+    expect(result.status, result.stdout + result.stderr).toBe(1)
+    expect(result.stdout + result.stderr).toContain('- godot:')
+  })
+
+  it('Vitest 이름 필터로 고르지 않은 파일의 준비물은 실행을 막지 않는다', () => {
+    const args = ['node_modules/vitest/vitest.mjs', 'run', 'tests/unit/test-python.test.ts', 'tests/unit/room-editor.test.ts']
+    const env = { GODOT_BIN: join(temp(), 'missing-godot') }
+    const plain = cli([...args, '-t', 'tries PATH'], env)
+    expect(plain.status, plain.stdout + plain.stderr).toBe(0)
+    const chosen = cli([...args, '-t', 'keeps exit picture positions in Godot'], env)
+    expect(chosen.status).toBe(1)
+    expect(chosen.stdout + chosen.stderr).toContain('- godot:')
+    const skipped = cli([...args, '-t', 'keeps exit picture positions in Godot'], { ...env, WB_TEST_SKIP_MISSING: 'godot' })
+    expect(skipped.status, skipped.stdout + skipped.stderr).toBe(0)
+  })
+
+  it('잘못 지정한 Python도 Python을 선언한 시험에만 영향을 준다', () => {
+    const args = ['node_modules/vitest/vitest.mjs', 'run', 'tests/unit/test-python.test.ts']
+    const result = cli(args, { WB_TEST_PYTHON: join(temp(), 'missing-python') })
+    expect(result.status, result.stdout + result.stderr).toBe(0)
   })
 })
 
@@ -92,9 +144,23 @@ describe('실행별 캡처 폴더 (이슈 6)', () => {
     expect(readdirSync(base).sort()).toEqual(['run-1', 'run-2', 'w2'])
   })
 
+  it('외부 실행 이름에 상위 경로가 있어도 결과 폴더를 벗어나지 않는다', () => {
+    expect(runResults({ WB_TEST_RUN: '../..' })).toMatch(/^test-results[/\\][\w.-]+$/)
+  })
+
+  it('외부의 같은 이름을 받은 별도 실행도 캡처 폴더를 각각 만든다', () => {
+    const base = temp()
+    const inherited = { WB_TEST_RUN: 'review', WB_SHOTS: base }
+    const first = startTestRun({ ...inherited }, () => 'run-one')
+    const second = startTestRun({ ...inherited }, () => 'run-two')
+    expect([first, second]).toEqual(['run-one', 'run-two'])
+    expect(readdirSync(base).sort()).toEqual(['run-one', 'run-two'])
+  })
+
   it('캡처 변수가 없으면 이번 실행의 결과 폴더 안에 쓴다', () => {
     const app = temp()
-    const env: NodeJS.ProcessEnv = { WB_TEST_RUN: 'run-9' }
+    const env: NodeJS.ProcessEnv = {}
+    startTestRun(env, () => 'run-9')
     expect(captureDir('AIXEL_SHOTS', 'aixel-import-shots', app, env)).toBe(join(app, 'test-results', 'run-9', 'aixel-import-shots'))
     expect(existsSync(join(app, 'test-results', 'run-9', 'aixel-import-shots'))).toBe(true)
   })
@@ -113,6 +179,15 @@ describe('시험 파일 점검 (새 시험이 같은 문제로 돌아가지 않�
     expect(capture.filter((name) => !known.has(name))).toEqual([])
   })
 
+  it('고정 임시 캡처 경로 대신 실행별 캡처 경로를 쓴다', () => {
+    expect(all.filter(({ source }) => /\b(?:SHOTS|CAPTURES|CAPS)\s*=\s*['"]\/tmp\//.test(source)).map(({ file }) => file)).toEqual([])
+  })
+
+  it('준비물 누락을 개별 시험의 옛 Godot skip으로 숨기지 않는다', () => {
+    expect(all.filter(({ source }) => /\.skip(?:If)?\(\s*!\s*(?:existsSync\()?\b(?:godot|GODOT|hasGodot)\b/.test(source))
+      .map(({ file }) => file)).toEqual([])
+  })
+
   it('Godot 경로와 옛 이름, 다른 세션의 임시 폴더를 시험 파일이 직접 쓰지 않는다', () => {
     const direct = all.filter(({ file }) => !file.endsWith('test-prereqs.ts'))
       .filter(({ source }) => /Godot_mono\.app|\bWB_TEST_GODOT\b|\/private\/tmp\//.test(source))
@@ -127,6 +202,9 @@ describe('시험 파일 점검 (새 시험이 같은 문제로 돌아가지 않�
         const needs: string[] = []
         if (/\.skip(?:If)?\(\s*[^'"`]*\b(?:godot|GODOT|hasGodot)\b/.test(source)) needs.push('godot')
         for (const [, game] of source.matchAll(/(?:copyRegistrationSnapshot|copyRegistrationGame|missingRegistrationGame)\('([a-z-]+)'/g)) needs.push(game)
+        if (/\bregistrationGameMaterials\b/.test(source)) needs.push('ink-archive', 'ember-miner')
+        for (const [, game] of source.matchAll(/copyV1RegistrationGame\('([a-z-]+)'/g)) needs.push(game)
+        if (/process\.env\.GODOT_BIN\b/.test(source)) needs.push('godot')
         if (/name: 'ink-archive', commit:/.test(source)) needs.push('ink-archive', 'ember-miner')
         // Runs Python itself, or the map tools that need its picture tools.
         if (/\bexecFile(?:Sync)?\(\s*['"]python3['"]/.test(source)) needs.push('python')

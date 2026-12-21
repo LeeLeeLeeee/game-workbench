@@ -8,10 +8,11 @@ import motionNames from '../../src/shared/motionNames.json'
 import { publishIdleCharacter } from '../fixtures/aixel-idle'
 import { fixturePng } from '../fixtures/png'
 import { aixelTorchFixture } from '../fixtures/aixel-torch'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+const godot = requirePrereqs('godot').godot ?? ''
 
 it('loads the new 16×48 imported torch when Godot runs headless after installation', async () => {
-  const godot = process.env.GODOT_BIN
-  if (!godot) throw new Error('Set GODOT_BIN to the isolated Godot executable.')
   const root = mkdtempSync(join(tmpdir(), 'wb-aixel-godot-'))
   const onGodotFailure = vi.fn()
   try {
@@ -62,8 +63,6 @@ func _initialize() -> void:
 })
 
 it('shows the imported standing frame or the saved base picture in top-down and side rooms', async () => {
-  const godot = process.env.GODOT_BIN
-  if (!godot) throw new Error('Set GODOT_BIN to the isolated Godot executable.')
   const root = mkdtempSync(join(tmpdir(), 'wb-aixel-idle-'))
   try {
     const game = join(root, 'game')

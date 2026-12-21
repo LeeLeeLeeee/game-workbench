@@ -40,8 +40,15 @@ export function runName(now: Date = new Date(), branchName: string = branch(), u
  * workers inherit the environment and load the config again; they keep the same name and folders.
  */
 export function startTestRun(env: NodeJS.ProcessEnv = process.env, name: () => string = runName): string {
-  if (env.WB_TEST_RUN) return env.WB_TEST_RUN
+  const owner = env.WB_TEST_RUN_PID
+  const worker = env.TEST_WORKER_INDEX !== undefined || env.VITEST_WORKER_ID !== undefined
+  const inherited = env.WB_TEST_RUN
+  if (inherited && /^[a-z0-9][a-z0-9_.-]*$/i.test(inherited)
+    && (owner === String(process.pid) || (worker && owner === String(process.ppid)))) {
+    return inherited
+  }
   const run = name()
+  env.WB_TEST_RUN_PID = String(process.pid)
   env.WB_TEST_RUN = run
   for (const key of CAPTURE_DIRS) {
     const base = env[key]
@@ -58,7 +65,8 @@ export const runResults = (env: NodeJS.ProcessEnv = process.env): string => join
 /** A capture folder: the variable when set (already this run's), else `<name>` in this run's results. */
 export function captureDir(key: (typeof CAPTURE_DIRS)[number], name: string, appDir: string,
   env: NodeJS.ProcessEnv = process.env): string {
-  const dir = env[key] ?? join(appDir, runResults(env), name)
+  const results = runResults(env)
+  const dir = env[key] ?? join(appDir, results, name)
   mkdirSync(dir, { recursive: true })
   return dir
 }

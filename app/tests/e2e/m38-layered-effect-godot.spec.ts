@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -65,7 +65,7 @@ async function play(game: string, runs: unknown[]): Promise<Played[]> {
 const ids = (row: Drawn[]) => row.map(({ id }) => id).sort()
 
 test('M38 E6: Godot이 레이어 이펙트를 수명 식대로 틀고, 더하기와 파일 검사를 지킴', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   test.setTimeout(90_000)
   const game = mkdtempSync(join(tmpdir(), 'wb-m38-godot-'))
   try {
@@ -127,7 +127,7 @@ test('M38 E6: Godot이 레이어 이펙트를 수명 식대로 틀고, 더하기
 })
 
 test('Godot keeps native and legacy projectile pictures on the judgment shape until impact', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = mkdtempSync(join(tmpdir(), 'wb-projectile-picture-'))
   try {
     cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })

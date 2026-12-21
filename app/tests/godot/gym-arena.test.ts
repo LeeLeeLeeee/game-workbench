@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import type { EffectFile, SkillFile } from '../../src/shared/playAssets'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..'), godot = requirePrereqs('godot').godot ?? ''
-it.skipIf(!existsSync(godot))('game-side arena agrees with app replay on projectile, movement, wall, multi-hit, block and invulnerability', async () => {
+it('game-side arena agrees with app replay on projectile, movement, wall, multi-hit, block and invulnerability', async () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-arena-'))
   try {
     for (const name of ['lava_shaman', 'slime_lava', 'draft_cave_arena', 'draft_cave_rock']) cpSync(join(repo, 'examples/sprite-lab/assets/characters', name), join(game, 'assets/characters', name), { recursive: true })

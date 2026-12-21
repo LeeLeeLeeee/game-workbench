@@ -17,7 +17,7 @@ import { readSettings } from '../../src/main/workbench'
 import { copyAsV1RegistrationGame, copyV1RegistrationGame, registrationGameMaterials, type RegistrationGame } from '../fixtures/registration-game'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
-requirePrereqs('ink-archive')
+requirePrereqs('ink-archive', 'ember-miner')
 
 vi.setConfig({ testTimeout: 60_000 })
 

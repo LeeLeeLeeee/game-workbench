@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -13,7 +13,7 @@ const addon = join(repo, 'godot/addons/workbench_play')
 
 // W60f: a dark side room lights its torch, the hero picks up a 「보물」 character and an item placed from the 아이템 tab,
 // and a 「스위치를 누르면」 exit opens with Z at its lever; an exit whose switch is gone stays open with a note.
-it.skipIf(!existsSync(godot))('lights a side room, picks things up and opens an exit with its switch', () => {
+it('lights a side room, picks things up and opens an exit with its switch', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-objects-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -79,7 +79,7 @@ it.skipIf(!existsSync(godot))('lights a side room, picks things up and opens an 
   }
 })
 
-it.skipIf(!existsSync(godot)).each([['top-down', 0], ['side', 0], ['quarter', 0], ['quarter', 8]] as const)(
+it.each([['top-down', 0], ['side', 0], ['quarter', 0], ['quarter', 8]] as const)(
   'uses a half-tile pickup radius in a %s room with height step %i regardless of picture size', (view, step) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-pickup-radius-'))
   const write = (path: string, content: string | Buffer) => writeFileSync(join(root, path), content)

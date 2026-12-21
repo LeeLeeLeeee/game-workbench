@@ -10,10 +10,11 @@ import type { CombatScene } from '../../src/shared/combat'
 import { IPC } from '../../src/shared/ipc'
 import { PREREQS } from '../fixtures/test-prereqs'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
+import { captureDir } from '../fixtures/test-run'
 
 requirePrereqs('python')
 
-const APP = join(__dirname, '../..'), REPO = join(APP, '..'), SHOTS = '/tmp/wb-arena-review'
+const APP = join(__dirname, '../..'), REPO = join(APP, '..'), SHOTS = join(captureDir('WB_SHOTS', 'captures', join(__dirname, '../..')), 'arena')
 let root = '', game = '', app: ElectronApplication, page: Page
 async function seek(scope: Locator, time: number): Promise<void> {
   await scope.getByRole('slider', { name: '맵 전투 시점' }).evaluate((el: HTMLInputElement, value) => {

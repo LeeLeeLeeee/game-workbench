@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -21,7 +21,7 @@ const skill = (id: string, character: string) => ({
 
 // W60g: a side room with a hazard cell, a tall blocking door, an enemy placed in the air and the hero's skill, then a
 // room seen from above with a hazard cell and an exit that leads into another installed room.
-it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall doors, drops enemies and links rooms seen from above', () => {
+it('sends the player back from hazards, blocks tall doors, drops enemies and links rooms seen from above', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-hazards-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })

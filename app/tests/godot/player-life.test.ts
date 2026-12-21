@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -23,7 +23,7 @@ const skill = (id: string, character: string, knockback = 0) => ({
 // starts again as the hero first came in: at the start spot (R) or the arrival door (by itself after a while).
 // Review 2: a hit that fells the hero next to an open door pushes no further and the hero leaves by no door.
 // Review 3: exact arrival spots through a chain of real doors, and R with the timer starts the room once.
-it.skipIf(!existsSync(godot))('takes health on hits, falls at 0 and starts the room again', () => {
+it('takes health on hits, falls at 0 and starts the room again', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-player-life-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -9,7 +9,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('fills the window with a wide side room at both window sizes and lets top-down players walk', () => {
+it('fills the window with a wide side room at both window sizes and lets top-down players walk', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-preview-'))
   const writePng = (path: string, width: number, height: number) => {
     const png = new PNG({ width, height, fill: true })

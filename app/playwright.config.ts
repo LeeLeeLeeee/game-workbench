@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { quietGodotEnv } from './src/main/infra/quietGodot'
 import { prependTestPython } from './tests/fixtures/python-setup'
-import { useTestPython } from './tests/fixtures/test-python'
+import { useTestPython } from './tests/fixtures/test-python.mjs'
 import { runResults } from './tests/fixtures/test-run'
 
 // W57a: every app a window check starts opens quietly (no Dock icon, never takes the person's focus).

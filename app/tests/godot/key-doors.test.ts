@@ -9,7 +9,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!godot)('keeps the right-wall key notice visible and carries keys between rooms', () => {
+it('keeps the right-wall key notice visible and carries keys between rooms', () => {
   const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
   expect(version.status, version.error?.message ?? version.stderr).toBe(0)
   const project = mkdtempSync(join(tmpdir(), 'wb-key-doors-'))

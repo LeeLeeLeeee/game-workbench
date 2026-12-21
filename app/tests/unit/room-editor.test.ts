@@ -1926,7 +1926,7 @@ it('keeps exit picture positions through save and publish', () => {
 })
 
 const godot = requirePrereqs('python', 'godot').godot ?? ''
-it.skipIf(!existsSync(godot))('keeps exit picture positions in Godot when a published door opens and closes', () => {
+it('keeps exit picture positions in Godot when a published door opens and closes', () => {
   const { name } = publishExitPictureRoom()
   writeFileSync(join(game, 'test-door.gd'), `extends SceneTree
 
