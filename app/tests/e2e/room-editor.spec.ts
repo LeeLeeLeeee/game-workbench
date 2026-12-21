@@ -468,6 +468,7 @@ test('lists installed wall sets separately from wall sets used in the new room',
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
   await restart()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
   const materials = page.locator('.room-list-panel details', { hasText: '쓸 재료' })
   await materials.locator('summary').click()
   const unusedWall = materials.getByRole('button', { name: '벽 세트 · gray_wall · 설치됨 · 이 방에서 사용 안 함', exact: true })
@@ -3137,21 +3138,26 @@ for (const fail of [false, true]) test(`roomedit waits for the last perimeter sa
   await restart()
   await openWallRoom()
   await roomButton('벽').click()
-  await copyRoom()
   const form = page.getByRole('form', { name: '이 방으로 새 방' })
-  await fillRoomFile(form, 'edge_copy')
   const release = await holdFirstWallSave(fail)
   try {
     await wallClick([1, 0])
     await expect.poll(() => wallDraft().walls[0][1]).toBe('gray_wall')
     await wallClick([2, 0])
+    await copyRoom()
+    await fillRoomFile(form, 'edge_copy')
     await form.getByLabel('둘레 벽도 이어받기').check()
     await form.getByRole('button', { name: '새 방 만들기' }).click()
+    await expect(form.getByRole('button', { name: '새 방 만들기' })).toBeDisabled()
+    await expect(form.getByRole('button', { name: '취소' })).toBeEnabled()
+    expect(existsSync(placementPath(game, 'edge_copy'))).toBe(false)
   } finally {
     await release()
   }
   if (fail) {
     await expect(form.getByRole('alert')).toContainText('벽 저장 시험 오류', { timeout: 3000 })
+    await form.getByRole('button', { name: '취소' }).click()
+    await expect(form).toHaveCount(0)
     expect(existsSync(placementPath(game, 'edge_copy'))).toBe(false)
     return
   }
