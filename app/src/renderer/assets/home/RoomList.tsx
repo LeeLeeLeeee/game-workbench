@@ -219,10 +219,11 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
       {choices && MAP_ASSET_FIELDS.map(({ key, label }) => choices[key].length > 0 && <div key={key} className="room-list-materials">
         {choices[key].map((asset) => {
           const added = used[key]?.includes(asset.name) ?? false
+          const installed = 'installed' in asset && asset.installed
           return <button key={asset.name} type="button" className="room-list-choice" aria-pressed={added} onClick={() => {
             const names = used[key] ?? []
             update({ picked: { ...picked, [key]: added ? names.filter((name) => name !== asset.name) : [...names, asset.name] } })
-          }}>{key === 'props' ? '소품' : label} · {asset.displayName} · <span>{added ? '씀' : '안 씀'}</span></button>
+          }}>{key === 'props' ? '소품' : label} · {asset.displayName} · <span>{added ? '씀' : installed ? '설치됨 · 이 방에서 사용 안 함' : '안 씀'}</span></button>
         })}
       </div>)}
     </details>}

@@ -2321,6 +2321,7 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
 [ext_resource type="Script" path="res://${runtime}/room_preview.gd" id="1"]
 
 [node name="Room" type="Node2D"]
+; Set Game Content to a separate scene for world nodes inside the game SubViewport.
 script = ExtResource("1")
 map_folder = ${JSON.stringify(`res://${files.registered}`)}
 map_json = ${JSON.stringify(JSON.stringify(data))}
@@ -2452,6 +2453,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
 [ext_resource type="Script" path="res://${dirname(path)}/room_preview.gd" id="1"]
 
 [node name="RoomPreview" type="Node2D"]
+; Set Game Content to a separate scene for world nodes inside the game SubViewport.
 script = ExtResource("1")
 ${outsideCopies ? 'outside_floor_copies = true\n' : ''}`)
         writeFileSync(join(temp, sceneFingerprintFile), sceneFingerprint(temp), { flag: 'wx' })

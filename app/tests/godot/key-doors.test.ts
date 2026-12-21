@@ -71,6 +71,9 @@ it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries key
     write('source/map.json', JSON.stringify(source))
     installed('source', { ...source, items: [...source.items].reverse() })
     installed('other', other)
+    installed('side', { ...other, roomId: 'side', view: 'side' })
+    png('source/quarter.png', 80, 40)
+    installed('quarter', { ...other, roomId: 'quarter', view: 'quarter', ground: { file: 'quarter.png', size: [80, 40] } })
     const result = spawnSync(godot, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', '240', '--script', 'res://test.gd'],
       { encoding: 'utf8', timeout: 15_000 })
     const output = result.stdout + result.stderr
