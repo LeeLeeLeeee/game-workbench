@@ -41,7 +41,7 @@ import { captureRoomMaterialRevisions, installedRoomMaterialChanges, roomMateria
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { readRoomWalls, roomResources } from './roomResources'
-import { installedRoomRuntime, previewScripts, refreshInstalledRoomRuntime, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
+import { installedRoomRuntime, legacyInstalledRoomRuntime, previewScripts, refreshInstalledRoomRuntime, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
@@ -2312,10 +2312,13 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   const items = map.items?.length ? roomResources(game, settings, map, []).items : undefined
   const data = { ...map, roomId: files.name, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
-  writeInstalledRoomRuntime(game, scripts)
-  writeGeneratedFile(installedSideScene(game, files.name), `[gd_scene load_steps=2 format=3]
+  const scene = installedSideScene(game, files.name)
+  const runtime = existsSync(scene) && readFileSync(scene, 'utf8').includes(`path="res://${legacyInstalledRoomRuntime}/room_preview.gd"`)
+    ? legacyInstalledRoomRuntime : installedRoomRuntime
+  writeInstalledRoomRuntime(game, scripts, runtime)
+  writeGeneratedFile(scene, `[gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://${installedRoomRuntime}/room_preview.gd" id="1"]
+[ext_resource type="Script" path="res://${runtime}/room_preview.gd" id="1"]
 
 [node name="Room" type="Node2D"]
 script = ExtResource("1")

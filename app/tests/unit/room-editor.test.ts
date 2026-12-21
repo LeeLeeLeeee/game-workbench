@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { changedRoomWalls, incomingRoomLinks, acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom } from '../../src/main/maker/roomEditor'
+import { changedRoomWalls, incomingRoomLinks, acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom, writeRegisteredRoomScene } from '../../src/main/maker/roomEditor'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
@@ -1889,7 +1889,7 @@ it('recovers and registers key doors and items with a locked-only picture', () =
     ok: true, room: { placement: { exits, items } }
   })
   expect(openRoom(game, name)).toMatchObject({ placement: { exits, items }, props: { test_prop: {} }, items: { brass_key: {} } })
-  const runtimeFile = join('generated/rooms/_runtime', 'room_links.gd')
+  const runtimeFile = join('generated/workbench_room_runtime', 'room_links.gd')
   const installedRuntime = readFileSync(join(game, runtimeFile), 'utf8')
   const editedRuntime = installedRuntime + '\n# 손수 고친 코드\n'
   writeFileSync(join(game, runtimeFile), editedRuntime)
@@ -1904,6 +1904,33 @@ it('recovers and registers key doors and items with a locked-only picture', () =
   expect(JSON.parse(JSON.parse(scene.match(/^map_json = (.+)$/m)![1]))).toMatchObject({
     roomId: name, exits, items, itemAssets: { brass_key: { file: expect.stringContaining('/brass_key.png') } }
   })
+})
+
+it('publishes a new room with scripts outside the old Workbench runtime', () => {
+  const { name } = publishExitPictureRoom()
+  const scene = readFileSync(join(game, 'generated/rooms', name, 'published.tscn'), 'utf8')
+  const runtime = 'generated/workbench_room_runtime'
+  expect(scene).toContain(`path="res://${runtime}/room_preview.gd"`)
+  const links = join(game, runtime, 'room_links.gd')
+  expect(readFileSync(links)).toEqual(readFileSync(join(addonScripts, 'room_links.gd')))
+  const oldRuntime = join(game, 'generated/rooms/_runtime')
+  expect(existsSync(oldRuntime)).toBe(false)
+  mkdirSync(oldRuntime, { recursive: true })
+  writeFileSync(join(oldRuntime, 'room_links.gd'), '# old Workbench runtime')
+  expect(readFileSync(links)).toEqual(readFileSync(join(addonScripts, 'room_links.gd')))
+})
+
+it('keeps an already published room on the legacy runtime when republishing it', () => {
+  const { name } = publishExitPictureRoom()
+  const scene = join(game, 'generated/rooms', name, 'published.tscn')
+  const legacy = 'generated/rooms/_runtime'
+  writeFileSync(scene, readFileSync(scene, 'utf8').replace('generated/workbench_room_runtime', legacy))
+  const legacyLinks = join(game, legacy, 'room_links.gd')
+  mkdirSync(dirname(legacyLinks), { recursive: true })
+  writeFileSync(legacyLinks, '# old Workbench runtime')
+  expect(writeRegisteredRoomScene(game, name, addonScripts)).toBeUndefined()
+  expect(readFileSync(scene, 'utf8')).toContain(`path="res://${legacy}/room_preview.gd"`)
+  expect(readFileSync(legacyLinks)).toEqual(readFileSync(join(addonScripts, 'room_links.gd')))
 })
 
 it('keeps exit picture positions through save and publish', () => {

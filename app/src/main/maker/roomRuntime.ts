@@ -7,7 +7,8 @@ import { resolveInside } from '../infra/pathGuard'
 
 /** The scripts room_preview.gd can load from its own folder (W59). */
 export const previewScripts = ['assets.gd', 'map.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd', 'directions.gd', 'character_motion.gd', 'room_preview.gd']
-export const installedRoomRuntime = 'generated/rooms/_runtime'
+export const legacyInstalledRoomRuntime = 'generated/rooms/_runtime'
+export const installedRoomRuntime = 'generated/workbench_room_runtime'
 const backupFolder = '.workbench/room-runtime-backups'
 const knownVersions: Record<string, string[]> = versions
 
@@ -28,10 +29,10 @@ export function writeGeneratedFile(path: string, bytes: Buffer | string): void {
   } finally { rmSync(temporary, { force: true }) }
 }
 
-export function writeInstalledRoomRuntime(game: string, scripts: string): void {
-  resolveInside(game, installedRoomRuntime)
+export function writeInstalledRoomRuntime(game: string, scripts: string, runtime: typeof installedRoomRuntime | typeof legacyInstalledRoomRuntime): void {
+  resolveInside(game, runtime)
   const files = previewScripts.map((file) => {
-    const target = resolveInside(game, join(installedRoomRuntime, file))
+    const target = resolveInside(game, join(runtime, file))
     const bytes = readFileSync(join(scripts, file))
     const original = lstatSync(target, { throwIfNoEntry: false }) ? readFileSync(target) : undefined
     return { file, target, bytes, original }
@@ -57,8 +58,9 @@ export function writeInstalledRoomRuntime(game: string, scripts: string): void {
 /** The published scenes keep their registered map data and point to the shared scripts by path. */
 export function refreshInstalledRoomRuntime(game: string, scripts: string): void {
   try {
-    if (!lstatSync(join(game, installedRoomRuntime), { throwIfNoEntry: false })) return
-    writeInstalledRoomRuntime(game, scripts)
+    for (const runtime of [legacyInstalledRoomRuntime, installedRoomRuntime] as const) {
+      if (lstatSync(join(game, runtime), { throwIfNoEntry: false })) writeInstalledRoomRuntime(game, scripts, runtime)
+    }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(`게임에 넣은 방의 실행 코드를 갱신하지 못했습니다. ${detail}`, { cause: error })

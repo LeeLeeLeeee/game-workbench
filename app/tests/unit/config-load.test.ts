@@ -230,9 +230,14 @@ it('restores a legacy profile selected when removing a previously re-added game'
   expect(dialog.showMessageBoxSync).toHaveBeenCalledOnce()
 })
 
-it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed room scripts before %s', async (method) => {
+it.each([
+  ['openGodotEditor', 'generated/rooms/_runtime'],
+  ['playGodotScene', 'generated/rooms/_runtime'],
+  ['openGodotEditor', 'generated/workbench_room_runtime'],
+  ['playGodotScene', 'generated/workbench_room_runtime']
+] as const)('refreshes installed room scripts before %s (%s)', async (method, relativeRuntime) => {
   const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', godotPath: join(h.dir, 'Godot') }
-  const runtime = join(game.path, 'generated/rooms/_runtime')
+  const runtime = join(game.path, relativeRuntime)
   mkdirSync(runtime, { recursive: true })
   const preview = join(runtime, 'room_preview.gd')
   const edited = '# my preview\n'
