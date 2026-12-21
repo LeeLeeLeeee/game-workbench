@@ -6,7 +6,6 @@ import re
 import struct
 import zlib
 from functools import cache
-from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -543,7 +542,7 @@ def pass_rows(layout, footprints):
 
 def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, materials=None,
                   bounds=None, used=None, cut=None, hidden_pixels=None, terrain_order=None, diagnostics=None,
-                  motion_overlap_blocks=None, heights=None, stairs=()):
+                  motion_overlap_blocks=None, heights=None, stairs=(), defer_motion=False):
     """Paint registered ground tiles. Diagnostics are optional for callers using the legacy tuple."""
     from PIL import Image, ImageChops
     w, h = tile_size(s)
@@ -601,7 +600,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         for t in terrains:
             name = t.get("material")
             source = materials.get(name)
-            if source is not None:
+            if source is not None and t.get("draw") is not False:
                 direct[t["id"]] = np.asarray(source)
                 direct_names[t["id"]] = name
 
@@ -644,16 +643,6 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         for ts in sets:
             if ts["lower"] is not None and ts.get("lowerEmpty"):
                 pure.setdefault(ts["lower"], (ts, "lower"))
-    motion_sets = {}
-    if cut is None:
-        for ts in overlays.values():
-            if "motion" not in ts:
-                continue
-            frames = (ts, *ts["motion"]["cuts"])
-            weights = tuple(frame.get("variants", {}).get("upper", {}).get("weights") for frame in frames)
-            motion_sets[id(ts)] = (len(motion_sets) + 1, frames, weights if any(weights) else (), {})
-    motion_blocks = {}
-    motion_overlaps = 0
 
     def pure_tile(ts, side, x, y, vary=False):
         frame = frame_at(ts)
@@ -684,11 +673,22 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         x0, y0, x1, y1 = max(0, left), max(0, top), min(width, left + w), min(height, top + h)
         return (np.s_[y0:y1, x0:x1], np.s_[y0 - top:y1 - top, x0 - left:x1 - left])
 
-    def clear(at):
-        base.paste((0, 0, 0, 0), (at[0], at[1], at[0] + w, at[1] + h), footprint)
+    # Rounding a half-row can put two adjacent diamonds on the same pixel.
+    # Replace the preceding stack once, then blend the distinct layers of this corner.
+    shared_edges = layered and s["view"] == "quarter" and h % 2 == 1
+
+    def clear(at, layer=None):
+        box = (at[0], at[1], at[0] + w, at[1] + h)
+        # The corner layer is clipped to the field and cannot replace pixels outside it.
+        clipped = layer is not None and s["view"] == "quarter"
+        erase = ImageChops.darker(footprint, field.crop(box)) if clipped else footprint
+        if shared_edges and layer is not None:
+            layer.paste((0, 0, 0, 0), box, erase)
+        base.paste((0, 0, 0, 0), box, erase)
         if owners is not None:
             dest, src = slices(at)
-            owners[dest][mask[src]] = -1
+            erased = np.asarray(erase) != 0 if clipped else mask
+            owners[dest][erased[src]] = -1
 
     def paint(target, tile, at, id, *, paired_tile=None):
         target.alpha_composite(tile, at)
@@ -701,32 +701,6 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             ts, bitmask = paired_tile
             owner = np.where(corner_bits[src] & bitmask, owner, ranks[ts["lower"]])[visible]
         owners[dest][visible] = owner
-
-    def mark_motion(ts, bitmask, at, x, y, vary=False):
-        if len(motion_sets) < 2 or not overlaps(at):
-            return
-        motion = motion_sets.get(id(ts))
-        if motion is None:
-            return
-        set_id, frames, weights, coverage = motion
-        # Reuse the union across cuts, including pixels that first appear in a later cut.
-        indices = tuple(choose_variant(seed, x, y, wts) if wts else 0 for wts in weights) if vary else ()
-        key = bitmask, indices
-        if key not in coverage:
-            covered = np.zeros_like(mask)
-            for i, frame in enumerate(frames):
-                index = indices[i] if indices else 0
-                tile = frame["variants"]["upper"]["images"][index - 1] if index else frame["tiles"][bitmask]
-                covered |= mask & (np.asarray(tile)[..., 3] != 0)
-            coverage[key] = covered
-        left, top = at
-        stamp = left, top, set_id, coverage[key]
-        for by in range(max(0, top // h * h), min(height, top + h), h):
-            for bx in range(max(0, left // w * w), min(width, left + w), w):
-                key = (bx, by)
-                if key not in motion_blocks:
-                    motion_blocks[key] = []
-                motion_blocks[key].append(stamp)
 
     corners = ((-1, -1, 1), (0, -1, 2), (0, 0, 4), (-1, 0, 8))
 
@@ -881,6 +855,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
             if terrain_id in hidden:
                 continue
+            if shared_edges:
+                clear(at)
             if terrain_id in direct:
                 paint(base, material_tile(terrain_id, at[0] + ox, at[1] + oy), at, terrain_id)
                 continue
@@ -929,7 +905,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             x0, y0 = max(left, cell_left), max(top, cell_top)
             x1, y1 = min(left + w, cell_left + w), min(top + h, cell_top + h)
             tile = (pure_tile(ts, side, cx, cy, vary=side == "lower") if side else ts["tiles"][layer_blob(cx, cy)])
-            fragment = tile.crop((x0 - cell_left, y0 - cell_top, x1 - cell_left, y1 - cell_top))
+            clip = (x0 - cell_left, y0 - cell_top, x1 - cell_left, y1 - cell_top)
+            fragment = tile.crop(clip)
             layer.alpha_composite(fragment, (x0, y0))
 
     corner_sets = [ts for ts in sets if ts["lower"] is not None and ts["layout"] == 16]
@@ -1033,7 +1010,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                 blocked_corners += 1
                                 junctions += count > 2
                                 continue
-                            clear(at)
+                            clear(at, layer)
                             if base_pair:
                                 bitmask = sum(bit for i, (_, _, bit) in enumerate(corners) if cell_ranks[i] >= sorted_ranks[1])
                                 tile = strip_hidden(base_pair, bitmask) if lowest in hidden else frame_at(base_pair)["tiles"][bitmask]
@@ -1045,8 +1022,6 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                     ts, side = material
                                     mark_used(ts, at)
                                     fragments = layer47 is not None and ts["layout"] == 47
-                                    if side == "upper" and not fragments:
-                                        mark_motion(ts, 15, at, x, y, vary=True)
                                     if fragments:
                                         paint_fragments(layer, at, x, y, ts, side=side)
                                     else:
@@ -1059,7 +1034,6 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                     paint_fragments(layer, at, x, y, ts, bits=bitmask)
                                     continue
                                 mark_used(ts, at)
-                                mark_motion(ts, bitmask, at, x, y, vary=bitmask == 15)
                                 tile = pure_tile(ts, "upper", x, y, vary=True) if bitmask == 15 else frame_at(ts)["tiles"][bitmask]
                                 paint(layer, tile, at, ts["upper"])
                             continue
@@ -1079,52 +1053,23 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                     if ids[i] == ts["upper"]:
                         bitmask |= bit
                 has_hidden = bool(hidden & {ts["upper"], ts["lower"]})
-                if has_hidden:
-                    clear(at)
-                    if all(terrain_id in hidden for terrain_id in ids):
-                        continue
+                pure_corner = layered and count == 1 and (
+                    ts.get("lowerEmpty") or ts is overlays.get(ids[0]))
+                if has_hidden or pure_corner or shared_edges:
+                    clear(at, layer)
+                if has_hidden and all(terrain_id in hidden for terrain_id in ids):
+                    continue
                 frame = frame_at(ts)
                 if count == 1 and "variants" in frame:
-                    tile = pure_tile(ts, "upper" if bitmask == 15 else "lower", x, y, vary=True)
+                    source = "upper" if bitmask == 15 else "lower"
+                    tile = pure_tile(ts, source, x, y, vary=True)
                 else:
                     tile = strip_hidden(ts, bitmask) if has_hidden and count > 1 else frame["tiles"][bitmask]
                 mark_used(ts, at)
-                if layered and count == 1 and (ts.get("lowerEmpty") or ts is overlays.get(ids[0])):
-                    clear(at)
-                    if bitmask == 15:
-                        mark_motion(ts, bitmask, at, x, y, vary=True)
                 paint(layer, tile, at, ids[0] if count == 1 else ts["upper"],
                       paired_tile=(ts, bitmask) if count > 1 else None)
         layer.putalpha(ImageChops.darker(layer.getchannel("A"), field))
         base.alpha_composite(layer)
-    # Visit only blocks shared by overlapping stamps from distinct moving sets.
-    # Reuse one tile-sized owner buffer, even for overlaps between adjacent diamonds.
-    moving_owner = None
-    for (bx, by), stamps in motion_blocks.items():
-        can_overlap = any(a[2] != b[2] and abs(a[0] - b[0]) < w and abs(a[1] - b[1]) < h
-                          for a, b in combinations(stamps, 2))
-        if not can_overlap:
-            continue
-        if moving_owner is None:
-            moving_owner = np.zeros_like(mask, dtype=np.int32)
-        moving_owner.fill(0)
-        inside = np.asarray(field.crop((bx, by, min(bx + w, width), min(by + h, height))))
-        collision_block = None
-        for left, top, set_id, covered in stamps:
-            x0, y0 = max(bx, left), max(by, top)
-            x1, y1 = min(bx + w, left + w, width), min(by + h, top + h, height)
-            target = moving_owner[y0 - by:y1 - by, x0 - bx:x1 - bx]
-            present = covered[y0 - top:y1 - top, x0 - left:x1 - left] & (inside[y0 - by:y1 - by, x0 - bx:x1 - bx] != 0)
-            collision = present & (target > 0) & (target != set_id)
-            target[present & (target == 0)] = set_id
-            target[collision] = -1
-            count = np.count_nonzero(collision)
-            motion_overlaps += count
-            if count and motion_overlap_blocks is not None:
-                if collision_block is None:
-                    collision_block = np.zeros_like(mask)
-                    motion_overlap_blocks[(bx, by)] = collision_block
-                collision_block[y0 - by:y1 - by, x0 - bx:x1 - bx] |= collision
     missing_tilesets = [{"a": a, "b": b} for a, b in sorted(missing)]
     if diagnostics is not None:
         blocked_reasons = sorted(blocked_names)
@@ -1136,8 +1081,15 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                            blockedReasons=blocked_reasons,
                            blockedTilesets=[{"reason": reason, "name": name} for reason in blocked_reasons
                                             for name in sorted(blocked_names[reason])],
-                           motionOverlaps=int(motion_overlaps),
+                           motionOverlaps=0,
                            layer47=(layer47.get("name") or "") if layer47 is not None else None, stops47=stops47)
+    if (layered and not defer_motion and cut is None and bounds is None
+            and (diagnostics is not None or motion_overlap_blocks is not None)
+            and sum("motion" in ts for ts in sets) > 1):
+        layout = dict(terrain=terrain, terrains=terrains, terrainOrder=terrain_order, seed=seed,
+                      heights=heights, stairs=stairs)
+        render_ground_motion(s, layout, sets, color_blocks=color_blocks, materials=materials, base=base, used=used,
+                             hidden_pixels=hidden_pixels, motion_overlap_blocks=motion_overlap_blocks, diagnostics=diagnostics)
     if styles:
         floor = {"thickness": thickness, "styles": styles}
         base = paint_ground_sides(s, base, floor, owners, terrain_order, heights, stairs)
@@ -1192,7 +1144,7 @@ def paint_ground_sides(s, ground, floor, owners, order, heights, stairs):
 
 
 def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, base=None,
-                         used=None, hidden_pixels=None, motion_overlap_blocks=None):
+                         used=None, hidden_pixels=None, motion_overlap_blocks=None, diagnostics=None):
     from PIL import Image
 
     animated = sorted((ts for ts in sets if "motion" in ts), key=lambda ts: ts["name"])
@@ -1203,12 +1155,10 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
     # Animation only replaces the top pixels. Thickness belongs to the still image.
     args = ({**s, "floorThickness": 0}, layout["terrain"], layout["terrains"], sets, layout.get("seed", 1))
     order = layout.get("terrainOrder")
-    if used is None or base is None or base.info.get("floor") or (order is not None and motion_overlap_blocks is None):
+    if used is None or base is None or base.info.get("floor"):
         used = {}
-        if order is not None:
-            motion_overlap_blocks = {}
         first, _, _ = render_ground(*args, color_blocks=color_blocks, materials=materials, used=used,
-                                    hidden_pixels=hidden_pixels, terrain_order=order, motion_overlap_blocks=motion_overlap_blocks)
+                                    hidden_pixels=hidden_pixels, terrain_order=order)
         if base is None or base.info.get("floor"):
             base = first
     ground = np.asarray(base)
@@ -1250,9 +1200,6 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
                 x1, y1 = min(x + w, right), min(y + h, bottom)
                 inside = (slice(y0 - top, y1 - top), slice(x0 - left, x1 - left))
                 mask = changed[inside]
-                collision = motion_overlap_blocks.get((x, y)) if motion_overlap_blocks is not None else None
-                if collision is not None:
-                    mask &= ~collision[y0 - y:y1 - y, x0 - x:x1 - x]
                 if not mask.any():
                     continue
                 sequence = np.zeros((len(cuts), h, w, 4), dtype=np.uint8)
@@ -1267,6 +1214,31 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
             motion["groups"].append({"tileset": ts["name"], "durations": durations,
                                      "rows": [first_row, len(rows) - first_row], "places": places})
             max_cuts = max(max_cuts, len(cuts))
+    if order is not None and len(motion["groups"]) > 1:
+        collisions = {}
+        seen = {}
+        for group in motion["groups"]:
+            for x, y, index in group["places"]:
+                # The first cut contains only opaque pixels that change in the final composite.
+                mask = rows[group["rows"][0] + index][0, :, :, 3] != 0
+                if (x, y) in seen:
+                    overlap = mask & seen[x, y]
+                    if overlap.any():
+                        if (x, y) in collisions:
+                            collisions[x, y] |= overlap
+                        else:
+                            collisions[x, y] = overlap
+                    seen[x, y] |= mask
+                else:
+                    seen[x, y] = mask
+        if collisions:
+            if motion_overlap_blocks is not None:
+                motion_overlap_blocks.update(collisions)
+            rows, cells = remove_motion_overlaps(s, motion, rows, collisions)
+            if diagnostics is not None:
+                diagnostics["motionOverlaps"] = sum(int(mask.sum()) for mask in collisions.values())
+                diagnostics["motionOverlapCells"] = cells
+            max_cuts = max((len(g["durations"]) for g in motion["groups"]), default=0)
     if not rows:
         return None
     atlas = np.zeros((len(rows) * h, max_cuts * w, 4), dtype=np.uint8)
@@ -1274,6 +1246,37 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
         for k, frame in enumerate(row):
             atlas[r * h:(r + 1) * h, k * w:(k + 1) * w] = frame
     return Image.fromarray(atlas), motion
+
+
+def remove_motion_overlaps(s, motion, raw, collisions):
+    """Mask each placement separately, then share identical atlas rows again."""
+    w, h = motion["block"]
+    cols, height = s["size"]
+    affected, rows = {}, []
+    for group in motion["groups"]:
+        places, matching = [], {}
+        start = len(rows)
+        for x, y, index in group["places"]:
+            sequence = raw[group["rows"][0] + index]
+            mask = collisions.get((x, y))
+            if mask is not None:
+                sequence = sequence.copy()
+                for dy, dx in np.argwhere(mask & (sequence[0, :, :, 3] != 0)):
+                    px, py = x + int(dx) + .5, y + int(dy) + .5
+                    u, v = unproject(s, (px, py)) if s["view"] == "quarter" else (px / w, py / h)
+                    cell = (max(0, min(height - 1, math.floor(v))), max(0, min(cols - 1, math.floor(u))))
+                    affected.setdefault(cell, set()).add(group["tileset"])
+                sequence[:, mask] = 0
+                if not sequence[0].any():
+                    continue
+            key = sequence.tobytes()
+            if key not in matching:
+                matching[key] = len(rows) - start
+                rows.append(sequence)
+            places.append([x, y, matching[key]])
+        group.update(places=places, rows=[start, len(rows) - start])
+    motion["groups"] = [group for group in motion["groups"] if group["places"]]
+    return rows, [{"cell": [x, y], "tilesets": sorted(names)} for (y, x), names in sorted(affected.items())]
 
 
 def ground_motion_png(image):

@@ -11,8 +11,7 @@ import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type Tiles
 import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitNameReserved, roomExitRoomMissing, roomLinkedExitIds, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
-import { renderGroundMotion } from '../../../shared/maker/groundMotion'
-import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
+import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
@@ -731,20 +730,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     settings, map: { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures, heights, stairs, terrainOrder: map.terrainOrder },
     sets: setData, materials: initial.materials, base: background
   }), [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, heights, stairs, setData, initial.materials, background])
-  const [bakedMotion, setBakedMotion] = useState<{
-    request: typeof motionRequest; value: ReturnType<typeof renderGroundMotion>
-  } | null>(null)
+  const [bakedMotion, setBakedMotion] = useState<({ request: typeof motionRequest } & ReturnType<typeof bakeGroundMotion>) | null>(null)
   const hasMotionTiles = motionTerrains.size > 0 && !designGround && !r
   const motionReady = hasMotionTiles && !paintingGround && bakedMotion?.request === motionRequest
   const motionPending = hasMotionTiles && !paintingGround && !motionReady
   const groundMotion = motionReady ? bakedMotion.value : null
+  const motionWarning = motionReady && bakedMotion.count ? bakedMotion : null
   useEffect(() => {
     if (!motionPending) return
     let timer: number | undefined
     const frame = window.requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
         const { settings, map, sets, materials, base } = motionRequest
-        setBakedMotion({ request: motionRequest, value: renderGroundMotion(settings, map, sets, materials, base) })
+        setBakedMotion({ request: motionRequest, ...bakeGroundMotion(settings, map, sets, materials, base) })
       }, 0)
     })
     return () => {
@@ -3112,6 +3110,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (link === 'unused' || (link === null && !(old && tilesetPaintsCells(current, old)))) unusedTilesets.push(name)
             edit({ ...current, tilesets, unusedTilesets })
           }} />}
+          {motionWarning && <details className="room-ground-details">
+            <summary>움직임 겹침 {motionWarning.count}픽셀 · 위치 보기</summary>
+            <p className="room-tool-hint">겹친 픽셀은 첫 그림에서 멈춥니다. 해당 칸의 지형을 바꾸거나 한쪽 타일셋을 정지 그림으로 바꾸세요. 그대로 저장할 수 있습니다.</p>
+            <p className="room-tool-hint">{motionWarning.cells?.map(({ cell, tilesets }) =>
+              `칸 ${cellLabel(cell)} · ${tilesets.join(' / ')}`).join(' · ')}</p>
+          </details>}
           {map.tilesets.length === 0 ? !originalGround && !showOriginal && (map.view !== 'quarter' || colorBlockFloor) &&
             <p className="room-tool-hint">{colorBlockFloor ? '바닥 전체 · 색 블록' : '타일셋 없음 · 색 블록'}</p>
             : (ground.missingTilesets.length > 0 || (!!map.terrainOrder && ground.blockedCorners + ground.blockedCells > 0)) && <details className="room-ground-details">
@@ -3569,7 +3573,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {designGround && motionTerrains.size > 0
           ? <span className="room-motion-status" role="status">손으로 그린 바닥 · 물 멈춤</span>
           : hasMotionTiles && <span className="room-motion-status" role="status">
-            {motionPending ? '물결 다시 굽는 중' : motionReady && groundMotion ? '물결 준비됨' : ''}
+            {motionPending ? '물결 다시 굽는 중' : motionWarning ? `움직임 겹침 ${motionWarning.count}픽셀 · 지형에서 확인`
+              : motionReady && groundMotion ? '물결 준비됨' : ''}
           </span>}
         <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
       </div>

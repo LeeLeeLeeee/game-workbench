@@ -78,7 +78,8 @@ it.skipIf(!existsSync(godot))('lights a side room, picks things up and opens an 
   }
 })
 
-it.skipIf(!existsSync(godot)).each(['top-down', 'side', 'quarter'])('uses a half-tile pickup radius in a %s room regardless of picture size', view => {
+it.skipIf(!existsSync(godot)).each([['top-down', 0], ['side', 0], ['quarter', 0], ['quarter', 8]] as const)(
+  'uses a half-tile pickup radius in a %s room with height step %i regardless of picture size', (view, step) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-pickup-radius-'))
   const write = (path: string, content: string | Buffer) => writeFileSync(join(root, path), content)
   const png = (path: string, width: number, height: number, ink: [number, number, number, number]) => {
@@ -107,7 +108,9 @@ it.skipIf(!existsSync(godot)).each(['top-down', 'side', 'quarter'])('uses a half
     const small = side ? [200, 128] : [208, 64]
     const start = quarter ? [176, 80] : [144, 128]
     write('map.json', JSON.stringify({
-      version: 2, size: [8, 8], view, tileSize: 32,
+      version: step ? 3 : 2, size: [8, 8], view, tileSize: 32,
+      ...(step ? { heightStep: step, heights: ['00000000', '00000010', '00000000', '00002000', ...Array(4).fill('00000000')],
+        stairs: [], heightFaces: '' } : {}),
       pass: side ? [...Array(4).fill('........'), ...Array(4).fill('########')] : Array(8).fill('........'),
       ground: { file: 'map-ground.png', size: ground },
       actors: [{ asset: 'hero', at: start, tag: 'player', scale: 1, order: 0 }],
@@ -123,6 +126,9 @@ it.skipIf(!existsSync(godot)).each(['top-down', 'side', 'quarter'])('uses a half
     const output = run.stdout + run.stderr
     expect(run.status, output).toBe(0)
     expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
+    const anchors = /PICKUP_ANCHORS (\[.*\])/.exec(output)
+    expect(anchors, output).not.toBeNull()
+    expect(JSON.parse(anchors![1])).toEqual([[...padded, padded[1] - 2 * step], [...small, small[1] - step]])
     const result = /PICKUP_RADIUS (\[.*\])/.exec(output)
     expect(result, output).not.toBeNull()
     expect(JSON.parse(result![1])).toEqual(view === 'side' ? [0, 0, 0, 0, 1, 1, 2] : [0, 0, 0, 1, 1, 2])

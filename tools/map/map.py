@@ -717,6 +717,14 @@ def check_work_paths(d):
     require_supported_map(d)
 
 
+def motion_notice(diagnostics):
+    notes = [f"움직임 겹침 {diagnostics['motionOverlaps']}픽셀"]
+    for entry in diagnostics.get("motionOverlapCells", []):
+        x, y = entry["cell"]
+        notes.append(f"칸 ({x}, {y}) · {' / '.join(entry['tilesets'])}")
+    return " · ".join(notes)
+
+
 def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     d = Path(os.path.abspath(d))
     try:
@@ -965,7 +973,6 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 summary += f" · 반복 재질 {', '.join(materials)}"
             order = layout.get("terrainOrder")
             render_settings = s
-            motion_overlap_blocks = None
             if order is not None:
                 hidden = {t["id"] for t in layers if t.get("draw") is False}
                 added = [t["id"] for t in layers if t["id"] not in order]
@@ -980,8 +987,6 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     if type(thickness) is int and 1 <= thickness <= 64:
                         render_settings = {**s, "floorThickness": thickness}
                         inputs.append("../_game.json")
-                if any("motion" in ts for ts in scene_sets):
-                    motion_overlap_blocks = {}
             height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
             render_face_colors = height.get("heightFaceColors")
             if height and render_face_colors is None:
@@ -991,7 +996,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             ground, missing, junctions = render_ground(
                 render_settings, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
                 color_blocks=not design_back, materials=materials, used=used, hidden_pixels=hidden_pixels,
-                terrain_order=order, diagnostics=diagnostics, motion_overlap_blocks=motion_overlap_blocks,
+                terrain_order=order, diagnostics=diagnostics, defer_motion=True,
                 heights=height.get("heights"), stairs=height.get("stairs", ()))
             if order is not None:
                 labels = {t["id"]: t.get("label", t["name"]) for t in layers}
@@ -1003,8 +1008,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     notes.append("층으로 겹치지 않은 47장 타일셋이 있습니다.")
                 if "directMaterial" in diagnostics["blockedReasons"]:
                     notes.append("반복 재질은 층으로 겹칠 수 없습니다.")
-                notes.append(f"막힌 모서리 {diagnostics['blockedCorners']}곳 · 막힌 칸 {diagnostics['blockedCells']}칸"
-                             f" · 움직임 겹침 {diagnostics['motionOverlaps']}픽셀")
+                notes.append(f"막힌 모서리 {diagnostics['blockedCorners']}곳 · 막힌 칸 {diagnostics['blockedCells']}칸")
                 preview_detail = " · ".join(notes)
             elif scene_sets:
                 preview_detail = f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록"
@@ -1106,7 +1110,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 check_height(output, footprints, wall_sets)
             baked = render_ground_motion(render_settings, output, scene_sets, color_blocks=not design_back, materials=materials,
                                          base=ground, used=used, hidden_pixels=hidden_pixels,
-                                         motion_overlap_blocks=motion_overlap_blocks)
+                                         diagnostics=diagnostics)
+            if order is not None:
+                preview_detail += " · " + motion_notice(diagnostics)
             motion_image = None
             if baked:
                 motion_image, output["ground"]["motion"] = baked

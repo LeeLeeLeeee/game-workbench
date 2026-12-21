@@ -109,7 +109,7 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (Ro
       lower: { ...frame.variants.lower, images: frame.variants.lower.images.map(encode) }
     }
   })
-  return JSON.parse(execFileSync('python3', ['-c', [
+  const script = [
     'import base64, json, sys',
     'from PIL import Image',
     'from map_geometry import render_ground, render_ground_motion',
@@ -118,7 +118,7 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (Ro
     '    t["tiles"] = {int(k): image(v) for k, v in t["tiles"].items()}',
     '    t["lowerImage"] = image(t["lowerImage"])',
     '    for v in t.get("variants", {}).values(): v["images"] = [image(i) for i in v["images"]]',
-    's, maps, sets, materials = json.load(sys.stdin)',
+    'with open(sys.argv[1], encoding="utf-8") as src: s, maps, sets, materials = json.load(src)',
     'materials = {name: image(i) for name, i in materials.items()}',
     'for t in sets:',
     '    frame(t)',
@@ -137,13 +137,21 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (Ro
     '    if motion: result.append([raw(motion[0]), motion[1]])',
     '    return result',
     'print(json.dumps([draw(m) for m in maps]))'
-  ].join('\n')], {
-    timeout: 30_000, killSignal: 'SIGKILL',
-    input: JSON.stringify([settings, cases, sets.map((set) => ({
+  ].join('\n')
+  // On macOS, Python sometimes blocks reading the synchronous child process input.
+  const dir = mkdtempSync(join(tmpdir(), 'wb-ground-input-'))
+  try {
+    const input = join(dir, 'input.json')
+    writeFileSync(input, JSON.stringify([settings, cases, sets.map((set) => ({
       ...set, ...encodeFrame(set), motion: set.motion && { ...set.motion, cuts: set.motion.cuts.map(encodeFrame) }
-    })), Object.fromEntries(Object.entries(materials).map(([id, material]) => [id, encode(material)]))]),
-    env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
-  }))
+    })), Object.fromEntries(Object.entries(materials).map(([id, material]) => [id, encode(material)]))]))
+    return JSON.parse(execFileSync('python3', ['-c', script, input], {
+      timeout: 30_000, killSignal: 'SIGKILL',
+      env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
+    }))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 function expectLayerParity(settings: MapSettings, map: Ground, sets: readonly (RoomTiles & { name?: string })[],
@@ -1084,3 +1092,174 @@ it.each(layer47Cases('motion').map((scene) => [scene.name, scene] as const))(
     expect(baked.motion.groups.map(({ tileset }) => tileset)).toEqual(['rcov', 'wcov'])
     expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
   })
+
+it.each(['side', 'top-down', 'quarter'] as const)('ignores a hidden repeat beneath a 47-tile overlay replacement in %s', view => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view, tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const terrains = map.terrains.map(t => t.id === 'sand' ? { ...t, draw: false as const, material: 'repeat' } : t)
+  const sets = [{ ...fixture(settings, 47), name: 'path', upper: 'grass', lower: 'sand' }, layerTiles(settings, 'grass', layerColors[1])]
+  const repeat = roomImage(16, 16)
+  repeat.data.fill(255)
+  const { result } = expectLayerParity(settings, { ...map, terrains }, sets, { repeat })
+  expect(result.blockedCorners).toBe(0)
+  expect(result).toEqual(renderRoomGround(settings, { ...map, terrains }, sets))
+})
+
+it('preserves rectangular quarter tiles outside the corner layer footprint', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const pair = { ...fixture(settings, 16), upper: 'grass', lower: 'sand' }
+  for (const tile of [...Object.values(pair.tiles), pair.lowerImage]) {
+    for (let i = 3; i < tile.data.length; i += 4) tile.data[i] = 255
+  }
+  const legacy = renderRoomGround(settings, { terrains: map.terrains, terrain: map.terrain }, [pair])
+  const { result } = expectLayerParity(settings, map, [pair])
+  expect(pixel(legacy.image, 57, 0)[3]).toBe(255)
+  expect(result.image.data.filter((value, i) => value !== legacy.image.data[i]).length).toBe(0)
+})
+
+it.each([[10, 1496], [8, 1024]])('composites a translucent quarter overlay once at tile width %i', (tileSize, painted) => {
+  const settings: MapSettings = { size: [8, 8], tileSize, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'sand', 'sand', 'sand'])
+  const sand = layerTiles(settings, 'sand', layerColors[0], 128)
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  for (const set of tileSize === 8 ? [sand] : [sand, layerPair(grass, sand, 0)]) {
+    const { result } = expectLayerParity(settings, map, [set])
+    const alpha = result.image.data.filter((value, i) => i % 4 === 3 && value > 0)
+    expect(alpha.length).toBe(painted)
+    expect(alpha.filter(value => value !== 128).length, set.name).toBe(0)
+  }
+})
+
+it('preserves the cell and corner blend of an existing 8×4 translucent quarter pair', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 8, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'sand', 'sand', 'sand'])
+  const pair = layerPair(layerTiles(settings, 'grass', layerColors[1]), layerTiles(settings, 'sand', layerColors[0], 128), 0)
+  const legacy = renderRoomGround(settings, { terrains: map.terrains, terrain: map.terrain }, [pair])
+  const { result } = expectLayerParity(settings, map, [pair])
+  expect(result.image.data.filter((value, i) => i % 4 === 3 && value === 192)).toHaveLength(1024)
+  expectSamePixels(result.image, legacy.image, 'no shared edges at even height')
+})
+
+const moving = (first: RoomTiles & { name: string }, last: RoomTiles) =>
+  ({ ...first, motion: { cuts: [first, first, first, last], durations: [120, 100, 160, 200] } })
+
+it.each(['side', 'top-down', 'quarter'] as const)('keeps moving pairs and covers disjoint in Godot draw order in %s', view => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view, tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'stone'])
+  const pair = (upper: string, lower: string) =>
+    layerPair(layerTiles(settings, 'grass', upper), layerTiles(settings, 'sand', lower), 0)
+  const cover = (color: string) => {
+    const set = layerTiles(settings, 'stone', color, 128)
+    // Leave an opaque interior that must keep moving away from the shared edge.
+    set.tiles[15] = layerTiles(settings, 'stone', color).tiles[15]
+    return set
+  }
+  const sets = [moving(pair(layerColors[1], layerColors[0]), pair('#ad564c', '#896154')),
+    moving(cover(layerColors[2]), cover('#324d62'))]
+  const { result, motion } = expectLayerParity(settings, map, sets)
+  const baked = renderGroundMotion(settings, map, sets, undefined, result.image)!
+  expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
+  expect(baked.motion.groups.map(group => group.tileset)).toEqual(['grass_sand', 'stone'])
+  const w = settings.tileSize, h = mapTileHeight(settings)
+  const drawn = new Set<number>()
+  let covered = 0
+  for (const { rows, places, durations } of baked.motion.groups) {
+    const group = new Set<number>()
+    for (const [left, top, row] of places) {
+      for (let k = 0; k < durations.length; k++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (pixel(baked.image, x + k * w, (rows[0] + row) * h + y)[3]) group.add((top + y) * result.image.width + left + x)
+      }
+    }
+    for (const i of group) {
+      if (drawn.has(i)) covered++
+      drawn.add(i)
+    }
+  }
+  // These pixels were drawn twice in the atlas before paired layers participated in overlap checks.
+  expect(covered).toBe(0)
+  expect(result.motionOverlaps).toBe({ side: 939, 'top-down': 896, quarter: 224 }[view])
+})
+
+it('tracks an animated unpainted 47-tile foundation under a moving cover', () => {
+  const { settings, map, sets } = layer47Cases('expected').find(({ name }) => name === 'a-three-sand-grass-water')!
+  const [way] = sets
+  const room = { ...map, terrain: [['grass', 'grass', 'water'], ['grass', 'water', 'water'], ['water', 'water', 'water']],
+    terrains: [...map.terrains, { id: 'void', name: 'void', color: '#101018' }], terrainOrder: ['void', 'sand', 'water', 'grass'] }
+  const foundation = { ...way, name: 'foundation', upper: 'sand', lower: 'void' }
+  const later = { ...foundation, tiles: { ...foundation.tiles, 255: layerTiles(settings, 'sand', '#607890').tiles[15] } }
+  const water = layerTiles(settings, 'water', layerColors[3], 128)
+  const { result } = expectLayerParity(settings, room, [moving(foundation, later), way,
+    moving(water, layerTiles(settings, 'water', '#487890', 128))])
+  expect(result.layer47).toBe('way')
+  expect(result.motionOverlaps).toBeGreaterThan(0)
+})
+
+it('discards the motion of a cell replaced by an overlay next to hidden terrain', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const terrains = map.terrains.map(t => t.id === 'sand' ? { ...t, draw: false as const } : t)
+  const pair = (color: string) => layerPair(layerTiles(settings, 'grass', color), layerTiles(settings, 'sand', layerColors[0]), 0)
+  const { result } = expectLayerParity(settings, { ...map, terrains }, [
+    moving(pair(layerColors[1]), pair('#ad564c')),
+    moving(layerTiles(settings, 'grass', layerColors[2]), layerTiles(settings, 'grass', '#324d62'))])
+  expect(result.motionOverlaps).toBe(0)
+})
+
+function movingWater() {
+  const size = 8, tileSize = 16
+  const settings: MapSettings = { size: [size, size], tileSize, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(size, ['sand', 'water', 'sand', 'water'])
+  map.terrain[size - 1][size / 2 - 1] = 'water'
+  const sand = layerTiles(settings, 'sand', layerColors[0])
+  const pair = (color: string) => layerPair(layerTiles(settings, 'grass', color), sand, 0)
+  const cover = (color: string) => {
+    const set = layerTiles(settings, 'water', color, 128)
+    set.tiles[15] = layerTiles(settings, 'water', color).tiles[15]
+    return set
+  }
+  const sets = [moving(pair(layerColors[1]), pair('#ad564c')), moving(cover(layerColors[3]), cover('#324d62'))]
+  return { settings, map, sets }
+}
+
+it('keeps water moving over static parts of a moving pair', () => {
+  const { settings, map, sets } = movingWater()
+  // The eight boundary tiles have 126 water pixels each. The rest are fully underwater or dry.
+  for (const frame of new Set(sets[1].motion.cuts)) {
+    const color = frame.tiles[15].data.slice(0, 4)
+    color[3] = 128
+    for (const mask of [4, 6, 14]) {
+      const data = frame.tiles[mask].data
+      data.fill(0)
+      if (mask !== 4) for (let i = 0; i < 126; i++) data.set(color, i * 4)
+    }
+  }
+  const { result } = expectLayerParity(settings, map, sets)
+  const baked = renderGroundMotion(settings, map, sets)!
+  const [water] = baked.motion.groups
+  let count = 0
+  for (const [, , row] of water.places) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      if (pixel(baked.image, x, (water.rows[0] + row) * 16 + y)[3]) count++
+    }
+  }
+  expect([water.tileset, count, result.motionOverlaps]).toEqual(['water', 8304, 0])
+})
+
+it('renders the still without sampling motion cuts on every terrain edit', () => {
+  const { settings, map, sets } = movingWater()
+  let reads = 0
+  for (const { motion } of sets) {
+    const cuts = motion.cuts
+    Object.defineProperty(motion, 'cuts', { get() { reads++; return cuts } })
+  }
+  expect(renderRoomGround(settings, map, sets).image.width).toBe(128)
+  expect(reads).toBe(0)
+})
+
+it('locates overlapping motion by cell and tileset in both renderers', () => {
+  const { settings, map, sets } = movingWater()
+  sets[0].motion.cuts[3] = layerPair(layerTiles(settings, 'grass', layerColors[1]), layerTiles(settings, 'sand', '#895f40'), 0)
+  const { result } = expectLayerParity(settings, map, sets)
+  expect(result.motionOverlapCells).toContainEqual({ cell: [4, 0], tilesets: ['grass_sand', 'water'] })
+})

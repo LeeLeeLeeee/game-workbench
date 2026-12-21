@@ -55,9 +55,20 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 			if _links.picked_key(key_id):
 				continue
 		var sprite := _item_sprite(item, item_assets.get(item.get("asset", ""), {}))
-		if sprite != null:
+		if sprite == null:
+			continue
+		var point: Node2D = sprite
+		if int(data.get("version", 0)) >= 3:
+			# Measure pickup distance on the ground. Only the picture follows the floor height.
+			point = Node2D.new()
+			point.name = sprite.name
+			point.position = sprite.position
+			sprite.position = Vector2.ZERO
+			point.add_child(sprite)
+			room.add_actor(point, order, sprite)
+		else:
 			room.add_actor(sprite, order)
-			_pickups.append({"node": sprite, "key_id": key_id})
+		_pickups.append({"node": point, "key_id": key_id})
 	_total = _pickups.size()
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):

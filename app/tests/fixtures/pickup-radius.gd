@@ -15,6 +15,11 @@ func _run() -> void:
 	var objects: Node = current_scene.get("objects")
 	var padded: Node2D = room.get_node("padded")
 	var small: Node2D = room.get_node("small")
+	var anchors := []
+	for item: Node2D in [padded, small]:
+		var picture: Node2D = item if item is Sprite2D else item.find_children("*", "Sprite2D", true, false)[0]
+		anchors.append([item.position.x, item.position.y, room.to_local(picture.global_position).y])
+	print("PICKUP_ANCHORS " + JSON.stringify(anchors))
 	var axis := Vector2.DOWN
 	if room.view == "side":
 		axis = Vector2.RIGHT
