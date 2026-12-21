@@ -98,11 +98,16 @@ export function roomExitHeightBlocks(map: MapOutput) {
   const [width, height] = map.size
   return map.exits.flatMap(({ id, cell }, index) => {
     if (!walkable(map, cell)) return []
-    const neighbors = directions.map(direction => add(cell, direction)).filter(point => walkable(map, point))
-    if (!neighbors.length || neighbors.some(point => edge(cell, point))) return []
+    // Keep the arrival order in room_links.gd (_inside): nearer edge first, horizontal on a tie.
     const [x, y] = cell
-    const inward: Point = [x === 0 ? 1 : x === width - 1 ? -1 : 0, y === 0 ? 1 : y === height - 1 ? -1 : 0]
-    const inner = neighbors.find(point => point[0] === x + inward[0] && point[1] === y + inward[1]) ?? neighbors[0]
+    const inwardX = x < width / 2 ? 1 : -1
+    const inwardY = y < height / 2 ? 1 : -1
+    const horizontal: Point[] = [[x + inwardX, y], [x - inwardX, y]]
+    const vertical: Point[] = [[x, y + inwardY], [x, y - inwardY]]
+    const nearerY = Math.min(y, height - 1 - y) < Math.min(x, width - 1 - x)
+    const inner = (nearerY ? [...vertical, ...horizontal] : [...horizontal, ...vertical])
+      .find(point => walkable(map, point))
+    if (!inner || edge(cell, inner)) return []
     const message = `출입구 칸 (${cell.join(', ')})과 안쪽 칸 (${inner.join(', ')})의 높이가 이어지지 않습니다. ${exitHeightRepair}`
     return [{ id, index, cell, inner, message }]
   })

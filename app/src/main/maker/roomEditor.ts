@@ -2061,7 +2061,10 @@ export function saveRoomVersion(game: string, name: string, revision: string): R
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
       const { settings, placement } = workingPlacement(game, name, files)
-      requireConnectedExitHeights(placement)
+      if (placement.version === 3 && placement.exits.length) {
+        const { props, inferred } = roomResources(game, settings, placement, placement.unusedTilesets ?? [])
+        requireConnectedExitHeights(writeMapOutput(placement, roomFootprints(props), inferred))
+      }
       const { versions, latest } = roomVersions(game, name, settings)
       if (latest && sameRoomVersion(latest, placement)) throw new Error(`${versions[0].version}판과 같습니다. 저장할 것이 없습니다.`)
       addRoomVersion(game, name, placement)
@@ -2261,10 +2264,10 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
+      requireConnectedExitHeights(room.placement)
       const { placement } = workingPlacement(game, name, files)
       const { versions, latest } = roomVersions(game, name, room.settings)
       const newest = latest && sameRoomVersion(latest, placement) ? versions[0].version : undefined
-      if (newest === undefined) requireConnectedExitHeights(placement)
       if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
       else refreshInstalledRoomRuntime(game, scripts)
       prepareInstalledSideRooms(game, name, scripts)
@@ -2273,7 +2276,6 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
       const scene = writeRoomScene(game, name, files, room, revision, scripts, (content) => {
         if (existing && existing.content === content && sceneStillMade(game, existing, scripts)) return existing
         // A scene made from other materials or another add-on keeps its number: this room gets a new one.
-        if (existing) requireConnectedExitHeights(placement)
         if (newest === undefined || existing) version = addRoomVersion(game, name, placement).version
         return version ?? nextRoomVersion(game, name)
       })

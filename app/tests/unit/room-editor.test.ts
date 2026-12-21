@@ -2383,6 +2383,31 @@ it('keeps a draft whose quarter-view exit crosses a step and accepts it after ad
   expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: true })
 })
 
+it('checks the current prop footprint before saving or trying a quarter-view room version', () => {
+  const wide = roomWithWideProp()
+  const name = 'exit_footprint_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const initial = openRoom(game, name)
+  const raised = raiseCells(initial.placement, [[5, 3], [6, 3]])
+  const draft = writeMapOutput({
+    ...raised,
+    exits: [{ id: 'east', cell: [7, 3] }],
+    props: [{ name: 'test_prop', x: 5, y: 3, pass: 'block', order: 0 }],
+    passEdits: [{ x: 7, y: 2, pass: 'block' }, { x: 7, y: 4, pass: 'block' }]
+  }, roomFootprints(wide.props))
+  const saved = saveRoom(game, name, randomUUID(), initial.revision, draft, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(readPlacement(game, name).pass[3][6]).toBe('#')
+
+  const file = join(registeredRoomPath(game, 'test_prop'), 'prop.json')
+  writeJsonAtomic(file, { ...JSON.parse(readFileSync(file, 'utf8')), footprint: [1, 1] })
+  const current = openRoom(game, name)
+  expect(current.placement.pass[3][6]).toBe('.')
+  const message = expect.stringMatching(/출입구 칸 \(7, 3\)과 안쪽 칸 \(6, 3\).*계단/)
+  expect.soft(saveRoomVersion(game, name, current.revision)).toMatchObject({ ok: false, message })
+  expect.soft(tryRoomVersion(game, name, current.revision, addonScripts)).toMatchObject({ ok: false, message })
+})
+
 it('publishes a height-only edit with permission and records the height-face material', () => {
   makeWallRoom(resolve('.'), game, true)
   const name = 'raised_room'

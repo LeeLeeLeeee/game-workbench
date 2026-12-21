@@ -43,7 +43,7 @@ it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters th
   }
 
   try {
-    write('project.godot', '[application]\nconfig/name="Room links test"\n')
+    write('project.godot', '[application]\nconfig/name="Room links test"\n[display]\nwindow/size/viewport_width=320\nwindow/size/viewport_height=240\n')
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
     for (const file of previewScripts) {
       if (existsSync(join(addon, file))) copyFileSync(join(addon, file), join(project, file))
@@ -59,7 +59,8 @@ it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters th
     png('source/map-ground.png', 96, 64)
     write('source/map.json', JSON.stringify({ ...map, exits: [
       { ...frames, id: 'gate', cell: [5, 2], opens: 'enemy-clear', link: { room: 'bell', exit: 'west' } },
-      { ...frames, id: 'missing', cell: [0, 2], link: { room: 'unfinished', exit: 'west', roomTitle: '큰 종 아래' } }
+      { ...frames, id: 'missing', cell: [1, 2], link: { room: 'unfinished', exit: 'west', roomTitle: '큰 종 아래' } },
+      { id: 'very_long_key_door_'.repeat(8), cell: [0, 2], opens: 'key' }
     ] }))
     write('quarter/preview.tscn', scene)
     png('quarter/map-ground.png', 80, 40)
@@ -73,11 +74,12 @@ it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters th
       'map_folder = "res://assets/bell"\nmap_json = ' + JSON.stringify(JSON.stringify(installed)) + '\n')
     write('generated/rooms/bell/2/room.tscn', scene)
 
-    const checks = ['CLOSED', 'OPEN_FRAME', 'MISSING', 'LOCKED_NOTICE', 'COUNT_NOTICE', 'STAYED', 'OPEN_NOTICE', 'OPENED', 'ARRIVED',
-      'QUARTER_OUT_OF_RANGE', 'QUARTER_LOCKED', 'QUARTER_OPEN', 'QUARTER_OPEN_NOTICE_EXPIRED']
+    const checks = ['CLOSED', 'OPEN_FRAME', 'MISSING', 'LOCKED_NOTICE', 'COUNT_NOTICE', 'STAYED', 'OPENED', 'ARRIVED',
+      'QUARTER_OUT_OF_RANGE', 'QUARTER_LOCKED', 'QUARTER_OPEN', 'QUARTER_OPEN_NOTICE_EXPIRED',
+      'LOCK_WITH_LINK_ERROR', 'LONG_LABEL_FITS', 'INFO_RETURNS_AFTER_WRAP', 'OPEN_WITH_LINK_ERROR', 'LOCK_RETURNS_AFTER_OPEN', 'DOWN_CLEARS_LOCK', 'DOWN_CLEARS_OPEN_TIMER']
     const args = ['--fixed-fps', '60', '--script', 'res://test.gd']
     const source = run(project, ...args)
-    for (const check of checks) expect(source).toContain(check + ' true')
+    for (const check of checks) expect.soft(source).toContain(check + ' true')
 
     write('export_presets.cfg', [
       '[preset.0]', 'name="macOS"', 'platform="macOS"', 'runnable=true',

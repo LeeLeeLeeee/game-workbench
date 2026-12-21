@@ -775,12 +775,15 @@ test('quarter room marks a blocked entrance on a color-block floor and opens onl
 })
 
 for (const obstacle of ['wall', 'height'] as const) {
-  test(`quarter room marks an isolated entrance blocked by ${obstacle}`, async () => {
+  test(`quarter room marks an entrance whose inner cell is blocked by ${obstacle}`, async () => {
     const fixture = createRoomWithSentDoodle(game, 'quarter')
     const edited = readPlacement(game, sentDoodleRoom)
     const blocked = [[0, 2], [0, 4], [1, 2], [1, 4]]
       .map(([x, y]) => ({ x, y, pass: 'block' as const }))
-    const base = { ...edited, exits: [{ id: 'west', cell: [0, 3] as Point }], passEdits: blocked }
+    const passEdits = obstacle === 'height'
+      ? blocked.map(edit => edit.x === 0 && edit.y === 2 ? { ...edit, pass: 'walk' as const } : edit)
+      : blocked
+    const base = { ...edited, exits: [{ id: 'west', cell: [0, 3] as Point }], passEdits }
     const walls = base.walls.map((row, y) => row.map((wall, x) => x === 1 && y === 3 ? 'gray_wall' : wall))
     const wallPieces = base.wallPieces.map((row, y) => row.map((piece, x) => x === 1 && y === 3 ? 0 : piece))
     const heights = base.terrain.map((row, y) => row.map((_, x) => x === 1 && y === 3 ? '1' : '0').join(''))

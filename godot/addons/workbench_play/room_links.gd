@@ -166,6 +166,7 @@ func _exit_at(mover: Node2D) -> String:
 	return _room.exit_at(mover.position - Vector2(0, 0.001))
 
 func _inside(id: String) -> Vector2:
+	# The editor checks this arrival order in heightGeometry.ts (roomExitHeightBlocks).
 	var spot := _room.exit_spot(id)
 	var cell := _room.cell_at(spot - Vector2(0, 0.001))
 	var inward := 1 if cell.x < _room.size.x / 2.0 else -1
@@ -182,9 +183,16 @@ func _inside(id: String) -> Vector2:
 	return spot
 
 func _process(delta: float) -> void:
-	_fit_key_notice()
-	if _changing or _hero_down():
+	if _hero_down():
+		_label.text = ""
+		_open_notice_left = 0.0
+		if is_instance_valid(_key_notice):
+			_key_notice.hide()
+			_key_notice.queue_free()
 		return
+	if _changing:
+		return
+	_fit_key_notice()
 	_open_notice_left = maxf(0.0, _open_notice_left - delta)
 	var enemies := get_tree().get_node_count_in_group(ENEMY)
 	if enemies > 0:
@@ -207,14 +215,17 @@ func _process(delta: float) -> void:
 		var link: Variant = _exits[id].get("link")
 		if link is Dictionary:
 			_follow(link)
-	if not _notice.is_empty():
-		_label.text = _notice
-		return
+	var lines: Array[String] = []
 	if _open_notice_left > 0.0:
-		_label.text = "문이 열렸습니다"
-		return
+		lines.append("문이 열렸습니다")
 	var nearby := _nearby_closed_exit(_room.to_local(mover.global_position))
-	_label.text = _locked_notice(nearby, enemies) if not nearby.is_empty() else "" if id.is_empty() else door_name(id)
+	if not nearby.is_empty():
+		lines.append(_locked_notice(nearby, enemies))
+	if not _notice.is_empty():
+		lines.append(_notice)
+	if lines.is_empty() and not id.is_empty():
+		lines.append(door_name(id))
+	_label.text = "\n".join(lines)
 
 func _nearby_closed_exit(at: Vector2) -> String:
 	# Like pickups, measure from the player's foot in cell units in all three views.
@@ -232,11 +243,11 @@ func _nearby_closed_exit(at: Vector2) -> String:
 func _locked_notice(id: String, enemies: int) -> String:
 	match _closed[id]:
 		"enemy-clear":
-			return "%s · 남은 적 %d" % [door_name(id), enemies]
+			return "남은 적 %d · %s" % [enemies, door_name(id)]
 		"key":
-			return "%s · 열쇠 필요" % door_name(id)
+			return "열쇠 필요 · %s" % door_name(id)
 		"switch":
-			return "%s · 스위치 필요" % door_name(id)
+			return "스위치 필요 · %s" % door_name(id)
 	return door_name(id)
 
 ## How play text names an exit's door (W60f review 8): 「「west」 문」 for a 「출구 이름」 typed in the editor, plain 「문」
