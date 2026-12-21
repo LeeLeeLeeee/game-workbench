@@ -94,11 +94,13 @@ const assets: AssetsApi = {
 
 const maker: MakerApi = {
   makerMapAssets: invoke('makerMapAssets'),
+  makerRoomWalls: invoke('makerRoomWalls'),
   makerMapCompatibility: invoke('makerMapCompatibility'),
   makerRoomOpen: invoke('makerRoomOpen'),
   makerRoomCreate: invoke('makerRoomCreate'),
   makerRoomSave: invoke('makerRoomSave'),
   makerRoomImportPicture: invoke('makerRoomImportPicture'),
+  makerRoomLinkedIds: (...args) => ipcRenderer.sendSync(IPC.makerRoomLinkedIds, ...args) as InvokeResult<'makerRoomLinkedIds'>,
   makerRoomDraft: (...args) => ipcRenderer.sendSync(IPC.makerRoomDraft, ...args) as InvokeResult<'makerRoomDraft'>,
   makerRoomScene: invoke('makerRoomScene'),
   makerRoomAcknowledgeResize: invoke('makerRoomAcknowledgeResize'),

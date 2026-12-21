@@ -39,7 +39,7 @@ import { readMapCompatibility } from './mapCompatibility'
 import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, roomTerrainMaterialNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
-import { roomResources } from './roomResources'
+import { readRoomWalls, roomResources } from './roomResources'
 import { installedRoomRuntime, previewScripts, refreshInstalledRoomRuntime, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
@@ -474,7 +474,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     tiles: resources.tiles, materials: resources.materials, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
     ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
-    warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
+    warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
     drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name),
     versions: savedVersions
@@ -740,6 +740,12 @@ export function gameRoomFormats(game: string): AixelRoomFormat[] {
   })
 }
 
+export function changedRoomWalls(game: string, name: string, revision?: string) {
+  const { work, made, inGame } = readRoomData(roomFiles(game, name))
+  const walls = readRoomWalls(game, roomSettings(game, name, work ?? inGame ?? made))
+  return walls.wallRevision === revision ? null : walls
+}
+
 function roomLinkTitle(game: string, files: RoomFiles): string {
   return readAssetInfo(registeredDirectory(game, files.name)).displayName ?? makeDisplayName(game, files.name)
 }
@@ -748,7 +754,7 @@ function roomLinkTitle(game: string, files: RoomFiles): string {
  * The rooms an exit here can lead to, and the other rooms' exits that lead here (B22, W99). The second counts every copy of
  * every side room, listed or not (W99 g1 review 4): the game plays its copy until that room goes in again.
  */
-function sideRoomLinks(game: string, current: string): { linkRooms: RoomLinkRoom[]; linksHere: RoomLinkHere[] } {
+function sideRoomLinks(game: string, current: string, incomingOnly = false): { linkRooms: RoomLinkRoom[]; linksHere: RoomLinkHere[] } {
   const linkRooms: RoomLinkRoom[] = []
   const linksHere = new Map<string, RoomLinkHere>()
   for (const [name, registered] of sideRoomNames(game, current)) {
@@ -765,6 +771,7 @@ function sideRoomLinks(game: string, current: string): { linkRooms: RoomLinkRoom
           if (room === current && typeof exit === 'string') linksHere.set(`${name}\n${entry.id}\n${exit}`, { room: name, title: titleOf(), exit: entry.id, to: exit })
         }
       }
+      if (incomingOnly) continue
       const raw = work ?? inGame ?? made
       if (!isRecord(raw)) continue
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
@@ -773,6 +780,10 @@ function sideRoomLinks(game: string, current: string): { linkRooms: RoomLinkRoom
     } catch { /* A room that cannot be read is not offered. */ }
   }
   return { linkRooms: linkRooms.sort((a, b) => a.title.localeCompare(b.title, 'ko')), linksHere: [...linksHere.values()] }
+}
+
+export function incomingRoomLinks(game: string, name: string) {
+  return sideRoomLinks(game, name, true).linksHere
 }
 
 function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean {
@@ -1524,7 +1535,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
       ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game),
         props: selectedResources.props, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
-        warnings: selectedResources.warnings, wallSetProblems: selectedResources.wallSetProblems,
+        warnings: selectedResources.warnings, wallRevision: selectedResources.wallRevision, wallSetProblems: selectedResources.wallSetProblems,
         originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
           ? room.originalGround : null,
         originalPreview: null, originalPreviewMatchesPlacement: false })
@@ -1605,7 +1616,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game),
-    actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
+    actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
@@ -1616,7 +1627,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
 }
 
 export function saveRoom(game: string, name: string, session: string, revision: string, placement: RoomPlacement,
-  confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[]): RoomSave {
+  confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims: string[] = []): RoomSave {
   const draft = roomDraftPath(name, session)
   const draftFile = resolveInside(game, draft)
   try {
@@ -1671,6 +1682,18 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       }
       const remaining: RoomDraft | null = stagedDraft(staged)
         ? { base: next, placement: equal(staged.placement, placement) ? next : checkPlacement(staged.placement, settings) } : null
+      // Only renames the editor said (review 4), and only where the old name is gone and the new one is new in this save.
+      const has = (exits: MapExit[], id: string) => exits.some((exit) => exit.id === id)
+      const renamesHere = new Map((Array.isArray(renames) ? renames : []).flatMap((rename): [string, string][] =>
+        isRecord(rename) && typeof rename.from === 'string' && typeof rename.to === 'string' &&
+        has(previous.exits, rename.from) && !has(next.exits, rename.from) && has(next.exits, rename.to) && !has(previous.exits, rename.to)
+          ? [[rename.from, rename.to]] : []))
+      // An edit may have waited behind another save. Recheck new names and removed destinations at the write boundary.
+      const removed = previous.exits.filter(({ id }) => !has(next.exits, id) && !renamesHere.has(id))
+      const incoming = claims.length || removed.length ? incomingRoomLinks(game, name) : []
+      const taken = claims.find(id => has(next.exits, id) && !has(previous.exits, id) && incoming.some(link => link.to === id))
+      if (taken) throw new Error(`「${taken}」 · 다른 방 연결이 쓰는 이름 · 초안을 열어 다른 이름을 쓰세요.`)
+      const disconnected = [...new Set(incoming.filter(link => has(removed, link.to)).map(link => link.title))]
       if (revision !== files.revision()) throw new Error(conflict)
       writeJsonAtomic(files.placement, keepLegacyShadowFields(next, rawPrevious))
       const saved = files.revision()
@@ -1678,12 +1701,6 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       else rmSync(draftFile, { force: true })
       const returnLinks: { room: string; exit: string }[] = []
       let returnLinkProblem: string | undefined
-      // Only renames the editor said (review 4), and only where the old name is gone and the new one is new in this save.
-      const has = (exits: MapExit[], id: string) => exits.some((exit) => exit.id === id)
-      const renamesHere = new Map((Array.isArray(renames) ? renames : []).flatMap((rename): [string, string][] =>
-        isRecord(rename) && typeof rename.from === 'string' && typeof rename.to === 'string' &&
-        has(previous.exits, rename.from) && !has(next.exits, rename.from) && has(next.exits, rename.to) && !has(previous.exits, rename.to)
-          ? [[rename.from, rename.to]] : []))
       const { renamed, problems } = renamesHere.size ? renameLinksTo(game, files, renamesHere) : { renamed: [], problems: [] }
       if (problems.length) returnLinkProblem = problems.join(' ')
       for (const exit of next.exits) {
@@ -1697,7 +1714,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       }
       const added = next.exits.filter(({ id, link }) => !link && !previous.exits.some((old) => old.id === id))
       const pairedLinks = added.length ? pairWaitingLinks(game, files, added) : []
-      return { ok: true, revision: saved, ...(returnLinks.length ? { returnLinks } : {}), ...(returnLinkProblem ? { returnLinkProblem } : {}),
+      return { ok: true, revision: saved, ...(disconnected.length ? { disconnected } : {}), ...(returnLinks.length ? { returnLinks } : {}), ...(returnLinkProblem ? { returnLinkProblem } : {}),
         ...(pairedLinks.length ? { pairedLinks } : {}), ...(renamed.length ? { renamedLinks: renamed } : {}) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error), draft: existsSync(draftFile) ? draft : '' } }

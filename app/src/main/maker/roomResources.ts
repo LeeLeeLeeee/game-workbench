@@ -117,30 +117,15 @@ function tilesetMotionCuts(durations: number[], [tiles, lower, variants]: PNG[],
   }
 }
 
-export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls'>>, unusedTilesets: readonly string[], includePropLayers = false) {
-  const store = createMakeStore(game)
+function registeredNames(game: string) {
   const registeredRoot = dirname(registeredDirectory(game, 'room'))
-  const candidates = existsSync(registeredRoot)
+  return existsSync(registeredRoot)
     ? readdirSync(resolveInside(game, relative(game, registeredRoot), { allowSymlink: true }), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && ASSET_NAME.test(entry.name)).map((entry) => entry.name)
     : []
-  const names = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name), ...candidates])
-  const declared = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name)])
-  const terrainIds = new Set(map.terrains.map((t) => t.id))
-  const tiles: RoomSnapshot['tiles'] = {}
-  const materials: NonNullable<RoomSnapshot['materials']> = Object.create(null)
-  const inferred: MapV2['tilesets'] = []
-  const tilesetReviews: string[] = []
-  const warnings: string[] = []
-  const wallSetProblems: string[] = []
-  const props: RoomSnapshot['props'] = Object.create(null)
-  const actors: RoomSnapshot['actors'] = Object.create(null)
-  const items: NonNullable<RoomSnapshot['items']> = Object.create(null)
-  const wallSets: RoomSnapshot['wallSets'] = Object.create(null)
-  const materialRevisions: RoomMaterialRevisions = { tilesets: Object.create(null), wallSets: Object.create(null) }
-  const [w, h] = [settings.tileSize, mapTileHeight(settings)]
+}
 
+function resourceFiles(game: string) {
   const registeredSource = (name: string, metadata: string): string | null => {
     const dir = registeredDirectory(game, name)
     return existsSync(join(dir, metadata)) ? relative(game, dir) : null
@@ -149,6 +134,28 @@ export function roomResources(game: string, settings: MapSettings,
   const png = (from: string, name: string): PNG => PNG.sync.read(readFileSync(file(from, name)))
   // Strip PNG instances before IPC structured cloning.
   const pixels = ({ width, height, data }: PNG) => ({ width, height, data: new Uint8Array(data) })
+  return { registeredSource, file, png, pixels }
+}
+
+export function roomResources(game: string, settings: MapSettings,
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls'>>, unusedTilesets: readonly string[], includePropLayers = false) {
+  const store = createMakeStore(game)
+  const candidates = registeredNames(game)
+  const names = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name), ...candidates])
+  const declared = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name)])
+  const terrainIds = new Set(map.terrains.map((t) => t.id))
+  const tiles: RoomSnapshot['tiles'] = {}
+  const materials: NonNullable<RoomSnapshot['materials']> = Object.create(null)
+  const inferred: MapV2['tilesets'] = []
+  const tilesetReviews: string[] = []
+  const warnings: string[] = []
+  const props: RoomSnapshot['props'] = Object.create(null)
+  const actors: RoomSnapshot['actors'] = Object.create(null)
+  const items: NonNullable<RoomSnapshot['items']> = Object.create(null)
+  const materialRevisions: RoomMaterialRevisions = { tilesets: Object.create(null), wallSets: Object.create(null) }
+  const [w, h] = [settings.tileSize, mapTileHeight(settings)]
+
+  const { registeredSource, file, png, pixels } = resourceFiles(game)
 
   for (const name of names) {
     try {
@@ -354,8 +361,19 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)
     }
   }
+  const walls = readRoomWalls(game, settings, candidates, usedWallNames(map.walls), warnings)
+  materialRevisions.wallSets = walls.wallRevisions
+  return { tiles, materials, props, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings }
+}
+
+export function readRoomWalls(game: string, settings: MapSettings, candidates = registeredNames(game),
+  usedWalls = new Set<string>(), warnings: string[] = []) {
+  const { registeredSource, file, pixels } = resourceFiles(game)
+  const [w, h] = [settings.tileSize, mapTileHeight(settings)]
+  const wallSets: RoomSnapshot['wallSets'] = Object.create(null)
+  const wallRevisions: RoomMaterialRevisions['wallSets'] = Object.create(null)
+  const wallSetProblems: string[] = []
   if (wallView(settings.view)) {
-    const usedWalls = usedWallNames(map.walls)
     for (const name of new Set([...candidates, ...usedWalls])) {
       try {
         const from = registeredSource(name, 'wall.json')
@@ -394,7 +412,7 @@ export function roomResources(game: string, settings: MapSettings,
             output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, pieceHeight)])))
           wallSets[name] = { box: { variants }, height: output.highHeight, lowHeight: output.lowHeight,
             fallback: -1, masks: {}, high: variants[0], low: {}, displayName: readAssetInfo(dirname(file(from, 'wall.json'))).displayName }
-          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
+          wallRevisions[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
           continue
         }
         if (format === 'top-box') {
@@ -409,7 +427,7 @@ export function roomResources(game: string, settings: MapSettings,
             output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, w)])))
           wallSets[name] = { view: 'top-down', box: { variants }, height: w, lowHeight: w,
             fallback: -1, masks: {}, high: variants[0], low: {}, displayName }
-          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
+          wallRevisions[name] = hashRoomMaterial(metadata, bytes, ...legacyWallHashPictures(game, from, meta))
           continue
         }
         if (format === 'top-front') {
@@ -427,7 +445,7 @@ export function roomResources(game: string, settings: MapSettings,
             set.high[index] = flipX ? mirroredRoomImage(pixels(image)) : pixels(image)
           }
           wallSets[name] = set
-          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes)
+          wallRevisions[name] = hashRoomMaterial(metadata, bytes)
           continue
         }
         if (!propPoint([meta.columns, meta.fallback]) ||
@@ -456,13 +474,15 @@ export function roomResources(game: string, settings: MapSettings,
         }
         if (!Object.hasOwn(set.high, fallback) || set.masks[65] !== fallback) throw new Error()
         wallSets[name] = set
-        materialRevisions.wallSets[name] = hashRoomMaterial(metadata, highBytes, lowBytes)
+        wallRevisions[name] = hashRoomMaterial(metadata, highBytes, lowBytes)
       } catch {
         if (usedWalls.has(name)) warnings.push(`${name} 벽 그림을 읽을 수 없습니다.`)
       }
     }
   }
-  return { tiles, materials, props, actors, items, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
+  wallSetProblems.sort()
+  const wallRevision = JSON.stringify([wallRevisions, wallSetProblems, Object.values(wallSets).map(set => set.displayName)])
+  return { wallSets, wallRevisions, wallSetProblems, wallRevision }
 }
 
 function actorAnchor(frame: unknown) {

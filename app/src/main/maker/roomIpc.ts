@@ -12,7 +12,7 @@ import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, changedRoomWalls, createRoom, findAixelRooms, importRoomPicture, incomingRoomLinks, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -68,6 +68,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
+  handle('makerRoomWalls', (gameId, room, revision) => changedRoomWalls(getGame(gameId).path, room, revision))
   handle('makerMapCompatibility', (gameId) => readMapCompatibility(getGame(gameId).path))
   handle('makerRoomOpen', async (gameId, room, draft, choice, layout, edit) => {
     const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit)
@@ -79,8 +80,8 @@ export function registerRoomIpc(ctx: MainContext): void {
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
-  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm, restorePass, renames) =>
-    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass, renames))
+  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm, restorePass, renames, claims) =>
+    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass, renames, claims))
   handle('makerRoomImportPicture', async (gameId, room, from) => {
     if (from === 'design') return importRoomPicture(getGame(gameId).path, room, null)
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -88,6 +89,15 @@ export function registerRoomIpc(ctx: MainContext): void {
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     const picked = result.canceled ? undefined : result.filePaths[0]
     return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
+  })
+  ipcMain.on(IPC.makerRoomLinkedIds, (event, ...[gameId, room]: InvokeArgs<'makerRoomLinkedIds'>) => {
+    let result: InvokeResult<'makerRoomLinkedIds'>
+    try {
+      result = { ok: true, ids: incomingRoomLinks(getGame(gameId).path, room).map(({ to }) => to) }
+    } catch (error) {
+      result = { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+    event.returnValue = result
   })
   ipcMain.on(IPC.makerRoomDraft, (event, ...[gameId, room, session, placement, base]: InvokeArgs<'makerRoomDraft'>) => {
     let result: InvokeResult<'makerRoomDraft'>

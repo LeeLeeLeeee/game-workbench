@@ -193,6 +193,7 @@ export interface RoomSnapshot {
   recovery?: { draft: string; conflicts: RoomConflict[] }
   recoveryArchive?: string
   originalPreview: string | null
+  wallRevision?: string
   wallSetProblems: string[]
   originalPreviewMatchesPlacement: boolean
   originalGround: RegisteredRoomGround | null
@@ -221,7 +222,7 @@ export interface RoomRenamedLink { room: string; exit: string; inGame: boolean }
 export interface RoomExitRename { from: string; to: string }
 
 /** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
-export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
+export type RoomSave = { ok: true; revision: string; disconnected?: string[]; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
   pairedLinks?: { exit: string; link: RoomExitLink }[]; renamedLinks?: RoomRenamedLink[] } | { ok: false; message: string; draft: string }
 
 export function roomRenderPlacement(map: RoomPlacement, fallback?: HeightFaceColors): RoomPlacement {

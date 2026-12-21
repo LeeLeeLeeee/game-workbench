@@ -3028,6 +3028,152 @@ test('skips props and characters while painting or surrounding with walls', asyn
   expect(wallDraft().actors).toMatchObject([{ asset: 'wall_actor', at: roomCellFoot(wallSettings, [4, 0]) }])
 })
 
+async function holdFirstWallSave(failSecond = false) {
+  await app!.evaluate(({ ipcMain }, { channel, failSecond }) => {
+    type Handler = (...args: unknown[]) => unknown
+    const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const save = handlers.get(channel)!
+    ipcMain.removeHandler(channel)
+    ipcMain.handleOnce(channel, async (...args) => {
+      if (failSecond) ipcMain.handleOnce(channel, () => ({ ok: false, message: '벽 저장 시험 오류' }))
+      else ipcMain.handle(channel, save)
+      const result = await save(...args)
+      await new Promise<void>((resolve) => ipcMain.once('release-wall-save', () => resolve()))
+      return result
+    })
+  }, { channel: IPC.makerRoomSave, failSecond })
+  return () => app!.evaluate(({ ipcMain }) => { ipcMain.emit('release-wall-save') })
+}
+
+for (const fail of [false, true]) test(`roomedit waits for the last perimeter save before copying (failure: ${fail})`, async () => {
+  copyWallRoom(appDir, game)
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  await copyRoom()
+  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  await fillRoomFile(form, 'edge_copy')
+  const release = await holdFirstWallSave(fail)
+  try {
+    await wallClick([1, 0])
+    await expect.poll(() => wallDraft().walls[0][1]).toBe('gray_wall')
+    await wallClick([2, 0])
+    await form.getByLabel('둘레 벽도 이어받기').check()
+    await form.getByRole('button', { name: '새 방 만들기' }).click()
+  } finally {
+    await release()
+  }
+  if (fail) {
+    await expect(form.getByRole('alert')).toContainText('벽 저장 시험 오류', { timeout: 3000 })
+    expect(existsSync(placementPath(game, 'edge_copy'))).toBe(false)
+    return
+  }
+  await expect.poll(() => existsSync(placementPath(game, 'edge_copy'))).toBe(true)
+  expect(readPlacement(game, 'edge_copy').walls[0].slice(1, 3)).toEqual(['gray_wall', 'gray_wall'])
+})
+
+test('roomedit reloads changed wall art without losing the placement or undo', async () => {
+  copyWallRoom(appDir, game)
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  const release = await holdFirstWallSave()
+  try {
+    await wallClick([3, 3])
+    await expect.poll(() => wallDraft().walls[3][3]).toBe('gray_wall')
+    await wallClick([4, 3])
+    const path = join(registeredRoomPath(game, 'gray_wall'), 'walls.png')
+    const image = PNG.sync.read(readFileSync(path))
+    for (let i = 0; i < image.data.length; i += 4) image.data.set([245, 9, 168], i)
+    writeFileSync(path, PNG.sync.write(image))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(roomButton('벽 세트 다시 읽기')).toBeVisible({ timeout: 3000 })
+    await roomButton('벽 세트 다시 읽기').click()
+    await expect.poll(() => appBoard().locator('canvas.room-bitmap').evaluateAll((canvases: HTMLCanvasElement[]) => canvases.some((canvas) => {
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+      return data.some((red, i) => !(i % 4) && red === 245 && data[i + 1] === 9 && data[i + 2] === 168)
+    }))).toBe(true)
+  } finally {
+    await release()
+  }
+  await expect.poll(() => wallDraft().walls[3][4]).toBe('gray_wall')
+  await roomButton('되돌리기').click()
+  await expect.poll(() => wallDraft().walls[3][4]).toBeNull()
+  expect(wallDraft().walls[3][3]).toBe('gray_wall')
+  await roomButton('되돌리기').click()
+  await expect.poll(() => wallDraft().walls[3][3]).toBeNull()
+})
+
+test('roomedit keeps the last good wall set if a used bank can no longer be read', async () => {
+  copyWallRoom(appDir, game)
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  await wallClick([3, 3])
+  await expect.poll(() => wallDraft().walls[3][3]).toBe('gray_wall')
+  const file = join(registeredRoomPath(game, 'gray_wall'), 'walls.png')
+  const saved = readFileSync(file)
+  writeFileSync(file, 'broken')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await roomButton('벽 세트 다시 읽기').click({ timeout: 3000 })
+  await expect(room().getByText(/gray_wall.*칸 .*기존 그림 유지/)).toBeVisible()
+  expect(wallDraft().walls[3][3]).toBe('gray_wall')
+  writeFileSync(file, saved)
+  await roomButton('벽 세트 다시 읽기').click()
+  await expect(roomButton('벽 세트 다시 읽기')).toHaveCount(0)
+  await roomButton('되돌리기').click()
+  await expect.poll(() => wallDraft().walls[3][3]).toBeNull()
+})
+
+function linkFromOtherRoom(to: string) {
+  const file = placementPath(game, 'other_room')
+  const map = readPlacement(game, 'other_room')
+  map.exits = [{ id: 'gate', cell: [2, 1], link: { room: wallRoom, exit: to } }]
+  writeFileSync(file, JSON.stringify(map))
+}
+
+for (const check of ['reserve', 'delete']) test(`roomedit reads new incoming links before exit ${check}`, async () => {
+  copyWallRoom(appDir, game)
+  expect(createRoom(game, wallRoom, 'other_room', [8, 8], '옆 방')).toEqual({ ok: true })
+  await restart()
+  await openWallRoom()
+  await roomButton('출입구').click()
+  if (check === 'reserve') linkFromOtherRoom('exit_1')
+  await wallClick([2, 0])
+  await expect.poll(() => wallDraft().exits.length).toBe(1)
+  if (check === 'reserve') {
+    expect(wallDraft().exits[0].id).toBe('exit_2')
+    return
+  }
+  linkFromOtherRoom('exit_1')
+  await roomButton('출입구 빼기').click()
+  await expect.poll(() => wallDraft().exits.length).toBe(0)
+  await expect(room().getByText(/「옆 방」에서 오던 길 끊김/)).toBeVisible({ timeout: 3000 })
+})
+
+test('roomedit checks a queued new exit again at save time and keeps its draft', async () => {
+  copyWallRoom(appDir, game)
+  expect(createRoom(game, wallRoom, 'other_room', [8, 8], '옆 방')).toEqual({ ok: true })
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  const release = await holdFirstWallSave()
+  try {
+    await wallClick([3, 3])
+    await expect.poll(() => wallDraft().walls[3][3]).toBe('gray_wall')
+    await roomButton('출입구').click()
+    await wallClick([2, 0])
+    linkFromOtherRoom('exit_1')
+  } finally {
+    await release()
+  }
+  await expect(room().getByText(/exit_1.*다른 방 연결이 쓰는 이름/)).toBeVisible({ timeout: 3000 })
+  expect(wallDraft().exits).toHaveLength(0)
+  const drafts = join(game, '.workbench/room-drafts')
+  const file = readdirSync(drafts).find(file => file.startsWith(wallRoom + '--'))!
+  expect(JSON.parse(readFileSync(join(drafts, file), 'utf8')).placement.exits[0].id).toBe('exit_1')
+})
+
 test('previews wall strokes and saves on release, undoes them, and keeps existing walls and exits when surrounding a room', async ({}, testInfo) => {
   copyWallRoom(appDir, game)
   await restart()
