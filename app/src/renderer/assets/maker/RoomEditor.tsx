@@ -20,7 +20,7 @@ import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteS
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
-import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
+import { Button, Icon, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
 import { RoomExitConditionFields, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { RoomPlayerAttack } from './RoomPlayerAttack'
@@ -210,28 +210,38 @@ export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, waitFo
     } catch (error) { setProblem(errorText(error)) }
     finally { setBusy(null) }
   }
-  return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
-    <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
-    <label><input type="checkbox" checked={copyPerimeter && perimeterWalls > 0} disabled={perimeterWalls === 0}
-      onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기{perimeterWalls === 0 && <small> · 둘레 벽 없음</small>}</label>
-    <div className="room-create-title">
-      <label>화면 이름 <input value={displayName} maxLength={80} aria-describedby={`${id}-title`}
-        onChange={(event) => setDisplayName(event.target.value)} /></label>
-      <small id={`${id}-title`}>비우면 원래 이름 뒤에 빈 번호</small>
-    </div>
-    <div className="room-create-id">
-      {typedName === null
-        ? <span className="caption">파일 이름 {name} <Button variant="text" onClick={() => { setName(name); requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus()) }}>파일 이름 고치기</Button></span>
-        : <><label>파일 이름 <input id={`${id}-file`} name="room-id" value={typedName} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
-          onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
-        <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small></>}
-    </div>
-    <label>가로 칸 수 <input required type="number" min={8} max={128} value={size[0]} onChange={(event) => setSize([event.target.value, size[1]])} /></label>
-    <label>세로 칸 수 <input required type="number" min={8} max={128} value={size[1]} onChange={(event) => setSize([size[0], event.target.value])} /></label>
-    <Button type="submit" variant="primary" disabled={!!busy}>새 방 만들기</Button>
-    <Button onClick={() => { cancelled.current = true; onCancel() }} disabled={busy === 'creating'}>취소</Button>
-    {problem && <span role="alert">{problem}</span>}
-  </form>
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  const cancel = (): void => { cancelled.current = true; onCancel() }
+  return <dialog className="room-create-screen" aria-label="새 방" ref={dialog} onCancel={(event) => {
+    event.preventDefault()
+    if (busy !== 'creating') cancel()
+  }} onKeyDown={(event) => event.stopPropagation()}>
+    <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
+      <h2>새 방</h2>
+      <p>원본 방 · {source}</p>
+      <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
+      <label><input type="checkbox" checked={copyPerimeter && perimeterWalls > 0} disabled={perimeterWalls === 0}
+        onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기{perimeterWalls === 0 && <small> · 둘레 벽 없음</small>}</label>
+      <div className="room-create-title">
+        <label>화면 이름 <input value={displayName} maxLength={80} aria-describedby={`${id}-title`}
+          onChange={(event) => setDisplayName(event.target.value)} /></label>
+        <small id={`${id}-title`}>비우면 원래 이름 뒤에 빈 번호</small>
+      </div>
+      <div className="room-create-id">
+        {typedName === null
+          ? <span className="caption">파일 이름 {name} <Button variant="text" onClick={() => { setName(name); requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus()) }}>파일 이름 고치기</Button></span>
+          : <><label>파일 이름 <input id={`${id}-file`} name="room-id" value={typedName} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
+            onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
+          <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small></>}
+      </div>
+      <label>가로 칸 수 <input required type="number" min={8} max={128} value={size[0]} onChange={(event) => setSize([event.target.value, size[1]])} /></label>
+      <label>세로 칸 수 <input required type="number" min={8} max={128} value={size[1]} onChange={(event) => setSize([size[0], event.target.value])} /></label>
+      <Button type="submit" variant="primary" disabled={!!busy}>새 방 만들기</Button>
+      <Button onClick={cancel} disabled={busy === 'creating'}>취소</Button>
+      {problem && <span role="alert">{problem}</span>}
+    </form>
+  </dialog>
 }
 
 export type RoomAssetRequest = { room: string } & ({ tool: 'exit'; tileSize: number } | { tool: 'wall' })
@@ -2686,52 +2696,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), rest: versionLine, wrap: true }
           : { word: versionLine, rest: gameDifference ? `${gameLine} · ${gameDifference}` : gameLine, wrap: !!gameDifference }}
       actions={<>{actions}
+        {registered && !actions && onRoomCreated &&
+          <Button disabled={locked || saving} onClick={() => setCreatingRoom(true)}>이 방으로 새 방 만들기</Button>}
         <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined}
           disabled={locked || saving || makingScene || !!sceneOpening || (!currentVersion && !!exitHeightProblem)}
           aria-description={!currentVersion ? exitHeightProblem : undefined} onClick={() => void tryInGodot()}>Godot에서 해 보기</Button>
+        <Button variant="icon" icon={<Icon name="folder" />} aria-label="Godot 장면 폴더 열기"
+          title={scene ? 'Godot 장면 폴더 열기' : '장면 없음'} disabled={!scene}
+          onClick={() => { if (scene) void window.wb.revealInFinder(gameId, scene.path) }} />
         <div className="room-more">
         <Button aria-expanded={moreOpen} aria-controls={moreId} onClick={() => setMoreOpen(!moreOpen)}>그 밖의 일</Button>
         {moreOpen && <>
           <div className="room-more-shade" onClick={() => setMoreOpen(false)} />
           <div className="room-more-panel" id={moreId} role="group" aria-label="그 밖의 일">
             <Button disabled={locked || saving} onClick={() => { setMoreOpen(false); setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>
-            {registered && !actions && <>
-              <Button disabled={locked || saving} onClick={() => { setMoreOpen(false); setCreatingRoom(!creatingRoom) }}>이 방으로 새 방 만들기</Button>
-            </>}
-            {map.version === 3 && toggle('평면으로 보기', flatView, (next) => {
-              cancelPointerEdit()
-              setHover(null)
-              setFlatView(next)
-            })}
-            {quarterBoxRoom && toggle('앞벽 낮게', !!map.lowFrontWalls, (next) => {
-              const current = latest.current
-              const { lowFrontWalls: _, ...rest } = current
-              updatePlacement(reframeExits(next ? { ...rest, lowFrontWalls: true } : rest, current, registeredFrames, initial.wallSets))
-            }, locked)}
-            {roomViewLit(map.view) && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
-              const { brightness: _, ...rest } = map
-              const value = Number(event.target.value)
-              updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
-            }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
-              .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
-            {roomViewLit(map.view) && brightness === 100 && stageLights.length > 0 &&
-              <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50 })}>빛 잘 보이게 · 방 밝기 50%</Button>}
-            {map.view === 'quarter' ? <p className="room-reason">{quarterDoodleNotice}</p> : doodleImport &&
-              <Button aria-pressed={showDoodle} onClick={() => {
-                cancelPointerEdit()
-                setCameraPreview(false)
-                setDoodleCell(null)
-                setDoodleExit(null)
-                setDoodlePass(null)
-                if (!showDoodle) setExcludedDoodleCells(new Set())
-                setShowDoodle(!showDoodle)
-                setMoreOpen(false)
-              }}>낙서에서 가져오기</Button>}
-            {wallFallbacks.length > 0 && <>
-              <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>{map.view === 'top-down' ? '대신 그린 벽 조각' : '블록 조각으로 대신 그린 벽'} {wallFallbacks.length}칸</Button>
-            </>}
-            <Button disabled={!scene} onClick={() => { if (scene) void window.wb.revealInFinder(gameId, scene.path) }}>Godot 장면 폴더 열기</Button>
-            {!scene && <p className="room-reason">장면 없음</p>}
             <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="room-reason">{reloadHint}</p>
             {tabs && <div onClick={() => setMoreOpen(false)}>{tabs}</div>}
@@ -2843,10 +2821,29 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {toggle('칸 맞춤', snap, setSnap)}
       <span className="room-bar-gap" />
       <span className="room-bar-label">보기</span>
-      <RoomLayers layers={layers} onChange={(next) => {
+      <RoomLayers lighting={<>
+        {roomViewLit(map.view) && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
+          const { brightness: _, ...rest } = map
+          const value = Number(event.target.value)
+          updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
+        }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
+          .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
+        {roomViewLit(map.view) && brightness === 100 && stageLights.length > 0 &&
+          <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50 })}>빛 잘 보이게 · 방 밝기 50%</Button>}
+      </>} layers={layers} onChange={(next) => {
         if (next.pass.visible !== layers.pass.visible) passToggled.current = true
         setLayers(next)
       }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} forceViewport={showComposition} />
+      {map.version === 3 && toggle('평면으로 보기', flatView, (next) => {
+        cancelPointerEdit()
+        setHover(null)
+        setFlatView(next)
+      })}
+      {quarterBoxRoom && toggle('앞벽 낮게', !!map.lowFrontWalls, (next) => {
+        const current = latest.current
+        const { lowFrontWalls: _, ...rest } = current
+        updatePlacement(reframeExits(next ? { ...rest, lowFrontWalls: true } : rest, current, registeredFrames, initial.wallSets))
+      }, locked)}
       {toggle('격자', grid, setGrid)}
       {toggle('통행 보기', passOpacity > 0, showPass)}
       {toggle('크기 보기', sizeView, setSizeView)}
@@ -2915,6 +2912,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               <Button disabled={locked} onClick={() => putExit(doodleExit, true)}>출입구 놓기</Button>
             </>}
           </> : tool === 'wall' ? <>
+            {wallFallbacks.length > 0 && <>
+              <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>{map.view === 'top-down' ? '대신 그린 벽 조각' : '블록 조각으로 대신 그린 벽'} {wallFallbacks.length}칸</Button>
+            </>}
             <label className="room-material-select">벽 세트 <select aria-label="벽 세트" value={wall} disabled={locked || !wall} onChange={(event) => setWall(event.target.value)}>
               {!wall && <option value="">벽 세트 없음</option>}
               {wallNames.map((name) => <option key={name} value={name}>{initial.wallSets[name].displayName || name}{initial.wallSets[name].displayName &&
@@ -3223,6 +3223,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
         </>}
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
+          {map.view === 'quarter' ? <p className="room-reason">{quarterDoodleNotice}</p> : doodleImport &&
+            <Button aria-pressed={showDoodle} onClick={() => {
+              cancelPointerEdit()
+              setCameraPreview(false)
+              setDoodleCell(null)
+              setDoodleExit(null)
+              setDoodlePass(null)
+              if (!showDoodle) setExcludedDoodleCells(new Set())
+              setShowDoodle(!showDoodle)
+            }}>낙서에서 가져오기</Button>}
           <Button disabled={locked || pictureImporting} onClick={() => void addPicture()}>그림 가져오기</Button>
           {!map.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID) && <Button disabled={locked || pictureImporting}
             onClick={() => void addPicture('design')}>디자인 그림을 방 배경으로 쓰기</Button>}

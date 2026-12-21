@@ -277,7 +277,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   // New room from a registered room: walls only; a room with no edge walls turns the box off with the reason.
   await openRoom('registered', 'top_source')
   await roomButton('이 방으로 새 방').click()
-  const bare = room().getByRole('form', { name: '이 방으로 새 방' })
+  const bare = page.getByRole('form', { name: '이 방으로 새 방' })
   await expect(bare.getByRole('checkbox', { name: /둘레 벽도 이어받기/ })).toBeDisabled()
   await expect(bare.getByText('· 둘레 벽 없음')).toBeVisible()
   await shot('copy-no-walls')
@@ -285,7 +285,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
 
   await openRoom('registered', 'top_walled')
   await roomButton('이 방으로 새 방').click()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await form.getByRole('checkbox', { name: /둘레 벽도 이어받기/ }).check()
   await form.getByRole('button', { name: '파일 이름 고치기' }).click()
   await form.getByLabel('파일 이름').fill('top_copy')

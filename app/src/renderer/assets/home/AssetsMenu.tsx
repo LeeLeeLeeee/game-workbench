@@ -13,6 +13,7 @@ type RoomAssetContext = RoomAssetRequest & { registered: boolean }
 /** Where 에셋 is: the list, 새 에셋 (or a draft), one made asset, or a registered asset's player. */
 export type AssetsRoute =
   | { view: 'home' | 'rooms' }
+  | { view: 'new-room'; roomList: true }
   | { view: 'new'; draft: string | null; alternative?: string; roomSeed?: RoomFormSeed; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
   | { view: 'make'; char: string; fromTodo?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool']; roomList?: true }
@@ -60,8 +61,9 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     ? { view: 'registered', name, location: null, initialRoomTool } : { view: 'make', char: name, initialRoomTool })
   const aixelImport = (focus: string | null, fromLabel: string, backTo: string, at?: AssetLocation): void =>
     onRoute({ view: 'aixel-import', focus, returnTo: importReturn(route, at), fromLabel, backLabel: backTo })
-  if (route.view === 'rooms') return <RoomList key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')}
-    onImport={() => aixelImport(null, '방에 쓸 타일셋을 가져오세요.', '방 목록으로 돌아가기')}
+  if (route.view === 'rooms' || route.view === 'new-room') return <RoomList key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')}
+    onCreate={() => onRoute({ view: 'new-room', roomList: true })} onBack={route.view === 'new-room' ? rooms : undefined}
+    onImport={() => aixelImport(null, '방에 쓸 재료를 가져오세요.', '새 방으로 돌아가기')}
     onOpen={(row, notice) => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
       : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })}
     onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
