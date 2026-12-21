@@ -1084,3 +1084,15 @@ it.each(layer47Cases('motion').map((scene) => [scene.name, scene] as const))(
     expect(baked.motion.groups.map(({ tileset }) => tileset)).toEqual(['rcov', 'wcov'])
     expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
   })
+
+it.each(['side', 'top-down', 'quarter'] as const)('ignores a hidden repeat beneath a 47-tile overlay replacement in %s', view => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view, tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const terrains = map.terrains.map(t => t.id === 'sand' ? { ...t, draw: false as const, material: 'repeat' } : t)
+  const sets = [{ ...fixture(settings, 47), name: 'path', upper: 'grass', lower: 'sand' }, layerTiles(settings, 'grass', layerColors[1])]
+  const repeat = roomImage(16, 16)
+  repeat.data.fill(255)
+  const { result } = expectLayerParity(settings, { ...map, terrains }, sets, { repeat })
+  expect(result.blockedCorners).toBe(0)
+  expect(result).toEqual(renderRoomGround(settings, { ...map, terrains }, sets))
+})

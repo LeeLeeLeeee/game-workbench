@@ -283,7 +283,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   type MaterialTexture = { name: string; source: RoomImage; tiles: Map<number, RoomImage> }
   const direct = new Map<string, MaterialTexture>()
   for (const { id, material } of map.terrains) {
-    if (!material) continue
+    if (!material || hidden.has(id)) continue
     const source = materials?.[material]
     if (source) direct.set(id, { name: material, source, tiles: new Map() })
   }

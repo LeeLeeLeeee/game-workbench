@@ -601,7 +601,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         for t in terrains:
             name = t.get("material")
             source = materials.get(name)
-            if source is not None:
+            if source is not None and t.get("draw") is not False:
                 direct[t["id"]] = np.asarray(source)
                 direct_names[t["id"]] = name
 
