@@ -333,3 +333,18 @@ describe('installed summary and recovery lines', () => {
     expect(lines).toEqual({ recovered: [{ assetId: A, displayName: '게임 1', exportVersion: 3 }], rolledBack: [{ assetId: B, displayName: '에셋 2', exportVersion: null }] })
   })
 })
+
+it('selects only this game’s latest character over the old bundle for lists and notices', () => {
+  bundle(A, 1)
+  installed(A, 1)
+  const raw = JSON.parse(readFileSync(join(library, 'exports', A, 'export.json'), 'utf8'))
+  const target = join(library, 'exports-by-game', 'b', A, 'export.json')
+  json(target, { ...raw, profile: { gameId: 'a', version: 1 }, targetProfile: { gameId: 'b', version: 1 }, exportVersion: 3 })
+  const args = { path: game, aixelLibrary: library }
+  const view = (gameId: string) => readLibraryView(args, { gameId })
+  expect(view('b')).toMatchObject({ entries: [{ source: { exportVersion: 3 } }], otherProfiles: [] })
+  expect(readNotices({ ...args, id: 'b' }).newVersions).toMatchObject([{ assetId: A, latestVersion: 3 }])
+  expect(view('a')).toMatchObject({ entries: [{ source: { exportVersion: 1 } }] })
+  json(target, { ...raw, targetProfile: { gameId: 'a', version: 1 }, exportVersion: 4 })
+  expect(view('b')).toMatchObject({ entries: [{ source: { exportVersion: 1 } }] })
+})

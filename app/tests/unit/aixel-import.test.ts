@@ -6,6 +6,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
+import { readLibraryView } from '../../src/main/aixel/library'
 import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
 import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
 import { assetOverview } from '../../src/main/assets/overview'
@@ -52,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function writeManifest(changes: Partial<Record<keyof typeof fixture | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
+function writeManifest(changes: Partial<Record<keyof typeof fixture | 'targetProfile' | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
 
@@ -1757,4 +1758,44 @@ it.each([
   expect(defaultMotion(toCandidate('character', target), 'target')).toBe(expected)
   const standing = target.motions.find((m) => m.name === expected)!
   expect(arenaRules('side', DEFAULT_SCENE, target).idle?.durations).toEqual(standing.durations ?? [Math.round(1000 / standing.fps)])
+})
+
+it.each(['side', 'top-down', 'quarter'] as const)('checks the receiver again on apply and keeps B edits on %s', view => {
+  expect(saveGameMake(productionSettings(game), view, 20, 2)).toEqual({ ok: true })
+  const library = join(root, 'library')
+  const receiver = { id: 'B', aixelLibrary: library }
+  const wrong = { ...receiver, id: 'A' }
+  const profiles = { profile: { gameId: 'A', version: 1 }, targetProfile: { gameId: 'B', version: 2 } }
+  const old = join(library, 'exports', fixture.assetId)
+  cpSync(fixtureDir, old, { recursive: true })
+  expect(planAixelImport(old, game, receiver).status).toBe('first-install')
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: fixture.libraryId, name: '작업실' }))
+  bundle = join(library, 'exports-by-game', 'B', fixture.assetId)
+  cpSync(fixtureDir, bundle, { recursive: true })
+  mkdirSync(join(library, 'profiles'))
+  writeFileSync(join(library, 'profiles', 'B.json'), JSON.stringify({ ...profiles.targetProfile, referenceHeight: 40 }))
+  writeManifest({ ...profiles, profile: profiles.targetProfile })
+  expect(planAixelImport(bundle, game, receiver).suggested?.gameScale).toBe(40 / 48)
+  writeManifest(profiles)
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'B' })).toMatchObject({ entries: [{ bundle }] })
+  expect(planAixelImport(bundle, game, wrong).status).toBe('blocked')
+  expect(planAixelImport(old, game, receiver).status).toBe('blocked')
+  const plan = planAixelImport(bundle, game, receiver)
+  expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale: 40 / 48 }, notes: [expect.stringContaining('정수배')] })
+  const request = { bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {}, gameValues: plan.suggested ?? undefined }
+  expect(applyAixelImport(game, request, undefined, wrong).status).toBe('stale')
+  expect(existsSync(join(game, destination))).toBe(false)
+  expect(applyAixelImport(game, request, undefined, receiver).status).toBe('installed')
+  const path = join(game, destination, png)
+  const image = PNG.sync.read(readFileSync(path))
+  image.data.set([48, 25, 100, 255], 0)
+  const local = PNG.sync.write(image)
+  writeFileSync(path, local)
+  const next = writeEdition2()
+  writeManifest({ ...profiles, exportVersion: 3, files: { ...fixture.files, [png]: sha256(next) } })
+  const update = planAixelImport(bundle, game, receiver)
+  expect(applyAixelImport(game, { bundle, planHash: update.planHash, comparison: update.comparison,
+    answers: { ['file:' + png]: { kind: 'file', pick: 'keep-game' } } }, undefined, receiver).status).toBe('updated')
+  expect(readFileSync(path)).toEqual(local)
+  expect(planAixelImport(bundle, game, receiver).gameKeeps?.gameScale).toBe(40 / 48)
 })

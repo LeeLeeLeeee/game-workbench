@@ -86,6 +86,11 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   }
   const rig = parseAixelRig(manifest.rig)
   if (!rig) throw new Error('export.json의 리그 요약을 확인하세요.')
+  const target = manifest.targetProfile
+  if (target !== undefined && (manifest.kind !== 'character' || !isRecord(target) || !nonempty(target.gameId) || !aixelEdition(target.version))) {
+    throw new Error('export.json의 받는 게임 ID와 판을 확인하세요.')
+  }
+  const destination = target === undefined ? {} : { targetProfile: { gameId: target.gameId, version: target.version } }
   const profile = manifest.profile
   if (profile !== null && (!isRecord(profile) || !nonempty(profile.gameId) || !aixelEdition(profile.version))) {
     throw new Error('export.json의 게임 프로필 ID와 판을 확인하세요.')
@@ -105,7 +110,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
   // W75 size 두 번째 리뷰 2: bodySize only when the bundle has one, so every bundle before it keeps its hash.
   const bodySize = parseBodySize(manifest.bodySize)
-  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, ...(bodySize ? { bodySize } : {}) }
+  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, ...destination, ...(bodySize ? { bodySize } : {}) }
   const layout = read('asset.json')
   if (kind !== 'character') {
     if (rig.body !== null || rig.weaponPart || rig.hasPartRig ||
@@ -211,7 +216,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     : null
   // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
   // W75 size 두 번째 리뷰 7: a changed body size is different content under the same edition.
-  const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
+  const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, ...destination, files: hashes,
     ...('bodySize' in common ? { bodySize: common.bodySize } : {}),
     ...(cutIds ? { cutIds } : {}) }))
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.

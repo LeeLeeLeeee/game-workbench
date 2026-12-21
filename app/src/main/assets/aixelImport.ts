@@ -319,17 +319,18 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const heightGroundY = bundle.bakedShadow ? bundle.groundY : undefined
   const height = opaqueHeight(basePicture, heightGroundY) ?? (heightGroundY === undefined
     ? bundle.motions.get('기준그림')!.motion.frameHeight : heightGroundY + 1)
-  const library = 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' ? settings.aixelLibrary : dirname(dirname(folder))
+  const library = 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' ? settings.aixelLibrary : bundle.targetProfile ? dirname(dirname(dirname(folder))) : dirname(dirname(folder))
+  const recipient = bundle.targetProfile ?? bundle.profile
   let referenceHeight: unknown
   let creationHeight = bundle.bodyPersonHeight
   let profileHash: string | null = null
-  if (bundle.profile && safeRegistrationPath(bundle.profile.gameId) && !bundle.profile.gameId.includes('/')) {
+  if (recipient && safeRegistrationPath(recipient.gameId) && !recipient.gameId.includes('/')) {
     try {
-      const bytes = registrationBytes(library, 'profiles/' + bundle.profile.gameId + '.json')
+      const bytes = registrationBytes(library, 'profiles/' + recipient.gameId + '.json')
       const profile: unknown = bytes === null ? null : JSON.parse(bytes.toString('utf8'))
-      if (isRecord(profile) && profile.gameId === bundle.profile.gameId) {
+      if (isRecord(profile) && profile.gameId === recipient.gameId) {
         referenceHeight = profile.referenceHeight
-        if (creationHeight === null && profile.version === bundle.profile.version && isGameScale(referenceHeight)) {
+        if (!bundle.targetProfile && creationHeight === null && profile.version === bundle.profile?.version && isGameScale(referenceHeight)) {
           creationHeight = referenceHeight
         }
       }
@@ -350,6 +351,8 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   if (sized && !isGameScale(referenceHeight)) {
     referenceHeight = gameHeight()
     alreadySized = creationHeight === referenceHeight
+  } else if (bundle.targetProfile) {
+    alreadySized = creationHeight !== null && creationHeight === referenceHeight
   } else if (!prior && creationHeight !== null) {
     try { alreadySized = creationHeight === gameHeight() } catch { /* Keep the profile-based suggestion. */ }
   }
@@ -371,6 +374,8 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   }).length ?? 0
   const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
     bundle.goal === 'stand' ? '서 있기만' : '모름'
+  const notes = previous?.handEditFiles.length ? [migrationHandEditNote] : []
+  if (bundle.targetProfile && !prior && !Number.isInteger(suggestedScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -390,7 +395,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
     ...(shadowChanged && !previous?.same ? { shadowChange: bundle.bakedShadow
       ? '이번 묶음에만 발밑 그림자가 있습니다. 가져오면 그림자가 있는 그림으로 교체하고 발 줄도 함께 바꿉니다.'
       : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
-    ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
+    ...(notes.length ? { notes } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: suggestedScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
@@ -482,7 +487,28 @@ function staleComparison(before: AixelImportApply['comparison'], after: ReturnTy
     gameChanged: gameChanges.length > 0 }
 }
 
-export function planAixelImport(bundle: string, game: string): AixelImportPlan {
+export type ImportReceiver = Pick<import('../../shared/types').GameEntry, 'id' | 'aixelLibrary'>
+
+function checkReceiver(folder: string, bundle: AixelBundle, receiver?: ImportReceiver): void {
+  const target = bundle.kind === 'character' ? bundle.targetProfile : undefined
+  if (target && (!receiver?.aixelLibrary || target.gameId !== receiver.id)) throw new Error('다른 게임에 보낸 묶음입니다.')
+  if (!receiver || bundle.kind !== 'character') return
+  if (!target && bundle.profile && bundle.profile.gameId !== receiver.id) throw new Error('다른 게임에 보낸 묶음입니다.')
+  if (!receiver.aixelLibrary || !safeRegistrationPath(receiver.id) || receiver.id.includes('/')) throw new Error('받는 게임과 라이브러리를 확인하세요.')
+  const library = realpathSync(receiver.aixelLibrary)
+  const dedicated = join(library, 'exports-by-game', receiver.id, bundle.source.assetId)
+  if (target) {
+    if (folder !== dedicated) throw new Error('묶음 경로와 받는 게임이 다릅니다.')
+    return
+  }
+  if (folder.startsWith(join(library, 'exports-by-game') + sep)) throw new Error('받는 게임 표시가 없는 묶음입니다.')
+  const latest = registrationJson(library, 'exports-by-game/' + receiver.id + '/' + bundle.source.assetId + '/export.json')
+  if (isRecord(latest) && isRecord(latest.targetProfile) && latest.targetProfile.gameId === receiver.id) {
+    throw new Error('이 게임에 새로 보낸 묶음이 있습니다. 목록을 다시 읽어 주세요.')
+  }
+}
+
+export function planAixelImport(bundle: string, game: string, receiver?: ImportReceiver): AixelImportPlan {
   let origin: ReturnType<typeof readAixelBundle> | undefined
   let header: ReturnType<typeof aixelBundleHeader> = null
   try {
@@ -491,6 +517,7 @@ export function planAixelImport(bundle: string, game: string): AixelImportPlan {
     const manifest: unknown = bytes ? JSON.parse(bytes.toString('utf8')) : null
     header = aixelBundleHeader(folder, manifest)
     origin = readAixelBundle(folder, manifest)
+    checkReceiver(folder, origin, receiver)
     for (const id of bundleIds(origin)) recover(game, id)
     const built = buildPlan(folder, realpathSync(game), origin)
     return { ...built.context.plan, comparison: comparisonSnapshot(built, fileHash(bytes)) }
@@ -807,7 +834,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     to: source.exportVersion, received, kept, picturesChanged, gameConnection: connection }
 }
 
-function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
+function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (point: RegistrationCheckpoint) => void, receiver?: ImportReceiver): AixelInstallResult {
   let folder: string
   let game: string
   let bundle: ReturnType<typeof readAixelBundle>
@@ -815,6 +842,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
     folder = realpathSync(request.bundle)
     game = realpathSync(gameFolder)
     bundle = readAixelBundle(folder)
+    checkReceiver(folder, bundle, receiver)
   } catch (error) { return { status: 'stale', why: errorText(error) } }
   try {
     for (const id of bundleIds(bundle)) recover(game, id)
@@ -868,8 +896,8 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
   }
 }
 
-export function applyAixelImport(game: string, request: AixelImportApply, onPicturesChanged?: () => void): AixelImportResult {
-  const { picturesChanged, ...result } = apply(game, request)
+export function applyAixelImport(game: string, request: AixelImportApply, onPicturesChanged?: () => void, receiver?: ImportReceiver): AixelImportResult {
+  const { picturesChanged, ...result } = apply(game, request, undefined, receiver)
   if (picturesChanged) onPicturesChanged?.()
   return result
 }
