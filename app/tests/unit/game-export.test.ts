@@ -90,10 +90,10 @@ it('finds the selected portable Godot template and creates an export-all macOS a
   expect(progress.mock.calls.flat()).toEqual(['choosing', 'exporting', 'finishing'])
 })
 
-it('refreshes installed room scripts before export and keeps current scripts and room data untouched', async () => {
+it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])('refreshes %s before export and preserves room data', async (runtimePath) => {
   installFakeTemplate()
   const rooms = join(game.path, 'generated/rooms')
-  const runtime = join(rooms, '_runtime')
+  const runtime = join(game.path, runtimePath)
   const loader = join(runtime, 'map.gd')
   const preview = join(runtime, 'room_preview.gd')
   const published = join(rooms, 'bell/published.tscn')
@@ -104,9 +104,10 @@ it('refreshes installed room scripts before export and keeps current scripts and
   const fight = join(runtime, 'side_fight.gd')
   writeFileSync(fight, oldFight)
   const notice = vi.fn((directory: string, files: string[]) => {
-    expect(files).toEqual(['map.gd'])
-    expect(readdirSync(directory)).toEqual(['map.gd'])
-    expect(readFileSync(join(directory, 'map.gd'), 'utf8')).toBe(edited)
+    const originalFolder = join(directory, runtimePath)
+    expect(files).toEqual([`${runtimePath}/map.gd`])
+    expect(readdirSync(originalFolder)).toEqual(['map.gd'])
+    expect(readFileSync(join(originalFolder, 'map.gd'), 'utf8')).toBe(edited)
   })
   onRoomRuntimeBackup(notice)
   writeFileSync(preview, readFileSync(join(roomScripts, 'room_preview.gd')))
@@ -127,7 +128,8 @@ it('refreshes installed room scripts before export and keeps current scripts and
     return exportProcess(options)
   })
   const exportGame = () => exportMacGame(game, undefined, async () => output, vi.fn())
-  expect(await exportGame()).toMatchObject({ kind: 'done' })
+  const firstExport = await exportGame()
+  expect(firstExport, JSON.stringify(firstExport)).toMatchObject({ kind: 'done' })
   expect(filesAtExport[0]?.[0]?.toString('utf8')).toBe(readFileSync(join(roomScripts, 'map.gd'), 'utf8'))
   expect(filesAtExport[0]?.[1]).toEqual(readFileSync(join(roomScripts, 'room_objects.gd')))
   expect(readFileSync(fight)).toEqual(readFileSync(join(roomScripts, 'side_fight.gd')))

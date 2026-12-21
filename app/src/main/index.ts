@@ -162,7 +162,7 @@ app.whenReady().then(() => {
       type: 'info',
       title: '방 실행 파일 보관',
       message: '직접 고친 원본 보관됨',
-      detail: `${files.join(', ')}\n\n보관 폴더\n${directory}`
+      detail: `${files.join('\n')}\n\n보관 폴더\n${directory}`
     }
     const win = ctx.getWindow()
     const notice = win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
