@@ -691,12 +691,16 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         if motion_blocks:
             stamp_motion(at, 0, mask)
         box = (at[0], at[1], at[0] + w, at[1] + h)
+        # The corner layer is clipped to the field and cannot replace pixels outside it.
+        clipped = layer is not None and s["view"] == "quarter"
+        erase = ImageChops.darker(footprint, field.crop(box)) if clipped else footprint
         if shared_edges and layer is not None:
-            layer.paste((0, 0, 0, 0), box, footprint)
-        base.paste((0, 0, 0, 0), box, footprint)
+            layer.paste((0, 0, 0, 0), box, erase)
+        base.paste((0, 0, 0, 0), box, erase)
         if owners is not None:
             dest, src = slices(at)
-            owners[dest][mask[src]] = -1
+            erased = np.asarray(erase) != 0 if clipped else mask
+            owners[dest][erased[src]] = -1
 
     def paint(target, tile, at, id, *, paired_tile=None):
         target.alpha_composite(tile, at)

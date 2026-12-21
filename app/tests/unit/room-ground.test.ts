@@ -1097,6 +1097,19 @@ it.each(['side', 'top-down', 'quarter'] as const)('ignores a hidden repeat benea
   expect(result).toEqual(renderRoomGround(settings, { ...map, terrains }, sets))
 })
 
+it('preserves rectangular quarter tiles outside the corner layer footprint', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const pair = { ...fixture(settings, 16), upper: 'grass', lower: 'sand' }
+  for (const tile of [...Object.values(pair.tiles), pair.lowerImage]) {
+    for (let i = 3; i < tile.data.length; i += 4) tile.data[i] = 255
+  }
+  const legacy = renderRoomGround(settings, { terrains: map.terrains, terrain: map.terrain }, [pair])
+  const { result } = expectLayerParity(settings, map, [pair])
+  expect(pixel(legacy.image, 57, 0)[3]).toBe(255)
+  expect(result.image.data.filter((value, i) => value !== legacy.image.data[i]).length).toBe(0)
+})
+
 it.each([[10, 1496], [8, 1024]])('composites a translucent quarter overlay once at tile width %i', (tileSize, painted) => {
   const settings: MapSettings = { size: [8, 8], tileSize, view: 'quarter', tilesets: [], props: [], description: '' }
   const map = layerRoom(8, ['sand', 'sand', 'sand', 'sand'])

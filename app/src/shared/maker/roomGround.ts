@@ -520,6 +520,8 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     // An erased cell no longer contributes motion beneath the replacement corner.
     if (motionBlocks.size) stampMotion({ left, top, id: 0, coverage: mask })
     footprint(left, top, (i) => {
+      // The corner layer is clipped to the field and cannot replace pixels outside it.
+      if (layer && !field[i]) return
       if (sharedEdges && layer) layer.data.fill(0, i * 4, i * 4 + 4)
       image.data.fill(0, i * 4, i * 4 + 4)
       if (owners) owners[i] = -1
