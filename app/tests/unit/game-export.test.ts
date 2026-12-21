@@ -109,7 +109,7 @@ it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])('refre
     expect(gameFolder).toBe(game.path)
     expect(files).toEqual([`${runtimePath}/map.gd`, `${runtimePath}/room_links.gd`])
     expect(roomRuntimeBackupDetail(directory, files, gameFolder)).toBe(
-      `${runtimePath}/\n  map.gd\n  room_links.gd\n\n보관 폴더 (게임 폴더 기준)\n.workbench/room-runtime-backups/${basename(directory)}`
+      `${runtimePath}/\n  map.gd\n  room_links.gd\n\n보관 폴더 (게임 폴더 기준)\n.workbench/\nroom-runtime-backups/\n${basename(directory)}`
     )
     expect(readdirSync(originalFolder).sort()).toEqual(['map.gd', 'room_links.gd'])
     expect(readFileSync(join(originalFolder, 'map.gd'), 'utf8')).toBe(edited)
@@ -154,7 +154,7 @@ it('lists each original runtime folder once when backup paths are mixed', () => 
   ], game.path)).toBe(
     'generated/rooms/_runtime/\n  map.gd\n  room_links.gd\n\n' +
     'generated/workbench_room_runtime/\n  map.gd\n\n' +
-    '보관 폴더 (게임 폴더 기준)\n.workbench/room-runtime-backups/runtime-test'
+    '보관 폴더 (게임 폴더 기준)\n.workbench/\nroom-runtime-backups/\nruntime-test'
   )
 })
 
