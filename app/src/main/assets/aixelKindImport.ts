@@ -347,11 +347,15 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   }
   const displayName = typeof raw?.name === 'string' && kind === 'effect' ? raw.name
     : typeof current?.displayName === 'string' ? current.displayName : bundle.name
-  const aixelDoorSet = kind === 'prop' ? readDoorSetPublication(folder, source, incomingMeta) : undefined
+  const incomingDoorSet = kind === 'prop' ? readDoorSetPublication(folder, source, incomingMeta) : undefined
   const installedDoor = readInstalledDoorCell(previous?.marker)
-  const refreshDoorSet = !!(same && aixelDoorSet && installedDoor?.assetId === source.assetId &&
-    installedDoor.libraryId === source.libraryId && installedDoor.exportVersion === source.exportVersion &&
-    JSON.stringify(installedDoor.publication) !== JSON.stringify(aixelDoorSet))
+  const previousDoorSet = installedDoor?.assetId === source.assetId && installedDoor.libraryId === source.libraryId
+    ? installedDoor.publication : undefined
+  const newerDoorSet = incomingDoorSet && (!previousDoorSet || incomingDoorSet.exportVersion > previousDoorSet.exportVersion)
+    ? incomingDoorSet : undefined
+  const aixelDoorSet = newerDoorSet ?? previousDoorSet
+  const refreshDoorSet = !!(same && newerDoorSet && installedDoor?.assetId === source.assetId &&
+    installedDoor.libraryId === source.libraryId && installedDoor.exportVersion === source.exportVersion)
   const plan = {
     ...(refreshDoorSet && { refreshDoorSet }),
     status: same ? 'same' : previous ? 'update' : 'first-install',
