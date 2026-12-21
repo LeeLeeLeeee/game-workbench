@@ -13,7 +13,9 @@ function bounds(points: Point[]) {
 
 export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWallSets, source = ground) {
   const tiles = heightTileSurfaces(map, ground.floor)
-  const stairs = new Set(map.stairs.map(({ cell }) => cell.join()))
+  // Stairs over a hole have no tread texture, even if the hidden lower terrain shares a tileset.
+  const hidden = new Set(map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
+  const bareStairs = new Set(map.stairs.filter(({ cell: [x, y] }) => hidden.has(map.terrain[y][x])).map(({ cell }) => cell.join()))
   const base = { ...ground, data: ground.data.slice() }
   const t = map.tileSize
   const lifted = new Set<string>()
@@ -38,7 +40,7 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
     [1, 3, 5].map((offset) => parseInt(color.slice(offset, offset + 2), 16)).concat(255))
   const sprites = tiles.map(({ cell, surfaces, sortY }) => {
     const id = map.terrain[cell[1]][cell[0]]
-    const style = ground.floor && !stairs.has(cell.join()) && Object.hasOwn(ground.floor.styles, id) ? ground.floor.styles[id] : undefined
+    const style = ground.floor && Object.hasOwn(ground.floor.styles, id) && !bareStairs.has(cell.join()) ? ground.floor.styles[id] : undefined
     const [left, top, right, bottom] = bounds(surfaces.flatMap(({ points }) => points))
     const image = roomImage(right - left, bottom - top)
     for (const surface of surfaces) {
@@ -62,8 +64,7 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
           const u = (p[0] - ax) / (bx - ax)
           if (style) {
             const edge = Math.ceil(ay + u * (by - ay) - 0.5) - 1
-            const rise = Number(map.heights[cell[1]][cell[0]]) * map.heightStep
-            sidePixel(image.data, i, source.data, (edge * source.width + x) * 4, style, surface.kind === 'south', y + rise - edge)
+            sidePixel(image.data, i, source.data, (edge * source.width + x) * 4, style, surface.kind === 'south', y + surface.rise - edge)
             continue
           }
           const f = surface.span[0] + u * (surface.span[1] - surface.span[0])
