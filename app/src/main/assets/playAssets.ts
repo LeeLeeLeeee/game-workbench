@@ -1,6 +1,6 @@
 import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import type { CombatView } from '../../shared/play/types'
@@ -369,16 +369,27 @@ export function createRoomPlayerAttack(game: string, character: string, view: Co
 }
 
 export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
+  let unfinished: string | undefined
   try {
     if (draft.version !== 2) return { ok: false, message: '공격 방식을 선택한 뒤 v2로 저장하세요.' }
     const { id, dir } = claim(game, 'skills', 'skill')
+    unfinished = dir
     const parsed = parseSkill({ ...draft, id })
-    if (!parsed.ok) { rmSync(dir, { recursive: true }); return { ok: false, message: parsed.problems.join(' · ') } }
+    if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
     const problems = validateSkillReferences(game, parsed.value)
-    if (problems.length) { rmSync(dir, { recursive: true }); return { ok: false, message: problems.join(' · ') } }
+    if (problems.length) return { ok: false, message: problems.join(' · ') }
     writeJsonAtomic(join(dir, FILE.skills), skillDefinition(parsed.value))
+    unfinished = undefined
     return { ok: true, id }
-  } catch (error) { return fail(error) }
+  } catch (error) { return fail(error) } finally {
+    if (unfinished) {
+      try { rmdirSync(unfinished) } catch (error) {
+        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+          console.warn('Could not clean up the new skill folder', error)
+        }
+      }
+    }
+  }
 }
 
 export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {

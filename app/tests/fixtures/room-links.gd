@@ -1,5 +1,7 @@
 extends SceneTree
 
+const RoomLinks = preload("room_links.gd")
+
 const SOURCE := "res://source/preview.tscn"
 const QUARTER := "res://quarter/preview.tscn"
 const DESTINATION := "res://generated/rooms/bell/published.tscn"
@@ -83,6 +85,7 @@ func _run() -> void:
 		arriving = current_scene.find_child("hero", true, false)
 	print("ARRIVED ", arriving.position.is_equal_approx(Vector2(24, 48)))
 	await _check_quarter_door()
+	_check_legacy_key_state()
 	quit()
 
 func _check_quarter_door() -> void:
@@ -125,3 +128,25 @@ func _check_quarter_door() -> void:
 	links.call("_process", 0.0)
 	print("DOWN_CLEARS_OPEN_TIMER ", label.text.is_empty() and links.get("_open_notice_left") == 0.0)
 	life.set("down", false)
+
+func _check_legacy_key_state() -> void:
+	var preview := "res://generated/rooms/bell/2/room.tscn"
+	var other := "res://generated/rooms/tower/published.tscn"
+	var memory := {
+		"count": 3,
+		"picked": {preview: {"one": true}, DESTINATION: {"two": true}, other: {"three": true}},
+		"opened": {preview: {"west": true}, DESTINATION: {"east": true}, "bell": {"north": true}}
+	}
+	var links := RoomLinks.new()
+	set_meta(RoomLinks.ARRIVAL, {"path": preview, RoomLinks.KEY_RUN: memory})
+	links.add_arriving_player({}, self, preview)
+	print("LEGACY_KEYS_MERGED ", links.picked_key("one") and links.picked_key("two") and not links.picked_key("three"))
+	print("LEGACY_DOORS_MERGED ", links.get("_opened_key_doors") == {"west": true, "east": true, "north": true})
+	links.take_key("four")
+	links.free()
+	links = RoomLinks.new()
+	set_meta(RoomLinks.ARRIVAL, {"path": DESTINATION, RoomLinks.KEY_RUN: memory})
+	links.add_arriving_player({"roomId": "bell"}, self, DESTINATION)
+	print("LEGACY_KEYS_REOPEN ", links.picked_key("four") and memory.count == 4)
+	links.free()
+	remove_meta(RoomLinks.ARRIVAL)

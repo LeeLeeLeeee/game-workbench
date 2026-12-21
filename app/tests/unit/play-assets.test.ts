@@ -1,8 +1,9 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEffect, createSkill, deleteEffect, listPlayAssets } from '../../src/main/assets/playAssets'
+import * as workbench from '../../src/main/workbench'
 import { listCharacters } from '../../src/main/assets/scan'
 import {
   dustAt, mergeSkillChanges, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillDeliveryConflict, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
@@ -159,6 +160,27 @@ describe('effect/skill file store', () => {
     expect(readFileSync(legacyFile, 'utf8')).toBe(JSON.stringify(legacy))
     // characterDir `assets`: effects/skills are never characters.
     expect(listCharacters(game).characters.map((c) => c.name)).toEqual(['slime'])
+  })
+
+  it.each([false, true])('cleans up after a failed skill save, preserving a nonempty claim (%s)', (occupied) => {
+    const source = join(__dirname, '../../../examples/sprite-lab/assets/characters/slime_lava')
+    const actor = join(game, 'assets/slime')
+    mkdirSync(actor, { recursive: true })
+    for (const file of ['attack.png', 'asset.json']) copyFileSync(join(source, file), join(actor, file))
+    const skills = join(game, 'assets/skills')
+    mkdirSync(join(skills, 'skill-1'), { recursive: true })
+    const write = vi.spyOn(workbench, 'writeJsonAtomic').mockImplementationOnce(file => {
+      if (occupied) writeFileSync(join(dirname(file), 'note.txt'), 'keep')
+      throw new Error('시험 저장 실패')
+    })
+    try {
+      expect(createSkill(game, newSkill('new', '공격', 'slime', 'attack', 8, 4, 'melee')))
+        .toEqual({ ok: false, message: '시험 저장 실패' })
+      expect(readdirSync(skills).sort()).toEqual(occupied ? ['skill-1', 'skill-2'] : ['skill-1'])
+      if (occupied) expect(readFileSync(join(skills, 'skill-2/note.txt'), 'utf8')).toBe('keep')
+    } finally {
+      write.mockRestore()
+    }
   })
 
   it('keeps a missing reference visible and refuses a symlinked folder that leaves the game', () => {

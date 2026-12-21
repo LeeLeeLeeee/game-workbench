@@ -3377,6 +3377,39 @@ test('reselects quarter-view door frames when moving an exit across walls', asyn
   await expectExit([1, 0], 'up')
 })
 
+test('explains the missing lock picture and lets the user pick the older frame', async () => {
+  copyWallRoom(appDir, game)
+  for (const [path, bytes] of Object.entries(topDoorFiles(1, wallSettings.tileSize))) {
+    const [, name, file] = path.split('/')
+    const destination = registeredRoomPath(game, name)
+    mkdirSync(destination, { recursive: true })
+    writeFileSync(join(destination, file), bytes)
+  }
+  const cells = Array.from({ length: 12 }, (_, index) => `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`)
+  const closed = topDoorName('up', 'closed')
+  const locked = topDoorName('up', 'locked')
+  for (const [name, index, exportVersion] of [[closed, 0, 2], [locked, 1, 1]] as const) {
+    writeFileSync(join(registeredRoomPath(game, name), '.workbench-registration'), JSON.stringify({
+      kind: 'prop', source: { type: 'asset-tool', libraryId: 'door-library', assetId: cells[index], exportVersion },
+      ...(name === closed ? { aixelDoorSet: { hasLocked: false, cells } } : {})
+    }))
+  }
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  await roomButton('방 둘레에 벽 두르기').click()
+  await expect.poll(() => wallDraft().walls[0][3]).toBe('gray_wall')
+  await roomButton('출입구').click()
+  await wallClick([3, 0])
+  await choose('열리는 때').selectOption('key')
+  const note = room().getByText('이 벌에 잠김 그림 없음 · 직접 고르기')
+  await expect(choose('잠긴 문틀')).toHaveValue(closed)
+  await expect(note).toBeVisible()
+  await choose('잠긴 문틀').selectOption(locked)
+  await expect.poll(() => wallDraft().exits[0].lockedFrame).toBe(locked)
+  await expect(note).toHaveCount(0)
+})
+
 test('keeps the placed list still and stays in the room when its save fails while 「그 방 열기」 waits (W60e reviews 3, 7)', async () => {
   copyWallRoom(appDir, game)
   // A second registered room without exits: a link to it waits for an exit placed there.

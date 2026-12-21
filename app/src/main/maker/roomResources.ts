@@ -16,6 +16,7 @@ import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readExitLayer } from '../../shared/maker/topWalls'
 import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, readRoomQuarterBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
+import { readInstalledDoorCell, withdrawnDoorCells } from '../assets/aixelDoorSet'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { hasMotionPicture, isGroundY, readAssetInfo } from '../assets/layout'
@@ -266,6 +267,7 @@ export function roomResources(game: string, settings: MapSettings,
   }
 
   const usedProps = roomPropNames(map)
+  const doorCells = new Map<string, NonNullable<ReturnType<typeof readInstalledDoorCell>>>()
   for (const name of new Set([...candidates, ...usedProps])) {
     try {
       const source = roomPropSource(game, name, store, usedProps.has(name))
@@ -283,6 +285,14 @@ export function roomResources(game: string, settings: MapSettings,
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta), ...(readExitLayer(meta) === 'floor' && { exitLayer: 'floor' as const }) } : {}),
         ...(meta.layers === PROP_LAYER_API ? { animated: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
+      if (installed && props[name].exitSet) {
+        try {
+          const cell = readInstalledDoorCell(registrationJson(game, join(from, REGISTRATION_MARKER)))
+          if (cell) doorCells.set(name, cell)
+        } catch {
+          // Without a readable registration, the picture is still available as an ordinary prop.
+        }
+      }
       if (includePropLayers && installed && meta.layers === PROP_LAYER_API && meta.exitFrame === undefined) {
         try {
           props[name].layers = readPropLayers(width, height, (path) => readFileSync(file(from, path)))
@@ -294,6 +304,8 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedProps.has(name)) warnings.push(`${name} 소품 그림을 읽을 수 없습니다.`)
     }
   }
+
+  for (const name of withdrawnDoorCells(doorCells)) props[name].doorSetLockRemoved = true
 
   const imports = new Map(installedAixel(game).filter(entry => entry.kind === 'character' && entry.base === 'import')
     .map(entry => [join(game, entry.dir).normalize('NFC'), entry]))

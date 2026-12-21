@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import math
+import re
 
 from PIL import Image
 
@@ -204,10 +205,48 @@ def top_room(walls, exits):
     return TopWallRoom(walls, {tuple(exit["cell"]) for exit in exits}, framed_cells(exits))
 
 
+DOOR_CELL_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def installed_door_cell(root, name):
+    try:
+        raw = json.loads(registered_file(root, name, ".workbench-registration").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    source = raw.get("source") if isinstance(raw, dict) and raw.get("kind") == "prop" else None
+    if not isinstance(source, dict) or source.get("type") != "asset-tool":
+        return None
+    library, cell, version = (source.get(key) for key in ("libraryId", "assetId", "exportVersion"))
+    if (not isinstance(library, str) or not library.strip() or not isinstance(cell, str)
+            or not DOOR_CELL_ID.fullmatch(cell) or type(version) is not int or not 1 <= version <= 2**53 - 1):
+        return None
+    publication = raw.get("aixelDoorSet")
+    if isinstance(publication, dict) and type(publication.get("hasLocked")) is bool:
+        cells = publication.get("cells")
+        if (isinstance(cells, list) and len(cells) in (12, 18)
+                and all(isinstance(key, str) and DOOR_CELL_ID.fullmatch(key) for key in cells)
+                and len(set(cells)) == len(cells) and cell in cells):
+            return library, cell, version, (publication["hasLocked"], cells)
+    return library, cell, version, None
+
+
+def withdrawn_door_cells(cells):
+    latest = {}
+    for library, _, version, publication in cells.values():
+        if not publication:
+            continue
+        has_locked, ids = publication
+        for cell in ids:
+            key = (library, cell)
+            latest[key] = max(latest.get(key, (0, False)), (version, has_locked))
+    return {name for name, (library, cell, version, _) in cells.items()
+            if (evidence := latest.get((library, cell))) and evidence[0] >= version and not evidence[1]}
+
+
 def registered_door_frames(root, tile, *, quarter=False):
-    frames = {}
+    frames, cells = {}, {}
     if not root.is_dir():
-        return frames
+        return frames, set()
     for folder in sorted(root.iterdir()):
         if not folder.is_dir() or folder.is_symlink() or not asset_name(folder.name):
             continue
@@ -241,7 +280,9 @@ def registered_door_frames(root, tile, *, quarter=False):
             continue
         values = meta["exitSet"], meta["exitSide"], meta["exitState"]
         frames[folder.name] = (*values, height) if quarter else (*values, meta.get("exitLayer") == "floor")
-    return frames
+        if cell := installed_door_cell(root, folder.name):
+            cells[folder.name] = cell
+    return frames, {name for name in withdrawn_door_cells(cells) if frames[name][2] == "locked"}
 
 
 def side_frames(names, frame_set, side):
@@ -307,14 +348,15 @@ def new_exit_frames(walls, exits, exit, props, choices, wall_sets, names, frame_
     return matching[0] if len(matching) == 1 else {}
 
 
-def reframe_top_exits(walls, exits, previous, old_exits, props, manual, wall_sets):
+def reframe_top_exits(walls, exits, previous, old_exits, props, manual, wall_sets, *, withdrawn=frozenset()):
     if not props:
         return exits
     frame_sets = {frame[0] for frame in props.values()}
     only_set = next(iter(frame_sets)) if len(frame_sets) == 1 else None
     names = {}
     for name, fields in sorted(props.items()):
-        names.setdefault(fields[:3], name)
+        if name not in withdrawn:
+            names.setdefault(fields[:3], name)
     now, then = top_room(walls, exits), top_room(previous, old_exits)
     old_by_id = {exit["id"]: exit for exit in old_exits}
     current_ids = {exit["id"] for exit in exits}
@@ -358,14 +400,16 @@ def quarter_exit_height(room, cell, facing, sets, low_front):
     return "low", False
 
 
-def reframe_quarter_exits(walls, exits, previous, old_exits, props, manual, requested, sets, low_front, height_changed):
+def reframe_quarter_exits(walls, exits, previous, old_exits, props, manual, requested, sets, low_front, height_changed,
+                          *, withdrawn=frozenset()):
     room, old_room = top_room(walls, exits), top_room(previous, old_exits)
     old_by_id = {entry["id"]: entry for entry in old_exits}
     current_ids = {entry["id"] for entry in exits}
     renamed = {tuple(entry["cell"]): entry for entry in old_exits if entry["id"] not in current_ids}
     names = {}
     for name, fields in sorted(props.items()):
-        names.setdefault(fields, name)
+        if name not in withdrawn:
+            names.setdefault(fields, name)
     groups = sorted({fields[0] for fields in props.values()})
     reasons = []
 

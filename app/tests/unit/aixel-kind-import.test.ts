@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -19,6 +19,7 @@ import { registrationRecordPath, registrationWorkPath } from '../../src/main/ass
 import { getCharacter } from '../../src/main/assets/scan'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { roomResources } from '../../src/main/maker/roomResources'
+import { exitPicturesNote, exitSideFrames, registeredExitFrameProps } from '../../src/shared/maker/roomWalls'
 import { RoomPalette } from '../../src/renderer/assets/maker/RoomPlacementPanel'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialLife, newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
@@ -203,6 +204,76 @@ it('reads which 문틀 벌 a door cell bundle belongs to', () => {
   publish('prop', 1, { 'prop.json': data(frame), 'prop.png': image(16, 16) }, { doorSet: { side: 'down' } })
   const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })
   expect(view.state === 'ready' && view.entries[0].doorSet).toBeUndefined()
+})
+
+it.each(['top-down', 'quarter'] as const)('omits withdrawn locked door cells from %s automatic choice and retains them for direct choice', (view) => {
+  const set = randomUUID()
+  const quarter = view === 'quarter'
+  const slots = ['up', 'down', 'side', 'side-right'].map(side => ({ side, height: quarter ? 'high' : undefined }))
+  if (quarter) slots.push({ side: 'down', height: 'low' }, { side: 'side-right', height: 'low' })
+  const target = slots.at(-1)!
+  const folder = (id: string) => join(library, 'exports', id)
+  function cellId(side: string, state: string, height?: string) {
+    const hash = createHash('sha1').update(Buffer.from('652e61a6c5f44e86a1fbd171a5bf4350', 'hex'))
+      .update(set + ':' + side + ':' + state + (height === 'low' ? ':low' : '')).digest()
+    hash[6] = (hash[6] & 15) | 0x50
+    hash[8] = (hash[8] & 63) | 0x80
+    return hash.subarray(0, 16).toString('hex').replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5')
+  }
+  const targetId = (state: string) => cellId(target.side, state, target.height)
+  const name = (state: string) => aixelAssetName(targetId(state))
+  function send(version: number, hasLocked: boolean) {
+    for (const { side, height } of slots) {
+      for (const state of ['closed', 'open', 'locked']) {
+        assetId = cellId(side, state, height)
+        bundle = folder(assetId)
+        if (state === 'locked' && !hasLocked) {
+          rmSync(bundle, { recursive: true, force: true })
+          continue
+        }
+        const frame = { footprint: [1, 1], tileSize: 16, anchor: [8, quarter ? 28 : 16],
+          collision: { x: 0, y: quarter ? 24 : 8, width: 16, height: 8 },
+          exitFrame: true, exitSide: side, exitState: state, exitSet: 'door_test',
+          ...(quarter ? { exitWallHeight: height } : { exitLayer: 'floor' }) }
+        publish('prop', version, { 'prop.json': data(frame), 'prop.png': image(16, quarter ? 32 : 16) },
+          { doorSet: { assetId: set, side, state, height } })
+      }
+    }
+  }
+  const install = (state: string) => importAixelBundle(folder(targetId(state)), game)
+  function room() {
+    return roomResources(game, { view, size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' },
+      { terrains: [], tilesets: [], props: [], actors: [] }, [])
+  }
+  const pick = () => exitSideFrames(registeredExitFrameProps(room().props), 'door_test', target.side, target.height as 'low' | undefined)
+
+  send(1, true)
+  install('locked')
+  install('open')
+  install('closed')
+  expect(pick()?.lockedFrame).toBe(name('locked'))
+  send(2, true)
+  install('closed')
+  expect(pick()?.lockedFrame).toBe(name('locked'))
+
+  send(3, false)
+  // A partial publication cannot certify that the locked column was removed.
+  const missing = folder(cellId(slots[0].side, 'open', slots[0].height))
+  rmSync(missing, { recursive: true })
+  install('open')
+  expect(pick()?.lockedFrame).toBe(name('locked'))
+  send(3, false)
+  install('closed')
+  expect(pick()).toEqual({ frame: name('closed'), openFrame: name('open'), lockedFrame: name('closed') })
+  const props = room().props
+  expect(props[name('locked')].exitState).toBe('locked')
+  const exit = { ...pick(), opens: 'key' as const }
+  expect(exitPicturesNote(view, exit, props)).toContain('이 벌에 잠김 그림 없음 · 직접 고르기')
+  expect(exitPicturesNote(view, { ...exit, lockedFrame: name('locked') }, props)).not.toContain('직접 고르기')
+
+  send(4, true)
+  install('closed')
+  expect(pick()?.lockedFrame).toBe(name('locked'))
 })
 
 it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
