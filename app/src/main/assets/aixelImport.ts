@@ -13,7 +13,7 @@ import { findMotionFor, gameConnection } from '../../shared/motionUse'
 import { registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
-import { sha256 } from '../infra/jsonStore'
+import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { directoryExists } from '../infra/pathGuard'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelBundleHeader, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
@@ -831,6 +831,11 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
         return staleComparison(request.comparison, comparisonSnapshot(built, fileHash(registrationBytes(folder, 'export.json'))))
       }
       if (plan.status === 'same') {
+        if (built.kind === 'other' && built.context.plan.refreshDoorSet) {
+          const { previous, aixelDoorSet, dir } = built.context
+          const path = registrationPath(game, dir + '/' + REGISTRATION_MARKER).path
+          writeJsonAtomic(path, { ...(isRecord(previous?.marker) ? previous.marker : {}), aixelDoorSet }, false)
+        }
         return { status: 'already-installed', dir: context.dir, asset: context.gameAsset, from: bundle.source.exportVersion,
           to: bundle.source.exportVersion, received: [], kept: [] }
       }

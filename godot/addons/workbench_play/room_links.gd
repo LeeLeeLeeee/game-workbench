@@ -35,9 +35,10 @@ func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> voi
 	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
 	if arrival.get("path") == path:
 		_key_run = arrival.get(KEY_RUN, _key_run)
-	var room_id := str(data.get("roomId", path))
-	_picked_keys = _key_run.picked.get_or_add(room_id, {})
-	_opened_key_doors = _key_run.opened.get_or_add(room_id, {})
+	var generated_id := _generated_room_id(path)
+	var room_id := str(data.get("roomId", generated_id if not generated_id.is_empty() else path))
+	_picked_keys = _merge_room_memory(_key_run.picked, room_id)
+	_opened_key_doors = _merge_room_memory(_key_run.opened, room_id)
 	if arrival.get("path") != path or not arrival.has("mark"):
 		return
 	for mark: Dictionary in data.get("actors", []):
@@ -50,6 +51,30 @@ func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> voi
 	var assets: Dictionary = data.get("actorAssets", {})
 	assets[mark.asset] = arrival.asset
 	data["actorAssets"] = assets
+
+# The generated preview and published scene are versions of the same room.
+func _generated_room_id(path: String) -> String:
+	var prefix := PUBLISHED_ROOMS + "/"
+	if not path.begins_with(prefix):
+		return ""
+	var parts := path.trim_prefix(prefix).split("/")
+	if not parts[0].is_valid_identifier():
+		return ""
+	if parts.size() == 2 and parts[1] == "published.tscn":
+		return parts[0]
+	if parts.size() == 3 and parts[1].is_valid_int() and parts[1].to_int() > 0 and parts[2] == "room.tscn":
+		return parts[0]
+	return ""
+
+func _merge_room_memory(records: Dictionary, room_id: String) -> Dictionary:
+	var memory: Dictionary = records.get_or_add(room_id, {})
+	for path: String in records.keys():
+		if path == room_id or _generated_room_id(path) != room_id:
+			continue
+		# These sets only record picked keys and opened doors. A missing entry cannot undo one.
+		memory.merge(records[path])
+		records.erase(path)
+	return memory
 
 func offer_player(actor: Node2D, mark: Dictionary, asset: Dictionary) -> void:
 	if mark.tag == "player" and (_fallback_player == null or int(mark.order) < int(_mark.order)):

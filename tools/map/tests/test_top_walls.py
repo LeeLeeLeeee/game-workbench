@@ -344,3 +344,79 @@ def test_right_door_falls_back_to_a_mirrored_floor_frame():
     marker = ((0, 18, 0), 36, 16, props["tall"]["image"])
     preview, _ = render_preview(s, ground, [], props, [sprite], [marker])
     assert preview.getpixel((38, 22)) == (0, 0, 255, 255)
+
+
+@pytest.mark.parametrize("quarter", [False, True])
+def test_map_does_not_pick_a_withdrawn_lock_but_keeps_a_saved_one(tmp_path, quarter):
+    from uuid import UUID, uuid5
+
+    from map_walls import registered_door_frames, reframe_quarter_exits
+
+    set_id = "54a2d9a6-ea9a-4ca7-95ad-771f00bc435a"
+    namespace = UUID("652e61a6-c5f4-4e86-a1fb-d171a5bf4350")
+    ids = {(side, state): str(uuid5(namespace, f"{set_id}:{side}:{state}"))
+           for side in ("up", "down", "side", "side-right") for state in ("closed", "open", "locked")}
+    for state in ("closed", "open", "locked"):
+        asset_id = ids["down", state]
+        folder = tmp_path / f"door_{state}"
+        folder.mkdir()
+        write(folder / "prop.json", {
+            "exitFrame": True, "exitSet": "gate", "exitSide": "down", "exitState": state,
+            "anchor": [8, 28 if quarter else 16], "footprint": [1, 1], "tileSize": 16,
+            **({"exitWallHeight": "high"} if quarter else {"exitLayer": "floor"}),
+        })
+        Image.new("RGBA", (16, 32 if quarter else 16), "white").save(folder / f"door_{state}.png")
+        marker = {"kind": "prop", "source": {"type": "asset-tool", "libraryId": "test", "assetId": asset_id,
+                                             "exportVersion": 2 if state == "closed" else 1}}
+        if state == "closed":
+            cells = list(ids.values())
+            if quarter:
+                cells += [str(uuid5(namespace, f"{set_id}:{side}:{state}:low"))
+                          for side in ("down", "side-right") for state in ("closed", "open", "locked")]
+            marker["aixelDoorSet"] = {"hasLocked": False, "cells": cells}
+        write(folder / ".workbench-registration", marker)
+    frames, withdrawn = registered_door_frames(tmp_path, 16, quarter=quarter)
+    assert withdrawn == {"door_locked"}
+    assert "door_locked" in frames
+    walls = [[None, None, None], ["wall", None, "wall"], [None, None, None]]
+    door = {"id": "gate", "cell": [1, 1], "frame": "door_closed", "opens": "key"}
+    saved = {**door, "openFrame": "door_open", "lockedFrame": "door_locked"}
+
+    def reframe(entry, prior, manual):
+        if quarter:
+            exits, _ = reframe_quarter_exits(walls, [entry], walls, prior, frames, manual, {"gate": entry},
+                                             {"wall"}, False, False, withdrawn=withdrawn)
+            return exits[0]
+        return reframe_top_exits(walls, [entry], walls, prior, frames, manual, {}, withdrawn=withdrawn)[0]
+
+    assert reframe(door, [], {"gate"})["lockedFrame"] == "door_closed"
+    assert reframe(saved, [saved], set()) == saved
+
+
+def test_quarter_collects_door_set_record_even_if_picture_anchor_cannot_be_picked(tmp_path):
+    from uuid import uuid4
+
+    from map_walls import registered_door_frames
+
+    cells = [str(uuid4()) for _ in range(18)]
+    for name, side, state, anchor, cell, version in (
+        ("updated", "up", "closed", [9, 28], cells[0], 2),
+        ("old_lock", "down", "locked", [8, 28], cells[1], 1),
+    ):
+        folder = tmp_path / name
+        folder.mkdir()
+        write(folder / "prop.json", {
+            "exitFrame": True, "exitSet": "gate", "exitSide": side, "exitState": state,
+            "anchor": anchor, "footprint": [1, 1], "tileSize": 16, "exitWallHeight": "high",
+        })
+        Image.new("RGBA", (16, 32), "white").save(folder / f"{name}.png")
+        marker = {"kind": "prop", "source": {"type": "asset-tool", "libraryId": "test",
+                                            "assetId": cell, "exportVersion": version}}
+        if name == "updated":
+            marker["aixelDoorSet"] = {"hasLocked": False, "cells": cells}
+        write(folder / ".workbench-registration", marker)
+
+    frames, withdrawn = registered_door_frames(tmp_path, 16, quarter=True)
+    assert "updated" not in frames
+    assert "old_lock" in frames
+    assert withdrawn == {"old_lock"}
