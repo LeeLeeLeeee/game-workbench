@@ -200,6 +200,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
     const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
     const draft = page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: legacyRoom })
     await roomTab.click()
+    await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
     await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
     const form = page.getByRole('main', { name: '새 방 만들기' })
     await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('m7b_doodle')
@@ -293,6 +294,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
 async function openForm(game: string, page: Page, name: string) {
   const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
   await roomTab.click()
+  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
   await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
   const form = page.getByRole('main', { name: '새 방 만들기' })
   await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill(name)
@@ -420,6 +422,7 @@ test.describe('방 구성과 배치', () => {
     }, IPC.makerSend)
     const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
     const fill = async (name: string, description: string) => {
+      await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
       await page.getByLabel('방 이름', { exact: true }).fill(name)
       await page.getByRole('textbox', { name: '어떤 방인가요?', exact: true }).fill(description)
       await page.getByRole('button', { name: '방 콘셉트 요청하기', exact: true }).click()

@@ -92,11 +92,15 @@ export interface ExportRooms {
   behind: { name: string; title: string; inGame: number; latest: number }[]
 }
 
-export function exportRooms(overview: Pick<AssetOverview, 'makes' | 'registered'>): ExportRooms {
-  const rooms = [
-    ...overview.registered.filter((row) => row.kind === 'map').map((row) => ({ name: row.name, title: row.title, room: row.room })),
-    ...overview.makes.filter((row) => row.kind === 'map' && row.inGame).map((row) => ({ name: row.char, title: row.title, room: row.room }))
+export function exportRoomChoices(overview: Pick<AssetOverview, 'makes' | 'registered'>) {
+  return [
+    ...overview.registered.filter((row) => row.kind === 'map').map((row) => ({ name: row.name, registered: true, title: row.title, room: row.room })),
+    ...overview.makes.filter((row) => row.kind === 'map' && row.inGame).map((row) => ({ name: row.char, registered: false, title: row.title, room: row.room }))
   ]
+}
+
+export function exportRooms(overview: Pick<AssetOverview, 'makes' | 'registered'>): ExportRooms {
+  const rooms = exportRoomChoices(overview)
   const start = rooms.find(({ room }) => room?.start)
   return {
     start: start ? { name: start.name, title: start.title, ...(start.room?.start?.tried !== undefined ? { tried: start.room.start.tried } : {}) } : null,

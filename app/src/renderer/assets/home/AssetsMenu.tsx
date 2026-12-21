@@ -13,10 +13,11 @@ type RoomAssetContext = RoomAssetRequest & { registered: boolean }
 /** Where 에셋 is: the list, 새 에셋 (or a draft), one made asset, or a registered asset's player. */
 export type AssetsRoute =
   | { view: 'home' | 'rooms' }
+  | { view: 'new-room'; roomList: true }
   | { view: 'new'; draft: string | null; alternative?: string; roomSeed?: RoomFormSeed; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
-  | { view: 'make'; char: string; fromTodo?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool']; roomList?: true }
-  | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool']; roomList?: true }
+  | { view: 'make'; char: string; fromTodo?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
+  | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
   | { view: 'migration'; returnTo: AssetsRoute }
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
   /** aixel에서 가져오기 (M3): `returnTo` is the screen it was opened from. */
@@ -28,11 +29,12 @@ export function importReturn(route: AssetsRoute, at: AssetLocation | undefined):
 }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
-export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, memory, leaveGuard, onRoomShown, onBackToTodo, onImportBusy }: {
+export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, memory, leaveGuard, onRoomShown, onBackToTodo, onBackToExport, onImportBusy }: {
   leaveGuard?: NewAssetLeaveGuard
   /** W60d: a registered room opened outside the room list (the app reopened on it). */
   onRoomShown?: () => void
   onBackToTodo?: () => void
+  onBackToExport?: () => void
   onImportBusy?: (busy: boolean) => void
   gameId: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
   /** The list's search, filter and last card (kept by App across these screens). */
@@ -46,8 +48,8 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   const roomList = 'roomList' in route ? route.roomList : undefined
   const fromRoom = 'fromRoom' in route ? route.fromRoom : undefined
   const fromTodo = route.view === 'make' && route.fromTodo && onBackToTodo
-  const backLabel = fromTodo ? '할 일로 돌아가기' : fromRoom ? '방 편집으로 돌아가기' : roomList ? '방 목록' : undefined
-  const back = fromTodo || (fromRoom ? () => onRoute(fromRoom.registered
+  const backLabel = onBackToExport ? '내보내기로 돌아가기' : fromTodo ? '할 일로 돌아가기' : fromRoom ? '방 편집으로 돌아가기' : roomList ? '방 목록' : undefined
+  const back = onBackToExport || fromTodo || (fromRoom ? () => onRoute(fromRoom.registered
     ? { view: 'registered', name: fromRoom.room, location: null, initialRoomTool: fromRoom.tool, roomList }
     : { view: 'make', char: fromRoom.room, initialRoomTool: fromRoom.tool, roomList }) : roomList ? rooms : home)
   const newRoomAsset = (request: RoomAssetRequest): void => {
@@ -60,12 +62,13 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     ? { view: 'registered', name, location: null, initialRoomTool } : { view: 'make', char: name, initialRoomTool })
   const aixelImport = (focus: string | null, fromLabel: string, backTo: string, at?: AssetLocation): void =>
     onRoute({ view: 'aixel-import', focus, returnTo: importReturn(route, at), fromLabel, backLabel: backTo })
-  if (route.view === 'rooms') return <RoomList key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')}
-    onImport={() => aixelImport(null, '방에 쓸 타일셋을 가져오세요.', '방 목록으로 돌아가기')}
+  if (route.view === 'rooms' || route.view === 'new-room') return <RoomList key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')}
+    onCreate={() => onRoute({ view: 'new-room', roomList: true })} onBack={route.view === 'new-room' ? rooms : undefined}
+    onImport={() => aixelImport(null, '방에 쓸 재료를 가져오세요.', '새 방으로 돌아가기')}
     onOpen={(row, notice) => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
       : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })}
     onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
-  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} requestedVersion={route.requestedVersion} onBusy={onImportBusy} onRooms={rooms} onSkills={onSkills}
+  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} requestedVersion={route.requestedVersion} onBusy={onImportBusy} onRooms={onBackToExport ? undefined : rooms} onSkills={onSkills}
     from={{ label: route.fromLabel, back: route.backLabel, onBack: () => onRoute(route.returnTo) }} />
   const openMigration = (): void => onRoute({ view: 'migration', returnTo: route })
   if (route.view === 'migration') return <MigrationScreen key={gameId} gameId={gameId} onBack={() => onRoute(route.returnTo)} />
@@ -84,7 +87,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     onAixelImport={(focus, title) => aixelImport(focus, '제작 화면에서 열었습니다', `「${title}」 제작 화면으로 돌아가기`)}
     onNewAssetName={() => onRoute({ view: 'new', draft: null, alternative: route.char, fromRoom, roomList })}
     onEdit={() => onRoute({ view: 'new', draft: route.char, fromRoom, roomList })} onRegistered={(name, completion) => onRoute({ view: 'registered', name, location: null, completion, fromRoom, roomList })} />
-  if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location} registrationMigrated={route.completion === 'migration'}
+  if (route.view === 'registered') return <AssetsTab key={route.name} gameId={gameId} rememberSelection={!onBackToExport} initialCharacter={route.name} initialLocation={route.location} registrationMigrated={route.completion === 'migration'}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={back} backLabel={backLabel} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onMake={(char, registered, initialRoomTool) => registered ? openMaterial(char, true, initialRoomTool) : onRoute({ view: 'make', char, fromRoom, roomList, initialRoomTool })}
     onMigration={openMigration} onAixelImport={(focus, at) => aixelImport(focus, '등록 화면에서 열었습니다', '에셋으로 돌아가기', at)} onRoomShown={roomList ? undefined : onRoomShown} />
   return <AssetsHome gameId={gameId} onMake={(char) => onRoute({ view: 'make', char })}

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { RoomPlacement } from '../../../shared/maker/room'
 
 const groups = [
@@ -34,7 +34,8 @@ export function defaultRoomLayers(pass: boolean): RoomLayersState {
   }
 }
 
-export function RoomLayers({ layers, onChange, view, hasHeight, baked, forceViewport }: {
+export function RoomLayers({ lighting, layers, onChange, view, hasHeight, baked, forceViewport }: {
+  lighting?: ReactNode
   layers: RoomLayersState; onChange: (layers: RoomLayersState) => void; view: RoomPlacement['view']; hasHeight: boolean; baked: boolean; forceViewport: boolean
 }) {
   const dock = useRef<HTMLDetailsElement>(null)
@@ -60,6 +61,7 @@ export function RoomLayers({ layers, onChange, view, hasHeight, baked, forceView
       {baked && <p className="caption">잠김 · 게임에 넣은 방 그림에 합쳐짐</p>}
       {shownGroups.map(({ label, rows }) => <fieldset key={label}>
         <legend>{label}</legend>
+        {label === '조명' && lighting}
         {rows.map(([id, name, toggleOnly]) => {
           const viewportRequired = id === 'viewport' && forceViewport
           const { opacity } = layers[id]

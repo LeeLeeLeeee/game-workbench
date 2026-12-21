@@ -1,9 +1,10 @@
 import { queuePositionLabel } from '../shared/agents'
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Activity, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readTab, type AddGameResult, type AppStateView, type GameView, type StageTarget, type TabId } from '../shared/types'
 import type { AssetLocation } from './assets/AssetsTab'
 import { FLUSH_SAVES_MS, type OpenDelivery } from '../shared/openRequest'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
+import { RoomEditorActive } from './assets/maker/RoomEditor'
 import type { ListMemory } from './assets/home/AssetsHome'
 import type { NewAssetLeaveGuard } from './assets/home/NewAsset'
 import type { PlayOpen } from './assets/play/PlayLibrary'
@@ -69,7 +70,11 @@ export function App() {
   }
   const [skillsEntry, setSkillsEntry] = useState<SkillsEntry>({ key: 0, mode: 'library', play: null, asset: null })
   const [logicFocus, setLogicFocus] = useState<{ key: number; scene: string | null }>({ key: 0, scene: null })
+  const [managing, setManaging] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent' | 'palette' | 'assetFolder'>(false)
+  // Keep the return route and settings form while the normal room screen is in use.
+  const [exportRoute, setExportRoute] = useState<AssetsRoute | null>(null)
+  const backToExport = () => void Promise.resolve(window.wbFlushRoomSaves?.()).then(() => setExportRoute(null))
   /** The full guide, opened from the help panel at that screen's topic. */
   const [guideOpen, setGuideOpen] = useState<{ topic: GuideTopic } | null>(null)
   /** Workbench MCP asked to show an experiment attempt. */
@@ -148,6 +153,7 @@ export function App() {
       setOpenRequest(null)
       leaveNewAsset(() => {
         setOpenProblem(null)
+        setExportRoute(null)
         setSettingsOpen(false)
         setExperimentFocus(null)
         setGameId(openRequest.gameId)
@@ -173,7 +179,9 @@ export function App() {
     if (openGameId !== null) void refresh()
   }, [openGameId, refresh])
   useEffect(() => {
-    if (game?.pathExists === false) setSettingsOpen(false)
+    if (game?.pathExists !== false) return
+    setExportRoute(null)
+    setSettingsOpen(false)
   }, [game?.pathExists])
   const { todo, refresh: refreshTodo } = useTodo(game?.pathExists ? game.id : null, tab === 'todo')
 
@@ -266,7 +274,7 @@ export function App() {
 
   const removeGame = async (id: string, listOnly?: true): Promise<void> => {
     if (await window.wb.removeGame(id, listOnly) === false) return
-    setSettingsOpen(false)
+    setManaging(false)
     setAddProblem(null)
     const next = games.find((entry) => entry.id !== id)
     if (next) go(next.id, tab)
@@ -320,10 +328,17 @@ export function App() {
   const roomMenuActive = game && tab === 'assets' && (shownRoute.view === 'rooms' ||
     ('roomList' in shownRoute && shownRoute.roomList))
   const help = useHelpState(MENU_HELP[game ? tab : 'start'], openGuide)
+  const assets = (route: AssetsRoute, fromExport: boolean) => game && <AssetsMenu
+    key={fromExport ? 'export' : `${game.id}-${assetsRoute.key}`} gameId={game.id} route={route} onImportBusy={setImportBusy}
+    leaveGuard={newAssetLeaveGuard} onRoomShown={fromExport ? undefined : showLaunchRoom} memory={memoryOf(game.id)}
+    onBackToExport={fromExport ? backToExport : undefined} onBackToTodo={() => go(game.id, 'todo')}
+    onRoute={fromExport ? setExportRoute : (next) => setAssetsRoute((r) => ({ key: r.key + 1, route: next }))}
+    onGym={(location) => toSkills('effects', null, location)} onSkills={fromExport ? undefined : () => toSkills('library', null)}
+    onOpenSettings={fromExport ? backToExport : (tab) => setSettingsOpen(tab ?? true)} />
 
   return (
     <AgentSettingsContext.Provider value={agentSettings}><SessionMemoryContext.Provider value={memory}><HelpProvider value={help}><div className="app">
-      <header className="topbar">
+      {exportRoute ? <header className="topbar">게임 설정 · 내보내기</header> : <header className="topbar">
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
           {/* 3-12: 방 right after 에셋, the way a first game is made; 검사 and 정리 last. */}
@@ -356,7 +371,8 @@ export function App() {
                 value: project.id, label: project.name,
                 detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined,
                 listDetail: project.pathExists ? undefined : '폴더 없음'
-              })), { value: '', label: '게임 추가…', action: () => leaveNewAsset(() => void addGame()) }]} />
+              })), { value: 'manage-game', label: '게임 관리…', action: () => leaveNewAsset(() => setManaging(true)) },
+              { value: '', label: '게임 추가…', action: () => leaveNewAsset(() => void addGame()) }]} />
           </div>}
           <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />}
             // Pressed with Enter or Space (no pointer): the focus goes into the help.
@@ -373,7 +389,7 @@ export function App() {
             onClick={() => setSettingsOpen(true)}
           />
         </div>
-      </header>
+      </header>}
 
       <TodoContext.Provider value={todo}><div className="body">
         {!settingsOpen && godotImportNotice}
@@ -386,40 +402,93 @@ export function App() {
           <Button variant="text" onClick={() => setAixelNotice(null)}>닫기</Button></p>}
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
-        {!error && game && !game.pathExists && <MissingGame key={game.id} game={game} onPicked={refresh} onRemove={() => removeGame(game.id, true)} />}
+        {!error && game && !game.pathExists && <MissingGame key={game.id} game={game} onPicked={refresh} />}
+        {!error && game?.pathExists && exportRoute && assets(exportRoute, true)}
+        <Activity mode={exportRoute ? 'hidden' : 'visible'}>
         {!error && game?.pathExists && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
           onOpenMake={(char) => toAssets(null, char)} onOpenFullRoom={openFullRoom} initialReview={returnReview?.gameId === game.id ? returnReview.key : undefined}
           onRestoredReview={() => setReturnReview(null)} onOpenAsset={toAssets} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
-        {!error && game?.pathExists && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard} onImportBusy={setImportBusy}
-          // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
-          route={shownRoute} onRoomShown={showLaunchRoom} onBackToTodo={() => go(game.id, 'todo')}
-          onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}
-          onGym={(location) => toSkills('effects', null, location)} onSkills={() => toSkills('library', null)}
-          onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
+        {!error && game?.pathExists && tab === 'assets' && <RoomEditorActive.Provider value={!exportRoute}>
+          {assets(shownRoute, false)}
+        </RoomEditorActive.Provider>}
         {!error && game?.pathExists && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
         {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
         {!error && game?.pathExists && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
+        </Activity>
         {help.open && help.hosts === 0 && <HelpPanel />}
       </div></TodoContext.Provider>
 
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} onOpen={game ? openMenu : undefined} />}
+      {managing && game && <GameManagement key={game.id} game={game} onClose={() => setManaging(false)}
+        onRemove={() => removeGame(game.id, game.pathExists ? undefined : true)} />}
       {settingsOpen && game?.pathExists && (
         <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} focusAssetFolder={settingsOpen === 'assetFolder'} gameId={game.id} gameName={game.name}
-          activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
-          onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)}
-          onOpenRoom={(name) => { setSettingsOpen(false); setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null, roomList: true } })); setTab('assets') }} />
+          editingRoom={!!exportRoute} onOpenRoom={(name, registered) => setExportRoute(registered
+            ? { view: 'registered', name, location: null, initialRoomTool: 'place' }
+            : { view: 'make', char: name, initialRoomTool: 'place' })}
+          globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
+          onClose={() => setSettingsOpen(false)} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )
 }
 
-function MissingGame({ game, onPicked, onRemove }: {
+function GameManagement({ game, onRemove, onClose }: {
+  game: GameView; onRemove: () => Promise<void>; onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { ref.current?.showModal() }, [])
+  const activeJobs = game.activeAgentTargets.map((target) => {
+    if (target.kind === 'make') return target.char
+    if (target.kind === 'animation') return `${target.asset} · ${target.id}`
+    return `${target.experiment} · ${target.attempt}`
+  })
+  const removeBlockId = activeJobs.length ? `${id}-remove-block` : undefined
+  const remove = async (): Promise<void> => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await onRemove()
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <dialog className="settings game-management" aria-label="게임 관리" ref={ref}
+    onCancel={(event) => { if (busy) event.preventDefault() }} onClose={onClose} onKeyDown={(e) => e.stopPropagation()}>
+    <div className="eyebrow">게임 관리</div>
+    <h2>{game.name}</h2>
+    <p className="caption">{game.pathExists ? game.path : '게임 폴더를 찾을 수 없습니다'}</p>
+    <div inert={busy}>
+      <div className="settings-agents">
+        {confirmRemove ? <>
+          <p className="field-help">이 게임을 Workbench 목록에서 뺄까요? 게임 폴더와 파일은 그대로 남습니다.</p>
+          <Button disabled={!!removeBlockId} aria-describedby={removeBlockId}
+            onClick={() => void remove()}>목록에서 빼기</Button>
+          <Button onClick={() => setConfirmRemove(false)}>취소</Button>
+        </> : <Button disabled={!!removeBlockId} aria-describedby={removeBlockId}
+          onClick={() => game.pathExists ? setConfirmRemove(true) : void remove()}>게임 목록에서 빼기</Button>}
+      </div>
+      {removeBlockId && <p className="field-help" role="status" id={removeBlockId}>
+        에이전트 작업이 남아 있습니다 ({activeJobs.join(', ')}). 작업 화면에서 멈추거나 끝날 때까지 기다리세요.
+      </p>}
+    </div>
+    {problem && <p role="alert">{problem}</p>}
+    <div className="settings-foot"><Button disabled={busy} onClick={onClose}>닫기</Button></div>
+  </dialog>
+}
+
+function MissingGame({ game, onPicked }: {
   game: GameView
   onPicked: () => Promise<void>
-  onRemove: () => Promise<void>
 }) {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -449,7 +518,7 @@ function MissingGame({ game, onPicked, onRemove }: {
         <p className="start-lead mono missing-game-path">· {game.path}</p>
         <div className="start-cta missing-game-actions">
           <Button variant="primary" disabled={busy} onClick={() => void run(pick)}>다른 폴더 고르기</Button>
-          <Button disabled={busy} onClick={() => void run(onRemove)}>목록에서 빼기</Button>
+          <p className="caption">목록에서 빼려면 위 게임 선택에서 「게임 관리…」를 여세요.</p>
         </div>
         <p role={problem ? 'alert' : undefined} className="start-problem missing-game-problem">{problem}</p>
       </div>

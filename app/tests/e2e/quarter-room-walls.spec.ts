@@ -78,11 +78,10 @@ async function setTurn(r: QuarterTurn) {
   await expect(turnStatus()).toHaveText(` · 방향 ${r * 90}°`)
 }
 async function setLowFront(on: boolean) {
-  await room().getByRole('button', { name: '그 밖의 일', exact: true }).click()
-  const toggle = room().getByRole('group', { name: '그 밖의 일' }).getByRole('button', { name: /^앞벽 낮게 [켬끔]$/ })
+  const toggle = room().getByRole('button', { name: /^앞벽 낮게 [켬끔]$/ })
+  await expect(toggle).toBeVisible({ timeout: 3000 })
   if ((await toggle.getAttribute('aria-pressed') === 'true') !== on) await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', String(on))
-  await room().locator('.room-more-shade').click()
   await expect.poll(() => !!readPlacement(game, current).lowFrontWalls).toBe(on)
 }
 let current = ''

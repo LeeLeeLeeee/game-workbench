@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -86,6 +87,30 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await expect(dialog.getByText('기준 화면 480 × 270px · 창에 맞춰 정수 배율로 표시')).toBeVisible()
     expect(readFileSync(project, 'utf8')).toContain('[workbench_pixel_screen]\nenabled=true')
     await dialog.locator('details').filter({ hasText: '목록에 표시할 이름' }).getByText('자세히', { exact: true }).click()
+    await expect(dialog.getByRole('region', { name: '게임 내보내기' })).toHaveCount(0)
+    await app.evaluate(({ ipcMain }, channel) => {
+      type Handler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+      const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+      const write = handlers.get(channel)
+      if (!write) throw new Error('setGodotPath handler missing')
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, async (event, ...args: unknown[]) => {
+        await new Promise<void>((resolve) => ipcMain.once('test-resume-path', () => resolve()))
+        return write(event, ...args)
+      })
+    }, IPC.setGodotPath)
+    const godot = join(root, 'Godot')
+    await dialog.getByLabel('Godot 실행 파일').fill(godot)
+    const exportTab = dialog.getByRole('button', { name: '내보내기', exact: true })
+    await exportTab.click()
+    await expect(exportTab).toBeDisabled()
+    await expect(dialog.getByRole('region', { name: '게임 내보내기' })).toHaveCount(0)
+    await expect.poll(() => app.evaluate(({ ipcMain }) => ipcMain.listenerCount('test-resume-path'))).toBe(1)
+    await app.evaluate(({ ipcMain }) => ipcMain.emit('test-resume-path'))
+
+    await expect(dialog.getByRole('region', { name: '게임 내보내기' })).toBeVisible()
+    expect(JSON.parse(readFileSync(join(userData, 'config.json'), 'utf8')).godotPath).toBe(godot)
+    await dialog.getByRole('button', { name: '게임', exact: true }).click()
     const motionNames = dialog.getByRole('form', { name: '캐릭터 동작 이름' })
     const values = [
       ['걷기 동작', '걷기', '달리기'],
@@ -180,6 +205,7 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+    await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
     await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
     const form = page.getByRole('main', { name: '새 방 만들기' })
     await expect(form.getByRole('button', { name: /게임 팔레트 2색 · 바꾸기$/ })).toBeVisible()
@@ -257,6 +283,13 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
     expect(attached).toContain(existingProject)
 
     await settings.locator('details').filter({ hasText: '목록에 표시할 이름' }).getByText('자세히', { exact: true }).click()
+    await expect(settings.getByRole('button', { name: '게임 목록에서 빼기' })).toHaveCount(0)
+    await settings.getByTitle('닫기 (Esc)').click()
+    const manage = async () => {
+      await switcher.click()
+      await page.getByRole('option', { name: '게임 관리…', exact: true }).click()
+    }
+    await manage()
     const remove = settings.getByRole('button', { name: '게임 목록에서 빼기', exact: true })
     await remove.click()
     await expect(settings.getByText('이 게임을 Workbench 목록에서 뺄까요? 게임 폴더와 파일은 그대로 남습니다.', { exact: true })).toBeVisible()
@@ -268,8 +301,7 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
     await expect(switcher).toHaveValue('새 게임 사본')
     expect(readFileSync(join(existing, 'project.godot'), 'utf8')).toBe(attached)
 
-    await page.getByRole('button', { name: '게임 설정', exact: true }).click()
-    await settings.locator('details').filter({ hasText: '목록에 표시할 이름' }).getByText('자세히', { exact: true }).click()
+    await manage()
     await remove.click()
     await settings.getByRole('button', { name: '목록에서 빼기', exact: true }).click()
     await expect(page.getByRole('button', { name: '게임 폴더 추가', exact: true })).toBeVisible()

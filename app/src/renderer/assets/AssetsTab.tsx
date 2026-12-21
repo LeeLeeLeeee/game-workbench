@@ -47,11 +47,12 @@ interface AssetsTabProps {
   gameId: string
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
+  rememberSelection?: boolean
   onOpenSettings: (tab?: 'palette') => void
   onLibrary: () => void
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
-  initialRoomTool?: RoomAssetRequest['tool']
+  initialRoomTool?: RoomAssetRequest['tool'] | 'place'
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   /** aixel에서 가져오기 at one aixel asset (새 묶음 알림). */
@@ -78,7 +79,7 @@ function supportsEquipment(view: CharacterView): boolean {
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration, onRoomShown }: AssetsTabProps) {
+export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration, onRoomShown }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -134,8 +135,8 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
   }, [gameId, selected, revision])
 
   useEffect(() => {
-    if (selected) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
-  }, [gameId, selected])
+    if (rememberSelection && selected) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
+  }, [gameId, selected, rememberSelection])
   const shownRoom = character?.kind === 'map' && character.name === selected
   useEffect(() => { if (shownRoom) onRoomShown?.() }, [shownRoom, onRoomShown])
 
@@ -183,7 +184,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   registeredAssets: CharacterListView['characters']
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
-  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   onMigration?: () => void
   onAixelImport?: (assetId: string | null, at?: AssetLocation) => void
 }) {

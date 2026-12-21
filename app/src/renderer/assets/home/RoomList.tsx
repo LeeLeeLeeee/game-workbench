@@ -210,9 +210,12 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
     <label>어떤 방인가요?<textarea className="input" rows={3} maxLength={2000} value={description} aria-invalid={descriptionMissing}
       aria-describedby={`${blockedId}-description`} onChange={(event) => update({ description: event.target.value })} /></label>
     <p id={`${blockedId}-description`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{descriptionMissing && '설명 필요'}</p>
-    {choices && setup && choices.tilesets.length === 0 && <div className="room-list-materials">
-      <p className="caption">{viewName(setup.view)} {setup.tileSize}px 0개 · 없으면 색 블록 바닥</p>
-      <Button variant="text" onClick={onImport}>aixel에서 가져오기</Button>
+    {choices && setup && <div className="room-list-materials">
+      {choices.tilesets.length === 0 && <p className="caption">{viewName(setup.view)} {setup.tileSize}px 0개 · 없으면 색 블록 바닥</p>}
+      <Button variant="text" onClick={() => {
+        if (picked.tilesets === null && used.tilesets.length) update({ picked: used })
+        onImport()
+      }}>aixel에서 가져오기</Button>
     </div>}
     {choices && MAP_ASSET_FIELDS.some(({ key }) => choices[key].length > 0) && <details>
       <summary>쓸 재료 · {MAP_ASSET_FIELDS.reduce((count, { key }) => count + choices[key].length, 0)}개</summary>
@@ -246,12 +249,25 @@ const ROOM_LIST_HELP: ScreenHelp = { topic: 'room', items: [
   '게임에 넣은 방은 누르면 방 편집기가 열립니다. 고친 뒤 판으로 저장하고 다시 게임에 넣습니다.'
 ] }
 
-export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette, onImport }: {
+export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette, onImport, onBack, onCreate }: {
+  onCreate: () => void; onBack?: () => void
   gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void; onPickPalette?: () => void; onImport: () => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
   useScreenHelp(ROOM_LIST_HELP)
-  const [filter, setFilter] = useState<Filter | null>(null)
+  const filtersByGame = useSessionSlot('room-list-filters', () => new Map<string, Filter | null>())
+  const [filter, selectFilter] = useState(filtersByGame.get(gameId) ?? null)
+  function setFilter(next: Filter | null): void {
+    filtersByGame.set(gameId, next)
+    selectFilter(next)
+  }
+  if (onBack) return <div className="room-list">
+    <ScreenHeader title="새 방" back={{ label: '방 목록', onClick: onBack }} />
+    <div className="room-list-new">
+      {error && <p role="alert">{error}</p>}
+      <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} onPickPalette={onPickPalette} onImport={onImport} />
+    </div>
+  </div>
   const rooms = overview ? roomsOf(overview) : []
   const visible = filter ? rooms.filter((room) => room.state === filter) : rooms
   const imported = overview ? [...overview.registered, ...overview.makes.filter((row) => row.inGame)] : []
@@ -270,7 +286,7 @@ export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette, onImport }
           {visible.length === 0 && <p className="caption">{filter ? '해당 상태의 방 없음' : '방 없음'}</p>}</>}
       </section>
       <aside className="room-list-aside">
-        <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} onPickPalette={onPickPalette} onImport={onImport} />
+        <Button variant="primary" onClick={onCreate}>새 방 만들기</Button>
         {overview && <section className="room-list-panel">
           <h2>이 게임에 가져온 것</h2>
           <dl>{([{ kind: 'map', label: '방' }, { kind: 'tileset', label: '타일셋' }, { kind: 'material', label: '재질' }, { kind: 'wall', label: '벽 세트' }, { kind: 'prop', label: '소품' }] as const).map(({ kind, label }) =>

@@ -65,7 +65,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   onNewAssetName: (kind: ReadyAssetKind) => void
   onNewRoomAsset: (request: RoomAssetRequest) => void
   backLabel?: string
-  initialRoomTool?: RoomAssetRequest['tool']
+  initialRoomTool?: RoomAssetRequest['tool'] | 'place'
   onOpenMaterial: (name: string, registered?: boolean) => void
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void
