@@ -13,7 +13,111 @@ import type { MigrationCommandResult, MigrationCompareRequest, MigrationEntry, M
 import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
+const styleFs = vi.hoisted(() => ({
+  afterRead: undefined as ((path: unknown) => void) | undefined,
+  beforeRmdir: undefined as ((path: unknown) => void) | undefined
+}))
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...fs,
+    readFileSync: (...args: Parameters<typeof fs.readFileSync>) => {
+      const result = fs.readFileSync(...args)
+      styleFs.afterRead?.(args[0])
+      return result
+    },
+    rmdirSync: (...args: Parameters<typeof fs.rmdirSync>) => {
+      styleFs.beforeRmdir?.(args[0])
+      return fs.rmdirSync(...args)
+    }
+  }
+})
+
+const ink = { schemaVersion: 1, styleId: 'ink', name: '먹선', description: '', representativeImages: [],
+  pixelization: { outline: { mode: 'keep' }, dithering: 'off', edgeMidtones: true }, paletteRef: null, updatedAt: '2026-12-08' }
+
+function styleMigrationFixture() {
+  const root = mkdtempSync(join(tmpdir(), 'wb-migration-style-review-'))
+  const game = join(root, 'copy')
+  const library = { root: join(root, 'library'), libraryId: 'migration-test' }
+  const styles = join(library.root, 'styles')
+  const current = join(styles, 'ink.json')
+  const archive = join(styles, 'ink', 'v1.json')
+  const profile = join(library.root, 'profiles', 'copy.json')
+  mkdirSync(game)
+  mkdirSync(dirname(archive), { recursive: true })
+  writeFileSync(join(library.root, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: library.libraryId, name: '작업실', createdAt: '2026-12-08T00:00:00.000Z' }))
+  writeFileSync(current, JSON.stringify({ ...ink, version: 2 }))
+  writeFileSync(archive, JSON.stringify({ ...ink, version: 1 }))
+  saveRegistrationSettings(game, { aixelStyle: { styleId: 'ink', version: 1, name: '먹선' } })
+  const cli: MigrationCli = async <T>() => ({ ok: true, value: { retained: [], entries: [] } as T })
+  return { root, game, styles, current, archive, profile, copy: { source: { mode: 'game' as const, root: game, gameId: 'copy' }, library },
+    migration: createMigration({ cli, replay: async () => [] }),
+    clean: () => {
+      styleFs.afterRead = undefined
+      styleFs.beforeRmdir = undefined
+      rmSync(root, { recursive: true, force: true })
+    } }
+}
+
 describe('aixel migration', () => {
+  it('writes the same snapshot of the game style that it validated', async () => {
+    const fixture = styleMigrationFixture()
+    try {
+      styleFs.afterRead = path => {
+        if (path !== fixture.archive) return
+        styleFs.afterRead = undefined
+        saveRegistrationSettings(fixture.game, { aixelStyle: { styleId: 'new', version: 1, name: '새 화풍' } })
+      }
+      await fixture.migration.survey(fixture.copy)
+      expect(JSON.parse(readFileSync(fixture.profile, 'utf8')).styleRef).toEqual({ styleId: 'ink', version: 1 })
+    } finally {
+      fixture.clean()
+    }
+  })
+
+  it('can migrate a game copy without its unavailable style after explicit selection', async () => {
+    const fixture = styleMigrationFixture()
+    try {
+      rmSync(fixture.archive)
+      await expect(fixture.migration.survey(fixture.copy)).rejects.toThrow('화풍 없이 이전')
+      const withoutStyle = { ...fixture.copy, withoutStyle: true as const }
+      const plan = await fixture.migration.survey(withoutStyle)
+      expect(plan).toHaveProperty('withoutStyle', true)
+      await fixture.migration.run(fixture.game, plan.planId, 'execute')
+      expect(JSON.parse(readFileSync(fixture.profile, 'utf8')).styleRef).toBeNull()
+    } finally {
+      fixture.clean()
+    }
+  })
+
+  it.each(['current', 'archive'] as const)('rejects a style with an invalid %s file', async file => {
+    const fixture = styleMigrationFixture()
+    try {
+      const malformed = file === 'current' ? { updatedAt: undefined } : { paletteRef: { paletteId: '../outside', version: 1 } }
+      writeFileSync(fixture[file], JSON.stringify({ ...ink, version: file === 'current' ? 2 : 1, ...malformed }))
+      await expect(fixture.migration.survey(fixture.copy)).rejects.toThrow('먹선')
+      expect(existsSync(fixture.profile)).toBe(false)
+    } finally {
+      fixture.clean()
+    }
+  })
+
+  it('reports an unexpected style lock cleanup failure', async () => {
+    const fixture = styleMigrationFixture()
+    try {
+      styleFs.beforeRmdir = path => {
+        if (typeof path === 'string' && path.startsWith(join(fixture.styles, '.lock', String(process.pid)))) {
+          throw Object.assign(new Error('잠금 해제에 실패했습니다.'), { code: 'EACCES' })
+        }
+      }
+      await expect(fixture.migration.survey(fixture.copy)).rejects.toThrow('잠금 해제에 실패했습니다.')
+    } finally {
+      fixture.clean()
+    }
+  })
+
+
   it.each([false, true])('waits for the style lock and verifies the selected archived version (deleted: %s)', async (deleted) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-migration-style-'))
     try {
@@ -23,11 +127,9 @@ describe('aixel migration', () => {
       mkdirSync(game)
       mkdirSync(join(styles, 'ink'), { recursive: true })
       writeFileSync(join(library.root, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: library.libraryId, name: '작업실', createdAt: '2026-12-08T00:00:00.000Z' }))
-      const style = { schemaVersion: 1, styleId: 'ink', name: '먹선', description: '', representativeImages: [],
-        pixelization: { outline: { mode: 'keep' }, dithering: 'off', edgeMidtones: true }, paletteRef: null }
       const profile = join(library.root, 'profiles', 'copy.json')
-      writeFileSync(join(styles, 'ink.json'), JSON.stringify({ ...style, version: 2 }))
-      writeFileSync(join(styles, 'ink', 'v1.json'), JSON.stringify({ ...style, version: 1 }))
+      writeFileSync(join(styles, 'ink.json'), JSON.stringify({ ...ink, version: 2 }))
+      writeFileSync(join(styles, 'ink', 'v1.json'), JSON.stringify({ ...ink, version: 1 }))
       saveRegistrationSettings(game, { aixelStyle: { styleId: 'ink', version: 1, name: '먹선' } })
       const surveyed = vi.fn()
       const cli: MigrationCli = async <T>() => {

@@ -196,6 +196,38 @@ it('writes profiles from each approved copy before survey and before execute in 
   expect(JSON.parse(readFileSync(profileFile(target.root, 'first'), 'utf8'))).toMatchObject({ gameId: 'first', view: 'top' })
 })
 
+it('carries the approved copy’s no-style choice through survey and execution', async () => {
+  const game = mock.games[0]
+  const root = folder('styled-copy', true)
+  const target = library('library-without-styles')
+  const settingsPath = join(root, '.workbench', 'settings.json')
+  const ref = { styleId: 'ink', version: 1, name: '먹선' }
+  mkdirSync(join(root, '.workbench'))
+  mkdirSync(join(root, 'art', 'make', 'draft'), { recursive: true })
+  writeFileSync(settingsPath, JSON.stringify({ aixelStyle: ref }))
+  pick(root)
+  await call('migrationPickCopy', game.id, false)
+  pick(target.root)
+  await call('migrationPickLibrary', game.id, root)
+  const { copies: [{ source }] } = await call('migrationList', game.id)
+  expect(await call('migrationBatch', game.id, survey(source))).toMatchObject([
+    { root, why: expect.stringContaining('화풍 없이 이전') }
+  ])
+  mock.cli.mockResolvedValueOnce({ ok: true, value: singleDraft })
+  expect(await call('migrationBatch', game.id, {
+    action: 'survey', copies: [{ source, library: target, withoutStyle: true }]
+  })).toEqual([{ root, why: null }])
+  const { plans: [{ plan }] } = await call('migrationList', game.id)
+  expect(plan.withoutStyle).toBe(true)
+  const profile = profileFile(target.root, game.id)
+  expect(JSON.parse(readFileSync(profile, 'utf8'))).toHaveProperty('styleRef', null)
+  rmSync(profile)
+  mock.cli.mockResolvedValueOnce({ ok: false, failed: 'stop after prepare' })
+  expect(await call('migrationBatch', game.id, { action: 'execute', plans: [{ root, planId: plan.planId }] })).toEqual([{ root, why: null }])
+  expect(JSON.parse(readFileSync(profile, 'utf8'))).toHaveProperty('styleRef', null)
+  expect(JSON.parse(readFileSync(settingsPath, 'utf8')).aixelStyle).toEqual(ref)
+})
+
 it('rejects another game and a root that is no longer the configured original', async () => {
   const [first, second] = mock.games
   const root = first.path

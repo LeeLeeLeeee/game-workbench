@@ -98,14 +98,16 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
     if ('why' in result) throw new Error(result.why)
     if (result.libraryId !== library.libraryId) throw new Error('선택한 aixel 라이브러리의 ID가 바뀌었습니다.')
   }
-  const ensureProfile = async ({ source, library }: MigrationCopy) => {
+  const ensureProfile = async ({ source, library, withoutStyle }: MigrationCopy) => {
     if (source.mode === 'rehearsal') return
     checkLibrary(library)
     await withStyleLock(library.root, () => {
       checkLibrary(library)
-      const ref = readSettings(source.root).aixelStyle
-      if (ref) requireStyleVersion(library.root, ref)
-      const result = writeProfile(source.root, source.gameId, library.root)
+      const settings = readSettings(source.root)
+      const isCopy = source.mode === 'game'
+      if (isCopy && withoutStyle === true) settings.aixelStyle = null
+      if (settings.aixelStyle) requireStyleVersion(library.root, settings.aixelStyle, isCopy)
+      const result = writeProfile(source.root, source.gameId, library.root, undefined, settings)
       if (result.status === 'failed') throw new Error(`이전할 게임 프로필을 쓰지 못했습니다. ${result.why}`)
     })
   }

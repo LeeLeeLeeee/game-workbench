@@ -175,12 +175,13 @@ export function registerMigrationIpc(ctx: MainContext) {
         command.action === 'abandon' ? command.entryId : undefined)
     })
     if (command.action === 'survey') {
-      return Promise.all(command.copies.map(({ source }) => perform(source.root, async () => {
+      return Promise.all(command.copies.map(({ source, withoutStyle }) => perform(source.root, async () => {
         const game = getGame(gameId)
         const { copies, copy } = approved(game, source.root, true)
         if (!copy.library) throw new Error('이전에 쓸 aixel 라이브러리를 고르세요.')
         requireLibrary(copy.library.root, game, copy.source, copies)
-        await service.survey({ source: copy.source, library: copy.library })
+        await service.survey({ source: copy.source, library: copy.library,
+          ...(copy.source.mode === 'game' && withoutStyle === true ? { withoutStyle } : {}) })
       })))
     }
     if ('plans' in command) return Promise.all(command.plans.map(item => run(item.root, item.planId, command.action)))
