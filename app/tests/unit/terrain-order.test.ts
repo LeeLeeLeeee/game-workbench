@@ -103,12 +103,12 @@ describe('withSyncedTerrainOrder', () => {
 })
 
 describe('overlayNotice', () => {
-  it('names the missing overlay with the right particle', () => {
-    expect(overlayNotice('풀밭', '모래')).toBe('풀밭을 모래 위에 얹으려면 풀밭 / 빈 곳 타일셋이 필요합니다')
-    expect(overlayNotice('바다', '모래')).toBe('바다를 모래 위에 얹으려면 바다 / 빈 곳 타일셋이 필요합니다')
-    expect(overlayNotice('풀밭(잔디밭)', '모래')).toContain('풀밭(잔디밭)을 모래 위에')
-    expect(overlayNotice('풀밭(잔디)', '모래')).toContain('풀밭(잔디)를 모래 위에')
-    expect(overlayNotice('mine_rock', '모래')).toBe('mine_rock을 모래 위에 얹으려면 mine_rock / 빈 곳 타일셋이 필요합니다')
-    expect(overlayNotice('archive_floor', '모래')).toBe('archive_floor를 모래 위에 얹으려면 archive_floor / 빈 곳 타일셋이 필요합니다')
+  it('names the missing overlay for Korean labels and Latin asset names', () => {
+    expect(overlayNotice('풀밭', '모래')).toBe('「모래」 위에 「풀밭」 덮개를 그리려면 풀밭 / 빈 곳 타일셋이 필요합니다')
+    expect(overlayNotice('바다', '모래')).toBe('「모래」 위에 「바다」 덮개를 그리려면 바다 / 빈 곳 타일셋이 필요합니다')
+    expect(overlayNotice('풀밭(잔디밭)', '모래')).toContain('「모래」 위에 「풀밭(잔디밭)」 덮개를')
+    expect(overlayNotice('풀밭(잔디)', '모래')).toContain('「모래」 위에 「풀밭(잔디)」 덮개를')
+    expect(overlayNotice('mine_rock', '모래')).toBe('「모래」 위에 「mine_rock」 덮개를 그리려면 mine_rock / 빈 곳 타일셋이 필요합니다')
+    expect(overlayNotice('archive_floor', '모래')).toBe('「모래」 위에 「archive_floor」 덮개를 그리려면 archive_floor / 빈 곳 타일셋이 필요합니다')
   })
 })

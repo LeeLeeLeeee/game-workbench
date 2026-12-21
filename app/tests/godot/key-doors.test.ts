@@ -10,7 +10,7 @@ const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/Ma
 const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
 const missingGodot = version.error !== undefined && 'code' in version.error && version.error.code === 'ENOENT'
 
-it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries keys between rooms', () => {
+it.skipIf(missingGodot)('fits key notices in all views and carries keys between rooms', () => {
   expect(version.status, version.error?.message ?? version.stderr).toBe(0)
   const project = mkdtempSync(join(tmpdir(), 'wb-key-doors-'))
   const write = (path: string, content: string | Buffer) => {
@@ -71,6 +71,9 @@ it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries key
     write('source/map.json', JSON.stringify(source))
     installed('source', { ...source, items: [...source.items].reverse() })
     installed('other', other)
+    installed('side', { ...other, roomId: 'side', view: 'side' })
+    png('source/quarter.png', 80, 40)
+    installed('quarter', { ...other, roomId: 'quarter', view: 'quarter', ground: { file: 'quarter.png', size: [80, 40] } })
     const result = spawnSync(godot, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', '240', '--script', 'res://test.gd'],
       { encoding: 'utf8', timeout: 15_000 })
     const output = result.stdout + result.stderr

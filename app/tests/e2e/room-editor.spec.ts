@@ -408,6 +408,47 @@ test('sent room doodle gives a quarter-view notice even with a quarter-view sent
   await expect(moreMenu().getByRole('button', { name: '낙서에서 가져오기' })).toHaveCount(0)
 })
 
+test('a quarter room supported by the game loader does not suggest the play add-on', async () => {
+  createRoomWithSentDoodle(game, 'quarter')
+  rmSync(join(game, 'addons/workbench_play'), { recursive: true, force: true })
+  const marker = join(game, 'workbench-map.json')
+  writeFileSync(marker, JSON.stringify({ version: 1, maps: [] }))
+  await openSentDoodleRoom()
+  await roomButton('방 그림').click()
+  const addon = () => room().locator('.room-addon-slot')
+  await expect(addon().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
+
+  writeFileSync(marker, JSON.stringify({ version: 1, maps: [2, 3] }))
+  await openSentDoodleRoom()
+  await roomButton('방 그림').click()
+  const ownLoader = addon().locator('summary', { hasText: '게임의 방 로더 사용' })
+  await expect(ownLoader).toBeVisible()
+  await ownLoader.click()
+  await expect(addon().getByText(/이 게임은 방 형식 \d+을 지원합니다/)).toBeVisible()
+  await expect(addon().getByRole('button', { name: '앱의 애드온 넣기' })).toHaveCount(0)
+})
+
+test('lists installed wall sets separately from wall sets used in the new room', async () => {
+  const wallGame = mkdtempSync(join(root, 'wall-fixture-'))
+  copyWallRoom(appDir, wallGame)
+  const wall = registeredRoomPath(game, 'gray_wall')
+  cpSync(registeredRoomPath(wallGame, 'gray_wall'), wall, { recursive: true })
+  writeFileSync(join(wall, '.workbench-registration'), JSON.stringify({ version: 1, kind: 'wall', source: { type: 'asset-tool' } }))
+  mkdirSync(join(game, 'art/make'), { recursive: true })
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
+  await restart()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  const materials = page.locator('.room-list-panel details', { hasText: '쓸 재료' })
+  await materials.locator('summary').click()
+  const unusedWall = materials.getByRole('button', { name: '벽 세트 · gray_wall · 설치됨 · 이 방에서 사용 안 함', exact: true })
+  await expect(unusedWall).toHaveAttribute('aria-pressed', 'false')
+  await unusedWall.click()
+  const usedWall = materials.getByRole('button', { name: '벽 세트 · gray_wall · 씀', exact: true })
+  await expect(usedWall).toHaveAttribute('aria-pressed', 'true')
+  await usedWall.click()
+  await expect(unusedWall).toHaveAttribute('aria-pressed', 'false')
+})
+
 async function openSentDoodleRoom(cwd = appDir) {
   await restart(cwd)
   await list()
@@ -1357,6 +1398,11 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await expect(form.getByLabel('세로 칸 수')).toHaveValue(String(oldSettings.size[1]))
   await expect(form.getByText('비우면 원래 이름 뒤에 빈 번호')).toBeVisible()
   await expect(form.getByText('이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)')).toBeVisible()
+  await expect(form.getByText('새 바닥 · 「draft_cave_stone」 한 가지 지형으로 채움')).toBeVisible()
+  await expect(form.getByText(/^자동 파일 이름 draft_cave_arena_2\b/u)).toBeVisible()
+  await form.getByLabel('화면 이름').fill('Cellar Copy')
+  await expect(form.getByText(/^자동 파일 이름 cellar_copy\b/u)).toBeVisible()
+  await form.getByLabel('화면 이름').clear()
   await fillRoomFile(form, '서고 둘째 방')
   const id = form.getByLabel('파일 이름')
   await form.getByRole('button', { name: '새 방 만들기' }).click()
@@ -4652,7 +4698,7 @@ test('layers a room where three terrains meet: order, drag, arrow keys, undo and
   await expect(row('하늘').getByRole('button', { name: /층 옮기기/ })).toHaveCount(0)
   await expect(row('하늘')).toContainText('맨 아래 고정')
   // 풀밭 has no overlay tileset yet, so the ground names the one it needs.
-  await expect(tools().getByText('풀밭을 돌바닥 위에 얹으려면 풀밭 / 빈 곳 타일셋이 필요합니다', { exact: true })).toBeVisible()
+  await expect(tools().getByText('「돌바닥」 위에 「풀밭」 덮개를 그리려면 풀밭 / 빈 곳 타일셋이 필요합니다', { exact: true })).toBeVisible()
   if (shots) await tools().screenshot({ path: join(shots, '02-layers.png') })
 
   // Drag 풀밭 under 돌바닥: it lands right above the hidden 하늘.

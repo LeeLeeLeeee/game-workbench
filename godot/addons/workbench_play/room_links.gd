@@ -20,7 +20,8 @@ var _key_run := {"count": 0, "picked": {}, "opened": {}}
 var _picked_keys: Dictionary
 var _opened_key_doors: Dictionary
 var _key_notice: Label
-var _key_notice_anchor := Vector2.ZERO
+var _key_notice_spot := Vector2.ZERO
+var _key_notice_width := 0.0
 var _fallback_player: Node2D
 var _mark: Dictionary
 var _asset: Dictionary
@@ -158,8 +159,10 @@ func _show_key_notice(id: String) -> void:
 	notice.z_index = 100
 	notice.add_theme_constant_override("outline_size", KEY_NOTICE_OUTLINE)
 	_host.add_child(notice)
-	var bounds := notice.get_combined_minimum_size()
-	_key_notice_anchor = _room.exit_spot(id) - Vector2(bounds.x / 2.0, _room.tile_size + bounds.y)
+	_key_notice_width = notice.get_combined_minimum_size().x
+	_key_notice_spot = _room.exit_spot(id)
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_key_notice = notice
 	_fit_key_notice()
 	var expiry := notice.create_tween()
@@ -169,13 +172,26 @@ func _show_key_notice(id: String) -> void:
 func _fit_key_notice() -> void:
 	if not is_instance_valid(_key_notice):
 		return
-	# Clamp in viewport coordinates so camera movement and zoom are included.
 	var to_view := _host.get_global_transform_with_canvas()
-	var bounds := to_view * Rect2(_key_notice_anchor, _key_notice.size).grow(KEY_NOTICE_OUTLINE)
 	var viewport := _host.get_viewport_rect()
-	var limit := (viewport.end - bounds.size).max(viewport.position)
-	var shift := bounds.position.clamp(viewport.position, limit) - bounds.position
-	_key_notice.position = _key_notice_anchor + to_view.affine_inverse().basis_xform(shift)
+	_key_notice.visible = viewport.has_point(to_view * _key_notice_spot)
+	if not _key_notice.visible:
+		return
+
+	# Wrap first, then reduce the notice only if the text and outline still exceed the screen.
+	var frame := viewport.grow(-1.0)
+	var available := frame.size / Vector2(to_view.x.length(), to_view.y.length())
+	var width := clampf(floorf(available.x - KEY_NOTICE_OUTLINE * 2), ceilf(_key_notice_width / 2.0), _key_notice_width)
+	_key_notice.size = Vector2(width, 0.0)
+	var padded := Rect2(Vector2.ZERO, _key_notice.size).grow(KEY_NOTICE_OUTLINE)
+	var fit := minf(1.0, minf(available.x / padded.size.x, available.y / padded.size.y))
+	_key_notice.scale = Vector2.ONE * fit
+
+	var anchor := _key_notice_spot - Vector2(_key_notice.size.x * fit / 2.0, _room.tile_size + _key_notice.size.y * fit)
+	var bounds := to_view * Rect2(anchor + padded.position * fit, padded.size * fit)
+	var limit := (frame.end - bounds.size).max(frame.position)
+	var shift := bounds.position.clamp(frame.position, limit) - bounds.position
+	_key_notice.position = anchor + to_view.affine_inverse().basis_xform(shift)
 
 func _player() -> Node2D:
 	var primary: Node2D = _host.get("player")
