@@ -3,11 +3,11 @@ import { readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 
-export function testPythonCandidates(configured: string | undefined, home = homedir()): string[] {
+export function testPythonCandidates(configured, home = homedir()) {
   if (configured) return [configured]
 
   const root = join(home, '.pyenv', 'versions')
-  let versions: string[] = []
+  let versions = []
   try {
     versions = readdirSync(root)
   } catch {
@@ -22,10 +22,10 @@ export function testPythonCandidates(configured: string | undefined, home = home
   ]
 }
 
-export function findTestPython(candidates: readonly string[]): string | undefined {
+export function findTestPython(candidates) {
   for (const candidate of new Set(candidates)) {
     const command = candidate.includes(sep) ? resolve(candidate) : candidate
-    const probe = spawnSync(command, ['-c', 'import PIL, numpy, sys; print(*sys.version_info[:2]); print(sys.executable)'], {
+    const probe = spawnSync(command, ['-c', 'import PIL, numpy, pytest, sys; print(*sys.version_info[:2]); print(sys.executable)'], {
       encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL'
     })
     if (probe.status !== 0) continue
@@ -40,16 +40,19 @@ export function findTestPython(candidates: readonly string[]): string | undefine
   return undefined
 }
 
-export function requireTestPython(): string {
-  const configured = process.env.WB_TEST_PYTHON
+export const PYTHON_REQUIREMENT = 'Pillow, NumPy, pytest가 든 Python 3.10 이상'
+export const PYTHON_FIX = 'PATH·pyenv·Homebrew에서 찾지 못했습니다. WB_TEST_PYTHON에 Python 경로를 지정하세요.'
+
+/** Pin the interpreter, or record an unavailable override for diagnostics without stopping unrelated tests. */
+export function useTestPython() {
+  const configured = process.env.WB_TEST_PYTHON || process.env.WB_TEST_PYTHON_UNAVAILABLE
   const python = findTestPython(testPythonCandidates(configured))
-  if (!python && configured) {
-    throw new Error(`WB_TEST_PYTHON에 지정한 Python을 쓸 수 없습니다 (${configured}). ` +
-      'Pillow와 NumPy가 설치된 Python 3.10 이상을 지정해 주세요.')
-  }
-  if (!python) {
-    throw new Error('Pillow와 NumPy가 든 Python 3.10 이상을 찾지 못했습니다. ' +
-      '사용할 Python의 경로를 WB_TEST_PYTHON에 적어 주세요.')
+  if (python) {
+    process.env.WB_TEST_PYTHON = python
+    delete process.env.WB_TEST_PYTHON_UNAVAILABLE
+  } else if (configured) {
+    delete process.env.WB_TEST_PYTHON
+    process.env.WB_TEST_PYTHON_UNAVAILABLE = configured
   }
   return python
 }

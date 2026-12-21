@@ -7,6 +7,9 @@ import type { MapPicture } from '../../src/shared/maker/map'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { finishedPropSettings, isPropFix, isPropSettings, propFixProblem, propLight, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
 import { ROOM_LIGHT_API, lightRoomImage, mixRoomLight, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const addon = readFileSync(join(__dirname, '../../../godot/addons/workbench_play/map.gd'), 'utf8')
 const constant = (name: string) => Number(addon.match(new RegExp(`^const ${name} := ([0-9.]+)$`, 'm'))?.[1])

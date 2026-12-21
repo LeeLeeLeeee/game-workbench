@@ -14,17 +14,17 @@ import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
 import { motionTilesetFiles, TILE_MATERIALS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
+import { captureDir } from '../fixtures/test-run'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
-const SHOTS = process.env.AIXEL_SHOTS ?? join(APP_DIR, 'test-results', 'aixel-import-shots')
+const SHOTS = captureDir('AIXEL_SHOTS', 'aixel-import-shots', APP_DIR)
 const ASSET_ID = '5f782fa9-b900-4934-af3c-01e3977223a6'
 const LIBRARY_ID = 'library-fixture'
 /** The registered folder the import makes (aixelImport.ts: UUID bits in base 32). */
 const ASSET = `aixel_${BigInt(`0x${ASSET_ID.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
 
 test.describe.configure({ mode: 'serial' })
-test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
 
 let root = ''
 let game = ''

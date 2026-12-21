@@ -18,7 +18,8 @@ const commits = {
 export type RegistrationGame = keyof typeof commits
 
 const availability = new Map<string, string | null>()
-function repository(name: RegistrationGame) {
+/** The checkout that holds the game's pinned commit, if any. */
+export function registrationGameRepository(name: RegistrationGame) {
   const configured = process.env.WB_REGISTRATION_GAMES
   const paths = [
     ...(configured ? [join(configured, name)] : []),
@@ -40,7 +41,7 @@ function repository(name: RegistrationGame) {
 
 export function missingRegistrationGame(...games: RegistrationGame[]) {
   for (const name of games) {
-    if (repository(name)) continue
+    if (registrationGameRepository(name)) continue
     const configured = process.env.WB_REGISTRATION_GAMES
       ? join(process.env.WB_REGISTRATION_GAMES, name) : `$WB_REGISTRATION_GAMES/${name} (not set)`
     return `Requires Git commit ${commits[name]} in one of: ${configured}, ${join(homedir(), 'agent-lab/_lead/w69/kit/games', name)}, ${join(homedir(), 'agent-lab/games', name)}`
@@ -49,7 +50,7 @@ export function missingRegistrationGame(...games: RegistrationGame[]) {
 }
 
 function unpackRegistrationSnapshot(name: RegistrationGame, copy: string, paths: string[]) {
-  const git = ['-C', repository(name)!]
+  const git = ['-C', registrationGameRepository(name)!]
   const full = paths.includes('.')
   const archive = execFileSync('git', [...git, 'archive', commits[name], '--', ...(full ? [] : paths)],
     { timeout: 60_000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 })

@@ -30,6 +30,7 @@ import { roomVersionsFolder } from '../../src/shared/maker/roomVersions'
 import { copyRegistrationSnapshot, copyV1RegistrationGame, missingRegistrationGame } from '../fixtures/registration-game'
 import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 import { MANUAL_AGENTS } from './agents-off'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const appDir = join(__dirname, '../..')
 const missingInkArchive = missingRegistrationGame('ink-archive')
@@ -658,7 +659,7 @@ test('clears a room player attack lookup error after a successful reload', async
   await expect(attackStatus()).toHaveText('공격 없음')
 })
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot', 'ink-archive').godot ?? ''
 
 for (const [scenario, mode, enemyShot] of [
   ['projectile', '쏘기', undefined],
@@ -667,7 +668,7 @@ for (const [scenario, mode, enemyShot] of [
   ['enemy with an unbaked picture', '쏘기', 'unbaked']
 ] as const) {
   test(`runs the room player attack in Godot · ${scenario}`, async ({}, testInfo) => {
-    test.skip(!existsSync(godot), 'Godot 실행 파일 없음')
+
     prepareRoomAttack(mode, enemyShot)
     const created = createRoomPlayerAttack(game, 'knight', 'top', defaultMotionNameRules())
     if (!created.ok) throw new Error(created.message)
@@ -2315,8 +2316,7 @@ test('finishes queued strokes on window close while the first save reply is pend
 })
 
 test('keeps foot depth and placement order in the app, reopened room and numbered Godot scenes', async () => {
-  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   writeFileSync(join(game, 'project.godot'), [
     '[application]', 'config/name="Room editor"', '[display]', 'window/size/viewport_width=224',
     'window/size/viewport_height=112', 'window/dpi/allow_hidpi=false', '[rendering]',
@@ -3682,8 +3682,7 @@ test('keeps the placed list still and stays in the room when its save fails whil
 
 test('matches wall occlusion in the app and Godot and walks a player through a framed exit', async ({}, testInfo) => {
   test.setTimeout(120_000)
-  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   copyWallRoom(appDir, game)
   cpSync(join(appDir, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
   await restart()
@@ -3813,9 +3812,8 @@ test('keeps the light prop details within its button in a crowded placed list', 
 
 test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
   test.setTimeout(120_000)
-  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
   test.skip(Boolean(missingInkArchive), missingInkArchive)
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   copyRegistrationSnapshot('ink-archive', game, ['assets/characters', 'palettes', '.workbench/settings.json'])
   writeFileSync(join(game, 'project.godot'), [
     '[application]', 'config/name="Ink Archive floor test"', '[display]', 'window/size/viewport_width=448',

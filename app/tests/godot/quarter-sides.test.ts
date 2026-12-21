@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -11,8 +11,9 @@ import { renderRoomGround, type RoomImage } from '../../src/shared/maker/roomGro
 import { curvedQuarterTiles, input, picture, quarterRoom } from '../fixtures/quarter-sides'
 import { stepEdge } from '../fixtures/step-edge'
 import composition from '../fixtures/quarter-sides/composition.json'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 function rgba(rows: string[], width = rows[0].length, height = rows.length, left = 0) {
   const png = new PNG({ width, height })
@@ -139,7 +140,7 @@ function stepPreviews(root: string) {
   })
 }
 
-it.skipIf(!existsSync(godot))('renders the baked curved floor and composites raised floors, walls and actors', () => {
+it('renders the baked curved floor and composites raised floors, walls and actors', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-quarter-sides-'))
   const png = (file: string, image: PNG) => writeFileSync(join(root, file), PNG.sync.write(image))
   try {

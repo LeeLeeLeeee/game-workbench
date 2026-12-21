@@ -1,16 +1,17 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const assets = join(__dirname, '../../../godot/addons/workbench_play/assets.gd')
 const path = 'res://assets/skills/skill-1/skill.json'
 const entry = { skill: 'skill-1', path }
 const valid = { version: 1, skills: { hero_attack: entry } }
 
-it.skipIf(!existsSync(godot)).each([
+it.each([
   { title: 'returns a valid path', table: valid, skillExists: true, expected: path },
   { title: 'returns empty for an unknown name', table: { version: 1, skills: { other: entry } }, skillExists: true, expected: '' },
   { title: 'returns empty for an unsupported version', table: { ...valid, version: '1' }, skillExists: true, expected: '' },

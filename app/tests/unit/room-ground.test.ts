@@ -14,6 +14,9 @@ import { hashRoomMaterial } from '../../src/main/maker/roomMaterialRevisions'
 import { roomResources } from '../../src/main/maker/roomResources'
 import { stepEdge } from '../fixtures/step-edge'
 import { copyRoomExample, roomTiles } from '../fixtures/rooms'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const ids = ['🌋', 'stone', '\uE000']
 

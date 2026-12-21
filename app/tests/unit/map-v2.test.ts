@@ -3,6 +3,9 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { pictureAt } from '../../src/shared/display'
 import { readMapOutput, writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const s: MapSettings = { size: [8, 8], tileSize: 16, view: 'quarter', tilesets: [], props: ['rock'], description: '' }
 const legacy = {

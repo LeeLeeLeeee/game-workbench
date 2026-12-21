@@ -11,12 +11,13 @@ import { writeSettings } from '../../src/main/workbench'
 import type { AssetEffect } from '../../src/shared/assetEffects'
 import { effectMargin } from '../../src/shared/effectShader'
 import type { PreviewInput, capture } from './asset-effects-preview'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 declare global {
   interface Window { FxPreview: { capture: typeof capture } }
 }
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const width = 48
 const height = 24
 const middleRow = height / 2
@@ -90,7 +91,7 @@ function fogTravel(first: PNG, later: PNG): number {
 }
 
 // cd app && npm run test:godot -- tests/godot/asset-effects.test.ts
-it.skipIf(!existsSync(godot))('compiles the exported effect material in headless Godot', () => {
+it('compiles the exported effect material in headless Godot', () => {
   const game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-effect-headless-')))
   try {
     prepareProject(game)
@@ -116,7 +117,7 @@ func _initialize():
 })
 
 // Requires a display for Godot's compatibility renderer; --headless uses the dummy renderer.
-it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 at fixed times', async () => {
+it('compares exported Sprite2D materials with WebGL2 at fixed times', async () => {
   const game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-effect-compare-')))
   const browser = await chromium.launch({
     channel: existsSync('/Applications/Google Chrome.app') ? 'chrome' : undefined,

@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
+import { captureDir } from '../fixtures/test-run'
 
 const APP_DIR = join(__dirname, '..', '..')
 const EXAMPLES = join(APP_DIR, '..', 'examples')
 const SHOTS = join(
-  process.env.WB_SHOTS ?? '/private/tmp/claude-501/-Users-iyeonghyeon-agent-lab-game-workbench/8e88a918-dc5a-4d56-aa67-35f6e2036849/scratchpad/shots',
+  captureDir('WB_SHOTS', 'shots', APP_DIR),
   'stage-fix'
 )
 

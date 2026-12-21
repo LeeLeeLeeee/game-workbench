@@ -12,6 +12,9 @@ import { DEFAULT_DELIVERY } from '../../src/shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 
 import { requestWiring } from '../../src/main/gym/wiring'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const REPO = join(__dirname, '..', '..', '..')
 const CHARS = join(REPO, 'examples/sprite-lab/assets/characters')

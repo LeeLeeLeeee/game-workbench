@@ -13,6 +13,9 @@ import type { AssetOverview } from '../../src/shared/overview'
 import { IPC } from '../../src/shared/ipc'
 import type { MigrationBatchCommand, MigrationEntry, MigrationScreenData, MigrationStatus } from '../../src/shared/migration'
 import { MANUAL_AGENTS } from './agents-off'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
+
+requirePrereqs('python')
 
 const APP_DIR = join(__dirname, '..', '..')
 const EXAMPLE = join(APP_DIR, '../examples/sprite-lab')

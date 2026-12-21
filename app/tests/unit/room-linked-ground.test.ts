@@ -7,6 +7,9 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { roomResources } from '../../src/main/maker/roomResources'
 import type { MapSettings, MapV2 } from '../../src/shared/maker/map'
 import { renderRoomGround } from '../../src/shared/maker/roomGround'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const map: Pick<MapV2, 'terrain' | 'terrains' | 'tilesets' | 'props'> = {
   terrain: [['stone', 'stone', 'grass'], ['air', 'stone', 'grass'], ['stone', 'grass', 'stone']],

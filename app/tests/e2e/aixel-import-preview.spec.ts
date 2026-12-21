@@ -11,10 +11,11 @@ import type { AppConfig } from '../../src/shared/types'
 import { publishIdleCharacter } from '../fixtures/aixel-idle'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { materialFiles, publishTileBundle, TILE_ASSETS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
+import { captureDir } from '../fixtures/test-run'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
-const SHOTS = process.env.AIXEL_SHOTS ?? join(APP_DIR, 'test-results', 'aixel-import-shots')
+const SHOTS = captureDir('AIXEL_SHOTS', 'aixel-import-shots', APP_DIR)
 const LIBRARY_ID = 'library-preview'
 const CHARACTER = '6a1f0c2e-3b7d-4e55-9a10-6c2b8d4e7f01'
 const VALUE = '7b2e1d3f-4c8e-4f66-8b21-7d3c9e5f8a12'
@@ -23,7 +24,6 @@ const INNER = '9d4a3f5b-6eaa-4b88-8d43-9f5ebf7bac34'
 const PROP = 'af6a1e11-a431-4123-814d-fa99c86bd442'
 
 test.describe.configure({ mode: 'serial' })
-test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
 
 let root = ''
 let game = ''

@@ -16,6 +16,9 @@ import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
 import { copyPreparedFixture } from '../fixtures/fixture-tree'
 import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python', 'ember-miner', 'ink-archive')
 
 vi.setConfig({ testTimeout: 60_000 })
 

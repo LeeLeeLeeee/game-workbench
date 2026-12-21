@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -7,10 +7,11 @@ import { expect, it } from 'vitest'
 import { ensureGodotImported } from '../../src/main/infra/godotRunner'
 import { adoptRoomMainScene } from '../../src/main/maker/roomMainScene'
 import { refreshInstalledRoomRuntime } from '../../src/main/maker/roomRuntime'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('runs a new game\'s first tried room from Godot\'s main scene without gym parse errors', async () => {
+it('runs a new game\'s first tried room from Godot\'s main scene without gym parse errors', async () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-first-play-'))
   try {
     // A new game as 「게임 폴더 추가」 leaves it: the gym add-on copied and enabled, Godot never opened (no .godot).
@@ -33,7 +34,7 @@ it.skipIf(!existsSync(godot))('runs a new game\'s first tried room from Godot\'s
   }
 })
 
-it.skipIf(!existsSync(godot))('opens an installed room with the refreshed runtime and its original layout', () => {
+it('opens an installed room with the refreshed runtime and its original layout', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-installed-play-'))
   try {
     const runtime = join(game, 'generated/rooms/_runtime')

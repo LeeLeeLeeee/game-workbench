@@ -10,6 +10,9 @@ import { parseDecisions, parseGameMake, parseSpec, type PropSpecFile } from '../
 import { ASSET_KINDS, DEFAULT_TILE_SIZE } from '../../src/shared/maker/kinds'
 import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propFixProblem, type PropSettings } from '../../src/shared/maker/prop'
 import { replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'oak_tree'

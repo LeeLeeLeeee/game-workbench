@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -9,11 +9,12 @@ import { getCharacter } from '../../src/main/assets/scan'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 import { newSkill, TEMPLATES, type SkillEffect } from '../../src/shared/playAssets'
 import fixture from '../fixtures/weapon-tip.json'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot)).each([false, true])('app and Godot combat events agree with weapon effect: %s', async (withWeapon) => {
+it.each([false, true])('app and Godot combat events agree with weapon effect: %s', async (withWeapon) => {
   const game = mkdtempSync(join(tmpdir(), 'wb-combat-weapon-parity-'))
   try {
     for (const name of ['knight', 'slime_lava']) cpSync(join(repo, 'examples/sprite-lab/assets/characters', name), join(game, 'assets/characters', name), { recursive: true })

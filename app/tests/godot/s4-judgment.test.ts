@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -7,11 +7,12 @@ import { DEFAULT_ARENA, type CombatEvent } from '../../src/shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type CaseActual, type SkillCase } from '../../src/shared/combat'
 import { singleCast } from '../../src/shared/arenaCombat'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('G1 agrees on S4 motion, contact feedback and object age windows', async () => {
+it('G1 agrees on S4 motion, contact feedback and object age windows', async () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-s4-'))
   try {
     for (const id of ['knight', 'slime_lava']) cpSync(join(repo, 'examples/sprite-lab/assets/characters', id), join(game, 'assets/characters', id), { recursive: true })

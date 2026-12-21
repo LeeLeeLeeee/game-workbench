@@ -8,8 +8,13 @@ import type { AppConfig } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import type { CombatScene } from '../../src/shared/combat'
 import { IPC } from '../../src/shared/ipc'
+import { PREREQS } from '../fixtures/test-prereqs'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
+import { captureDir } from '../fixtures/test-run'
 
-const APP = join(__dirname, '../..'), REPO = join(APP, '..'), SHOTS = '/tmp/wb-arena-review'
+requirePrereqs('python')
+
+const APP = join(__dirname, '../..'), REPO = join(APP, '..'), SHOTS = join(captureDir('WB_SHOTS', 'captures', join(__dirname, '../..')), 'arena')
 let root = '', game = '', app: ElectronApplication, page: Page
 async function seek(scope: Locator, time: number): Promise<void> {
   await scope.getByRole('slider', { name: '맵 전투 시점' }).evaluate((el: HTMLInputElement, value) => {
@@ -30,7 +35,7 @@ test.beforeEach(async () => {
   mkdirSync(join(game, '.workbench')); writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', view: 'top', defaultFps: 10 }))
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Arena test"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
   mkdirSync(userData); mkdirSync(SHOTS, { recursive: true })
-  const godotPath = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  const godotPath = PREREQS.godot.value(process.env)
   const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath }], godotPath, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && e[0] !== 'ELECTRON_RENDERER_URL'))

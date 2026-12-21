@@ -8,6 +8,9 @@ import { recoverAssetRegistrations, registerMake, registeredCurrent } from '../.
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('ink-archive', 'ember-miner')
 
 vi.setConfig({ testTimeout: 30_000 })
 

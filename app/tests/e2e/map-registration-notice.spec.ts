@@ -11,6 +11,9 @@ import type { RoomPlacement } from '../../src/shared/maker/room'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, placementPath, prepareRevisedRoom, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
+
+requirePrereqs('python')
 
 const appDir = join(__dirname, '../..')
 /** Since W43 the room's missing game support shows as the code handoff, not as a warning sentence. */
