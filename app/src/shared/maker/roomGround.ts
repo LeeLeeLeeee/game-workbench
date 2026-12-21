@@ -1,3 +1,4 @@
+import { buildGroundMotion, type MotionOverlapCell } from './groundMotionBlocks'
 import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, type MapSettings, type MapV2, type MapV3, type QuarterFloor } from './map'
 import type { RoomPlacement } from './room'
 import { roomResizeSource, roomResizeSteps } from './roomResize'
@@ -247,6 +248,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   blockedCorners: number; blockedCells: number; blockedReasons: GroundBlockReason[]
   blockedTilesets: { reason: GroundBlockReason; name: string }[]
   motionOverlaps: number
+  motionOverlapCells?: MotionOverlapCell[]
   layer47: string | null; stops47: { name: string; reasons: Layer47Stop[] }[]
 } {
   const [canvasWidth, canvasHeight] = mapCanvas(settings)
@@ -362,16 +364,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     if (!names) blockedNames.set(reason, names = new Set())
     if (name) names.add(name)
   }
-  type MotionStamp = { left: number; top: number; id: number; coverage: Uint8Array }
-  type MotionTiles = { id: number; frames: RoomTileFrame[]; varied: boolean; coverage: Map<string, Uint8Array> }
-  const motionSets = new Map<RoomTiles, MotionTiles>()
-  if (order && !options?.cut) for (const set of sets) {
-    if (!set.motion) continue
-    const frames = [set, ...set.motion.cuts]
-    motionSets.set(set, { id: motionSets.size + 1, frames, varied: frames.some((frame) => !!frame.variants), coverage: new Map() })
-  }
-  const motionBlocks = new Map<number, MotionStamp[]>()
-  let motionOverlaps = 0, blockedCorners = 0, junctions = 0
+  let blockedCorners = 0, junctions = 0
   if (!order) for (let y = 0; y <= rows; y++) {
     for (let x = 0; x <= cols; x++) {
       const around = cornerCells(x, y)
@@ -502,23 +495,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     const [left, top] = mapCellPosition(settings, x, y)
     return [left - originX, top - originY]
   }
-  const stampMotion = (stamp: MotionStamp): void => {
-    const { left, top } = stamp
-    for (let by = Math.max(0, Math.floor(top / h) * h); by < Math.min(height, top + h); by += h) {
-      for (let bx = Math.max(0, Math.floor(left / w) * w); bx < Math.min(width, left + w); bx += w) {
-        const key = by * width + bx
-        const stamps = motionBlocks.get(key)
-        if (stamps) stamps.push(stamp)
-        else if (stamp.id) motionBlocks.set(key, [stamp])
-      }
-    }
-  }
   // Rounding a half-row can put two adjacent diamonds on the same pixel.
   // Replace the preceding stack once, then blend the distinct layers of this corner.
   const sharedEdges = order && settings.view === 'quarter' && h % 2 === 1
   const clear = (left: number, top: number, layer?: RoomImage): void => {
-    // An erased cell no longer contributes motion beneath the replacement corner.
-    if (motionBlocks.size) stampMotion({ left, top, id: 0, coverage: mask })
     footprint(left, top, (i) => {
       // The corner layer is clipped to the field and cannot replace pixels outside it.
       if (layer && !field[i]) return
@@ -529,38 +509,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   }
   const inside = (x: number, y: number) => field[y * width + x] !== 0
   const hiddenPixels = options?.hiddenPixels ?? new Map<RoomImage, Uint32Array>()
-  const markMotion = (set: RoomTiles, source: number | TilesetSide, x: number, y: number, left: number, top: number,
-    clip?: [number, number, number, number]): void => {
-    if (motionSets.size < 2 || !overlaps(left, top)) return
-    const motion = motionSets.get(set)
-    if (!motion) return
-    // Reuse the union across cuts, including pixels that first appear in a later cut.
-    let key = String(source)
-    if (typeof source === 'string' && motion.varied) for (const frame of motion.frames) {
-      const weights = frame.variants?.[source].weights
-      key += ':' + (weights ? chooseTilesetVariant(seed, x, y, weights) : 0)
-    }
-    if (clip) key += '/' + clip.join()
-    let coverage = motion.coverage.get(key)
-    if (!coverage) {
-      coverage = new Uint8Array(w * h)
-      const [x0, y0, x1, y1] = clip ?? [0, 0, w, h]
-      for (const frame of motion.frames) {
-        const tile = typeof source === 'string' ? pureTile(set, frame, source, seed, x, y)
-          : source === -1 ? frame.lowerImage : frame.tiles[source]
-        for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
-          const i = py * w + px
-          if (mask[i] && tile.data[i * 4 + 3]) coverage[i] = 1
-        }
-      }
-      if (typeof source === 'number' && source >= 0) {
-        const stripped = hiddenPixels.get(set.tiles[source])
-        if (stripped) for (const offset of stripped) coverage[offset / 4] = 0
-      }
-      motion.coverage.set(key, coverage)
-    }
-    stampMotion({ left, top, id: motion.id, coverage })
-  }
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const id = map.terrain[y][x], block = blocks.get(id)
@@ -584,7 +532,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         tile = useVariant ? pureTile(set, frame, side, seed, x, y) : side === 'upper' ? upperTile(set, frame) : frame.lowerImage
         used(set, left, top)
         bitmask = side === 'upper' ? (set.layout === 47 ? 255 : 15) : (set.layout === 47 ? -1 : 0)
-        markMotion(set, useVariant ? side : side === 'lower' ? -1 : bitmask, x, y, left, top)
       }
       if (tile) compositeRoomImage(image, tile, left, top, undefined, pick(bitmask), owner(id))
       if (layer47 && id === layerUpper) {
@@ -631,7 +578,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       used(set, left, top)
       // A 47-tile blob uses its center cell for the side style.
       const tile = hasHidden ? stripHidden(set, bitmask) : frameAt(set).tiles[bitmask]
-      markMotion(set, bitmask, x, y, left, top)
       compositeRoomImage(image, tile, left, top, undefined, pick(bitmask), owner(own))
     }
   }
@@ -648,8 +594,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       const blob = side ? (side === 'upper' ? 255 : -1) : layerBlob(cx, cy)
       const frame = frameAt(set)
       const tile = !side ? set.tiles[blob] : side === 'lower' ? pureTile(set, frame, side, seed, cx, cy) : upperTile(set, frame)
-      if (side) markMotion(set, side === 'lower' ? side : blob, cx, cy, cellLeft, cellTop,
-        [x0 - cellLeft, y0 - cellTop, x1 - cellLeft, y1 - cellTop])
       compositeRoomImage(target, tile, cellLeft, cellTop, (px, py) => px >= x0 && px < x1 && py >= y0 && py < y1 && inside(px, py), pick(blob))
     }
   }
@@ -766,7 +710,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 const bitmask = layerMask(sortedRanks[1])
                 const tile = hidden.has(lowest) ? stripHidden(basePair, bitmask) : frameAt(basePair).tiles[bitmask]
                 used(basePair, left, top)
-                markMotion(basePair, bitmask, x, y, left, top)
                 compositeRoomImage(layer, tile, left, top, inside, pick(bitmask))
               } else if (!hidden.has(lowest)) {
                 const material = pure.get(lowest)
@@ -777,7 +720,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                   used(ts, left, top)
                   if (layer47 && ts.layout === 47) paintFragments(layer, left, top, x, y, ts, side)
                   else {
-                    markMotion(ts, side, x, y, left, top)
                     compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, inside, pick(bitmask), owner(lowest))
                   }
                 } else {
@@ -793,7 +735,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 }
                 const frame = frameAt(ts)
                 used(ts, left, top)
-                markMotion(ts, bitmask === 15 ? 'upper' : bitmask, x, y, left, top)
                 const tile = bitmask === 15 ? pureTile(ts, frame, 'upper', seed, x, y) : frame.tiles[bitmask]
                 compositeRoomImage(layer, tile, left, top, inside, pick(bitmask), owner(ts.upper))
               }
@@ -823,7 +764,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         const tile = typeof source === 'string' ? pureTile(set, frame, source, seed, x, y)
           : hasHidden && count > 1 ? stripHidden(set, bitmask) : frame.tiles[bitmask]
         used(set, left, top)
-        markMotion(set, source, x, y, left, top)
         const track = count === 1 || set.lower === null ? owner(ids[0]) : pairedOwner(set.upper, set.lower, bitmask)
         compositeRoomImage(layer, tile, left, top, order ? inside : undefined, pick(bitmask), track)
       }
@@ -831,60 +771,45 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     for (let i = 0; i < field.length; i++) layer.data[i * 4 + 3] = Math.min(layer.data[i * 4 + 3], field[i])
     compositeRoomImage(image, layer, 0, 0)
   }
-  // Stamps touch at most four blocks. Visit only blocks shared by distinct moving sets.
-  // The same tile-sized owner buffer also catches overlaps between adjacent diamonds.
-  let movingOwner: Int32Array | undefined
-  for (const [key, stamps] of motionBlocks) {
-    const canOverlap = stamps.some(({ left, top, id }, i) => {
-      if (!id) return false
-      for (let j = 0; j < i; j++) {
-        const other = stamps[j]
-        if (other.id && id !== other.id && Math.abs(left - other.left) < w && Math.abs(top - other.top) < h) return true
-      }
-      return false
-    })
-    if (!canOverlap) continue
-    movingOwner ??= new Int32Array(w * h)
-    movingOwner.fill(0)
-    const bx = key % width, by = Math.floor(key / width)
-    let collision: Uint8Array | undefined
-    // Read back to the last clear at each pixel. A clear stops earlier stamps without counting a collision.
-    for (const { left, top, id, coverage } of stamps.reverse()) {
-      for (let y = Math.max(by, top); y < Math.min(by + h, top + h, height); y++) {
-        for (let x = Math.max(bx, left); x < Math.min(bx + w, left + w, width); x++) {
-          if (!field[y * width + x] || !coverage[(y - top) * w + x - left]) continue
-          const i = (y - by) * w + x - bx
-          const previous = movingOwner[i]
-          if (!id) {
-            movingOwner[i] = -1
-            continue
-          }
-          if (previous === id || previous === -1) continue
-          movingOwner[i] = previous ? -1 : id
-          if (previous) {
-            motionOverlaps++
-            if (options?.motionOverlapBlocks) {
-              collision ??= new Uint8Array(w * h)
-              collision[i] = 1
-            }
-          }
-        }
-      }
-    }
-    if (collision) options?.motionOverlapBlocks?.set(key, collision)
-  }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
   const blockedReasons = [...blockedNames.keys()].sort()
   if (floor) {
     image.floor = floor
     paintSides(image, settings, map, floor, owners && ((i) => order?.[owners[i]]))
   }
+  // Painting only needs the still. Resolve diagnostics on demand, using the same cuts as the atlas.
+  let motionDiagnostics: { count: number; cells?: MotionOverlapCell[] } | undefined
+  function diagnostics() {
+    if (!order || options?.cut || options?.bounds || sets.filter(set => set.motion).length < 2) return
+    if (!motionDiagnostics) {
+      const { count, cells } = bakeGroundMotion(settings, map, sets, materials, image, options?.motionOverlapBlocks)
+      motionDiagnostics = { count, cells }
+    }
+    return motionDiagnostics
+  }
+  if (options?.motionOverlapBlocks) diagnostics()
   return {
-    image, missingTilesets, junctions, blockedCorners, blockedCells: order ? blocked.size : 0, motionOverlaps,
+    image, missingTilesets, junctions, blockedCorners, blockedCells: order ? blocked.size : 0,
+    get motionOverlaps() { return diagnostics()?.count ?? 0 },
+    get motionOverlapCells() { return diagnostics()?.cells },
     missingJunctionOverlays: [...missingJunctionOverlays].sort(([a], [b]) => terrainOrder(a, b)).map(([terrain, corners]) => ({ terrain, corners })),
     missingOverlays: [...missingOverlays.values()].sort((a, b) => terrainOrder(a.terrain, b.terrain) || terrainOrder(a.under, b.under)),
     blockedReasons,
     blockedTilesets: blockedReasons.flatMap((reason) => [...blockedNames.get(reason)!].sort(terrainOrder).map((name) => ({ reason, name }))),
     layer47: layer47 ? layer47.name || '' : null, stops47
   }
+}
+
+export function bakeGroundMotion(settings: MapSettings, map: GroundMap, sets: readonly RoomTiles[],
+  materials?: Readonly<Record<string, RoomImage>>, base?: RoomImage, blocks?: Map<number, Uint8Array>) {
+  const animated = sets.filter(set => set.motion).sort((a, b) => terrainOrder(a.name ?? '', b.name ?? ''))
+  if (!animated.length || (settings.view === 'side' && hasDesignBackground(map.pictures))) {
+    return { value: null, count: 0, cells: undefined }
+  }
+  const used = new Map<RoomTiles, GroundBounds>()
+  const hiddenPixels = new Map<RoomImage, Uint32Array>()
+  const first = renderRoomGround(settings, map, sets, undefined, materials, { used, hiddenPixels }).image
+  return buildGroundMotion(settings, map, animated, used, base && !base.floor ? base : first,
+    (bounds, set, frame) => renderRoomGround(settings, map, sets, undefined, materials,
+      { bounds, cut: { set, frame }, hiddenPixels }).image, blocks)
 }

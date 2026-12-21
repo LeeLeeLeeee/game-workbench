@@ -1197,3 +1197,61 @@ it('discards the motion of a cell replaced by an overlay next to hidden terrain'
     moving(layerTiles(settings, 'grass', layerColors[2]), layerTiles(settings, 'grass', '#324d62'))])
   expect(result.motionOverlaps).toBe(0)
 })
+
+function movingWater() {
+  const size = 8, tileSize = 16
+  const settings: MapSettings = { size: [size, size], tileSize, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(size, ['sand', 'water', 'sand', 'water'])
+  map.terrain[size - 1][size / 2 - 1] = 'water'
+  const sand = layerTiles(settings, 'sand', layerColors[0])
+  const pair = (color: string) => layerPair(layerTiles(settings, 'grass', color), sand, 0)
+  const cover = (color: string) => {
+    const set = layerTiles(settings, 'water', color, 128)
+    set.tiles[15] = layerTiles(settings, 'water', color).tiles[15]
+    return set
+  }
+  const sets = [moving(pair(layerColors[1]), pair('#ad564c')), moving(cover(layerColors[3]), cover('#324d62'))]
+  return { settings, map, sets }
+}
+
+it('keeps water moving over static parts of a moving pair', () => {
+  const { settings, map, sets } = movingWater()
+  // The eight boundary tiles have 126 water pixels each. The rest are fully underwater or dry.
+  for (const frame of new Set(sets[1].motion.cuts)) {
+    const color = frame.tiles[15].data.slice(0, 4)
+    color[3] = 128
+    for (const mask of [4, 6, 14]) {
+      const data = frame.tiles[mask].data
+      data.fill(0)
+      if (mask !== 4) for (let i = 0; i < 126; i++) data.set(color, i * 4)
+    }
+  }
+  const { result } = expectLayerParity(settings, map, sets)
+  const baked = renderGroundMotion(settings, map, sets)!
+  const [water] = baked.motion.groups
+  let count = 0
+  for (const [, , row] of water.places) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      if (pixel(baked.image, x, (water.rows[0] + row) * 16 + y)[3]) count++
+    }
+  }
+  expect([water.tileset, count, result.motionOverlaps]).toEqual(['water', 8304, 0])
+})
+
+it('renders the still without sampling motion cuts on every terrain edit', () => {
+  const { settings, map, sets } = movingWater()
+  let reads = 0
+  for (const { motion } of sets) {
+    const cuts = motion.cuts
+    Object.defineProperty(motion, 'cuts', { get() { reads++; return cuts } })
+  }
+  expect(renderRoomGround(settings, map, sets).image.width).toBe(128)
+  expect(reads).toBe(0)
+})
+
+it('locates overlapping motion by cell and tileset in both renderers', () => {
+  const { settings, map, sets } = movingWater()
+  sets[0].motion.cuts[3] = layerPair(layerTiles(settings, 'grass', layerColors[1]), layerTiles(settings, 'sand', '#895f40'), 0)
+  const { result } = expectLayerParity(settings, map, sets)
+  expect(result.motionOverlapCells).toContainEqual({ cell: [4, 0], tilesets: ['grass_sand', 'water'] })
+})
