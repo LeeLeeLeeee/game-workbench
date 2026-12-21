@@ -239,6 +239,7 @@ export interface MigrationPlan {
   createdAt: string
   source: MigrationSource
   library: MigrationLibrary
+  withoutStyle?: true
   entries: MigrationEntry[]
   retained: {
     originalPath: string
@@ -317,7 +318,7 @@ export type MigrationCommandResult<T> =
   | { ok: false; deferred: MigrationDeferred }
   | { ok: false; failed: string }
 
-export type MigrationCopy = { source: MigrationSource; library: MigrationLibrary }
+export type MigrationCopy = { source: MigrationSource; library: MigrationLibrary; withoutStyle?: true }
 
 export interface MigrationPlanView {
   plan: MigrationPlan

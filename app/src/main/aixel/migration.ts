@@ -11,10 +11,11 @@ import { MIGRATION_DRAFT_MARKER, type MigrationBundle, type MigrationCheckResult
 import { aixelAssetName, aixelEffectName, aixelMaker } from '../assets/aixelIdentity'
 import { REGISTRATION_MARKER, registrationHash, registrationJson } from '../assets/registrationOutput'
 import { RegistrationConflict, reverseMigrationRegistration, withRegistrationLock, type RegistrationCheckpoint } from '../assets/registrationTransaction'
-import { isRecord } from '../workbench'
+import { isRecord, readSettings } from '../workbench'
 import { toolEnv } from '../agents/executable'
 import { readLibraryInfo } from './library'
 import { writeProfile } from './profile'
+import { requireStyleVersion, withStyleLock } from './styles'
 import { migrationReplaySites } from './migrationReplay'
 import { activeMigration, migrationPlans, saveMigrationPlan, withMigrationLock, writeMigrationMarker } from './migrationFiles'
 import { adoptMigration, installedMigration, migrationBundle, recoverMigrationRegistration, sourceChange, targetConflict } from './migrationRegistration'
@@ -97,11 +98,18 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
     if ('why' in result) throw new Error(result.why)
     if (result.libraryId !== library.libraryId) throw new Error('선택한 aixel 라이브러리의 ID가 바뀌었습니다.')
   }
-  const ensureProfile = ({ source, library }: MigrationCopy) => {
+  const ensureProfile = async ({ source, library, withoutStyle }: MigrationCopy) => {
     if (source.mode === 'rehearsal') return
     checkLibrary(library)
-    const result = writeProfile(source.root, source.gameId, library.root)
-    if (result.status === 'failed') throw new Error(`이전할 게임 프로필을 쓰지 못했습니다. ${result.why}`)
+    await withStyleLock(library.root, () => {
+      checkLibrary(library)
+      const settings = readSettings(source.root)
+      const isCopy = source.mode === 'game'
+      if (isCopy && withoutStyle === true) settings.aixelStyle = null
+      if (settings.aixelStyle) requireStyleVersion(library.root, settings.aixelStyle, isCopy)
+      const result = writeProfile(source.root, source.gameId, library.root, undefined, settings)
+      if (result.status === 'failed') throw new Error(`이전할 게임 프로필을 쓰지 못했습니다. ${result.why}`)
+    })
   }
   async function call<T>(command: Command, library: MigrationPlan['library'], request: object): Promise<T> {
     checkLibrary(library)
@@ -114,8 +122,8 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
     const other = plans.find(plan => plan.planId !== except && plan.entries.some(activeMigration))
     if (other) throw new Error(`다른 계획 ${other.planId}이 이 사본을 옮기는 중입니다.`)
   }
-  const surveyCopy = (copy: MigrationCopy, others: MigrationPlan[]) => {
-    ensureProfile(copy)
+  const surveyCopy = async (copy: MigrationCopy, others: MigrationPlan[]) => {
+    await ensureProfile(copy)
     return call<MigrationSurveyResult>('survey', copy.library, {
       // Workbench owns the approval. aixel inventories originals and copies with the same game survey.
       source: copy.source.mode === 'original'
@@ -411,7 +419,7 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
         // s2-F12 (W99): 「다시 조사」 surveys and queues only; 「옮기기」 moves it, after the profile check below.
         return plan
       }
-      ensureProfile(plan)
+      await ensureProfile(plan)
       for (const entry of ordered) {
         if (action !== 'retry-failed' && entry.status.state === 'pending') delete entry.queuedFrom
         const { state } = entry.status

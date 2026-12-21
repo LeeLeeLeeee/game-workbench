@@ -3,7 +3,7 @@
 // from that version. Assets already made keep the style copy they were made with, so a newer version is only announced.
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, rmdirSync, statSync } from 'node:fs'
-import { mkdir, readdir, rmdir } from 'node:fs/promises'
+import { mkdir, readdir } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { AixelStyleChoices, AixelStyleChosen, AixelStyleItem } from '../../shared/aixelImport'
@@ -40,6 +40,8 @@ const pictureHash = (image: unknown): string[] =>
 /** aixel's STYLE_IMAGE_LIMIT (src/shared/styles.ts). */
 const STYLE_IMAGE_LIMIT = 6
 const oneOf = (value: unknown, options: readonly string[]): boolean => typeof value === 'string' && options.includes(value)
+const nonempty = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+const validPaletteId = (id: unknown): id is string => nonempty(id) && !id.startsWith('.') && !/[/\\\0]/.test(id)
 const positive = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1
 
 /** Same compatibility rule as aixel's parseStyleFields (src/core/styleValues.ts). */
@@ -61,14 +63,14 @@ function validValues(raw: Record<string, unknown>): boolean {
   const { name, description, pixelization, representativeImages, paletteRef } = raw
   if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !isRecord(pixelization)) return false
   if (!oneOf(pixelization.dithering, ['off', 'shadow-edge', 'on']) || typeof pixelization.edgeMidtones !== 'boolean') return false
-  if (paletteRef !== null && paletteRef !== undefined && !(isRecord(paletteRef) && typeof paletteRef.paletteId === 'string' && positive(paletteRef.version))) return false
+  if (paletteRef !== null && paletteRef !== undefined && !(isRecord(paletteRef) && validPaletteId(paletteRef.paletteId) && positive(paletteRef.version))) return false
   return Array.isArray(representativeImages) && representativeImages.length <= STYLE_IMAGE_LIMIT
-    && representativeImages.every((image) => pictureHash(image).length === 1 && isRecord(image) && typeof image.name === 'string' && positive(image.width) && positive(image.height))
+    && representativeImages.every((image) => pictureHash(image).length === 1 && isRecord(image) && nonempty(image.name) && positive(image.width) && positive(image.height))
 }
 
 function parseVersion(raw: unknown, styleId: string): StyleVersion {
   const bad = new Error('화풍 형식을 읽을 수 없습니다.')
-  if (!isRecord(raw) || raw.schemaVersion !== 1 || raw.styleId !== styleId || !positive(raw.version) || !validValues(raw)) throw bad
+  if (!isRecord(raw) || raw.schemaVersion !== 1 || raw.styleId !== styleId || !positive(raw.version) || !nonempty(raw.updatedAt) || !validValues(raw)) throw bad
   const { name, version, description, drawing, pixelization, representativeImages, paletteRef } = raw as Record<string, unknown> & { name: string; version: number; description: string }
   const pixel = pixelization as Record<string, unknown>
   const outline = parseOutline(pixel.outline, drawing)
@@ -160,7 +162,7 @@ function changedValues(before: StyleVersion, after: StyleVersion): number {
 
 /** The recommended palette's name at exactly the version the style names (aixel keeps every version); null when gone. */
 function paletteName(library: string, ref: { paletteId: string; version: number }): string | null {
-  if (!ref.paletteId || ref.paletteId.startsWith('.') || /[/\\\0]/.test(ref.paletteId)) return null
+  if (!validPaletteId(ref.paletteId)) return null
   try {
     const raw: unknown = JSON.parse(readFileSync(join(library, 'palettes', ref.paletteId, `v${ref.version}.json`), 'utf8'))
     return isRecord(raw) && raw.paletteId === ref.paletteId && raw.version === ref.version && typeof raw.name === 'string' ? raw.name : null
@@ -169,11 +171,26 @@ function paletteName(library: string, ref: { paletteId: string; version: number 
   }
 }
 
+function availableStyleVersion(library: string, ref: AixelStyleRef, latest: StyleVersion | null): StyleVersion | null {
+  return latest && ref.version <= latest.version ? readVersion(library, ref.styleId, ref.version) : null
+}
+
+/** Validate the exact game setting while holding the library's style lock. */
+export function requireStyleVersion(library: string, ref: AixelStyleRef, isCopy = false): void {
+  let latest: StyleVersion | null
+  try { latest = readCurrent(library, ref.styleId) } catch { latest = null }
+  if (!availableStyleVersion(library, ref, latest)) {
+    const fix = isCopy ? '「화풍 없이 이전」을 선택하거나 해당 판이 있는 라이브러리로 바꿔 다시 조사하세요.'
+      : '게임 설정에서 사용할 화풍을 다시 고르세요.'
+    throw new Error(`화풍 「${ref.name}」 ${ref.version}판을 읽을 수 없습니다. ${fix}`)
+  }
+}
+
 function chosenState(library: string, ref: AixelStyleRef, settings: GameSettings): AixelStyleChosen {
   let latest: StyleVersion | null = null
   try { latest = readCurrent(library, ref.styleId) } catch { latest = null }
   // aixel reads a saved version only through a readable current file that has reached it (src/core/styles.ts readStyle).
-  const saved = latest && ref.version <= latest.version ? readVersion(library, ref.styleId, ref.version) : null
+  const saved = availableStyleVersion(library, ref, latest)
   const test = saved ? readTests(library, ref.styleId).find((entry) => entry.version === ref.version) : undefined
   const palette = saved?.paletteRef ?? null
   return {
@@ -274,8 +291,51 @@ function alive(pid: number): boolean {
   }
 }
 
-const removeEmpty = (path: string): void => {
-  try { rmdirSync(path) } catch { /* gone, or another holder's */ }
+function lockErrorCode(error: unknown): string | undefined {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
+}
+
+function removeEmpty(path: string): void {
+  try { rmdirSync(path) }
+  catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(lockErrorCode(error) ?? '')) throw error
+  }
+}
+
+async function clearStaleLock(lock: string): Promise<void> {
+  try {
+    const owners = await readdir(lock)
+    if (!owners.length && Date.now() - statSync(lock).mtimeMs < STALE_MS) return
+    for (const name of owners) {
+      const match = /^(\d+)-[\da-f-]{36}$/.exec(name)
+      if (match && !alive(Number(match[1]))) removeEmpty(join(lock, name))
+    }
+    removeEmpty(lock)
+  } catch (error) {
+    if (lockErrorCode(error) !== 'ENOENT') throw error
+  }
+}
+
+async function acquireStyleLock(lock: string, owner: string, token: string): Promise<boolean> {
+  try { await mkdir(lock) }
+  catch (error) {
+    if (lockErrorCode(error) !== 'EEXIST') throw error
+    await clearStaleLock(lock)
+    return false
+  }
+  try {
+    await mkdir(token)
+    const entries = await readdir(lock)
+    if (entries.length === 1 && entries[0] === owner) return true
+  } catch (error) {
+    if (lockErrorCode(error) === 'ENOENT') return false
+    removeEmpty(token)
+    removeEmpty(lock)
+    throw error
+  }
+  removeEmpty(token)
+  removeEmpty(lock)
+  return false
 }
 
 /**
@@ -289,29 +349,7 @@ export async function withStyleLock<T>(library: string, work: () => T): Promise<
   const owner = `${process.pid}-${randomUUID()}`
   const token = join(lock, owner)
   const deadline = Date.now() + WAIT_MS
-  for (;;) {
-    try {
-      await mkdir(lock)
-      try {
-        await mkdir(token)
-        const entries = await readdir(lock)
-        if (entries.length === 1 && entries[0] === owner) break
-      } catch { /* another holder won */ }
-      removeEmpty(token)
-      removeEmpty(lock)
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
-      try {
-        const owners = await readdir(lock)
-        if (owners.length || Date.now() - statSync(lock).mtimeMs >= STALE_MS) {
-          for (const name of owners) {
-            const match = /^(\d+)-[\da-f-]{36}$/.exec(name)
-            if (match && !alive(Number(match[1]))) removeEmpty(join(lock, name))
-          }
-          await rmdir(lock).catch(() => undefined)
-        }
-      } catch { /* the holder finished */ }
-    }
+  while (!await acquireStyleLock(lock, owner, token)) {
     if (Date.now() >= deadline) throw new Error('aixel 화풍 저장이 끝나지 않았습니다. 잠시 뒤 다시 시도해 주세요.')
     await sleep(25)
   }

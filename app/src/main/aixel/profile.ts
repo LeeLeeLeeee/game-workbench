@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import type { AixelGameProfile, AixelProfileWrite } from '../../shared/aixelImport'
+import type { GameSettings } from '../../shared/types'
 import { DEFAULT_TILE_SIZE, gameReferenceHeight, type CameraView } from '../../shared/maker/kinds'
 import { readAssetInfo } from '../assets/layout'
 import { readPalette } from '../assets/scan'
@@ -22,8 +23,7 @@ const safeName = (name: string): string => name.replace(/[^\p{L}\p{N}_-]+/gu, '_
 /** `folder` is the registered folder name: two assets with the same display name still get their own picture. */
 interface Reference { name: string; folder: string; source: string; grip?: { x: number; y: number } }
 
-function references(gamePath: string): { characters: Reference[]; items: Reference[] } {
-  const settings = readSettings(gamePath)
+function references(gamePath: string, settings: GameSettings): { characters: Reference[]; items: Reference[] } {
   const characters: Reference[] = []
   const items: Reference[] = []
   if (settings.characterDir === null) return { characters, items }
@@ -55,12 +55,11 @@ function references(gamePath: string): { characters: Reference[]; items: Referen
  * What the game says now; `version` is filled by writeProfile. Picture paths are relative to the version folder
  * (`characters/<registered folder>.png`); writeProfile puts them under `<gameId>/v<version>/`.
  */
-export function buildProfile(gamePath: string, gameId: string): { profile: ProfileContent; files: Map<string, string> } {
-  const settings = readSettings(gamePath)
+export function buildProfile(gamePath: string, gameId: string, settings = readSettings(gamePath)): { profile: ProfileContent; files: Map<string, string> } {
   const make = getGameMake(productionSettings(gamePath))
   const tile = make.tileSize ?? DEFAULT_TILE_SIZE
   const palette = readPalette(gamePath, settings.palette).palette
-  const refs = references(gamePath)
+  const refs = references(gamePath, settings)
   const files = new Map<string, string>()
   const place = (kind: 'characters' | 'items', ref: Reference): string => {
     const file = `${kind}/${safeName(ref.folder)}.png`
@@ -101,20 +100,20 @@ const KEEP_VERSIONS = 2
  * `name` and `folderName` are display metadata. A change to either rewrites the JSON at the same version,
  * and a call without a name keeps the name already written.
  */
-export function writeProfile(gamePath: string, gameId: string, library: string | null | undefined, name?: string): AixelProfileWrite {
-  const result = writeProfileFiles(gamePath, gameId, library, name)
+export function writeProfile(gamePath: string, gameId: string, library: string | null | undefined, name?: string, settings?: GameSettings): AixelProfileWrite {
+  const result = writeProfileFiles(gamePath, gameId, library, name, settings)
   if (!library || (result.status !== 'written' && result.status !== 'unchanged')) return result
   // B01·B02 (W99): the profile is written either way, so aixel shows the game and the same problem; this says it here.
-  const paletteProblem = paletteLinkProblem(library, readSettings(gamePath).aixelPalette)
+  const paletteProblem = paletteLinkProblem(library, (settings ?? readSettings(gamePath)).aixelPalette)
   return paletteProblem ? { ...result, paletteProblem } : result
 }
 
-function writeProfileFiles(gamePath: string, gameId: string, library: string | null | undefined, name?: string): AixelProfileWrite {
+function writeProfileFiles(gamePath: string, gameId: string, library: string | null | undefined, name?: string, settings?: GameSettings): AixelProfileWrite {
   if (!library) return { status: 'no-library' }
   try {
     const info = readLibraryInfo(library)
     if ('why' in info) return { status: 'failed', why: info.why }
-    const { profile, files } = buildProfile(gamePath, gameId)
+    const { profile, files } = buildProfile(gamePath, gameId, settings)
     const hashes = Object.fromEntries([...files].map(([file, source]) => [file, sha256(readFileSync(source))]))
     const profiles = join(library, 'profiles')
     const path = join(profiles, `${gameId}.json`)

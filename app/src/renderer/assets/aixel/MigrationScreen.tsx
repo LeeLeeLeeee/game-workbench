@@ -68,6 +68,7 @@ export function MigrationEntryRow({ entry, lockReason, recheck, abandon }: {
 export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: () => void }) {
   const [data, setData] = useState<MigrationScreenData>({ copies: [], plans: [] })
   const [selected, setSelected] = useState<string[]>([])
+  const [withoutStyle, setWithoutStyle] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -145,6 +146,12 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
           <div><div className="mg-path">{copy.library?.root ?? 'aixel 라이브러리 미연결'}</div>
             <Button disabled={busy || inProgress(copy.source.root)} disabledReason={busy ? "처리 중…" : "이전 진행 중"}
               onClick={() => void act(() => window.wb.migrationPickLibrary(gameId, copy.source.root))}>{copy.library ? '라이브러리 바꾸기' : 'aixel 라이브러리 연결'}</Button>
+            {copy.source.mode === 'game' && copy.library && <label><input type="checkbox"
+              disabled={busy || inProgress(copy.source.root)} checked={withoutStyle.includes(copy.source.root)}
+              onChange={event => {
+                const checked = event.currentTarget.checked
+                setWithoutStyle(paths => checked ? [...paths, copy.source.root] : paths.filter(path => path !== copy.source.root))
+              }} />화풍 없이 이전</label>}
             {needsBackup.has(copy.source.root) && <Button disabled={busy} disabledReason="처리 중…" onClick={confirmOriginal}>백업 확인</Button>}
           </div>
         </div>)}
@@ -153,7 +160,8 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
         <div className="mg-heading"><h2>이전 계획</h2></div>
         <div className="mg-actions">
           <Button variant="primary" disabled={Boolean(surveyReason)} disabledReason={surveyReason} onClick={() => batch({ action: 'survey',
-            copies: picked.flatMap(copy => copy.library ? [{ ...copy, library: copy.library }] : [])
+            copies: picked.flatMap(copy => copy.library ? [{ source: copy.source, library: copy.library,
+              ...(withoutStyle.includes(copy.source.root) ? { withoutStyle: true as const } : {}) }] : [])
           })}>조사</Button>
           {(['execute', 'resume', 'retry-failed'] as const).map((action, index) => <Button key={action} disabled={busy || !selectable[action].length}
             disabledReason={busy ? '처리 중…' : pickedNeedsBackup ? backupReason : ['옮길 계획 미선택', '중단된 계획 미선택', '실패한 계획 미선택'][index]}
@@ -179,6 +187,7 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
             <div className="mg-heading"><h3>{folderName(plan.source.root)} · {sourceLabels[plan.source.mode]} · {new Date(plan.createdAt).toLocaleString('ko-KR')}</h3>
               <span>{[
                 plan.source.mode === 'original' && (needsBackup.has(plan.source.root) ? backupReason : '백업 확인됨'),
+                plan.withoutStyle && '화풍 없이 이전',
                 running ? '진행 중' : plan.entries.some(entry => entry.status.state === 'running') && '중단됨'
               ].filter(Boolean).join(' · ')}</span></div>
             <p role="status">전체 {counts.total} · 완료 {counts.complete} · 보류 {counts.deferred} · 실패 {counts.failed} · 이미 관리 {counts.managed}</p>
