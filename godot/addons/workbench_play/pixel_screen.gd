@@ -1,0 +1,62 @@
+extends Node
+## Room pictures and hearts keep their pixels. Text is laid out in window pixels.
+
+const BASE := Vector2i(480, 270)
+const MARGIN := 8.0
+
+var world := SubViewport.new()
+var text := Control.new()
+var _border := ColorRect.new()
+var _picture := SubViewportContainer.new()
+var _old_minimum: Vector2i
+var _scale := 1
+
+func _ready() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	_border.color = Color.BLACK
+	_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_border)
+	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_picture.size = Vector2(BASE)
+	world.size = BASE
+	world.world_2d = World2D.new()
+	world.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	world.snap_2d_transforms_to_pixel = true
+	_picture.add_child(world)
+	layer.add_child(_picture)
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.clip_contents = true
+	layer.add_child(text)
+	_old_minimum = get_window().min_size
+	get_window().min_size = _old_minimum.max(BASE)
+	get_window().size_changed.connect(_fit)
+	_fit()
+
+func _exit_tree() -> void:
+	get_window().min_size = _old_minimum
+
+func _fit() -> void:
+	var available := get_window().get_visible_rect().size
+	_border.size = available
+	_scale = maxi(1, floori(minf(available.x / BASE.x, available.y / BASE.y)))
+	var dimensions := Vector2(BASE * _scale)
+	_picture.scale = Vector2.ONE * _scale
+	_picture.position = ((available - dimensions) / 2.0).floor()
+	text.position = _picture.position
+	text.size = dimensions
+	for child in text.get_children():
+		if child is Label:
+			style(child)
+
+func style(label: Label) -> void:
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", 11 * _scale)
+	label.add_theme_constant_override("outline_size", 2 * _scale)
+	label.add_theme_color_override("font_outline_color", Color("#14171e"))
+
+func units() -> float:
+	return float(_scale)
+
+func camera_zoom(bounds: Rect2) -> int:
+	return 2 if bounds.size.x * 2.0 <= BASE.x and bounds.size.y * 2.0 <= BASE.y else 1

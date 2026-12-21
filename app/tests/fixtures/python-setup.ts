@@ -3,8 +3,11 @@ import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join } from 'node:path'
 import type { TestProject } from 'vitest/node'
 
-export function setup({ config }: TestProject): () => void {
-  return prependTestPython(config.env.WB_TEST_PYTHON!)
+export function setup(_project: TestProject): (() => void) | undefined {
+  // None found: the files that need it say so before the run starts (test-prereqs).
+  const python = process.env.WB_TEST_PYTHON
+  if (!python) return undefined
+  return prependTestPython(python)
 }
 
 export function prependTestPython(python: string): () => void {

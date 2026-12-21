@@ -9,8 +9,9 @@ import { REGISTRATION_MARKER, readV2, registrationWorkPath } from '../../src/mai
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot', 'ink-archive', 'ember-miner').godot ?? ''
 const games = [
   { name: 'ink-archive', commit: '45b0e2be648a215130dff985ac481e7f730435d6', material: 'archive_floor', actor: 'archive_hero', room: 'archive_room', legacyJson: 16, legacyPng: 3, laterStageJson: 8, assets: [
     'archive_floor', 'archive_hero', 'archive_room', 'archive_tiles', 'book_pile', 'ink_blob', 'paper_crane', 'stamp_icon'

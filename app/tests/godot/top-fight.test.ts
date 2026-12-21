@@ -5,8 +5,9 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
 
@@ -33,7 +34,7 @@ const rooms = {
 } as const
 
 // W62b: rooms seen from above and quarter-view rooms fight in 「해 보기」 as side rooms do (side-fight.test.ts).
-it.skipIf(!existsSync(godot))('fights in a room seen from above and in a quarter-view room, then opens the gate', () => {
+it('fights in a room seen from above and in a quarter-view room, then opens the gate', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-top-fight-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })

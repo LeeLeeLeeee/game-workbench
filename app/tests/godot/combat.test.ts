@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -7,11 +7,12 @@ import { fixturePng } from '../fixtures/png'
 import { runCombat } from '../../src/main/gym/combat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('native physics agrees on hit, miss, wall, prop, stun and death without modifying input assets', async () => {
+it('native physics agrees on hit, miss, wall, prop, stun and death without modifying input assets', async () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-combat-godot-'))
   try {
     for (const name of ['knight', 'slime_lava', 'draft_cave_arena', 'draft_cave_rock']) cpSync(join(repo, 'examples/sprite-lab/assets/characters', name), join(game, 'assets/characters', name), { recursive: true })
@@ -40,7 +41,7 @@ it.skipIf(!existsSync(godot))('native physics agrees on hit, miss, wall, prop, s
   } finally { rmSync(game, { recursive: true, force: true }) }
 })
 
-it.skipIf(!existsSync(godot))('native combat respects asset reactions, item damage and bare-handed scene checks', () => {
+it('native combat respects asset reactions, item damage and bare-handed scene checks', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-combat-reactions-and-items-godot-'))
   try {
     cpSync(join(repo, 'godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })

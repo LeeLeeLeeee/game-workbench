@@ -19,9 +19,10 @@ import { TOP_DOOR_STATES, topDoorFiles, topDoorName, topWallSetFiles, TOP_WALL_S
 import { BOX_DOOR_STATES, BOX_WALL_SET, boxDoorFiles, boxDoorName, boxWallSetFiles, type BoxDoorState } from '../fixtures/box-wall'
 import type { ExitSide } from '../../src/shared/maker/topWalls'
 import { MANUAL_AGENTS } from './agents-off'
+import { captureDir } from '../fixtures/test-run'
 
 const appDir = join(__dirname, '../..')
-const SHOTS = process.env.TOP_WALL_SHOTS ?? join(appDir, 'test-results', 'top-wall-shots')
+const SHOTS = captureDir('TOP_WALL_SHOTS', 'top-wall-shots', appDir)
 const wall = aixelAssetName(TILE_ASSETS.wall.id)
 const doorSides: readonly ExitSide[] = ['up', 'side', 'down']
 const doorId = (side: ExitSide, state: string) =>
@@ -277,7 +278,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   // New room from a registered room: walls only; a room with no edge walls turns the box off with the reason.
   await openRoom('registered', 'top_source')
   await roomButton('이 방으로 새 방').click()
-  const bare = room().getByRole('form', { name: '이 방으로 새 방' })
+  const bare = page.getByRole('form', { name: '이 방으로 새 방' })
   await expect(bare.getByRole('checkbox', { name: /둘레 벽도 이어받기/ })).toBeDisabled()
   await expect(bare.getByText('· 둘레 벽 없음')).toBeVisible()
   await shot('copy-no-walls')
@@ -285,7 +286,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
 
   await openRoom('registered', 'top_walled')
   await roomButton('이 방으로 새 방').click()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await form.getByRole('checkbox', { name: /둘레 벽도 이어받기/ }).check()
   await form.getByRole('button', { name: '파일 이름 고치기' }).click()
   await form.getByLabel('파일 이름').fill('top_copy')

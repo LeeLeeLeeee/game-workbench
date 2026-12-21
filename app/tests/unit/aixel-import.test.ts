@@ -6,6 +6,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
+import { installedAixelProfileCandidate, readLibraryView } from '../../src/main/aixel/library'
 import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
 import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
 import { assetOverview } from '../../src/main/assets/overview'
@@ -52,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function writeManifest(changes: Partial<Record<keyof typeof fixture | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
+function writeManifest(changes: Partial<Record<keyof typeof fixture | 'rigConfiguration' | 'creationHeight' | 'targetProfile' | 'targetCamera' | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
 
@@ -198,6 +199,15 @@ it('W75 두 번째 리뷰 7: rejects a changed body size under the same edition'
   importAixelBundle(bundle, game)
   writeManifest({ bodySize: { measure: 'length', times: 1, cells: 58, personHeight: 48 } })
   expect(() => importAixelBundle(bundle, game)).toThrow('같은 묶음에 다른 내용')
+})
+
+it('rejects a different rig configuration under the same edition', () => {
+  writeManifest({ rigConfiguration: 1 })
+  importAixelBundle(bundle, game)
+  writeManifest({ rigConfiguration: 2 })
+  expect(() => importAixelBundle(bundle, game)).toThrow('같은 묶음에 다른 내용')
+  writeManifest({ rigConfiguration: 0 })
+  expect(() => importAixelBundle(bundle, game)).toThrow('몸 설정')
 })
 
 it('W75: refuses a body size it cannot read', () => {
@@ -1757,4 +1767,167 @@ it.each([
   expect(defaultMotion(toCandidate('character', target), 'target')).toBe(expected)
   const standing = target.motions.find((m) => m.name === expected)!
   expect(arenaRules('side', DEFAULT_SCENE, target).idle?.durations).toEqual(standing.durations ?? [Math.round(1000 / standing.fps)])
+})
+
+it.each(['side', 'top-down', 'quarter'] as const)('checks the receiver again on apply and keeps B edits on %s', view => {
+  expect(saveGameMake(productionSettings(game), view, 20, 2)).toEqual({ ok: true })
+  const library = join(root, 'library')
+  const receiver = { id: 'B', aixelLibrary: library }
+  const wrong = { ...receiver, id: 'A' }
+  const profiles = { profile: { gameId: 'A', version: 1 }, targetProfile: { gameId: 'B', version: 2 } }
+  const old = join(library, 'exports', fixture.assetId)
+  cpSync(fixtureDir, old, { recursive: true })
+  expect(planAixelImport(old, game, receiver).status).toBe('first-install')
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: fixture.libraryId, name: '작업실' }))
+  bundle = join(library, 'exports-by-game', 'B', fixture.assetId)
+  mkdirSync(join(library, 'exports-by-game'))
+  writeFileSync(dirname(bundle), 'invalid')
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'B' })).toMatchObject({ entries: [{ bundle: old }] })
+  renameSync(dirname(bundle), join(library, 'invalid'))
+  cpSync(fixtureDir, bundle, { recursive: true })
+  mkdirSync(join(library, 'profiles'))
+  writeFileSync(join(library, 'profiles', 'B.json'), JSON.stringify({ ...profiles.targetProfile, referenceHeight: 40 }))
+  writeManifest({ ...profiles, profile: profiles.targetProfile })
+  expect(planAixelImport(bundle, game, receiver).suggested?.gameScale).toBe(1)
+  writeManifest({ ...profiles, creationHeight: 32 })
+  expect(planAixelImport(bundle, game, receiver).suggested?.gameScale).toBe(40 / 32)
+  writeManifest({ ...profiles, bodySize: { measure: 'length', times: 1.5, cells: 48, personHeight: 32 } })
+  expect(planAixelImport(bundle, game, receiver).suggested?.gameScale).toBe(40 / 32)
+  writeManifest(profiles)
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'B' })).toMatchObject({ entries: [{ bundle }] })
+  expect(planAixelImport(bundle, game, wrong).status).toBe('blocked')
+  expect(planAixelImport(old, game, receiver).status).toBe('blocked')
+  const backup = join(dirname(bundle), '.old-abc12345')
+  renameSync(bundle, backup)
+  const other = join(dirname(bundle), '.old-11111111')
+  cpSync(backup, other, { recursive: true })
+  writeFileSync(join(other, 'export.json'), JSON.stringify({ ...fixture, ...profiles, libraryId: 'other', exportVersion: 9 }))
+  cpSync(backup, join(dirname(bundle), '.tmp-22222222'), { recursive: true })
+  expect.soft(planAixelImport(other, game, receiver).status).toBe('blocked')
+  expect.soft(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'B' })).toMatchObject({ entries: [{ bundle: backup }] })
+  expect.soft(planAixelImport(old, game, receiver).status).toBe('blocked')
+  expect.soft(planAixelImport(backup, game, receiver).status).toBe('first-install')
+  renameSync(backup, bundle)
+  cpSync(bundle, backup, { recursive: true })
+  expect(planAixelImport(backup, game, receiver).status).toBe('blocked')
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'B' })).toMatchObject({ entries: [{ bundle }] })
+  const plan = planAixelImport(bundle, game, receiver)
+  expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale: 40 / 48 }, notes: [expect.stringContaining('정수배')] })
+  const request = { bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {}, gameValues: plan.suggested ?? undefined }
+  expect(applyAixelImport(game, request, undefined, wrong).status).toBe('stale')
+  expect(existsSync(join(game, destination))).toBe(false)
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  const identity = (id: string) => writeFileSync(join(game, '.workbench/game-id.json'), JSON.stringify({ version: 1, id, folder: realpathSync(game) }))
+  identity('A')
+  expect(() => importAixelBundle(bundle, game)).toThrow('다른 게임')
+  expect(applyAixelImport(game, request).status).toBe('stale')
+  identity('B')
+  expect(planAixelImport(bundle, game).status).toBe('first-install')
+  expect(applyAixelImport(game, request).status).toBe('installed')
+  expect(installedAixelProfileCandidate(game)).toBe('B')
+  expect(() => importAixelBundle(bundle, game)).not.toThrow()
+  const path = join(game, destination, png)
+  const image = PNG.sync.read(readFileSync(path))
+  image.data.set([48, 25, 100, 255], 0)
+  const local = PNG.sync.write(image)
+  writeFileSync(path, local)
+  const next = writeEdition2()
+  writeManifest({ ...profiles, exportVersion: 3, files: { ...fixture.files, [png]: sha256(next) } })
+  const update = planAixelImport(bundle, game, receiver)
+  expect(applyAixelImport(game, { bundle, planHash: update.planHash, comparison: update.comparison,
+    answers: { ['file:' + png]: { kind: 'file', pick: 'keep-game' } } }, undefined, receiver).status).toBe('updated')
+  expect(readFileSync(path)).toEqual(local)
+  expect(planAixelImport(bundle, game, receiver).gameKeeps?.gameScale).toBe(40 / 48)
+})
+
+it('keeps a 60px boss taller than a person when the receiving game uses 32px instead of 48px', () => {
+  expect(saveGameMake(productionSettings(game), 'top-down', 16, 2)).toEqual({ ok: true })
+  const library = join(root, 'library')
+  bundle = join(library, 'exports-by-game', 'B', fixture.assetId)
+  cpSync(fixtureDir, bundle, { recursive: true })
+  mkdirSync(join(library, 'profiles'))
+  writeFileSync(join(library, 'profiles', 'A.json'), JSON.stringify({ gameId: 'A', version: 1, referenceHeight: 48 }))
+  writeFileSync(join(library, 'profiles', 'B.json'), JSON.stringify({ gameId: 'B', version: 1, referenceHeight: 55 }))
+  const image = PNG.sync.read(readFileSync(join(bundle, png)))
+  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+    image.data[(y * image.width + x) * 4 + 3] = y < 60 ? 255 : 0
+  }
+  const bytes = PNG.sync.write(image)
+  writeFileSync(join(bundle, png), bytes)
+  writeManifest({ profile: { gameId: 'A', version: 1 }, targetProfile: { gameId: 'B', version: 1 }, files: { ...fixture.files, [png]: sha256(bytes) } })
+  const scale = () => planAixelImport(bundle, game, { id: 'B', aixelLibrary: library }).suggested?.gameScale
+  expect(scale()).toBe(32 / 48)
+  writeFileSync(join(library, 'profiles', 'A.json'), JSON.stringify({ gameId: 'A', version: 2, referenceHeight: 80 }))
+  expect(scale()).toBe(32 / 60)
+})
+
+function sentToA() {
+  const library = join(root, 'library')
+  bundle = join(library, 'exports-by-game', 'A', fixture.assetId)
+  cpSync(fixtureDir, bundle, { recursive: true })
+  const targetProfile = { gameId: 'A', version: 1 }
+  writeManifest({ targetProfile })
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  writeFileSync(join(game, '.workbench/game-id.json'), JSON.stringify({ version: 1, id: 'A', folder: realpathSync(game) }))
+  return { library, targetProfile }
+}
+
+it('CLI rejects a dedicated send in an unregistered copy but accepts a move', () => {
+  sentToA()
+  const copy = join(root, 'copy')
+  cpSync(game, copy, { recursive: true })
+  expect(() => importAixelBundle(bundle, copy)).toThrow('등록')
+  expect(existsSync(join(copy, destination))).toBe(false)
+  const moved = join(root, 'moved')
+  renameSync(game, moved)
+  expect(() => importAixelBundle(bundle, moved)).not.toThrow()
+})
+
+it('CLI warns before installing a legacy send with an unverifiable profile', () => {
+  writeProfileBundle(48, 'biped')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    expect(() => importAixelBundle(bundle, game)).not.toThrow()
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/size-reference.*등록/))
+    expect(existsSync(join(game, destination))).toBe(true)
+  } finally { warn.mockRestore() }
+})
+
+it('lets the same legacy entry through listing and installation when a dedicated edition is invalid', () => {
+  const { library, targetProfile } = sentToA()
+  writeManifest({ targetProfile, exportVersion: 0 })
+  const old = join(library, 'exports', fixture.assetId)
+  cpSync(fixtureDir, old, { recursive: true })
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: fixture.libraryId, name: '작업실' }))
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'A' })).toMatchObject({ entries: [{ bundle: old }] })
+  expect(planAixelImport(old, game).status).toBe('first-install')
+  expect(() => importAixelBundle(old, game)).not.toThrow()
+})
+
+it.each(['side', 'quarter', 'top-down'] as const)('rechecks the sent camera and used colors before installing a %s send', view => {
+  const { targetProfile } = sentToA()
+  const store = productionSettings(game)
+  expect(saveGameMake(store, view, 16, 2)).toEqual({ ok: true })
+  writeManifest({ targetProfile, targetCamera: view })
+  const plan = planAixelImport(bundle, game)
+  expect(plan.status).toBe('first-install')
+  expect(saveGameMake(store, view === 'quarter' ? 'side' : 'quarter', 16, 2)).toEqual({ ok: true })
+  expect.soft(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('시점') })
+  expect.soft(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {} })).toMatchObject({ status: 'stale', why: expect.stringContaining('시점') })
+  expect(saveGameMake(store, view, 16, 2)).toEqual({ ok: true })
+  writeFileSync(join(game, 'game.gpl'), 'GIMP Palette\n1 2 3\n')
+  writeSettings(game, { characterDir: 'assets/characters', palette: 'game.gpl', view: view === 'side' ? 'side' : 'top' })
+  expect.soft(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('팔레트') })
+  writeManifest({ targetProfile })
+  expect(planAixelImport(bundle, game).status).toBe('first-install')
+  writeManifest({ targetProfile, targetCamera: view })
+  const { data } = PNG.sync.read(readFileSync(join(bundle, png)))
+  const colors = new Set<string>()
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3]) colors.add(data.subarray(i, i + 3).join(' '))
+  }
+  writeFileSync(join(game, 'game.gpl'), ['GIMP Palette', ...colors].join('\n'))
+  expect(planAixelImport(bundle, game).status).toBe('first-install')
+  expect(existsSync(join(game, destination))).toBe(false)
 })

@@ -6,6 +6,9 @@ import { makeEffectMaterial } from '../../src/main/assets/effectMaterial'
 import { registrationPreview, registerMake } from '../../src/main/assets/transfer'
 import { readSettings, writeSettings } from '../../src/main/workbench'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('ink-archive')
 
 let game: string
 const char = 'archive_floor'

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from '../../src/main/gameExport'
-import { onRoomRuntimeBackup } from '../../src/main/maker/roomRuntime'
+import { onRoomRuntimeBackup, roomRuntimeBackupDetail } from '../../src/main/maker/roomRuntime'
 import { runGodotHeadless, type HeadlessGodotResult } from '../../src/main/infra/godotRunner'
 
 vi.mock('../../src/main/infra/godotRunner', async (importOriginal) => ({
@@ -90,10 +90,10 @@ it('finds the selected portable Godot template and creates an export-all macOS a
   expect(progress.mock.calls.flat()).toEqual(['choosing', 'exporting', 'finishing'])
 })
 
-it('refreshes installed room scripts before export and keeps current scripts and room data untouched', async () => {
+it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])('refreshes %s before export and preserves room data', async (runtimePath) => {
   installFakeTemplate()
   const rooms = join(game.path, 'generated/rooms')
-  const runtime = join(rooms, '_runtime')
+  const runtime = join(game.path, runtimePath)
   const loader = join(runtime, 'map.gd')
   const preview = join(runtime, 'room_preview.gd')
   const published = join(rooms, 'bell/published.tscn')
@@ -101,12 +101,19 @@ it('refreshes installed room scripts before export and keeps current scripts and
   mkdirSync(runtime, { recursive: true })
   const edited = '# my loader\n'
   writeFileSync(loader, edited)
+  writeFileSync(join(runtime, 'room_links.gd'), '# my room links\n')
   const fight = join(runtime, 'side_fight.gd')
   writeFileSync(fight, oldFight)
-  const notice = vi.fn((directory: string, files: string[]) => {
-    expect(files).toEqual(['map.gd'])
-    expect(readdirSync(directory)).toEqual(['map.gd'])
-    expect(readFileSync(join(directory, 'map.gd'), 'utf8')).toBe(edited)
+  const notice = vi.fn((directory: string, files: string[], gameFolder: string) => {
+    const originalFolder = join(directory, runtimePath)
+    expect(gameFolder).toBe(game.path)
+    expect(files).toEqual([`${runtimePath}/map.gd`, `${runtimePath}/room_links.gd`])
+    expect(roomRuntimeBackupDetail(directory, files, gameFolder)).toBe(
+      `${runtimePath}/\n  map.gd\n  room_links.gd\n\n보관 폴더 (게임 폴더 기준)\n.workbench/\nroom-runtime-backups/\n${basename(directory)}`
+    )
+    expect(readdirSync(originalFolder).sort()).toEqual(['map.gd', 'room_links.gd'])
+    expect(readFileSync(join(originalFolder, 'map.gd'), 'utf8')).toBe(edited)
+    expect(readFileSync(join(originalFolder, 'room_links.gd'), 'utf8')).toBe('# my room links\n')
   })
   onRoomRuntimeBackup(notice)
   writeFileSync(preview, readFileSync(join(roomScripts, 'room_preview.gd')))
@@ -127,7 +134,8 @@ it('refreshes installed room scripts before export and keeps current scripts and
     return exportProcess(options)
   })
   const exportGame = () => exportMacGame(game, undefined, async () => output, vi.fn())
-  expect(await exportGame()).toMatchObject({ kind: 'done' })
+  const firstExport = await exportGame()
+  expect(firstExport, JSON.stringify(firstExport)).toMatchObject({ kind: 'done' })
   expect(filesAtExport[0]?.[0]?.toString('utf8')).toBe(readFileSync(join(roomScripts, 'map.gd'), 'utf8'))
   expect(filesAtExport[0]?.[1]).toEqual(readFileSync(join(roomScripts, 'room_objects.gd')))
   expect(readFileSync(fight)).toEqual(readFileSync(join(roomScripts, 'side_fight.gd')))
@@ -136,6 +144,18 @@ it('refreshes installed room scripts before export and keeps current scripts and
   expect(await exportGame()).toMatchObject({ kind: 'done' })
   for (const file of [loader, preview, published, registered]) expect(statSync(file).mtimeMs).toBe(1000)
   for (const file of [published, registered]) expect(readFileSync(file, 'utf8')).toBe('room data')
+})
+
+it('lists each original runtime folder once when backup paths are mixed', () => {
+  expect(roomRuntimeBackupDetail(join(game.path, '.workbench/room-runtime-backups/runtime-test'), [
+    'generated/rooms/_runtime/map.gd',
+    'generated/workbench_room_runtime/map.gd',
+    'generated/rooms/_runtime/room_links.gd'
+  ], game.path)).toBe(
+    'generated/rooms/_runtime/\n  map.gd\n  room_links.gd\n\n' +
+    'generated/workbench_room_runtime/\n  map.gd\n\n' +
+    '보관 폴더 (게임 폴더 기준)\n.workbench/\nroom-runtime-backups/\nruntime-test'
+  )
 })
 
 it('returns the editor installation notice before preparing or changing the game when the template is missing', async () => {

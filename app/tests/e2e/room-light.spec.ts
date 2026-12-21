@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -8,9 +8,10 @@ import { PNG } from 'pngjs'
 import { roomPreview, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { roomImage, type RoomImage } from '../../src/shared/maker/roomGround'
 import { lightRoomImage, lightRoomSprite, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const app = join(__dirname, '../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
 function saveImage(file: string, { width, height, data }: RoomImage) {
   const image = new PNG({ width, height })
@@ -79,7 +80,7 @@ const baseMap: RoomPlacement = {
 }
 
 test('the room stage and Godot draw the same darker floor outside the room', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const ground = diamondGround()
   const actor = roomImage(12, 24)
   for (let i = 0; i < actor.data.length; i += 4) actor.data.set([145, 180, 100, 255], i)
@@ -104,7 +105,7 @@ test('the room stage and Godot draw the same darker floor outside the room', asy
 })
 
 test('the room stage and Godot light a dim room around a light prop alike', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const ground = diamondGround()
   const actor = filled(12, 24, [145, 180, 100, 255])
   // A 16×40 lamp post at (6, 6) with its light near the top, in front of the hero whose right 2 columns stick out.
@@ -150,7 +151,7 @@ test('the room stage and Godot light a dim room around a light prop alike', asyn
 })
 
 test('a lamp placed at twice its size and a lit door frame light the room the same in the stage and Godot', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const ground = diamondGround()
   const actor = filled(12, 24, [145, 180, 100, 255])
   const lamp = filled(16, 40, [180, 100, 60, 255])
@@ -182,7 +183,7 @@ test('a lamp placed at twice its size and a lit door frame light the room the sa
 
 for (const [columns, rows, tile, walls] of [[16, 12, 16, false], [24, 18, 32, true]] as const) {
   test(`the ${columns}×${rows} room extends its floor pixel for pixel with Godot`, async () => {
-    test.skip(!existsSync(godot), 'Godot executable is missing')
+
     const width = (columns + rows) * tile / 2, height = (columns + rows) * tile / 4
     const ground = roomImage(width, height)
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -249,7 +250,7 @@ for (const [columns, rows, tile, walls] of [[16, 12, 16, false], [24, 18, 32, tr
 }
 
 test('the new outside floor preserves the old composite inside a room with translucent edges', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const { size: [columns, rows], tileSize: tile } = baseMap
   const ground = diamondGround()
   const inside = (x: number, y: number) => {

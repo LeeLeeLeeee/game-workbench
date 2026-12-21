@@ -4,7 +4,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -14,17 +14,17 @@ import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
 import { motionTilesetFiles, TILE_MATERIALS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
+import { captureDir } from '../fixtures/test-run'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
-const SHOTS = process.env.AIXEL_SHOTS ?? join(APP_DIR, 'test-results', 'aixel-import-shots')
+const SHOTS = captureDir('AIXEL_SHOTS', 'aixel-import-shots', APP_DIR)
 const ASSET_ID = '5f782fa9-b900-4934-af3c-01e3977223a6'
 const LIBRARY_ID = 'library-fixture'
 /** The registered folder the import makes (aixelImport.ts: UUID bits in base 32). */
 const ASSET = `aixel_${BigInt(`0x${ASSET_ID.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
 
 test.describe.configure({ mode: 'serial' })
-test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
 
 let root = ''
 let game = ''
@@ -155,6 +155,21 @@ test('B14 external open uses the connected library and shows the requested bundl
   await handoff(library, 1)
   await expect(page.getByText('요청한 1번째보다 새 묶음이 있음')).toBeVisible()
   await expect(page.locator('.ai-list').getByText('aixel 2번째 묶음 · 게임에 없음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText(/이전 방식 묶음/)).toBeVisible()
+  const dedicated = join(library, 'exports-by-game', 'sprite-lab', ASSET_ID)
+  cpSync(bundle(), dedicated, { recursive: true })
+  const manifest = JSON.parse(readFileSync(join(bundle(), 'export.json'), 'utf8'))
+  const profilePath = join(library, 'profiles', 'sprite-lab.json')
+  const profile = JSON.parse(readFileSync(profilePath, 'utf8'))
+  writeFileSync(join(dedicated, 'export.json'), JSON.stringify({ ...manifest, exportVersion: 3,
+    creationHeight: 47, profile: { gameId: 'other', version: 1 }, targetProfile: { gameId: 'sprite-lab', version: profile.version } }))
+  await handoff(library, 3)
+  await expect(page.locator('.ai-list').getByText('aixel 3번째 묶음 · 게임에 없음')).toBeVisible()
+  await expect(page.locator('.ai-list').getByText('aixel 2번째 묶음 · 게임에 없음')).toHaveCount(0)
+  await expect(page.locator('.ai-list').getByText(/이전 방식 묶음/)).toHaveCount(0)
+  await expect(page.getByText(/표시 배율이 정수배가 아니어서/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
+  rmSync(dedicated, { recursive: true })
   const disconnected = join(root, 'other-library')
   mkdirSync(disconnected)
   await handoff(disconnected, 1)

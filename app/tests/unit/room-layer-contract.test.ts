@@ -7,6 +7,9 @@ import { mapTerrainsWithoutLabels, readMapOutput, writeMapOutput } from '../../s
 import { roomSceneLayout } from '../../src/shared/maker/room'
 import { withMapHeight } from '../../src/shared/maker/roomHeight'
 import { tilesetRoom } from '../fixtures/aixel-tiles'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 it('validates nullable links and the hidden-first terrain permutation consistently in TS and Python', () => {
   const legacy = tilesetRoom('ground')

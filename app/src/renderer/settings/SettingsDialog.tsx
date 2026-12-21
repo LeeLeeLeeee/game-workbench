@@ -1,7 +1,6 @@
 import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
-import type { AgentTarget } from '../../shared/agents'
 import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validFloorThickness, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
@@ -40,7 +39,7 @@ function toSettings(patch: Partial<Form>): Partial<GameSettings> {
   return settings
 }
 
-type SettingsTab = 'game' | 'agent' | 'palette' | 'style'
+type SettingsTab = 'export' | 'game' | 'agent' | 'palette' | 'style'
 type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string; floorThickness: string }
 type GenreMake = Pick<GameMakeFile, 'view' | 'tileSize' | 'characterHeightRatio'>
 
@@ -91,7 +90,7 @@ function heightDifference(height: number, reference: number, label: string): str
   return `${label}보다 ${Math.abs(difference)}px ${difference > 0 ? '큼' : '작음'}`
 }
 
-const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }, { id: 'style', label: '게임 화풍' }]
+const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'export', label: '내보내기' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }, { id: 'style', label: '게임 화풍' }]
 /** The sentences the fields used to carry, behind the window's "?" (Settings.dc.html). */
 const SETTINGS_HELP: readonly string[] = [
   '프레임 크기와 개수는 에셋마다 따로 관리합니다. 소품·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.',
@@ -112,18 +111,16 @@ interface SettingsDialogProps {
   focusAssetFolder?: boolean
   gameId: string
   gameName: string
-  activeAgentTargets: AgentTarget[]
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
   godotImportNotice: ReactNode
+  editingRoom: boolean
+  onOpenRoom: (name: string, registered: boolean) => void
   onClose: () => void
-  onRemove: () => Promise<void>
-  /** W65d: 실행 파일로 내보내기 opens a room whose newest saved version is not in the game. */
-  onOpenRoom?: (name: string) => void
 }
 
 /** Settings artboard: one modal dialog. Production fields save as you type. */
-export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, gameId, gameName, activeAgentTargets, globalGodotPath, godotImportNotice, onClose, onRemove, onOpenRoom }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, gameId, gameName, globalGodotPath, godotImportNotice, editingRoom, onOpenRoom, onClose }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -136,7 +133,6 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   /** palettes.md 6절: an aixel palette (the default) or a .gpl file of the game, kept while games move over. */
   const [paletteSource, setPaletteSource] = useState<'aixel' | 'file'>('aixel')
   const [nameDraft, setNameDraft] = useState<string | null>(null)
-  const [confirmRemove, setConfirmRemove] = useState(false)
   const [gameBusy, setGameBusy] = useState(false)
   const [loadProblem, setLoadProblem] = useState<string | null>(null)
   const [gameProblem, setGameProblem] = useState<string | null>(null)
@@ -144,12 +140,6 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   /** Raised when a library is linked in this window: the 게임 팔레트 tab, mounted since the window opened, reads again. */
   const [paletteRead, setPaletteRead] = useState(0)
   const aixel = useAixelSettings({ gameId, gameName: view?.name ?? gameName, onLinked: () => setPaletteRead((n) => n + 1) })
-  const activeJobs = activeAgentTargets.map((target) => {
-    if (target.kind === 'make') return target.char
-    if (target.kind === 'animation') return `${target.asset} · ${target.id}`
-    return `${target.experiment} · ${target.attempt}`
-  })
-  const removeBlockId = activeJobs.length ? `${id}-remove-block` : undefined
   const [godotPath, setGodotPath] = useState('')
   const moreRef = useRef<HTMLDetailsElement>(null)
   const assetFolderRef = useRef<HTMLInputElement>(null)
@@ -193,8 +183,9 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
 
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
-  }, [])
+    if (editingRoom) dialog?.close()
+    else if (dialog && !dialog.open) dialog.showModal()
+  }, [editingRoom])
 
   // Once the fields are there: open 「자세히」 and put the cursor in the asset folder field.
   const fieldsReady = view !== null && form !== null
@@ -274,18 +265,20 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   }
 
   // Godot path is written on blur / close, not per keystroke: a half-typed path must not become the global one.
-  const commitGodotPath = (): void => {
+  const pathWrite = useRef(Promise.resolve())
+  const commitGodotPath = (): Promise<void> => {
     const path = godotPath.trim() || null
-    if (path === savedGodotPath.current) return
-    savedGodotPath.current = path
-    if (globalGodotPath === null) {
-      void window.wb.setGodotPath(null, path)
-      return
-    }
-    void window.wb.setGodotPath(gameId, path === globalGodotPath ? null : path)
+    // Blur and the next click can arrive before the first write settles.
+    pathWrite.current = pathWrite.current.catch(() => undefined).then(async () => {
+      if (path === savedGodotPath.current) return
+      await window.wb.setGodotPath(globalGodotPath === null ? null : gameId, path === globalGodotPath ? null : path)
+      savedGodotPath.current = path
+    })
+    return pathWrite.current
   }
 
   const pickGodotPath = async (): Promise<void> => {
+    await commitGodotPath()
     const picked = await window.wb.pickGodotPath(globalGodotPath === null ? null : gameId)
     if (!picked) return
     setGodotPath(picked)
@@ -323,21 +316,23 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     setNameDraft(null)
   }
 
-  const removeGame = async (): Promise<void> => {
-    commitGodotPath()
-    await Promise.allSettled([save.flush(), makeSave.flush()])
-    await onRemove()
+  const [visitedExport, setVisitedExport] = useState(false)
+  const close = (): void => {
+    void changeGame(async () => {
+      await commitGodotPath()
+      await Promise.allSettled([save.flush(), makeSave.flush()])
+      onClose()
+    })
   }
-
-  // Every way out (닫기, X, Esc) closes the native dialog; this runs once on its close event.
-  const finish = async (): Promise<void> => {
-    commitGodotPath()
-    await Promise.allSettled([save.flush(), makeSave.flush()])
-    onClose()
+  const selectTab = (next: SettingsTab): void => {
+    setHelp(false)
+    if (next !== 'export') return setTab(next)
+    void changeGame(async () => {
+      await Promise.all([commitGodotPath(), save.flush(), makeSave.flush()])
+      setVisitedExport(true)
+      setTab(next)
+    })
   }
-
-  const close = (): void => ref.current?.close()
-  // Settings.dc.html (V4): three tabs and no scrolling; the field sentences are behind the window's own "?".
   const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
   const [help, setHelp] = useState(false)
   const paletteFields = form && view && <>
@@ -369,9 +364,11 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
       ref={ref}
       className="settings"
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-desc`}
-      onClose={() => void finish()}
-      onCancel={(e) => { if (paletteBusy || gameBusy) e.preventDefault() }}
+      aria-describedby={help ? `${id}-desc` : undefined}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!paletteBusy && !gameBusy) close()
+      }}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {godotImportNotice}
@@ -388,7 +385,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
         </div>
       </div>
       <div className="view-tabs settings-tabs" role="group" aria-label="설정 탭">
-        {SETTINGS_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={!help && tab === item.id} onClick={() => { setHelp(false); setTab(item.id) }}>{item.label}</button>)}
+        {SETTINGS_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={!help && tab === item.id} disabled={gameBusy} onClick={() => selectTab(item.id)}>{item.label}</button>)}
       </div>
       {help && <section className="settings-help" aria-label="설정 도움말">
         <ul id={`${id}-desc`}>{SETTINGS_HELP.map((line) => <li key={line}>{line}</li>)}</ul>
@@ -436,13 +433,21 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 value={godotPath}
                 title={godotPath}
                 onChange={(e) => setGodotPath(e.target.value)}
-                onBlur={commitGodotPath}
+                onBlur={() => void commitGodotPath().catch((error: unknown) => setGameProblem(errorText(error)))}
               />
-              <Button onClick={() => void pickGodotPath()}>파일 고르기</Button>
+              <Button onClick={() => void changeGame(pickGodotPath)}>파일 고르기</Button>
             </div>
           </div>
 
-          <GameExport key={gameId + ':' + view.path} gameId={gameId} onOpenRoom={onOpenRoom} />
+          {view.pixelScreen && <div className="field wide">
+            <span className="field-label">게임 화면 배율</span>
+            {view.pixelScreen === 'available' && <Button disabled={gameBusy} onClick={() => void changeGame(async () => {
+              await window.wb.alignPixelScreen(gameId, view.path)
+              await load()
+            })}>화면 배율 맞추기</Button>}
+            {view.pixelScreen === 'enabled' && <p className="field-help">기준 화면 480 × 270px · 창에 맞춰 정수 배율로 표시</p>}
+            {view.pixelScreen === 'custom' && <p className="field-help">project.godot에 지정된 화면 설정을 사용합니다.</p>}
+          </div>}
           {aixel.library}
           <details ref={moreRef} className="wide">
             <summary>자세히</summary>
@@ -502,7 +507,6 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
             />
           </div>
 
-          <ExportExclusions key={view.path} gameId={gameId} />
 
           {make && <>
             <div className="field">
@@ -558,24 +562,18 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
               </div>
             </div>
           </>}
-          <div className="field wide">
-            <div className="settings-agents">
-              {confirmRemove ? <>
-                <p className="field-help">이 게임을 Workbench 목록에서 뺄까요? 게임 폴더와 파일은 그대로 남습니다.</p>
-                <Button disabled={!!removeBlockId} aria-describedby={removeBlockId}
-                  onClick={() => void changeGame(removeGame)}>목록에서 빼기</Button>
-                <Button onClick={() => setConfirmRemove(false)}>취소</Button>
-              </> : <Button disabled={!!removeBlockId} aria-describedby={removeBlockId}
-                onClick={() => setConfirmRemove(true)}>게임 목록에서 빼기</Button>}
-            </div>
-            {removeBlockId && <p className="field-help" role="status" id={removeBlockId}>
-              에이전트 작업이 남아 있습니다 ({activeJobs.join(', ')}). 작업 화면에서 멈추거나 끝날 때까지 기다리세요.
-            </p>}
-          </div>
             </div>
           </details>
         </div>
       )}
+      {view && form && visitedExport && <div className="settings-grid" hidden={help || tab !== 'export'}>
+        <GameExport key={gameId + ':' + view.path} gameId={gameId} active={tab === 'export' && !editingRoom}
+          onOpenRoom={(name, registered) => void changeGame(async () => {
+            await Promise.all([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()])
+            onOpenRoom(name, registered)
+          })} />
+        <ExportExclusions key={view.path} gameId={gameId} />
+      </div>}
       {view && form && <div className="settings-grid" hidden={help || tab !== 'agent'}>
         <AgentSettingsFields focusAgents={focusAgents} onSaved={settingsHub.saved} />
       </div>}

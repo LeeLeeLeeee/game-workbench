@@ -15,7 +15,7 @@ interface MapMaterialChoice extends MapAssetChoice { pending?: boolean }
 export interface MapAssets {
   tilesets: (MapMaterialChoice & { settings: TilesetSettings; upperName: string; lowerName: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[]; lowerEmpty?: boolean })[]
   materials?: { name: string; displayName: string; tileSize: number }[]
-  wallSets?: (MapMaterialChoice & { tileSize: number; view: CameraView })[]
+  wallSets?: (MapMaterialChoice & { tileSize: number; view: CameraView; installed?: boolean })[]
   /**
    * `view: null` is a registered prop without a maker folder (an aixel prop): registered props keep no view (aixel contract
    * 6-4), so it fits any map of its tile size, as in the room editor.

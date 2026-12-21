@@ -8,15 +8,15 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig, AssetManifest, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
+import { captureDir } from '../fixtures/test-run'
 
-const GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const GODOT = requirePrereqs('godot').godot ?? ''
 // Playwright compiles specs to CommonJS, so __dirname (not import.meta) is available.
 const APP_DIR = join(__dirname, '..', '..')
 const EXAMPLE = join(APP_DIR, '..', 'examples', 'pixel-knights')
-const SHOTS =
-  process.env.WB_SHOTS ?? '/private/tmp/claude-501/-Users-iyeonghyeon-agent-lab-game-workbench/8e88a918-dc5a-4d56-aa67-35f6e2036849/scratchpad/shots'
+const SHOTS = captureDir('WB_SHOTS', 'shots', APP_DIR)
 
-test.skip(!existsSync(GODOT), 'Godot is not installed')
 test.describe.configure({ mode: 'serial' })
 
 let root = ''

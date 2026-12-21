@@ -367,13 +367,13 @@ def test_map_does_not_pick_a_withdrawn_lock_but_keeps_a_saved_one(tmp_path, quar
         })
         Image.new("RGBA", (16, 32 if quarter else 16), "white").save(folder / f"door_{state}.png")
         marker = {"kind": "prop", "source": {"type": "asset-tool", "libraryId": "test", "assetId": asset_id,
-                                             "exportVersion": 2 if state == "closed" else 1}}
+                                             "exportVersion": {"closed": 5, "open": 3, "locked": 4}[state]}}
         if state == "closed":
             cells = list(ids.values())
             if quarter:
                 cells += [str(uuid5(namespace, f"{set_id}:{side}:{state}:low"))
                           for side in ("down", "side-right") for state in ("closed", "open", "locked")]
-            marker["aixelDoorSet"] = {"hasLocked": False, "cells": cells}
+            marker["aixelDoorSet"] = {"hasLocked": False, "cells": cells, "exportVersion": 2}
         write(folder / ".workbench-registration", marker)
     frames, withdrawn = registered_door_frames(tmp_path, 16, quarter=quarter)
     assert withdrawn == {"door_locked"}
@@ -391,6 +391,15 @@ def test_map_does_not_pick_a_withdrawn_lock_but_keeps_a_saved_one(tmp_path, quar
 
     assert reframe(door, [], {"gate"})["lockedFrame"] == "door_closed"
     assert reframe(saved, [saved], set()) == saved
+
+    # A newer confirmed list wins even if an unconfirmed import refreshed another cell more recently.
+    opened = tmp_path / "door_open" / ".workbench-registration"
+    open_marker = json.loads(opened.read_text(encoding="utf-8"))
+    open_marker["aixelDoorSet"] = {"hasLocked": True, "cells": cells, "exportVersion": 3}
+    write(opened, open_marker)
+    _, withdrawn = registered_door_frames(tmp_path, 16, quarter=quarter)
+    assert withdrawn == set()
+
 
 
 def test_quarter_collects_door_set_record_even_if_picture_anchor_cannot_be_picked(tmp_path):

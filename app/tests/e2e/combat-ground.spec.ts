@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -9,11 +9,12 @@ import { activeHurtboxes, arenaRules } from '../../src/shared/arenaCombat'
 import { contactPoint, forward, rectangle } from '../../src/shared/arenaGeometry'
 import { DEFAULT_SCENE, type CombatBox } from '../../src/shared/combat'
 import { defaultAttackBox } from '../../src/shared/playAssets'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 // 바닥 판정 표 (W8-H0, H1–H2): in a top (quarter) view the app's judgement (arenaCombat: the skill screen's table, replays
 // and checks) and the add-on's (combat.gd: the real game) say hit or miss alike for the same box, hurt box, aim and place.
 const app = join(__dirname, '..', '..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const ORIGIN = { x: 200, y: 200 }
 
 const BOXES: Record<string, CombatBox> = {
@@ -46,7 +47,7 @@ function appRow(box: CombatBox, hurt: CombatBox | null, aimAt: [number, number])
 }
 
 test('the skill screen and the game agree, point by point, on what a top-view attack box touches', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = mkdtempSync(join(tmpdir(), 'wb-ground-'))
   try {
     writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Ground"\n')

@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const app = join(__dirname, '../..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const GROUND = [90, 100, 110, 255]
 const BOX = [180, 100, 60, 255]
 const HERO = [145, 180, 100, 255]
@@ -91,7 +92,7 @@ const near = (actual: number[], expected: number[]) => actual.every((value, i) =
 const silhouetteOver = (color: number[]) => [0.78, 0.82, 0.91].map((tint, i) => Math.round(tint * 255 * 0.6 + color[i] * 0.4)).concat(255)
 
 test('the loader shows the part of an actor hidden by a wall as a silhouette and leaves the rest alone', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const image = await capture()
   // Behind the wall piece: 60% silhouette tint over the wall color.
   expect(near(pixel(image, 80, 36), silhouetteOver(BOX)), `hidden ${pixel(image, 80, 36)} ≈ ${silhouetteOver(BOX)}`).toBe(true)
@@ -102,7 +103,7 @@ test('the loader shows the part of an actor hidden by a wall as a silhouette and
 })
 
 test('a wall in the actor\'s own colors still shows the silhouette', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const image = await capture({ wallColor: HERO })
   // The actor's green is pale (luma 0.65), so the silhouette over it is the dark tint.
   const dark = [0.11, 0.13, 0.2].map((tint, i) => Math.round(tint * 255 * 0.6 + HERO[i] * 0.4)).concat(255)
@@ -110,7 +111,7 @@ test('a wall in the actor\'s own colors still shows the silhouette', async () =>
 })
 
 test('a pale wall in the silhouette\'s own pale color gets a dark silhouette instead', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const pale = [199, 210, 232, 255]
   const image = await capture({ wallColor: pale })
   const dark = [0.11, 0.13, 0.2].map((tint, i) => Math.round(tint * 255 * 0.6 + pale[i] * 0.4)).concat(255)
@@ -118,26 +119,26 @@ test('a pale wall in the silhouette\'s own pale color gets a dark silhouette ins
 })
 
 test('props, door frames and other actors in front do not reveal the actor behind them', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const image = await capture({ occluder: 'box' })
   expect(pixel(image, 80, 36)).toEqual(BOX)
 })
 
 test('a room can turn the silhouette off', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const image = await capture({ preview: ['silhouettes = false'] })
   expect(pixel(image, 80, 36)).toEqual(BOX)
 })
 
 test('an actor whose picture is attached in code after add_actor still gets the silhouette', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const image = await capture({ lateActor: true })
   expect(near(pixel(image, 80, 36), silhouetteOver(BOX)), `hidden ${pixel(image, 80, 36)}`).toBe(true)
   expect(pixel(image, 88, 36)).toEqual(HERO)
 })
 
 test('a prop standing in front of the wall covers the silhouette drawn on that wall', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   // Hero → wall piece (5, 7) → box at (6, 8) cover the same pixel; the box is drawn last and stays as drawn.
   const image = await capture({ wallColor: [60, 60, 140, 255], boxInFront: true })
   expect(pixel(image, 80, 36)).toEqual(BOX)

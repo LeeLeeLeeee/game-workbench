@@ -22,9 +22,10 @@ import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 import { cases, wall as wallJson } from '../fixtures/quarter-box-wall.json'
 import { copyRoomExample, placementPath, readPlacement, registeredRoomPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
+import { captureDir } from '../fixtures/test-run'
 
 const appDir = join(__dirname, '../..')
-const SHOTS = process.env.QUARTER_WALL_SHOTS ?? join(appDir, 'test-results', 'quarter-wall-shots')
+const SHOTS = captureDir('QUARTER_WALL_SHOTS', 'quarter-wall-shots', appDir)
 const ART = process.env.QUARTER_WALL_ART
 const T = wallJson.tileSize, H = wallJson.highHeight
 const wall = aixelAssetName(TILE_ASSETS.wall.id)
@@ -78,11 +79,10 @@ async function setTurn(r: QuarterTurn) {
   await expect(turnStatus()).toHaveText(` · 방향 ${r * 90}°`)
 }
 async function setLowFront(on: boolean) {
-  await room().getByRole('button', { name: '그 밖의 일', exact: true }).click()
-  const toggle = room().getByRole('group', { name: '그 밖의 일' }).getByRole('button', { name: /^앞벽 낮게 [켬끔]$/ })
+  const toggle = room().getByRole('button', { name: /^앞벽 낮게 [켬끔]$/ })
+  await expect(toggle).toBeVisible({ timeout: 3000 })
   if ((await toggle.getAttribute('aria-pressed') === 'true') !== on) await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', String(on))
-  await room().locator('.room-more-shade').click()
   await expect.poll(() => !!readPlacement(game, current).lowFrontWalls).toBe(on)
 }
 let current = ''

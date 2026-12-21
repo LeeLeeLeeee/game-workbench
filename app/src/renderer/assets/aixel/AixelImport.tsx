@@ -1285,6 +1285,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               <span className="ai-row-text">
                 <span><b>{rowName(row)}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
                 <span className="ai-sub">{line.versions}</span><span className="ai-sub">{row.partOf && !row.installed ? `「${row.partOf.name}」 묶음에 포함` : line.note}</span>
+                {row.kind === 'character' && row.profile === null && <span className="ai-sub">이전 방식 묶음 · 받는 게임 미지정</span>}
                 {row.formatWarning && <span className="ai-warn">{row.formatWarning}</span>}
                 {row.heightFaces && <span className="ai-sub">{row.heightFaces}</span>}
               </span>

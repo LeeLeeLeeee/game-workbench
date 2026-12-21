@@ -1,5 +1,5 @@
 import { isGameScale, type DirectionId } from '../../shared/contracts/assets'
-import { statSync } from 'node:fs'
+import { type Dirent, existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
@@ -38,6 +38,47 @@ export function aixelBundleExportedAt(folder: string, exportedAt: unknown): stri
 }
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
+
+/** A dedicated bundle can replace the legacy row only when the list can display it. */
+export function listedBundle(raw: unknown, assetId: string, gameId?: string) {
+  if (!isRecord(raw) || !aixelBundleKind(raw.version, raw.kind) || !nonempty(raw.libraryId) ||
+      !aixelUuid(raw.assetId) || raw.assetId !== assetId || !aixelEdition(raw.exportVersion) ||
+      !nonempty(raw.name) || !isRecord(raw.files)) return
+  const target = raw.targetProfile
+  const targetProfile = gameId && raw.kind === 'character' && isRecord(target) && target.gameId === gameId && aixelEdition(target.version)
+    ? { gameId, version: target.version } : undefined
+  if (gameId ? !targetProfile : target !== undefined) return
+  return { kind: raw.kind, libraryId: raw.libraryId, assetId, exportVersion: raw.exportVersion,
+    name: raw.name, files: raw.files, profile: raw.profile, exportedAt: raw.exportedAt, doorSet: raw.doorSet, targetProfile }
+}
+
+// While aixel swaps folders, the last published bundle can be in .old-*.
+// Ignore unfinished .tmp-* folders and any backup superseded by a normal folder.
+export function interruptedBundles(library: string, gameId: string) {
+  const root = join(library, 'exports-by-game', gameId)
+  const backups = new Map<string, { folder: string; version: number }>()
+  let entries: Dirent[]
+  try {
+    entries = readdirSync(root, { withFileTypes: true })
+  } catch {
+    return backups
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^\.old-[a-f0-9]{8}$/.test(entry.name)) continue
+    try {
+      const raw = registrationJson(library, 'exports-by-game/' + gameId + '/' + entry.name + '/export.json')
+      if (!isRecord(raw) || !aixelUuid(raw.assetId)) continue
+      const bundle = listedBundle(raw, raw.assetId, gameId)
+      if (!bundle || existsSync(join(root, bundle.assetId)) || (backups.get(bundle.assetId)?.version ?? 0) >= bundle.exportVersion) continue
+      const info = registrationJson(library, 'library.json')
+      if (!isRecord(info) || info.libraryId !== bundle.libraryId) continue
+      backups.set(bundle.assetId, { folder: join(root, entry.name), version: bundle.exportVersion })
+    } catch {
+      // A successful swap also removes the temporary folder.
+    }
+  }
+  return backups
+}
 
 export function motionIds(raw: unknown, { lock = false, requireBasis = true } = {}) {
   if (!isRecord(raw) || (requireBasis && !Object.hasOwn(raw, '기준그림'))) throw new Error('기준 그림의 motionId가 필요합니다.')
@@ -86,6 +127,27 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   }
   const rig = parseAixelRig(manifest.rig)
   if (!rig) throw new Error('export.json의 리그 요약을 확인하세요.')
+  const target = manifest.targetProfile
+  if (target !== undefined && (manifest.kind !== 'character' || !isRecord(target) || !nonempty(target.gameId) || !aixelEdition(target.version))) {
+    throw new Error('export.json의 받는 게임 ID와 판을 확인하세요.')
+  }
+  if (target && manifest.creationHeight !== undefined && !isGameScale(manifest.creationHeight)) {
+    throw new Error('제작 당시 사람 기준 키를 확인하세요.')
+  }
+  const camera = manifest.targetCamera
+  if (camera !== undefined && (!target || (camera !== 'side' && camera !== 'top-down' && camera !== 'quarter'))) {
+    throw new Error('export.json의 받는 게임 시점을 확인하세요.')
+  }
+  const configuration = manifest.rigConfiguration
+  if (configuration !== undefined && (manifest.kind !== 'character' || !aixelEdition(configuration))) {
+    throw new Error('export.json의 몸 설정 번호를 확인하세요.')
+  }
+  const destination = {
+    ...(target && { targetProfile: { gameId: target.gameId, version: target.version } }),
+    ...(camera && { targetCamera: camera }),
+    ...(target && isGameScale(manifest.creationHeight) && { creationHeight: manifest.creationHeight }),
+    ...(configuration && { rigConfiguration: configuration })
+  }
   const profile = manifest.profile
   if (profile !== null && (!isRecord(profile) || !nonempty(profile.gameId) || !aixelEdition(profile.version))) {
     throw new Error('export.json의 게임 프로필 ID와 판을 확인하세요.')
@@ -105,7 +167,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
   // W75 size 두 번째 리뷰 2: bodySize only when the bundle has one, so every bundle before it keeps its hash.
   const bodySize = parseBodySize(manifest.bodySize)
-  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, ...(bodySize ? { bodySize } : {}) }
+  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, ...destination, ...(bodySize ? { bodySize } : {}) }
   const layout = read('asset.json')
   if (kind !== 'character') {
     if (rig.body !== null || rig.weaponPart || rig.hasPartRig ||
@@ -211,7 +273,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     : null
   // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
   // W75 size 두 번째 리뷰 7: a changed body size is different content under the same edition.
-  const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
+  const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, ...destination, files: hashes,
     ...('bodySize' in common ? { bodySize: common.bodySize } : {}),
     ...(cutIds ? { cutIds } : {}) }))
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.

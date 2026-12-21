@@ -65,3 +65,15 @@ it('marks a new game once and keeps a marker the game already has (W60d)', () =>
   expect(writeMapCompatibility(existing, [])).toBe(true)
   expect(mapCompatibilityWarning(2, readMapCompatibility(existing))).toContain('벽·빛·통행이 실제 게임에 나오지 않습니다')
 })
+
+it('recognizes the declared loader when Godot autoloads its script', () => {
+  const game = gameWithMarker(JSON.stringify({
+    version: 1, maps: [2], loader: { script: 'res://room_loader.gd', features: ['groundMotion'] }
+  }))
+  writeFileSync(join(game, 'project.godot'), '[autoload]\n\nRoomLoader="*res://room_loader.gd"\n\n[rendering]\n')
+  expect(readMapCompatibility(game)).toEqual({ maps: [2] })
+  writeFileSync(join(game, 'room_loader.gd'), 'extends Node\n')
+  const evidence = new Map<string, string>()
+  expect(readMapCompatibility(game, evidence)).toEqual({ maps: [2], ownRoomLoader: { features: ['groundMotion'] } })
+  expect([...evidence.keys()].sort()).toEqual(['project.godot', 'room_loader.gd', 'workbench-map.json'])
+})

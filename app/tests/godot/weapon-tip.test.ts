@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -9,10 +9,11 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { newEffectLayer, newSkill, skillDefinition, TEMPLATES } from '../../src/shared/playAssets'
 import fixture from '../fixtures/weapon-tip.json'
 import w55 from '../fixtures/w55-slash.json'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('uses the attack frame for signals and baked layers, follows missing tips and freezes after the motion', () => {
+it('uses the attack frame for signals and baked layers, follows missing tips and freezes after the motion', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-tip-godot-'))
   try {
     cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })

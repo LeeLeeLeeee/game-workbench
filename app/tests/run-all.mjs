@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { PYTHON_FIX, PYTHON_REQUIREMENT, useTestPython } from './fixtures/test-python.mjs'
 
 const app = fileURLToPath(new URL('../', import.meta.url))
 const repo = fileURLToPath(new URL('../../', import.meta.url))
@@ -29,9 +30,9 @@ function readPlaywright(path) {
   return [stats.expected, stats.unexpected + stats.flaky, stats.skipped]
 }
 
-function readPytest(path) {
+function readPytest(python, path) {
   // Python's standard XML parser can read pytest's built-in JUnit report.
-  const report = spawnSync('python3', ['-c', `
+  const report = spawnSync(python, ['-c', `
 import json, sys, xml.etree.ElementTree as ET
 suite = ET.parse(sys.argv[1]).getroot().find('testsuite')
 failed = int(suite.get('failures')) + int(suite.get('errors'))
@@ -137,6 +138,29 @@ function vitest(reports, name, excluded, command, reportName, timeoutMs) {
   ], { cwd: app }, report, readVitest, timeoutMs)
 }
 
+async function pythonSuite(report) {
+  const python = useTestPython()
+  if (python) {
+    return runSuite('Python', exclusions.python, python, [
+      '-u', '-m', 'pytest', '-v', '--color=no', 'tools', `--ignore=${exclusions.python}`, `--junitxml=${report}`
+    ], { cwd: repo }, report, path => readPytest(python, path), 10 * minute)
+  }
+  const maySkip = (process.env.WB_TEST_SKIP_MISSING ?? '').split(',').map(name => name.trim())
+    .some(name => name === 'all' || name === 'python')
+  const configured = process.env.WB_TEST_PYTHON_UNAVAILABLE
+  console.log('\n=== Python ===')
+  if (maySkip) {
+    console.log('시험 준비물 없음(python), WB_TEST_SKIP_MISSING으로 건너뜀')
+  } else {
+    console.error(`- python: ${PYTHON_REQUIREMENT} 없음${configured ? ` (WB_TEST_PYTHON=${configured})` : ''}. ${PYTHON_FIX}`)
+    process.exitCode = 1
+  }
+  return {
+    시험: 'Python', 통과: '—', 실패: '—', 건너뜀: '—', '시간(초)': '0.0',
+    종료: maySkip ? '건너뜀' : '준비물 없음', 제외: exclusions.python
+  }
+}
+
 async function main() {
   const reports = mkdtempSync(join(tmpdir(), 'wb-test-all-'))
   const start = performance.now()
@@ -154,9 +178,7 @@ async function main() {
       await runSuite('E2E', exclusions.e2e, process.execPath, [
         npm, 'run', 'test:e2e', '--', '--grep-invert', exclusions.e2e, '--reporter=list,json'
       ], { cwd: app, env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: e2e } }, e2e, readPlaywright, 30 * minute),
-      await runSuite('Python', exclusions.python, 'python3', [
-        '-u', '-m', 'pytest', '-v', '--color=no', 'tools', `--ignore=${exclusions.python}`, `--junitxml=${python}`
-      ], { cwd: repo }, python, readPytest, 10 * minute)
+      await pythonSuite(python)
     ]
     console.table(results)
     console.log(`전체 ${seconds(start)}초`)

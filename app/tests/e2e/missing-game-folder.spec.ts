@@ -51,7 +51,7 @@ test('shows recovery in every menu and reconnects the existing game to its new f
     const nav = page.getByRole('navigation', { name: '주 메뉴' })
     const heading = page.getByRole('heading', { name: missingTitle })
     const pick = page.getByRole('button', { name: '다른 폴더 고르기' })
-    const remove = page.getByRole('button', { name: '목록에서 빼기' })
+    const manage = page.getByRole('combobox', { name: '게임', exact: true })
     await expect(nav.getByRole('button', { name: '할 일', exact: true })).toHaveAttribute('aria-current', 'page')
     for (const name of ['할 일', '에셋', '방', '스킬·이펙트', '검사', '정리']) {
       const menu = nav.getByRole('button', { name, exact: true })
@@ -60,7 +60,8 @@ test('shows recovery in every menu and reconnects the existing game to its new f
       await expect(heading).toBeVisible()
       await expect(page.getByText(`· ${missing}`, { exact: true })).toBeVisible()
       await expect(pick).toBeEnabled()
-      await expect(remove).toBeEnabled()
+      await expect(manage).toBeEnabled()
+      await expect(page.getByRole('button', { name: '목록에서 빼기' })).toHaveCount(0)
       await expect(page.getByText('할 일을 불러오는 중…')).toHaveCount(0)
     }
     await nav.getByRole('button', { name: '할 일', exact: true }).click()
@@ -111,7 +112,9 @@ test('confirms removal once and only removes the configuration entry', async () 
   const { app, root, missing, moved, config, configFile } = await openWorkbench()
   try {
     const page = await app.firstWindow()
-    const remove = page.getByRole('button', { name: '목록에서 빼기' })
+    await page.getByRole('combobox', { name: '게임', exact: true }).click()
+    await page.getByRole('option', { name: '게임 관리…', exact: true }).click()
+    const remove = page.getByRole('button', { name: '게임 목록에서 빼기' })
     const chooseRemoval = (answer: number) => app.evaluate(({ dialog }, { answer, missing, moved }) => {
       let calls = 0
       dialog.showMessageBoxSync = (windowOrOptions: Electron.BaseWindow | Electron.MessageBoxSyncOptions, options?: Electron.MessageBoxSyncOptions) => {

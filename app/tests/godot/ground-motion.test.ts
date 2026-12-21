@@ -1,14 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { propLayerFrame } from '../../src/shared/maker/propLayers'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('plays ground motion with the room clock and opens invalid or static rooms on their first cut', () => {
+it('plays ground motion with the room clock and opens invalid or static rooms on their first cut', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-ground-motion-'))
   const block = [16, 8]
   const groups = [

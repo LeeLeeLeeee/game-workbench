@@ -156,6 +156,7 @@ export interface SettingsView extends GameGenreSettings {
   godotPath: string | null
   godotPathExists: boolean
   addonVersion: string | null
+  pixelScreen?: 'enabled' | 'custom' | 'available'
   settings: GameSettings
   /** Colors from the same baseline file used by the asset checks. */
   paletteSwatches: string[]

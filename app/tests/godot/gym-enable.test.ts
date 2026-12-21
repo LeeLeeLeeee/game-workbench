@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { enableGym } from '../../src/main/gym/playConnection'
 import { runHeadless } from '../../src/main/gym/runner'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const repo = join(__dirname, '../../..')
 const knights = join(repo, 'examples/pixel-knights')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 
-it.skipIf(!existsSync(godot))('installs and imports Gym in a game copy, then passes its existing headless check', async () => {
+it('installs and imports Gym in a game copy, then passes its existing headless check', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-gym-enable-'))
   const game = join(root, 'game')
   try {

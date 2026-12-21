@@ -145,3 +145,5 @@
 
 .field-help > p { margin: 0 0 var(--space-1); }
 .field-help ul { margin-block: var(--space-1); padding-inline-start: var(--space-4); }
+
+.settings.game-management { height: auto; gap: var(--space-3); overflow-wrap: anywhere; }

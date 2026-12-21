@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createRoomPlayerAttack, readMotionNameRules, roomPlayerAttack } from '../../src/main/assets/playAssets'
 import { newSkill } from '../../src/shared/playAssets'
 import { fixturePng } from '../fixtures/png'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const rules = readMotionNameRules(join(__dirname, '../../src/shared/motionNames.json'))
 const appearance = { frameWidth: 16, frameHeight: 16, frameCount: 6 }
 
@@ -46,7 +47,7 @@ it('does not offer a wholly transparent attack sheet, but accepts visible pixels
   expect(roomPlayerAttack(project, 'hero', rules)).toEqual({ hasSkill: false, motion: '공격' })
 }))
 
-it.skipIf(!existsSync(godot))('assigns Z to an available attack when older skills declare unusable sheets', () => inProject((project, write) => {
+it('assigns Z to an available attack when older skills declare unusable sheets', () => inProject((project, write) => {
   const motions = { short: appearance, blank: appearance, attack: appearance }
   write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', motions }))
   write('assets/hero/short.png', fixturePng(80, 16, data => data.fill(255)))
@@ -76,7 +77,7 @@ it.skipIf(!existsSync(godot))('assigns Z to an available attack when older skill
   check(runGodot(exportedGame, '--main-pack', pack, '--', 'skills'))
 }))
 
-it.skipIf(!existsSync(godot))('draws a grey projectile at the quarter room floor height without changing its shot position', () => inProject(project => {
+it('draws a grey projectile at the quarter room floor height without changing its shot position', () => inProject(project => {
   const output = runGodot(project)
   expect.soft(output).toContain('QUARTER_NATIVE_PICTURE (96.0, 32.0)')
   expect.soft(output).toContain('QUARTER_LEGACY_PICTURE (96.0, 32.0)')
@@ -93,7 +94,7 @@ it.skipIf(!existsSync(godot))('draws a grey projectile at the quarter room floor
 }))
 
 
-it.skipIf(!existsSync(godot))('checks the timing of the same motion variant as the skill will play', () => inProject((project, write) => {
+it('checks the timing of the same motion variant as the skill will play', () => inProject((project, write) => {
   const motions = { attack: { ...appearance, frameCount: 2 }, attack_e: { ...appearance, of: 'attack', dir: 'e' }, good: appearance }
   write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', motions }))
   for (const [name, motion] of Object.entries(motions)) {

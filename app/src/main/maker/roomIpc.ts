@@ -71,7 +71,8 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomWalls', (gameId, room, revision) => changedRoomWalls(getGame(gameId).path, room, revision))
   handle('makerMapCompatibility', (gameId) => readMapCompatibility(getGame(gameId).path))
   handle('makerRoomOpen', async (gameId, room, draft, choice, layout, edit) => {
-    const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit)
+    const scripts = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit, scripts)
     if ((draft || layout || edit) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

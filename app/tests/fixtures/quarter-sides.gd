@@ -16,10 +16,11 @@ func _actor(room: Node2D, foot: Vector2, offset: Vector2, path: String) -> Node2
 
 func _check() -> void:
 	var output := {}
-	for label: String in ["curved", "thin", "thick"]:
-		var flat := label == "curved"
+	for label: String in ["curved", "thin", "thick", "along", "cross", "lip", "mixed"]:
+		var step := label in ["along", "cross", "lip", "mixed"]
+		var flat := label == "curved" or step
 		var viewport := SubViewport.new()
-		viewport.size = Vector2i(24, 15 if flat else 30)
+		viewport.size = Vector2i(256, 136) if step else Vector2i(24, 15 if flat else 30)
 		viewport.transparent_bg = true
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		root.add_child(viewport)

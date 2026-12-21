@@ -97,6 +97,10 @@ func attach(info: Label) -> void:
 	_label = Label.new()
 	_label.name = "PickupLine"
 	info.get_parent().add_child(_label)
+	var screen: Node = _host.get("pixel_screen") if "pixel_screen" in _host else null
+	if screen != null:
+		screen.style(_label)
+		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_show()
 
 func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
@@ -211,6 +215,6 @@ func _show() -> void:
 
 func _process(_delta: float) -> void:
 	# The info label above changes height (wrapping, heights rooms rewrite it every frame): stay right under it.
-	if _label != null and is_instance_valid(_info):
+	if _label != null and is_instance_valid(_info) and not _label.get_parent() is VBoxContainer:
 		var shown := _info.text.strip_edges()
 		_label.position = _info.position + Vector2(0, _info.get_combined_minimum_size().y if not shown.is_empty() else 0.0)

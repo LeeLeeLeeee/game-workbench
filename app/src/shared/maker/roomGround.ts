@@ -1,3 +1,5 @@
+import { heightConnections } from './heightGeometry'
+import type { Point } from './projection'
 import { buildGroundMotion, type MotionOverlapCell } from './groundMotionBlocks'
 import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, type MapSettings, type MapV2, type MapV3, type QuarterFloor } from './map'
 import type { RoomPlacement } from './room'
@@ -240,6 +242,35 @@ function paintSides(image: RoomImage, settings: MapSettings, map: GroundMap, flo
   }
 }
 
+const wholeCorner = [{ bits: 15, sources: corners }]
+
+// The four cells around a vertex run clockwise. Extend the nearest connected
+// material across a cut edge instead of borrowing pixels from the other level.
+function heightCorners(settings: MapSettings, map: GroundMap, edge: (a: Point, b: Point) => boolean) {
+  const [cols, rows] = settings.size
+  return (x: number, y: number) => {
+    const cells = corners.map(({ dx, dy }): Point => [Math.min(cols - 1, Math.max(0, x + dx)), Math.min(rows - 1, Math.max(0, y + dy))])
+    const ids = cells.map(([u, v]) => map.terrain[v][u])
+    if (ids.every(id => id === ids[0])) return wholeCorner
+    const joins = cells.map((a, i) => {
+      const b = cells[(i + 1) % 4]
+      return (a[0] === b[0] && a[1] === b[1]) || edge(a, b)
+    })
+    if (joins.every(Boolean)) return wholeCorner
+    return corners.map(({ bit }, i) => {
+      const next = (i + 1) % 4, prev = (i + 3) % 4, opposite = (i + 2) % 4
+      const sources = corners.slice()
+      if (!joins[i]) sources[next] = corners[i]
+      if (!joins[prev]) sources[prev] = corners[i]
+      // Preserve a stripe along one open edge. An isolated diagonal cannot paint across a cliff.
+      if (!joins[i] || ids[next] === ids[i]) sources[opposite] = sources[prev]
+      else if (!joins[prev] || ids[prev] === ids[i]) sources[opposite] = sources[next]
+      else sources[opposite] = corners[i]
+      return { bits: bit, sources }
+    })
+  }
+}
+
 /** Mirrors tools/map/map_geometry.py::render_ground. The parity test covers both implementations. */
 export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: readonly RoomTiles[], tileAtPixel?: Int16Array, materials?: Readonly<Record<string, RoomImage>>, options?: GroundRenderOptions): {
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
@@ -352,8 +383,22 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
 
   const coords = (x: number, y: number): number => Math.min(rows - 1, Math.max(0, y)) * cols + Math.min(cols - 1, Math.max(0, x))
   const terrainAt = (i: number): string => map.terrain[Math.floor(i / cols)][i % cols]
-  const adjacent = (x: number, y: number): string[] => rules.neighbors.map(({ dx, dy }) => terrainAt(coords(x + dx, y + dy)))
-  const cornerCells = (x: number, y: number): number[] => corners.map(({ dx, dy }) => coords(x + dx, y + dy))
+  const edge = settings.view === 'quarter' && map.heights && (map.stairs?.length || map.heights.some(row => /[^0]/.test(row)))
+    ? heightConnections({ heights: map.heights, stairs: map.stairs ?? [] }).edge : undefined
+  // A 47-tile mask continues the center material past a cliff. A diagonal
+  // reaches another material only if both paths around the vertex are open.
+  const adjacent = (x: number, y: number): string[] => rules.neighbors.map(({ dx, dy }) => {
+    const i = coords(x + dx, y + dy), id = terrainAt(i)
+    const own = map.terrain[y][x]
+    // A hole has no second surface. Keep the painted outline of its rim.
+    if (!edge || id === own || hidden.has(id) || hidden.has(own)) return id
+    const u = i % cols, v = Math.floor(i / cols)
+    const a: Point = [x, y], b: Point = [u, v]
+    if (x === u || y === v) return edge(a, b) ? id : own
+    const horizontal: Point = [u, y], vertical: Point = [x, v]
+    return edge(a, horizontal) && edge(horizontal, b) && edge(a, vertical) && edge(vertical, b) ? id : own
+  })
+  const split = edge && heightCorners(settings, map, edge)
   const blocked = new Set<number>()
   const missing = new Map<string, { a: string; b: string }>()
   const missingOverlays = new Map<string, { terrain: string; under: string }>()
@@ -366,11 +411,13 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   }
   let blockedCorners = 0, junctions = 0
   if (!order) for (let y = 0; y <= rows; y++) {
-    for (let x = 0; x <= cols; x++) {
-      const around = cornerCells(x, y)
+    let lastJunction = -1
+    for (let x = 0; x <= cols; x++) for (const { sources } of split?.(x, y) ?? wholeCorner) {
+      const around = sources.map(({ dx, dy }) => coords(x + dx, y + dy))
       const ids = [...new Set(around.map(terrainAt))].filter((id) => !direct.has(id)).sort(terrainOrder)
       if (ids.length > 2) {
-        junctions++
+        if (lastJunction !== x) junctions++
+        lastJunction = x
         around.forEach((i) => blocked.add(i))
       }
       ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => {
@@ -498,10 +545,11 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   // Rounding a half-row can put two adjacent diamonds on the same pixel.
   // Replace the preceding stack once, then blend the distinct layers of this corner.
   const sharedEdges = order && settings.view === 'quarter' && h % 2 === 1
-  const clear = (left: number, top: number, layer?: RoomImage): void => {
+  const clear = (left: number, top: number, layer?: RoomImage, clip?: (x: number, y: number) => boolean): void => {
     footprint(left, top, (i) => {
       // The corner layer is clipped to the field and cannot replace pixels outside it.
       if (layer && !field[i]) return
+      if (clip && !clip(i % width, Math.floor(i / width))) return
       if (sharedEdges && layer) layer.data.fill(0, i * 4, i * 4 + 4)
       image.data.fill(0, i * 4, i * 4 + 4)
       if (owners) owners[i] = -1
@@ -607,17 +655,25 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     const layerMask = (rank: number) => corners.reduce((mask, { bit }, i) =>
       (layer47 && cellRanks[i] === upperRank && rank < upperRank ? lowerRank : cellRanks[i]) >= rank ? mask | bit : mask, 0)
     for (let y = 0; y <= rows; y++) {
-      for (let x = 0; x <= cols; x++) {
+      // A split corner can fail on several sides, but is still one location.
+      let lastBlocked = -1
+      for (let x = 0; x <= cols; x++) for (const { bits, sources } of split?.(x, y) ?? wholeCorner) {
         const left = Math.round(settings.view === 'quarter' ? (x - y + rows - 1) * w / 2 : (x - 0.5) * w) - originX
         const top = Math.round(settings.view === 'quarter' ? (x + y - 1) * h / 2 : (y - 0.5) * h) - originY
         if (options?.bounds && !overlaps(left, top)) continue
+        const clip = bits === 15 ? undefined : (px: number, py: number) => {
+          const dx = (2 * (px + originX) + 1 - (x - y + rows) * w) * h
+          const dy = (2 * (py + originY) + 1 - (x + y) * h) * w
+          return (dx + dy >= 0 ? (dy - dx >= 0 ? 4 : 2) : (dy - dx >= 0 ? 8 : 1)) === bits
+        }
+        const include = clip ? (px: number, py: number) => inside(px, py) && clip(px, py) : inside
         let set: RoomTiles | undefined
         let count: number
         if (order) {
           sortedRanks.length = 0
           let hasDirect = false, nonDirect = 0
           for (let i = 0; i < corners.length; i++) {
-            const { dx, dy } = corners[i]
+            const { dx, dy } = sources[i]
             const cell = coords(x + dx, y + dy), id = terrainAt(cell), rank = ranks.get(id)!
             ids[i] = id
             cellRanks[i] = rank
@@ -644,7 +700,8 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
           }
           if (hasDirect || hasBlob) {
             if (count > 1) {
-              blockedCorners++
+              if (lastBlocked !== x) blockedCorners++
+              lastBlocked = x
               if (nonDirect > 2) junctions++
               if (hasDirect) for (const id of ids) {
                 const texture = direct.get(id)
@@ -701,16 +758,17 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 incomplete = true
               }
               if (incomplete) {
-                blockedCorners++
+                if (lastBlocked !== x) blockedCorners++
+                lastBlocked = x
                 if (count > 2) junctions++
                 continue
               }
-              clear(left, top, layer)
+              clear(left, top, layer, clip)
               if (basePair) {
                 const bitmask = layerMask(sortedRanks[1])
                 const tile = hidden.has(lowest) ? stripHidden(basePair, bitmask) : frameAt(basePair).tiles[bitmask]
                 used(basePair, left, top)
-                compositeRoomImage(layer, tile, left, top, inside, pick(bitmask))
+                compositeRoomImage(layer, tile, left, top, include, pick(bitmask))
               } else if (!hidden.has(lowest)) {
                 const material = pure.get(lowest)
                 if (material) {
@@ -720,11 +778,11 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                   used(ts, left, top)
                   if (layer47 && ts.layout === 47) paintFragments(layer, left, top, x, y, ts, side)
                   else {
-                    compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, inside, pick(bitmask), owner(lowest))
+                    compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, include, pick(bitmask), owner(lowest))
                   }
                 } else {
                   const block = blocks.get(lowest)
-                  if (block) compositeRoomImage(layer, block, left, top, inside, pick(-2), owner(lowest))
+                  if (block) compositeRoomImage(layer, block, left, top, include, pick(-2), owner(lowest))
                 }
               }
               for (let i = 0; i < layers.length; i++) {
@@ -736,14 +794,14 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 const frame = frameAt(ts)
                 used(ts, left, top)
                 const tile = bitmask === 15 ? pureTile(ts, frame, 'upper', seed, x, y) : frame.tiles[bitmask]
-                compositeRoomImage(layer, tile, left, top, inside, pick(bitmask), owner(ts.upper))
+                compositeRoomImage(layer, tile, left, top, include, pick(bitmask), owner(ts.upper))
               }
               continue
             }
           }
         } else {
           for (let i = 0; i < corners.length; i++) {
-            const { dx, dy } = corners[i]
+            const { dx, dy } = sources[i]
             cells[i] = coords(x + dx, y + dy)
             ids[i] = terrainAt(cells[i])
           }
@@ -757,7 +815,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         const bitmask = corners.reduce((sum, { bit }, i) => sum + (ids[i] === set.upper ? bit : 0), 0)
         const hasHidden = hidden.has(set.upper) || (set.lower !== null && hidden.has(set.lower))
         const pureCorner = order && count === 1 && (set.lowerEmpty || set === overlays.get(ids[0]))
-        if (hasHidden || pureCorner || sharedEdges) clear(left, top, layer)
+        if (hasHidden || pureCorner || sharedEdges) clear(left, top, layer, clip)
         if (hasHidden && ids.every((id) => hidden.has(id))) continue
         const frame = frameAt(set)
         const source = count === 1 && frame.variants ? (bitmask === 15 ? 'upper' : 'lower') : bitmask
@@ -765,7 +823,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
           : hasHidden && count > 1 ? stripHidden(set, bitmask) : frame.tiles[bitmask]
         used(set, left, top)
         const track = count === 1 || set.lower === null ? owner(ids[0]) : pairedOwner(set.upper, set.lower, bitmask)
-        compositeRoomImage(layer, tile, left, top, order ? inside : undefined, pick(bitmask), track)
+        compositeRoomImage(layer, tile, left, top, order ? include : clip, pick(bitmask), track)
       }
     }
     for (let i = 0; i < field.length; i++) layer.data[i * 4 + 3] = Math.min(layer.data[i * 4 + 3], field[i])

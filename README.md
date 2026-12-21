@@ -22,8 +22,10 @@
 
 ## 앱 실행과 시험
 
-- 단위 시험(`cd app && npm test`)은 Pillow와 NumPy가 든 Python 3.10 이상을 자동으로 찾습니다. `WB_TEST_PYTHON`에 실행 파일 경로를 지정하면 해당 Python만 검사합니다.
+- 시험(`cd app && npm test`, `npm run test:e2e`)은 Pillow, NumPy, pytest가 든 Python 3.10 이상을 자동으로 찾습니다. `WB_TEST_PYTHON`에 실행 파일 경로를 지정하면 해당 Python만 검사합니다. 찾은 Python은 시험과 시험이 띄우는 앱이 `python3`로 씁니다.
 - 등록 시험용 저장소는 `mkdir -p ~/agent-lab/_lead/w69/kit/games; for game in ink-archive ember-miner; do git clone --bare ~/agent-lab/games-backup-20261208/$game ~/agent-lab/_lead/w69/kit/games/$game; done`으로 준비합니다. 다른 위치는 `WB_REGISTRATION_GAMES`로 지정합니다.
+- 저장소 밖 준비물이 필요한 시험 파일은 맨 위에서 `requirePrereqs(...)`로 선언합니다(단위·Godot 시험은 `app/tests/fixtures/test-prereqs.ts`, 화면 시험은 `app/tests/fixtures/e2e-prereqs.ts`). 준비물은 python(`WB_TEST_PYTHON`), godot(`GODOT_BIN`, macOS 기본 `/Applications/Godot_mono.app/Contents/MacOS/Godot`), 등록 시험 게임 ink-archive·ember-miner(`WB_REGISTRATION_GAMES`)입니다. 이번에 고른 시험이 선언한 준비물이 없으면 이유를 알리고 실패합니다. Vitest의 `-t`와 Playwright의 `-g`로 골랐을 때는 해당 이름의 시험이 있는 파일만 검사합니다. 건너뛰려면 `WB_TEST_SKIP_MISSING=godot`(또는 `all`)를 줍니다. 그때는 해당 파일의 시험이 이유를 달고 건너뜁니다. 옛 이름 `WB_TEST_GODOT`도 읽지만 경고를 냅니다.
+- `WB_SHOTS`처럼 그림을 남기는 폴더 변수(`app/tests/fixtures/test-run.ts`의 목록)를 주면, 실행마다 그 아래 `<YYYYMMDD-HHMMSS>-<가지>-<임의 6자>` 폴더에 씁니다. 같은 초에 시작한 실행끼리도 폴더가 겹치지 않습니다. 변수를 주지 않은 캡처와 Playwright 결과는 `app/test-results/<같은 이름>`에 남으므로 이전 실행을 덮지 않습니다.
 - 화면 시험(`npm run test:e2e`)은 `QUIET_WINDOW=1`로 앱을 띄웁니다. 앱이 Dock에 나오지 않고 맨 앞으로 오지 않으며, 창은 투명하고 클릭을 통과시킵니다. 사용자가 쓰던 창의 포커스를 가져가지 않습니다. 팀원이 확인하려고 앱을 띄울 때도 `QUIET_WINDOW=1`을 붙입니다. 창이 눈에 보이지 않으니 화면은 Playwright로 찍어 봅니다. 변수 없이 띄우면 지금처럼 보입니다. aixel도 같은 이름을 씁니다.
 - 이 변수가 있으면 앱과 시험(`npm run test:godot` 포함)이 띄우는 Godot도 앞으로 오지 않고 Dock에 나오지 않습니다. 창은 열리지만 포커스를 가져가지 않습니다(`app/src/main/infra/quietGodot.ts`, Xcode Command Line Tools의 `clang`이 필요합니다).
 

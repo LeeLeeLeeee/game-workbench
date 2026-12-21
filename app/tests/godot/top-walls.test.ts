@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -7,8 +7,9 @@ import { expect, it } from 'vitest'
 import { readPlayAddon } from '../../src/main/gym/playAddon'
 import { TOP_WALL_ROLES, type TopWallRole } from '../../src/shared/maker/topWalls'
 import { topDoorFiles, topDoorName, TOP_DOOR_STATES, TOP_WALL_SET, writeTopWallFixture } from '../fixtures/top-wall'
+import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
 const ground = [9, 20, 31, 255]
 const player = [251, 61, 73, 255]
@@ -148,7 +149,7 @@ it('reports TOP_WALL_API support and flags an installed loader without the marke
   }
 })
 
-it.skipIf(!existsSync(godot))('blocks wall cells and draws both wall heights, mirrored frames and actors in Godot', () => {
+it('blocks wall cells and draws both wall heights, mirrored frames and actors in Godot', () => {
   const project = mkdtempSync(join(tmpdir(), 'wb-top-walls-'))
   try {
     testRoom(project)
@@ -177,7 +178,7 @@ it.skipIf(!existsSync(godot))('blocks wall cells and draws both wall heights, mi
   }
 })
 
-it.skipIf(!existsSync(godot))('mirrors the drawn layer and light of a door as its state changes', () => {
+it('mirrors the drawn layer and light of a door as its state changes', () => {
   const project = mkdtempSync(join(tmpdir(), 'wb-layered-doors-'))
   try {
     testRoom(project)

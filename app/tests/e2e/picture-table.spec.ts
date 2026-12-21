@@ -1,14 +1,15 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { displayRect, pictureAt, type DisplayRect } from '../../src/shared/display'
 import { mapPictureFile, readMapPictures, roomPictureOrder } from '../../src/shared/maker/map'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const app = join(__dirname, '..', '..')
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot').godot ?? ''
 type GodotPicture = DisplayRect & { id: string; filter: string; mipmaps: boolean; z: number }
 const common = { width: 80, height: 40, at: [-3, 5], layer: 'back', order: 0 }
 const pictures = [
@@ -30,7 +31,7 @@ const cameras = [[0, 0], [5, -3], [-7, 9]]
 const cases = ['side', 'quarter'].map((view) => ({ view, pictures, cameras }))
 
 test('app picture rectangles, order and filters agree with the Godot room loader', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   const game = mkdtempSync(join(tmpdir(), 'wb-pictures-'))
   try {
     writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Picture table"\n')

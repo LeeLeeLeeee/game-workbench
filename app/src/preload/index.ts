@@ -30,6 +30,7 @@ const config: ConfigApi = {
   getCharacterMotions: invoke('getCharacterMotions'),
   saveCharacterMotions: invoke('saveCharacterMotions'),
   getSettings: invoke('getSettings'),
+  alignPixelScreen: invoke('alignPixelScreen'),
   saveSettings: invoke('saveSettings'),
   exportGame: invoke('exportGame'),
   getGameExportState: invoke('getGameExportState'),

@@ -6,6 +6,9 @@ import { writeJsonAtomic } from '../../src/main/infra/jsonStore'
 import { makeDisplayName } from '../../src/main/maker/management'
 import { createRoom, openRoom } from '../../src/main/maker/roomEditor'
 import { copyWallRoom, registeredRoomPath, wallRoom } from '../fixtures/rooms'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 let game: string
 

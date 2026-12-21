@@ -65,6 +65,7 @@ async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 's
 
 async function openMapForm(page: Page) {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
   await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
   const form = page.getByRole('main', { name: '새 방 만들기' })
   await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('doodle_map')

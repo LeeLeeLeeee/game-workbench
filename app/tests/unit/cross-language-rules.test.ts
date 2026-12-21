@@ -7,6 +7,9 @@ import { TOOL_ARGS } from '../../src/shared/mcpSchemas'
 import { newEffectLayer, newSkill, parseEffect, parseSkill, skillDefinition, TEMPLATES, type EffectBody } from '../../src/shared/playAssets'
 import { ATTACH_MODES, DELIVERY_KINDS, PLAY_LIMITS, PROCEDURAL_STYLES } from '../../src/shared/rules/playRules'
 import { PLAY_ID } from '../../src/shared/validators'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 function python(tool: 'gym' | 'map', script: string, input?: string): unknown {
   const cwd = join(__dirname, '../../../tools', tool)

@@ -536,6 +536,14 @@ func exit_spot(id: String) -> Vector2:
 	var point := cell_center(Vector2i(_point(_exits[id].data.cell)))
 	return point + Vector2(0, tile_size / 2.0) if view == "side" else point
 
+func exit_picture_bounds_on_screen(id: String) -> Rect2:
+	if not _exits.has(id):
+		return Rect2()
+	var sprite: Sprite2D = _exits[id].sprite
+	if not sprite.is_visible_in_tree() or sprite.texture == null:
+		return Rect2()
+	return sprite.get_global_transform_with_canvas() * sprite.get_rect()
+
 func _quarter_box_frame(meta: Dictionary) -> bool:
 	return view == "quarter" and meta.get("exitFrame") == true and meta.get("exitWallHeight") in ["high", "low"]
 
@@ -2335,7 +2343,7 @@ class HeightPiece extends Node2D:
 			var bottom := low
 			while bottom < high:
 				var top := mini((floori(float(bottom) / step) + 1) * step, high)
-				surfaces.append({"kind": kind, "low": bottom, "span": Vector2(start, end), "start": _p(a.x, a.y, 0), "end": _p(b.x, b.y, 0),
+				surfaces.append({"kind": kind, "low": bottom, "rise": high, "span": Vector2(start, end), "start": _p(a.x, a.y, 0), "end": _p(b.x, b.y, 0),
 					"points": [_p(a.x, a.y, top), _p(b.x, b.y, top), _p(b.x, b.y, bottom), _p(a.x, a.y, bottom)]})
 				bottom = top
 		var top_surface := func(u0: float, v0: float, u1: float, v1: float, height: int, edges: Array) -> void:
@@ -2406,8 +2414,7 @@ class HeightPiece extends Node2D:
 		var image := Image.create_empty(maxi(_size.x, 1), maxi(_size.y, 1), false, Image.FORMAT_RGBA8)
 		var t: int = room.tile_size
 		var step: int = room._height_step
-		var style: Dictionary = room._floor_styles.get(cell, {}) if stair.is_empty() else {}
-		var rise: int = room._level(cell) * step
+		var style: Dictionary = {} if not stair.is_empty() and room._hidden_floor.has(cell) else room._floor_styles.get(cell, {})
 		for surface: Dictionary in surfaces:
 			if band >= 0 and band_of(surface) != band:
 				continue
@@ -2438,7 +2445,7 @@ class HeightPiece extends Node2D:
 							var b: Vector2 = surface.end
 							var edge := ceili(a.y + (at.x - a.x) * (b.y - a.y) / (b.x - a.x) - 0.5) - 1
 							color = floor_image.get_pixel(x, edge)
-							if y + rise - edge > style.drop:
+							if y + surface.rise - edge > style.drop:
 								var tint := Color.html(style.color) if style.has("color") else color
 								var light: int = style.left if surface.kind == "south" else style.right
 								color = Color8((tint.r8 * light + 50) / 100, (tint.g8 * light + 50) / 100,

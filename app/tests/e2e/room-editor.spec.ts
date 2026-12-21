@@ -15,7 +15,7 @@ import { newSkill, TEMPLATES } from '../../src/shared/playAssets'
 import { EVENTS, IPC } from '../../src/shared/ipc'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { motionTilesetFiles, publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
-import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
+import { createRoom, openRoom, publishRoom, recordRoomInGame, saveRoomVersion } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { chooseTilesetVariant, diamondPixel } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
@@ -28,7 +28,9 @@ import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodl
 import { roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomVersionsFolder } from '../../src/shared/maker/roomVersions'
 import { copyRegistrationSnapshot, copyV1RegistrationGame, missingRegistrationGame } from '../fixtures/registration-game'
+import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 import { MANUAL_AGENTS } from './agents-off'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const appDir = join(__dirname, '../..')
 const missingInkArchive = missingRegistrationGame('ink-archive')
@@ -88,7 +90,6 @@ const publishDialog = () => room().getByRole('dialog', { name: / 방을 게임�
 const confirmPublish = () => publishDialog().getByRole('button', { name: '확인하고 넣기' })
 const fallbackLabel = (count: number) => `블록 조각으로 대신 그린 벽 ${count}칸`
 const choose = (name: string) => room().getByRole('combobox', { name, exact: true })
-// Less used room work sits in the 「그 밖의 일」 menu: room size, a copy, flat view, brightness, the doodle import.
 const moreToggle = () => room().getByRole('button', { name: '그 밖의 일', exact: true })
 const moreMenu = () => room().getByRole('group', { name: '그 밖의 일' })
 async function openMore() {
@@ -114,23 +115,23 @@ async function fillRoomFile(form: Locator, name: string): Promise<void> {
   await form.getByLabel('파일 이름').fill(name)
 }
 
-/** A registered room's screen has 「이 방으로 새 방」 in its header; a room opened from the maker list has it in the menu. */
 async function copyRoom() {
-  const header = roomButton('이 방으로 새 방')
-  if (await header.isVisible()) return header.click()
-  await clickMore('이 방으로 새 방 만들기')
+  await room().getByRole('button', { name: /^이 방으로 새 방( 만들기)?$/ }).click()
+  await expect(page.getByRole('dialog', { name: '새 방', exact: true })).toContainText('원본 방 ·')
 }
-const flatToggle = () => moreMenu().getByRole('button', { name: /^평면으로 보기 (켬|끔)$/ })
+async function toggleDoodle() {
+  if (await roomButton('방 그림').getAttribute('aria-pressed') !== 'true') await roomButton('방 그림').click()
+  await roomButton('낙서에서 가져오기').click()
+}
+const flatToggle = () => room().getByRole('button', { name: /^평면으로 보기 (켬|끔)$/ })
 async function setFlat(on: boolean) {
-  await openMore()
   if ((await flatToggle().getAttribute('aria-pressed') === 'true') !== on) await flatToggle().click()
   await expect(flatToggle()).toHaveAttribute('aria-pressed', String(on))
-  await closeMore()
 }
 async function setBrightness(level: string) {
-  await openMore()
-  await moreMenu().getByLabel('방 밝기', { exact: true }).selectOption(level)
-  await closeMore()
+  await openLayers()
+  await layerDock().getByLabel('방 밝기', { exact: true }).selectOption(level)
+  await closeLayers()
 }
 /** Turn off the cell grid and name tags, which draw over the room, before reading its pixels. */
 async function plainView() {
@@ -370,7 +371,7 @@ for (const view of ['side', 'top-down'] as const) {
     await card('registered', sentDoodleRoom).click()
     await openRoomTab()
     await room().getByRole('button', { name: '통행', exact: true }).click()
-    const toggle = { click: () => clickMore('낙서에서 가져오기') }
+    const toggle = { click: () => toggleDoodle() }
     await toggle.click()
     const panel = room().getByRole('region', { name: '보낸 방 배치 낙서' })
     await expect(panel).toContainText('보낸 낙서 1판 · 5칸')
@@ -403,9 +404,80 @@ test('sent room doodle gives a quarter-view notice even with a quarter-view sent
   const before = sha256File(fixture.snapshotFile)
   await openSentDoodleRoom()
   expect(sha256File(fixture.snapshotFile)).toBe(before)
-  await openMore()
-  await expect(moreMenu().getByText('쿼터뷰 방은 낙서를 그림과 배치 초안의 참고로만 씁니다.', { exact: false })).toBeVisible()
-  await expect(moreMenu().getByRole('button', { name: '낙서에서 가져오기' })).toHaveCount(0)
+  await roomButton('방 그림').click()
+  await expect(room().getByText('쿼터뷰 방은 낙서를 그림과 배치 초안의 참고로만 씁니다.', { exact: false })).toBeVisible()
+  await expect(room().getByRole('button', { name: '낙서에서 가져오기' })).toHaveCount(0)
+})
+
+test('shows recovery when the room loader was moved to the add-on update backup', async () => {
+  createRoomWithSentDoodle(game, 'quarter')
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2, 3] }))
+  const addon = join(game, 'addons/workbench_play')
+  const backup = '.workbench/addon-backups/workbench_play-stopped'
+  const before = Object.fromEntries(readdirSync(addon, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile()).map(entry => {
+      const file = join(entry.parentPath, entry.name)
+      return [file.slice(addon.length + 1), sha256File(file)]
+    }))
+  mkdirSync(join(game, backup), { recursive: true })
+  cpSync(addon, join(game, backup, 'workbench_play'), { recursive: true })
+  rmSync(addon, { recursive: true })
+  writeFileSync(join(game, '.workbench/addon-update.json'), JSON.stringify({
+    version: 1, backup, staging: 'addons/.workbench_play-update-stopped', before
+  }))
+  await openSentDoodleRoom()
+  const slot = room().locator('.room-addon-slot')
+  await expect(slot.locator('summary')).toContainText('애드온 바꾸기 중단')
+  await slot.locator('summary').click()
+  await expect(slot.getByRole('button', { name: '되돌리기' })).toBeVisible()
+})
+
+test('requires the declared game loader to be attached', async () => {
+  createRoomWithSentDoodle(game, 'quarter')
+  rmSync(join(game, 'addons/workbench_play/map.gd'))
+  useOwnRoomLoader(game, ['pictures'], false)
+  await openSentDoodleRoom()
+  await roomButton('방 그림').click()
+  const addon = () => room().locator('.room-addon-slot')
+  await expect(addon().getByRole('button', { name: '앱 것으로 바꾸기' })).toBeVisible()
+  await expect(addon().locator('summary', { hasText: '게임의 방 로더 사용' })).toHaveCount(0)
+})
+
+test('uses the active game loader for room pictures even with an old add-on installed', async () => {
+  createRoomWithSentDoodle(game, 'quarter')
+  const file = join(game, 'addons/workbench_play/map.gd')
+  const addon = () => room().locator('.room-addon-slot')
+  writeFileSync(file, 'extends Node2D\n')
+  useOwnRoomLoader(game, ['pictures'])
+  await openSentDoodleRoom()
+  await roomButton('방 그림').click()
+  const ownLoader = addon().locator('summary', { hasText: '게임의 방 로더 사용' })
+  await expect(ownLoader).toBeVisible()
+  await ownLoader.click()
+  await expect(addon().getByText(/이 게임은 방 형식 \d+을 지원합니다/)).toBeVisible()
+  await expect(addon().getByRole('button', { name: /앱의 애드온 넣기|앱 것으로 바꾸기/ })).toHaveCount(0)
+})
+
+test('lists installed wall sets separately from wall sets used in the new room', async () => {
+  const wallGame = mkdtempSync(join(root, 'wall-fixture-'))
+  copyWallRoom(appDir, wallGame)
+  const wall = registeredRoomPath(game, 'gray_wall')
+  cpSync(registeredRoomPath(wallGame, 'gray_wall'), wall, { recursive: true })
+  writeFileSync(join(wall, '.workbench-registration'), JSON.stringify({ version: 1, kind: 'wall', source: { type: 'asset-tool' } }))
+  mkdirSync(join(game, 'art/make'), { recursive: true })
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
+  await restart()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  const materials = page.locator('.room-list-panel details', { hasText: '쓸 재료' })
+  await materials.locator('summary').click()
+  const unusedWall = materials.getByRole('button', { name: '벽 세트 · gray_wall · 설치됨 · 이 방에서 사용 안 함', exact: true })
+  await expect(unusedWall).toHaveAttribute('aria-pressed', 'false')
+  await unusedWall.click()
+  const usedWall = materials.getByRole('button', { name: '벽 세트 · gray_wall · 씀', exact: true })
+  await expect(usedWall).toHaveAttribute('aria-pressed', 'true')
+  await usedWall.click()
+  await expect(unusedWall).toHaveAttribute('aria-pressed', 'false')
 })
 
 async function openSentDoodleRoom(cwd = appDir) {
@@ -588,7 +660,7 @@ test('clears a room player attack lookup error after a successful reload', async
   await expect(attackStatus()).toHaveText('공격 없음')
 })
 
-const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const godot = requirePrereqs('godot', 'ink-archive').godot ?? ''
 
 for (const [scenario, mode, enemyShot] of [
   ['projectile', '쏘기', undefined],
@@ -597,7 +669,7 @@ for (const [scenario, mode, enemyShot] of [
   ['enemy with an unbaked picture', '쏘기', 'unbaked']
 ] as const) {
   test(`runs the room player attack in Godot · ${scenario}`, async ({}, testInfo) => {
-    test.skip(!existsSync(godot), 'Godot 실행 파일 없음')
+
     prepareRoomAttack(mode, enemyShot)
     const created = createRoomPlayerAttack(game, 'knight', 'top', defaultMotionNameRules())
     if (!created.ok) throw new Error(created.message)
@@ -837,7 +909,7 @@ test('sent room doodle applies only the selected top-down blocks, then undoes an
   await passLayer().click()
   await closeLayers()
 
-  await clickMore('낙서에서 가져오기')
+  await toggleDoodle()
   const panel = room().getByRole('region', { name: '보낸 방 배치 낙서' })
   await expect(panel.getByRole('button', { name: '통행 초안 적용 · 2칸' })).toBeVisible()
   await sentDoodleCell(30, 15)
@@ -875,11 +947,11 @@ test('sent room doodle applies only the selected top-down blocks, then undoes an
   expect(edits()).toEqual(applied)
 
   await openSentDoodleRoom()
-  await clickMore('낙서에서 가져오기')
+  await toggleDoodle()
   const reopened = room().getByRole('region', { name: '보낸 방 배치 낙서' })
   await expect(reopened).toContainText('가져온 낙서 1판')
   await expect(reopened).toContainText('낙서에서 적용함 1칸')
-  await clickMore('낙서에서 가져오기')
+  await toggleDoodle()
   await room().getByRole('button', { name: '통행', exact: true }).click()
   await room().getByRole('button', { name: '막힘', exact: true }).click()
   await sentDoodleCell(2, 0)
@@ -895,7 +967,7 @@ test('sent room doodle hands a side-view hole and an entrance to their own tools
   const fixture = createRoomWithSentDoodle(game, 'side')
   const before = sha256File(fixture.workFile)
   await openSentDoodleRoom()
-  const toggle = { click: () => clickMore('낙서에서 가져오기') }
+  const toggle = { click: () => toggleDoodle() }
   await toggle.click()
   await sentDoodleCell(30, 15)
   await room().getByRole('button', { name: '통행 도구에서 확인' }).click()
@@ -925,7 +997,7 @@ test('sent room doodle hands a side-view hole and an entrance to their own tools
 test('review: undoing a walk brush restores the sent doodle block and keeps saving', async () => {
   createRoomWithSentDoodle(game, 'top-down')
   await openSentDoodleRoom()
-  await clickMore('낙서에서 가져오기')
+  await toggleDoodle()
   await roomButton('통행 초안 적용 · 2칸').click()
   const saved = () => readPlacement(game, sentDoodleRoom)
   const wall = { x: 1, y: 0 }, hole = { x: 30, y: 15 }
@@ -951,7 +1023,7 @@ test('review: undoing a walk brush restores the sent doodle block and keeps savi
 test('review: undoing a resize keeps matching confirmed doodle pass', async () => {
   createRoomWithSentDoodle(game, 'top-down')
   await openSentDoodleRoom()
-  await clickMore('낙서에서 가져오기')
+  await toggleDoodle()
   await roomButton('통행 초안 적용 · 2칸').click()
   await roomButton('통행 확인').click()
   const saved = () => readPlacement(game, sentDoodleRoom)
@@ -1180,6 +1252,7 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
   writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
   await restart()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
   await page.getByLabel('방 이름', { exact: true }).fill('서고 입구')
   await page.getByLabel('어떤 방인가요?').fill('책장이 늘어선 서고')
   await page.getByRole('spinbutton', { name: '가로', exact: true }).fill('16')
@@ -1205,6 +1278,7 @@ test('할 일 opens a saved room request that is waiting for manual execution', 
   await restart()
   const nav = page.getByRole('navigation', { name: '주 메뉴' })
   await nav.getByRole('button', { name: '방', exact: true }).click()
+  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
   await page.getByLabel('방 이름', { exact: true }).fill('기다리는 방')
   await page.getByLabel('어떤 방인가요?').fill('책장이 늘어선 서고')
   await page.getByRole('button', { name: '방 콘셉트 요청하기', exact: true }).click()
@@ -1253,7 +1327,7 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
   for (const [index, name] of names.entries()) {
     if (index > 0) await openSource()
     await copyRoom()
-    const form = room().getByRole('form', { name: '이 방으로 새 방' })
+    const form = page.getByRole('form', { name: '이 방으로 새 방' })
     await form.getByLabel('화면 이름').fill(name)
     await expect(form.getByLabel('화면 이름')).toHaveValue(name)
     await fillRoomFile(form, name)
@@ -1351,12 +1425,17 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await restart()
   await openLegacy()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await expect(form.getByRole('checkbox', { name: '둘레 벽도 이어받기' })).not.toBeChecked()
   await expect(form.getByLabel('가로 칸 수')).toHaveValue(String(oldSettings.size[0]))
   await expect(form.getByLabel('세로 칸 수')).toHaveValue(String(oldSettings.size[1]))
   await expect(form.getByText('비우면 원래 이름 뒤에 빈 번호')).toBeVisible()
   await expect(form.getByText('이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)')).toBeVisible()
+  await expect(form.getByText('새 바닥 · 「draft_cave_stone」 한 가지 지형으로 채움')).toBeVisible()
+  await expect(form.getByText(/^자동 파일 이름 draft_cave_arena_2\b/u)).toBeVisible()
+  await form.getByLabel('화면 이름').fill('Cellar Copy')
+  await expect(form.getByText(/^자동 파일 이름 cellar_copy\b/u)).toBeVisible()
+  await form.getByLabel('화면 이름').clear()
   await fillRoomFile(form, '서고 둘째 방')
   const id = form.getByLabel('파일 이름')
   await form.getByRole('button', { name: '새 방 만들기' }).click()
@@ -1462,8 +1541,8 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
   await expect(roomButton('knight · 주인공 시작 · 칸 (4, 4)')).toBeVisible()
   await copyRoom()
-  await expect(room().getByRole('form', { name: '이 방으로 새 방' }).getByLabel('둘레 벽도 이어받기')).toBeVisible()
-  await roomButton('취소').click()
+  await expect(page.getByRole('form', { name: '이 방으로 새 방' }).getByLabel('둘레 벽도 이어받기')).toBeVisible()
+  await page.getByRole('dialog', { name: '새 방' }).getByRole('button', { name: '취소' }).click()
   await page.screenshot({ path: testInfo.outputPath('after-published.png') })
   await expect.poll(() => existsSync(join(registeredRoomPath(game, blank), 'map-preview.png'))).toBe(true)
   const exported = JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8'))
@@ -1509,7 +1588,7 @@ test('opens the latest layout from a republish conflict', async () => {
   await restart()
   await openWallRoom()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(form, blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await expect(publish()).toBeEnabled()
@@ -1802,7 +1881,7 @@ test('keeps edit history and the Godot scene current when publishing the same ro
   await restart()
   await openWallRoom()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(form, blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await roomButton('벽').click()
@@ -1852,7 +1931,7 @@ test('uses an existing one-cell registered prop as an exit frame and publishes i
   writeFileSync(join(wide, 'prop.json'), JSON.stringify({ ...JSON.parse(before.toString()), footprint: [2, 1] }))
   await openLegacy()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(form, blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await roomButton('지형').click()
@@ -1958,9 +2037,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   await expectPlaced(order)
   await page.screenshot({ path: testInfo.outputPath('after-reopened.png') })
 
-  await openMore()
-  await expect(moreMenu().getByRole('button', { name: 'Godot 장면 폴더 열기' })).toBeDisabled()
-  await closeMore()
+  await expect(room().getByRole('button', { name: 'Godot 장면 폴더 열기' })).toBeDisabled()
   if (!app) throw new Error('The app is missing')
   // Keep the editor window in the foreground for the screenshot. Scene creation still uses the real IPC.
   await app.evaluate(({ ipcMain }, channel) => {
@@ -1988,9 +2065,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   await expect(godotHeadline()).toHaveText(/^저장한 방 1판 · 장면만 열었음/)
   await expect(roomButton('Godot에서 해 보기')).toBeEnabled()
   expect(existsSync(join(game, 'generated/rooms', legacyRoom, '1/room.tscn'))).toBe(true)
-  await openMore()
-  await expect(moreMenu().getByRole('button', { name: 'Godot 장면 폴더 열기' })).toBeEnabled()
-  await closeMore()
+  await expect(room().getByRole('button', { name: 'Godot 장면 폴더 열기' })).toBeEnabled()
 })
 
 test('opens a working room with legacy exits in the same cell and lets the user keep either one', async () => {
@@ -2088,7 +2163,7 @@ test('ignores editing keys while focus is in the new room form', async () => {
   const keep = roomButton('draft_cave_rock · 칸 (1, 1)')
   await keep.click()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await form.getByLabel('화면 이름').focus()
   const cancel = form.getByRole('button', { name: '취소' })
   for (let step = 0; step < 5 && !await cancel.evaluate((button) => button === document.activeElement); step++) {
@@ -2191,7 +2266,7 @@ test('shows the registered tileset under review and lets a one-terrain room skip
   await expect(choose('타일셋')).toHaveValue(roomTiles)
   await expect(room().getByText(`${roomTiles} · 제작 쪽은 재검수 중`)).toBeVisible()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   // W93: this room has no walls on its edge, so there is nothing to carry over (top-room-walls copies a perimeter).
   await expect(form.getByRole('checkbox', { name: /둘레 벽도 이어받기/ })).toBeDisabled()
   await expect(form.getByRole('checkbox', { name: /둘레 벽도 이어받기/ })).not.toBeChecked()
@@ -2242,8 +2317,7 @@ test('finishes queued strokes on window close while the first save reply is pend
 })
 
 test('keeps foot depth and placement order in the app, reopened room and numbered Godot scenes', async () => {
-  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   writeFileSync(join(game, 'project.godot'), [
     '[application]', 'config/name="Room editor"', '[display]', 'window/size/viewport_width=224',
     'window/size/viewport_height=112', 'window/dpi/allow_hidpi=false', '[rendering]',
@@ -2475,6 +2549,22 @@ test('a side room put in the game becomes the start room, named in its header, m
   const rows = page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row')
   await expect(rows.filter({ hasText: '시작 방' })).toHaveCount(1)
   await expect(rows.filter({ hasText: '시작 방' })).toContainText('side_source 2시작 방 · 옆모습')
+
+  const project = join(game, 'project.godot')
+  writeFileSync(project, readFileSync(project, 'utf8').replace(/^run\/main_scene=.*$/m, ''))
+  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  const settings = page.getByRole('dialog')
+  await settings.getByRole('button', { name: '내보내기', exact: true }).click()
+  const exportPanel = settings.getByRole('region', { name: '게임 내보내기' })
+  await expect(exportPanel).toContainText('시작 방을 정하지 않았습니다')
+  await exportPanel.getByLabel('편집할 방').selectOption(name)
+  await roomButton('게임 시작 방으로 정하기').click()
+  await expect(room().getByText(/^게임 시작 방으로 정함/)).toBeVisible()
+  await roomButton('내보내기로 돌아가기').click()
+  await expect(exportPanel).toContainText('시작 방 side_source 2')
+  expect(readFileSync(project, 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
+  await settings.getByTitle('닫기 (Esc)').click()
+  await expect(rows.filter({ hasText: '시작 방' })).toHaveCount(1)
 })
 
 test('hides a side terrain in the editor, Godot review scene, and published ground', async () => {
@@ -2833,7 +2923,6 @@ test('paints room height and stairs and validates the whole room in either edit 
   const stair = (up: MapStair['up']) => [{ cell: [3, 3], up }]
   await expect.poll(() => mapHeight(wallDraft())?.stairs).toEqual(stair('N'))
   await flat.uncheck()
-  await openMore()
   const flatLabels = await page.evaluate(async () => {
     const labels: string[] = []
     const draw = CanvasRenderingContext2D.prototype.fillText
@@ -2841,13 +2930,12 @@ test('paints room height and stairs and validates the whole room in either edit 
       if (this.canvas.classList.contains('room-overlay')) labels.push(args[0])
       draw.call(this, ...args)
     }
-    const flat = [...document.querySelectorAll<HTMLButtonElement>('.room-more-panel button')].find((button) => button.textContent?.startsWith('평면으로 보기'))
+    const flat = [...document.querySelectorAll<HTMLButtonElement>('.view-bar button')].find((button) => button.textContent?.startsWith('평면으로 보기'))
     flat?.click()
     await new Promise(requestAnimationFrame)
     CanvasRenderingContext2D.prototype.fillText = draw
     return labels
   })
-  await closeMore()
   expect(flatLabels).toContain('1')
   expect(flatLabels).toContain('0↗')
   const directions = await room().getByRole('group', { name: /계단 방향/ }).boundingBox()
@@ -3050,21 +3138,26 @@ for (const fail of [false, true]) test(`roomedit waits for the last perimeter sa
   await restart()
   await openWallRoom()
   await roomButton('벽').click()
-  await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
-  await fillRoomFile(form, 'edge_copy')
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   const release = await holdFirstWallSave(fail)
   try {
     await wallClick([1, 0])
     await expect.poll(() => wallDraft().walls[0][1]).toBe('gray_wall')
     await wallClick([2, 0])
+    await copyRoom()
+    await fillRoomFile(form, 'edge_copy')
     await form.getByLabel('둘레 벽도 이어받기').check()
     await form.getByRole('button', { name: '새 방 만들기' }).click()
+    await expect(form.getByRole('button', { name: '새 방 만들기' })).toBeDisabled()
+    await expect(form.getByRole('button', { name: '취소' })).toBeEnabled()
+    expect(existsSync(placementPath(game, 'edge_copy'))).toBe(false)
   } finally {
     await release()
   }
   if (fail) {
     await expect(form.getByRole('alert')).toContainText('벽 저장 시험 오류', { timeout: 3000 })
+    await form.getByRole('button', { name: '취소' }).click()
+    await expect(form).toHaveCount(0)
     expect(existsSync(placementPath(game, 'edge_copy'))).toBe(false)
     return
   }
@@ -3185,7 +3278,7 @@ test('previews wall strokes and saves on release, undoes them, and keeps existin
   await expect(choose('벽 세트')).toHaveValue('gray_wall')
   await page.mouse.move(...await cell(wallSettings, [3, 3]))
   await page.mouse.down()
-  // The fallback count now lives in the 「그 밖의 일」 menu, which cannot open during a stroke: read the saved cell.
+  // Read the saved cell to check the fallback after the stroke.
   await expect.poll(() => wallDraft().wallPieces[3][3]).toBe(-1)
   await page.mouse.move(...await cell(wallSettings, [5, 3]))
   await page.mouse.up()
@@ -3217,14 +3310,12 @@ test('previews wall strokes and saves on release, undoes them, and keeps existin
   await openWallRoom()
   await roomButton('벽').click()
   expect(wallDraft()).toEqual(saved)
-  await openMore()
-  await expect(moreMenu().getByRole('button', { name: /블록 조각으로 대신 그린 벽 \d+칸/ })).toBeVisible()
-  await closeMore()
+  await expect(room().getByRole('button', { name: /블록 조각으로 대신 그린 벽 \d+칸/ })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('quarter-wall-regression.png') })
   expect(readFileSync(originalMap)).toEqual(original)
 
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await form.getByLabel('둘레 벽도 이어받기').check()
   await fillRoomFile(form, 'wall_room_copy')
   await form.getByRole('button', { name: '새 방 만들기' }).click()
@@ -3324,14 +3415,12 @@ test('recovers a wall and its neighbor after the app is killed before saving', a
   await roomButton('벽').click()
   await wallClick([3, 3])
   await expect.poll(() => wallDraft().wallPieces[3].slice(3, 5)).toEqual([3, -1])
-  const fallback = moreMenu().getByRole('button', { name: fallbackLabel(1), exact: true })
-  await openMore()
+  const fallback = room().getByRole('button', { name: fallbackLabel(1), exact: true })
   await fallback.click()
   await expect(fallback).toHaveAttribute('aria-pressed', 'true')
   await expect(room().locator('.room-cell.fallback')).toHaveCount(1)
   await fallback.click()
   await expect(room().locator('.room-cell.fallback')).toHaveCount(0)
-  await closeMore()
   if (!app) throw new Error('Electron is not running')
   await app.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
@@ -3339,7 +3428,6 @@ test('recovers a wall and its neighbor after the app is killed before saving', a
   }, IPC.makerRoomSave)
   await wallClick([4, 3])
   await expect(room().locator('.read-bar').getByText('작업 파일 저장 중…', { exact: true })).toBeVisible()
-  await openMore()
   await expect(fallback).toHaveCount(0)
   expect(wallDraft().wallPieces[3].slice(3, 5)).toEqual([3, -1])
   const process = app.process()
@@ -3600,8 +3688,7 @@ test('keeps the placed list still and stays in the room when its save fails whil
 
 test('matches wall occlusion in the app and Godot and walks a player through a framed exit', async ({}, testInfo) => {
   test.setTimeout(120_000)
-  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   copyWallRoom(appDir, game)
   cpSync(join(appDir, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
   await restart()
@@ -3731,9 +3818,8 @@ test('keeps the light prop details within its button in a crowded placed list', 
 
 test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
   test.setTimeout(120_000)
-  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
   test.skip(Boolean(missingInkArchive), missingInkArchive)
-  test.skip(!existsSync(godot), 'Godot executable is missing')
+
   copyRegistrationSnapshot('ink-archive', game, ['assets/characters', 'palettes', '.workbench/settings.json'])
   writeFileSync(join(game, 'project.godot'), [
     '[application]', 'config/name="Ink Archive floor test"', '[display]', 'window/size/viewport_width=448',
@@ -3760,7 +3846,7 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await restart()
   await openTerrain('archive_room', 'registered')
   await copyRoom()
-  const copy = room().getByRole('form', { name: '이 방으로 새 방' })
+  const copy = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(copy, name)
   await copy.getByLabel('화면 이름').fill(name)
   await copy.getByRole('button', { name: '새 방 만들기' }).click()
@@ -3921,7 +4007,7 @@ test('replaces an old game add-on beside the refusal and puts the dimmed room in
   await restart()
   await openWallRoom()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(form, blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await setBrightness('50')
@@ -4271,7 +4357,7 @@ test('keeps confirmed resize guidance folded across registration and reopening',
   await restart()
   await openWallRoom()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(form, blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await publish().click()
@@ -4652,7 +4738,7 @@ test('layers a room where three terrains meet: order, drag, arrow keys, undo and
   await expect(row('하늘').getByRole('button', { name: /층 옮기기/ })).toHaveCount(0)
   await expect(row('하늘')).toContainText('맨 아래 고정')
   // 풀밭 has no overlay tileset yet, so the ground names the one it needs.
-  await expect(tools().getByText('풀밭을 돌바닥 위에 얹으려면 풀밭 / 빈 곳 타일셋이 필요합니다', { exact: true })).toBeVisible()
+  await expect(tools().getByText('「돌바닥」 위에 「풀밭」 덮개를 그리려면 풀밭 / 빈 곳 타일셋이 필요합니다', { exact: true })).toBeVisible()
   if (shots) await tools().screenshot({ path: join(shots, '02-layers.png') })
 
   // Drag 풀밭 under 돌바닥: it lands right above the hidden 하늘.
@@ -5417,7 +5503,7 @@ test('updates the registered outside floor after only the add-on changes', async
   await restart()
   await openWallRoom()
   await copyRoom()
-  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(form, blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await setBrightness('50')
@@ -5969,6 +6055,22 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   await strips.dispose()
   await page.clock.resume()
   await expect.poll(() => readPlacement(game, legacyRoom).terrain[4].slice(4, 6)).toEqual([lava, lava])
+  rmSync(loader)
+  useOwnRoomLoader(game, ['pictures'])
+  await list()
+  await openLegacy()
+  await expect(overlay).toBeVisible()
+  await expect(addonSummary).toContainText('게임의 방 로더 사용')
+  await addonSummary.click()
+  const stoppedMotion = room().getByText('게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)', { exact: true })
+  await expect(stoppedMotion).toBeVisible()
+  useOwnRoomLoader(game, ['pictures', 'groundMotion'])
+  await list()
+  await openLegacy()
+  await expect(overlay).toBeVisible()
+  await expect(addonSummary).toContainText('게임의 방 로더 사용')
+  await addonSummary.click()
+  await expect(stoppedMotion).toHaveCount(0)
 })
 
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {
@@ -6169,7 +6271,7 @@ for (const cancel of [true, false]) test(`roomedit review 8 ${cancel ? 'cancels 
       await openRoomTab()
     }
     await copyRoom()
-    const form = room().getByRole('form', { name: '이 방으로 새 방' })
+    const form = page.getByRole('form', { name: '이 방으로 새 방' })
     await fillRoomFile(form, 'edge_copy')
     await form.getByRole('button', { name: '새 방 만들기' }).click()
     if (!cancel) {
@@ -6194,4 +6296,133 @@ test('roomedit review 9 uses async lookup and reports a corrupt other room', asy
   await wallClick([2, 0])
   await expect(room().getByText(/other_room.*연결/)).toBeVisible({ timeout: 3000 })
   expect(wallDraft().exits).toHaveLength(0)
+})
+
+const settingsTab = (name: string) => page.getByRole('dialog').getByRole('group', { name: '설정 탭' })
+  .getByRole('button', { name, exact: true })
+
+async function prepareExportRooms(openFirst = false) {
+  copyWallRoom(appDir, game, true)
+  for (const name of ['export_a', 'export_b']) {
+    expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+    expect(saveRoomVersion(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true })
+    expect(publishRoom(game, name, openRoom(game, name).revision, undefined, undefined, join(appDir, '../godot/addons/workbench_play'))).toMatchObject({ ok: true })
+    recordRoomInGame(game, name, 1)
+  }
+  await restart()
+  if (!openFirst) return
+  await card('make', 'export_a').or(card('registered', 'export_a')).first().click()
+  await openRoomTab()
+}
+
+async function openExportSettings() {
+  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  await settingsTab('내보내기').click()
+}
+
+async function returnFromExportRoom() {
+  await roomButton('내보내기로 돌아가기').click()
+  await page.getByRole('dialog').getByTitle('닫기 (Esc)').click()
+}
+
+test('내보내기 왕복 · 같은 방을 다시 고쳐도 두 번의 변경 모두 저장한다', async () => {
+  await prepareExportRooms(true)
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_a')
+  await expect(room()).toHaveCount(1)
+  await roomButton('벽').click()
+  await wallClick([2, 2])
+  const walls = () => readPlacement(game, 'export_a').walls
+  await expect.poll(() => walls()[2][2]).toBe('gray_wall')
+  await returnFromExportRoom()
+  await roomButton('벽').click()
+  await wallClick([3, 3])
+  await expect.poll(() => [walls()[2][2], walls()[3][3]]).toEqual(['gray_wall', 'gray_wall'])
+})
+
+test('내보내기 왕복 · B를 시작 방으로 정하면 원래 A에서 다시 정할 수 있다', async () => {
+  await prepareExportRooms(true)
+  await roomButton('게임 시작 방으로 정하기').click()
+  await expect(room().getByText(/^게임 시작 방으로 정함/)).toBeVisible()
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_b')
+  await roomButton('게임 시작 방으로 정하기').click()
+  await expect(room().getByText(/^게임 시작 방으로 정함/)).toBeVisible()
+  await returnFromExportRoom()
+  await expect(roomButton('게임 시작 방으로 정하기')).toBeEnabled()
+})
+
+test('내보내기 왕복 · 방 칸에서 방향키와 Enter를 쓴다', async () => {
+  await prepareExportRooms()
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_a')
+  await roomButton('벽').click()
+  await roomCanvas().focus()
+  await roomCanvas().press('ArrowRight')
+  await roomCanvas().press('ArrowDown')
+  await roomCanvas().press('Enter')
+  await expect.poll(() => readPlacement(game, 'export_a').walls[1][1]).toBe('gray_wall')
+})
+
+test('내보내기 왕복 · 방 복제와 재료 가져오기를 쓴다', async () => {
+  await prepareExportRooms(true)
+  await roomButton('벽').click()
+  await wallClick([2, 2])
+  await expect.poll(() => readPlacement(game, 'export_a').walls[2][2]).toBe('gray_wall')
+  await roomButton('판으로 저장').click()
+  await expect(republish()).toHaveText('저장한 방 2판을 게임에 넣기')
+  await openExportSettings()
+  await page.getByRole('button', { name: '저장한 2판 열기', exact: true }).click()
+  await expect(room().getByRole('button', { name: /^이 방으로 새 방( 만들기)?$/ })).toBeEnabled()
+  await roomButton('출입구').click()
+  await roomButton('문틀 소품 가져오기').click()
+  await page.getByRole('button', { name: '방 편집으로 돌아가기' }).click()
+  await expect(roomButton('출입구')).toHaveAttribute('aria-pressed', 'true')
+  await returnFromExportRoom()
+})
+
+test('내보내기 왕복 · 저장하지 못한 모델 이름과 오류를 보존한다', async () => {
+  await prepareExportRooms()
+  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  await settingsTab('에이전트').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('details').filter({ hasText: '모델 목록 새로 받기' }).getByText('자세히', { exact: true }).click()
+  await dialog.getByLabel('Claude Code 모델', { exact: true }).selectOption('직접 입력')
+  const typed = dialog.getByLabel('Claude Code 모델 직접 입력', { exact: true })
+  await typed.fill('bad model')
+  await typed.blur()
+  const error = dialog.getByText('모델 이름에는 띄어쓰기나 줄바꿈을 넣을 수 없습니다.')
+  await expect(error).toBeVisible()
+  await settingsTab('내보내기').click()
+  await dialog.getByLabel('편집할 방').selectOption('export_a')
+  await roomButton('내보내기로 돌아가기').click()
+  await settingsTab('에이전트').click()
+  await expect(typed).toHaveValue('bad model')
+  await expect(error).toBeVisible()
+})
+
+test('내보내기 왕복 · 설정 탭을 바꿔도 내보내기 확인을 이어 간다', async () => {
+  await app!.evaluate(({ ipcMain }, channel) => {
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => ({ kind: 'review', approval: { enableEtc2: true, withoutJson: true } }))
+  }, IPC.exportGame)
+  await openExportSettings()
+  await page.getByRole('button', { name: '게임 내보내기', exact: true }).click()
+  const proceed = page.getByRole('button', { name: '설정을 켜고 계속' })
+  await expect(proceed).toBeVisible()
+  await settingsTab('게임').click()
+  await expect(proceed).toBeHidden()
+  await settingsTab('내보내기').click()
+  await expect(proceed).toBeVisible()
+})
+
+test('내보내기 왕복 · 캐릭터에서 보던 효과 탭을 유지한다', async () => {
+  await prepareExportRooms()
+  await card('registered', 'wall_actor').click()
+  const effects = page.getByRole('tab', { name: '효과', exact: true })
+  await effects.click()
+  await openExportSettings()
+  await page.getByLabel('편집할 방').selectOption('export_b')
+  await returnFromExportRoom()
+  await expect(effects).toHaveAttribute('aria-selected', 'true', { timeout: 5000 })
 })

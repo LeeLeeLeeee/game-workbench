@@ -22,8 +22,7 @@ import { isWeaponPoseSet, restRigHand, WEAPON_POSES } from '../../shared/weapon'
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
-import { supportsRoomPictures } from '../gym/playAddon'
-import { pictureLoaderOldMessage, readRoomPicture, roomPictureLoader } from './mapPictures'
+import { checkRoomPictureLoader, readRoomPicture } from './mapPictures'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
   CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
@@ -669,11 +668,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
       }
       if (roomOutput?.pictures?.length) {
-        const loader = registrationBytes(game, roomPictureLoader)
-        if (!loader || !supportsRoomPictures(loader.toString('utf8'))) {
-          return { preview: { ...preview, state: 'blocked', reason: pictureLoaderOldMessage } }
-        }
-        checked.set(roomPictureLoader, sha256(loader))
+        const { problem, evidence } = checkRoomPictureLoader(game, roomOutput.version)
+        if (problem) return { preview: { ...preview, state: 'blocked', reason: problem } }
+        for (const [path, hash] of evidence) checked.set(path, hash)
       }
       if (roomOutput) {
         const [blocked] = roomExitHeightBlocks(roomOutput)
