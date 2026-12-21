@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
-import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { installedRoomRuntime, legacyInstalledRoomRuntime, previewScripts, refreshInstalledRoomRuntime, runtimeForRoomPublication, writeInstalledRoomRuntime } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
@@ -70,7 +70,20 @@ it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries key
     write('source/preview.tscn', scene)
     write('source/map.json', JSON.stringify(source))
     installed('source', { ...source, items: [...source.items].reverse() })
-    installed('other', other)
+    const runtime = runtimeForRoomPublication(project, 'other', undefined)
+    expect(runtime).toBe(installedRoomRuntime)
+    writeInstalledRoomRuntime(project, addon, runtime)
+    const otherScene = 'generated/rooms/other/published.tscn'
+    // An old Workbench republished this room and referenced its shared runtime.
+    const downgraded = scene.replace('res://room_preview.gd', `res://${legacyInstalledRoomRuntime}/room_preview.gd`)
+    write(otherScene, downgraded + 'map_folder = "res://source"\nmap_json = ' + JSON.stringify(JSON.stringify(other)) + '\n')
+    refreshInstalledRoomRuntime(project, addon)
+    expect(readFileSync(join(project, otherScene), 'utf8')).toContain(`res://${installedRoomRuntime}/room_preview.gd`)
+    // The current room stays runnable even if the old app overwrites its shared scripts again.
+    write(`${legacyInstalledRoomRuntime}/room_preview.gd`, 'extends NonexistentPreview\n')
+    installed('side', { ...other, roomId: 'side', view: 'side' })
+    png('source/quarter.png', 80, 40)
+    installed('quarter', { ...other, roomId: 'quarter', view: 'quarter', ground: { file: 'quarter.png', size: [80, 40] } })
     const result = spawnSync(godot, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', '240', '--script', 'res://test.gd'],
       { encoding: 'utf8', timeout: 15_000 })
     const output = result.stdout + result.stderr

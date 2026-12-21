@@ -9,7 +9,7 @@ import { IPC, type InvokeArgs, type InvokeMethod } from '../../src/shared/ipc'
 const h = vi.hoisted(() => ({ dir: '', failRename: false }))
 vi.mock('electron', () => ({
   app: { getPath: () => h.dir, getAppPath: () => resolve('.') },
-  dialog: { showOpenDialog: vi.fn(), showMessageBoxSync: vi.fn(() => 0) }, shell: {}, ipcMain: { handle: vi.fn() }
+  dialog: { showOpenDialog: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(() => 0) }, shell: {}, ipcMain: { handle: vi.fn() }
 }))
 vi.mock('../../src/main/infra/godotRunner', async (original) => ({
   ...await original<typeof import('../../src/main/infra/godotRunner')>(), openEditor: vi.fn(), playGodotScene: vi.fn()
@@ -230,9 +230,14 @@ it('restores a legacy profile selected when removing a previously re-added game'
   expect(dialog.showMessageBoxSync).toHaveBeenCalledOnce()
 })
 
-it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed room scripts before %s', async (method) => {
+it.each([
+  ['openGodotEditor', 'generated/rooms/_runtime'],
+  ['playGodotScene', 'generated/rooms/_runtime'],
+  ['openGodotEditor', 'generated/workbench_room_runtime'],
+  ['playGodotScene', 'generated/workbench_room_runtime']
+] as const)('refreshes installed room scripts before %s (%s)', async (method, relativeRuntime) => {
   const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', godotPath: join(h.dir, 'Godot') }
-  const runtime = join(game.path, 'generated/rooms/_runtime')
+  const runtime = join(game.path, relativeRuntime)
   mkdirSync(runtime, { recursive: true })
   const preview = join(runtime, 'room_preview.gd')
   const edited = '# my preview\n'
@@ -243,8 +248,8 @@ it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed roo
   const { onRoomRuntimeBackup } = await import('../../src/main/maker/roomRuntime')
   const notice = vi.fn((directory: string, files: string[]) => {
     expect(directory.startsWith(join(game.path, '.workbench/room-runtime-backups') + '/')).toBe(true)
-    expect(files).toEqual(['room_preview.gd'])
-    expect(readFileSync(join(directory, 'room_preview.gd'), 'utf8')).toBe(edited)
+    expect(files).toEqual([`${relativeRuntime}/room_preview.gd`])
+    expect(readFileSync(join(directory, relativeRuntime, 'room_preview.gd'), 'utf8')).toBe(edited)
     expect(readFileSync(preview, 'utf8')).toBe(edited)
   })
   onRoomRuntimeBackup(notice)
@@ -346,4 +351,99 @@ it('preserves unrecognized settings through unrelated saves', async () => {
     ...original, last: { ...last, tab: 'assets' }, agents: { ...agents, defaultAgent: 'codex' }
   })
   expect(readdirSync(h.dir)).toEqual(['config.json'])
+})
+
+it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])(
+  'aligns an existing game only with confirmation and keeps its project backup (%s)', async runtime => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
+  const project = join(game.path, 'project.godot')
+  const original = 'config_version=5\r\n\r\n[application]\r\nconfig/name="Mine"'
+  const scene = join(game.path, 'generated/rooms/room/published.tscn')
+  const sceneText = [
+    '[gd_scene load_steps=2 format=3]',
+    `[ext_resource type="Script" path="res://${runtime}/room_preview.gd" id="1"]`,
+    '[node name="Room" type="Node2D"]',
+    'script = ExtResource("1")',
+    'map_folder = "res://assets/maps/room"',
+    'map_json = "{}"',
+    'camera_mode = 1'
+  ].join('\n')
+  mkdirSync(join(game.path, 'generated/rooms/room'), { recursive: true })
+  writeFileSync(scene, sceneText)
+  writeFileSync(project, original)
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { invoke } = await register()
+  const confirm = vi.mocked(dialog.showMessageBox)
+  confirm.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    .mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'available' })
+  await invoke('alignPixelScreen', game.id, game.path)
+  expect(readFileSync(project, 'utf8')).toBe(original)
+  expect(readdirSync(game.path).sort()).toEqual(['generated', 'project.godot'])
+  await invoke('alignPixelScreen', game.id, game.path)
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(readFileSync(scene, 'utf8')).toBe(sceneText)
+  expect(readFileSync(project, 'utf8')).toMatch(/^config_version=5\r\n[\s\S]*\r\n\[display\]\r\n/)
+  const backups = join(game.path, '.workbench/project-godot-backups')
+  expect(readdirSync(backups)).toHaveLength(1)
+  expect(readFileSync(join(backups, readdirSync(backups)[0]), 'utf8')).toBe(original)
+  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'enabled' })
+})
+
+it.each([
+  ['runtime', 'generated/rooms/_runtime', '직접 고친 실행 코드가 있어 자동 적용 불가'],
+  ['runtime', 'generated/workbench_room_runtime', '직접 고친 실행 코드가 있어 자동 적용 불가'],
+  ['node', 'generated/rooms/_runtime', '직접 고친 방 장면이 있어 자동 적용 불가'],
+  ['node', 'generated/workbench_room_runtime', '직접 고친 방 장면이 있어 자동 적용 불가'],
+  ['script', 'generated/rooms/_runtime', '직접 고친 방 장면이 있어 자동 적용 불가']
+])('refuses pixel scaling for a custom room %s (%s)', async (custom, folder, reason) => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
+  const project = join(game.path, 'project.godot')
+  const original = '[application]\nrun/main_scene="res://generated/rooms/room/published.tscn"\n'
+  const runtime = join(game.path, folder, 'room_preview.gd')
+  const scene = join(game.path, 'generated/rooms/room/published.tscn')
+  const knownRuntime = readFileSync(resolve('../godot/addons/workbench_play/room_preview.gd'), 'utf8')
+  const runtimeContent = custom === 'runtime' ? knownRuntime + '\n# Mine\n' : knownRuntime
+  const scriptPath = custom === 'script' ? 'res://custom.gd' : `res://${folder}/room_preview.gd`
+  const sceneContent = [
+    '[gd_scene load_steps=2 format=3]',
+    `[ext_resource type="Script" path="${scriptPath}" id="1"]`,
+    '[node name="Room" type="Node2D"]',
+    'script = ExtResource("1")',
+    'map_folder = "res://assets/maps/room"',
+    'map_json = "{}"',
+    ...(custom === 'node' ? ['', '[node name="Custom" type="Sprite2D" parent="."]'] : [])
+  ].join('\n')
+  mkdirSync(join(game.path, folder), { recursive: true })
+  mkdirSync(join(game.path, 'generated/rooms/room'), { recursive: true })
+  writeFileSync(runtime, runtimeContent)
+  writeFileSync(scene, sceneContent)
+  writeFileSync(project, original)
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { invoke } = await register()
+  vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+  await expect(invoke('alignPixelScreen', game.id, game.path)).rejects.toThrow(
+    `${reason} · ${custom === 'runtime' ? runtime : scene}`)
+  expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  expect(readFileSync(project, 'utf8')).toBe(original)
+  expect(readFileSync(runtime, 'utf8')).toBe(runtimeContent)
+  expect(readFileSync(scene, 'utf8')).toBe(sceneContent)
+})
+
+it('preserves an existing display block without prompting or touching the project', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
+  const project = join(game.path, 'project.godot')
+  const original = 'config_version=5\n\n[display] ; author settings\nwindow/size/viewport_width=800\n'
+  mkdirSync(game.path)
+  writeFileSync(project, original)
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { invoke } = await register()
+
+  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'custom' })
+  await invoke('alignPixelScreen', game.id, game.path)
+  expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  expect(readFileSync(project, 'utf8')).toBe(original)
+  expect(readdirSync(game.path)).toEqual(['project.godot'])
 })

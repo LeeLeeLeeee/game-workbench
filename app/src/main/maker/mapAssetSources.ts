@@ -256,7 +256,7 @@ function installedMapAsset(store: MapAssetSources, name: string) {
     const wall = mapWallChoice(json('wall.json'), image)
     if (!wall) return null
     const { tileSize, view, atlas, pieceHeight } = wall
-    return { wall: { name, displayName, description: displayName, tileSize, view, image: pngThumbnail(atlas, tileSize, pieceHeight).image } }
+    return { wall: { name, displayName, description: displayName, tileSize, view, installed: true, image: pngThumbnail(atlas, tileSize, pieceHeight).image } }
   }
   const tileset = installedTileset(store, name, marker)
   if (!tileset) return null

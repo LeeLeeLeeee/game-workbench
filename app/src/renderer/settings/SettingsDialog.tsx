@@ -442,6 +442,15 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
             </div>
           </div>
 
+          {view.pixelScreen && <div className="field wide">
+            <span className="field-label">게임 화면 배율</span>
+            {view.pixelScreen === 'available' && <Button disabled={gameBusy} onClick={() => void changeGame(async () => {
+              await window.wb.alignPixelScreen(gameId, view.path)
+              await load()
+            })}>화면 배율 맞추기</Button>}
+            {view.pixelScreen === 'enabled' && <p className="field-help">기준 화면 480 × 270px · 창에 맞춰 정수 배율로 표시</p>}
+            {view.pixelScreen === 'custom' && <p className="field-help">project.godot에 지정된 화면 설정을 사용합니다.</p>}
+          </div>}
           <GameExport key={gameId + ':' + view.path} gameId={gameId} onOpenRoom={onOpenRoom} />
           {aixel.library}
           <details ref={moreRef} className="wide">

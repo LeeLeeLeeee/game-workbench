@@ -94,6 +94,19 @@ function extId(raw: string | undefined): string | null {
   return EXT_REF.exec(raw)?.[1] ?? null
 }
 
+/** Automatic screen alignment is safe for the generator's single room root and its standard script. */
+export function isGeneratedRoomScene(text: string, scriptPath: string): boolean {
+  const sections = parseSections(text.split('\n').map(line => line.trimStart()).join('\n'))
+  if (sections.length !== 3) return false
+  const [scene, script, root] = sections
+  return scene.tag === 'gd_scene' && script.tag === 'ext_resource' && root.tag === 'node'
+    && decodeString(script.attrs.type) === 'Script' && decodeString(script.attrs.path) === scriptPath
+    && decodeString(root.attrs.type) === 'Node2D' && root.attrs.parent === undefined && root.attrs.instance === undefined
+    && extId(root.props.script) !== null && extId(root.props.script) === (decodeString(script.attrs.id) ?? script.attrs.id)
+    && Object.keys(root.props).every(key =>
+      ['script', 'map_folder', 'map_json', 'outside_floor_copies', 'walk_speed', 'silhouettes', 'camera_mode'].includes(key))
+}
+
 /** Last `/` segment: file name of a res:// or relative path (`hero.tscn`), or the last name of a node path. */
 export function baseName(path: string): string {
   const parts = path.split('/')

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord } from '../../shared/validators'
-import type { MapCompatibility } from '../../shared/maker/mapCompatibility'
+import { ROOM_LOADER_FEATURES, type MapCompatibility } from '../../shared/maker/mapCompatibility'
+import { sha256 } from '../infra/jsonStore'
+import { projectMainScene } from './roomMainScene'
 import { resolveInside } from '../infra/pathGuard'
 
 /** The room versions the app's own loader (addons/workbench_play/map.gd) opens. */
@@ -14,13 +16,50 @@ function hasRoomLoader(game: string): boolean {
   try { return existsSync(join(game, 'addons/workbench_play/map.gd')) } catch { return false }
 }
 
-export function readMapCompatibility(game: string): MapCompatibility {
+/** Confirm that the declared script is attached to a node of the start scene or registered as an autoload. */
+function readOwnRoomLoader(game: string, declaration: unknown, evidence: Map<string, string>): MapCompatibility['ownRoomLoader'] {
+  if (!isRecord(declaration) || typeof declaration.script !== 'string' || !/^res:\/\/.+\.gd$/.test(declaration.script) ||
+      declaration.script === 'res://addons/workbench_play/map.gd') return undefined
+  const script = declaration.script
+  const reads = new Map<string, string>()
+  const read = (path: string) => {
+    const bytes = readFileSync(resolveInside(game, path, { mustBeFile: true }))
+    reads.set(path, sha256(bytes))
+    return bytes.toString('utf8')
+  }
+  try {
+    const project = read('project.godot')
+    const autoload = /^\[autoload\][^\r\n]*([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(project)?.[1] ?? ''
+    const autoloaded = [...autoload.matchAll(/^[\w]+\s*=\s*"\*?(res:\/\/[^"\r\n]+)"[ \t]*\r?$/gm)]
+      .some(([, path]) => path === script)
+    if (!autoloaded) {
+      const main = projectMainScene(project)
+      if (!main?.startsWith('"res://') || !main.endsWith('.tscn"')) return undefined
+      const scene = read(main.slice(7, -1))
+      const resource = scene.split(/\r?\n/).find((line) =>
+        line.startsWith('[ext_resource ') && line.includes('type="Script"') && line.includes(`path="${script}"`))
+      const id = resource && /\bid="([^"]+)"/.exec(resource)?.[1]
+      const attached = id && scene.split(/(?=^\[)/m).some((block) =>
+        block.startsWith('[node ') && block.split(/\r?\n/).some((line) => line.trim() === `script = ExtResource("${id}")`))
+      if (!attached) return undefined
+    }
+    read(script.slice(6))
+    for (const [path, hash] of reads) evidence.set(path, hash)
+    const features: unknown[] = Array.isArray(declaration.features) ? declaration.features : []
+    return { features: ROOM_LOADER_FEATURES.filter((feature) => features.includes(feature)) }
+  } catch { return undefined }
+}
+
+export function readMapCompatibility(game: string, evidence = new Map<string, string>()): MapCompatibility {
   const roomLoader = hasRoomLoader(game) ? { roomLoader: true as const } : {}
   try {
-    const data: unknown = JSON.parse(readFileSync(marker(game), 'utf8'))
+    const bytes = readFileSync(marker(game))
+    const data: unknown = JSON.parse(bytes.toString('utf8'))
     if (isRecord(data) && data.version === 1 && Array.isArray(data.maps) &&
         data.maps.every((version: unknown) => typeof version === 'number' && Number.isSafeInteger(version) && version > 0)) {
-      return { maps: data.maps, ...roomLoader }
+      const ownRoomLoader = readOwnRoomLoader(game, data.loader, evidence)
+      if (ownRoomLoader) evidence.set('workbench-map.json', sha256(bytes))
+      return { maps: data.maps, ...roomLoader, ...(ownRoomLoader && { ownRoomLoader }) }
     }
     return { maps: [], problem: 'workbench-map.json의 version 또는 maps 형식이 올바르지 않습니다.', ...roomLoader }
   } catch (error) {

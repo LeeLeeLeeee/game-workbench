@@ -59,6 +59,7 @@ export interface ConfigApi {
 
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
+  alignPixelScreen(gameId: string, expectedPath: string): Promise<void>
   getCharacterMotions(gameId: string): Promise<CharacterMotionNames>
   saveCharacterMotions(gameId: string, expectedPath: string, names: CharacterMotionNames): Promise<CharacterMotionNames>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>

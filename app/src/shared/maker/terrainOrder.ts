@@ -74,17 +74,7 @@ export function withSyncedTerrainOrder<T extends { terrainOrder?: string[]; terr
   return same ? room : { ...room, terrainOrder }
 }
 
-/** 을/를 after a terrain name, as in 「풀밭을」, 「모래를」. */
-export function objectParticle(name: string): '을' | '를' {
-  const last = name.replace(/[\s)）]+$/u, '').at(-1) ?? ''
-  const code = last.charCodeAt(0)
-  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 ? '을' : '를'
-  // Use the ending of the written name when its Korean pronunciation is not known.
-  if (/[a-z]/i.test(last)) return /[aeiourwy]/i.test(last) ? '를' : '을'
-  return /[013678]/.test(last) ? '을' : '를'
-}
-
-/** 「풀밭을 모래 위에 얹으려면 풀밭 / 빈 곳 타일셋이 필요합니다」: the overlay tileset a layer boundary is missing. */
+/** The overlay tileset a layer boundary is missing. */
 export function overlayNotice(terrain: string, under: string): string {
-  return `${terrain}${objectParticle(terrain)} ${under} 위에 얹으려면 ${terrain} / 빈 곳 타일셋이 필요합니다`
+  return `「${under}」 위에 「${terrain}」 덮개를 그리려면 ${terrain} / 빈 곳 타일셋이 필요합니다`
 }

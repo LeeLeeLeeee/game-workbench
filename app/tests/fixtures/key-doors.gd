@@ -39,6 +39,19 @@ func _notice_on_screen(notice: Label) -> bool:
 	var bounds := Rect2(Vector2.ZERO, notice.size).grow(notice.get_theme_constant("outline_size"))
 	return notice.get_viewport_rect().encloses(notice.get_global_transform_with_canvas() * bounds)
 
+func _notice_at_high_zoom(camera: Camera2D, notice: Label) -> void:
+	var gate: Vector2 = _room().exit_spot("gate")
+	camera.position = gate + Vector2(200, 0)
+	camera.force_update_scroll()
+	await _frames()
+	assert(not notice.visible, "A door off screen must not leave a notice at the edge")
+	camera.position = gate
+	camera.zoom = Vector2(5.0, 5.0)
+	camera.force_update_scroll()
+	await _frames()
+	assert(notice.visible and notice.get_line_count() > 1, "An on-screen door shows a wrapped notice at high zoom")
+	assert(_notice_on_screen(notice), "Wrapped text and its outline must fit")
+
 func _run() -> void:
 	change_scene_to_file(SOURCE)
 	await scene_changed
@@ -63,6 +76,9 @@ func _run() -> void:
 	camera.force_update_scroll()
 	await _frames()
 	assert(_notice_on_screen(notice), "The notice must also fit at the left and top after the camera moves")
+	var zoom_start := camera.zoom
+	await _notice_at_high_zoom(camera, notice)
+	camera.zoom = zoom_start
 	camera.position = camera_start
 	camera.force_update_scroll()
 	assert(_room().pass_at(Vector2i(5, 2)) == "block")
@@ -111,5 +127,30 @@ func _run() -> void:
 	await scene_changed
 	await _frames()
 	assert(_keys() == 0 and _shade("gate") == 128 and _room().has_node("key"))
+	for view in ["side", "quarter"]:
+		change_scene_to_file("res://generated/rooms/%s/published.tscn" % view)
+		await scene_changed
+		await _frames()
+		assert(_room().view == view)
+		# Control the camera directly to cover the same viewport edges as the top-view test.
+		current_scene.set_process(false)
+		var view_camera := Camera2D.new()
+		current_scene.add_child(view_camera)
+		view_camera.make_current()
+		var links: Node = current_scene.get("links")
+		links._show_key_notice("gate")
+		var view_notice := links.get("_key_notice") as Label
+		await _notice_at_high_zoom(view_camera, view_notice)
+		if view == "side":
+			var gate: Vector2 = _room().exit_spot("gate")
+			var sprite := _room().get_node("gate") as Sprite2D
+			var frame := sprite.get_viewport_rect()
+			view_camera.zoom = Vector2.ONE
+			view_camera.position = gate - Vector2(0, frame.size.y / 2.0 + 2.0)
+			view_camera.force_update_scroll()
+			await _frames()
+			assert(not frame.has_point(_room().get_global_transform_with_canvas() * gate))
+			assert(frame.intersects(sprite.get_global_transform_with_canvas() * sprite.get_rect()))
+			assert(view_notice.visible and _notice_on_screen(view_notice), "A partially visible door keeps the notice on screen")
 	print("KEY_DOORS_OK")
 	quit()

@@ -2,13 +2,13 @@ import { GameCodeHandoff } from '../GameCodeHandoff'
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
-import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
+import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
 import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
-import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
+import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitNameReserved, roomExitRoomMissing, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
@@ -162,8 +162,8 @@ export function perimeterWallCount({ size: [width, height], walls }: Pick<RoomPl
     key !== null && (x === 0 || y === 0 || x === width - 1 || y === height - 1)).length, 0)
 }
 
-export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, waitForSource, onCreated, onCancel }: {
-  gameId: string; source: string; sourceSize: RoomPlacement['size']; perimeterWalls: number; waitForSource: () => Promise<void>
+export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWalls, waitForSource, onCreated, onCancel }: {
+  gameId: string; source: string; sourceSize: RoomPlacement['size']; floorName?: string; perimeterWalls: number; waitForSource: () => Promise<void>
   onCreated: (name: string) => void; onCancel: () => void
 }) {
   const [typedName, setName] = useState<string | null>(null)
@@ -211,6 +211,7 @@ export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, waitFo
     finally { setBusy(null) }
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
+    <p className="caption">{floorName ? `새 바닥 · 「${floorName}」 한 가지 지형으로 채움` : '새 바닥 · 걸을 수 있는 지형 필요'}</p>
     <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
     <label><input type="checkbox" checked={copyPerimeter && perimeterWalls > 0} disabled={perimeterWalls === 0}
       onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기{perimeterWalls === 0 && <small> · 둘레 벽 없음</small>}</label>
@@ -221,7 +222,7 @@ export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, waitFo
     </div>
     <div className="room-create-id">
       {typedName === null
-        ? <span className="caption">파일 이름 {name} <Button variant="text" onClick={() => { setName(name); requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus()) }}>파일 이름 고치기</Button></span>
+        ? <span className="caption">자동 파일 이름 {name} <Button variant="text" onClick={() => { setName(name); requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus()) }}>파일 이름 고치기</Button></span>
         : <><label>파일 이름 <input id={`${id}-file`} name="room-id" value={typedName} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
           onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
         <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small></>}
@@ -238,7 +239,7 @@ export type RoomAssetRequest = { room: string } & ({ tool: 'exit'; tileSize: num
 
 interface EditorProps {
   gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode
-  form?: (sourceSize: RoomPlacement['size'], perimeterWalls: number, waitForSource: () => Promise<void>) => ReactNode
+  form?: (sourceSize: RoomPlacement['size'], perimeterWalls: number, waitForSource: () => Promise<void>, floorName?: string) => ReactNode
   onBack: () => void
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
@@ -609,7 +610,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   /** False when the newest scene was made from other materials or another add-on than the room has now. */
   const [sceneFresh, setSceneFresh] = useState(initial.sceneCurrent)
   const addon = usePlayAddon(gameId)
-  const needsPropLayerAddon = addon[0] !== null && !addon[0].propLayers && map.props.some(prop => initial.props[prop.name]?.animated)
+  const ownRoomLoader = compatibility.ownRoomLoader
+  const ownSupportsRoom = !!ownRoomLoader && compatibility.maps.includes(map.version)
+  const missingLoaderFeature = (feature: RoomLoaderFeature) => ownRoomLoader
+    ? !ownSupportsRoom || !ownRoomLoader.features.includes(feature)
+    : addon[0] !== null && !addon[0][feature === 'pictures' ? 'roomPictures' : feature]
+  const needsPropLayerAddon = missingLoaderFeature('propLayers') && map.props.some(prop => initial.props[prop.name]?.animated)
   const [outsideFloor, setOutsideFloor] = useState(initial.outsideFloor)
   /** The outside floor changed with the add-on after the room went into the game: its registered preview is old. */
   const [outsideSincePublish, setOutsideSincePublish] = useState(false)
@@ -759,8 +765,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       window.clearTimeout(timer)
     }
   }, [motionPending, motionRequest])
-  const needsGroundMotionAddon = hasMotionTiles && !!bakedMotion?.value && addon[0] !== null && !addon[0].groundMotion
-  const needsQuarterFloorAddon = !!background.floor && addon[0] !== null && !addon[0].quarterFloor
+  const needsGroundMotionAddon = hasMotionTiles && !!bakedMotion?.value && missingLoaderFeature('groundMotion')
+  const needsQuarterFloorAddon = !!background.floor && missingLoaderFeature('quarterFloor')
   const wallReasons = addon[0] ? roomWallAddonMissing(addon[0].wallApis, map, initial.wallSets, initial.props) : []
   const addonFeatures = [
     ...(tool === 'picture' ? ['pictures' as const] : []),
@@ -771,11 +777,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const registrationAddonFeatures = addon[0]?.installed && !addon[0].shadowFreeRoom
     ? [...addonFeatures, 'shadowFreeRoom' as const] : addonFeatures
   const addonWarnings = [
+    !!ownRoomLoader && tool === 'picture' && missingLoaderFeature('pictures') && '게임의 방 로더가 방 그림을 지원하는지 확인할 수 없습니다.',
     needsPropLayerAddon && 'Godot에서는 지금 정지 그림',
     needsGroundMotionAddon && '게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)',
-    needsQuarterFloorAddon && '현재 실행 애드온에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.'
+    needsQuarterFloorAddon && '현재 방 로더에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.'
   ].filter((warning) => typeof warning === 'string')
-  const showAddonUpdate = !registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0)
+  const newRoomFloor = form || creatingRoom ? baseWalkTerrain(map.terrain, map.terrains) : undefined
+  const newRoomFloorName = newRoomFloor && mapTerrainName(newRoomFloor, map.terrains.indexOf(newRoomFloor))
+  const showAddonUpdate = !!addon[0]?.interrupted ||
+    (!ownRoomLoader && !registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0))
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
   const showOriginal = !r && !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
@@ -2807,9 +2817,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </form>
     </dialog>
     <RegistrationBackups gameId={gameId} backups={registrationBackups} />
-    {form?.(map.size, perimeterWallCount(map), waitForSource)}
+    {form?.(map.size, perimeterWallCount(map), waitForSource, newRoomFloorName)}
     {creatingRoom && onRoomCreated && <NewRoomForm gameId={gameId} source={name}
-      sourceSize={map.size} perimeterWalls={perimeterWallCount(map)} waitForSource={waitForSource} onCancel={() => setCreatingRoom(false)} onCreated={onRoomCreated} />}
+      sourceSize={map.size} floorName={newRoomFloorName} perimeterWalls={perimeterWallCount(map)} waitForSource={waitForSource} onCancel={() => setCreatingRoom(false)} onCreated={onRoomCreated} />}
     {hasDuplicateExits && <section className="room-exit-repair" aria-label="같은 칸에 있는 출입구">
       <p>같은 칸에 출입구 둘 이상</p>
       {duplicateExits.map((group) => {
@@ -2875,7 +2885,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {showAddonUpdate ?
         <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
           features={addonFeatures} wallReasons={wallReasons} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)}
-          renderNotice={roomAddonNotice} /> : roomAddonNotice()}
+          renderNotice={roomAddonNotice} /> : ownRoomLoader ?
+        roomAddonNotice('게임의 방 로더 사용', ownSupportsRoom ?
+          <p className="caption">이 게임은 방 형식 {map.version}을 지원합니다.</p> : undefined) : roomAddonNotice()}
     </div>
     <div className="room-workspace">
       <aside className="room-tools" aria-label="도구 설정">
@@ -3731,11 +3743,15 @@ export function blockedNotice(reason: 'layout47' | 'directMaterial', name: strin
     const only = stops?.length === 1 ? stops[0] : undefined
     if (only === 'reversed' && map.terrainOrder && preview) {
       const order = syncTerrainOrder(map.terrainOrder, map.terrains)
-      const terrainOrder = moveTerrainInOrder(order, map.terrains, link.upper, order.indexOf(link.lower))
-      const moved = renderRoomGround(preview.settings, { ...map, terrainOrder }, preview.sets, undefined, materials)
-      const upper = terrainNameById(map, link.upper)
-      const move = `${title} · 층 순서에서 ${upper}${objectParticle(upper)} ${terrainNameById(map, link.lower)} 위로`
-      return moved.layer47 === name ? `${move} 옮기면 겹쳐 그림` : `${move} 옮겨도 겹쳐 그리지 않음`
+      const lower = link.lower
+      for (const [moving, other, side] of [[link.upper, lower, '위'], [lower, link.upper, '아래']] as const) {
+        const terrainOrder = moveTerrainInOrder(order, map.terrains, moving, order.indexOf(other))
+        const moved = renderRoomGround(preview.settings, { ...map, terrainOrder }, preview.sets, undefined, materials)
+        if (moved.layer47 === name) {
+          return `${title} · 층 순서에서 「${terrainNameById(map, moving)}」 지형을 「${terrainNameById(map, other)}」 바로 ${side}로 옮기면 겹쳐 그림`
+        }
+      }
+      return `${title} · 두 지형 중 하나를 상대 지형 바로 위나 아래로 옮기는 방법으로는 겹쳐 그리지 않음`
     }
     const sides = [link.upper, link.lower]
     const textured = sides.flatMap((id) => {

@@ -23,6 +23,7 @@ export const IPC = {
   getCharacterMotions: 'wb:get-character-motions',
   saveCharacterMotions: 'wb:save-character-motions',
   getSettings: 'wb:get-settings',
+  alignPixelScreen: 'wb:align-pixel-screen',
   saveSettings: 'wb:save-settings',
   exportGame: 'wb:export-game',
   getGameExportState: 'wb:get-game-export-state',

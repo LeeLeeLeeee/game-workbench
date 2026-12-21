@@ -26,7 +26,7 @@ import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets } from '../assets/scan'
-import { pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
+import { checkRoomPictureLoader, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -41,7 +41,7 @@ import { captureRoomMaterialRevisions, installedRoomMaterialChanges, roomMateria
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { readRoomWalls, roomResources } from './roomResources'
-import { installedRoomRuntime, previewScripts, refreshInstalledRoomRuntime, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
+import { previewScripts, refreshInstalledRoomRuntime, restorePublishedRoomRuntime, runtimeForRoomPublication, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
@@ -473,7 +473,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
     tiles: resources.tiles, materials: resources.materials, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
-    ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game) } : {}),
+    ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
@@ -678,11 +678,11 @@ export function inspectRoomLayout(game: string, name: string, source: 'work' | '
 }
 
 export function viewRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = false): RoomOpen {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = false, scripts?: string): RoomOpen {
   const files = roomFiles(game, name)
   const data = readRoomData(files)
   const readOnly = roomVersionProblem(data)
-  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice, layout, edit)
+  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice, layout, edit, scripts)
   const makerPreview = files.inMaker('map-preview.png')
   const gamePreview = files.inGame('map-preview.png')
   const paths = unsupportedMapVersion(data.inGame) ? [gamePreview, makerPreview] : [makerPreview, gamePreview]
@@ -700,11 +700,12 @@ export function openRoom(game: string, name: string, draft?: string, readLegacyP
 }
 
 function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = true): RoomOpen {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = true, scripts?: string): RoomOpen {
   // The registration preview checks for an active lock, so read it before taking the room lock.
   const preview = readRegistration(game, files.maker, name, files.registered).state === 'v1'
     ? registrationPreview(game, name) : undefined
   return inRoom(game, files, () => {
+    if (scripts) restorePublishedRoomRuntime(game, name, scripts)
     const revision = files.revision()
     const versions = roomLayoutVersions(readRoomData(files))
     if (versions && !layout) return { layoutChoice: { ...versions, revision } }
@@ -1090,7 +1091,7 @@ export function importRoomPicture(game: string, name: string, source: string | n
       const resolution = Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10)
       const picture: MapPicture = { id, file, at: [0, 0], layer: 'back', order: 0,
         ...(resolution > 1 && { display: 'smooth', resolution }) }
-      return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game) }
+      return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game, placement.version) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
@@ -1600,7 +1601,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const recoveredRoom: RoomSnapshot = {
       ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
-      ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game),
+      ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game, selected.version),
         props: selectedResources.props, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
         warnings: selectedResources.warnings, wallRevision: selectedResources.wallRevision, wallSetProblems: selectedResources.wallSetProblems,
         originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
@@ -1682,7 +1683,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const pictures = roomPictures(game, validated, files.sourcePicture, resources.warnings)
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
-    pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game),
+    pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game, validated.version),
     actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
@@ -2268,7 +2269,10 @@ function checkWallLoader(room: RoomSnapshot, loader: string): void {
 
 function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const map = room.placement
-  if (map.pictures?.length && roomPictureAddonOutdated(game)) throw new Error(pictureLoaderOldMessage)
+  if (map.pictures?.length) {
+    const { problem } = checkRoomPictureLoader(game, map.version)
+    if (problem) throw new Error(problem)
+  }
   const file = join(game, 'addons/workbench_play/map.gd')
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkWallLoader(room, loader)
@@ -2312,12 +2316,15 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   const items = map.items?.length ? roomResources(game, settings, map, []).items : undefined
   const data = { ...map, roomId: files.name, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
-  writeInstalledRoomRuntime(game, scripts)
-  writeGeneratedFile(installedSideScene(game, files.name), `[gd_scene load_steps=2 format=3]
+  const scene = installedSideScene(game, files.name)
+  const runtime = runtimeForRoomPublication(game, files.name, existsSync(scene) ? readFileSync(scene, 'utf8') : undefined)
+  writeInstalledRoomRuntime(game, scripts, runtime)
+  writeGeneratedFile(scene, `[gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://${installedRoomRuntime}/room_preview.gd" id="1"]
+[ext_resource type="Script" path="res://${runtime}/room_preview.gd" id="1"]
 
 [node name="Room" type="Node2D"]
+; Set Game Content to a separate scene for world nodes inside the game SubViewport.
 script = ExtResource("1")
 map_folder = ${JSON.stringify(`res://${files.registered}`)}
 map_json = ${JSON.stringify(JSON.stringify(data))}
@@ -2449,6 +2456,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
 [ext_resource type="Script" path="res://${dirname(path)}/room_preview.gd" id="1"]
 
 [node name="RoomPreview" type="Node2D"]
+; Set Game Content to a separate scene for world nodes inside the game SubViewport.
 script = ExtResource("1")
 ${outsideCopies ? 'outside_floor_copies = true\n' : ''}`)
         writeFileSync(join(temp, sceneFingerprintFile), sceneFingerprint(temp), { flag: 'wx' })

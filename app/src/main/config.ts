@@ -5,7 +5,7 @@ import { app, dialog, shell, type MessageBoxOptions, type OpenDialogOptions, typ
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
 import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
-import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
+import type { ActionResult, AppConfig, GameEntry, GameView, SettingsView } from '../shared/types'
 import { installedAixelProfileCandidate } from './aixel/library'
 import { registrationJson, registrationPath, safeRegistrationPath } from './assets/registrationOutput'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
@@ -18,10 +18,11 @@ import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } 
 import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
+import { checkEditor, writeGymProject } from './gym/projectFile'
 import { openEditor, playGodotScene } from './infra/godotRunner'
-import { directoryExists } from './infra/pathGuard'
+import { directoryExists, resolveInside } from './infra/pathGuard'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
-import { refreshInstalledRoomRuntime } from './maker/roomRuntime'
+import { assertRoomPixelScreenCompatible, refreshInstalledRoomRuntime } from './maker/roomRuntime'
 import { productionSettings, saveGameMake } from './productionFiles'
 import { PLAY_ADDON_MAPS, writeMapCompatibility } from './maker/mapCompatibility'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
@@ -30,11 +31,14 @@ import { saveRegistrationSettings } from './assets/registrationTransaction'
 // App config in app.getPath('userData')/config.json (spec §2) and the app-shell IPC methods.
 
 const DEFAULT_GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const pixelDisplay = '[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n' +
+  'window/size/window_width_override=1440\nwindow/size/window_height_override=810\n\n' +
+  '[workbench_pixel_screen]\nenabled=true\n'
 
 // project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
 // universal or arm64 export works without changing project settings first.
 export function newGameProject(name: string): string {
-  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n[rendering]\n` +
+  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${pixelDisplay}\n[rendering]\n` +
     'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n'
 }
 
@@ -310,6 +314,12 @@ function iniSection(text: string, section: string): string[] {
 function readProject(gamePath: string): string | null {
   const file = join(gamePath, 'project.godot')
   return existsSync(file) ? readFileSync(file, 'utf8') : null
+}
+
+function pixelScreenStatus(project: string | null): SettingsView['pixelScreen'] {
+  if (project === null) return undefined
+  if (iniSection(project, 'workbench_pixel_screen').some((line) => /^enabled\s*=\s*true$/.test(line))) return 'enabled'
+  return /^\s*\[(?:display|workbench_pixel_screen)\]\s*(?:;[^\r\n]*)?$/m.test(project) ? 'custom' : 'available'
 }
 
 /** `config/name` from project.godot, else the folder name. */
@@ -601,11 +611,38 @@ export function registerConfigIpc(
       settings,
       genre: game.genre,
       screen: game.screen,
+      pixelScreen: pixelScreenStatus(readProject(game.path)),
       paletteSwatches: palette.palette ?? [],
       paletteIssue: palette.paletteIssue,
       suggestFirstPalette,
       paletteSuggestion: suggestion?.ok && suggestion.colors.length >= 2 ? suggestion.colors : undefined
     }
+  })
+
+  handle('alignPixelScreen', async (gameId, expectedPath) => {
+    const game = getGame(gameId)
+    if (game.path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
+    const file = resolveInside(game.path, 'project.godot')
+    const original = readFileSync(file)
+    if (pixelScreenStatus(original.toString('utf8')) !== 'available') return
+    assertRoomPixelScreenCompatible(game.path)
+    const options: MessageBoxOptions = {
+      type: 'question', buttons: ['취소', '배율 적용'], defaultId: 0, cancelId: 0,
+      message: '게임 화면 배율을 맞출까요?',
+      detail: '기준 화면 480 × 270px를 창 1440 × 810px에 3배로 표시합니다. 창 크기가 바뀌면 들어가는 정수 배율로 가운데에 표시합니다. 기존 project.godot는 보관합니다.'
+    }
+    const win = ctx.getWindow()
+    const answer = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+    if (answer.response !== 1) return
+    if (getGame(gameId).path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
+    checkEditor(game.path)
+    if (!original.equals(readFileSync(file))) throw new Error('project.godot가 바뀌었습니다. 다시 누르세요.')
+    assertRoomPixelScreenCompatible(game.path)
+    refreshInstalledRoomRuntime(game.path, roomScripts())
+    const text = original.toString('utf8')
+    const eol = text.includes('\r\n') ? '\r\n' : '\n'
+    writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + pixelDisplay.replaceAll('\n', eol))
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
   handle('getCharacterMotions', (gameId) => readCharacterMotions(getGame(gameId).path))

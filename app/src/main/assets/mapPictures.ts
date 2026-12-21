@@ -2,6 +2,7 @@ import { PNG } from 'pngjs'
 import { DISPLAY_EDGE } from '../../shared/display'
 import { supportsRoomPictures } from '../gym/playAddon'
 import { sha256 } from '../infra/jsonStore'
+import { readMapCompatibility } from '../maker/mapCompatibility'
 import { registrationBytes } from './registrationOutput'
 
 const magic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
@@ -24,7 +25,25 @@ export function readRoomPicture(bytes: Buffer | null | undefined, path: string) 
   }
 }
 
-export function roomPictureAddonOutdated(game: string): boolean {
-  try { return !supportsRoomPictures(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') }
-  catch { return true }
+export const ownPictureLoaderMessage = '게임의 방 로더가 이 방 형식의 그림을 지원하는지 확인할 수 없습니다. 게임의 로더와 workbench-map.json을 확인하세요.'
+
+export function checkRoomPictureLoader(game: string, version: number): { problem?: string; evidence: Map<string, string> } {
+  const evidence = new Map<string, string>()
+  const compatibility = readMapCompatibility(game, evidence)
+  if (compatibility.ownRoomLoader) {
+    const supported = compatibility.maps.includes(version) && compatibility.ownRoomLoader.features.includes('pictures')
+    return { evidence, ...(supported ? {} : { problem: ownPictureLoaderMessage }) }
+  }
+  try {
+    const loader = registrationBytes(game, roomPictureLoader)
+    if (loader && supportsRoomPictures(loader.toString('utf8'))) {
+      evidence.set(roomPictureLoader, sha256(loader))
+      return { evidence }
+    }
+  } catch { /* A missing or unreadable add-on cannot draw room pictures. */ }
+  return { evidence, problem: pictureLoaderOldMessage }
+}
+
+export function roomPictureAddonOutdated(game: string, version: number): boolean {
+  return !!checkRoomPictureLoader(game, version).problem
 }
