@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix, relative, sep } from 'node:path'
 import versions from '../gym/playAddonVersions.json'
 import { isGeneratedRoomScene } from '../gym/tscn'
 import { gameStartRoom } from './roomMainScene'
@@ -44,10 +44,22 @@ export function restorePublishedRoomRuntime(game: string, room: string, scripts:
 }
 const knownVersions: Record<string, string[]> = versions
 
-let notifyBackup: ((directory: string, files: string[]) => void) | undefined
+let notifyBackup: ((directory: string, files: string[], game: string) => void) | undefined
 
 export function onRoomRuntimeBackup(notify: typeof notifyBackup): void {
   notifyBackup = notify
+}
+
+export function roomRuntimeBackupDetail(directory: string, files: string[], game: string): string {
+  const groups = new Map<string, string[]>()
+  for (const file of files) {
+    const folder = posix.dirname(file)
+    const names = groups.get(folder) ?? []
+    names.push(posix.basename(file))
+    groups.set(folder, names)
+  }
+  const groupsText = Array.from(groups, ([folder, names]) => [`${folder}/`, ...names.map(name => `  ${name}`)].join('\n'))
+  return [...groupsText, `보관 폴더 (게임 폴더 기준)\n${relative(game, directory).split(sep).join('/')}`].join('\n\n')
 }
 
 export function writeGeneratedFile(path: string, bytes: Buffer | string): void {
@@ -84,7 +96,7 @@ export function writeInstalledRoomRuntime(game: string, scripts: string, runtime
     } catch (error) {
       throw new Error(`직접 고친 방 실행 파일을 보관하지 못했습니다. 게임 폴더 안 ${backupFolder} 경로를 확인하세요.`, { cause: error })
     }
-    notifyBackup?.(directory, edited.map(({ file }) => `${runtime}/${file}`))
+    notifyBackup?.(directory, edited.map(({ file }) => `${runtime}/${file}`), game)
   }
   for (const { target, bytes } of files) writeGeneratedFile(target, bytes)
 }

@@ -16,7 +16,7 @@ import { registerGymIpc } from './gym/ipc'
 import { enableGym } from './gym/playConnection'
 import { registerMakerIpc } from './maker/ipc'
 import { registerRoomIpc } from './maker/roomIpc'
-import { onRoomRuntimeBackup } from './maker/roomRuntime'
+import { onRoomRuntimeBackup, roomRuntimeBackupDetail } from './maker/roomRuntime'
 import { startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
 import { registerAixelIpc } from './aixel/ipc'
@@ -157,12 +157,12 @@ app.whenReady().then(() => {
     else void stop()
   })
   process.on('exit', () => agents.killAll())
-  onRoomRuntimeBackup((directory, files) => {
+  onRoomRuntimeBackup((directory, files, game) => {
     const options: MessageBoxOptions = {
       type: 'info',
       title: '방 실행 파일 보관',
       message: '직접 고친 원본 보관됨',
-      detail: `${files.join('\n')}\n\n보관 폴더\n${directory}`
+      detail: roomRuntimeBackupDetail(directory, files, game)
     }
     const win = ctx.getWindow()
     const notice = win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
