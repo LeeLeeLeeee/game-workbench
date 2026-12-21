@@ -10,7 +10,7 @@ const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/Ma
 const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
 const missingGodot = version.error !== undefined && 'code' in version.error && version.error.code === 'ENOENT'
 
-it.skipIf(missingGodot)('fits key notices in all views and carries keys between rooms', () => {
+it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries keys between rooms', () => {
   expect(version.status, version.error?.message ?? version.stderr).toBe(0)
   const project = mkdtempSync(join(tmpdir(), 'wb-key-doors-'))
   const write = (path: string, content: string | Buffer) => {

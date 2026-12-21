@@ -145,6 +145,7 @@ func try_key_door() -> bool:
 			_opened_key_doors[id] = true
 			open_exit(id)
 			if is_instance_valid(_key_notice):
+				_key_notice.hide()
 				_key_notice.queue_free()
 		else:
 			_show_key_notice(id)
@@ -153,16 +154,24 @@ func try_key_door() -> bool:
 
 func _show_key_notice(id: String) -> void:
 	if is_instance_valid(_key_notice):
+		_key_notice.hide()
 		_key_notice.queue_free()
 	var notice := Label.new()
 	notice.text = "열쇠 필요"
 	notice.z_index = 100
 	notice.add_theme_constant_override("outline_size", KEY_NOTICE_OUTLINE)
-	_host.add_child(notice)
-	_key_notice_width = notice.get_combined_minimum_size().x
-	_key_notice_spot = _room.exit_spot(id)
-	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var screen: Node = _host.get("pixel_screen") if "pixel_screen" in _host else null
+	var rows := _label.get_parent()
+	if screen != null and rows is VBoxContainer:
+		screen.style(notice)
+		rows.add_child(notice)
+		rows.move_child(notice, _label.get_index() + 1)
+	else:
+		_host.add_child(notice)
+		_key_notice_width = notice.get_combined_minimum_size().x
+		_key_notice_spot = _room.exit_spot(id)
+		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_key_notice = notice
 	_fit_key_notice()
 	var expiry := notice.create_tween()
@@ -170,7 +179,7 @@ func _show_key_notice(id: String) -> void:
 	expiry.tween_callback(notice.queue_free)
 
 func _fit_key_notice() -> void:
-	if not is_instance_valid(_key_notice):
+	if not is_instance_valid(_key_notice) or _key_notice.get_parent() is VBoxContainer:
 		return
 	var to_view := _host.get_global_transform_with_canvas()
 	var viewport := _host.get_viewport_rect()
@@ -223,9 +232,14 @@ func _inside(id: String) -> Vector2:
 			return spot + Vector2(step.x * _room.tile_size, 0) if _room.view == "side" else _room.cell_center(cell + step)
 	return spot
 
+func _show_exit_text(text: String) -> void:
+	_label.text = text
+	if _label.get_parent() is VBoxContainer:
+		_label.visible = not text.is_empty()
+
 func _process(delta: float) -> void:
 	if _hero_down():
-		_label.text = ""
+		_show_exit_text("")
 		_open_notice_left = 0.0
 		if is_instance_valid(_key_notice):
 			_key_notice.hide()
@@ -266,7 +280,7 @@ func _process(delta: float) -> void:
 		lines.append(_notice)
 	if lines.is_empty() and not id.is_empty():
 		lines.append(door_name(id))
-	_label.text = "\n".join(lines)
+	_show_exit_text("\n".join(lines))
 
 func _nearby_closed_exit(at: Vector2) -> String:
 	# Like pickups, measure from the player's foot in cell units in all three views.
