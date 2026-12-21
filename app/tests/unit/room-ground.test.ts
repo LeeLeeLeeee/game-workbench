@@ -109,7 +109,7 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (Ro
       lower: { ...frame.variants.lower, images: frame.variants.lower.images.map(encode) }
     }
   })
-  return JSON.parse(execFileSync('python3', ['-c', [
+  const script = [
     'import base64, json, sys',
     'from PIL import Image',
     'from map_geometry import render_ground, render_ground_motion',
@@ -118,7 +118,7 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (Ro
     '    t["tiles"] = {int(k): image(v) for k, v in t["tiles"].items()}',
     '    t["lowerImage"] = image(t["lowerImage"])',
     '    for v in t.get("variants", {}).values(): v["images"] = [image(i) for i in v["images"]]',
-    's, maps, sets, materials = json.load(sys.stdin)',
+    'with open(sys.argv[1], encoding="utf-8") as src: s, maps, sets, materials = json.load(src)',
     'materials = {name: image(i) for name, i in materials.items()}',
     'for t in sets:',
     '    frame(t)',
@@ -137,13 +137,21 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (Ro
     '    if motion: result.append([raw(motion[0]), motion[1]])',
     '    return result',
     'print(json.dumps([draw(m) for m in maps]))'
-  ].join('\n')], {
-    timeout: 30_000, killSignal: 'SIGKILL',
-    input: JSON.stringify([settings, cases, sets.map((set) => ({
+  ].join('\n')
+  // On macOS, Python sometimes blocks reading the synchronous child process input.
+  const dir = mkdtempSync(join(tmpdir(), 'wb-ground-input-'))
+  try {
+    const input = join(dir, 'input.json')
+    writeFileSync(input, JSON.stringify([settings, cases, sets.map((set) => ({
       ...set, ...encodeFrame(set), motion: set.motion && { ...set.motion, cuts: set.motion.cuts.map(encodeFrame) }
-    })), Object.fromEntries(Object.entries(materials).map(([id, material]) => [id, encode(material)]))]),
-    env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
-  }))
+    })), Object.fromEntries(Object.entries(materials).map(([id, material]) => [id, encode(material)]))]))
+    return JSON.parse(execFileSync('python3', ['-c', script, input], {
+      timeout: 30_000, killSignal: 'SIGKILL',
+      env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
+    }))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 function expectLayerParity(settings: MapSettings, map: Ground, sets: readonly (RoomTiles & { name?: string })[],
