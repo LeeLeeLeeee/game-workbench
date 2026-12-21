@@ -2699,6 +2699,9 @@ def test_layer47_motion_crops_and_bake_match_full_cuts(size):
     base, diagnostics = draw(s, room, sets, materials, used=used, motion_overlap_blocks=collisions, hidden_pixels=cache)
     assert diagnostics["layer47"] == "way"
     assert diagnostics["motionOverlaps"] > 0
+    notice = map_tool.motion_notice(diagnostics)
+    for x, y in collisions:
+        assert f"칸 ({x // size}, {y // size}) · rcov / wcov" in notice
 
     atlas, motion = render_ground_motion(s, room, sets, materials=materials, base=base, used=used,
                                         motion_overlap_blocks=collisions, hidden_pixels=cache)

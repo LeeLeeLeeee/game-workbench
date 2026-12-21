@@ -5007,7 +5007,7 @@ test('offers layers in a room without tilesets and keeps a long layer list from 
   await expect(handle(moved)).toBeInViewport()
 })
 
-test('draws reordered layers in the editor exactly like the saved ground and its moving cuts', async () => {
+function movingLayerRoom(overlap: boolean) {
   const name = 'layer_ground_room'
   expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
   const grass = 'color:#40a040', cover = 'moving_cover', cuts = 4
@@ -5021,6 +5021,9 @@ test('draws reordered layers in the editor exactly like the saved ground and its
     for (let k = 0; k < count; k++) for (let y = 0; y < th; y++) {
       const start = ((k * atlas.height / count + ay * th + y) * atlas.width + ax * tw) * 4
       atlas.data.fill(0, start, start + tw * 4)
+    }
+    if (overlap) {
+      for (let i = 3; i < atlas.data.length; i += 4) if (atlas.data[i]) atlas.data[i] = 128
     }
     return PNG.sync.write(atlas)
   }
@@ -5036,6 +5039,11 @@ test('draws reordered layers in the editor exactly like the saved ground and its
   writeFileSync(join(dir, 'tiles.png'), clearLower(files['tiles.png'], 1))
   writeFileSync(join(dir, 'motion/tiles.png'), clearLower(files['motion/tiles.png'], cuts))
   writeFileSync(join(dir, 'motion/lower.png'), transparent(files['motion/lower.png']))
+  if (overlap) {
+    const pair = registeredRoomPath(game, roomTiles)
+    mkdirSync(join(pair, 'motion'), { recursive: true })
+    for (const [file, data] of Object.entries(files)) writeFileSync(join(pair, file), data)
+  }
   const base = readPlacement(game, name)
   let placement: RoomPlacement = { ...base,
     terrains: [...base.terrains, { id: grass, name: grass, label: '풀밭', color: '#40a040', pass: 'walk' }],
@@ -5043,6 +5051,28 @@ test('draws reordered layers in the editor exactly like the saved ground and its
   placement = paintRoomTerrain(placement, [[2, 2], [3, 2], [2, 3], [3, 3]], lava)
   placement = paintRoomTerrain(placement, [[4, 2], [4, 3], [3, 4]], grass)
   writeFileSync(placementPath(game, name), JSON.stringify({ ...writeMapOutput(placement, {}), terrainOrder: [floor, lava, grass] }))
+  return { name, cuts, cover, grass }
+}
+
+test('warns about overlapping motion without blocking room saves', async () => {
+  const { name, cover } = movingLayerRoom(true)
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+  await expect(room().locator('.room-motion-status')).toContainText(/움직임 겹침 [1-9]\d*픽셀/)
+  const detail = tools().locator('details').filter({ hasText: '움직임 겹침' })
+  await detail.locator('summary').click()
+  await expect(detail).toContainText(/칸 \(\d+, \d+\)/)
+  await expect(detail).toContainText(roomTiles)
+  await expect(detail).toContainText(cover)
+  await expect(detail).toContainText('그대로 저장할 수 있습니다')
+  await tryInGodot(1)
+  expect(existsSync(join(game, 'generated/rooms', name, '1', 'map.json'))).toBe(true)
+})
+
+test('draws reordered layers in the editor exactly like the saved ground and its moving cuts', async () => {
+  const { name, cuts, grass } = movingLayerRoom(false)
   const saved = () => readPlacement(game, name)
   await restart()
   await card('make', name).click()
