@@ -18,6 +18,7 @@ import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures, wall
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
+import { roomExitHeightBlocks } from '../../shared/maker/heightGeometry'
 import { isLoweringHeight, mapHeight, paletteHeightFaceColors, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { hasDesignBackground, quarterFloor, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
@@ -140,7 +141,13 @@ function roomVersionProblem({ work, made, inGame }: ReturnType<typeof readRoomDa
   return unsupportedMapVersion(work) ?? unsupportedMapVersion(made) ?? unsupportedMapVersion(inGame)
 }
 
+function requireConnectedExitHeights(placement: RoomPlacement): void {
+  const [blocked] = roomExitHeightBlocks(placement)
+  if (blocked) throw new Error(blocked.message)
+}
+
 function requireRegistrableRoom(game: string, placement: RoomPlacement): void {
+  requireConnectedExitHeights(placement)
   const problem = mapRegistrationVersionProblem(placement, readMapCompatibility(game))
   if (problem) throw new Error(problem)
 }
@@ -1837,7 +1844,6 @@ export function publishRoom(game: string, name: string, revision: string, readLe
 
     const prepared = inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
-      requireRegistrableRoom(game, room.placement)
       const now = new Date().toISOString()
       const view = getMake(store, name, now)
       const status = store.readStatus(name)
@@ -1848,6 +1854,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       }
       const { wallPieceOverrides, ...refreshed } = refreshRoomWalls(data, room.wallSets)
       const map = writeMapOutput(refreshed, roomFootprints(room.props))
+      requireRegistrableRoom(game, map)
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const ground = renderRoomGround(room.settings, map, sets, undefined, room.materials)
       const original = map.view === 'side' ? registeredRoomGround(room.settings, room.placement, room.originalGround, ground.image) : null
@@ -2054,6 +2061,10 @@ export function saveRoomVersion(game: string, name: string, revision: string): R
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
       const { settings, placement } = workingPlacement(game, name, files)
+      if (placement.version === 3 && placement.exits.length) {
+        const { props, inferred } = roomResources(game, settings, placement, placement.unusedTilesets ?? [])
+        requireConnectedExitHeights(writeMapOutput(placement, roomFootprints(props), inferred))
+      }
       const { versions, latest } = roomVersions(game, name, settings)
       if (latest && sameRoomVersion(latest, placement)) throw new Error(`${versions[0].version}판과 같습니다. 저장할 것이 없습니다.`)
       addRoomVersion(game, name, placement)
@@ -2253,12 +2264,13 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
-      if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
-      else refreshInstalledRoomRuntime(game, scripts)
-      prepareInstalledSideRooms(game, name, scripts)
+      requireConnectedExitHeights(room.placement)
       const { placement } = workingPlacement(game, name, files)
       const { versions, latest } = roomVersions(game, name, room.settings)
       const newest = latest && sameRoomVersion(latest, placement) ? versions[0].version : undefined
+      if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
+      else refreshInstalledRoomRuntime(game, scripts)
+      prepareInstalledSideRooms(game, name, scripts)
       const existing = newest === undefined ? null : roomSceneAt(game, name, newest)
       let version = newest
       const scene = writeRoomScene(game, name, files, room, revision, scripts, (content) => {

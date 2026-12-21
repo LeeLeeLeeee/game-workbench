@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight, unreachableWalkCells } from '../../src/shared/maker/heightGeometry'
+import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, unprojectHeight, unreachableWalkCells } from '../../src/shared/maker/heightGeometry'
 import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
 import type { Point } from '../../src/shared/maker/projection'
 import { emptyRoom, roomFrame, roomPreview, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
@@ -23,6 +23,20 @@ const grid = heightGrid(map)
 const tiles = heightTileSurfaces(map)
 
 describe('shared height fixtures', () => {
+  it.each([
+    { cell: [0, 3] as Point, inner: [1, 3] as Point, blocked: undefined },
+    { cell: [3, 0] as Point, inner: [3, 1] as Point, blocked: undefined },
+    { cell: [0, 3] as Point, inner: [0, 4] as Point, blocked: [1, 3] },
+  ])('uses the arrival cell $inner from exit $cell even when another neighbor is level', ({ cell, inner, blocked }) => {
+    const size: Point = [8, 8]
+    const pass = Array.from({ length: 8 }, (_, y) =>
+      Array.from({ length: 8 }, (_, x) => blocked?.[0] === x && blocked[1] === y ? '#' : '.').join(''))
+    const heights = Array.from({ length: 8 }, (_, y) =>
+      Array.from({ length: 8 }, (_, x) => inner[0] === x && inner[1] === y ? '1' : '0').join(''))
+    const room = { ...map, size, pass, heights, stairs: [], exits: [{ id: 'gate', cell }] }
+    expect(roomExitHeightBlocks(room)).toMatchObject([{ id: 'gate', cell, inner }])
+  })
+
   it('finds isolated walkable floor in a flat quarter-view room', () => {
     const flat = { size: [4, 2] as Point, pass: ['..#.', '.###'] }
     expect(unreachableWalkCells(flat, [[0, 0]])).toEqual([[3, 0]])

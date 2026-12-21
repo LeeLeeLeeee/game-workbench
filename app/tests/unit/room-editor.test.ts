@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, viewRoom } from '../../src/main/maker/roomEditor'
+import { acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom } from '../../src/main/maker/roomEditor'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
@@ -2343,6 +2343,69 @@ it('explains why an installed layout with a different size cannot be opened', ()
   expect(() => viewRoom(game, name, undefined, undefined, undefined, { revision: pending.layoutChoice.revision, source: 'installed' }))
     .toThrow(pending.layoutChoice.installedProblem)
   expect(existsSync(work)).toBe(false)
+})
+
+it('keeps a draft whose quarter-view exit crosses a step and accepts it after adding a stair', () => {
+  makeWallRoom(resolve('.'), game, true)
+  writeJsonAtomic(join(game, 'workbench-map.json'), { version: 1, maps: [2, 3] })
+  const name = 'exit_height_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const flat = openRoom(game, name)
+  const { passCheck, ...confirmed } = flat.placement
+  const checked = saveRoom(game, name, randomUUID(), flat.revision, confirmed, true)
+  if (!checked.ok) throw new Error(checked.message)
+  expect(publishRoom(game, name, checked.revision)).toMatchObject({ ok: true })
+  const installed = openRoom(game, name)
+  const installedMap = join(registeredRoomPath(game, name), 'map.json')
+  const installedBytes = readFileSync(installedMap)
+  const raised = writeMapOutput({
+    ...raisedRoom(installed.placement, 6, 3),
+    exits: [{ id: 'east', cell: [7, 3] }],
+    passEdits: [{ x: 7, y: 2, pass: 'block' }, { x: 7, y: 4, pass: 'block' }, { x: 6, y: 3, pass: 'walk' }]
+  }, {})
+  if (raised.version !== 3) throw new Error('Expected a room with raised ground')
+  const draft = saveRoom(game, name, randomUUID(), installed.revision, raised, false)
+  if (!draft.ok) throw new Error(draft.message)
+  const message = expect.stringMatching(/출입구 칸 \(7, 3\)과 안쪽 칸 \(6, 3\).*계단/)
+  expect(saveRoomVersion(game, name, draft.revision)).toMatchObject({ ok: false, message })
+  const scripts = resolve('../godot/addons/workbench_play')
+  expect(tryRoomVersion(game, name, draft.revision, scripts)).toMatchObject({ ok: false, message })
+  expect(publishRoom(game, name, draft.revision)).toMatchObject({ ok: false, message })
+  expect(readFileSync(installedMap)).toEqual(installedBytes)
+  const reopened = openRoom(game, name)
+  expect(reopened.placement).toMatchObject({ heights: raised.heights, exits: raised.exits })
+  const repaired: RoomPlacement = {
+    ...raisedRoom(reopened.placement, 5, 3), stairs: [{ cell: [6, 3], up: 'W' }]
+  }
+  const saved = saveRoom(game, name, randomUUID(), reopened.revision, repaired, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(saveRoomVersion(game, name, saved.revision)).toMatchObject({ ok: true })
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: true })
+})
+
+it('checks the current prop footprint before saving or trying a quarter-view room version', () => {
+  const wide = roomWithWideProp()
+  const name = 'exit_footprint_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const initial = openRoom(game, name)
+  const raised = raiseCells(initial.placement, [[5, 3], [6, 3]])
+  const draft = writeMapOutput({
+    ...raised,
+    exits: [{ id: 'east', cell: [7, 3] }],
+    props: [{ name: 'test_prop', x: 5, y: 3, pass: 'block', order: 0 }],
+    passEdits: [{ x: 7, y: 2, pass: 'block' }, { x: 7, y: 4, pass: 'block' }]
+  }, roomFootprints(wide.props))
+  const saved = saveRoom(game, name, randomUUID(), initial.revision, draft, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(readPlacement(game, name).pass[3][6]).toBe('#')
+
+  const file = join(registeredRoomPath(game, 'test_prop'), 'prop.json')
+  writeJsonAtomic(file, { ...JSON.parse(readFileSync(file, 'utf8')), footprint: [1, 1] })
+  const current = openRoom(game, name)
+  expect(current.placement.pass[3][6]).toBe('.')
+  const message = expect.stringMatching(/출입구 칸 \(7, 3\)과 안쪽 칸 \(6, 3\).*계단/)
+  expect.soft(saveRoomVersion(game, name, current.revision)).toMatchObject({ ok: false, message })
+  expect.soft(tryRoomVersion(game, name, current.revision, addonScripts)).toMatchObject({ ok: false, message })
 })
 
 it('publishes a height-only edit with permission and records the height-face material', () => {

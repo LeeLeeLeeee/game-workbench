@@ -47,7 +47,13 @@ const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계
 
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
 func _fit_info() -> void:
-	info_label.size = Vector2(maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0), 0.0)
+	var width := maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0)
+	info_label.size = Vector2(width, 0.0)
+	if exit_label != null:
+		exit_label.size.x = width
+
+func _place_info_below_exit() -> void:
+	info_label.position.y = maxf(24.0, exit_label.position.y + exit_label.size.y + 2.0)
 
 func _fit_quarter_camera(camera: Camera2D, bounds: Rect2) -> void:
 	var available := get_viewport().get_visible_rect().size
@@ -234,7 +240,10 @@ func _ready() -> void:
 		get_viewport().size_changed.connect(_fit_side_camera.bind(camera, bounds))
 	exit_label = Label.new()
 	exit_label.position = Vector2(8, 6)
+	exit_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud.add_child(exit_label)
+	exit_label.resized.connect(_place_info_below_exit)
+	_fit_info()
 	if room_links != null:
 		add_child(room_links)
 		room_links.setup(self, room, data.get("exits", []), exit_label)

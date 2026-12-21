@@ -775,12 +775,15 @@ test('quarter room marks a blocked entrance on a color-block floor and opens onl
 })
 
 for (const obstacle of ['wall', 'height'] as const) {
-  test(`quarter room marks an isolated entrance blocked by ${obstacle}`, async () => {
+  test(`quarter room marks an entrance whose inner cell is blocked by ${obstacle}`, async () => {
     const fixture = createRoomWithSentDoodle(game, 'quarter')
     const edited = readPlacement(game, sentDoodleRoom)
     const blocked = [[0, 2], [0, 4], [1, 2], [1, 4]]
       .map(([x, y]) => ({ x, y, pass: 'block' as const }))
-    const base = { ...edited, exits: [{ id: 'west', cell: [0, 3] as Point }], passEdits: blocked }
+    const passEdits = obstacle === 'height'
+      ? blocked.map(edit => edit.x === 0 && edit.y === 2 ? { ...edit, pass: 'walk' as const } : edit)
+      : blocked
+    const base = { ...edited, exits: [{ id: 'west', cell: [0, 3] as Point }], passEdits }
     const walls = base.walls.map((row, y) => row.map((wall, x) => x === 1 && y === 3 ? 'gray_wall' : wall))
     const wallPieces = base.wallPieces.map((row, y) => row.map((piece, x) => x === 1 && y === 3 ? 0 : piece))
     const heights = base.terrain.map((row, y) => row.map((_, x) => x === 1 && y === 3 ? '1' : '0').join(''))
@@ -793,8 +796,16 @@ for (const obstacle of ['wall', 'height'] as const) {
     const callout = room().locator('.room-blocked-entry')
     const marks = room().locator('.room-blocked-entry-mark')
     await expect(callout).toContainText('안쪽 칸 (1, 3)')
+    if (obstacle === 'height') {
+      await expect(callout).toContainText('높이를 맞추거나 계단을 놓으세요')
+      await expect(roomButton('판으로 저장')).toBeDisabled()
+      await expect(roomButton('Godot에서 해 보기')).toBeDisabled()
+      await expect(republish()).toBeDisabled()
+      await expect(room().getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
+    }
     await expect(marks).toHaveCount(2)
     await callout.getByRole('button', { name: '안쪽 칸 보기', exact: true }).click()
+    if (obstacle === 'height') await expect(roomButton('높이')).toHaveAttribute('aria-pressed', 'true')
     await expect(marks).toHaveCount(2)
     await expect(callout.getByRole('button', { name: '안쪽 한 칸 열기', exact: true })).toHaveCount(0)
     expect(readPlacement(game, sentDoodleRoom).pass).toEqual(placement.pass)

@@ -1,5 +1,5 @@
 import rules from './heightRules.json'
-import type { MapSettings, MapV3, QuarterFloor } from './map'
+import type { MapOutput, MapSettings, MapV3, QuarterFloor } from './map'
 import type { Point } from './projection'
 import { heightLevel, type MapStair } from './roomHeight'
 
@@ -7,6 +7,7 @@ type Grid = Pick<MapSettings, 'size' | 'tileSize'>
 type HeightGrid = Pick<MapV3, 'size' | 'tileSize' | 'heightStep' | 'heights' | 'stairs' | 'pass'>
 const directions: Point[] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
 const flatDirections: Point[] = [...directions, [1, 1], [1, -1], [-1, 1], [-1, -1]]
+const walkable = (map: Pick<MapV3, 'pass'>, [x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
 const add = ([x, y]: Point, [dx, dy]: Point): Point => [x + dx, y + dy]
 const inside = ({ size: [w, h] }: Grid, [x, y]: Point) => x >= 0 && y >= 0 && x < w && y < h
 
@@ -29,7 +30,7 @@ export function heightGrid(map: HeightGrid) {
   const stair = (cell: Point) => stairs.get(cell.join())
   const level = (cell: Point) => heightLevel(map, ...cell)
   // A hazard cell is ground like '.' (map.gd reads '!' as walk).
-  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
+  const walk = (cell: Point) => walkable(map, cell)
   function at(ground: Point): number {
     const [u, v] = unprojectHeight(map, ground)
     const cell: Point = [Math.floor(u), Math.floor(v)]
@@ -89,9 +90,32 @@ export function heightGrid(map: HeightGrid) {
   return { stair, level, at, edge, canMove, closedEdges, unreachable }
 }
 
+export const exitHeightRepair = '높이를 맞추거나 계단을 놓으세요.'
+
+export function roomExitHeightBlocks(map: MapOutput) {
+  if (map.view !== 'quarter' || map.version !== 3) return []
+  const { edge } = heightGrid(map)
+  const [width, height] = map.size
+  return map.exits.flatMap(({ id, cell }, index) => {
+    if (!walkable(map, cell)) return []
+    // Keep the arrival order in room_links.gd (_inside): nearer edge first, horizontal on a tie.
+    const [x, y] = cell
+    const inwardX = x < width / 2 ? 1 : -1
+    const inwardY = y < height / 2 ? 1 : -1
+    const horizontal: Point[] = [[x + inwardX, y], [x - inwardX, y]]
+    const vertical: Point[] = [[x, y + inwardY], [x, y - inwardY]]
+    const nearerY = Math.min(y, height - 1 - y) < Math.min(x, width - 1 - x)
+    const inner = (nearerY ? [...vertical, ...horizontal] : [...horizontal, ...vertical])
+      .find(point => walkable(map, point))
+    if (!inner || edge(cell, inner)) return []
+    const message = `출입구 칸 (${cell.join(', ')})과 안쪽 칸 (${inner.join(', ')})의 높이가 이어지지 않습니다. ${exitHeightRepair}`
+    return [{ id, index, cell, inner, message }]
+  })
+}
+
 export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
   edge?: (a: Point, b: Point) => boolean, diagonal = !edge): Point[] {
-  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
+  const walk = (cell: Point) => walkable(map, cell)
   const moves = diagonal ? flatDirections : directions
   const queue = start.filter(walk)
   const seen = new Set(queue.map((cell) => cell.join()))

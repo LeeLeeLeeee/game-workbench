@@ -315,10 +315,13 @@ func _quarter_floor_at(cell: Vector2i) -> Vector2:
 	return (cell_center(cell) - Vector2(tile_size / 2.0, tile_size / 4.0)).round()
 
 func cell_at(at: Vector2) -> Vector2i:
-	var p := at / tile_size
-	if view == "quarter":
-		return Vector2i(floori(p.x + 2 * p.y - size.y / 2.0), floori(2 * p.y - p.x + size.y / 2.0))
-	return Vector2i(p.floor())
+	return Vector2i(_cell_point(at).floor())
+
+## Squared distance in cell units from a room point to the cell, zero inside the cell.
+func cell_distance_squared(at: Vector2, cell: Vector2i) -> float:
+	var point := _cell_point(at)
+	var origin := Vector2(cell)
+	return point.distance_squared_to(point.clamp(origin, origin + Vector2.ONE))
 
 ## Height (px) of the ground at a room point: the raised floor under it, or between the two levels on a stair.
 func height_at(at: Vector2) -> float:
