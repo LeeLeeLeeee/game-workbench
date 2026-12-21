@@ -188,6 +188,8 @@ def tile_surfaces(layout, grid=None):
     grid = grid or HeightGrid(layout)
     step = grid.step
     count = RULES["treads"]
+    floor_info = layout.get("ground", {}).get("floor", {})
+    hidden = {t["id"] for t in layout.get("terrains", ()) if t.get("draw") is False}
     cols, rows = layout["size"]
     directions = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
@@ -203,10 +205,12 @@ def tile_surfaces(layout, grid=None):
 
         def face(kind, u, v, start, end, low, high):
             a, b = ((start, v), (end, v)) if kind == "south" else ((u, start), (u, end))
-            for bottom in range(low, high, step):
-                top = min(bottom + step, high)
+            bottom = low
+            while bottom < high:
+                top = min((bottom // step + 1) * step, high)
                 surfaces.append(dict(kind=kind, low=bottom, high=top, rise=high, span=(start, end), start=p(*a), end=p(*b),
                                      points=(p(*a, top), p(*b, top), p(*b, bottom), p(*a, bottom))))
+                bottom = top
 
         def top(u0, v0, u1, v1, height, rims=()):
             surfaces.append(dict(kind="top", height=height, rims=rims,
@@ -214,8 +218,20 @@ def tile_surfaces(layout, grid=None):
 
         if not up:
             height = level * step
-            face("south", 0, 1, 0, 1, neighbor(0, 1), height)
-            face("east", 1, 0, 0, 1, neighbor(1, 0), height)
+            def bottom(dx, dy):
+                low = neighbor(dx, dy)
+                if not floor_info or layout["terrain"][y][x] not in floor_info["styles"]:
+                    return low
+                other = add(cell, (dx, dy))
+                base = height - floor_info["thickness"]
+                if not grid.inside(other) or layout["terrain"][y + dy][x + dx] in hidden:
+                    return base
+                up = grid.stairs.get(other)
+                reaches = (up == "N" and dy == 1) or (up == "W" and dx == 1)
+                return max(base, low + reaches * step)
+
+            face("south", 0, 1, 0, 1, bottom(0, 1), height)
+            face("east", 1, 0, 0, 1, bottom(1, 0), height)
             rims = []
             for i, (dx, dy) in enumerate(directions):
                 other = grid.stairs.get(add(cell, (dx, dy)))
@@ -240,7 +256,7 @@ def tile_surfaces(layout, grid=None):
                 top(0, start, 1, end, high) if north else top(start, 0, end, 1, high)
         bands = {}
         for surface in surfaces:
-            band = ceil(surface["height"] / step) - 1 if surface["kind"] == "top" else floor(surface["low"] / step)
+            band = ceil(surface["height"] / step) - 1 if surface["kind"] == "top" else max(0, floor(surface["low"] / step))
             bands.setdefault(band, []).append(surface)
         center_y = p(.5, .5)[1]
         return [dict(cell=cell, sortY=height_sort_y(center_y, band * step), surfaces=surfaces)
@@ -290,8 +306,8 @@ def height_images(ground, grid, corner):
     sprites = []
     for tile in tiles:
         cx, cy = tile["cell"]
-        terrain = layout["terrain"][cy][cx] if styles and tile["cell"] in grid.stairs else None
-        style = styles.get(terrain) if terrain not in hidden else None
+        terrain = layout["terrain"][cy][cx] if styles else None
+        style = None if tile["cell"] in grid.stairs and terrain in hidden else styles.get(terrain)
         left, top, right, bottom = bounds([p for s in tile["surfaces"] for p in s["points"]])
         piece = Image.new("RGBA", (right - left, bottom - top))
         rendered = piece.load()

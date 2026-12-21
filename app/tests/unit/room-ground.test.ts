@@ -555,6 +555,65 @@ function layerTiles(settings: MapSettings, id: string, color: string, alpha = 25
 const pixel = ({ data, width }: RoomImage, x: number, y: number) =>
   Array.from(data.subarray((y * width + x) * 4, (y * width + x + 1) * 4))
 
+it('requires no transition set across three disconnected levels without terrainOrder', () => {
+  const { settings, map } = stepEdge()
+  delete map.terrainOrder
+  map.stairs = []
+  map.terrains.push({ id: 'clay', name: 'clay', color: '#660000', pass: 'walk' })
+  map.terrain = map.terrain.map((row, y) => row.map((_, x) => y >= 4 ? 'grass' : x < 4 ? 'sand' : 'clay'))
+  map.heights = map.terrain.map((_, y) => y >= 4 ? '00000000' : '11112222')
+  const { missingTilesets, junctions } = renderRoomGround(settings, map, [])
+  const [[, missing, joins]] = pythonGround(settings, [map], [])
+  expect([missingTilesets, junctions, missing, joins]).toEqual([[], 0, [], 0])
+})
+
+it.each([[47, true], [47, false], [16, false]] as const)(
+  'separates a paired %i-tile cliff (saved terrain order: %s) but keeps a west stair landing', (layout, ordered) => {
+    const { settings, map, sets: [sand, grass] } = stepEdge()
+    settings.floorThickness = 0
+    map.terrain = map.terrain.map(row => row.map((_, x) => x < 4 ? 'sand' : 'grass'))
+    map.stairs = []
+    map.heights = map.terrain.map(() => '11110000')
+    if (!ordered) delete map.terrainOrder
+    const lowerImage = sand.tiles[15]
+    const tiles = Object.fromEntries(tilesetMasks(layout).map(mask => {
+      const tile = { ...lowerImage, data: lowerImage.data.slice() }
+      if (layout === 16) compositeRoomImage(tile, grass.tiles[mask], 0, 0)
+      else {
+        // A painted sand strip on the west edge of a grass tile.
+        for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) {
+          if (!(mask & 64) && x >= 3 && x + 2 * y < 23) continue
+          const i = (y * tile.width + x) * 4
+          tile.data.set(grass.tiles[15].data.subarray(i, i + 4), i)
+        }
+      }
+      return [mask, tile]
+    }))
+    const sets = [{ layout, upper: 'grass', lower: 'sand', lowerImage, tiles }]
+    const flat = { ...map, heights: undefined }
+    const landing = { ...map, stairs: map.terrain.map((_, y) => ({ cell: [4, y] as [number, number], up: 'W' as const })) }
+    const scenes = [flat, map, landing]
+    const python = pythonGround(settings, scenes, sets)
+    const [plain, cliff, joined] = scenes.map((scene, index) => {
+      const { image } = renderRoomGround(settings, scene, sets)
+      expect(Buffer.from(image.data).equals(Buffer.from(python[index][3], 'base64'))).toBe(true)
+      return image
+    })
+    const wrongSide = (image: RoomImage) => {
+      let count = 0
+      for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+        const i = (y * image.width + x) * 4
+        const [u] = unprojectHeight(map, [x + 0.5, y + 0.5])
+        if (image.data[i + 3] && image.data[i] !== (u < 4 ? 213 : 104)) count++
+      }
+      return count
+    }
+    if (layout === 47) expect(wrongSide(plain)).toBe(480)
+    else expect(wrongSide(plain)).toBeGreaterThan(0)
+    expect(wrongSide(cliff)).toBe(0)
+    expect(Buffer.from(joined.data).equals(Buffer.from(plain.data))).toBe(true)
+  })
+
 it('keeps lower grass off a sand cliff without flattening the connected stair landing', () => {
   for (const width of [32, 30]) {
     const { settings, map, sets } = stepEdge(5, 'quarter', width)

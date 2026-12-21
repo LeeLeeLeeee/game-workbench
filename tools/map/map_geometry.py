@@ -504,9 +504,11 @@ def cell(terrain, x, y):
     return terrain[min(max(y, 0), len(terrain) - 1)][min(max(x, 0), len(terrain[0]) - 1)]
 
 
-def blob_mask(terrain, x, y):
+def blob_mask(terrain, x, y, neighbors=None):
     own = cell(terrain, x, y)
-    return normalize_blob(sum(b["bit"] for b in RULES["neighbors"] if cell(terrain, x + b["dx"], y + b["dy"]) == own))
+    if neighbors is None:
+        neighbors = (cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"])
+    return normalize_blob(sum(b["bit"] for b, other in zip(RULES["neighbors"], neighbors) if other == own))
 
 
 def corner_mask(terrain, x, y, upper):
@@ -709,10 +711,10 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
 
     corners = ((-1, -1, 1), (0, -1, 2), (0, 0, 4), (-1, 0, 8))
 
-    def corner_cells(x, y):
-        return [(min(max(x + dx, 0), cols - 1), min(max(y + dy, 0), rows - 1)) for dx, dy, _ in corners]
+    def corner_cells(x, y, sources=corners):
+        return [(min(max(x + dx, 0), cols - 1), min(max(y + dy, 0), rows - 1)) for dx, dy, _ in sources]
 
-    split = layered and s["view"] == "quarter" and heights and (stairs or any(row.strip("0") for row in heights))
+    split = s["view"] == "quarter" and heights and (stairs or any(row.strip("0") for row in heights))
     directions = {tuple(stair["cell"]): stair["up"] for stair in stairs}
     clips = {}
 
@@ -730,6 +732,23 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             return up_a == up_b and ka == kb and (ay == by if up_a == "N" else ax == bx)
         axis = ay - by if (up_a or up_b) == "N" else ax - bx
         return axis != 0 and (kb == ka + (axis > 0) if up_a else ka == kb + (axis < 0))
+
+    def adjacent(x, y):
+        own = terrain[y][x]
+        for b in RULES["neighbors"]:
+            u = min(max(x + b["dx"], 0), cols - 1)
+            v = min(max(y + b["dy"], 0), rows - 1)
+            other = terrain[v][u]
+            # The mask next to an empty cell supplies the rim of the hole.
+            if not split or own == other or own in hidden or other in hidden:
+                yield other
+                continue
+            a, end = (x, y), (u, v)
+            if x == u or y == v:
+                yield other if connected(a, end) else own
+                continue
+            # Both paths to the diagonal must be open.
+            yield other if all(connected(a, c) and connected(c, end) for c in ((u, y), (x, v))) else own
 
     def corner_row(y):
         for x in range(cols + 1):
@@ -778,11 +797,14 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
 
     if not layered:
         for y in range(rows + 1):
-            for x in range(cols + 1):
-                around = corner_cells(x, y)
+            last_junction = -1
+            for x, sources, _ in corner_row(y):
+                around = corner_cells(x, y, sources)
                 ids = {terrain[yy][xx] for xx, yy in around} - direct.keys()
                 if len(ids) > 2:
-                    junctions += 1
+                    if x != last_junction:
+                        junctions += 1
+                        last_junction = x
                     blocked.update(around)
                 for a in ids:
                     for b in ids:
@@ -872,7 +894,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             blobs = blobs_by_upper.get(own)
             if not blobs or own in direct:
                 continue
-            nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
+            nearby = set(adjacent(x, y)) | {own}
             ids = nearby - direct.keys()
             direct_neighbors = nearby & direct.keys()
             if len(ids) <= 2 and not (layered and direct_neighbors):
@@ -925,7 +947,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             if (x, y) not in blocked and terrain_id in pure:
                 ts, side = pure[terrain_id]
                 vary = ts["layout"] == 47 and "variants" in frame_at(ts) and (side == "lower" or all(
-                    cell(terrain, x + b["dx"], y + b["dy"]) == terrain_id for b in RULES["neighbors"]))
+                    other == terrain_id for other in adjacent(x, y)))
                 tile = pure_tile(ts, side, x, y, vary)
                 mark_used(ts, at)
             if tile is not None:
@@ -942,12 +964,13 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             if (x, y) in blocked:
                 continue
             own = terrain[y][x]
-            nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
+            neighbors = list(adjacent(x, y))
+            nearby = set(neighbors) | {own}
             if nearby & direct.keys():
                 continue
             ts = blob_pairs.get(frozenset(nearby))
             if ts and own == ts["upper"]:
-                bitmask = blob_mask(terrain, x, y)
+                bitmask = blob_mask(terrain, x, y, neighbors)
                 mark_used(ts, at)
                 if hidden & nearby:
                     clear(at)
@@ -1102,7 +1125,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                 paint(layer, tile, at, ts["upper"], clip=clip)
                             continue
                 else:
-                    around = corner_cells(x, y)
+                    around = corner_cells(x, y, sources)
                     ids[:] = [terrain[yy][xx] for xx, yy in around]
                     unique = frozenset(ids)
                     if unique & direct.keys() or any(c in blocked for c in around):
