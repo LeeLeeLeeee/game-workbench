@@ -4,7 +4,7 @@ import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
 import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
-import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
+import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
@@ -514,11 +514,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       : warning || `${start}에서 모든 칸에 갈 수 있음`
     return { cells, warning, message, start }
   }, [map, passage])
+  const heightBlockedEntrances = useMemo(() => roomExitHeightBlocks(map), [map])
   const blockedEntrances = useMemo(() => {
     if (map.view !== 'quarter') return []
     const [width, height] = map.size
     const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
+    const heightBlocks = new Map(heightBlockedEntrances.map(blocked => [blocked.index, blocked]))
     return map.exits.flatMap(({ id, cell }, index) => {
+      const heightBlock = heightBlocks.get(index)
+      if (heightBlock) return [{ ...heightBlock, canOpen: false, heightBlocked: true }]
       const [x, y] = cell
       const dx = x === 0 ? 1 : x === width - 1 ? -1 : 0
       const dy = y === 0 ? 1 : y === height - 1 ? -1 : 0
@@ -533,9 +537,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           ? row.slice(0, inner[0]) + '.' + row.slice(inner[0] + 1) : row)
         canOpen = heightGrid({ ...map, pass }).edge(cell, inner)
       }
-      return [{ id, cell, inner, index, canOpen }]
+      return [{ id, cell, inner, index, canOpen, heightBlocked: false }]
     })
-  }, [map, passage])
+  }, [map, passage, heightBlockedEntrances])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
   const stair = map.version === 3 && directionCell ? map.stairs.find(({ cell }) => cell.join() === directionCell.join()) : undefined
   const directionChoices = stair && map.version === 3 ? stairChoices(map, stair.cell) : []
@@ -2400,13 +2404,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const versionLine = currentVersion ? `저장한 방 ${currentVersion.version}판`
     : newestVersion ? `저장한 방 ${newestVersion.version}판 뒤로 ${changesSinceVersion}건 고침` : '아직 판으로 저장하지 않음'
   const gameLine = versions.inGame !== undefined ? `게임에는 ${versions.inGame}판` : gameState
-  const publishBlocked = needsPassCheck ? '통행 확인 전' : materialIssues.length ? '재료 확정 전'
-    : heightRegistrationProblem ? '게임이 높이 있는 방을 못 읽음' : acknowledgingResize ? '크기 변경 기록 중' : ''
+  const exitHeightProblem = heightBlockedEntrances[0]?.message
+  const publishBlocked = exitHeightProblem ?? (needsPassCheck ? '통행 확인 전' : materialIssues.length ? '재료 확정 전'
+    : heightRegistrationProblem ? '게임이 높이 있는 방을 못 읽음' : acknowledgingResize ? '크기 변경 기록 중' : '')
   const otherLock = failure ? '' : initial.recovery ? '작업 초안 충돌 · 고르기 전'
     : hasDuplicateExits ? '같은 칸에 출입구 둘 이상' : recovering ? '작업 초안 복구 중'
       : publishing ? '게임에 넣는 중' : makingScene ? '장면 만드는 중' : ''
   const lockReason = failure ? '저장 실패로 멈춤' : otherLock || (saving ? '저장 중' : '')
-  const saveBlock = locked || saving ? lockReason : undefined
+  const saveBlock = locked || saving ? lockReason : exitHeightProblem
   const saveReason = !saveBlock && currentVersion ? '저장할 변경 없음' : undefined
   const compareReason = comparing ? undefined : !newestVersion ? '저장한 판 없음'
     : !versions.latest ? `${newestVersion.version}판 읽기 실패` : currentVersion ? `${currentVersion.version}판과 같음` : undefined
@@ -2440,8 +2445,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const problemCells = reachability?.cells ?? noCells
   const stageProblemCells = unreachable ?? noCells
   const problemKeys = useMemo(() => new Set(problemCells.map((cell) => cell.join())), [problemCells])
-  function showProblemCell(cell = problemCells[0] ?? null) {
-    chooseTool('place')
+  function showProblemCell(cell = problemCells[0] ?? null, problemTool: RoomTool = 'place') {
+    chooseTool(problemTool)
     setItem(null)
     showPass(true)
     setSelectedCell(cell)
@@ -2543,10 +2548,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
       acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
-    {blockedEntrances.map(({ id, inner, index, canOpen }) => <div key={id} className="room-blocked-entry">
+    {blockedEntrances.map(({ id, inner, index, canOpen, heightBlocked }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>
-      <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}</span>
-      <Button disabled={locked} onClick={() => showProblemCell(inner)}>안쪽 칸 보기</Button>
+      <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}{heightBlocked && ` · ${exitHeightRepair}`}</span>
+      <Button disabled={locked} onClick={() => showProblemCell(inner, heightBlocked ? 'height' : 'place')}>안쪽 칸 보기</Button>
       {canOpen && <Button disabled={locked} onClick={() => {
         showProblemCell(inner)
         changeCellPass(inner, 'walk')
@@ -2600,7 +2605,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           : { word: versionLine, rest: gameDifference ? `${gameLine} · ${gameDifference}` : gameLine, wrap: !!gameDifference }}
       actions={<>{actions}
         <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined}
-          disabled={locked || saving || makingScene || !!sceneOpening} onClick={() => void tryInGodot()}>Godot에서 해 보기</Button>
+          disabled={locked || saving || makingScene || !!sceneOpening || (!currentVersion && !!exitHeightProblem)}
+          aria-description={!currentVersion ? exitHeightProblem : undefined} onClick={() => void tryInGodot()}>Godot에서 해 보기</Button>
         <div className="room-more">
         <Button aria-expanded={moreOpen} aria-controls={moreId} onClick={() => setMoreOpen(!moreOpen)}>그 밖의 일</Button>
         {moreOpen && <>
@@ -3570,7 +3576,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <div className="room-version-actions">
         <span role="status">{failure ? '작업 파일 저장 실패' : saving ? '작업 파일 저장 중…' : '작업 파일 저장됨'}</span>
         <div className="room-version-action">
-          <Button disabled={locked || saving || !!currentVersion} title={saveBlock ?? saveReason}
+          <Button disabled={locked || saving || !!currentVersion || !!exitHeightProblem} title={saveBlock ?? saveReason}
             aria-description={saveBlock} aria-describedby={saveReason ? saveReasonId : undefined}
             onClick={() => void saveVersion()}>판으로 저장</Button>
           <span className="room-version-reason" id={saveReasonId}>{saveReason}</span>

@@ -61,13 +61,20 @@ it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters th
       { ...frames, id: 'gate', cell: [5, 2], opens: 'enemy-clear', link: { room: 'bell', exit: 'west' } },
       { ...frames, id: 'missing', cell: [0, 2], link: { room: 'unfinished', exit: 'west', roomTitle: '큰 종 아래' } }
     ] }))
+    write('quarter/preview.tscn', scene)
+    png('quarter/map-ground.png', 80, 40)
+    write('quarter/map.json', JSON.stringify({ ...map, view: 'quarter', pass: Array(4).fill('......'),
+      ground: { ...map.ground, size: [80, 40] }, actors: [{ ...map.actors[0], at: [36, 22] }],
+      exits: [{ id: 'exit_1', cell: [0, 2], opens: 'enemy-clear' }]
+    }))
     png('assets/bell/map-ground.png', 96, 64)
     const installed = { ...map, actors: [], actorAssets: {}, exits: [{ id: 'west', cell: [0, 2] }] }
     write('generated/rooms/bell/published.tscn', scene +
       'map_folder = "res://assets/bell"\nmap_json = ' + JSON.stringify(JSON.stringify(installed)) + '\n')
     write('generated/rooms/bell/2/room.tscn', scene)
 
-    const checks = ['CLOSED', 'OPEN_FRAME', 'MISSING', 'STAYED', 'OPENED', 'ARRIVED']
+    const checks = ['CLOSED', 'OPEN_FRAME', 'MISSING', 'LOCKED_NOTICE', 'COUNT_NOTICE', 'STAYED', 'OPEN_NOTICE', 'OPENED', 'ARRIVED',
+      'QUARTER_OUT_OF_RANGE', 'QUARTER_LOCKED', 'QUARTER_OPEN', 'QUARTER_OPEN_NOTICE_EXPIRED']
     const args = ['--fixed-fps', '60', '--script', 'res://test.gd']
     const source = run(project, ...args)
     for (const check of checks) expect(source).toContain(check + ' true')

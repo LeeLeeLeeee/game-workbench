@@ -793,8 +793,16 @@ for (const obstacle of ['wall', 'height'] as const) {
     const callout = room().locator('.room-blocked-entry')
     const marks = room().locator('.room-blocked-entry-mark')
     await expect(callout).toContainText('안쪽 칸 (1, 3)')
+    if (obstacle === 'height') {
+      await expect(callout).toContainText('높이를 맞추거나 계단을 놓으세요')
+      await expect(roomButton('판으로 저장')).toBeDisabled()
+      await expect(roomButton('Godot에서 해 보기')).toBeDisabled()
+      await expect(republish()).toBeDisabled()
+      await expect(room().getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
+    }
     await expect(marks).toHaveCount(2)
     await callout.getByRole('button', { name: '안쪽 칸 보기', exact: true }).click()
+    if (obstacle === 'height') await expect(roomButton('높이')).toHaveAttribute('aria-pressed', 'true')
     await expect(marks).toHaveCount(2)
     await expect(callout.getByRole('button', { name: '안쪽 한 칸 열기', exact: true })).toHaveCount(0)
     expect(readPlacement(game, sentDoodleRoom).pass).toEqual(placement.pass)

@@ -9,6 +9,7 @@ import { directionInfo } from '../../shared/maker/directions'
 import { parseStatus } from '../../shared/maker/files'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { readMapCompatibility } from '../maker/mapCompatibility'
+import { roomExitHeightBlocks } from '../../shared/maker/heightGeometry'
 import { isMapPictureFile, MAP_GROUND_MOTION, readRoomMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
 import { mapHeight } from '../../shared/maker/roomHeight'
 import { isMaterialSettings, readMaterialOutput } from '../../shared/maker/material'
@@ -675,6 +676,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         checked.set(roomPictureLoader, sha256(loader))
       }
       if (roomOutput) {
+        const [blocked] = roomExitHeightBlocks(roomOutput)
+        if (blocked) return { preview: { ...preview, state: 'blocked', reason: blocked.message } }
         const reason = mapRegistrationVersionProblem(roomOutput, readMapCompatibility(game))
         if (reason) return { preview: { ...preview, state: 'blocked', reason, nextAction: 'preview-height-room' } }
       }

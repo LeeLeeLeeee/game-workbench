@@ -6,6 +6,8 @@ const ARRIVAL := &"workbench_room_arrival"
 const KEY_RUN := "key_run"
 const KEY_NOTICE_OUTLINE := 4
 const ENEMY := &"workbench_enemy"
+const DOOR_NOTICE_RADIUS_TILES := 0.5
+const OPEN_NOTICE_SECONDS := 2.0
 const PUBLISHED_ROOMS := "res://generated/rooms"
 
 var _host: Node2D
@@ -25,6 +27,8 @@ var _asset: Dictionary
 var _last_exit := ""
 var _arrival_exit := ""
 var _notice := ""
+var _had_enemies := false
+var _open_notice_left := 0.0
 var _changing := false
 
 func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> void:
@@ -177,14 +181,19 @@ func _inside(id: String) -> Vector2:
 			return spot + Vector2(step.x * _room.tile_size, 0) if _room.view == "side" else _room.cell_center(cell + step)
 	return spot
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_fit_key_notice()
 	if _changing or _hero_down():
 		return
-	if get_tree().get_nodes_in_group(ENEMY).is_empty():
+	_open_notice_left = maxf(0.0, _open_notice_left - delta)
+	var enemies := get_tree().get_node_count_in_group(ENEMY)
+	if enemies > 0:
+		_had_enemies = true
+	else:
 		for id: String in _closed.keys():
-			if _closed[id] == "enemy-clear":
-				open_exit(id)
+			if _closed[id] == "enemy-clear" and open_exit(id) and _had_enemies:
+				_open_notice_left = OPEN_NOTICE_SECONDS
+		_had_enemies = false
 	var mover := _player()
 	if not is_instance_valid(mover):
 		return
@@ -194,11 +203,41 @@ func _process(_delta: float) -> void:
 		_notice = ""
 	if id != _arrival_exit:
 		_arrival_exit = ""
-	if _notice.is_empty() and id != _arrival_exit and not _closed.has(id):
+	if _notice.is_empty() and not id.is_empty() and id != _arrival_exit and not _closed.has(id):
 		var link: Variant = _exits[id].get("link")
 		if link is Dictionary:
 			_follow(link)
-	_label.text = _notice if not _notice.is_empty() else "" if id.is_empty() else door_name(id)
+	if not _notice.is_empty():
+		_label.text = _notice
+		return
+	if _open_notice_left > 0.0:
+		_label.text = "문이 열렸습니다"
+		return
+	var nearby := _nearby_closed_exit(_room.to_local(mover.global_position))
+	_label.text = _locked_notice(nearby, enemies) if not nearby.is_empty() else "" if id.is_empty() else door_name(id)
+
+func _nearby_closed_exit(at: Vector2) -> String:
+	# Like pickups, measure from the player's foot in cell units in all three views.
+	var nearest := ""
+	var limit := DOOR_NOTICE_RADIUS_TILES * DOOR_NOTICE_RADIUS_TILES
+	for id: String in _closed:
+		var cell: Array = _exits[id].cell
+		var distance := _room.cell_distance_squared(at, Vector2i(int(cell[0]), int(cell[1])))
+		if distance > limit or (distance == limit and not nearest.is_empty()):
+			continue
+		nearest = id
+		limit = distance
+	return nearest
+
+func _locked_notice(id: String, enemies: int) -> String:
+	match _closed[id]:
+		"enemy-clear":
+			return "%s · 남은 적 %d" % [door_name(id), enemies]
+		"key":
+			return "%s · 열쇠 필요" % door_name(id)
+		"switch":
+			return "%s · 스위치 필요" % door_name(id)
+	return door_name(id)
 
 ## How play text names an exit's door (W60f review 8): 「「west」 문」 for a 「출구 이름」 typed in the editor, plain 「문」
 ## for a name the editor gave (exit_1), which players never see.
