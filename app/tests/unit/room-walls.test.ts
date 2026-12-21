@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
-import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, roomWallPiece, surroundRoom, type RoomWallSets } from '../../src/shared/maker/roomWalls'
+import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, roomWallPiece, surroundRoom, wallReloadProblem, type RoomWallSets } from '../../src/shared/maker/roomWalls'
 
 const six = { masks: { 68: 0, 17: 1, 20: 2, 65: 3, 64: 4, 1: 5 }, fallback: 3 }
 const ten = { ...six, masks: { ...six.masks, 5: 6, 80: 7, 4: 8, 16: 9 } }
@@ -48,4 +48,24 @@ it('surrounds a fresh room with six pieces without needing a fallback', () => {
   expect(bordered.wallPieces[0][0]).toBe(2)
   expect(bordered.wallPieces[7][7]).toBe(3)
   expect(roomWallFallbacks(bordered, wallSets)).toEqual([])
+})
+
+it.each(['top-down', 'quarter'] as const)('refuses a smaller %s variant bank without altering the placed wall', (view) => {
+  const top = view === 'top-down'
+  const set = { ...wallSets.gray_wall, ...(top ? { view: 'top-down' as const } : {}), box: { variants: Array(top ? 2 : 4).fill({}) } }
+  const old = { gray_wall: set }
+  const room = paintRoomWalls({ ...writeMapOutput(legacy, {}), view }, [[2, 3]], 'gray_wall', old)
+  const before = JSON.stringify(room)
+  expect(wallReloadProblem(room, old, old)).toBeNull()
+  expect(wallReloadProblem(room, old, { gray_wall: { ...set, box: { variants: Array(top ? 1 : 2).fill({}) } } }))
+    .toMatch(/gray_wall.*2,3.*변형.*2.*1/)
+  expect(wallReloadProblem(room, old, {})).toMatch(/gray_wall.*2,3/)
+  expect(JSON.stringify(room)).toBe(before)
+})
+
+it('roomedit review 4 rejects swapped quarter masks even when the numbers are present', () => {
+  const room = resolveRoomWalls(paintRoomWalls(writeMapOutput(legacy, {}), [[2, 3]], 'gray_wall', wallSets), wallSets, writeMapOutput(legacy, {}))
+  const set = { ...wallSets.gray_wall, high: { 3: { width: 1, height: 1, data: new Uint8Array(4) } } }
+  expect(wallReloadProblem(room, { gray_wall: set }, { gray_wall: { ...set, masks: { ...set.masks, 68: 1, 17: 0 } } }))
+    .toMatch(/gray_wall.*2,3.*조각/)
 })

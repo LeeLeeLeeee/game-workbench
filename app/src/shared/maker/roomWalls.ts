@@ -678,3 +678,45 @@ export function pickClosedFrame<T extends WallExit>(room: Pick<MapV2, 'view' | '
   if ((wanted && !wanted.frameFlip) || props[exit.frame].exitWallHeight) delete next.frameFlip
   return next
 }
+
+/** Check the working placement, including strokes that have not reached disk yet. */
+export function wallReloadProblem(room: RoomPlacement, old: RoomWallSets, next: RoomWallSets): string | null {
+  function mismatch(name: string, at: string) {
+    const before = old[name]
+    const after = next[name]
+    const saved = room.wallSets.find(set => set.name === name)
+    if (!after) return `${name} · ${at} · 이 방에 맞는 벽 세트 없음`
+    if (before && (!!before.box !== !!after.box || before.view !== after.view) ||
+        saved && room.view === 'quarter' && (saved.shape === 'box') !== !!after.box) {
+      return `${name} · ${at} · 벽 모양이 달라짐`
+    }
+    if (before && room.view === 'quarter' && !before.box) {
+      const masks = new Set([...Object.keys(before.masks), ...Object.keys(after.masks)])
+      if (before.fallback !== after.fallback || [...masks].some(mask => before.masks[Number(mask)] !== after.masks[Number(mask)])) {
+        return `${name} · ${at} · 벽 조각 배정이 달라짐`
+      }
+    }
+    const size = saved ?? before
+    if (size && (size.height !== after.height || size.lowHeight !== after.lowHeight)) return `${name} · ${at} · 벽 높이가 달라짐`
+    const count = (set?: RoomWallSet) => (set?.box?.variants.length ?? 0) / (isQuarterBoxSet(set) ? 2 : 1)
+    if (count(before) > count(after)) return `${name} · ${at} · 변형 ${count(before)}개에서 ${count(after)}개로 줄어듦`
+    return null
+  }
+
+  const checked = new Set<string>()
+  for (const [y, row] of room.walls.entries()) for (const [x, key] of row.entries()) {
+    if (!key) continue
+    const name = wallName(key)
+    if (!checked.has(name)) {
+      const problem = mismatch(name, `칸 (${x},${y})`)
+      if (problem) return problem
+      checked.add(name)
+    }
+    const index = room.wallPieces[y][x]
+    const bank = key.endsWith(':low') ? 'low' : 'high'
+    if (index >= 0 && !next[name].box && !Object.hasOwn(next[name][bank], index)) {
+      return `${name} · 칸 (${x},${y}) · 벽 조각 ${index} 없음`
+    }
+  }
+  return room.version === 3 && room.heightFaces ? mismatch(room.heightFaces, '높이 옆면') : null
+}

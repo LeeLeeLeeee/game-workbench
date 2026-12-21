@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlaceme
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomLights } from '../../src/shared/maker/roomLight'
 import { parseRoomVersions, roomChangeCount, roomChangeSummary, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
-import { copyRoomExample, floor, lava, legacyRoom, placementPath, roomTiles } from '../fixtures/rooms'
+import { copyRoomExample, floor, lava, legacyRoom, placementPath, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
 
@@ -387,4 +387,36 @@ it('saves side exit links, fills an unused return exit, and lists only existing 
   rmSync(join(game, 'assets/characters', room), { recursive: true })
   const source = openRoom(game, sentDoodleRoom)
   expect(roomExitDestination(source.linkRooms ?? [], source.placement.exits[0].link)).toBeUndefined()
+})
+
+it('roomedit review 5 refuses a new link if its destination disappeared while queued', async () => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const target = openRoom(game, room)
+  const added = saveRoom(game, room, randomUUID(), target.revision, { ...target.placement, exits: [{ id: 'west', cell: [0, 3] }] }, false)
+  if (!added.ok) throw new Error(added.message)
+  const source = openRoom(game, sentDoodleRoom)
+  expect(saveRoom(game, room, randomUUID(), added.revision, target.placement, false)).toMatchObject({ ok: true })
+  expect(saveRoom(game, sentDoodleRoom, randomUUID(), source.revision, { ...source.placement,
+    exits: [{ id: 'east', cell: [31, 3], link: { room, exit: 'west' } }] }, false))
+    .toMatchObject({ ok: false, draft: expect.any(String), message: expect.stringMatching(/west/) })
+})
+
+it.each(['등록본', '제작본'])('roomedit review 6 warns about old names in the %s without overwriting the work copy', async (copy) => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const source = openRoom(game, sentDoodleRoom)
+  const added = saveRoom(game, sentDoodleRoom, randomUUID(), source.revision, { ...source.placement, exits: [{ id: 'east', cell: [31, 3] }] }, false)
+  if (!added.ok) throw new Error(added.message)
+  const target = openRoom(game, room)
+  const dir = copy === '등록본' ? registeredRoomPath(game, room) : join(game, 'art/make', room)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'map.json'), JSON.stringify({ ...target.placement, exits: [{ id: 'west', cell: [0, 3], link: { room: sentDoodleRoom, exit: 'east' } }] }))
+  const before = readFileSync(placementPath(game, room))
+  expect(saveRoom(game, sentDoodleRoom, randomUUID(), added.revision, { ...source.placement,
+    exits: [{ id: 'gate', cell: [31, 3] }] }, false, undefined, [{ from: 'east', to: 'gate' }]))
+    .toMatchObject({ ok: true, returnLinkProblem: expect.stringContaining(copy) })
+  expect(readFileSync(placementPath(game, room))).toEqual(before)
 })
