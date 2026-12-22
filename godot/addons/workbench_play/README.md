@@ -144,7 +144,7 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 
 게임 설정 → 게임 → 자세히에서 걷기·쏘기·맞음·쓰러짐 동작 이름을 정합니다. 기본 이름은 「걷기」, 「쏘기」, 「맞음」, 「쓰러짐」입니다. 맞음과 쓰러짐을 기본 이름으로 두었는데 그 동작이 없으면 aixel의 기본 동작 이름인 「맞기」와 「쓰러지기」를 찾습니다. 방 「해 보기」는 세 시점 모두 주인공에게 이 설정을 적용합니다. 동작은 방향 그림과 반전을 따릅니다. 멈추면 기준 그림으로 돌아가며, 옆모습 방은 「대기」와 「뛰기」도 재생합니다. 스킬이 고른 공격 그림이 있으면 그 그림을 먼저 씁니다.
 
-직접 짠 게임에서는 필요한 캐릭터에 `CharacterMotion` 노드를 붙입니다. `Sprite2D`에 기준 그림을 표시하고 오프셋을 발밑에 맞춘 뒤 `setup`에 넘깁니다. 옆모습이면 `{"side": true}`, 기준 그림의 등록 이름이 다르면 `{"baseMotion": "idle"}` 옵션을 넘깁니다.
+직접 짠 게임에서는 필요한 캐릭터에 `CharacterMotion` 노드를 붙입니다. `Sprite2D`에 기준 그림을 표시하고 오프셋을 발밑에 맞춘 뒤 `setup`에 넘깁니다. 옆모습이면 `{"side": true}`, 기준 그림의 등록 이름이 다르면 `{"baseMotion": "idle"}` 옵션을 넘깁니다. 칸이 기준 그림보다 넓은 동작은 좌우로 똑같이 넓힌 것으로 보고, 늘어난 폭의 절반만큼 발 기준점을 옮겨 몸을 제자리에 그립니다.
 
 ```gdscript
 const CharacterMotion = preload("res://addons/workbench_play/character_motion.gd")
@@ -211,7 +211,7 @@ func control_hero(room, hero: Sprite2D, asset_file: String) -> void:
 	body.setup(room, hero, hero, asset_file)
 ```
 
-`setup`에는 `map.gd`로 연 방, 발밑이 위치인 노드, 그 노드의 `Sprite2D`, `map.json`의 `actorAssets` 그림 경로를 넘깁니다. 그림은 걷는 쪽으로 뒤집습니다(옆모습 그림은 오른쪽을 본다고 봅니다). 그림이 시트에서 잘라 쓰는 `Sprite2D`(`region_enabled`)이고 그림 옆 `asset.json`에 같은 칸 크기의 「대기」, 「뛰기」(없으면 「걷기」)가 있으면 서 있을 때와 움직일 때 그 동작을 재생합니다. 게임이 공격 같은 다른 동작을 재생하는 동안에는 `animate`를 `false`로 둡니다. `player_input`을 `false`로 두면 키를 읽지 않고, 게임이 `step(delta, 방향, 점프)`를 직접 부릅니다(`side_fight.gd`가 적을 이렇게 움직입니다).
+`setup`에는 `map.gd`로 연 방, 발밑이 위치인 노드, 그 노드의 `Sprite2D`, `map.json`의 `actorAssets` 그림 경로를 넘깁니다. 그림은 걷는 쪽으로 뒤집습니다(옆모습 그림은 오른쪽을 본다고 봅니다). 그림이 시트에서 잘라 쓰는 `Sprite2D`(`region_enabled`)이고 그림 옆 `asset.json`에 칸 높이가 같고 너비가 같거나 좌우로 똑같이 넓힌 「대기」, 「뛰기」(없으면 「걷기」)가 있으면 서 있을 때와 움직일 때 그 동작을 재생합니다. 게임이 공격 같은 다른 동작을 재생하는 동안에는 `animate`를 `false`로 둡니다. `player_input`을 `false`로 두면 키를 읽지 않고, 게임이 `step(delta, 방향, 점프)`를 직접 부릅니다(`side_fight.gd`가 적을 이렇게 움직입니다).
 
 조정 값은 `speed`(초당 픽셀), `jump_cells`(뛰는 높이, 칸), `rise_seconds`(꼭대기까지 걸리는 초), `box_cells`(부딪치는 상자의 너비와 높이, 칸)입니다. 상자 높이는 기본 0.9칸이라 방의 한 칸 높이 문으로 들어갑니다. 지금 상태는 `facing`(1 오른쪽, -1 왼쪽), `on_floor`, `velocity`로 읽습니다. 방 확인 장면(`room_preview.gd`)은 옆모습 방에서 이 노드로 주인공을 움직이고, 창을 채우는 정수 배율 카메라로 주인공을 따라가며, 방 밖은 보여 주지 않습니다.
 

@@ -20,6 +20,7 @@ var _base: Dictionary
 var _base_name: String
 var _idle_name: String
 var _anchor: Vector2
+var _anchor_width: float # The canvas _anchor is on; wider motions grow on both sides of it.
 var _side: bool
 var _room_feet: bool
 var _sheets: Dictionary = {}
@@ -57,8 +58,13 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_anchor = -rect.position
 	if sprite.flip_h:
 		_anchor.x = rect.size.x - _anchor.x
+	_anchor_width = rect.size.x
 	if not _room_feet and _idle_name != "":
 		var base: Variant = _asset.motions.get("기준그림")
+		var idle_width := _positive_int(available[_idle_name].get("frameWidth"))
+		if idle_width > 0:
+			_anchor.x = Directions.widened_x(_anchor.x, _anchor_width, idle_width)
+			_anchor_width = idle_width
 		_anchor = Directions.picture_anchor(available[_idle_name], base if base is Dictionary else {}, _anchor)
 	facing = (Vector2.LEFT if sprite.flip_h else Vector2.RIGHT) if _side else Vector2.ZERO
 	var settings := _read(SETTINGS)
@@ -323,7 +329,7 @@ func _place(size: Vector2, flip: bool, ground: Variant) -> void:
 		_sprite.offset += size / 2.0
 
 func _picture_origin(size: Vector2, flip: bool, ground: Variant) -> Vector2:
-	var anchor := _anchor
+	var anchor := Vector2(Directions.widened_x(_anchor.x, _anchor_width, size.x), _anchor.y)
 	if ground != null and not _room_feet:
 		anchor.y = float(ground)
 	return Vector2(anchor.x - size.x if flip else -anchor.x, -anchor.y)

@@ -342,7 +342,10 @@ export function roomResources(game: string, settings: MapSettings,
       const image = new PNG({ width, height })
       PNG.bitblt(sheet, image, 0, 0, width, height, 0, 0)
       const base = meta.motions.기준그림
-      const anchor = actorAnchor(frame) ?? actorAnchor(base)
+      const baseAnchor = actorAnchor(base)
+      // The base picture's anchor on a wider idle canvas, as directions.gd picture_anchor works it out.
+      const grown = isRecord(base) && typeof base.frameWidth === 'number' ? Math.floor((width - base.frameWidth) / 2) : 0
+      const anchor = actorAnchor(frame) ?? (baseAnchor && [baseAnchor[0] + grown, baseAnchor[1]])
       const groundY = actorGround(frame) ?? actorGround(base)
       const imported = imports.get(join(game, from).normalize('NFC'))
       actors[name] = {

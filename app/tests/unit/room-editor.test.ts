@@ -447,6 +447,10 @@ it('prefers the registered base picture to walking when there is no idle motion'
   writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { ...motions,
     '서 있기': { ...standing, directionGroundY: 53 } } })
   expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([41, 53])
+  // W139: a base canvas ten columns narrower on each side puts the same anchor ten columns further on the idle.
+  writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { ...motions,
+    기준그림: { ...frame, frameWidth: 60 }, '서 있기': standing } })
+  expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([51, 58])
 })
 
 it('uses the imported foot row for actor previews and scenes and lets the room override it', () => {

@@ -206,6 +206,7 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var motions: Variant = actor.registration.get("motions")
 	var fighter := {"node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
 		"asset_path": file.get_base_dir().path_join("asset.json"), "anchor": actor.anchor,
+		"anchor_width": float(asset.get("size", [0, 32])[0]),
 		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
 		"asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
@@ -250,8 +251,7 @@ func _play_options(fighter: Dictionary, view: String) -> Dictionary:
 				return {}
 			var sprite: Sprite2D = fighter.sprite
 			var size := Vector2(picture.width, picture.height)
-			var x: float = fighter.anchor.x - picture.width if picture.flip else -fighter.anchor.x
-			var origin := Vector2(x, -_picture_ground(fighter, picture))
+			var origin := Vector2(_picture_x(fighter, picture.width, picture.flip), -_picture_ground(fighter, picture))
 			if sprite.centered:
 				origin -= size / 2.0
 			return {"rect": Rect2(origin, size), "frames": picture.columns * picture.rows,
@@ -484,7 +484,7 @@ func _face(fighter: Dictionary, left: bool) -> void:
 		return
 	var width: float = sprite.get_rect().size.x
 	sprite.flip_h = left
-	sprite.offset.x = fighter.anchor.x - width if left else -fighter.anchor.x
+	sprite.offset.x = _picture_x(fighter, width, left)
 
 func _character_motion(fighter: Dictionary) -> Node:
 	if is_same(fighter, player) and is_instance_valid(_host) and "character_motion" in _host:
@@ -515,8 +515,7 @@ func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO)
 		sprite.vframes = picture.rows
 		fighter.sheet = picture.motion
 		sprite.flip_h = picture.flip
-		var x: float = fighter.anchor.x - picture.width if picture.flip else -fighter.anchor.x
-		sprite.offset = Vector2(x, -_picture_ground(fighter, picture))
+		sprite.offset = Vector2(_picture_x(fighter, picture.width, picture.flip), -_picture_ground(fighter, picture))
 	sprite.frame = clampi(frame, 0, sprite.hframes * sprite.vframes - 1)
 	sprite.set_meta(&"workbench_motion", picture.motion)
 	sprite.set_meta(&"workbench_cut", sprite.frame)
@@ -549,11 +548,16 @@ func _motion_picture(fighter: Dictionary, choice: Dictionary) -> Dictionary:
 			if width > 0 and height > 0:
 				var texture := _texture(fighter.folder.path_join(name + ".png"))
 				if texture != null:
-					sheet = {"texture": texture, "width": width,
+					sheet = {"texture": texture, "width": width, "height": height,
 						"columns": maxi(1, texture.get_width() / width), "rows": maxi(1, texture.get_height() / height)}
 		fighter.pictures[name] = sheet
 	var picture: Dictionary = fighter.pictures[name]
 	return picture.merged(choice) if not picture.is_empty() else {}
+
+## The picture's left edge from the feet; a canvas wider than the placed picture's grew on both sides.
+func _picture_x(fighter: Dictionary, width: float, flip: bool) -> float:
+	var x := Directions.widened_x(fighter.anchor.x, fighter.anchor_width, width)
+	return x - width if flip else -x
 
 func _picture_ground(fighter: Dictionary, picture: Dictionary) -> float:
 	return fighter.anchor.y if fighter.room_feet else float(picture.get("groundY", fighter.anchor.y))
