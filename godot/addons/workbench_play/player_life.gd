@@ -77,7 +77,8 @@ func _fall_down() -> void:
 		body.set("animate", false)
 	reaction_picture = _state_motion != null and _state_motion.report_state("defeat")
 	if not _fall.is_empty():
-		# A swing may have left its sheet on the picture (side_fight.gd uses hframes).
+		# A swing may have left its sheet on the picture (side_fight.gd uses hframes); the feet are in the same place on both.
+		_picture.offset.x -= (_fall.size.x - _picture.get_rect().size.x) / 2.0
 		_picture.hframes = 1
 		_picture.vframes = 1
 		_picture.frame = 0
@@ -138,7 +139,8 @@ func _swap(packed: PackedScene) -> void:
 	if current:
 		tree.current_scene = fresh
 
-## 「쓰러짐」 from asset.json when its frames are the size of the picture on show; empty otherwise.
+## 「쓰러짐」 from asset.json when its frames are the size of the picture on show, or grew by the same columns on both sides
+## of it (an even number wider); empty otherwise.
 func _fall_motion(asset_file: String) -> Dictionary:
 	if _picture == null or not _picture.region_enabled or asset_file.is_empty():
 		return {}
@@ -152,7 +154,10 @@ func _fall_motion(asset_file: String) -> Dictionary:
 	var size := _picture.region_rect.size
 	for name: String in FALL_MOTIONS:
 		var entry: Variant = asset.motions.get(name)
-		if not entry is Dictionary or Vector2(entry.get("frameWidth", 0), entry.get("frameHeight", 0)) != size:
+		if not entry is Dictionary:
+			continue
+		var cut := Vector2(entry.get("frameWidth", 0), entry.get("frameHeight", 0))
+		if cut.x <= 0 or cut.y != size.y or fmod(cut.x - size.x, 2.0) != 0.0:
 			continue
 		var durations: Variant = entry.get("durations")
 		if not durations is Array or durations.is_empty() \
@@ -160,7 +165,7 @@ func _fall_motion(asset_file: String) -> Dictionary:
 			continue
 		var texture := _texture(folder.path_join(name + ".png"))
 		if texture != null:
-			return {"texture": texture, "durations": durations, "size": size}
+			return {"texture": texture, "durations": durations, "size": cut}
 	return {}
 
 ## Plays once and keeps the last frame.

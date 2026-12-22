@@ -27,7 +27,7 @@ import { buildTilePlan, persistTileKind } from './aixelTileImport'
 import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
   checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
-  readAixelLayout, renameReactionMotions, sameHand
+  readAixelLayout, renameReactionMotions, sameHand, widenHand
 } from './aixelMerge'
 import { isGroundY, readDirections } from './layout'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
@@ -260,7 +260,8 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
           bundleFrames: after, lostFrames, values, gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0, ...shadowKeep })
       }
       // A hand kept from the game follows its cuts like the other frame values.
-      const movedHand = mapping.byId ? moveHand(local?.hand, mapping.at, after) : local?.hand
+      const widened = widenHand(local?.hand, local?.frameWidth, next.motion.frameWidth)
+      const movedHand = mapping.byId ? moveHand(widened, mapping.at, after) : widened
       const canKeepHand = handFitsMotion(next.motion, movedHand)
       const bundleHandChanged = !oldHand || !sameHand(oldHand.value, next.motion.hand)
       if (localHandChanged && !sameHand(movedHand, next.motion.hand) && (bundleHandChanged || !canKeepHand)) {
@@ -744,10 +745,11 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const picked = takeCut && cut.pick === 'move'
       ? (frame: number) => cut.moves[handFrameId(motionId, frame)] ?? null
       : undefined
+    const oldHand = useLocal ? old?.hand : widenHand(old?.hand, old?.frameWidth, motion.frameWidth)
     if (!keepLayout && preserveHand) {
-      checkLocalHand(updated, follow ? moveHand(old?.hand, follow.at, motion.frameCount, picked) : old?.hand, bundleName)
+      checkLocalHand(updated, follow ? moveHand(oldHand, follow.at, motion.frameCount, picked) : oldHand, bundleName)
     } else if (follow && picked && lostHandFrames(old?.hand, follow.at).some(frame => picked(frame) !== null)) {
-      checkLocalHand(updated, moveHand(old?.hand, follow.at, motion.frameCount, picked, motion.hand ?? null), bundleName)
+      checkLocalHand(updated, moveHand(oldHand, follow.at, motion.frameCount, picked, motion.hand ?? null), bundleName)
     }
     if (moves && (takeCut || follow)) {
       const at = moves.mapping.at

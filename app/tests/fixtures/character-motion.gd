@@ -155,7 +155,7 @@ func _check_skill_during_hit(view: String, left := false) -> void:
 	_key(KEY_LEFT, false)
 	_key(KEY_DOWN, false)
 	if view == "side":
-		_check(pictures.motion == "맞음" and sprite.flip_h and sprite.offset == Vector2(-14, -9), "side hit turns about the feet")
+		_check(pictures.motion == "맞음" and sprite.flip_h and sprite.offset == Vector2(-12, -9), "side hit, two columns wider on each side, turns about the feet")
 	for i in 35:
 		play.step_check(input)
 	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(5.5, -10.5), "quarter": Vector2(7.5, -9.5)}

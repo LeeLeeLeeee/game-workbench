@@ -152,6 +152,17 @@ export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: Frame
   return result
 }
 
+/** A hand set on the old canvas, on the new one: aixel widens a motion by the same columns on both sides. */
+export function widenHand(hand: unknown, before: unknown, after: number): unknown {
+  if (!isRecord(hand) || typeof before !== 'number' || before === after || (after - before) % 2 !== 0) return hand
+  const added = (after - before) / 2
+  const move = (track: unknown) => !Array.isArray(track) ? track : track.map((frame: unknown) =>
+    isRecord(frame) && Array.isArray(frame.at) && typeof frame.at[0] === 'number'
+      ? { ...frame, at: [frame.at[0] + added, ...frame.at.slice(1)] } : frame)
+  return { ...hand, frames: move(hand.frames),
+    ...(isRecord(hand.hands) ? { hands: Object.fromEntries(Object.entries(hand.hands).map(([side, track]) => [side, move(track)])) } : {}) }
+}
+
 export function sameHand(first: unknown, second: unknown) {
   return isDeepStrictEqual(first ?? null, second ?? null)
 }

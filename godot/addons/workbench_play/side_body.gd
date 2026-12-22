@@ -191,7 +191,11 @@ func _read_motions(folder: String) -> void:
 		return
 	for name in ["대기", "뛰기", "걷기"]:
 		var entry: Variant = asset.motions.get(name)
-		if not entry is Dictionary or Vector2(entry.get("frameWidth", 0), entry.get("frameHeight", 0)) != _rest_region.size:
+		if not entry is Dictionary:
+			continue
+		# A wider canvas grew by the same columns on both sides, so its width differs by an even number.
+		var size := Vector2(entry.get("frameWidth", 0), entry.get("frameHeight", 0))
+		if size.x <= 0 or size.y != _rest_region.size.y or fmod(size.x - _rest_region.size.x, 2.0) != 0.0:
 			continue
 		var durations: Variant = entry.get("durations")
 		if not durations is Array or durations.size() != int(entry.get("frameCount", 0)) \
@@ -199,7 +203,7 @@ func _read_motions(folder: String) -> void:
 			continue
 		var texture := _texture(folder.path_join(name + ".png"))
 		if texture != null:
-			_motions[name] = {"texture": texture, "durations": durations, "loop": entry.get("loop", true)}
+			_motions[name] = {"texture": texture, "size": size, "durations": durations, "loop": entry.get("loop", true)}
 
 static func _texture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path, "Texture2D"):
@@ -219,7 +223,10 @@ func _animate(ms: float, moving: bool) -> void:
 		motion = want
 		_motion_ms = 0.0
 		_picture.texture = _rest_texture if want.is_empty() else _motions[want].texture
-		_picture.region_rect = _rest_region
+		var width := _picture.get_rect().size.x
+		_picture.region_rect = _rest_region if want.is_empty() else Rect2(_rest_region.position, _motions[want].size)
+		# The feet stay in the middle of what the canvas grew by, whichever way the picture faces.
+		_picture.offset.x -= (_picture.get_rect().size.x - width) / 2.0
 	if want.is_empty():
 		return
 	_motion_ms += ms
@@ -234,4 +241,4 @@ func _animate(ms: float, moving: bool) -> void:
 		if time < 0.0:
 			break
 		frame += 1
-	_picture.region_rect.position.x = frame * _rest_region.size.x
+	_picture.region_rect.position.x = frame * entry.size.x

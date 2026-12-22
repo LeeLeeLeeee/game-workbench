@@ -80,10 +80,21 @@ static func registered_anchor(entry: Dictionary) -> Variant:
 	return null
 
 
+## aixel widens a motion's canvas by the same columns on both sides, so an x on the base canvas moves by half of what the
+## width grew. Rounded down, like the middle of a picture with an odd width.
+static func widened_x(x: float, base_width: float, width: float) -> float:
+	return x + floorf((width - base_width) / 2.0)
+
+
+## The feet on `entry`'s own canvas. `saved` is already on it; the base picture's anchor moves with a wider canvas.
 static func picture_anchor(entry: Dictionary, base: Dictionary, saved: Vector2) -> Vector2:
 	var anchor: Variant = registered_anchor(entry)
 	if anchor == null:
 		anchor = registered_anchor(base)
+		var width: Variant = entry.get("frameWidth")
+		var base_width: Variant = base.get("frameWidth")
+		if anchor != null and (width is int or width is float) and (base_width is int or base_width is float):
+			anchor.x = widened_x(anchor.x, base_width, width)
 	var point: Vector2 = saved if anchor == null else anchor
 	var ground: Variant = ground_y(entry)
 	if ground == null:
