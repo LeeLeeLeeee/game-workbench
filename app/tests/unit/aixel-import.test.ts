@@ -1112,6 +1112,20 @@ it('keeps the cut IDs of the game sheet when the game picture is kept', () => {
   expect(gameAttack().hurtboxes).toEqual([{ id: 'torso', from: 0, to: 0 }])
 })
 
+it('W139: a game hand position moves with a sheet that grew by the same columns on both sides', () => {
+  writeMotionEdition(1, 'attack', 2, 4, 4)
+  importAixelBundle(bundle, game)
+  const grip = { at: [1, 2], pose: 'held', layer: 'front' }
+  const hand = { version: 1, source: 'marked', frames: [grip, null], hands: { left: [null, grip] } }
+  editGameAttack({ hand })
+  writeMotionEdition(2, 'attack', 2, 10, 4)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.choices).toEqual([])
+  expect(apply(plan)).toMatchObject({ status: 'updated' })
+  const moved = { ...grip, at: [4, 2] }
+  expect(gameAttack()).toMatchObject({ frameWidth: 10, hand: { ...hand, frames: [moved, null], hands: { left: [null, moved] } } })
+})
+
 it('asks about a game hand position on a removed cut before installing', () => {
   writeCutEdition(1, ['a', 'b', 'c'])
   importAixelBundle(bundle, game)
