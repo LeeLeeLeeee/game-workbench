@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
@@ -3104,6 +3104,87 @@ it.each(['before-commit', 'after-commit'] as const)('recovers room picture remov
   const { files } = JSON.parse(readFileSync(recordPath, 'utf8'))
   expect(files).toHaveProperty([retained.picture.file])
   expect(files).not.toHaveProperty([removed.file])
+})
+
+/** A published room whose picture was taken out while its game file was kept, with the picture back in the working room. */
+function roomWithReturnedPicture() {
+  const registered = registerNewRoom()
+  const name = 'new_room'
+  const loaderPath = join(game, 'addons/workbench_play/map.gd')
+  const loader = readFileSync(loaderPath, 'utf8')
+  if (!loader.includes('const PICTURE_API')) writeFileSync(loaderPath, loader + '\nconst PICTURE_API := 1\n')
+  const source = join(root, 'Returned.png')
+  const image = new PNG({ width: 10, height: 10 })
+  image.data.fill(255)
+  const bytes = PNG.sync.write(image)
+  writeFileSync(source, bytes)
+  const imported = importRoomPicture(game, name, source)
+  if (!imported.ok) throw new Error(imported.message)
+  const { picture } = imported
+  const save = (pictures: ReturnType<typeof openRoom>['placement']['pictures']) => {
+    const room = openRoom(game, name)
+    const result = saveRoom(game, name, randomUUID(), room.revision, { ...room.placement, pictures }, true)
+    if (!result.ok) throw new Error(result.message)
+    return result.revision
+  }
+  const choose = (decision: 'keep' | 'replace') => {
+    const prepared = publishRoom(game, name, openRoom(game, name).revision)
+    if (prepared.ok || !prepared.revision || !prepared.registration?.fileChoices) throw new Error(JSON.stringify(prepared))
+    const token = JSON.stringify({ token: prepared.registration.fileChoices.token, files: { [picture.file]: decision } })
+    return publishRoom(game, name, prepared.revision, undefined, { phase: 'prepared', token })
+  }
+  const recordedFiles = () => JSON.parse(readFileSync(join(game, 'art/make', name, 'registered-v2.json'), 'utf8')).files
+  expect(publishRoom(game, name, save([picture]))).toMatchObject({ ok: true })
+  save([])
+  expect(choose('keep')).toMatchObject({ ok: true })
+  expect(recordedFiles()).not.toHaveProperty([picture.file])
+  const gameFile = join(registered, picture.file)
+  expect(readFileSync(gameFile)).toEqual(bytes)
+  save([picture])
+  image.data[0] = 0
+  return { registered, name, picture, bytes, edited: PNG.sync.write(image), gameFile, save, choose, recordedFiles }
+}
+
+it('puts a picture back in the game when its kept file is unchanged', () => {
+  const { registered, name, picture, bytes, gameFile, save, choose, recordedFiles } = roomWithReturnedPicture()
+  const inode = statSync(gameFile).ino
+  expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(readFileSync(gameFile)).toEqual(bytes)
+  expect(statSync(gameFile).ino).toBe(inode)
+  expect(JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8')).pictures).toEqual([picture])
+  expect(recordedFiles()).toHaveProperty([picture.file])
+  save([])
+  expect(choose('replace')).toMatchObject({ ok: true })
+  expect(existsSync(gameFile)).toBe(false)
+})
+
+it.each(['keep', 'replace'] as const)('asks before a returned picture meets a different game file and can %s it', decision => {
+  const { registered, name, picture, bytes, edited, gameFile, choose, recordedFiles } = roomWithReturnedPicture()
+  writeFileSync(gameFile, edited)
+  const gameMap = readFileSync(join(registered, 'map.json'))
+  expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({
+    ok: false,
+    registration: {
+      files: expect.arrayContaining([{ path: picture.file, detail: '게임 파일과 제작본의 내용이 다름 · 게임 파일 유지 또는 보관 후 교체' }]),
+      fileChoices: { files: [{ path: picture.file, keep: true, replace: true }] }
+    }
+  })
+  expect(readFileSync(gameFile)).toEqual(edited)
+  expect(readFileSync(join(registered, 'map.json'))).toEqual(gameMap)
+
+  const result = choose(decision)
+  if (!result.ok) throw new Error(JSON.stringify(result))
+  expect(readFileSync(gameFile)).toEqual(decision === 'keep' ? edited : bytes)
+  expect(recordedFiles()).toHaveProperty([picture.file])
+  if (decision === 'replace') {
+    const backup = 'backups' in result ? result.backups?.find(file => file.path === picture.file) : undefined
+    if (!backup) throw new Error('Expected a backup for the replaced picture')
+    expect(readFileSync(join(game, backup.backup))).toEqual(edited)
+  }
+  // The answer holds until either side changes again.
+  expect(transfer.registrationPreview(game, name)?.state).toBe('current')
+  writeFileSync(gameFile, PNG.sync.write(new PNG({ width: 10, height: 10 })))
+  expect(transfer.registrationPreview(game, name)?.state).not.toBe('current')
 })
 
 it('stretches a quarter room through the middle without duplicating placements', () => {
