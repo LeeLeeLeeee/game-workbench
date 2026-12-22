@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "lamp_moth",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.main.png",
+      "at": "2026-11-26T14:52:40.726Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T14:56:29.356Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:59:41.200Z"
+    }
+  ]
+}

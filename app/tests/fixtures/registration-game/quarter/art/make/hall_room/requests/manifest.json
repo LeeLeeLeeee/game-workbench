@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "char": "hall_room",
+  "createdAt": "2026-11-26T22:05:22.617Z",
+  "specSha256": "f4c91c0de025e5c5aa00029d982fbd21893aa61a57ae11b417827afbc420bc2a",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "05-map",
+      "file": "requests/05-map.md",
+      "gate": true,
+      "outDir": "05-map"
+    }
+  ]
+}

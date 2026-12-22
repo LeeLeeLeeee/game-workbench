@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "tileSize": 32,
+  "repeat": "both",
+  "variants": 1,
+  "seams": [
+    [
+      {
+        "edge": "left",
+        "difference": 1.9791666666666667,
+        "inside": 3.859375,
+        "threshold": 9.7890625,
+        "score": 0.20218143123171056,
+        "ok": true,
+        "severity": "pass",
+        "detail": "시험 자료"
+      },
+      {
+        "edge": "right",
+        "difference": 1.9791666666666667,
+        "inside": 3.859375,
+        "threshold": 9.7890625,
+        "score": 0.20218143123171056,
+        "ok": true,
+        "severity": "pass",
+        "detail": "시험 자료"
+      },
+      {
+        "edge": "top",
+        "difference": 6.5625,
+        "inside": 22.96875,
+        "threshold": 38.453125,
+        "score": 0.17066233238520925,
+        "ok": true,
+        "severity": "pass",
+        "detail": "시험 자료"
+      },
+      {
+        "edge": "bottom",
+        "difference": 6.5625,
+        "inside": 22.96875,
+        "threshold": 38.453125,
+        "score": 0.17066233238520925,
+        "ok": true,
+        "severity": "pass",
+        "detail": "시험 자료"
+      }
+    ]
+  ]
+}

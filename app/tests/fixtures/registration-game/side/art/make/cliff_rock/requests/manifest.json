@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "char": "cliff_rock",
+  "createdAt": "2026-11-26T14:25:47.390Z",
+  "specSha256": "557b429b94601290008094e4e9daa0c4ab2131a155da6a70f17223676e0cdd62",
+  "view": "side",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-material",
+      "file": "requests/05-material.md",
+      "gate": true,
+      "outDir": "05-material"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 extends SceneTree
 
-class DoorImage extends "res://scripts/mine_room.gd":
+class DoorImage extends "res://scripts/side_room.gd":
 	var image: Image
 
 	func _box(x: float, y: float, w: float, h: float, ink: Color) -> void:
@@ -15,7 +15,7 @@ class DoorImage extends "res://scripts/mine_room.gd":
 func _initialize() -> void:
 	var folder := OS.get_cmdline_user_args()[0]
 	var door := DoorImage.new()
-	var closed := door.render(false).save_png(folder.path_join("mine-door-closed.png"))
-	var opened := door.render(true).save_png(folder.path_join("mine-door-open.png"))
+	var closed := door.render(false).save_png(folder.path_join("side-door-closed.png"))
+	var opened := door.render(true).save_png(folder.path_join("side-door-open.png"))
 	door.free()
 	quit(0 if closed == OK and opened == OK else 1)

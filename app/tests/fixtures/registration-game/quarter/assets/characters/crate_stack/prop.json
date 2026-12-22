@@ -1,0 +1,11 @@
+{
+  "footprint": [1, 1],
+  "tileSize": 32,
+  "anchor": [16, 48],
+  "collision": {
+    "x": 5,
+    "y": 45,
+    "width": 22,
+    "height": 3
+  }
+}

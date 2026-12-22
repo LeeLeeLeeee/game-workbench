@@ -15,7 +15,7 @@ def write(path, value):
 
 
 def migrate(game, reference):
-    mine = game.name == "ember-miner"
+    side = game.name == "side"
     data = read(game / "data/rooms/room_1.json")
     assets = game / "assets/characters"
     folder = assets / data["map"]
@@ -30,9 +30,9 @@ def migrate(game, reference):
     for terrain in room["terrains"]:
         solid = terrain["id"] in data["solid"]
         terrain["pass"] = "block" if solid else "walk"
-        if mine and not solid:
+        if side and not solid:
             terrain["draw"] = False
-    if mine:
+    if side:
         room["passEdits"] = [
             {"x": x, "y": y, "pass": "platform"}
             for y, row in enumerate(room["terrain"][1:-1], 1)
@@ -41,12 +41,12 @@ def migrate(game, reference):
         ]
 
     exit_data = {"id": "door", "cell": data["doors"][0]["cell"]}
-    if mine:
+    if side:
         for key, state in (("frame", "closed"), ("openFrame", "open")):
             name = f"d2_door_{state}"
             door = assets / name
             door.mkdir(exist_ok=True)
-            shutil.copyfile(reference / f"mine-door-{state}.png", door / f"{name}.png")
+            shutil.copyfile(reference / f"side-door-{state}.png", door / f"{name}.png")
             write(door / "prop.json", {"version": 1, "anchor": [17, 53], "footprint": [1, 1]})
             exit_data[key] = name
     room["exits"] = [exit_data]
@@ -54,11 +54,11 @@ def migrate(game, reference):
     tile = room["tileSize"]
     def at(cell):
         x, y = cell
-        if mine:
+        if side:
             return [(2 * x + 1) * tile // 2, (y + 1) * tile]
         return [(x - y + rows) * tile // 2, (x + y + 1) * tile // 4]
 
-    hero = "wick_hero" if mine else "archive_hero"
+    hero = "cliff_hero" if side else "hall_hero"
     enemy = data["waves"][0]["enemies"][0]["kind"]
     placements = [(hero, data["playerStart"], "player")]
     placements.extend((enemy, cell, "spawn") for cell in data["spawnPoints"])
@@ -84,5 +84,5 @@ def migrate(game, reference):
 
 if __name__ == "__main__":
     reference = Path(sys.argv[1])
-    for name in ("ink-archive", "ember-miner"):
+    for name in ("quarter", "side"):
         migrate(reference / name, reference)

@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "char": "cliff_room",
+  "manifestSha256": "9d3e7629254975f8e8fc7a5696385e895d7f568033cf183e28b22f47a7be994b",
+  "updatedAt": "2026-11-26T22:19:56.074Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T22:14:03.047Z",
+      "endedAt": "2026-11-26T22:15:09.580Z",
+      "handled": ["d1"],
+      "outputs": [
+        {
+          "file": "01-design/design-v1.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": ["01-design/design-v1.png", "01-design/design-v2.png"],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T22:16:26.465Z",
+      "endedAt": "2026-11-26T22:16:26.510Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "칸 색상표"
+        },
+        {
+          "file": "02-pixel/pixel-4x.png",
+          "label": "칸 색상표 4배"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "01-design/design-v1.png": "1f4e26b262ab42843c1291dfa90a1b33bb32186de0d2594f99764958fed9bc95"
+      }
+    },
+    "05-map": {
+      "state": "done",
+      "attempt": 2,
+      "startedAt": "2026-11-26T22:19:00.152Z",
+      "endedAt": "2026-11-26T22:19:00.164Z",
+      "handled": ["d2", "d3"],
+      "outputs": [
+        {
+          "file": "map.json",
+          "label": "Godot용 배치 초안"
+        },
+        {
+          "file": "map-preview.png",
+          "label": "배치 미리보기"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "terrain",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "props",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "resources",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "preview",
+          "ok": true,
+          "detail": "시험 자료"
+        }
+      ],
+      "message": "시험 자료",
+      "inputs": {
+        "02-pixel/pixel.png": "4c363aa9eae9ca7dea4175a12ca2e0df3470edfa50ebce7efc95c37cabe3d78c",
+        "../cliff_tiles16/spec.json": "5d541f24e025215d92ef29fdf623eab8165fc3d0dc500d0c711e1dad37c3100b",
+        "../cliff_tiles16/status.json": "1a3d58036cfffce621edf5ebc51d1175b2eb59ded8e7e7b4b23ed4211efbd862",
+        "../cliff_tiles16/tileset.json": "118af02afcc8fa765df4bcb1621897bac15c83392257004547ea0a633e42b15e",
+        "../cliff_tiles16/tiles.png": "1c8138d608de2c2b449e8d5b9d03b8635d503fefc3cef651b691cc986b111613",
+        "../wood_cart/spec.json": "25c061d108264ce95b76e864d066e50c208406e146662ab049bca195480c0537",
+        "../wood_cart/status.json": "3c04f585a22c4130021f4182e38aab2f98b8fae272e1ccd1221defcbbb2dd772",
+        "../wood_cart/prop.json": "8da19ecf654789ea0f807dc3e570d8a17fbb8769acdd0fcd05913328e37ad74c",
+        "../wood_cart/wood_cart.png": "99ae19d05d4ccb4cd1f8039838f685b0c96fa882f2cb9e2ba5335357456f8d28"
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "kind": "tileset",
+  "char": "hall_tiles",
+  "createdAt": "2026-11-26T15:27:21.350Z",
+  "tileset": {
+    "tileSize": 32,
+    "view": "quarter",
+    "layout": 16,
+    "upper": {
+      "source": "asset",
+      "name": "stone_floor"
+    },
+    "lower": {
+      "source": "words",
+      "description": "얕은 물: 옅은 물결"
+    }
+  },
+  "criteria": {
+    "grid": {
+      "cols": 416,
+      "rows": 208
+    },
+    "palette": {
+      "file": "palettes/game.gpl",
+      "colors": ["#0d0f1a", "#1c2233", "#2e3a55", "#46597d", "#7b8fb3", "#f2e8cf", "#d9c79e", "#b39a6b", "#7d6544", "#5a3b24", "#8a5a34", "#b98252", "#e0b27a", "#3b2a1e", "#a8323a", "#d65a4f", "#f0c75e", "#fff4d6", "#3e6b5a", "#6fa38a", "#5b3f6e", "#2a1d2e", "#c7d2e8", "#ffffff"]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": "classic-rpg",
+    "description": "시험 자료",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  },
+  "styleRef": null
+}

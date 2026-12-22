@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "char": "hall_hero",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v6.main.png",
+      "at": "2026-11-26T14:46:13.096Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T15:08:07.783Z"
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "char": "crate_stack",
+  "manifestSha256": "97a8bf83e61bdf3e590b66b5ad5eb6917b73fff80eca42e8ffdea8fb59931797",
+  "updatedAt": "2026-11-26T14:46:23.707Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:31:57.845Z",
+      "endedAt": "2026-11-26T14:33:44.129Z",
+      "handled": ["d1"],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": ["01-design/design-v1.png", "01-design/design-v2.png"],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:39:56.100Z",
+      "endedAt": "2026-11-26T14:40:05.409Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "01-design/design-v2.png": "40c6bec9b62b2323a3b25c7127c2481859939535212c7c3d9f00ff9b136502bb"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:40:05.412Z",
+      "endedAt": "2026-11-26T14:40:05.456Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "3bd5c522e007aef835d8ddf1c2584050cd92d2ec5a9aecb095059fbcd828c3d9"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:40:05.742Z",
+      "endedAt": "2026-11-26T14:41:27.141Z",
+      "handled": ["d2"],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "d5ffb8b36b34358e44be46aa0f47cc295e17db96c741272c44cfc7bc8a1dbfe2"
+      }
+    },
+    "05-prop": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:45:54.581Z",
+      "endedAt": "2026-11-26T14:45:56.742Z",
+      "handled": ["d3"],
+      "outputs": [
+        {
+          "file": "crate_stack.png",
+          "label": "프롭"
+        },
+        {
+          "file": "prop.json",
+          "label": "프롭 정보"
+        },
+        {
+          "file": "crate_stack.aseprite",
+          "label": "편집할 그림"
+        },
+        {
+          "file": "05-prop/review/placement-1x-light.png",
+          "label": "1배 · 밝은 바탕 · 기준점과 영역"
+        },
+        {
+          "file": "05-prop/review/placement-1x-dark.png",
+          "label": "1배 · 어두운 바탕 · 기준점과 영역"
+        },
+        {
+          "file": "05-prop/review/placement-4x-light.png",
+          "label": "4배 · 밝은 바탕 · 기준점과 영역"
+        },
+        {
+          "file": "05-prop/review/placement-4x-dark.png",
+          "label": "4배 · 어두운 바탕 · 기준점과 영역"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "anchor",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "collision",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "시험 자료"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "fd5b7fafa050b2426a4d00ab08ca4346c19b9d93fb274c70dc47ecc3656de230"
+      }
+    }
+  }
+}

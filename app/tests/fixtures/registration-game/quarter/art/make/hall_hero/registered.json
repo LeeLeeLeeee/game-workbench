@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "asset": "hall_hero",
+  "dir": "assets/characters/hall_hero",
+  "at": "2026-11-26T15:08:07.930Z",
+  "files": {
+    "base.aseprite": "2236c32bdeb48a43223f4cda9afa1434ff27474d9a5a2fa027080a7e4a563ad7",
+    "base.png": "00eb15c0eeaced322100c715ea1c34a069d60a5d6fed741c165d2bad0985a929",
+    "base.png.import": "5e3325b5fea2bf28c0eef375407f8ee33371763296fc53ebd26f8e27abd039b7",
+    "checks.json": "a2c113810addab0008ca431c9df7621a0636a73a395549b82e66d8b30c383718",
+    "defects.md": "f684457544eb0d154115c1c52c26e2650fe4e149cf9013ac993b67d15ee3bb5d",
+    "hints.json": "513329bca0e589b7a1f5b4204fe4653d8b14a779d8edb2e63191bfa2c8381483",
+    "outline-patches.json": "25e2fbdde5449c42602e1f7cdc2f2e6ef77f4d88faf71b6c2174e09bbc2fc33f",
+    "patches.json": "5ab36fbedc18a9b295bcb06f145a607724bc4acc6696591e1d57fce765789f6d",
+    "references.json": "0eba0b95bcdf07be4f7a4deca4dfdbe30f3d49a7a8d22aaeeabbd136f32d6f8d",
+    "touch.json": "dd5fe5fbbf09c0fa2b10741c963b9e3fa49b412c90eb28690c7b7dd0db247770"
+  }
+}

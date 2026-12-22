@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "char": "gem_icon",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.main.png",
+      "at": "2026-11-26T14:34:54.545Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T14:40:31.990Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:43:21.947Z"
+    },
+    {
+      "id": "d4",
+      "step": "05-item",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:44:54.525Z"
+    }
+  ]
+}

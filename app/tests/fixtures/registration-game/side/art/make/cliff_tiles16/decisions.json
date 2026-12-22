@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "char": "cliff_tiles16",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.png",
+      "at": "2026-11-26T16:12:53.256Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T16:32:17.005Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T21:58:39.568Z"
+    },
+    {
+      "id": "d4",
+      "step": "04-touch",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T22:04:34.567Z"
+    },
+    {
+      "id": "d5",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T22:11:32.546Z"
+    },
+    {
+      "id": "d6",
+      "step": "05-tileset",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T22:13:18.749Z"
+    }
+  ]
+}

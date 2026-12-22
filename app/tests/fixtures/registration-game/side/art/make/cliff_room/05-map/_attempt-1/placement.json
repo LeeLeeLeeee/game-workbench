@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "size": [30, 8],
+  "tileSize": 32,
+  "view": "side",
+  "terrain": [
+    ["words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "asset:cliff_rock", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색"],
+    ["words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색"],
+    ["words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색"],
+    ["words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색"],
+    ["words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "asset:cliff_rock", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색"],
+    ["words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "asset:cliff_rock", "asset:cliff_rock", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색"],
+    ["words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "asset:cliff_rock", "asset:cliff_rock", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색", "words:빈 하늘: 어두운 색"],
+    ["asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock", "asset:cliff_rock"]
+  ],
+  "props": [
+    {
+      "name": "wood_cart",
+      "x": 24,
+      "y": 6
+    }
+  ],
+  "terrains": [
+    {
+      "id": "asset:cliff_rock",
+      "name": "cliff_rock",
+      "color": "#685e57"
+    },
+    {
+      "id": "words:빈 하늘: 어두운 색",
+      "name": "빈 하늘: 어두운 색",
+      "color": "#0d0b0c"
+    }
+  ],
+  "missingTilesets": [],
+  "junctions": 0,
+  "preview": {
+    "size": [960, 256],
+    "origin": [0, 0]
+  }
+}

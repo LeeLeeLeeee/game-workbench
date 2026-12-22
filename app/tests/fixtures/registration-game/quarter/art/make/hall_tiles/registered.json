@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "asset": "hall_tiles",
+  "dir": "assets/characters/hall_tiles",
+  "at": "2026-11-26T21:58:15.647Z",
+  "files": {
+    "_stale-0054/README.txt": "72f23cb98dd84ecb2ea53e9d11d0cf1aec7dd8a0221d9e3c69f2a89555c9d0bf",
+    "_stale-0054/SHA256": "e4fcca30e1ad8728e492f3629dc260d84c12996d22d6ee0e5ebc348f5f057f38",
+    "_stale-0054/edits.json": "a311b0fd23d7e8c902472cce10f13550f680bf040209c7317d418124ff43b41f",
+    "_stale-0054/harmonize.json": "ce81ad13ac0d5cb7dd2d3726f1572c3b765ba41ce1fba724a7732e7d78d2acaa",
+    "_stale-0054/lower.png": "9e253ede1563b225d29a27ae36016f0666ee5e27de611813d9ba5682931082bf",
+    "_stale-0054/tiles.png": "660d35e74ef9638200a55ea75f90e7bd9bd3811ec2c8cf674083cc6cd846318c",
+    "checks.json": "1f6eba2e1587fece7b8c8ac775d3a964085f4f15445a27c396929bbf97129ec0",
+    "harmonize.json": "a955d367ae58662aceb311ada37ba15a8e2ef9781cc304e4cbc8ff15e421b37c",
+    "lower.png": "9e253ede1563b225d29a27ae36016f0666ee5e27de611813d9ba5682931082bf",
+    "tiles.png": "660d35e74ef9638200a55ea75f90e7bd9bd3811ec2c8cf674083cc6cd846318c"
+  }
+}

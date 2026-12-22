@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "kind": "material",
+  "displayName": "돌 바닥",
+  "palette": {
+    "file": "palettes/game.gpl",
+    "colors": ["#0d0f1a", "#1c2233", "#2e3a55", "#46597d", "#7b8fb3", "#f2e8cf", "#d9c79e", "#b39a6b", "#7d6544", "#5a3b24", "#8a5a34", "#b98252", "#e0b27a", "#3b2a1e", "#a8323a", "#d65a4f", "#f0c75e", "#fff4d6", "#3e6b5a", "#6fa38a", "#5b3f6e", "#2a1d2e", "#c7d2e8", "#ffffff"]
+  },
+  "motions": {
+    "tiles": {
+      "frameWidth": 32,
+      "frameHeight": 32,
+      "frameCount": 1
+    }
+  }
+}

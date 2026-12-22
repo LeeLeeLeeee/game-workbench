@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "char": "wood_cart",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.png",
+      "at": "2026-11-26T14:34:38.320Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T14:40:35.833Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:43:18.361Z"
+    },
+    {
+      "id": "d4",
+      "step": "05-prop",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:44:49.958Z"
+    }
+  ]
+}

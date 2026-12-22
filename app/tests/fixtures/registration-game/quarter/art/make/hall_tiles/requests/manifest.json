@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "char": "hall_tiles",
+  "createdAt": "2026-11-26T15:27:21.357Z",
+  "specSha256": "c19a2ce7421fee887dc2ca18183687b99dd4fc69f365acd21210e6ce1d1d21db",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-tileset",
+      "file": "requests/05-tileset.md",
+      "gate": true,
+      "outDir": "05-tileset"
+    }
+  ]
+}

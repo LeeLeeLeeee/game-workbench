@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "char": "stone_thrower",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.main.png",
+      "at": "2026-11-26T14:52:54.975Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:57:03.757Z"
+    }
+  ]
+}

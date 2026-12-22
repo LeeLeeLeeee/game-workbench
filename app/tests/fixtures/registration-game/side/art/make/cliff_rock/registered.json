@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "asset": "cliff_rock",
+  "dir": "assets/characters/cliff_rock",
+  "at": "2026-11-26T14:46:46.826Z",
+  "files": {
+    "checks.json": "1efa94b7987379b2624ebf88cdb568d1d2c9a5ace5049bc19175cc24388c030a",
+    "tiles.png": "ac63a03929e69d798eab1c4401c1ebfff98b8d84cc2a983794f85d7688124bfa",
+    "tiles.png.import": "0c449b7c44cde929b49c13874ade6b2add005481323ccaa3c1acd1e2d342174b"
+  },
+  "updatedAt": "2026-11-26T15:08:59.219Z"
+}

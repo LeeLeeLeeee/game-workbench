@@ -1,83 +1,36 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { cpSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { registrationPath } from '../../src/main/assets/registrationOutput'
-import { copyPreparedFixture } from './fixture-tree'
+import { copyFixtureTree } from './fixture-tree'
+
+/**
+ * Two small games whose assets are registered in the first (v1) format: a quarter-view one and a side-view one. Their
+ * pictures are made-up patterns; the recorded hashes, attempts and file lists have the shape the old writer left.
+ */
+export type RegistrationGame = 'quarter' | 'side'
 
 export const registrationGameMaterials = [
-  ['ink-archive', 'archive_floor'],
-  ['ember-miner', 'mine_rock']
+  ['quarter', 'stone_floor'],
+  ['side', 'cliff_rock']
 ] as const
 
-const commits = {
-  'ink-archive': '45b0e2be648a215130dff985ac481e7f730435d6',
-  'ember-miner': '3db87fe1738372e4d1e58e16cda5a73878c7d557'
-}
-export type RegistrationGame = keyof typeof commits
+export const registrationGameFolder = (name: RegistrationGame): string => join(__dirname, 'registration-game', name)
 
-const availability = new Map<string, string | null>()
-/** The checkout that holds the game's pinned commit, if any. */
-export function registrationGameRepository(name: RegistrationGame) {
-  const configured = process.env.WB_REGISTRATION_GAMES
-  const paths = [
-    ...(configured ? [join(configured, name)] : []),
-    join(homedir(), 'agent-lab/_lead/w69/kit/games', name),
-    join(homedir(), 'agent-lab/games', name)
-  ]
-  const key = JSON.stringify(paths)
-  if (availability.has(key)) return availability.get(key) ?? undefined
-  for (const path of paths) {
-    const result = spawnSync('git', ['-C', path, 'cat-file', '-e', commits[name] + '^{commit}'], { timeout: 60_000, killSignal: 'SIGKILL' })
-    if (result.error && 'code' in result.error && result.error.code === 'ETIMEDOUT') throw result.error
-    if (result.status !== 0) continue
-    availability.set(key, path)
-    return path
-  }
-  availability.set(key, null)
-  return undefined
-}
-
-export function missingRegistrationGame(...games: RegistrationGame[]) {
-  for (const name of games) {
-    if (registrationGameRepository(name)) continue
-    const configured = process.env.WB_REGISTRATION_GAMES
-      ? join(process.env.WB_REGISTRATION_GAMES, name) : `$WB_REGISTRATION_GAMES/${name} (not set)`
-    return `Requires Git commit ${commits[name]} in one of: ${configured}, ${join(homedir(), 'agent-lab/_lead/w69/kit/games', name)}, ${join(homedir(), 'agent-lab/games', name)}`
-  }
-  return undefined
-}
-
-function unpackRegistrationSnapshot(name: RegistrationGame, copy: string, paths: string[]) {
-  const git = ['-C', registrationGameRepository(name)!]
-  const full = paths.includes('.')
-  const archive = execFileSync('git', [...git, 'archive', commits[name], '--', ...(full ? [] : paths)],
-    { timeout: 60_000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 })
-  mkdirSync(copy, { recursive: true })
-  execFileSync('tar', ['-xf', '-', '-C', copy], { timeout: 60_000, killSignal: 'SIGKILL', input: archive })
-
-  // Ink Archive committed the installed tileset, but omitted these matching maker exports.
-  const maker = 'art/make/archive_tiles'
-  if (name !== 'ink-archive' || !(full || paths.includes('art/make') || paths.includes(maker))) return
-  for (const file of [
-    'lower.png', 'tiles.aseprite', 'tiles.png', 'tileset.json',
-    '05-tileset/checks.json', '05-tileset/harmonize.json', '05-tileset/lower.png', '05-tileset/tiles.png'
-  ]) {
-    const bytes = execFileSync('git', [...git, 'show', `${commits[name]}:assets/characters/archive_tiles/${file}`], { timeout: 60_000, killSignal: 'SIGKILL' })
-    writeFileSync(join(copy, maker, file), bytes)
-  }
-  cpSync(join(__dirname, 'registration-game/archive-tiles-registered.json'), join(copy, maker, 'registered.json'))
-}
-
+/** Writable copies of the game's `paths` (files or folders; `.` is the whole game). */
 export function copyRegistrationSnapshot(
   name: RegistrationGame, copy: string, paths = ['art/make', 'assets/characters']
 ) {
-  const reason = missingRegistrationGame(name)
-  if (reason) throw new Error(reason)
-  const selected = paths.includes('.') ? ['.'] : [...paths].sort()
-  copyPreparedFixture(['registration', name, commits[name], selected], copy,
-    path => unpackRegistrationSnapshot(name, path, paths))
+  for (const path of paths) {
+    const source = join(registrationGameFolder(name), path)
+    const target = join(copy, path)
+    if (statSync(source).isDirectory()) {
+      copyFixtureTree(source, target)
+      continue
+    }
+    mkdirSync(dirname(target), { recursive: true })
+    cpSync(source, target)
+  }
 }
 
 export function copyV1RegistrationGame(

@@ -8,9 +8,6 @@ import { recoverAssetRegistrations, registerMake, registeredCurrent } from '../.
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
-import { requirePrereqs } from '../fixtures/test-prereqs'
-
-requirePrereqs('ink-archive', 'ember-miner')
 
 vi.setConfig({ testTimeout: 30_000 })
 
@@ -210,19 +207,19 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each 
   // The notes give the command that places the exact old transfer module beside its imports.
   const old = await import('../../src/main/assets/' + process.env.WB_D1_OLD_TRANSFER) as typeof import('../../src/main/assets/transfer')
   for (const [id, finalStep, imports] of [
-    ['ore_cart', '05-prop', []],
-    ['mine_tiles16', '05-tileset', ['lower.png.import', 'tiles.png.import']],
-    ['rock_crab', '04-touch', ['unlisted.png.import']]
+    ['wood_cart', '05-prop', []],
+    ['cliff_tiles16', '05-tileset', ['lower.png.import', 'tiles.png.import']],
+    ['shell_crab', '04-touch', ['unlisted.png.import']]
   ] as const) {
     const folder = 'art/make/' + id
     const path = 'assets/characters/' + id
     const copy = join(game, id)
-    copyV1RegistrationGame('ember-miner', copy, id, ['.workbench', 'palettes', folder, path])
-    // Godot generates these local sidecars, so they are not in the pinned game commit.
+    copyV1RegistrationGame('side', copy, id, ['.workbench', 'palettes', folder, path])
+    // Godot generates these local sidecars, so they are not in the fixture game.
     for (const file of imports) put(`${path}/${finalStep}/${file}`, '; Godot import sidecar\n', copy)
     const v1Path = `${folder}/registered.json`
     const v1 = JSON.parse(readFileSync(join(copy, v1Path), 'utf8')) as { files: Record<string, string> }
-    if (id === 'rock_crab') {
+    if (id === 'shell_crab') {
       const listed = 'base.png.import'
       const bytes = '; Godot import sidecar already recorded by v1\n'
       put(`${path}/${finalStep}/${listed}`, bytes, copy)
@@ -245,7 +242,7 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each 
     expect(readFileSync(join(copy, record))).toEqual(before)
     expect(readRegistration(copy, folder, id, path).state).toBe('v2')
     expect(registeredCurrent(copy, id, finalStep)).toBe(true)
-    if (id !== 'rock_crab') continue
+    if (id !== 'shell_crab') continue
     const edit = '04-touch/base.aseprite'
     const gameOnlyEdit = path + '/04-touch/my-tiles.aseprite'
     put(gameOnlyEdit, 'game-only edit', copy)

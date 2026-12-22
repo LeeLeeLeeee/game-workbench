@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "asset": "moss_slime",
+  "dir": "assets/characters/moss_slime",
+  "at": "2026-11-26T14:56:32.809Z",
+  "files": {
+    "base.aseprite": "76173c405588257c160bf5adb9cff00c4b610456bce6588d66ca9a99f5f90091",
+    "base.png": "79ed37563861b5c3e1059f5c40018ae568a7dd76d7fda28bb022dd5c55f17e10",
+    "checks.json": "6b782c96a279479816e9504b74fd90768c436e195d48b6ffa24351908938d8f7",
+    "defects.md": "c85545ee2fcf04135865b1e2824df6ce47877d978fd7118bb3a19375a7a4e465",
+    "hints.json": "e79b6c84c87d7547e08dc468980b21ac88a33541bced03bf3ff3510013b9e470",
+    "patches.json": "161f05335d97572eb9261f1a997a689cf33032626551d3f7a5ba6fd72d32927f",
+    "references.json": "b7dc0922f4f976242b9801ac0c8a65f06f963508676a5d99c0e9f453a12828c0",
+    "touch.json": "8145441d7c5d3ba1c0a88f064ee22908ee7f9ccb19e15375c74b51ce4d29d1a7"
+  }
+}

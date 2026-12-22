@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "crate_stack",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.png",
+      "at": "2026-11-26T14:36:07.495Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:42:55.673Z"
+    },
+    {
+      "id": "d3",
+      "step": "05-prop",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:46:23.546Z"
+    }
+  ]
+}

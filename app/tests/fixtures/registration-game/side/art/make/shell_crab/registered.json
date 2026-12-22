@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "asset": "shell_crab",
+  "dir": "assets/characters/shell_crab",
+  "at": "2026-11-26T14:59:47.273Z",
+  "files": {
+    "base.aseprite": "81dbbcf1c5f82bba948e4288928bcf70d6cb5662dc3e4c8a4e1cad56cc61489f",
+    "base.png": "6d6a08d63966ab1473fc1d8fb739a1979d6c7b8f3211cf99d94b51d56e33331c",
+    "checks.json": "317e780168bfe6fc562b9e767185d31dfcf152f201754c6b08043dc2298f94a2",
+    "defects.md": "c4eabcf3a66ebede820d286fd832d3d136b50e7a11247bfcb6c3e10fd69f7ea6",
+    "hints.json": "28a6698d208f4961e0f36e5b3ca078fa2b0b5e4bcae2821860b2e0eb4234b5e1",
+    "patches.json": "e19752d284526fba0217fd8114ba006cacc6e0209e77b0338fb2b38da5857f7d",
+    "references.json": "b056ae35224f7f732494eb1787fcd9d6b9fe18de178105b5eabe0a50bfdfa8eb",
+    "touch.json": "285f5a73ad873a12e6b46c939f7174618eda6459f0813c0dd2e8be690136f1e5"
+  }
+}

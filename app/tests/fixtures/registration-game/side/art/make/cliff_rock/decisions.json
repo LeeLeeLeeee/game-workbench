@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "char": "cliff_rock",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T14:35:34.695Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.png",
+      "at": "2026-11-26T14:39:59.267Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:43:25.556Z"
+    },
+    {
+      "id": "d4",
+      "step": "05-material",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:46:46.655Z"
+    }
+  ]
+}

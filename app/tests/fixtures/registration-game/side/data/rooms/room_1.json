@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "id": "room_1",
+  "name": "첫 방",
+  "kind": "combat",
+  "map": "cliff_room",
+  "solid": ["asset:cliff_rock"],
+  "playerStart": [2, 6],
+  "doors": [
+    {
+      "cell": [28, 6]
+    }
+  ],
+  "spawnPoints": [
+    [5, 6],
+    [7, 6],
+    [9, 6]
+  ],
+  "waves": [
+    {
+      "enemies": [
+        {
+          "kind": "shell_crab",
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

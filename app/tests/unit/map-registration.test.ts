@@ -18,11 +18,11 @@ import { copyPreparedFixture } from '../fixtures/fixture-tree'
 import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
-requirePrereqs('python', 'ember-miner', 'ink-archive')
+requirePrereqs('python')
 
 vi.setConfig({ testTimeout: 60_000 })
 
-const asset = 'archive_room'
+const asset = 'hall_room'
 const maker = 'art/make/' + asset
 const dest = 'assets/characters/' + asset
 const copies: string[] = []
@@ -30,7 +30,7 @@ afterEach(() => {
   for (const game of copies.splice(0)) rmSync(game, { recursive: true, force: true })
 })
 
-function fixture(name = asset, gameName: RegistrationGame = 'ink-archive') {
+function fixture(name = asset, gameName: RegistrationGame = 'quarter') {
   const game = mkdtempSync(join(tmpdir(), 'wb-map-registration-'))
   copies.push(game)
   seedFixture(game, name, gameName)
@@ -118,7 +118,7 @@ function migratedFixture() {
   const game = mkdtempSync(join(tmpdir(), 'wb-map-registration-'))
   copies.push(game)
   copyPreparedFixture(['migrated map'], game, source => {
-    seedFixture(source, asset, 'ink-archive')
+    seedFixture(source, asset, 'quarter')
     const placement = join(source, maker, '05-map/placement.json')
     const before = readFileSync(placement)
     migrate(source)
@@ -130,7 +130,7 @@ function migratedFixture() {
 it('publishes a room-editor draft after approving the v1 registration evidence', () => {
   const game = fixture()
   cpSync(resolve('../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
-  const tilesetRecord = join(game, 'art/make/archive_tiles/registered.json')
+  const tilesetRecord = join(game, 'art/make/hall_tiles/registered.json')
   const tileset = JSON.parse(readFileSync(tilesetRecord, 'utf8'))
   writeFileSync(tilesetRecord, JSON.stringify({ ...tileset, updatedAt: new Date().toISOString() }))
   const readPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
@@ -142,7 +142,7 @@ it('publishes a room-editor draft after approving the v1 registration evidence',
   migrate(game)
 
   const initial = openRoom(game, asset, undefined, readPaint)
-  expect(initial.changedMaterials).toMatchObject([{ kind: 'tileset', name: 'archive_tiles', needsCheck: true }])
+  expect(initial.changedMaterials).toMatchObject([{ kind: 'tileset', name: 'hall_tiles', needsCheck: true }])
   const session = randomUUID()
   const { passCheck, ...placement } = initial.placement
   placement.passEdits = placement.passEdits.filter(({ x, y }) => x !== 0 || y !== 0)
@@ -364,8 +364,8 @@ it.each(['generated/rooms', 'generated/rooms/test'])('rejects the generated scen
 })
 
 for (const [gameName, name, tileset, displayName] of [
-  ['ink-archive', asset, 'archive_tiles', '서고 타일'],
-  ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']
+  ['quarter', asset, 'hall_tiles', '돌 바닥 타일'],
+  ['side', 'cliff_room', 'cliff_tiles16', '절벽 타일 16']
 ] as const) {
   it(`migrates a v1 room from a proven archived attempt in ${gameName}`, () => {
     const game = fixture(name, gameName)

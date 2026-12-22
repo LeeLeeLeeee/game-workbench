@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "layout": 16,
+  "tileSize": 32,
+  "view": "quarter",
+  "tileWidth": 32,
+  "tileHeight": 16,
+  "columns": 8,
+  "tiles": [
+    {
+      "index": 0,
+      "bitmask": 0,
+      "atlas": [0, 0],
+      "source": [0, 0]
+    },
+    {
+      "index": 1,
+      "bitmask": 1,
+      "atlas": [1, 0],
+      "source": [9, 2]
+    },
+    {
+      "index": 2,
+      "bitmask": 2,
+      "atlas": [2, 0],
+      "source": [0, 2]
+    },
+    {
+      "index": 3,
+      "bitmask": 3,
+      "atlas": [3, 0],
+      "source": [1, 2]
+    },
+    {
+      "index": 4,
+      "bitmask": 4,
+      "atlas": [4, 0],
+      "source": [1, 0]
+    },
+    {
+      "index": 5,
+      "bitmask": 5,
+      "atlas": [5, 0],
+      "source": [11, 2]
+    },
+    {
+      "index": 6,
+      "bitmask": 6,
+      "atlas": [6, 0],
+      "source": [0, 4]
+    },
+    {
+      "index": 7,
+      "bitmask": 7,
+      "atlas": [7, 0],
+      "source": [10, 1]
+    },
+    {
+      "index": 8,
+      "bitmask": 8,
+      "atlas": [0, 1],
+      "source": [3, 0]
+    },
+    {
+      "index": 9,
+      "bitmask": 9,
+      "atlas": [1, 1],
+      "source": [11, 1]
+    },
+    {
+      "index": 10,
+      "bitmask": 10,
+      "atlas": [2, 1],
+      "source": [9, 1]
+    },
+    {
+      "index": 11,
+      "bitmask": 11,
+      "atlas": [3, 1],
+      "source": [6, 2]
+    },
+    {
+      "index": 12,
+      "bitmask": 12,
+      "atlas": [4, 1],
+      "source": [2, 0]
+    },
+    {
+      "index": 13,
+      "bitmask": 13,
+      "atlas": [5, 1],
+      "source": [3, 1]
+    },
+    {
+      "index": 14,
+      "bitmask": 14,
+      "atlas": [6, 1],
+      "source": [1, 1]
+    },
+    {
+      "index": 15,
+      "bitmask": 15,
+      "atlas": [7, 1],
+      "source": [2, 1]
+    }
+  ],
+  "pairs": 128,
+  "mismatches": [],
+  "harmonized": {
+    "version": 1,
+    "changedPixels": 0,
+    "pixels": []
+  },
+  "godot": {
+    "mode": "MATCH_CORNERS",
+    "usage": "dual-grid",
+    "layerOffset": [-16.0, -8.0],
+    "shape": "ISOMETRIC",
+    "layout": "DIAMOND_DOWN",
+    "terrain": 0,
+    "emptyTerrain": -1,
+    "peeringBits": [
+      {
+        "bit": 1,
+        "name": "TOP_CORNER"
+      },
+      {
+        "bit": 2,
+        "name": "RIGHT_CORNER"
+      },
+      {
+        "bit": 4,
+        "name": "BOTTOM_CORNER"
+      },
+      {
+        "bit": 8,
+        "name": "LEFT_CORNER"
+      }
+    ]
+  },
+  "lower": null
+}

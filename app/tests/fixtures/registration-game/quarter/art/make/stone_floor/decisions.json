@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "stone_floor",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v3.png",
+      "at": "2026-11-26T14:35:57.262Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:42:52.057Z"
+    },
+    {
+      "id": "d3",
+      "step": "05-material",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:45:14.432Z"
+    }
+  ]
+}
