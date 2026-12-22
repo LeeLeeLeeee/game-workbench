@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import type { RunError, RunLogCounts, RunOutcome, RunResult } from '../../shared/types'
 import { readRunStderr, tailLines } from './stderr'
 import { readJson, isRunResult } from './store'
+import { gameWindowArgs } from '../infra/gameWindow'
 import { ensureGodotImported, runGodotHeadless } from '../infra/godotRunner'
 
 export const RUN_TIMEOUT_MS = 30_000
@@ -23,6 +24,7 @@ export interface GymArgs {
 export function gymArgs(a: GymArgs): string[] {
   const args = ['--path', a.gamePath]
   if (a.mode === 'run') args.push('--headless', '--fixed-fps', '60')
+  if (a.mode !== 'run' && !a.capture) args.push(...gameWindowArgs(a.gamePath))
   if (a.mode === 'replay' && (a.startFrame !== undefined || a.capture)) args.push('--fixed-fps', '60', '--disable-vsync')
   args.push(`res://gym/${a.item}.tscn`, '--', `--gym-mode=${a.mode}`, `--gym-item=${a.item}`)
   if (a.input) args.push(`--gym-input=${a.input}`)

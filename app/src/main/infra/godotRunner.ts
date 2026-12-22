@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
+import { gameWindowArgs } from './gameWindow'
 
 const roomPreviews = new Map<string, ChildProcess>()
 
@@ -10,7 +11,7 @@ export function playGodotScene(executable: string, gamePath: string, scene: stri
   const key = gameKey(gamePath)
   // A new game has no .godot yet: without the first import the gym autoload cannot find GymJudge and GymItem.
   return launchAfterImports(key, importForRun(executable, gamePath, key), () => {
-    const child = spawn(executable, ['--path', gamePath, '--scene', scene], { stdio: 'ignore', detached: true })
+    const child = spawn(executable, ['--path', gamePath, ...gameWindowArgs(gamePath), '--scene', scene], { stdio: 'ignore', detached: true })
     return new Promise<void>((resolve, reject) => {
       child.once('spawn', () => {
         const previous = roomPreviews.get(gamePath)

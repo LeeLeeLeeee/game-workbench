@@ -10,6 +10,7 @@ import { parseBundle } from '../../shared/experiments'
 import type { ActionResult, CharacterView, MotionView } from '../../shared/types'
 import { findSkillMotion, type PlayBundle } from '../../shared/playAssets'
 import { getCharacter } from '../assets/scan'
+import { gameWindowArgs } from '../infra/gameWindow'
 import { installArenaRuntime, runHeadless, runtimeSkill, sha256 } from './arenaRuntime'
 import type { GymGame } from './service'
 
@@ -116,7 +117,7 @@ function stageArena(arena: ArenaInput, repo: string, engine: ArenaEngine, makeCh
 export function playArena(game: GymGame, repo: string, input: CombatRunInput): Promise<ArenaPlayResult> {
   return withArena(game, input, async (arena) => {
     const { sceneDir, args } = stageArena(arena, repo, deliveryOf(arena.bundle.skill) ? 'modern' : 'legacy')
-    const child = spawn(arena.game.godot, args, { cwd: game.path, detached: true, stdio: 'ignore' })
+    const child = spawn(arena.game.godot, [...gameWindowArgs(game.path), ...args], { cwd: game.path, detached: true, stdio: 'ignore' })
     await new Promise<void>((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject) })
     child.unref()
     return { ok: true as const, dir: relative(game.path, sceneDir) }

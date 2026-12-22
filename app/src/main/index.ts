@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, type MessageBoxOptions, type MessageBoxSyncOptions } from 'electron'
+import { app, BrowserWindow, dialog, screen, type MessageBoxOptions, type MessageBoxSyncOptions } from 'electron'
 import { dirname, join } from 'node:path'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
@@ -8,6 +8,7 @@ import { recoverAssetRegistrations } from './assets/transfer'
 import { defaultTargets } from './targets'
 import { registerAssetsIpc } from './assets/ipc'
 import { configLoadWarning, loadConfig, registerConfigIpc } from './config'
+import { setWorkArea } from './infra/gameWindow'
 import { createContext, handle } from './context'
 import { parseOpenRequest, readOpenRequest, resolveOpenRequest } from './openRequest'
 import { EVENTS } from '../shared/ipc'
@@ -176,6 +177,10 @@ app.whenReady().then(() => {
     return resolveOpenRequest(request, config.games, openGameId ?? config.last.gameId)
   })
   startWatchers(ctx)
+  setWorkArea(() => {
+    const { workAreaSize: { width, height }, scaleFactor } = screen.getPrimaryDisplay()
+    return { width: width * scaleFactor, height: height * scaleFactor }
+  })
   registerConfigIpc(ctx, agents, (games) => {
     watchGame(games.find((game) => game.id === openGameId) ?? null)
   }, enableGym, setOpenGame)
