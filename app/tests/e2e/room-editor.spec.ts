@@ -1150,7 +1150,7 @@ test('compares a placed character with the game height and shows its saved scale
   const warning = () => room().locator('.read-bar').getByRole('status').filter({ hasText: /기준 키의 1.5배 넘음/ })
   await expect(meta()).toContainText('캐릭터 기준 키 32px')
   await expect(guide()).toHaveCount(0)
-  await expect(warning()).toContainText('knight · 52px')
+  await expect(warning()).toHaveText('knight · 52px · 기준 키의 1.5배 넘음')
   await expect(pickedRow('크기')).toHaveText('키 52px 기준의 1.63배')
   const sizeView = room().getByRole('button', { name: /^크기 보기 (켬|끔)$/ })
   await sizeView.click()
@@ -1199,6 +1199,23 @@ test('compares a placed character with the game height and shows its saved scale
   await expect(guide()).toHaveCSS('height', '64px')
   await expect(guide()).toHaveText('기준 키 64px')
 })
+
+for (const role of ['enemy', 'boss'] as const) {
+  test(`W138: shows the height of a tall ${role} without advising to shrink it`, async ({}, testInfo) => {
+    const make = join(game, 'art/make')
+    mkdirSync(make, { recursive: true })
+    writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 16, characterHeightRatio: 2 }))
+    const manifest = join(registeredRoomPath(game, 'knight'), 'asset.json')
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), role }))
+    await restart()
+    await openLegacy()
+    await pickAsset('knight')
+    await page.mouse.click(...await cell(oldSettings, [7, 5]))
+    await expect(pickedRow('크기')).toHaveText('키 52px 기준의 1.63배')
+    await expect(room().getByText(/기준 키의 1.5배 넘음/)).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath(`tall-${role}.png`) })
+  })
+}
 
 test('keeps nearby character labels apart when selecting characters and toggling views', async () => {
   await openLegacy()

@@ -617,9 +617,9 @@ function AskRows({ plan, choices, answers, onAnswer }: {
 /** Why 「안 정함」 is off for an installed asset: the asset IPC sets a role but cannot clear one. */
 const ROLE_CLEAR_OFF = '가져온 뒤에는 역할을 비울 수 없습니다.'
 
-function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, suggestion, roleWhy }: {
+function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, suggestion, roleWhy, scaleWhy }: {
   values: AixelGameValues; onChange: (next: AixelGameValues, field: ValueField) => void; onNameDone?: () => void
-  suggestion?: AssetRole | null; roleWhy?: string
+  suggestion?: AssetRole | null; roleWhy?: string; scaleWhy?: string
   saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null; disabled: boolean
   /** Height in the room at this scale, as 방에서의 크기 measures it; null while unknown. */
   height: number | null
@@ -647,6 +647,7 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, he
           {/* Fixed width, so the + button does not move when the height appears or grows a digit. */}
           <span style={{ minWidth: '8.5em' }}>{formatGameScale(values.gameScale)}{height !== null ? ` · ${sideText(measure, height)}` : ''}</span>
           <button type="button" aria-label="배율 늘리기" disabled={disabled} onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 }, 'gameScale')}>+</button></div>
+        {scaleWhy && <span className="ai-sub">{scaleWhy}</span>}
         <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote}</span></div>
     </div>
   </section>
@@ -699,7 +700,7 @@ function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, na
   gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; pose?: AixelImageRef; measure: 'length' | undefined; bodyHeight?: number; stamp: string; name: string; scale: number
   onRatio: (ratio: number | null) => void
   onHeight: (height: number | null) => void
-  onOriginalScale?: () => void
+  onOriginalScale: () => void
   disabled: boolean
 }) {
   const ref = view.reference
@@ -725,7 +726,7 @@ function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, na
   return <div className="ai-stage" style={{ height: STAGE_HEIGHT }}>
     <div className="ai-stage-controls">
       <span className="ai-stage-corner">방에서의 크기{ref ? ` · ${ref.name}` : ''}</span>
-      {onOriginalScale && <button type="button" className="ai-small" disabled={disabled} onClick={onOriginalScale}>원래 크기(1배)</button>}
+      <button type="button" className="ai-small" disabled={disabled} onClick={onOriginalScale}>원래 크기(1배)</button>
     </div>
     <span className="ai-stage-corner ai-right">{view.profile?.summary ? `${view.profile.summary} · ` : ''}{zoom}배로 보는 중</span>
     <div className="ai-stage-floor" style={{ height: FLOOR }} />
@@ -1332,8 +1333,9 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           </p>
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
-            <GameValuesPanel values={values} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
-              roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={ratio !== null && ratio > 1.5 ? '기준 키의 1.5배 초과' : null}
+            <GameValuesPanel values={values} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined}
+              scaleWhy={beforeInstall && values.gameScale === plan.suggested?.gameScale ? plan.scaleWhy : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
+              roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={ratio !== null && ratio > 1.5 && values.role !== 'enemy' && values.role !== 'boss' ? '기준 키의 1.5배 초과' : null}
               onNameDone={beforeInstall ? undefined : nameDone} onChange={changeValues} />
             {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">
               <b>이미 놓은 캐릭터의 배율도 바꿀까요?</b>
@@ -1397,7 +1399,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               pose={findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')?.sheet} measure={plan.bundleSummary.measure}
               bodyHeight={plan.bundleSummary.bodyHeight} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}
-              onOriginalScale={beforeInstall ? () => changeValues({ ...values, gameScale: 1 }, 'gameScale') : undefined} />
+              onOriginalScale={() => changeValues({ ...values, gameScale: 1 }, 'gameScale')} />
             <p className="ai-sub">{beforeInstall ? 'aixel 묶음' : '게임 쪽'} · {summary ? summary.motions.length
               ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
 
