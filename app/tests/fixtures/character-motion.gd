@@ -281,6 +281,34 @@ func _check_idle_use() -> void:
 	pictures.free()
 	sprite.free()
 
+func _check_aixel_names() -> void:
+	var path := "res://top-down/asset.json"
+	var asset := Assets.read(path)
+	for names: Array in [["맞음", "맞기"], ["쓰러짐", "쓰러지기"]]:
+		asset.motions[names[1]] = asset.motions[names[0]]
+		DirAccess.copy_absolute("res://top-down/%s.png" % names[0], "res://top-down/%s.png" % names[1])
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(asset))
+	_settings({})
+	_check_reactions(path, "맞음", "쓰러짐", "the default names come before aixel's")
+	asset.motions.erase("맞음")
+	asset.motions.erase("쓰러짐")
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(asset))
+	_check_reactions(path, "맞기", "쓰러지기", "aixel's names stand in for the default ones")
+	_settings({"hit": "비틀림", "defeat": "없는동작"})
+	_check_reactions(path, "비틀림", "", "a name the person chose is not replaced")
+
+func _check_reactions(path: String, hit: String, defeat: String, name: String) -> void:
+	var sprite := Sprite2D.new()
+	sprite.texture = ImageTexture.create_from_image(Image.load_from_file("res://top-down/기준그림.png"))
+	root.add_child(sprite)
+	var pictures := CharacterMotion.new()
+	root.add_child(pictures)
+	pictures.setup(sprite, path)
+	_check(pictures.report_state("hit") and pictures.motion == hit, name + " (hit)")
+	_check(pictures.report_state("defeat") == (defeat != "") and (defeat == "" or pictures.motion == defeat), name + " (defeat)")
+	pictures.free()
+	sprite.free()
+
 func _run() -> void:
 	for view in ["top-down", "quarter", "side"]:
 		await _check_room(view)
@@ -291,6 +319,7 @@ func _run() -> void:
 	_check_direction_cache()
 	await _check_opt_in()
 	_check_idle_use()
+	_check_aixel_names()
 	if not failures.is_empty():
 		printerr(failures)
 		quit(1)

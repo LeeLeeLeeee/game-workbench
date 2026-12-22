@@ -54,6 +54,19 @@ it.each([
   expect(targetReactions({ reactions: layout.reactions, motions: Object.keys(layout.motions).map((name) => ({ name })) })).toEqual(expected)
 })
 
+it.each([
+  [['맞기', '쓰러지기'], '맞기', '쓰러지기'],
+  [['맞기'.normalize('NFD'), 'Die'], '맞기'.normalize('NFD'), 'Die'],
+  [['맞기', '쓰러지기', 'hurt', 'die'], 'hurt', 'die'],
+  [['맞음', '쓰러짐', '맞기-e'], '맞음', '쓰러짐'],
+  [['걷기', '맞기-e'], null, null]
+])('picks the motions a hit and a death play by name (%j, W134)', (names, light, death) => {
+  const motions = names.map((name) => ({ name }))
+  expect(targetReactions({ motions })).toEqual({ light, heavy: null, down: null, death })
+  // What the person linked, or unlinked, stays.
+  expect(targetReactions({ motions, reactions: { light: null } })).toMatchObject({ light: null, death: null })
+})
+
 it('does not write through an active registration lock', () => {
   withRegistrationLock(game, maker, dest, () => {
     expect(saveReactions(game, 'knight', { light: 'hurt' }).ok).toBe(false)

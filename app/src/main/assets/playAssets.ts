@@ -18,7 +18,7 @@ import { isDirectionId } from '../../shared/animation'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { deleteSkillPathLink } from './pathStore'
 import { readSkillNames, setSkillProjectileEffect, skillNamesForDeletion } from './skillNames'
-import { findNamedMotion, MOTION_USES, MOTION_USE_LABEL, normalizeMotionName, type MotionNameRules, type MotionNameRulesResult } from '../../shared/motionUse'
+import { findNamedMotion, MOTION_NAME_LABEL, MOTION_USES, normalizeMotionName, type MotionNameRules, type MotionNameRulesResult } from '../../shared/motionUse'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -305,12 +305,12 @@ export function readMotionNameRules(file: string): MotionNameRulesResult {
     return { error: loaded.problem === '파일이 없습니다' ? '동작 이름 규칙 파일이 없습니다.' : '동작 이름 규칙 파일을 JSON으로 읽을 수 없습니다.' }
   }
   if (!isRecord(loaded.value)) return { error: '동작 이름 규칙 파일은 이름 목록을 담은 객체여야 합니다.' }
-  const rules: Record<keyof MotionNameRules, string[]> = { idle: [], walk: [], attack: [], shoot: [] }
-  for (const kind of [...MOTION_USES, 'shoot'] as const) {
+  const rules: Record<keyof MotionNameRules, string[]> = { idle: [], walk: [], attack: [], shoot: [], hurt: [], die: [] }
+  for (const kind of [...MOTION_USES, 'shoot', 'hurt', 'die'] as const) {
     const names = loaded.value[kind]
     if (!Array.isArray(names) || names.length === 0 ||
       !names.every((name: unknown): name is string => typeof name === 'string' && name.trim().length > 0)) {
-      return { error: `동작 이름 규칙 · ${kind === 'shoot' ? '쏘기' : MOTION_USE_LABEL[kind]} 이름 목록에는 비어 있지 않은 이름이 필요합니다.` }
+      return { error: `동작 이름 규칙 · ${MOTION_NAME_LABEL[kind]} 이름 목록에는 비어 있지 않은 이름이 필요합니다.` }
     }
     rules[kind] = names.map(normalizeMotionName)
   }

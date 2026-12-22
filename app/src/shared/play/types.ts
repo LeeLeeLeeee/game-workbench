@@ -1,4 +1,5 @@
 import type { DisplaySpec } from '../display'
+import { reactionMotion } from '../motionUse'
 import type { PathSource } from '../paths'
 
 export interface CombatSettings {
@@ -48,8 +49,8 @@ export function targetReactions(target: { motions: { name: string }[]; reactions
   if (!target || target.reactions !== undefined) return { ...DEFAULT_SCENE.reactions, ...target?.reactions }
   return {
     ...DEFAULT_SCENE.reactions,
-    light: target.motions.some((motion) => motion.name === 'hurt') ? 'hurt' : null,
-    death: target.motions.some((motion) => motion.name === 'die') ? 'die' : null
+    light: reactionMotion(target.motions, 'hurt'),
+    death: reactionMotion(target.motions, 'die')
   }
 }
 

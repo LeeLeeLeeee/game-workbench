@@ -5,6 +5,8 @@ const Directions = preload("directions.gd")
 const SETTINGS := "res://workbench-character-motions.json"
 # Generated from app/src/shared/characterMotionDefaults.json by npm run addon-versions.
 const DEFAULT_NAMES := {"move":"걷기","attack":"쏘기","hit":"맞음","defeat":"쓰러짐"}
+## The names aixel gives these motions. Looked for after the default name, not after one the person chose.
+const AIXEL_NAMES := {"hit": "맞기", "defeat": "쓰러지기"}
 const PRIORITY := {"attack": 1, "hit": 2, "defeat": 3}
 
 var motion := ""
@@ -104,6 +106,8 @@ func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) 
 		sheet = _pick("die", direction)
 		if sheet.is_empty():
 			sheet = _pick("death", direction)
+	if sheet.is_empty() and AIXEL_NAMES.has(state) and _names[state] == DEFAULT_NAMES[state]:
+		sheet = _pick(AIXEL_NAMES[state], direction)
 	if sheet.is_empty() and state != "defeat":
 		return false
 	if state != "hit":

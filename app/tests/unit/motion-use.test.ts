@@ -31,12 +31,12 @@ describe('motion use (1-1)', () => {
     expect(combatMotionLine([{ name: 'shot-left', of: 'ShoOT' }], motionNames)).toBe('대기 없음, 걷기 없음, 공격 있음')
   })
 
-  it('validates all four lists and normalizes their names', () => {
+  it('validates every list and normalizes their names', () => {
     const folder = mkdtempSync(join(tmpdir(), 'wb-motion-names-'))
     const file = join(folder, 'motionNames.json')
     try {
       for (const [field, value, label] of [
-        ['idle', undefined, '대기'], ['walk', null, '걷기'], ['attack', [3], '공격'], ['shoot', [], '쏘기']
+        ['idle', undefined, '대기'], ['walk', null, '걷기'], ['attack', [3], '공격'], ['shoot', [], '쏘기'], ['hurt', undefined, '맞기'], ['die', [' '], '쓰러지기']
       ] as const) {
         writeFileSync(file, JSON.stringify({ ...motionNames, [field]: value }))
         expect(readMotionNameRules(file)).toEqual({
