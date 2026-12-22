@@ -378,6 +378,12 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
     bundle.goal === 'stand' ? '서 있기만' : '모름'
   const notes = previous?.handEditFiles.length ? [migrationHandEditNote] : []
+  if (camera && bundle.sourceCamera && bundle.sourceCamera !== camera) {
+    notes.push(`캐릭터와 현재 게임의 시점이 다릅니다 (${bundle.sourceCamera} → ${camera}).`)
+  }
+  if (camera && bundle.targetCamera && bundle.targetCamera !== camera) {
+    notes.push(`보낸 뒤 게임의 시점이 바뀌었습니다 (${bundle.targetCamera} → ${camera}).`)
+  }
   if (bundle.targetProfile && !prior && !Number.isInteger(suggestedScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
@@ -494,8 +500,7 @@ export type ImportReceiver = Pick<import('../../shared/types').GameEntry, 'id' |
 
 function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   if (!bundle.targetCamera) return
-  const camera = getGameMake(productionSettings(game)).view
-  if (camera !== bundle.targetCamera) throw new Error('보낼 때와 게임의 시점이 다릅니다. 시점을 맞춘 뒤 다시 보내세요.')
+  getGameMake(productionSettings(game))
   const { palette, paletteIssue } = readPalette(game, readSettings(game).palette)
   if (paletteIssue) throw new Error('게임 팔레트를 확인하세요. ' + paletteIssue)
   if (!palette) return
