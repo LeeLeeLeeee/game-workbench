@@ -266,7 +266,10 @@ func _ready() -> void:
 				magnification = 2
 			CameraMode.AUTO:
 				magnification = pixel_screen.camera_zoom(bounds) if pixel_screen != null else 2
-	if room.view != "side" and player != null and camera_mode != CameraMode.FIXED and (room.view == "quarter" or pixel_screen != null):
+	# Without the pixel screen, a room seen from above that fits the game's own screen keeps its still camera.
+	var view_size := get_viewport().get_visible_rect().size
+	var still := room.view != "quarter" and pixel_screen == null and Rect2((ground_size - view_size) / 2.0, view_size).encloses(bounds)
+	if room.view != "side" and player != null and camera_mode != CameraMode.FIXED and not still:
 		var following := MapLoader.QuarterCamera.new()
 		game_canvas.add_child(following)
 		following.follow(player, bounds, magnification)
