@@ -106,29 +106,46 @@ static func sector(asset: Dictionary, facing: Vector2) -> String:
 	return order[posmod(roundi((facing.angle() - offset) / (PI / 2.0)), 4)]
 
 
-static func pick(asset: Dictionary, motion: String, facing: Vector2, idle := false) -> Dictionary:
+static func pick(asset: Dictionary, motion: String, facing: Vector2, idle := false, usable := Callable()) -> Dictionary:
 	var motions: Variant = asset.get("motions")
 	var fallback := choice(motions, motion, facing.x < 0)
 	var direction := sector(asset, facing)
 	if direction.is_empty():
 		return fallback
 	var directions: Dictionary = asset.directions
+	var direct := _direction_choice(motions, motion, direction, directions.get("base"), false, idle, usable)
+	if not direct.is_empty():
+		return direct
 	var mirrors: Variant = directions.get("flip")
-	var source: Variant = mirrors.get(direction, direction) if mirrors is Dictionary else direction
-	var flip: bool = source != direction
-	if source == directions.get("base"):
-		return choice(motions, motion, flip)
-	if motions is Dictionary:
-		for name in motions:
-			var entry: Variant = motions[name]
-			if entry is Dictionary and entry.get("of") == motion and entry.get("dir") == source:
-				return choice(motions, name, flip)
-	if idle and motions is Dictionary:
-		var basis := "기준그림-" + str(source)
-		if motions.has(basis):
-			return choice(motions, basis, flip)
+	var source: Variant = mirrors.get(direction) if mirrors is Dictionary else null
+	if source is String and source != direction:
+		var mirrored := _direction_choice(motions, motion, source, directions.get("base"), true, idle, usable)
+		if not mirrored.is_empty():
+			return mirrored
+	if direction in ["e", "w"]:
+		var opposite := "e" if direction == "w" else "w"
+		if source != opposite:
+			var mirrored := _direction_choice(motions, motion, opposite, directions.get("base"), true, idle, usable)
+			if not mirrored.is_empty():
+				return mirrored
 	var warning_key := "%s:%s:%s" % [asset.hash(), motion, direction]
 	if not _warned_missing.has(warning_key):
 		_warned_missing[warning_key] = true
 		push_warning("방향 동작이 없습니다: %s (%s)" % [motion, direction])
 	return fallback
+
+
+static func _direction_choice(motions: Variant, motion: String, direction: String, base: Variant, flip: bool, idle: bool, usable: Callable) -> Dictionary:
+	if direction == base and (not usable.is_valid() or usable.call(motion)):
+		return choice(motions, motion, flip)
+	if not motions is Dictionary:
+		return {}
+	for name: String in motions:
+		var entry: Variant = motions[name]
+		if entry is Dictionary and entry.get("of") == motion and entry.get("dir") == direction:
+			if not usable.is_valid() or usable.call(name):
+				return choice(motions, name, flip)
+	var basis := "기준그림-" + direction
+	if idle and motions.has(basis) and (not usable.is_valid() or usable.call(basis)):
+		return choice(motions, basis, flip)
+	return {}

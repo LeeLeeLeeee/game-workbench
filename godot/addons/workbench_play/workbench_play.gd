@@ -382,6 +382,7 @@ func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
 	var frame_count: int
 	var flip_h: bool
 	var flip_v: bool
+	var entry := _motion
 	if _attack_pose.is_valid():
 		var pose: Dictionary = _attack_pose.call(skill.motion, current.facing)
 		if pose.is_empty():
@@ -390,6 +391,7 @@ func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
 		rect = pose.rect
 		frame_count = pose.frames
 		flip_h = pose.flip
+		entry = pose.get("entry", _motion)
 		flip_v = _sprite.flip_v
 	elif _sprite is Sprite2D:
 		if _sprite.texture == null:
@@ -413,7 +415,7 @@ func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
 		rect = Rect2(sprite.offset - size * 0.5 if sprite.centered else sprite.offset, size)
 		flip_h = sprite.flip_h
 		flip_v = sprite.flip_v
-	var tip = _weapon_tip(current.animFrame, rect.size, frame_count)
+	var tip = _weapon_tip(entry, current.animFrame, rect.size, frame_count)
 	if tip == null:
 		current.weaponPoint = fallback
 		return fallback
@@ -422,9 +424,9 @@ func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
 	current.weaponPoint = _sprite.to_global(rect.position + Vector2(x, y))
 	return current.weaponPoint
 
-func _weapon_tip(frame: int, size: Vector2, frame_count: int):
-	if _motion.get("frameWidth") != size.x or _motion.get("frameHeight") != size.y or _motion.get("frameCount") != frame_count: return null
-	var rig: Variant = _motion.get("partRig")
+func _weapon_tip(entry: Dictionary, frame: int, size: Vector2, frame_count: int):
+	if entry.get("frameWidth") != size.x or entry.get("frameHeight") != size.y or entry.get("frameCount") != frame_count: return null
+	var rig: Variant = entry.get("partRig")
 	if not rig is Dictionary or rig.get("version") != 1: return null
 	var weapon: Variant = rig.get("weapon")
 	var frames: Variant = rig.get("frames")

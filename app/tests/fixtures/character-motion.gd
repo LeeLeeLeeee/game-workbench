@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CharacterMotion = preload("res://character_motion.gd")
+const Held = preload("res://addons/workbench_play/held.gd")
 const Assets = preload("res://addons/workbench_play/assets.gd")
 const Directions = preload("res://directions.gd")
 
@@ -126,7 +127,7 @@ func _check_missing_side_defeat() -> void:
 		and sprite.flip_h and is_equal_approx(sprite.self_modulate.a, 0.45), "missing side defeat fades the current frame")
 	preview.free()
 
-func _check_skill_during_hit(view: String) -> void:
+func _check_skill_during_hit(view: String, left := false) -> void:
 	var preview := _open(view)
 	var sprite := preview.get("player") as Sprite2D
 	var pictures: CharacterMotion = preview.get("character_motion")
@@ -139,12 +140,12 @@ func _check_skill_during_hit(view: String) -> void:
 	play.set_physics_process(false)
 	var points: Array[Vector2] = []
 	play.effect_requested.connect(func(_id, at, _event): points.append(at))
-	var aim := sprite.global_position + Vector2(100, 100 if view == "quarter" else 0)
+	var aim := sprite.global_position + Vector2(-100 if left else 100, 100 if view == "quarter" else 0)
 	var input := {"aimX": aim.x, "aimY": aim.y, "dx": 0, "dy": 0, "fire": true}
 	play.step_check(input)
 	input.fire = false
 	var attack_name := "동쪽휘두르기" if view == "top-down" else "휘두르기"
-	_check(pictures.motion == attack_name and sprite.hframes == 2 and sprite.frame == 0, view + " starts the skill facing right")
+	_check(pictures.motion == attack_name and sprite.hframes == 2 and sprite.frame == 0 and sprite.flip_h == left, view + " starts the skill facing the cast direction")
 	preview.get("life").hit(1)
 	_check(pictures.motion == "맞음" and not sprite.flip_h, view + " shows a hit during the skill")
 	_key(KEY_LEFT, true)
@@ -157,12 +158,22 @@ func _check_skill_during_hit(view: String) -> void:
 		_check(pictures.motion == "맞음" and sprite.flip_h and sprite.offset == Vector2(-14, -9), "side hit turns about the feet")
 	for i in 35:
 		play.step_check(input)
-	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(7.5, -10.5), "quarter": Vector2(7.5, -9.5)}
-	_check(points.size() == 1 and points[0].is_equal_approx(sprite.to_global(tip[view])), view + " keeps the attack's weapon cue during the hit")
+	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(5.5, -10.5), "quarter": Vector2(7.5, -9.5)}
+	_check(points.size() == 1 and points[0].is_equal_approx(sprite.to_global(Vector2(-tip[view].x, tip[view].y) if left else tip[view])), view + " keeps the attack's weapon cue during the hit")
 	_check(pictures.motion == "맞음" and sprite.hframes == 1, view + " keeps showing the hit after the skill frame changes")
 	await _frames(13)
 	_check(pictures.motion == attack_name and sprite.hframes == 2 and sprite.frame == 1
-		and sprite.flip_h == (view == "side"), view + " restores the latest skill frame without a new signal")
+		and sprite.flip_h == (left or view == "side"), view + " restores the latest skill frame without a new signal")
+	if left:
+		var held := Held.new()
+		preview.add_child(held)
+		held.setup(sprite, "res://top-down/asset.json", "")
+		held._weapon.texture = ImageTexture.create_from_image(Image.create_empty(16, 4, false, Image.FORMAT_RGBA8))
+		held._size = 4
+		held._poses = {"side": {"grip": [2, 1], "cell": 0}}
+		held._process(0)
+		_check(held._weapon.visible and held._weapon.flip_h and held._weapon.position == Vector2(-7, -12),
+			"held item follows the mirrored hand point and grip of the east sheet's second cut")
 	for i in 1800:
 		play.step_check(input)
 	await _frames(3)
@@ -274,6 +285,7 @@ func _run() -> void:
 	for view in ["top-down", "quarter", "side"]:
 		await _check_room(view)
 		await _check_skill_during_hit(view)
+	await _check_skill_during_hit("top-down", true)
 	await _check_missing()
 	await _check_missing_side_defeat()
 	_check_direction_cache()

@@ -45,13 +45,17 @@ const DIRECTIONS = {
 
 function directionChoice<T extends NamedMotion>(
   motions: readonly T[], motion: T, directions: CharacterDirections, direction: DirectionId, idle: boolean
-) {
-  const source = directions.flip[direction] ?? direction
-  if (source === directions.base) return { motion, source, flip: source !== direction }
-  const variant = motions.find(candidate => candidate.dir === source && candidate.of === motion.name)
-  const basis = idle ? motions.find(candidate => candidate.name === `${BASIS}-${source}`) : undefined
-  const match = variant ?? basis
-  if (match) return { motion: match, source, flip: source !== direction }
+): { motion: T; source: DirectionId; flip: boolean } {
+  const explicit = directions.flip[direction]
+  const opposite: DirectionId | undefined = direction === 'e' ? 'w' : direction === 'w' ? 'e' : undefined
+  const base = motions.find(candidate => candidate.name === motion.name)
+  for (const source of new Set([direction, explicit, opposite])) {
+    if (!source) continue
+    const variant = motions.find(candidate => candidate.dir === source && candidate.of === motion.name)
+    const basis = idle ? motions.find(candidate => candidate.name === `${BASIS}-${source}`) : undefined
+    const match = (source === directions.base ? base : undefined) ?? variant ?? basis
+    if (match) return { motion: match, source, flip: source !== direction }
+  }
   return { motion, source: directions.base, flip: direction === 'w' || direction === 'sw' || direction === 'nw' }
 }
 

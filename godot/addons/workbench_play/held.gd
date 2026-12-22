@@ -69,7 +69,8 @@ func _process(_delta: float) -> void:
 	_weapon.hide()
 	if _target is Sprite2D:
 		if _target.texture != null:
-			_place("기준그림", _target.frame, _target.get_rect(), _target.flip_h, _target.flip_v)
+			_place(_target.get_meta(&"workbench_motion", "기준그림"), _target.get_meta(&"workbench_cut", _target.frame),
+				_target.get_rect(), _target.flip_h, _target.flip_v)
 	elif _target is AnimatedSprite2D:
 		var sprite := _target as AnimatedSprite2D
 		if sprite.sprite_frames == null or not sprite.sprite_frames.has_animation(sprite.animation):
