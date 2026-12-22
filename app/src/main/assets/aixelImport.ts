@@ -52,6 +52,18 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 const failed = (why: string): AixelImportResult => ({ status: 'failed', why, unchanged: true })
 const handFrameId = (motionId: string, frame: number) => 'hand-frame:' + motionId + ':' + frame
 
+/** The 사람 기준 키 aixel saved with the character's request: it stays when the game profile moves to a later edition. */
+function recordedCreationHeight(library: string, bundle: Extract<AixelBundle, { kind: 'character' }>): number | null {
+  const configuration = bundle.rigConfiguration ?? 1
+  const folder = `assets/${bundle.source.assetId}` + (configuration === 1 ? '' : `/rig-configurations/${configuration}`)
+  try {
+    const request = registrationJson(library, folder + '/character-request.json')
+    if (!isRecord(request) || !isRecord(request.profile)) return null
+    const { gameId, version, referenceHeight } = request.profile
+    return gameId === bundle.profile?.gameId && version === bundle.profile?.version && isGameScale(referenceHeight) ? referenceHeight : null
+  } catch { return null }
+}
+
 function roomUsage(game: string, asset: string, read: (path: string) => Buffer | null) {
   const root = dirname(registeredDirectoryForWrite(game, 'room'))
   const result = { rooms: 0, placements: 0 }
@@ -336,6 +348,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       }
       profileHash = fileHash(bytes)
     } catch { /* A missing creation profile leaves only the measured picture. */ }
+    creationHeight ??= recordedCreationHeight(library, bundle)
   }
   const bodyHeightRatio = bundle.rig.body === 'quadruped' ? 0.5 : 1
   // W75 fallback: scale to the body's requested multiple of the reference height, using its height or length.
@@ -347,18 +360,31 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   let camera: ReturnType<typeof gameMake>['view'] | undefined
   try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
   let suggestedScale = 1
+  let scaleWhy: string | undefined
+  const changedHeight = (target: number, made: number) => `만들 때 기준 키 ${made}px → 이 게임 ${target}px`
+  const fitted = (reference: number) => sized
+    ? `${sized.measure === 'length' ? '몸길이' : '키'} ${measured}px를 기준 키 ${reference}px의 ${sized.times}배로 맞춤`
+    : `만들 때 기준 키 기록 없음 · 그림 키 ${height}px를 기준 키 ${reference}px${bodyHeightRatio === 1 ? '로' : '의 절반으로'} 맞춤`
   if (bundle.targetProfile) {
     // A tall boss or short animal must keep its proportion to a person in the new game.
     const targetHeight = gameHeight()
     suggestedScale = creationHeight === null ? firstScale(targetHeight) : targetHeight / creationHeight
+    scaleWhy = creationHeight === null ? fitted(targetHeight) : changedHeight(targetHeight, creationHeight)
   } else {
     // Older bundles keep their profile-based sizing rules.
     if (sized && !isGameScale(referenceHeight)) referenceHeight = gameHeight()
-    let alreadySized = false
+    let currentHeight: number | null = null
     if (!prior && creationHeight !== null) {
-      try { alreadySized = creationHeight === gameHeight() } catch { /* Keep the profile-based suggestion. */ }
+      try { currentHeight = gameHeight() } catch { /* Keep the profile-based suggestion. */ }
     }
-    if (!alreadySized && isGameScale(referenceHeight)) suggestedScale = firstScale(referenceHeight)
+    if (creationHeight !== null && currentHeight !== null && (!sized || creationHeight === currentHeight)) {
+      // The drawn size was chosen against this height, so only a changed height scales it (a 264px boss stays 264px).
+      suggestedScale = currentHeight / creationHeight
+      scaleWhy = changedHeight(currentHeight, creationHeight)
+    } else if (isGameScale(referenceHeight)) {
+      suggestedScale = firstScale(referenceHeight)
+      scaleWhy = fitted(referenceHeight)
+    }
   }
   // Assigning a new sheet to an existing name keeps its insertion position in persist().
   const previewOrder = new Set([...Object.keys(current?.motions ?? {}), ...bundle.motions.keys()])
@@ -405,6 +431,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       ? '이번 묶음에만 발밑 그림자가 있습니다. 가져오면 그림자가 있는 그림으로 교체하고 발 줄도 함께 바꿉니다.'
       : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
     ...(notes.length ? { notes } : {}),
+    ...(!prior && scaleWhy && suggestedScale !== 1 ? { scaleWhy } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: suggestedScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>

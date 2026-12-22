@@ -617,9 +617,9 @@ function AskRows({ plan, choices, answers, onAnswer }: {
 /** Why 「안 정함」 is off for an installed asset: the asset IPC sets a role but cannot clear one. */
 const ROLE_CLEAR_OFF = '가져온 뒤에는 역할을 비울 수 없습니다.'
 
-function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, suggestion, roleWhy }: {
+function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, suggestion, roleWhy, scaleWhy }: {
   values: AixelGameValues; onChange: (next: AixelGameValues, field: ValueField) => void; onNameDone?: () => void
-  suggestion?: AssetRole | null; roleWhy?: string
+  suggestion?: AssetRole | null; roleWhy?: string; scaleWhy?: string
   saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null; disabled: boolean
   /** Height in the room at this scale, as 방에서의 크기 measures it; null while unknown. */
   height: number | null
@@ -647,6 +647,7 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, he
           {/* Fixed width, so the + button does not move when the height appears or grows a digit. */}
           <span style={{ minWidth: '8.5em' }}>{formatGameScale(values.gameScale)}{height !== null ? ` · ${sideText(measure, height)}` : ''}</span>
           <button type="button" aria-label="배율 늘리기" disabled={disabled} onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 }, 'gameScale')}>+</button></div>
+        {scaleWhy && <span className="ai-sub">{scaleWhy}</span>}
         <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote}</span></div>
     </div>
   </section>
@@ -1332,7 +1333,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           </p>
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
-            <GameValuesPanel values={values} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
+            <GameValuesPanel values={values} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined}
+              scaleWhy={beforeInstall && values.gameScale === plan.suggested?.gameScale ? plan.scaleWhy : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
               roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={ratio !== null && ratio > 1.5 ? '기준 키의 1.5배 초과' : null}
               onNameDone={beforeInstall ? undefined : nameDone} onChange={changeValues} />
             {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">

@@ -158,6 +158,50 @@ it('uses the creation height when it is recorded, even after the profile changes
   expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 40 * 1.5 / 58 } })
 })
 
+/** What aixel keeps next to the character: the profile edition it was made with, the 사람 기준 키 included. */
+function writeCreationRecord(referenceHeight: number, version = 1, folder = '') {
+  const dir = join(root, 'library/assets', fixture.assetId, folder)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'character-request.json'), JSON.stringify({ profile: { gameId: 'size-reference', version, referenceHeight } }))
+}
+
+it.each(['biped', 'quadruped', null] as const)('W138: keeps the drawn size of a %s when only the profile edition moved on', body => {
+  expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
+  writeProfileBundle(32, body, 7)
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: body === 'quadruped' ? 32 / 96 : 32 / 48 },
+    scaleWhy: `만들 때 기준 키 기록 없음 · 그림 키 48px를 기준 키 32px${body === 'quadruped' ? '의 절반으로' : '로'} 맞춤` })
+  writeCreationRecord(32)
+  const plan = planAixelImport(bundle, game)
+  expect(plan).toMatchObject({ suggested: { gameScale: 1 } })
+  expect(plan).not.toHaveProperty('scaleWhy')
+})
+
+it('W138: scales by the changed reference height, not the drawn height, and says so', () => {
+  expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
+  writeProfileBundle(32, 'biped', 7)
+  writeCreationRecord(64)
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 0.5 }, scaleWhy: '만들 때 기준 키 64px → 이 게임 32px' })
+  // A record of another edition does not describe this bundle.
+  writeCreationRecord(32, 2)
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 32 / 48 } })
+})
+
+it('W138: reads the record of the bundle\'s own rig configuration', () => {
+  expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
+  writeProfileBundle(32, 'biped', 7)
+  writeManifest({ rigConfiguration: 2, profile: { gameId: 'size-reference', version: 1 } })
+  writeCreationRecord(64)
+  writeCreationRecord(32, 1, 'rig-configurations/2')
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 1 } })
+})
+
+it('W138: still sizes a lying body by its length when the reference height changed', () => {
+  expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
+  writeProfileBundle(32, 'quadruped', 7)
+  writeManifest({ profile: { gameId: 'size-reference', version: 1 }, bodySize: { measure: 'length', times: 1.5, cells: 72, personHeight: 48 } })
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 32 * 1.5 / 58 }, scaleWhy: '몸길이 58px를 기준 키 32px의 1.5배로 맞춤' })
+})
+
 // W75 size 리뷰 1: aixel fits a lying body (물개) by its length, so the game sizes it by that measure and not its height.
 it.each([
   [{ measure: 'length', times: 1, cells: 58, personHeight: 48 }, 'quadruped', 57 / 58],

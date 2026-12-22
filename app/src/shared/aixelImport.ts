@@ -355,6 +355,8 @@ export interface AixelImportPlan {
   /** Values the game keeps whatever is picked (4-1 foot). Null on a first install. */
   gameKeeps: (AixelGameValues & { rooms: { rooms: number; placements: number } }) | null
   roleWhy?: string
+  /** First install only: why the suggested scale is not 1. */
+  scaleWhy?: string
   /** First install only: suggested name, role, and scale. */
   suggested: AixelGameValues | null
 }
