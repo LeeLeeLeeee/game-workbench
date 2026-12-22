@@ -110,6 +110,31 @@ it('puts map-ground-motion.png into the game only while the room moves and remov
   expect(readV2(game, 'art/make/lake_room', 'lake_room')?.files).not.toHaveProperty(['map-ground-motion.png'])
 })
 
+it('asks again when moving water returns to a room whose edited strip was kept', () => {
+  const { revision } = confirmedRoom()
+  water.on = true
+  publish(revision)
+  const strip = join(registeredRoomPath(game, 'lake_room'), 'map-ground-motion.png')
+  const edited = Buffer.concat([readFileSync(strip), Buffer.from('edited')])
+  writeFileSync(strip, edited)
+  const flood = (on: boolean) => {
+    water.on = on
+    const opened = openRoom(game, 'lake_room')
+    const terrain = opened.placement.terrain.map((row, y) => y ? row : row.map(() => on ? floor : lava))
+    const saved = saveRoom(game, 'lake_room', randomUUID(), opened.revision, { ...opened.placement, terrain }, false)
+    if (!saved.ok) throw new Error(saved.message)
+    const asked = publishRoom(game, 'lake_room', saved.revision)
+    if (asked.ok || !asked.revision || !asked.registration?.fileChoices) throw new Error(JSON.stringify(asked))
+    return (decision: 'keep' | 'replace') => publishRoom(game, 'lake_room', asked.revision!, undefined, { phase: 'prepared',
+      token: JSON.stringify({ token: asked.registration!.fileChoices!.token, files: { 'map-ground-motion.png': decision } }) })
+  }
+  expect(flood(false)('keep')).toMatchObject({ ok: true })
+  const answer = flood(true)
+  expect(readFileSync(strip)).toEqual(edited)
+  expect(answer('replace')).toMatchObject({ ok: true })
+  expect(readFileSync(strip)).toEqual(readFileSync(join(game, 'art/make/lake_room/map-ground-motion.png')))
+})
+
 it('saves a CLI-baked room after unlinking its moving tileset', () => {
   const { settings } = confirmedRoom()
   const file = placementPath(game, 'lake_room')

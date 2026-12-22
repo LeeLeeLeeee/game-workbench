@@ -31,12 +31,33 @@ func _ready() -> void:
 	var start = scene.get("walk_start") if scene != null else null
 	print("START %s %s %s %s" % [scene.scene_file_path if scene != null else "", str(hero != null), str(fight != null and fight.hint == "Z 공격"),
 		str(hero != null and start != null and (hero as Node2D).position.distance_to(start) < 1.0)])
-	if ProjectSettings.get_setting("workbench_pixel_screen/enabled", false):
+	if OS.get_cmdline_user_args().has("own-screen"):
+		await verify_own_screen(scene)
+	elif ProjectSettings.get_setting("workbench_pixel_screen/enabled", false):
 		if OS.get_cmdline_user_args().is_empty():
 			await verify_pixel_screen(scene)
 		else:
 			await verify_review(scene, OS.get_cmdline_user_args()[0])
 	get_tree().quit()
+
+# A game that sets [display] itself has no pixel screen.
+func verify_own_screen(scene: Node) -> void:
+	assert(scene.pixel_screen == null)
+	var camera := get_viewport().get_camera_2d()
+	var view := get_viewport().get_visible_rect().size
+	assert(view == Vector2(480, 270))
+	var name: String = scene.map_folder.get_file()
+	if name == "lawn":
+		assert(not "_player" in camera and camera.get_screen_center_position() == Vector2(128, 80), "A room smaller than the screen keeps its still camera")
+	elif name == "field":
+		for at: Vector2 in [Vector2(72, 88), Vector2(480, 320), Vector2(950, 630)]:
+			scene.player.position = at
+			for i in 3:
+				await get_tree().process_frame
+			var center := camera.get_screen_center_position()
+			assert(Rect2(center - view / 2.0, view).has_point(at), "The hero left the screen at %s" % at)
+			assert(center == at.clamp(view / 2.0, Vector2(960, 640) - view / 2.0), "The view must stop at the room's edge: %s" % center)
+	print("OWN SCREEN OK ", name, " ", camera.zoom, " ", camera.get_screen_center_position())
 
 func verify_review(scene: Node, check: String) -> void:
 	var screen: Node = scene.pixel_screen
@@ -138,7 +159,8 @@ func verify_pixel_screen(scene: Node) -> void:
 // W62b: a room seen from above and a quarter-view room chosen as the start room open from Godot's ▶ like a side room.
 it.each([
   { pixelScreen: false, review: '' }, { pixelScreen: true, review: '' },
-  ...['fixed', 'follow', 'top', 'coordinates', 'content'].map(review => ({ pixelScreen: true, review }))
+  ...['fixed', 'follow', 'top', 'coordinates', 'content'].map(review => ({ pixelScreen: true, review })),
+  { pixelScreen: false, review: 'own-screen' }
 ])('starts rooms with pixel scaling $pixelScreen $review', ({ pixelScreen, review }) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-start-views-'))
   const write = (path: string, content: string | Buffer) => {
@@ -166,6 +188,7 @@ it.each([
       lawn: review === 'top'
         ? { view: 'top-down', size: [14, 8], tileSize: 16, ground: [224, 128], at: [72, 88] }
         : { view: 'top-down', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 88] },
+      ...(review === 'own-screen' && { field: { view: 'top-down', size: [60, 40], tileSize: 16, ground: [960, 640], at: [72, 88] } }),
       yard: { view: 'quarter', size: [6, 6], tileSize: 32, ground: [192, 96], at: [96, 40] },
       hall: { view: 'side', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 144] }
     }
@@ -178,7 +201,7 @@ it.each([
         actors: [{ asset: 'knight', at: room.at, tag: 'player', scale: 1, order: 0 }],
         actorAssets: { knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] } }
       }
-      if (review && name !== (review === 'top' ? 'lawn' : 'yard')) continue
+      if (review && review !== 'own-screen' && name !== (review === 'top' ? 'lawn' : 'yard')) continue
       write(`generated/rooms/${name}/published.tscn`, [
         '[gd_scene load_steps=2 format=3]', '', '[ext_resource type="Script" path="res://generated/rooms/_runtime/room_preview.gd" id="1"]',
         ...(review === 'content' ? ['[ext_resource type="PackedScene" path="res://custom.tscn" id="2"]'] : []),
@@ -189,10 +212,10 @@ it.each([
       ].join('\n'))
     }
     for (const name of Object.keys(rooms)) {
-      if (review && name !== (review === 'top' ? 'lawn' : 'yard')) continue
+      if (review && review !== 'own-screen' && name !== (review === 'top' ? 'lawn' : 'yard')) continue
       const display = pixelScreen
         ? '\n[display]\nwindow/size/window_width_override=1440\nwindow/size/window_height_override=810\n\n[workbench_pixel_screen]\nenabled=true\n'
-        : ''
+        : review === 'own-screen' ? '\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\nwindow/stretch/mode="viewport"\n' : ''
       write('project.godot', '[application]\nconfig/name="Start room views"\n\n[autoload]\nProbe="*res://probe.gd"\n' + display)
       expect(setGameStartRoom(root, name, true)).toEqual({ ok: true })
       expect(readFileSync(join(root, 'project.godot'), 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
@@ -201,7 +224,12 @@ it.each([
       expect(run.status, output).toBe(0)
       expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
       expect(output).toContain(`START res://generated/rooms/${name}/published.tscn true true true`)
-      if (review) expect(output).toContain(`PIXEL REVIEW OK ${review}`)
+      if (review === 'own-screen') {
+        expect(output).toContain(`OWN SCREEN OK ${name} `)
+        // Side and quarter rooms look the same as before rooms seen from above began to follow the hero.
+        const unchanged = { yard: '(2.0, 2.0) (96.0, 60.0)', hall: '(2.0, 2.0) (120.0, 92.5)' }
+        if (name === 'yard' || name === 'hall') expect(output).toContain(unchanged[name])
+      } else if (review) expect(output).toContain(`PIXEL REVIEW OK ${review}`)
       else if (pixelScreen) expect(output).toContain('PIXEL SCREEN OK')
     }
   } finally {

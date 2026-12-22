@@ -685,7 +685,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (!replacement) checked.set(path, hash)
       }
       const checks = [...checked].map(([path, hash]) => ({ path, hash }))
-      const requiresApproval = preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved ||
+      const requiresApproval = preview.state === 'migrate' || preview.state === 'repair' || replacingPreserved ||
         preview.replacesReferencedPose || preview.choicePaths?.length
       if (selectedFiles) preview.approval = approval
       else if (requiresApproval || preview.state === 'update') {
@@ -857,6 +857,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const basis = kind === 'character' && comparison.files.find(file => file.path === '기준그림.png')
       if (basis) protectCharacterBasis(basis.current, basis.installed, basis.next)
       const unresolved = new Set(previous.preservedLegacyPaths)
+      // A picture kept in the game when it left the room meets the made one again: the same bytes need no question.
+      const returnedPictures = comparison.files.filter(file => roomMap && file.state === 'unmanaged' && !unresolved.has(file.path) &&
+        (isMapPictureFile(file.path) || file.path === MAP_GROUND_MOTION))
+      const samePictures = new Set(returnedPictures.filter(file => file.current === file.next).map(file => file.path))
       if (usesOutputChoices && comparison.issues.length) throw new Error(comparison.issues.join('\n'))
       const poseKeys = new Set([...characterPoses].map(path => path.normalize('NFC').toLowerCase()))
       const safeOutput = (path: string) => {
@@ -946,6 +950,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const dropsMotion = (file: FileComparison) => file.path === MAP_GROUND_MOTION && file.current !== null && file.current === file.installed
       for (const file of unusedPictures) {
         if (file.current !== null && !dropsMotion(file)) pairPaths.add(file.path)
+      }
+      for (const { path } of returnedPictures) {
+        if (!samePictures.has(path)) pairPaths.add(path)
       }
       if (pairPaths.size) for (const path of legacyMapOutputs) {
         if (!retained.has(path)) pairPaths.add(path)
@@ -1042,6 +1049,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
         return { values, stillAutomatic, frames: stillAutomatic || resizing ? { ...frames, ...values } : frames }
       }
+      const adoptionDetail = '게임 파일과 새 제작본 일치 · 기록에 인수'
       const reviewedWrites = new Set<string>()
       let decisions: Record<string, FileDecision> = {}
       if (pairPaths.size) {
@@ -1056,8 +1064,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           const selection = fileChoices.get(path)
           if (selection) {
             const action = selection.removes ? '보관 후 삭제' : file.current === null ? '제작본 추가' : '보관 후 교체'
-            return { path, detail: selection.keep ? `게임 파일 유지 또는 ${action}` : action }
+            const difference = returnedPictures.includes(file) ? '게임 파일과 제작본의 내용이 다름 · ' : ''
+            return { path, detail: difference + (selection.keep ? `게임 파일 유지 또는 ${action}` : action) }
           }
+          if (samePictures.has(path)) return { path, detail: adoptionDetail }
           if (unusedPictures.has(file) && dropsMotion(file)) return { path, detail: '게임 파일 보관 후 삭제' }
           if (unusedPictures.has(file) || retiredEditors.has(path)) return { path, detail: retirementDetail(file) }
           if (retained.has(path)) return { path, detail: '게임 파일 보존' }
@@ -1109,6 +1119,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && legacyMapOutputs.has(file.path) &&
         !retained.has(file.path) && !pairPaths.has(file.path)).map(file => file.path))
       const adoptions = applyFileChoices(comparison.files, decisions, pairPaths, retained, pairs, replacements)
+      for (const path of samePictures) adoptions.add(path)
+      for (const { path } of returnedPictures) {
+        // The kept picture belongs to the room again, so its next change or removal asks like any other.
+        if (retained.has(path)) record.files[path] = { ...sources.get(path)!.file, origin: 'adopted' }
+      }
       for (const path of pairPaths) {
         delete retainedHashes[path]
         delete retainedGameHashes[path]
@@ -1156,7 +1171,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       adopting = adoptions.size > 0
       preview.files = comparison.files.map(file => ({ path: file.path, detail: retiredEditors.has(file.path) ? retirementDetail(file)
         : unusedPictures.has(file) ? decisions[file.path] === 'replace' || dropsMotion(file) ? '게임 파일 보관 후 삭제' : retirementDetail(file)
-        : adoptions.has(file.path) ? '게임 파일과 새 제작본 일치 · 기록에 인수'
+        : adoptions.has(file.path) ? adoptionDetail
         : replacements.has(file.path) ? '게임 파일 보관 후 교체'
           : file === lastGround ? '게임에서 수정한 바닥 PNG 보존'
             : retained.has(file.path) ? file.path === editedMetadata ? '게임에서 수정한 설정 보존' : '게임 파일 보존'
@@ -1172,7 +1187,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           !retained.has(file.path) && !replacements.has(file.path)))
       const conflicts = comparison.files.filter(file =>
         (['unmanaged', 'source-missing', 'reference-conflict'].includes(file.state) && !replacements.has(file.path) &&
-          !retained.has(file.path) && !unchangedLegacy.has(file.path) && !(legacyMap && file.state === 'unmanaged' && unresolved.has(file.path))) ||
+          !retained.has(file.path) && !adoptions.has(file.path) && !unchangedLegacy.has(file.path) && !(legacyMap && file.state === 'unmanaged' && unresolved.has(file.path))) ||
         (file.state === 'missing' && file.next !== file.installed && !poseReplacements.has(file.path) && !replacements.has(file.path) &&
           !writes.some(write => write.path === file.path)) || (gameChanges.includes(file) && file.next !== file.installed))
       if (kind === 'map' && gameChanges.some(file => file.next !== null)) {
