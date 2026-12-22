@@ -767,6 +767,9 @@ it('describes the game motion and idle fallback for side, top and quarter views'
   const eastWalk = { name: 'walk-east', of: 'walk', dir: 'e' as const }
   const westWalk = { name: 'walk-west', of: 'walk', dir: 'w' as const }
   expect(idleMotion([...motions, westPicture], bothSides, 'w')).toBe(westPicture)
+  const eastIdle = { name: 'stand-e', of: idle.name, dir: 'e' as const }
+  expect(idleMotion([...motions, westPicture, eastIdle], bothSides, 'w')).toBe(eastIdle)
+  expect(gameConnection([...motions, westPicture, eastIdle], bothSides)).toContain('대기 서 있기 s e n · w는 e 뒤집기')
   expect(gameConnection([...motions, eastWalk], bothSides, names)).toContain('이동 walk s e · n은 s로 대신 · w는 e 뒤집기')
   expect(gameConnection([...motions, westWalk], bothSides, names)).toContain('이동 walk s w · e는 w 뒤집기 · n은 s로 대신')
 })
