@@ -2345,6 +2345,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const left = guideSprite.x + guideBounds.left * guideSprite.scale - 12
     guideAt = [right + 8 <= width ? right : left, guideSprite.screenAt[1]]
   }
+  const guideImage = guideActor && initial.actors[guideActor.asset]
+  // An enemy or a boss is meant to be big; its height stays in 「크기」 without advice to shrink it.
+  const tallOnPurpose = guideImage?.role === 'enemy' || guideImage?.role === 'boss'
   const placedHeight = guideActor && guideBounds && !ghost ? guideBounds.height * guideActor.scale : 0
   const liveProp = highlight?.kind === 'prop' && transient.props[highlight.index]
   const footprint: Point = liveProp && Object.hasOwn(footprints, liveProp.name) ? footprints[liveProp.name] : [1, 1]
@@ -3711,8 +3714,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
       {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
-      {guideActor && reference !== undefined && placedHeight > reference * 1.5 &&
-        <span role="status" className="room-height-notice">{guideActor.asset} · {placedHeight}px · 기준 키의 1.5배 넘음 · 에셋 → 크기 비교에서 게임 배율</span>}
+      {guideActor && !tallOnPurpose && reference !== undefined && placedHeight > reference * 1.5 &&
+        <span role="status" className="room-height-notice">{guideImage?.displayName || guideActor.asset} · {placedHeight}px · 기준 키의 1.5배 넘음{guideImage?.aixel && ' · 게임 배율은 에셋 → 「aixel에서 가져오기」에서 변경'}</span>}
       {heightNotice && <span className="room-height-notice" role="status">{heightNotice}</span>}
       {tool === 'wall' && <span className="room-wall-skipped" role="status" title={wallSkipNotice || undefined}>{wallSkipNotice}</span>}
     </ReadBar>
