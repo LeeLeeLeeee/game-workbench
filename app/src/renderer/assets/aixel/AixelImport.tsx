@@ -700,7 +700,7 @@ function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, na
   gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; pose?: AixelImageRef; measure: 'length' | undefined; bodyHeight?: number; stamp: string; name: string; scale: number
   onRatio: (ratio: number | null) => void
   onHeight: (height: number | null) => void
-  onOriginalScale?: () => void
+  onOriginalScale: () => void
   disabled: boolean
 }) {
   const ref = view.reference
@@ -726,7 +726,7 @@ function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, na
   return <div className="ai-stage" style={{ height: STAGE_HEIGHT }}>
     <div className="ai-stage-controls">
       <span className="ai-stage-corner">방에서의 크기{ref ? ` · ${ref.name}` : ''}</span>
-      {onOriginalScale && <button type="button" className="ai-small" disabled={disabled} onClick={onOriginalScale}>원래 크기(1배)</button>}
+      <button type="button" className="ai-small" disabled={disabled} onClick={onOriginalScale}>원래 크기(1배)</button>
     </div>
     <span className="ai-stage-corner ai-right">{view.profile?.summary ? `${view.profile.summary} · ` : ''}{zoom}배로 보는 중</span>
     <div className="ai-stage-floor" style={{ height: FLOOR }} />
@@ -1399,7 +1399,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               pose={findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')?.sheet} measure={plan.bundleSummary.measure}
               bodyHeight={plan.bundleSummary.bodyHeight} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}
-              onOriginalScale={beforeInstall ? () => changeValues({ ...values, gameScale: 1 }, 'gameScale') : undefined} />
+              onOriginalScale={() => changeValues({ ...values, gameScale: 1 }, 'gameScale')} />
             <p className="ai-sub">{beforeInstall ? 'aixel 묶음' : '게임 쪽'} · {summary ? summary.motions.length
               ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
 

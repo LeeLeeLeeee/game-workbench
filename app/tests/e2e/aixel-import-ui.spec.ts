@@ -355,6 +355,28 @@ test('batch install uses the newest listed effect after installing its set', asy
   expect(version(same)).toBe(1)
 })
 
+test('W138: an installed character goes back to its original size in one click', async () => {
+  const manifest = join(game, 'assets/characters', ASSET, 'asset.json')
+  const before = readFileSync(manifest, 'utf8')
+  const saved = () => JSON.parse(readFileSync(manifest, 'utf8')).gameScale
+  const read = page.getByRole('button', { name: '다시 읽기', exact: true })
+  const scale = page.locator('.ai-scale')
+  try {
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(before), gameScale: 0.32 }))
+    await read.click()
+    await expect(scale).toContainText('0.32배')
+    await shot('w138-installed-032')
+    await page.locator('.ai-stage').getByRole('button', { name: '원래 크기(1배)' }).click()
+    await expect(scale.locator('span')).toHaveText(/^1배 ·/)
+    await expect.poll(saved).toBe(1)
+    await shot('w138-installed-1')
+  } finally {
+    writeFileSync(manifest, before)
+    await read.click()
+    await expect(scale.locator('span')).toHaveText(/^1배 ·/)
+  }
+})
+
 test('cancel restores the pending scale without saving', async () => {
   const manifest = join(game, 'assets/characters', ASSET, 'asset.json')
   const before = readFileSync(manifest)
