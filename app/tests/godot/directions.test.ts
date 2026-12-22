@@ -30,6 +30,23 @@ func _initialize() -> void:
 	assert(Directions.pick(top, "walk", Vector2(0.1, 1)) == {"motion": "walk-front", "flip": false})
 	assert(Directions.pick(top, "walk", Vector2.UP) == {"motion": "walk-back", "flip": false})
 	assert(Directions.pick(top, "walk", Vector2.ZERO) == {"motion": "walk", "flip": false})
+	var lateral := {
+		"directions": {"set": "top-down", "base": "s", "drawn": ["s", "e", "n", "w"], "flip": {}},
+		"motions": {
+			"walk": {}, "walk-east": {"of": "walk", "dir": "e", "partRig": {"groundY": 19}},
+			"stand": {}, "stand-east": {"of": "stand", "dir": "e"}, "기준그림-w": {},
+		},
+	}
+	assert(Directions.pick(lateral, "walk", Vector2.LEFT) == {"motion": "walk-east", "flip": true, "groundY": 19})
+	assert(Directions.pick(lateral, "stand", Vector2.LEFT, true) == {"motion": "기준그림-w", "flip": false})
+	lateral.motions.erase("기준그림-w")
+	assert(Directions.pick(lateral, "stand", Vector2.LEFT, true) == {"motion": "stand-east", "flip": true})
+	lateral.motions["walk-west"] = {"of": "walk", "dir": "w"}
+	assert(Directions.pick(lateral, "walk", Vector2.LEFT) == {"motion": "walk-west", "flip": false})
+	var usable := func(name: String) -> bool: return name != "walk-west"
+	assert(Directions.pick(lateral, "walk", Vector2.LEFT, false, usable) == {"motion": "walk-east", "flip": true, "groundY": 19})
+	lateral.motions.erase("walk-east")
+	assert(Directions.pick(lateral, "walk", Vector2.RIGHT) == {"motion": "walk-west", "flip": true})
 	var quarter: Dictionary = {
 		"directions": {"set": "quarter", "base": "se", "flip": {"sw": "se", "nw": "ne"}},
 		"motions": {

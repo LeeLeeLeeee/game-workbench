@@ -718,6 +718,13 @@ it('describes the game motion and idle fallback for side, top and quarter views'
   expect(gameConnection(motions, top)).toContain('대기 서 있기 s n · e는 기준그림-e · w는 기준그림-e 뒤집기')
   expect(gameConnection(motions, top, names)).toContain('이동 walk s · e는 s로 대신 · n은 s로 대신 · w는 s 뒤집기')
   expect(gameConnection(motions, quarter)).toContain('대기 서 있기 se · ne는 기준그림-ne · sw는 se 뒤집기 · nw는 기준그림-ne 뒤집기')
+  const bothSides: CharacterDirections = { ...top, drawn: ['s', 'e', 'n', 'w'], flip: {} }
+  const westPicture = { name: '기준그림-w', of: '기준그림', dir: 'w' as const }
+  const eastWalk = { name: 'walk-east', of: 'walk', dir: 'e' as const }
+  const westWalk = { name: 'walk-west', of: 'walk', dir: 'w' as const }
+  expect(idleMotion([...motions, westPicture], bothSides, 'w')).toBe(westPicture)
+  expect(gameConnection([...motions, eastWalk], bothSides, names)).toContain('이동 walk s e · n은 s로 대신 · w는 e 뒤집기')
+  expect(gameConnection([...motions, westWalk], bothSides, names)).toContain('이동 walk s w · e는 w 뒤집기 · n은 s로 대신')
 })
 
 function apply(plan: AixelImportPlan, answers: AixelImportApply['answers'] = {}) {

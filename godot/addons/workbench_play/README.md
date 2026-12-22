@@ -134,7 +134,7 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 	$AnimatedSprite2D.play(choice.motion)
 ```
 
-해당 방향 동작이 없으면 기준 동작으로 돌아가고, 왼쪽을 향하면 좌우로 뒤집습니다. 같은 에셋·동작·방향의 누락 경고는 한 번만 냅니다. 방향 벡터가 0이면 기준 동작을 뒤집기 없이 씁니다.
+해당 방향 동작을 먼저 찾습니다. 없으면 `directions.flip`의 원본 방향, 탑뷰라면 동·서의 반대쪽 동작을 찾아 좌우로 뒤집습니다. 기준 동작까지 돌아가면 왼쪽을 향할 때 뒤집습니다. 같은 에셋·동작·방향의 누락 경고는 한 번만 냅니다. 방향 벡터가 0이면 기준 동작을 뒤집기 없이 씁니다.
 
 `pick`은 선택한 동작의 `partRig.groundY` 또는 `directionGroundY`를 `groundY`로 돌려줍니다. 두 값이 있으면 리그 값을 쓰며, 뒤집어도 같은 값입니다. 동작 항목을 이미 읽었다면 `Directions.ground_y(entry)`로 같은 값을 얻을 수 있습니다. 두 값이 모두 없으면 `null`을 돌려줍니다. 발밑이 노드의 원점이고 `centered = false`인 스프라이트를 세울 때는 `offset.y = -float(choice.get("groundY", frame_height))`로 발 줄을 원점에 맞춥니다.
 

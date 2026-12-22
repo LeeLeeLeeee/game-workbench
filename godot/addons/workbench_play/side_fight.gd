@@ -243,6 +243,19 @@ func _play_options(fighter: Dictionary, view: String) -> Dictionary:
 			if view == "side":
 				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
 			return pictures.attack_pose(motion, way)
+	elif view == "top" and fighter.sprite is Sprite2D:
+		options.attackPose = func(motion: String, way: Vector2) -> Dictionary:
+			var picture := _attack_picture(fighter, motion, way)
+			if picture.is_empty():
+				return {}
+			var sprite: Sprite2D = fighter.sprite
+			var size := Vector2(picture.width, picture.height)
+			var x: float = fighter.anchor.x - picture.width if picture.flip else -fighter.anchor.x
+			var origin := Vector2(x, -_picture_ground(fighter, picture))
+			if sprite.centered:
+				origin -= size / 2.0
+			return {"rect": Rect2(origin, size), "frames": picture.columns * picture.rows,
+				"flip": picture.flip, "entry": fighter.motions[picture.motion]}
 	if view == "side":
 		options.attackBoxY = _attack_box_y.bind(fighter)
 	return options
@@ -505,14 +518,15 @@ func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO)
 		var x: float = fighter.anchor.x - picture.width if picture.flip else -fighter.anchor.x
 		sprite.offset = Vector2(x, -_picture_ground(fighter, picture))
 	sprite.frame = clampi(frame, 0, sprite.hframes * sprite.vframes - 1)
+	sprite.set_meta(&"workbench_motion", picture.motion)
+	sprite.set_meta(&"workbench_cut", sprite.frame)
 
 func _attack_picture(fighter: Dictionary, motion: String, way: Vector2) -> Dictionary:
 	var left: bool = fighter.left if way == Vector2.ZERO else way.x < 0.0
 	var base := Directions.choice(fighter.motions, motion, left)
-	var choice := base if way == Vector2.ZERO else Directions.pick(fighter.asset, motion, way)
+	var choice := base if way == Vector2.ZERO else Directions.pick(fighter.asset, motion, way, false,
+		func(candidate: String) -> bool: return not _motion_picture(fighter, {"motion": candidate}).is_empty())
 	var picture := _motion_picture(fighter, choice)
-	if picture.is_empty() and choice.motion != base.motion:
-		picture = _motion_picture(fighter, base)
 	if not picture.is_empty():
 		return picture
 	for variant: String in fighter.motions:
@@ -563,6 +577,8 @@ func _settle(fighter: Dictionary, plays: Array) -> void:
 	sprite.region_rect = fighter.base.rect
 	sprite.offset.y = -fighter.anchor.y
 	fighter.sheet = ""
+	sprite.remove_meta(&"workbench_motion")
+	sprite.remove_meta(&"workbench_cut")
 	_face(fighter, fighter.left)
 	if is_same(fighter, player) and _body() != null:
 		_body().set("motion", "") # side_body.gd puts its motion sheet back on the next frame.

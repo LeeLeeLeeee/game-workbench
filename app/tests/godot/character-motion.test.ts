@@ -41,7 +41,7 @@ it('connects the room hero’s pictures in three views and lets handwritten game
       const view = folder === 'missing' ? 'top-down' : folder === 'missing-side' ? 'side' : folder
       const actor = folder.startsWith('missing') ? 'missing' : 'hero'
       const directions = view === 'quarter' ? { set: view, base: 'se', flip: { sw: 'se' } }
-        : view === 'top-down' ? { set: view, base: 's', flip: { w: 'e' } } : undefined
+        : view === 'top-down' ? { set: view, base: 's', drawn: ['s', 'e', 'n', 'w'], flip: {} } : undefined
       const heroMotions = {
         기준그림: base, 뛰기: frame,
         걷기: { ...frame, directionGroundY: 11 }, 맞음: { ...frame, frameWidth: 20, directionGroundY: 9 }, 쓰러짐: frame, 쏘기: frame,
@@ -50,7 +50,9 @@ it('connects the room hero’s pictures in three views and lets handwritten game
         휘두르기: attack, 달리기: frame, 비틀림: frame, 베기: { ...frame, directionGroundY: 10 },
         ...(view === 'top-down' ? {
           동쪽기준: { ...base, of: '기준그림', dir: 'e' },
-          동쪽휘두르기: { ...attack, of: '휘두르기', dir: 'e', directionGroundY: 12, partRig: { ...attack.partRig, groundY: 14 } }
+          동쪽휘두르기: { ...attack, of: '휘두르기', dir: 'e', directionGroundY: 12, partRig: { ...attack.partRig, groundY: 14,
+            frames: [4, 11].map(x => ({ parts: [{ id: 'sword', tips: { weapon: [x, 3] } }] })) },
+            hand: { version: 1, source: 'marked', frames: [4, 11].map(x => ({ at: [x, 3], pose: 'side', layer: 'front' })) } }
         } : {})
       }
       const motion = actor === 'hero' ? heroMotions : { 기준그림: view === 'side' ? base : { ...base, anchor: [6, 13], directionGroundY: 11, partRig: { groundY: 10 } }, ...(view === 'side' ? { 뛰기: frame } : {}) }
