@@ -138,13 +138,17 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   if (camera !== undefined && (!target || (camera !== 'side' && camera !== 'top-down' && camera !== 'quarter'))) {
     throw new Error('export.json의 받는 게임 시점을 확인하세요.')
   }
+  const sourceCamera = manifest.sourceCamera
+  if (sourceCamera !== undefined && (!camera || (sourceCamera !== 'side' && sourceCamera !== 'top-down' && sourceCamera !== 'quarter'))) {
+    throw new Error('export.json의 캐릭터 시점을 확인하세요.')
+  }
   const configuration = manifest.rigConfiguration
   if (configuration !== undefined && (manifest.kind !== 'character' || !aixelEdition(configuration))) {
     throw new Error('export.json의 몸 설정 번호를 확인하세요.')
   }
   const destination = {
     ...(target && { targetProfile: { gameId: target.gameId, version: target.version } }),
-    ...(camera && { targetCamera: camera }),
+    ...(camera && { targetCamera: camera, sourceCamera: sourceCamera ?? camera }),
     ...(target && isGameScale(manifest.creationHeight) && { creationHeight: manifest.creationHeight }),
     ...(configuration && { rigConfiguration: configuration })
   }

@@ -53,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function writeManifest(changes: Partial<Record<keyof typeof fixture | 'rigConfiguration' | 'creationHeight' | 'targetProfile' | 'targetCamera' | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
+function writeManifest(changes: Partial<Record<keyof typeof fixture | 'rigConfiguration' | 'creationHeight' | 'targetProfile' | 'targetCamera' | 'sourceCamera' | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
 
@@ -1913,8 +1913,11 @@ it.each(['side', 'quarter', 'top-down'] as const)('rechecks the sent camera and 
   const plan = planAixelImport(bundle, game)
   expect(plan.status).toBe('first-install')
   expect(saveGameMake(store, view === 'quarter' ? 'side' : 'quarter', 16, 2)).toEqual({ ok: true })
-  expect.soft(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('시점') })
-  expect.soft(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {} })).toMatchObject({ status: 'stale', why: expect.stringContaining('시점') })
+  const changed = planAixelImport(bundle, game)
+  expect.soft(changed).toMatchObject({ status: 'first-install', notes: expect.arrayContaining([
+    expect.stringContaining('캐릭터와 현재 게임의 시점'), expect.stringContaining('보낸 뒤 게임의 시점')
+  ]) })
+  expect.soft(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {} })).toMatchObject({ status: 'stale' })
   expect(saveGameMake(store, view, 16, 2)).toEqual({ ok: true })
   writeFileSync(join(game, 'game.gpl'), 'GIMP Palette\n1 2 3\n')
   writeSettings(game, { characterDir: 'assets/characters', palette: 'game.gpl', view: view === 'side' ? 'side' : 'top' })
@@ -1930,4 +1933,16 @@ it.each(['side', 'quarter', 'top-down'] as const)('rechecks the sent camera and 
   writeFileSync(join(game, 'game.gpl'), ['GIMP Palette', ...colors].join('\n'))
   expect(planAixelImport(bundle, game).status).toBe('first-install')
   expect(existsSync(join(game, destination))).toBe(false)
+})
+
+it('installs a character with a different source camera and flags a later destination change', () => {
+  const { targetProfile } = sentToA()
+  const store = productionSettings(game)
+  expect(saveGameMake(store, 'quarter', 16, 2)).toEqual({ ok: true })
+  writeManifest({ targetProfile, sourceCamera: 'side', targetCamera: 'quarter' })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'first-install', notes: expect.arrayContaining(['캐릭터와 현재 게임의 시점이 다릅니다 (side → quarter).']) })
+  expect(saveGameMake(store, 'side', 16, 2)).toEqual({ ok: true })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'first-install', notes: expect.arrayContaining(['보낸 뒤 게임의 시점이 바뀌었습니다 (quarter → side).']) })
+  expect(() => importAixelBundle(bundle, game)).not.toThrow()
+  expect(existsSync(join(game, destination))).toBe(true)
 })
