@@ -59,12 +59,15 @@ function directionChoice<T extends NamedMotion>(
   const explicit = directions.flip[direction]
   const opposite: DirectionId | undefined = direction === 'e' ? 'w' : direction === 'w' ? 'e' : undefined
   const base = motions.find(candidate => candidate.name === motion.name)
-  for (const source of new Set([direction, explicit, opposite])) {
-    if (!source) continue
-    const variant = motions.find(candidate => candidate.dir === source && candidate.of === motion.name)
-    const basis = idle ? motions.find(candidate => candidate.name === `${BASIS}-${source}`) : undefined
-    const match = (source === directions.base ? base : undefined) ?? variant ?? basis
-    if (match) return { motion: match, source, flip: source !== direction }
+  // A mirrored idle motion comes before a still picture: the still has no hand for a held item.
+  for (const still of idle ? [false, true] : [false]) {
+    for (const source of new Set([direction, explicit, opposite])) {
+      if (!source) continue
+      const variant = motions.find(candidate => candidate.dir === source && candidate.of === motion.name)
+      const match = still ? motions.find(candidate => candidate.name === `${BASIS}-${source}`)
+        : (source === directions.base ? base : undefined) ?? variant
+      if (match) return { motion: match, source, flip: source !== direction }
+    }
   }
   return { motion, source: directions.base, flip: direction === 'w' || direction === 'sw' || direction === 'nw' }
 }

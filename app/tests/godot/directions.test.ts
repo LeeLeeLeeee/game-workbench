@@ -38,9 +38,9 @@ func _initialize() -> void:
 		},
 	}
 	assert(Directions.pick(lateral, "walk", Vector2.LEFT) == {"motion": "walk-east", "flip": true, "groundY": 19})
-	assert(Directions.pick(lateral, "stand", Vector2.LEFT, true) == {"motion": "기준그림-w", "flip": false})
-	lateral.motions.erase("기준그림-w")
 	assert(Directions.pick(lateral, "stand", Vector2.LEFT, true) == {"motion": "stand-east", "flip": true})
+	lateral.motions.erase("stand-east")
+	assert(Directions.pick(lateral, "stand", Vector2.LEFT, true) == {"motion": "기준그림-w", "flip": false})
 	lateral.motions["walk-west"] = {"of": "walk", "dir": "w"}
 	assert(Directions.pick(lateral, "walk", Vector2.LEFT) == {"motion": "walk-west", "flip": false})
 	var usable := func(name: String) -> bool: return name != "walk-west"

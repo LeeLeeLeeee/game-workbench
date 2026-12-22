@@ -124,21 +124,21 @@ static func pick(asset: Dictionary, motion: String, facing: Vector2, idle := fal
 	if direction.is_empty():
 		return fallback
 	var directions: Dictionary = asset.directions
-	var direct := _direction_choice(motions, motion, direction, directions.get("base"), false, idle, usable)
-	if not direct.is_empty():
-		return direct
+	var sources := [direction]
 	var mirrors: Variant = directions.get("flip")
 	var source: Variant = mirrors.get(direction) if mirrors is Dictionary else null
 	if source is String and source != direction:
-		var mirrored := _direction_choice(motions, motion, source, directions.get("base"), true, idle, usable)
-		if not mirrored.is_empty():
-			return mirrored
+		sources.append(source)
 	if direction in ["e", "w"]:
 		var opposite := "e" if direction == "w" else "w"
 		if source != opposite:
-			var mirrored := _direction_choice(motions, motion, opposite, directions.get("base"), true, idle, usable)
-			if not mirrored.is_empty():
-				return mirrored
+			sources.append(opposite)
+	# A mirrored idle motion comes before a still picture: the still has no hand for a held item.
+	for still: bool in ([false, true] if idle else [false]):
+		for from: String in sources:
+			var found := _direction_choice(motions, motion, from, directions.get("base"), from != direction, still, usable)
+			if not found.is_empty():
+				return found
 	var warning_key := "%s:%s:%s" % [asset.hash(), motion, direction]
 	if not _warned_missing.has(warning_key):
 		_warned_missing[warning_key] = true
@@ -146,7 +146,12 @@ static func pick(asset: Dictionary, motion: String, facing: Vector2, idle := fal
 	return fallback
 
 
-static func _direction_choice(motions: Variant, motion: String, direction: String, base: Variant, flip: bool, idle: bool, usable: Callable) -> Dictionary:
+static func _direction_choice(motions: Variant, motion: String, direction: String, base: Variant, flip: bool, still: bool, usable: Callable) -> Dictionary:
+	if still:
+		var basis := "기준그림-" + direction
+		if motions is Dictionary and motions.has(basis) and (not usable.is_valid() or usable.call(basis)):
+			return choice(motions, basis, flip)
+		return {}
 	if direction == base and (not usable.is_valid() or usable.call(motion)):
 		return choice(motions, motion, flip)
 	if not motions is Dictionary:
@@ -156,7 +161,4 @@ static func _direction_choice(motions: Variant, motion: String, direction: Strin
 		if entry is Dictionary and entry.get("of") == motion and entry.get("dir") == direction:
 			if not usable.is_valid() or usable.call(name):
 				return choice(motions, name, flip)
-	var basis := "기준그림-" + direction
-	if idle and motions.has(basis) and (not usable.is_valid() or usable.call(basis)):
-		return choice(motions, basis, flip)
 	return {}
