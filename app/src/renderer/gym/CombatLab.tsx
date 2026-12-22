@@ -16,7 +16,7 @@ import { DEFAULT_ARENA, deliveryOf, type ArenaScene, type Delivery } from '../..
 import { useArenaLab } from './ArenaLab'
 import { useAttackerItem } from './heldWeapon'
 import type { ReplayParts } from './ArenaReplay'
-import { idleMotion } from '../../shared/motionUse'
+import { idleMotion, reactionMotion } from '../../shared/motionUse'
 
 /** Box fields in words (the labels showed width and height). */
 const AXIS = { x: 'x', y: 'y', width: '폭', height: '높이' } as const
@@ -103,7 +103,7 @@ export function ReactionFields({ gameId, target, reactions, reaction, onChange, 
       const death = key === 'death'
       const linked = reactions[key]
       const requestName = death ? 'die' : 'hurt'
-      const canRequest = target && !linked && !target.motions.some((motion) => motion.name === requestName)
+      const canRequest = target && !linked && !reactionMotion(target.motions, requestName)
       return <div key={key}>
         <label>{REACTION_LABELS[key]}<select className="input" aria-label={death ? '사망 동작' : '피격 동작'} value={linked ?? ''}
           disabled={saving} onChange={(event) => onChange({ ...reactions, [key]: event.target.value || null })}>

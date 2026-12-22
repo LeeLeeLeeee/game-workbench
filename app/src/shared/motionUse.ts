@@ -8,12 +8,13 @@ import motionNames from './motionNames.json'
  * (`workbench_play.gd` IDLE_NAMES).
  */
 export type MotionUse = 'idle' | 'walk' | 'attack'
-export type MotionNameKind = MotionUse | 'shoot'
+export type MotionNameKind = MotionUse | 'shoot' | 'hurt' | 'die'
 export type MotionNameRules = Record<MotionNameKind, readonly string[]>
 export type MotionNameRulesResult = { rules: MotionNameRules } | { error: string }
 
 export const MOTION_USES: readonly MotionUse[] = ['idle', 'walk', 'attack']
 export const MOTION_USE_LABEL: Record<MotionUse, string> = { idle: '대기', walk: '걷기', attack: '공격' }
+export const MOTION_NAME_LABEL: Record<MotionNameKind, string> = { ...MOTION_USE_LABEL, shoot: '쏘기', hurt: '맞기', die: '쓰러지기' }
 export const normalizeMotionName = (name: string): string => name.normalize('NFC').trim().toLowerCase()
 
 function matches(name: string | null | undefined, names: readonly string[]): boolean {
@@ -30,6 +31,15 @@ type NamedMotion = { name: string; of?: string | null; unregistered?: boolean; d
 /** A motion's own name takes precedence over the base name recorded in `of`. */
 export function findNamedMotion<T extends NamedMotion>(motions: readonly T[], names: readonly string[]): T | undefined {
   return motions.find(({ name }) => matches(name, names)) ?? motions.find(({ of }) => matches(of, names))
+}
+
+/** W134: the registered motion a hit or a death plays. The names count in the list's order, so `hurt` and `die` stay first. */
+export function reactionMotion(motions: readonly { name: string }[], kind: 'hurt' | 'die'): string | null {
+  for (const wanted of motionNames[kind]) {
+    const found = motions.find(({ name }) => normalizeMotionName(name) === wanted)
+    if (found) return found.name
+  }
+  return null
 }
 
 export function findMotionFor<T extends NamedMotion>(motions: readonly T[], use: MotionUse, rules: MotionNameRules = motionNames): T | undefined {

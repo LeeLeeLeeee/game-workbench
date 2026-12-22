@@ -11,7 +11,7 @@ const MAX_HP := 5
 const SAFE_SECONDS := 1.0 # No damage this long after a hit, so one swing does not take several hearts.
 const BLINK_SECONDS := 0.08
 const RESTART_SECONDS := 2.5 # After falling, the room starts again by itself this long after (R does it at once).
-const FALL_MOTIONS := ["쓰러짐", "die", "death"]
+const FALL_MOTIONS := ["쓰러짐", "die", "death", "쓰러지기"]
 const FELL_TEXT := "쓰러졌습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다"
 
 ## Sent once when hp reaches 0.
