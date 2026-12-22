@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "asset": "lamp_moth",
+  "dir": "assets/characters/lamp_moth",
+  "at": "2026-11-26T14:59:41.380Z",
+  "files": {
+    "base.aseprite": "af2fd05763a350e4b2e8da63e9635693715de54322a258ba3026d64cbf1e6ecb",
+    "base.png": "2b4e320e066f1d6a5d472b7b8bc387b57a6aa3f406c48fc8d10a3144d99e9de2",
+    "checks.json": "b6adaff343ddeef6aede2938ad35eb56c42ae5a6f3d7199325a4fdcad739b513",
+    "defects.md": "6a70cc53487e99a7ead40cb5c0cb23e4bce240dcf9e01010a077e9741ae96e68",
+    "hints.json": "e7ba92b87601e2491b0621f9b5a6bb8f534aab0d49c97a7265d252fc33e04c1d",
+    "patches.json": "b2bc057d26613edd55eb228ee2791815ba9fbcf8dc3053315f52aab54b731a1e",
+    "references.json": "142db4e46ab3025ce9ff2d2df741a6ac04fcbf0e719308bf0d822b3422595d02",
+    "touch.json": "ccd80c702310034895792921f202be12bd3e1abcce7c04af7810363b61109f5b"
+  }
+}

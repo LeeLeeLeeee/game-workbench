@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "char": "crate_stack",
+  "createdAt": "2026-11-26T14:31:18.701Z",
+  "specSha256": "124b19424be761f85b716b328b1770021ef3d1fb4e277cc024ecf600d0e875fd",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-prop",
+      "file": "requests/05-prop.md",
+      "gate": true,
+      "outDir": "05-prop"
+    }
+  ]
+}

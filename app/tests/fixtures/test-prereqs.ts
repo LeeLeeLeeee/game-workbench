@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import { delimiter, extname, resolve } from 'node:path'
 import { PYTHON_FIX, PYTHON_REQUIREMENT } from './test-python.mjs'
-import { missingRegistrationGame, registrationGameRepository } from './registration-game'
 
 /**
  * What a check needs from outside this repository. A test file declares what it uses at its top level with
@@ -87,18 +86,6 @@ export const PREREQS = {
     value: godotPath,
     resolve: resolveGodot,
     fix: () => 'GODOT_BIN에 Godot 실행 파일 경로를 지정하세요.'
-  },
-  'ink-archive': {
-    env: 'WB_REGISTRATION_GAMES',
-    what: '등록 시험 게임 ink-archive',
-    value: () => registrationGameRepository('ink-archive'),
-    fix: () => missingRegistrationGame('ink-archive') ?? ''
-  },
-  'ember-miner': {
-    env: 'WB_REGISTRATION_GAMES',
-    what: '등록 시험 게임 ember-miner',
-    value: () => registrationGameRepository('ember-miner'),
-    fix: () => missingRegistrationGame('ember-miner') ?? ''
   }
 } satisfies Record<string, Prereq>
 

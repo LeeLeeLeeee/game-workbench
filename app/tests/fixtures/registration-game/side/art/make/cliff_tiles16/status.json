@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "char": "cliff_tiles16",
+  "manifestSha256": "1fe329c3107641109f4b76e157b1b86cb3f177cd7d36120a69d6d396662f636b",
+  "updatedAt": "2026-11-26T22:13:18.896Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": null,
+      "endedAt": "2026-11-26T16:12:25.547Z",
+      "handled": ["d1"],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": ["01-design/design-v2.png"],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T16:13:08.770Z",
+      "endedAt": "2026-11-26T16:13:09.412Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "01-design/design-v2.png": "c2cc13bec94317125604cb783c05d806abe9e9d0f2e7a351beeb6c057d57e492"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T16:13:09.416Z",
+      "endedAt": "2026-11-26T16:13:11.623Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "51ceac3f428aa2c0b6f0e57c6ba72be14c06114c36570f0b991211746ae77d02"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 3,
+      "startedAt": "2026-11-26T22:05:15.455Z",
+      "endedAt": "2026-11-26T22:10:51.374Z",
+      "handled": ["d2", "d3", "d4", "d5"],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "51ceac3f428aa2c0b6f0e57c6ba72be14c06114c36570f0b991211746ae77d02"
+      }
+    },
+    "05-tileset": {
+      "state": "done",
+      "attempt": 2,
+      "startedAt": "2026-11-26T22:11:58.410Z",
+      "endedAt": "2026-11-26T22:11:58.956Z",
+      "handled": ["d6"],
+      "outputs": [
+        {
+          "file": "tiles.png",
+          "label": "타일 모음"
+        },
+        {
+          "file": "lower.png",
+          "label": "아래 재질"
+        },
+        {
+          "file": "tileset.json",
+          "label": "타일 연결 정보"
+        },
+        {
+          "file": "05-tileset/review/island.png",
+          "label": "이어 붙인 섬"
+        },
+        {
+          "file": "05-tileset/review/harmonized.png",
+          "label": "맞춘 경계 표시"
+        },
+        {
+          "file": "tiles.aseprite",
+          "label": "타일 편집 파일"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "confirmedPicture",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "masks",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "neighbours",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "시험 자료"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "022ee590c627992c0b7891cc653273808d960c9e30805d72ee5888b0fab0b9b9"
+      }
+    }
+  }
+}

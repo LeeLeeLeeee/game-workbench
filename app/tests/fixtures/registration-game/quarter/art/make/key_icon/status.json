@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "char": "key_icon",
+  "manifestSha256": "4b5a5f8c1913be97d4934dd9ee6b3f802db9c46bad53cf8082da4990d1599a60",
+  "updatedAt": "2026-11-26T14:46:34.314Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:32:44.524Z",
+      "endedAt": "2026-11-26T14:33:26.138Z",
+      "handled": ["d1"],
+      "outputs": [
+        {
+          "file": "01-design/design-v1.main.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": ["01-design/design-v1.main.png", "01-design/design-v2.main.png", "01-design/design-v3.main.png"],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:39:53.727Z",
+      "endedAt": "2026-11-26T14:39:55.112Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "01-design/design-v1.main.png": "db53151687081725c480a7320b6684d5ec153adf31d766db59a2e2a4c87d0598",
+        "01-design/design-v1.main.json": "4f278c15428058c32bb9db3908379a36b848933b7cd484a9e9e49463d70a8792",
+        "01-design/sheet-v1.png": "80bddd358571d75d660d474b5aed5a1c9795aadd59d0449e26226ad84cf68a00"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:39:55.118Z",
+      "endedAt": "2026-11-26T14:39:55.144Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "318644856374d34a3419d9a517867dce4959316d903b486c1115824eb74b0f33"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 2,
+      "startedAt": "2026-11-26T14:43:51.005Z",
+      "endedAt": "2026-11-26T14:44:32.966Z",
+      "handled": ["d2", "d3"],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "a260f0271d23f8acdfe9763f109d50854eb1d6478757cc89b759443249820022",
+        "01-design/design-v1.main.json": "4f278c15428058c32bb9db3908379a36b848933b7cd484a9e9e49463d70a8792",
+        "01-design/sheet-v1.png": "80bddd358571d75d660d474b5aed5a1c9795aadd59d0449e26226ad84cf68a00"
+      }
+    },
+    "05-item": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:46:10.578Z",
+      "endedAt": "2026-11-26T14:46:10.921Z",
+      "handled": ["d4"],
+      "outputs": [
+        {
+          "file": "key_icon.png",
+          "label": "아이콘"
+        },
+        {
+          "file": "item.json",
+          "label": "아이템 정보"
+        },
+        {
+          "file": "key_icon.aseprite",
+          "label": "편집할 그림"
+        },
+        {
+          "file": "05-item/review/icon-1x-light.png",
+          "label": "1배 · 밝은 바탕"
+        },
+        {
+          "file": "05-item/review/icon-1x-dark.png",
+          "label": "1배 · 어두운 바탕"
+        },
+        {
+          "file": "05-item/review/icon-4x-light.png",
+          "label": "4배 · 밝은 바탕"
+        },
+        {
+          "file": "05-item/review/icon-4x-dark.png",
+          "label": "4배 · 어두운 바탕"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "grip",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "시험 자료"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "638cc98069baf0adf3ee82d33d4f3341e8ece777e55f0bc399c1e4066686a590"
+      }
+    }
+  }
+}

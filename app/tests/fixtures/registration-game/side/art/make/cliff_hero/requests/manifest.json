@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "char": "cliff_hero",
+  "createdAt": "2026-11-26T14:26:48.095Z",
+  "specSha256": "35bd2776f7dd50920cf7fb3e2f0e2ac040ae0441db3cce24df8f7c3c1d0270a8",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-joints",
+      "file": "requests/05-joints.md",
+      "gate": true,
+      "outDir": "05-joints"
+    },
+    {
+      "id": "06-parts",
+      "file": "requests/06-parts.md",
+      "gate": true,
+      "outDir": "06-parts"
+    }
+  ]
+}

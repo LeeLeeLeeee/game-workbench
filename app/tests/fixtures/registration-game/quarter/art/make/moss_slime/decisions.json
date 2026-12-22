@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "moss_slime",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T14:52:24.793Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v3.main.png",
+      "at": "2026-11-26T14:54:13.032Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:56:32.648Z"
+    }
+  ]
+}

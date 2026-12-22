@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "asset": "stone_thrower",
+  "dir": "assets/characters/stone_thrower",
+  "at": "2026-11-26T14:57:03.927Z",
+  "files": {
+    "base.aseprite": "139b9b6b1325b71bc1ec74f82d9006ac8fb8c6fa117f77b1ad4de4f3d2dddde7",
+    "base.png": "b5c2abf0bf59e0e2387b27fb2f9efea416fbfb01adad957493fc80f7684e0e9b",
+    "checks.json": "667cd5c8309c824349328399e7cb8972b6c8fd8f0f8d1cd1e80393aa001670ce",
+    "defects.md": "6709aa82299d74a8086b8f0925634c8cad68576a0ac97e29ec49b25437f19134",
+    "hints.json": "cd7f7ae003dcca34ec6ef0490958c4240585bbd51b01663247d22f63b2213d97",
+    "patches.json": "734ddcc93787b595e719a3f0e489aab9f491a979e922e6ddf03c948a934f1d85",
+    "references.json": "d2fa99c29902d7b36eb4b3dd3ff92d4e5272d168c26fa58e5b9e6ead41ff6227",
+    "touch.json": "80b51a04a492db8b5bfb2bd9545b10c2230f542c1ba7edc38031f3caaaf2e6d3"
+  }
+}

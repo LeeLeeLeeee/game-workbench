@@ -6,12 +6,9 @@ import { makeEffectMaterial } from '../../src/main/assets/effectMaterial'
 import { registrationPreview, registerMake } from '../../src/main/assets/transfer'
 import { readSettings, writeSettings } from '../../src/main/workbench'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
-import { requirePrereqs } from '../fixtures/test-prereqs'
-
-requirePrereqs('ink-archive')
 
 let game: string
-const char = 'archive_floor'
+const char = 'stone_floor'
 const maker = 'art/make/' + char
 const old = 'assets/characters/' + char
 const marker = '.workbench-registration'
@@ -21,7 +18,7 @@ beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-registration-search-'))
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 function fixture() {
-  copyV1RegistrationGame('ink-archive', game, char, [maker, old, 'palettes', '.workbench/settings.json'])
+  copyV1RegistrationGame('quarter', game, char, [maker, old, 'palettes', '.workbench/settings.json'])
   const preview = registrationPreview(game, char)
   expect(registerMake(game, char, { approval: preview?.approval })).toEqual({ ok: true })
 }

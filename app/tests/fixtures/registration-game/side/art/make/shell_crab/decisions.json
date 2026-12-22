@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "shell_crab",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T14:52:58.560Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v7.main.png",
+      "at": "2026-11-26T14:57:37.979Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:59:47.080Z"
+    }
+  ]
+}

@@ -1,59 +1,28 @@
-import { spawnSync } from 'node:child_process'
-import { homedir } from 'node:os'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { missingRegistrationGame } from '../fixtures/registration-game'
+import { expect, it } from 'vitest'
+import { sha256 } from '../../src/main/infra/jsonStore'
+import { registrationGameFolder } from '../fixtures/registration-game'
 
-vi.mock('node:child_process', async (original) => ({
-  ...await original<typeof import('node:child_process')>(),
-  spawnSync: vi.fn()
-}))
-
-const name = 'ink-archive'
-const kit = join(homedir(), 'agent-lab/_lead/w69/kit/games', name)
-const old = join(homedir(), 'agent-lab/games', name)
-const result = (status: number) => ({ status }) as ReturnType<typeof spawnSync>
-
-afterEach(() => {
-  vi.unstubAllEnvs()
-  vi.resetAllMocks()
-})
-
-describe('registration game repository lookup', () => {
-  it('prefers the configured repository when it has the required commit', () => {
-    vi.stubEnv('WB_REGISTRATION_GAMES', '/test/preferred')
-    vi.mocked(spawnSync).mockReturnValue(result(0))
-    expect(missingRegistrationGame(name)).toBeUndefined()
-    expect(vi.mocked(spawnSync).mock.calls.map(call => call[1]?.[1])).toEqual(['/test/preferred/ink-archive'])
+it.each([
+  // Godot rewrote these sidecars after registration, so the old records no longer match them.
+  ['quarter', ['hall_hero/04-touch/base.png.import', 'stone_floor/05-material/tiles.png.import']],
+  ['side', ['cliff_rock/05-material/tiles.png.import']]
+] as const)('%s keeps eight v1 registrations whose recorded hashes match their files', (name, rewritten) => {
+  const game = registrationGameFolder(name)
+  const assets = readdirSync(join(game, 'art/make'))
+  expect(assets).toHaveLength(8)
+  const wrong = assets.flatMap(asset => {
+    const maker = join(game, 'art/make', asset)
+    const dest = join(game, 'assets/characters', asset)
+    expect(existsSync(join(maker, 'registered-v2.json')), asset).toBe(false)
+    expect(existsSync(join(dest, '.workbench-registration')), asset).toBe(false)
+    const status = JSON.parse(readFileSync(join(maker, 'status.json'), 'utf8')) as { steps: Record<string, unknown> }
+    const step = Object.keys(status.steps).at(-1)!
+    const { files } = JSON.parse(readFileSync(join(maker, 'registered.json'), 'utf8')) as { files: Record<string, string> }
+    return Object.entries(files)
+      .filter(([file, hash]) => !existsSync(join(dest, step, file)) || sha256(readFileSync(join(dest, step, file))) !== hash)
+      .map(([file]) => `${asset}/${step}/${file}`)
   })
-
-  it('falls back through kit and old location when earlier repositories lack the commit', () => {
-    vi.stubEnv('WB_REGISTRATION_GAMES', '/test/fallback')
-    vi.mocked(spawnSync).mockReturnValueOnce(result(1)).mockReturnValueOnce(result(1)).mockReturnValueOnce(result(0))
-    expect(missingRegistrationGame(name)).toBeUndefined()
-    expect(vi.mocked(spawnSync).mock.calls.map(call => call[1]?.[1])).toEqual(['/test/fallback/ink-archive', kit, old])
-  })
-
-  it('uses the kit when the configured repository lacks the commit', () => {
-    vi.stubEnv('WB_REGISTRATION_GAMES', '/test/kit-fallback')
-    vi.mocked(spawnSync).mockReturnValueOnce(result(1)).mockReturnValueOnce(result(0))
-    expect(missingRegistrationGame(name)).toBeUndefined()
-    expect(vi.mocked(spawnSync).mock.calls.map(call => call[1]?.[1])).toEqual(['/test/kit-fallback/ink-archive', kit])
-  })
-
-  it('lists all three locations and the required commit when none is usable', () => {
-    vi.stubEnv('WB_REGISTRATION_GAMES', '/test/missing')
-    vi.mocked(spawnSync).mockReturnValue(result(1))
-    const message = missingRegistrationGame(name)
-    expect(message).toContain('/test/missing/ink-archive')
-    expect(message).toContain(kit)
-    expect(message).toContain(old)
-    expect(message).toContain('45b0e2be648a215130dff985ac481e7f730435d6')
-  })
-
-  it('mentions the environment variable even when it is unset', () => {
-    vi.stubEnv('WB_REGISTRATION_GAMES', '')
-    vi.mocked(spawnSync).mockReturnValue(result(1))
-    expect(missingRegistrationGame(name)).toContain('$WB_REGISTRATION_GAMES/ink-archive (not set)')
-  })
+  expect(wrong.sort()).toEqual(rewritten)
 })

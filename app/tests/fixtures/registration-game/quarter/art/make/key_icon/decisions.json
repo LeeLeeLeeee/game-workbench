@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "char": "key_icon",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.main.png",
+      "at": "2026-11-26T14:36:23.678Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T14:42:59.828Z"
+    },
+    {
+      "id": "d3",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:45:58.965Z"
+    },
+    {
+      "id": "d4",
+      "step": "05-item",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T14:46:34.153Z"
+    }
+  ]
+}

@@ -11,9 +11,6 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { tilesetCanvas, tileEntries, type TilesetOutput } from '../../src/shared/maker/tileset'
 import type { TilesetSpecFile } from '../../src/shared/maker/files'
 import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
-import { requirePrereqs } from '../fixtures/test-prereqs'
-
-requirePrereqs('ember-miner', 'ink-archive')
 
 vi.setConfig({ testTimeout: 30_000 })
 
@@ -52,7 +49,7 @@ function revisePng(path: string) {
   writeFileSync(path, PNG.sync.write(image))
 }
 
-const fixtures = [['ember-miner', 'mine_tiles16'], ['ink-archive', 'archive_tiles']] as const
+const fixtures = [['side', 'cliff_tiles16'], ['quarter', 'hall_tiles']] as const
 const tilesetFiles = ['lower.png', 'tiles.aseprite', 'tiles.png', 'tileset.json']
 
 describe.each(fixtures)('tileset registration in %s', (source, asset) => {
@@ -449,7 +446,7 @@ describe('tileset v1 proof and retained layout', () => {
   })
 })
 
-const items = [['ember-miner', 'ember_icon'], ['ink-archive', 'stamp_icon']] as const
+const items = [['side', 'gem_icon'], ['quarter', 'key_icon']] as const
 
 function archiveExports(f: ReturnType<typeof fixture>, step: string, roots: string[], valid = true) {
   const statusPath = join(f.production, 'status.json')
@@ -505,9 +502,9 @@ describe.each(items)('item registration in %s', (source, asset) => {
 })
 
 describe.each([
-  ['ember-miner', 'mine_tiles16', 'tiles.aseprite', 'lower.png'],
-  ['ink-archive', 'stamp_icon', 'stamp_icon.aseprite', 'stamp_icon.png'],
-  ['ember-miner', 'ore_cart', 'ore_cart.aseprite', 'ore_cart.png']
+  ['side', 'cliff_tiles16', 'tiles.aseprite', 'lower.png'],
+  ['quarter', 'key_icon', 'key_icon.aseprite', 'key_icon.png'],
+  ['side', 'wood_cart', 'wood_cart.aseprite', 'wood_cart.png']
 ] as const)('%s %s editor conflicts', (source, asset, editor, png) => {
   it.each(['keep', 'replace'])('lets the user choose to %s the game editor file and publish the PNG', decision => {
     const f = fixture(source, asset)
@@ -551,7 +548,7 @@ describe('item conflicts', () => {
   it.each(['keep', 'replace'])('second review: rejects a stale %s approval after an editor conflict disappears', decision => {
     const f = fixture(...items[0])
     f.migrate()
-    const editor = 'ember_icon.aseprite'
+    const editor = 'gem_icon.aseprite'
     const old = readFileSync(join(f.dest, editor))
     const maker = Buffer.from(old)
     maker.writeUInt32LE(old.readUInt32LE(14) + 1, 14)
@@ -559,7 +556,7 @@ describe('item conflicts', () => {
     const edited = Buffer.from(old)
     edited.writeUInt32LE(old.readUInt32LE(14) + 2, 14)
     writeFileSync(join(f.dest, editor), edited)
-    revisePng(join(f.production, 'ember_icon.png'))
+    revisePng(join(f.production, 'gem_icon.png'))
     const choice = f.preview()
     expect(choice).toMatchObject({ approval: expect.any(String), keepApproval: expect.any(String) })
     writeFileSync(join(f.dest, editor), old)
@@ -575,8 +572,8 @@ describe('item conflicts', () => {
 
   it.each(['keep', 'replace'])('second review: can %s an ambiguous v1 item after its picture grows', choice => {
     const f = fixture(...items[0])
-    const picture = 'ember_icon.png'
-    const roots = [picture, 'item.json', 'ember_icon.aseprite']
+    const picture = 'gem_icon.png'
+    const roots = [picture, 'item.json', 'gem_icon.aseprite']
     archiveExports(f, '05-item', roots)
     revisePng(join(f.production, picture))
     writeFileSync(join(f.dest, picture), readFileSync(join(f.production, picture)))
@@ -600,7 +597,7 @@ describe('item conflicts', () => {
     else expect(after[picture]).toEqual(next)
     const size = choice === 'keep' ? 16 : 24
     expect(JSON.parse(after['item.json'].toString()).size).toBe(size)
-    expect(JSON.parse(after['asset.json'].toString()).motions.ember_icon).toMatchObject({
+    expect(JSON.parse(after['asset.json'].toString()).motions.gem_icon).toMatchObject({
       frameWidth: size, frameHeight: size, frameCount: 1
     })
   })
@@ -611,15 +608,15 @@ describe('item conflicts', () => {
     rmSync(join(f.production, 'registered.json'))
     const pose = 'pose.png'
     const source = join(f.production, pose)
-    const bytes = readFileSync(join(f.production, 'ember_icon.png'))
+    const bytes = readFileSync(join(f.production, 'gem_icon.png'))
     writeFileSync(source, bytes)
     writeFileSync(join(f.production, 'asset.json'), JSON.stringify({ version: 1, motions: {
-      ember_icon: { frameWidth: 16, frameHeight: 16, frameCount: 1, keyPoses: { file: pose, columns: 1, frames: [1] } }
+      gem_icon: { frameWidth: 16, frameHeight: 16, frameCount: 1, keyPoses: { file: pose, columns: 1, frames: [1] } }
     } }))
     expect(f.register()).toEqual({ ok: true })
     expect(f.record()?.files[pose]).toMatchObject({ role: 'reference', sha256: sha256(bytes) })
     rmSync(join(f.dest, pose))
-    revisePng(join(f.production, 'ember_icon.png'))
+    revisePng(join(f.production, 'gem_icon.png'))
     const before = f.snapshot()
 
     const repair = f.preview()
@@ -636,7 +633,7 @@ describe('item conflicts', () => {
   it.each(['zlib header', 'decoded length'])('second review: rejects a cel with an invalid %s', damage => {
     const f = fixture(...items[0])
     f.migrate()
-    const editor = 'ember_icon.aseprite'
+    const editor = 'gem_icon.aseprite'
     const gamePath = join(f.dest, editor)
     const source = join(f.production, editor)
     const old = readFileSync(gamePath)
@@ -674,7 +671,7 @@ describe('item conflicts', () => {
   it('second review: forgets a retention choice when adopting a newer editor file', () => {
     const f = fixture(...items[0])
     f.migrate()
-    const editor = 'ember_icon.aseprite'
+    const editor = 'gem_icon.aseprite'
     const source = join(f.production, editor)
     const target = join(f.dest, editor)
     const installed = readFileSync(target)
@@ -704,9 +701,9 @@ describe('item conflicts', () => {
   it.each(['keep', 'replace'])('preserves ambiguous v1 output until the user chooses to %s it', decision => {
     const f = fixture(...items[0])
     const step = '05-item'
-    const roots = ['ember_icon.png', 'item.json', 'ember_icon.aseprite']
+    const roots = ['gem_icon.png', 'item.json', 'gem_icon.aseprite']
     archiveExports(f, step, roots)
-    const picture = 'ember_icon.png'
+    const picture = 'gem_icon.png'
     revisePng(join(f.production, picture))
     writeFileSync(join(f.dest, picture), readFileSync(join(f.production, picture)))
     archiveExports(f, step, roots)
@@ -745,7 +742,7 @@ describe('item conflicts', () => {
 
   it.each(['new', 'update'])('installs only pose PNGs referenced by the published layout on %s', state => {
     const f = fixture(...items[0])
-    const picture = 'ember_icon.png'
+    const picture = 'gem_icon.png'
     if (state === 'new') {
       rmSync(f.dest, { recursive: true })
       rmSync(join(f.production, 'registered.json'))
@@ -767,14 +764,14 @@ describe('item conflicts', () => {
   it.each(['empty', 'wrong magic', 'broken frame'])('blocks a %s edit file before replacing the game copy', damage => {
     const f = fixture(...items[0])
     f.migrate()
-    const path = join(f.production, 'ember_icon.aseprite')
+    const path = join(f.production, 'gem_icon.aseprite')
     const bytes = readFileSync(path)
     if (damage === 'wrong magic') bytes.writeUInt16LE(0, 4)
     if (damage === 'broken frame') bytes.writeUInt32LE(bytes.length, 128)
     writeFileSync(path, damage === 'empty' ? Buffer.alloc(0) : bytes)
     const before = f.snapshot()
     const previous = f.record()
-    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('ember_icon.aseprite') })
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('gem_icon.aseprite') })
     expect(f.register().ok).toBe(false)
     expect(f.snapshot()).toEqual(before)
     expect(f.record()).toEqual(previous)
@@ -825,7 +822,7 @@ describe('item conflicts', () => {
   })
 })
 
-const props = [['ember-miner', 'ore_cart'], ['ink-archive', 'book_pile']] as const
+const props = [['side', 'wood_cart'], ['quarter', 'crate_stack']] as const
 
 describe.each(props)('prop registration in %s', (source, asset) => {
   const roots = [`${asset}.aseprite`, `${asset}.png`, 'prop.json'].sort()
@@ -926,7 +923,7 @@ describe('prop light registration', () => {
     expect(f.snapshot()['prop.json']).toEqual(readFileSync(join(f.production, 'prop.json')))
   })
 
-  it.each(['prop.json', 'book_pile.aseprite'])('asks for a new preview when %s changes after a regular update preview', path => {
+  it.each(['prop.json', 'crate_stack.aseprite'])('asks for a new preview when %s changes after a regular update preview', path => {
     const f = newProp()
     writeLight(f.production, 'spec.json', settings)
     writeLight(f.production, 'prop.json', light)
@@ -1098,7 +1095,7 @@ describe('C3 material registration paths', () => {
   }
 
   it.each(['tiles.png', 'tiles_n.png', 'TILES_albedo.png'])('rejects %s as a key pose at first registration', path => {
-    const f = fixture('ink-archive', 'archive_floor')
+    const f = fixture('quarter', 'stone_floor')
     rmSync(f.dest, { recursive: true })
     rmSync(join(f.production, 'registered.json'))
     pose(f, path)
@@ -1109,7 +1106,7 @@ describe('C3 material registration paths', () => {
   })
 
   it.each(['walk_n.png', 'walk_albedo.png', 'WALK_N.png', 'e\u0301lan_n.png'])('reserves %s for a motion inferred from a game PNG', path => {
-    const f = fixture('ink-archive', 'archive_floor')
+    const f = fixture('quarter', 'stone_floor')
     writeFileSync(join(f.dest, 'walk.png'), readFileSync(join(f.dest, 'tiles.png')))
     writeFileSync(join(f.dest, 'élan.png'), readFileSync(join(f.dest, 'tiles.png')))
     pose(f, path)
@@ -1121,7 +1118,7 @@ describe('C3 material registration paths', () => {
   })
 
   it('preserves a distinct motion whose name ends in _n', () => {
-    const f = fixture('ink-archive', 'archive_floor')
+    const f = fixture('quarter', 'stone_floor')
     const path = 'walk_n.png'
     writeFileSync(join(f.dest, path), readFileSync(join(f.dest, 'tiles.png')))
     pose(f, 'walk_n_albedo.png')
@@ -1129,7 +1126,7 @@ describe('C3 material registration paths', () => {
   })
 
   it('shows how to reclassify an unknown output and leaves the source intact', () => {
-    const f = fixture('ink-archive', 'archive_floor')
+    const f = fixture('quarter', 'stone_floor')
     const relative = '05-material/guide.png'
     const path = join(f.production, relative)
     const bytes = readFileSync(join(f.production, 'tiles.png'))

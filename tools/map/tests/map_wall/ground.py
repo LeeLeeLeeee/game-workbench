@@ -31,9 +31,9 @@ def ground(game, room):
 
 if __name__ == "__main__":
     game, old_path, new_path = map(Path, sys.argv[1:])
-    room = read(game / "assets/characters/mine_room/map.json")
+    room = read(game / "assets/characters/cliff_room/map.json")
     for terrain in room["terrains"]:
-        terrain["draw"] = terrain["id"] == "asset:mine_rock"
+        terrain["draw"] = terrain["id"] == "asset:cliff_rock"
     actual = ground(game, room)
     actual.save(new_path)
     old = Image.open(old_path).convert("RGBA")

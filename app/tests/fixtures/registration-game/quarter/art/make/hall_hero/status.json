@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "char": "hall_hero",
+  "manifestSha256": "def2154c2f9fcd6f4a30e7e01b128c28096695ab7fd4af739ba9e8da055d3f22",
+  "updatedAt": "2026-11-26T15:08:07.917Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:44:26.917Z",
+      "endedAt": "2026-11-26T14:44:30.713Z",
+      "handled": ["d1"],
+      "outputs": [
+        {
+          "file": "01-design/design-v6.main.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": ["01-design/design-v4.main.png", "01-design/design-v5.main.png", "01-design/design-v6.main.png"],
+      "checks": [],
+      "message": "시험 자료"
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:47:08.898Z",
+      "endedAt": "2026-11-26T14:47:11.548Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "01-design/design-v6.main.png": "ac3bf71dcbd631f3066eba957b55665092e89e4c96477625e703756eec72a88c",
+        "01-design/design-v6.main.json": "03872420fc56adcc9f1d845cccc2cfc439db5c585e81fccfe793e2394177414c",
+        "01-design/sheet-v2.png": "ccd429d24b598b71facb623a2691c325581b0d953e9598b615d8548b34f41947"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:47:11.555Z",
+      "endedAt": "2026-11-26T14:47:11.617Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "70025e047920b309de3ff931064060f147e9896117a20ee6410d12a39e052a9b"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T14:47:21.320Z",
+      "endedAt": "2026-11-26T15:06:17.702Z",
+      "handled": ["d2"],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "patches",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "hints",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "clusters",
+          "ok": true,
+          "severity": "warning",
+          "detail": "시험 자료",
+          "isolated": 0.084,
+          "mean": 4.3
+        },
+        {
+          "id": "outlineMix",
+          "ok": true,
+          "severity": "pass",
+          "detail": "시험 자료"
+        },
+        {
+          "id": "valueRange",
+          "ok": true,
+          "severity": "pass",
+          "detail": "시험 자료"
+        },
+        {
+          "id": "thinParts",
+          "ok": true,
+          "severity": "pass",
+          "detail": "시험 자료"
+        },
+        {
+          "id": "outlineClumps",
+          "ok": true,
+          "severity": "pass",
+          "detail": "시험 자료",
+          "cells": []
+        },
+        {
+          "id": "strayPixels",
+          "ok": true,
+          "severity": "pass",
+          "detail": "시험 자료",
+          "cells": [
+            [32, 26],
+            [36, 26],
+            [37, 28],
+            [36, 29],
+            [30, 32],
+            [34, 32],
+            [33, 51]
+          ]
+        },
+        {
+          "id": "nearColours",
+          "ok": true,
+          "severity": "pass",
+          "detail": "시험 자료",
+          "cells": []
+        },
+        {
+          "id": "mustKeepColors",
+          "ok": true,
+          "severity": "pass",
+          "detail": "시험 자료"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "시험 자료"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "a8cb30c0556f79b127e8b50eec627c410883a72927eda98c72e018b15f0159d2",
+        "01-design/design-v6.main.json": "03872420fc56adcc9f1d845cccc2cfc439db5c585e81fccfe793e2394177414c",
+        "01-design/sheet-v2.png": "ccd429d24b598b71facb623a2691c325581b0d953e9598b615d8548b34f41947"
+      }
+    }
+  }
+}

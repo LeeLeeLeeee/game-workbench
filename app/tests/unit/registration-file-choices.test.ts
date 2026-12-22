@@ -7,13 +7,10 @@ import { readV2 } from '../../src/main/assets/registrationState'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
-import { requirePrereqs } from '../fixtures/test-prereqs'
-
-requirePrereqs('ink-archive')
 
 it('lets a material retain metadata and adopt matching tiles independently', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-registration-file-choices-'))
-  const asset = 'archive_floor'
+  const asset = 'stone_floor'
   const maker = `art/make/${asset}`
   const dest = `assets/characters/${asset}`
   const makerPath = (file: string) => join(game, maker, file)
@@ -22,7 +19,7 @@ it('lets a material retain metadata and adopt matching tiles independently', () 
   const record = () => readV2(game, maker, asset)
   const approval = (files: Record<string, 'keep' | 'replace'>) => JSON.stringify({ token: preview()?.fileChoices?.token, files })
   try {
-    copyV1RegistrationGame('ink-archive', game, asset, [maker, dest, '.workbench/settings.json', 'palettes'])
+    copyV1RegistrationGame('quarter', game, asset, [maker, dest, '.workbench/settings.json', 'palettes'])
     expect(preview()?.state).toBe('migrate')
     expect(registerMake(game, asset, { approval: preview()?.approval })).toEqual({ ok: true })
     const previous = record()!

@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "char": "hall_room",
+  "manifestSha256": "bb4e7630fd0ee149d56a0065615901b92f6431f43127b4f95c9c650714dc97c6",
+  "updatedAt": "2026-11-26T22:20:39.011Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T22:06:01.987Z",
+      "endedAt": "2026-11-26T22:09:08.272Z",
+      "handled": ["d1"],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": ["01-design/design-v1.png", "01-design/design-v2.png"],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-26T22:14:17.615Z",
+      "endedAt": "2026-11-26T22:14:17.665Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "칸 색상표"
+        },
+        {
+          "file": "02-pixel/pixel-4x.png",
+          "label": "칸 색상표 4배"
+        }
+      ],
+      "candidates": [],
+      "checks": [],
+      "message": null,
+      "inputs": {
+        "01-design/design-v2.png": "39018c09c80c795af98aa5e960506f6d42b17740fb5db2784ed5e6f3af4ce3ef"
+      }
+    },
+    "05-map": {
+      "state": "done",
+      "attempt": 2,
+      "startedAt": "2026-11-26T22:19:53.378Z",
+      "endedAt": "2026-11-26T22:19:53.388Z",
+      "handled": ["d2", "d3"],
+      "outputs": [
+        {
+          "file": "map.json",
+          "label": "Godot용 배치 초안"
+        },
+        {
+          "file": "map-preview.png",
+          "label": "배치 미리보기"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "terrain",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "props",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "resources",
+          "ok": true,
+          "detail": "시험 자료"
+        },
+        {
+          "id": "preview",
+          "ok": true,
+          "detail": "시험 자료"
+        }
+      ],
+      "message": "시험 자료",
+      "inputs": {
+        "02-pixel/pixel.png": "c0476e4579c0532aeb628a8aa945e9d0d4b165b2f61c528fdc07bdfe06d9b654",
+        "../hall_tiles/spec.json": "c19a2ce7421fee887dc2ca18183687b99dd4fc69f365acd21210e6ce1d1d21db",
+        "../hall_tiles/status.json": "f6d785c0a1457609217a55dd7d3fe94159ea64cf0e3effa1db5eaa37b1350837",
+        "../hall_tiles/tileset.json": "ce2290177565817c049a591a5713578a87261a92b3f26af50111a1c7adb4e755",
+        "../hall_tiles/tiles.png": "660d35e74ef9638200a55ea75f90e7bd9bd3811ec2c8cf674083cc6cd846318c",
+        "../crate_stack/spec.json": "124b19424be761f85b716b328b1770021ef3d1fb4e277cc024ecf600d0e875fd",
+        "../crate_stack/status.json": "27346c2a74a65d171c819b40470a75a30ddc47b52215a895b81e1060685513df",
+        "../crate_stack/prop.json": "3cd6c67c6ee61809b4103acd8e5d43042427b6ed9d82bb166e268f5d0cc1a8a0",
+        "../crate_stack/crate_stack.png": "fd5b7fafa050b2426a4d00ab08ca4346c19b9d93fb274c70dc47ecc3656de230"
+      }
+    }
+  }
+}

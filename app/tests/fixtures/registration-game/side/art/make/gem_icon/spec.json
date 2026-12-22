@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "kind": "item",
+  "char": "gem_icon",
+  "createdAt": "2026-11-26T14:26:25.665Z",
+  "item": {
+    "size": 16,
+    "held": false
+  },
+  "criteria": {
+    "grid": {
+      "cols": 16,
+      "rows": 16
+    },
+    "palette": {
+      "file": "palettes/game.gpl",
+      "colors": ["#0b0a0c", "#1f1b1f", "#35302f", "#4f4743", "#6e645c", "#968a7c", "#2a1e17", "#4a3324", "#6e4b30", "#9b6c45", "#7a1f12", "#c23b1c", "#f0712a", "#ffb46a", "#ffe9a8", "#1d3557", "#3a7bd5", "#8fd3ff", "#3e5c6b", "#7aa6a8", "#5c6f2e", "#b8b0a4", "#e8e2d8", "#ffffff"]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": "classic-rpg",
+    "description": "시험 자료",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  },
+  "styleRef": null
+}

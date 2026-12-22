@@ -27,13 +27,12 @@ import { topDoorFiles, topDoorName } from '../fixtures/top-wall'
 import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
 import { roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomVersionsFolder } from '../../src/shared/maker/roomVersions'
-import { copyRegistrationSnapshot, copyV1RegistrationGame, missingRegistrationGame } from '../fixtures/registration-game'
+import { copyRegistrationSnapshot, copyV1RegistrationGame } from '../fixtures/registration-game'
 import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 import { MANUAL_AGENTS } from './agents-off'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const appDir = join(__dirname, '../..')
-const missingInkArchive = missingRegistrationGame('ink-archive')
 const blank = 'second_cave'
 /** How many lines the element's text takes (W96 clip: a fixed card's lines stay one line). */
 const textLines = (el: Element): number => {
@@ -660,7 +659,7 @@ test('clears a room player attack lookup error after a successful reload', async
   await expect(attackStatus()).toHaveText('공격 없음')
 })
 
-const godot = requirePrereqs('godot', 'ink-archive').godot ?? ''
+const godot = requirePrereqs('godot').godot ?? ''
 
 for (const [scenario, mode, enemyShot] of [
   ['projectile', '쏘기', undefined],
@@ -1245,7 +1244,7 @@ test('keeps nearby character labels apart when selecting characters and toggling
 test('offers a wall set awaiting approval in a quarter-view map request', async ({}, testInfo) => {
   copyWallRoom(appDir, game)
   const make = join(game, 'art', 'make')
-  const wall = join(make, 'archive_wall')
+  const wall = join(make, 'hall_wall')
   cpSync(registeredRoomPath(game, 'gray_wall'), wall, { recursive: true })
   writeFileSync(join(wall, 'spec.json'), JSON.stringify({ kind: 'wall', criteria: { description: '서고 벽 세트' } }))
   writeFileSync(join(wall, 'status.json'), JSON.stringify({ steps: { '05-wall': { state: 'needs_review' } } }))
@@ -1265,7 +1264,7 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
   await expect(form.getByLabel('가로 칸')).toHaveValue('16')
   await expect(form.getByLabel('세로 칸')).toHaveValue('12')
   const walls = form.getByRole('group', { name: '쓸 벽 세트' })
-  const choice = walls.getByRole('checkbox', { name: 'archive_wall', exact: true })
+  const choice = walls.getByRole('checkbox', { name: 'hall_wall', exact: true })
   await expect(walls.getByText('확정 전', { exact: true })).toBeVisible()
   await choice.check()
   await expect(choice).toBeChecked()
@@ -1291,11 +1290,10 @@ test('할 일 opens a saved room request that is waiting for manual execution', 
   await expect(page.getByRole('button', { name: '실행', exact: true })).toBeVisible()
 })
 
-test('makes three walled rooms in a copy of Ink Archive and lists the rooms that use a changed wall set', async ({}, testInfo) => {
-  test.skip(Boolean(missingInkArchive), missingInkArchive)
+test('makes three walled rooms in a copy of a registered game and lists the rooms that use a changed wall set', async ({}, testInfo) => {
   test.setTimeout(90_000)
-  copyRegistrationSnapshot('ink-archive', game, ['assets/characters', 'palettes', '.workbench/settings.json', 'project.godot'])
-  const v4 = 'archive_wall'
+  copyRegistrationSnapshot('quarter', game, ['assets/characters', 'palettes', '.workbench/settings.json', 'project.godot'])
+  const v4 = 'hall_wall'
   const wallDir = registeredRoomPath(game, v4)
   mkdirSync(wallDir)
   for (const file of ['wall.json', 'walls.png', 'walls-low.png']) {
@@ -1303,15 +1301,15 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
   }
   writeFileSync(join(wallDir, 'asset.json'), JSON.stringify({ version: 1, kind: 'wall', displayName: '서고 벽',
     motions: { walls: { frameWidth: 32, frameHeight: 64, frameCount: 6 } } }))
-  const original = join(registeredRoomPath(game, 'archive_room'), 'map.json')
-  const userFile = join(registeredRoomPath(game, 'archive_room'), 'room-notes.txt')
+  const original = join(registeredRoomPath(game, 'hall_room'), 'map.json')
+  const userFile = join(registeredRoomPath(game, 'hall_room'), 'room-notes.txt')
   const originalBytes = readFileSync(original)
   writeFileSync(userFile, 'User notes')
   const quarter = { ...wallSettings, size: [16, 12] as Point }
   await restart()
   const openSource = async () => {
     await list()
-    await card('registered', 'archive_room').click()
+    await card('registered', 'hall_room').click()
     await openRoomTab()
     await expect(roomCanvas()).toBeVisible()
   }
@@ -1319,11 +1317,11 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
   await roomButton('벽').click()
   await choose('벽 세트').selectOption(v4)
   await roomButton('방 둘레에 벽 두르기').click()
-  await expect.poll(() => readPlacement(game, 'archive_room').walls[11][15]).toBe(`${v4}:low`)
+  await expect.poll(() => readPlacement(game, 'hall_room').walls[11][15]).toBe(`${v4}:low`)
 
   const sourceMap: MapOutput = JSON.parse(originalBytes.toString('utf8'))
   const [upper, lower] = sourceMap.terrains.map(({ id }) => id)
-  const names = ['archive_north', 'archive_east', 'archive_south']
+  const names = ['hall_north', 'hall_east', 'hall_south']
   for (const [index, name] of names.entries()) {
     if (index > 0) await openSource()
     await copyRoom()
@@ -1344,18 +1342,18 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
     await expect(choose('벽 세트')).toHaveValue(v4)
     if (index > 0) await roomButton('방 둘레에 벽 두르기').click()
     await roomButton('지형').click()
-    await choose('타일셋').selectOption('archive_tiles')
+    await choose('타일셋').selectOption('hall_tiles')
     await choose('위 지형').selectOption(upper)
     await choose('아래 지형').selectOption(lower)
     await roomButton('연결').click()
     await roomButton('출입구').click()
     // W60e: a new exit is placed first and its frame is chosen in 「고른 것」.
     await page.mouse.click(...await cell(quarter, [3 + index, 0]))
-    await choose('닫힌 문틀').selectOption('book_pile')
+    await choose('닫힌 문틀').selectOption('crate_stack')
     await roomButton('놓기').click()
-    await pickAsset('책 더미')
+    await pickAsset('나무 상자')
     await page.mouse.click(...await cell(quarter, [4, 3]))
-    await pickAsset('도래')
+    await pickAsset('탐험가')
     await page.mouse.click(...await cell(quarter, [5, 4]))
     await choose('역할').selectOption('player')
     await roomButton('통행 확인').click()
@@ -1367,8 +1365,8 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
     await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
     const map: MapOutput = JSON.parse(readFileSync(join(registeredRoomPath(game, name), 'map.json'), 'utf8'))
     expect(map).toMatchObject({
-      version: 2, wallSets: [{ name: v4 }], exits: [{ cell: [3 + index, 0], frame: 'book_pile' }],
-      props: [{ name: 'book_pile', x: 4, y: 3 }], actors: [{ asset: 'archive_hero', tag: 'player' }]
+      version: 2, wallSets: [{ name: v4 }], exits: [{ cell: [3 + index, 0], frame: 'crate_stack' }],
+      props: [{ name: 'crate_stack', x: 4, y: 3 }], actors: [{ asset: 'hall_hero', tag: 'player' }]
     })
     if (map.version !== 2) throw new Error('expected a published room with walls')
     expect(map.walls[11][15]).toBe(`${v4}:low`)
@@ -1387,7 +1385,7 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
   await list()
   const changedNotice = '재료가 바뀜 · 서고 벽'
   for (const name of names) await expect(card('make', name)).toContainText(changedNotice)
-  await expect(card('registered', 'archive_room')).not.toContainText('재료가 바뀜')
+  await expect(card('registered', 'hall_room')).not.toContainText('재료가 바뀜')
   await page.screenshot({ path: testInfo.outputPath('changed-wall-list.png') })
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   const todo = page.getByRole('region', { name: '내가 확인할 것', exact: true })
@@ -1807,12 +1805,11 @@ test('keeps a game map and replaces its finished ground picture from Todo', asyn
 })
 
 test('migrates a room registration without upgrading the working layout until editing', async () => {
-  test.skip(Boolean(missingInkArchive), missingInkArchive)
-  const name = 'archive_room'
+  const name = 'hall_room'
   const maker = join(game, 'art/make', name)
   const installed = registeredRoomPath(game, name)
-  copyV1RegistrationGame('ink-archive', game, name,
-    [`art/make/${name}`, 'art/make/archive_tiles', 'assets/characters', 'palettes', '.workbench/settings.json'])
+  copyV1RegistrationGame('quarter', game, name,
+    [`art/make/${name}`, 'art/make/hall_tiles', 'assets/characters', 'palettes', '.workbench/settings.json'])
   const placement = join(maker, '05-map/placement.json')
   const before = readFileSync(placement)
   expect(JSON.parse(before.toString()).version ?? 1).toBe(1)
@@ -3091,7 +3088,7 @@ test('skips props and characters while painting or surrounding with walls', asyn
   await restart()
   await openWallRoom()
   await roomButton('놓기').click()
-  await pickAsset('책 더미')
+  await pickAsset('나무 상자')
   await wallClick([2, 0])
   await pickAsset('기사')
   await wallClick([4, 0])
@@ -3816,18 +3813,17 @@ test('keeps the light prop details within its button in a crowded placed list', 
   })).toBe(true)
 })
 
-test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
+test('scatters registered floor variants and matches the saved room and Godot', async ({}, testInfo) => {
   test.setTimeout(120_000)
-  test.skip(Boolean(missingInkArchive), missingInkArchive)
 
-  copyRegistrationSnapshot('ink-archive', game, ['assets/characters', 'palettes', '.workbench/settings.json'])
+  copyRegistrationSnapshot('quarter', game, ['assets/characters', 'palettes', '.workbench/settings.json'])
   writeFileSync(join(game, 'project.godot'), [
-    '[application]', 'config/name="Ink Archive floor test"', '[display]', 'window/size/viewport_width=448',
+    '[application]', 'config/name="Floor test"', '[display]', 'window/size/viewport_width=448',
     'window/size/viewport_height=224', 'window/dpi/allow_hidpi=false', '[rendering]',
     'renderer/rendering_method="gl_compatibility"'
   ].join('\n') + '\n')
   cpSync(join(appDir, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
-  const name = 'archive_floor_variants'
+  const name = 'stone_floor_variants'
   const openTerrain = async (id: string, kind: 'make' | 'registered') => {
     await list()
     await card(kind, id).click()
@@ -3844,7 +3840,7 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   }
 
   await restart()
-  await openTerrain('archive_room', 'registered')
+  await openTerrain('hall_room', 'registered')
   await copyRoom()
   const copy = page.getByRole('form', { name: '이 방으로 새 방' })
   await fillRoomFile(copy, name)
@@ -3852,18 +3848,18 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await copy.getByRole('button', { name: '새 방 만들기' }).click()
   await roomButton('지형').click()
   const [upper, lower] = readPlacement(game, name).terrains.map(({ id }) => id)
-  await choose('타일셋').selectOption('archive_tiles')
+  await choose('타일셋').selectOption('hall_tiles')
   await choose('위 지형').selectOption(upper)
   await choose('아래 지형').selectOption(lower)
   await roomButton('연결').click()
-  await expect.poll(() => readPlacement(game, name).tilesets).toEqual([{ name: 'archive_tiles', upper, lower }])
+  await expect.poll(() => readPlacement(game, name).tilesets).toEqual([{ name: 'hall_tiles', upper, lower }])
   await expect(roomButton('바닥 무늬 다시 섞기')).toHaveCount(0)
   const before = await floorImage('floor-before.png')
 
-  const original = registeredRoomPath(game, 'archive_tiles')
+  const original = registeredRoomPath(game, 'hall_tiles')
   await expect(room().getByText('바닥 변형 없음', { exact: true })).toBeVisible()
-  await roomButton('서고 타일 열기').click()
-  await expect(page.getByRole('heading', { name: '서고 타일', exact: true })).toBeVisible()
+  await roomButton('돌 바닥 타일 열기').click()
+  await expect(page.getByRole('heading', { name: '돌 바닥 타일', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'aixel로 옮기기', exact: true })).toBeEnabled()
 
   const weights = { upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] }
@@ -3881,7 +3877,7 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   expect(readFileSync(join(game, imported.dir, variants.file))).toEqual(bytes)
   await restart()
   await openTerrain(name, 'make')
-  await choose('타일셋').selectOption('archive_tiles')
+  await choose('타일셋').selectOption('hall_tiles')
   await roomButton('쓰지 않음').click()
   const tileset = basename(imported.dir)
   await choose('타일셋').selectOption(tileset)
@@ -3944,7 +3940,7 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   }
   expect(pairs).toBeGreaterThan(0)
   expect(repeated / pairs).toBeLessThanOrEqual(0.5)
-  console.log(`Ink Archive pure neighbor repeats: ${pairs}/${pairs} → ${repeated}/${pairs}, seed ${placement.seed}`)
+  console.log(`Pure neighbor repeats: ${pairs}/${pairs} → ${repeated}/${pairs}, seed ${placement.seed}`)
 
   await roomButton('출입구').click()
   const quarter: MapSettings = { ...oldSettings, tileSize: 32 }
@@ -3974,7 +3970,7 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
     compared++
     if (!godotImage.data.subarray(i, i + 4).equals(after.data.subarray(i, i + 4))) mismatched++
   }
-  console.log(`Ink Archive Godot ground: ${mismatched}/${compared} mismatched pixels`)
+  console.log(`Godot ground: ${mismatched}/${compared} mismatched pixels`)
   expect(mismatched).toBe(0)
 
   await roomButton('통행 확인').click()

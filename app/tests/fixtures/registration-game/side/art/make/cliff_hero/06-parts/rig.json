@@ -1,0 +1,394 @@
+{
+  "version": 1,
+  "char": "cliff_hero",
+  "body": "biped",
+  "canvas": [72, 64],
+  "ground_y": 62,
+  "height": 48,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "pivot": [35, 48],
+      "radius": 0,
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "torso",
+      "parent": "root",
+      "pivot": [35, 44],
+      "radius": 5,
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "neck",
+      "parent": "torso",
+      "pivot": [35, 35],
+      "radius": 2,
+      "part": "head",
+      "side": "center",
+      "group": "neck"
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "pivot": [35, 33],
+      "radius": 6,
+      "part": "head",
+      "side": "center",
+      "group": "head"
+    },
+    {
+      "name": "shoulder_far",
+      "parent": "torso",
+      "pivot": [31, 37],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "arm_far_up",
+      "parent": "shoulder_far",
+      "pivot": [31, 37],
+      "radius": 1,
+      "part": "arm_far_up",
+      "side": "far",
+      "group": "arm"
+    },
+    {
+      "name": "arm_far_lo",
+      "parent": "arm_far_up",
+      "pivot": [28, 42],
+      "radius": 1,
+      "part": "arm_far_lo",
+      "side": "far",
+      "group": "arm"
+    },
+    {
+      "name": "shoulder_near",
+      "parent": "torso",
+      "pivot": [38, 37],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "arm_near_up",
+      "parent": "shoulder_near",
+      "pivot": [38, 37],
+      "radius": 1,
+      "part": "arm_near_up",
+      "side": "near",
+      "group": "arm"
+    },
+    {
+      "name": "arm_near_lo",
+      "parent": "arm_near_up",
+      "pivot": [39, 41],
+      "radius": 1,
+      "part": "arm_near_lo",
+      "side": "near",
+      "group": "arm"
+    },
+    {
+      "name": "hip_far",
+      "parent": "root",
+      "pivot": [32, 48],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg_far_up",
+      "parent": "hip_far",
+      "pivot": [32, 48],
+      "radius": 2,
+      "part": "leg_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg_far_lo",
+      "parent": "leg_far_up",
+      "pivot": [31, 54],
+      "radius": 2,
+      "part": "leg_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "foot_far",
+      "parent": "leg_far_lo",
+      "pivot": [30, 59],
+      "radius": 1,
+      "part": "foot_far",
+      "side": "far",
+      "group": "foot"
+    },
+    {
+      "name": "hip_near",
+      "parent": "root",
+      "pivot": [37, 48],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg_near_up",
+      "parent": "hip_near",
+      "pivot": [37, 48],
+      "radius": 2,
+      "part": "leg_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg_near_lo",
+      "parent": "leg_near_up",
+      "pivot": [37, 54],
+      "radius": 2,
+      "part": "leg_near_lo",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "foot_near",
+      "parent": "leg_near_lo",
+      "pivot": [37, 59],
+      "radius": 1,
+      "part": "foot_near",
+      "side": "near",
+      "group": "foot"
+    }
+  ],
+  "ik": {
+    "arm_far": {
+      "bones": ["arm_far_up", "arm_far_lo"],
+      "end": [26, 49],
+      "bend": -1
+    },
+    "arm_near": {
+      "bones": ["arm_near_up", "arm_near_lo"],
+      "end": [42, 44],
+      "bend": -1
+    },
+    "leg_far": {
+      "bones": ["leg_far_up", "leg_far_lo"],
+      "end": [30, 59],
+      "bend": 1
+    },
+    "leg_near": {
+      "bones": ["leg_near_up", "leg_near_lo"],
+      "end": [37, 59],
+      "bend": 1
+    }
+  },
+  "slots": [
+    {
+      "name": "arm_far_lo",
+      "bone": "arm_far_lo",
+      "part": "arm_far_lo",
+      "bones": ["arm_far_lo"]
+    },
+    {
+      "name": "arm_far_up",
+      "bone": "arm_far_up",
+      "part": "arm_far_up",
+      "bones": ["arm_far_up"]
+    },
+    {
+      "name": "foot_far",
+      "bone": "foot_far",
+      "part": "foot_far",
+      "bones": ["foot_far"]
+    },
+    {
+      "name": "leg_far_lo",
+      "bone": "leg_far_lo",
+      "part": "leg_far_lo",
+      "bones": ["leg_far_lo"]
+    },
+    {
+      "name": "leg_far_up",
+      "bone": "leg_far_up",
+      "part": "leg_far_up",
+      "bones": ["leg_far_up"]
+    },
+    {
+      "name": "torso",
+      "bone": "torso",
+      "part": "torso",
+      "bones": ["root", "torso", "shoulder_far", "shoulder_near", "hip_far", "hip_near"]
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "part": "head",
+      "bones": ["neck", "head"]
+    },
+    {
+      "name": "foot_near",
+      "bone": "foot_near",
+      "part": "foot_near",
+      "bones": ["foot_near"]
+    },
+    {
+      "name": "leg_near_lo",
+      "bone": "leg_near_lo",
+      "part": "leg_near_lo",
+      "bones": ["leg_near_lo"]
+    },
+    {
+      "name": "leg_near_up",
+      "bone": "leg_near_up",
+      "part": "leg_near_up",
+      "bones": ["leg_near_up"]
+    },
+    {
+      "name": "arm_near_up",
+      "bone": "arm_near_up",
+      "part": "arm_near_up",
+      "bones": ["arm_near_up"]
+    },
+    {
+      "name": "arm_near_lo",
+      "bone": "arm_near_lo",
+      "part": "arm_near_lo",
+      "bones": ["arm_near_lo"]
+    }
+  ],
+  "rest": {
+    "pivots": {
+      "root": [35, 48],
+      "torso": [35, 43],
+      "neck": [35, 29],
+      "head": [35, 28],
+      "shoulder_far": [35, 29],
+      "arm_far_up": [35, 29],
+      "arm_far_lo": [35, 39],
+      "shoulder_near": [35, 29],
+      "arm_near_up": [35, 29],
+      "arm_near_lo": [35, 39],
+      "hip_far": [35, 48],
+      "leg_far_up": [35, 48],
+      "leg_far_lo": [35, 55],
+      "foot_far": [35, 60],
+      "hip_near": [35, 48],
+      "leg_near_up": [35, 48],
+      "leg_near_lo": [35, 55],
+      "foot_near": [35, 60]
+    },
+    "ends": {
+      "arm_far": [35, 48],
+      "arm_near": [35, 48],
+      "leg_far": [35, 60],
+      "leg_near": [35, 60]
+    }
+  },
+  "tips": {
+    "head": [35, 15],
+    "foot_far": [27, 61],
+    "foot_near": [42, 61]
+  },
+  "edits": [
+    {
+      "part": "torso",
+      "box": [26, 36, 44, 47],
+      "from": "head"
+    },
+    {
+      "part": "torso",
+      "box": [26, 36, 44, 45],
+      "from": "leg_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [26, 46, 34, 47],
+      "from": "leg_near_up"
+    },
+    {
+      "part": "arm_near_lo",
+      "box": [48, 36, 56, 44],
+      "from": "torso"
+    },
+    {
+      "part": "arm_near_up",
+      "box": [35, 35, 40, 40],
+      "from": "arm_near_lo"
+    },
+    {
+      "part": "arm_far_lo",
+      "box": [22, 42, 29, 47],
+      "from": "arm_far_up"
+    },
+    {
+      "part": "leg_far_up",
+      "box": [26, 48, 34, 53],
+      "from": "leg_near_up"
+    },
+    {
+      "part": "leg_near_lo",
+      "box": [30, 55, 44, 62],
+      "from": "leg_near_up"
+    },
+    {
+      "part": "leg_far_lo",
+      "box": [24, 55, 35, 62],
+      "from": "leg_far_up"
+    },
+    {
+      "part": "arm_far_up",
+      "box": [26, 36, 31, 39],
+      "from": "torso"
+    }
+  ],
+  "base": "../04-touch/base.png",
+  "symbols": {
+    ".": null,
+    "1": "#0b0a0c",
+    "2": "#1f1b1f",
+    "3": "#35302f",
+    "4": "#4f4743",
+    "5": "#6e645c",
+    "6": "#968a7c",
+    "7": "#2a1e17",
+    "8": "#4a3324",
+    "9": "#6e4b30",
+    "a": "#9b6c45",
+    "b": "#7a1f12",
+    "c": "#c23b1c",
+    "d": "#f0712a",
+    "e": "#ffb46a",
+    "f": "#ffe9a8",
+    "g": "#1d3557",
+    "h": "#3a7bd5",
+    "i": "#8fd3ff",
+    "j": "#3e5c6b",
+    "k": "#7aa6a8",
+    "l": "#5c6f2e",
+    "m": "#b8b0a4",
+    "n": "#e8e2d8",
+    "o": "#ffffff"
+  },
+  "thickness": {
+    "arm_far_lo": 1.79,
+    "arm_far_up": 2.35,
+    "foot_far": 2.5,
+    "leg_far_lo": 2.06,
+    "leg_far_up": 2.3,
+    "head": 6.0,
+    "foot_near": 2.2,
+    "leg_near_lo": 2.0,
+    "leg_near_up": 2.0,
+    "arm_near_up": 1.43,
+    "arm_near_lo": 11.31
+  }
+}

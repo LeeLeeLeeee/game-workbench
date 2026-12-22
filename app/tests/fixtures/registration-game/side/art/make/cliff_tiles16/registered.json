@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "asset": "cliff_tiles16",
+  "dir": "assets/characters/cliff_tiles16",
+  "at": "2026-11-26T22:13:18.908Z",
+  "files": {
+    "checks.json": "1f6eba2e1587fece7b8c8ac775d3a964085f4f15445a27c396929bbf97129ec0",
+    "harmonize.json": "8f56ac1083cd6510fa75091ef51965535fa16dd24e39dc5b7095f0791790a5d1",
+    "lower.png": "69c21e393e8c164dfb578a22f92ee77c27d5b6966dac7a8aaa64dc2c0960266e",
+    "tiles.png": "1c8138d608de2c2b449e8d5b9d03b8635d503fefc3cef651b691cc986b111613"
+  }
+}

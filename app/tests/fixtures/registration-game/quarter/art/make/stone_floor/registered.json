@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "asset": "stone_floor",
+  "dir": "assets/characters/stone_floor",
+  "at": "2026-11-26T14:45:14.598Z",
+  "files": {
+    "checks.json": "7d47f1641118c2e9862f76d4d6ce28a186d957ba55e52aea3b16cc8da73cde70",
+    "tiles.png": "4b6d98e005c6b0b71b52b828548f5d1d59ed677f96d191b1bb019e512f5e81dc",
+    "tiles.png.import": "7dc374c42546cc6bf63291daa8ba327bb17cc2ff49223da527e00f2f2c1e3a42"
+  },
+  "updatedAt": "2026-11-26T14:53:44.036Z"
+}

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "room_1",
+  "title": "첫 방",
+  "kind": "combat",
+  "map": "hall_room",
+  "solid": ["words:얕은 물: 옅은 물결"],
+  "playerStart": [2, 6],
+  "doors": [
+    {
+      "cell": [15, 6]
+    }
+  ],
+  "spawnPoints": [
+    [6, 6],
+    [7, 8],
+    [5, 4],
+    [8, 6]
+  ],
+  "waves": [
+    {
+      "enemies": [
+        {
+          "kind": "moss_slime",
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "kind": "map",
+  "char": "cliff_room",
+  "createdAt": "2026-11-26T22:13:42.851Z",
+  "map": {
+    "size": [30, 8],
+    "tileSize": 32,
+    "view": "side",
+    "tilesets": ["cliff_tiles16"],
+    "props": ["wood_cart"],
+    "description": "시험 자료"
+  },
+  "criteria": {
+    "grid": {
+      "cols": 30,
+      "rows": 8
+    },
+    "palette": {
+      "file": "palettes/game.gpl",
+      "colors": ["#0b0a0c", "#1f1b1f", "#35302f", "#4f4743", "#6e645c", "#968a7c", "#2a1e17", "#4a3324", "#6e4b30", "#9b6c45", "#7a1f12", "#c23b1c", "#f0712a", "#ffb46a", "#ffe9a8", "#1d3557", "#3a7bd5", "#8fd3ff", "#3e5c6b", "#7aa6a8", "#5c6f2e", "#b8b0a4", "#e8e2d8", "#ffffff", "#685e57", "#0d0b0c"]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": "classic-rpg",
+    "description": "시험 자료",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  },
+  "styleRef": null
+}

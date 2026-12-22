@@ -194,18 +194,14 @@ describe('시험 파일 점검 (새 시험이 같은 문제로 돌아가지 않�
     expect(direct.map(({ file }) => file)).toEqual([])
   })
 
-  it('Godot·등록 게임이 없으면 건너뛰거나 실패하는 시험은 그 준비물을 선언한다', () => {
-    // registration-game-fixture checks the fixture itself, test-python the Python search (with stand-in Pythons).
-    const missing = all.filter(({ file }) => !file.startsWith('tests/fixtures/') && !/(?:registration-game-fixture|test-python)\.test\.ts$/.test(file))
+  it('Godot이나 Python이 없으면 건너뛰거나 실패하는 시험은 그 준비물을 선언한다', () => {
+    // test-python checks the Python search itself (with stand-in Pythons).
+    const missing = all.filter(({ file }) => !file.startsWith('tests/fixtures/') && !/test-python\.test\.ts$/.test(file))
       .flatMap(({ file, source }) => {
         const declared = new Set<string>(declaredPrereqs(source))
         const needs: string[] = []
         if (/\.skip(?:If)?\(\s*[^'"`]*\b(?:godot|GODOT|hasGodot)\b/.test(source)) needs.push('godot')
-        for (const [, game] of source.matchAll(/(?:copyRegistrationSnapshot|copyRegistrationGame|missingRegistrationGame)\('([a-z-]+)'/g)) needs.push(game)
-        if (/\bregistrationGameMaterials\b/.test(source)) needs.push('ink-archive', 'ember-miner')
-        for (const [, game] of source.matchAll(/copyV1RegistrationGame\('([a-z-]+)'/g)) needs.push(game)
         if (/process\.env\.GODOT_BIN\b/.test(source)) needs.push('godot')
-        if (/name: 'ink-archive', commit:/.test(source)) needs.push('ink-archive', 'ember-miner')
         // Runs Python itself, or the map tools that need its picture tools.
         if (/\bexecFile(?:Sync)?\(\s*['"]python3['"]/.test(source)) needs.push('python')
         return [...new Set(needs)].filter((name) => !declared.has(name)).map((name) => `${file}: ${name}`)

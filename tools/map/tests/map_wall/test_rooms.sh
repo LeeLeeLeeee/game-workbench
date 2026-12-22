@@ -3,8 +3,8 @@ set -euo pipefail
 
 tools_dir="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$tools_dir/../../../.." && pwd)"
-games="${1:-$HOME/agent-lab/games}"
-godot="${2:-/Applications/Godot_mono.app/Contents/MacOS/Godot}"
+games="$repo/app/tests/fixtures/registration-game"
+godot="${1:-/Applications/Godot_mono.app/Contents/MacOS/Godot}"
 copies="$(mktemp -d /tmp/workbench-d2-rooms.XXXXXX)"
 echo "Room copies: $copies"
 
@@ -17,14 +17,15 @@ run_godot() {
   fi
 }
 
-for game in ink-archive ember-miner; do
+for game in quarter side; do
   rsync -a --exclude .git --exclude .godot "$games/$game/" "$copies/$game/"
+  cp -R "$tools_dir/legacy_rooms" "$copies/$game/scripts"
   cp /etc/ssl/cert.pem "$copies/$game/d2-ca.pem"
   printf '\n[network]\ntls/certificate_bundle_override="res://d2-ca.pem"\n' >> "$copies/$game/override.cfg"
   "$godot" --headless --path "$copies/$game" --import > "$copies/$game-import.log" 2>&1
   run_godot "$game" legacy_ground.gd "$game-ground.log" "$game" "$copies/$game-old.png"
 done
-run_godot ember-miner door_reference.gd door-reference.log "$copies"
+run_godot side door_reference.gd door-reference.log "$copies"
 python3 "$tools_dir/migrate_rooms.py" "$copies"
 
 validation_failed=0
@@ -37,7 +38,7 @@ from map_geometry import valid_layout
 
 root = Path(sys.argv[1])
 valid = True
-for game, room in (("ink-archive", "archive_room"), ("ember-miner", "mine_room")):
+for game, room in (("quarter", "hall_room"), ("side", "cliff_room")):
     original = json.loads((root / game / "d2-legacy/map.json").read_text())
     path = root / game / "assets/characters" / room / "map.json"
     layout = json.loads(path.read_text())
@@ -51,7 +52,7 @@ for game, room in (("ink-archive", "archive_room"), ("ember-miner", "mine_room")
 sys.exit(0 if valid else 1)
 PY
 
-"$repo/app/node_modules/.bin/tsc" --target ES2022 --module commonjs --strict --resolveJsonModule --esModuleInterop --skipLibCheck \
+"$repo/app/node_modules/.bin/tsc" --target ES2023 --module commonjs --strict --resolveJsonModule --esModuleInterop --skipLibCheck \
   --types node --typeRoots "$repo/app/node_modules/@types" --outDir "$copies/ts" "$repo/app/src/shared/maker/map.ts"
 node - "$copies" <<'JS' || validation_failed=1
 const { readFileSync } = require('node:fs')
@@ -59,7 +60,7 @@ const { join } = require('node:path')
 const root = process.argv[2]
 const { readMapOutput } = require(join(root, 'ts/maker/map.js'))
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
-for (const [game, room] of [['ink-archive', 'archive_room'], ['ember-miner', 'mine_room']]) {
+for (const [game, room] of [['quarter', 'hall_room'], ['side', 'cliff_room']]) {
   const original = read(join(root, game, 'd2-legacy/map.json'))
   const path = join(root, game, 'assets/characters', room, 'map.json')
   const settings = { ...original, props: original.props.map((prop) => prop.name) }
@@ -75,7 +76,7 @@ if (( validation_failed != 0 )); then
   exit 1
 fi
 
-for game in ink-archive ember-miner; do
+for game in quarter side; do
   mkdir -p "$copies/$game/addons/workbench_play"
   cp "$repo/godot/addons/workbench_play/map.gd" "$copies/$game/addons/workbench_play/"
   run_godot "$game" room_check.gd "$game-parity.log" "$game" "$copies/$game-old.png" "$copies"

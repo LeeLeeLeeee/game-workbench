@@ -16,22 +16,22 @@ func run() -> void:
 	if loader == null:
 		quit(1)
 		return
-	var mine := args[0] == "ember-miner"
+	var side := args[0] == "side"
 	var room = loader.new()
 	root.add_child(room)
-	var folder := "res://assets/characters/" + ("mine_room" if mine else "archive_room")
-	var options := {"side_boundaries": mine}
-	if mine:
+	var folder := "res://assets/characters/" + ("cliff_room" if side else "hall_room")
+	var options := {"side_boundaries": side}
+	if side:
 		options["platform_thickness"] = 9
 	check(room.open(folder, options), "open room")
 	var legacy := Node2D.new()
-	legacy.set_script(load("res://scripts/mine_room.gd" if mine else "res://scripts/room.gd"))
-	if mine:
+	legacy.set_script(load("res://scripts/side_room.gd" if side else "res://scripts/quarter_room.gd"))
+	if side:
 		legacy.build("room_1")
 	else:
 		legacy.load_room("room_1")
-	var data: Dictionary = legacy.spec if mine else legacy.room
-	var origin: Vector2 = Vector2.ZERO if mine else legacy.map_origin
+	var data: Dictionary = legacy.spec if side else legacy.room
+	var origin: Vector2 = Vector2.ZERO if side else legacy.map_origin
 	var door_cell := to_cell(data.doors[0].cell)
 	var actual_ground: Image = room.get_node("Ground").texture.get_image()
 	var old_ground: Image = Image.load_from_file(args[1])
@@ -45,12 +45,12 @@ func run() -> void:
 			var center: Vector2 = room.cell_center(cell)
 			check(room.cell_at(center) == cell, "cell round trip %s" % cell)
 			var expected := "walk"
-			if mine:
+			if side:
 				for strip: Rect2 in legacy.passages:
 					if center.x >= strip.position.x and center.x < strip.end.x and y * 32 == strip.position.y:
 						expected = "platform" if strip.size.y == 9 else "block"
 			else:
-				check(center + origin == legacy.cell_center(cell), "archive cell center %s" % cell)
+				check(center + origin == legacy.cell_center(cell), "quarter cell center %s" % cell)
 				expected = "walk" if legacy.walkable(center + origin) else "block"
 			check(room.pass_at(cell) == expected, "pass %s, expected %s" % [cell, expected])
 		var collision := room.get_node("Collision") as TileMapLayer
@@ -61,38 +61,38 @@ func run() -> void:
 	check(room.pass_at(Vector2i(-1, 0)) == "block", "outside pass")
 	check(room.exit_at(room.cell_center(door_cell)) == "door", "exit cell")
 	check(room.exit_at(room.cell_center(Vector2i.ZERO)) == "", "ordinary cell")
-	var old_door: Vector2 = old_spot(legacy, data.doors[0].cell, mine)
+	var old_door: Vector2 = old_spot(legacy, data.doors[0].cell, side)
 	var door: Vector2 = room.exit_spot("door")
 	check(door + origin == old_door, "door destination")
-	check(room.spot("player") + origin == old_spot(legacy, data.playerStart, mine), "player spawn")
+	check(room.spot("player") + origin == old_spot(legacy, data.playerStart, side), "player spawn")
 	var spawns: Array = room.spots("spawn")
 	check(spawns.size() == data.spawnPoints.size(), "spawn count")
 	for i in mini(spawns.size(), data.spawnPoints.size()):
-		check(spawns[i] + origin == old_spot(legacy, data.spawnPoints[i], mine), "spawn order and position")
-	var props: Array = legacy.props if mine else legacy.book_nodes
+		check(spawns[i] + origin == old_spot(legacy, data.spawnPoints[i], side), "spawn order and position")
+	var props: Array = legacy.props if side else legacy.book_nodes
 	for i in props.size():
 		var prop := room.get_node("Prop%d" % i) as Sprite2D
-		var old_top_left: Vector2 = props[i].at if mine else props[i].position + props[i].offset
+		var old_top_left: Vector2 = props[i].at if side else props[i].position + props[i].offset
 		check(prop.position + prop.offset + origin == old_top_left, "prop position %d" % i)
-	if mine:
+	if side:
 		check_door_art(room, door, args[2], false)
 		check_door_art(room, door, args[2], true)
 	var points: Array[Vector2]
-	if mine:
+	if side:
 		points = [Vector2(889, 210), Vector2(888, 210), Vector2(892, 210), Vector2(912, 150), Vector2(940, 210)]
 	else:
 		points = [door + Vector2(12, 0), door + Vector2(13, 0), door + Vector2(0, 12), door + Vector2(14, 0), door + Vector2(18, 0)]
-		check(room.cell_at(points[2]) != door_cell and room.cell_at(points[3]) == door_cell, "archive parity points cross the cell boundary")
-	var outcomes := [true, false, true, mine, false]
+		check(room.cell_at(points[2]) != door_cell and room.cell_at(points[3]) == door_cell, "quarter parity points cross the cell boundary")
+	var outcomes := [true, false, true, side, false]
 	for i in points.size():
-		check(reaches_exit(points[i] + origin, old_door, mine, true) == outcomes[i], "old exit edge %d" % i)
-		check(reaches_exit(points[i], door, mine, true) == outcomes[i], "new exit edge %d" % i)
+		check(reaches_exit(points[i] + origin, old_door, side, true) == outcomes[i], "old exit edge %d" % i)
+		check(reaches_exit(points[i], door, side, true) == outcomes[i], "new exit edge %d" % i)
 	room.set_exit_open("door", false)
-	check(not reaches_exit(points[0], door, mine, false), "stand at closed exit")
+	check(not reaches_exit(points[0], door, side, false), "stand at closed exit")
 	room.set_exit_open("door", true)
-	check(reaches_exit(points[0], door, mine, true), "exit opens under player")
-	check(not reaches_exit(points[4], door, mine, true) and reaches_exit(points[0], door, mine, true), "walk to open exit")
-	if mine:
+	check(reaches_exit(points[0], door, side, true), "exit opens under player")
+	check(not reaches_exit(points[4], door, side, true) and reaches_exit(points[0], door, side, true), "walk to open exit")
+	if side:
 		await check_physics(room, legacy)
 	legacy.free()
 	var v1 = loader.new()
@@ -105,24 +105,24 @@ func run() -> void:
 func to_cell(at: Array) -> Vector2i:
 	return Vector2i(int(at[0]), int(at[1]))
 
-func old_spot(room: Node2D, cell: Array, mine: bool) -> Vector2:
-	return room.cell_foot(cell) if mine else room.cell_center(to_cell(cell))
+func old_spot(room: Node2D, cell: Array, side: bool) -> Vector2:
+	return room.cell_foot(cell) if side else room.cell_center(to_cell(cell))
 
-func reaches_exit(at: Vector2, door: Vector2, mine: bool, open: bool) -> bool:
-	return open and (absf(at.x - door.x) < 24 if mine else at.distance_to(door) < 13)
+func reaches_exit(at: Vector2, door: Vector2, side: bool, open: bool) -> bool:
+	return open and (absf(at.x - door.x) < 24 if side else at.distance_to(door) < 13)
 
 func check_door_art(room: Node2D, at: Vector2, folder: String, open: bool) -> void:
 	room.set_exit_open("door", open)
 	var frame := room.get_node("door") as Sprite2D
 	var state := "open" if open else "closed"
-	var old := Image.load_from_file(folder + "/mine-door-" + state + ".png")
+	var old := Image.load_from_file(folder + "/side-door-" + state + ".png")
 	var image := frame.texture.get_image()
 	image.convert(Image.FORMAT_RGBA8)
 	old.convert(Image.FORMAT_RGBA8)
 	check(frame.position == at and frame.offset == Vector2(-17, -53), "door placement " + state)
 	check(image.get_size() == old.get_size() and image.get_data() == old.get_data(), "door RGBA " + state)
 	if open:
-		check(image.get_data() != Image.load_from_file(folder + "/mine-door-closed.png").get_data(), "open door differs from closed door")
+		check(image.get_data() != Image.load_from_file(folder + "/side-door-closed.png").get_data(), "open door differs from closed door")
 
 func probe(room: Node2D, at: Vector2) -> CharacterBody2D:
 	var body := CharacterBody2D.new()
@@ -149,11 +149,11 @@ func check_physics(room: Node2D, legacy: Node2D) -> void:
 		return
 	var default_room: Node2D = room.get_script().new()
 	root.add_child(default_room)
-	check(default_room.open("res://assets/characters/mine_room"), "open with default platform thickness")
+	check(default_room.open("res://assets/characters/cliff_room"), "open with default platform thickness")
 	check(default_room.ledge_at(ledge.position).size.y == room.tile_size, "default ledge is one tile thick")
 	check_platform_polygon(default_room, room.tile_size)
 	default_room.free()
-	check(ledge.size.y == 9, "mine ledge is 9px thick")
+	check(ledge.size.y == 9, "side ledge is 9px thick")
 	check_platform_polygon(room, 9)
 	var x := ledge.get_center().x
 	var y := ledge.position.y
@@ -175,9 +175,8 @@ func check_physics(room: Node2D, legacy: Node2D) -> void:
 			break
 	check(old_strip.has_area() and old_strip.end.x == room.ledge_at(foot).end.x, "patrol turns at same right edge")
 	var crab := Node2D.new()
-	crab.set_script(load("res://scripts/enemy.gd"))
+	crab.set_script(load("res://scripts/patrol.gd"))
 	crab.room = legacy
-	crab.add_child(crab.sprite)
 	crab.position = foot
 	crab.facing = 1
 	crab._patrol(0.1)

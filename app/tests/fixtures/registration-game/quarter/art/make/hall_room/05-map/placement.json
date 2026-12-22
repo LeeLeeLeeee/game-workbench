@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "size": [16, 12],
+  "tileSize": 32,
+  "view": "quarter",
+  "terrain": [
+    ["words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "asset:stone_floor", "words:얕은 물: 옅은 물결"],
+    ["words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결", "words:얕은 물: 옅은 물결"]
+  ],
+  "props": [
+    {
+      "name": "crate_stack",
+      "x": 6,
+      "y": 1
+    },
+    {
+      "name": "crate_stack",
+      "x": 13,
+      "y": 1
+    },
+    {
+      "name": "crate_stack",
+      "x": 1,
+      "y": 4
+    },
+    {
+      "name": "crate_stack",
+      "x": 14,
+      "y": 8
+    },
+    {
+      "name": "crate_stack",
+      "x": 2,
+      "y": 10
+    },
+    {
+      "name": "crate_stack",
+      "x": 9,
+      "y": 10
+    }
+  ],
+  "terrains": [
+    {
+      "id": "asset:stone_floor",
+      "name": "stone_floor",
+      "color": "#7c5132"
+    },
+    {
+      "id": "words:얕은 물: 옅은 물결",
+      "name": "얕은 물: 옅은 물결",
+      "color": "#191e2f"
+    }
+  ],
+  "missingTilesets": [],
+  "junctions": 0,
+  "preview": {
+    "size": [448, 224],
+    "origin": [0, 0]
+  }
+}

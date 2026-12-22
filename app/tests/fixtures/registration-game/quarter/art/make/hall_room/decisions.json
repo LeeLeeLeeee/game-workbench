@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "hall_room",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.png",
+      "at": "2026-11-26T22:10:30.644Z"
+    },
+    {
+      "id": "d2",
+      "step": "05-map",
+      "kind": "redo",
+      "reason": "시험 자료",
+      "choice": null,
+      "at": "2026-11-26T22:18:59.631Z"
+    },
+    {
+      "id": "d3",
+      "step": "05-map",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-26T22:20:38.853Z"
+    }
+  ]
+}

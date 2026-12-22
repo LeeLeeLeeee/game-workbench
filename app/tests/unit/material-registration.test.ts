@@ -15,9 +15,6 @@ import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/as
 import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { readSettings } from '../../src/main/workbench'
 import { copyAsV1RegistrationGame, copyV1RegistrationGame, registrationGameMaterials, type RegistrationGame } from '../fixtures/registration-game'
-import { requirePrereqs } from '../fixtures/test-prereqs'
-
-requirePrereqs('ink-archive', 'ember-miner')
 
 vi.setConfig({ testTimeout: 60_000 })
 
@@ -84,7 +81,7 @@ afterEach(() => {
   for (const path of copies.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
-function fixture(name: RegistrationGame = 'ink-archive', asset = 'archive_floor', full = false) {
+function fixture(name: RegistrationGame = 'quarter', asset = 'stone_floor', full = false) {
   const game = mkdtempSync(join(tmpdir(), 'wb-material-'))
   copies.push(game)
   const maker = 'art/make/' + asset

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "char": "stone_floor",
+  "createdAt": "2026-11-26T14:31:00.865Z",
+  "specSha256": "0dba52c595d9dcbbffaf4441cbc834b5aa71a182143c88cddde48471a6d78f00",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-material",
+      "file": "requests/05-material.md",
+      "gate": true,
+      "outDir": "05-material"
+    }
+  ]
+}

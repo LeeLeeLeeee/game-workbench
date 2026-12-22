@@ -11,15 +11,15 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
-const godot = requirePrereqs('godot', 'ink-archive', 'ember-miner').godot ?? ''
+const godot = requirePrereqs('godot').godot ?? ''
 const games = [
-  { name: 'ink-archive', commit: '45b0e2be648a215130dff985ac481e7f730435d6', material: 'archive_floor', actor: 'archive_hero', room: 'archive_room', legacyJson: 16, legacyPng: 3, laterStageJson: 8, assets: [
-    'archive_floor', 'archive_hero', 'archive_room', 'archive_tiles', 'book_pile', 'ink_blob', 'paper_crane', 'stamp_icon'
+  { name: 'quarter', material: 'stone_floor', actor: 'hall_hero', room: 'hall_room', legacyJson: 16, legacyPng: 3, laterStageJson: 8, assets: [
+    'crate_stack', 'hall_hero', 'hall_room', 'hall_tiles', 'key_icon', 'lamp_moth', 'moss_slime', 'stone_floor'
   ] },
-  { name: 'ember-miner', commit: '3db87fe1738372e4d1e58e16cda5a73878c7d557', material: 'mine_rock', actor: 'coal_thrower', room: 'mine_room', legacyJson: 10, legacyPng: 2, laterStageJson: 38, assets: [
-    'coal_thrower', 'ember_icon', 'mine_rock', 'mine_room', 'mine_tiles16', 'ore_cart', 'rock_crab', 'wick_hero'
+  { name: 'side', material: 'cliff_rock', actor: 'stone_thrower', room: 'cliff_room', legacyJson: 10, legacyPng: 2, laterStageJson: 38, assets: [
+    'cliff_hero', 'cliff_rock', 'cliff_room', 'cliff_tiles16', 'gem_icon', 'shell_crab', 'stone_thrower', 'wood_cart'
   ] }
-] satisfies { name: RegistrationGame; commit: string; material: string; actor: string; room: string; legacyJson: number; legacyPng: number; laterStageJson: number; assets: string[] }[]
+] satisfies { name: RegistrationGame; material: string; actor: string; room: string; legacyJson: number; legacyPng: number; laterStageJson: number; assets: string[] }[]
 
 function snapshot(game: string) {
   return new Map(readdirSync(game, { recursive: true, withFileTypes: true }).map(entry => {
@@ -38,7 +38,7 @@ function runGodot(project: string, fixture: (typeof games)[number], ...args: str
     const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
     throw new Error([
       'Godot: ' + (version.stdout?.trim() || version.error?.message || godot),
-      '복사본: ' + fixture.name + ' ' + fixture.commit,
+      '복사본: ' + fixture.name,
       '명령: ' + JSON.stringify([godot, '--headless', '--path', project, ...args]),
       '종료: ' + (result.signal ?? result.status ?? result.error?.message),
       'stdout:\n' + (result.stdout ?? ''), 'stderr:\n' + (result.stderr ?? '')
