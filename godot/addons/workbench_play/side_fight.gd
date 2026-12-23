@@ -115,7 +115,7 @@ func _arm_hero(skills: Dictionary, used: Dictionary) -> void:
 			var play := _chosen_play(player, skills, settings.keys[key], plays) if settings.keys.has(key) else null
 			if play != null:
 				player_keys[key] = play
-				names.append("%s %s" % [key, play.skill.get("name", "")])
+				names.append("%s %s" % [CharacterSettings.KEY_NAMES.get(key, key), play.skill.get("name", "")])
 	else:
 		for attack: Dictionary in _configured_attacks(player, skills.values(), used):
 			plays[attack.id] = attack.play
@@ -478,7 +478,7 @@ func _read_keys() -> void:
 	var used: bool = objects is Object and is_instance_valid(objects) and objects.get("used_at") == Engine.get_physics_frames()
 	var cast := false
 	for key: String in player_keys:
-		var down := Input.is_physical_key_pressed(CharacterSettings.KEYS[key])
+		var down := CharacterSettings.key_down(key)
 		if down and not _keys_down.get(key, false) and not cast and not (key == "Z" and used):
 			cast = _cast(player_keys[key])
 		_keys_down[key] = down

@@ -70,6 +70,12 @@ export function skillReach(skill: SkillFile, tile: number): number {
   return reach > 0 ? reach : tile
 }
 
+/** How many cells ahead a hit or a dash reaches; a thrown or a ground attack is not kept near by it. */
+export function closeReach(skill: SkillFile, tile: number): number | undefined {
+  const kind = deliveryOf(skill)?.kind
+  return kind === 'projectile' || kind === 'area' ? undefined : skillReach(skill, tile) / tile
+}
+
 /** What an enemy fights with when no distances are set: its first attack, and for a boss a thrown one besides. */
 export function plainAttacks(skills: readonly SkillFile[], tag: FighterTag): SkillFile[] {
   const attacks = skills.filter((skill) => !isRoll(skill))
@@ -151,11 +157,13 @@ export function setDistances(settings: CharacterSettings, phase: number, attacks
 
 export const MAX_DISTANCES = 8
 
-/** Puts a skill on the band at `index`, or on a new band past the last one ending at `to`. */
-export function putAtDistance(attacks: readonly CharacterAttack[], index: number, skill: string, to: number): CharacterAttack[] {
-  if (index < attacks.length) return attacks.map((attack, at) => at === index ? { ...attack, skill } : attack)
+/** Puts a skill on the band at `index`, or on a new band past the last one ending at `to`. A band never ends past `reach`,
+ * rounded down so that the skill strikes everywhere in it, but always past the band before. */
+export function putAtDistance(attacks: readonly CharacterAttack[], index: number, skill: string, to: number, reach = 99): CharacterAttack[] {
+  const end = (far: number): number => Math.min(99, Math.max((attacks[index - 1]?.to ?? 0) + 0.5, Math.min(far, Math.floor(reach * 2) / 2)))
+  if (index < attacks.length) return attacks.map((attack, at) => at === index && attack.skill !== skill ? { skill, to: end(attack.to) } : attack)
   if (attacks.length >= MAX_DISTANCES) return [...attacks]
-  return [...attacks, { skill, to: Math.min(99, Math.max((attacks.at(-1)?.to ?? 0) + 0.5, halfCell(to))) }]
+  return [...attacks, { skill, to: end(halfCell(to)) }]
 }
 
 /** Moves the far edge of one band, never past its neighbours. */

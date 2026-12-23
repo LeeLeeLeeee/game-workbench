@@ -89,6 +89,12 @@
 .cs-key[data-key='Shift'] { width: 76px; }
 .cs-key[data-full] { background: #242424; cursor: grab; }
 .cs-moves > div { justify-content: center; }
+.cs-mouse > small { color: var(--fog); font-size: 11px; text-align: center; }
+.cs-mouse > div { margin: 0 !important; }
+.cs-mouse .cs-key { height: 66px; }
+.cs-mouse .cs-key:first-child { border-top-left-radius: 24px; }
+.cs-mouse .cs-key:last-child { border-top-right-radius: 24px; }
+.cs-mouse .cs-key > span { left: 0; right: 0; top: 4px; text-align: center; }
 .cs-space { width: 170px; }
 .cs-steps { position: absolute; z-index: 7; right: 16px; bottom: 14px; display: flex; gap: 6px; padding: 5px; border-radius: 99px; background: #101010ee; }
 .cs-stage [data-picked] { border-color: var(--pick); opacity: 1; }
