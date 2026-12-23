@@ -226,8 +226,9 @@ it.each([
       expect(output).toContain(`START res://generated/rooms/${name}/published.tscn true true true`)
       if (review === 'own-screen') {
         expect(output).toContain(`OWN SCREEN OK ${name} `)
-        // Side and quarter rooms look the same as before rooms seen from above began to follow the hero.
-        const unchanged = { yard: '(2.0, 2.0) (96.0, 60.0)', hall: '(2.0, 2.0) (120.0, 92.5)' }
+        // Side and quarter rooms look the same as before rooms seen from above began to follow the hero, except that the
+        // yard's camera goes up from 60 by the 8 pixels of the hero's head it cut off (W155 E7).
+        const unchanged = { yard: '(2.0, 2.0) (96.0, 52.0)', hall: '(2.0, 2.0) (120.0, 92.5)' }
         if (name === 'yard' || name === 'hall') expect(output).toContain(unchanged[name])
       } else if (review) expect(output).toContain(`PIXEL REVIEW OK ${review}`)
       else if (pixelScreen) expect(output).toContain('PIXEL SCREEN OK')

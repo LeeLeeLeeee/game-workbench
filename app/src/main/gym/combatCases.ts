@@ -121,6 +121,7 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
   const d = deliveryOf(skill)!, c = skill.combat ?? DEFAULT_COMBAT, { view } = rules
   const direct = d.kind === 'melee' || d.kind === 'dash'
   const legacyMulti = !direct && skill.version === 1 && d.maxHits > 1
+  const misses = d.kind === 'dash' && !attackBoxes(skill).length ? 0 : 1 // A roll has nobody to miss.
   const preferredY = view === 'side' ? rules.floorY : ARENA_H / 2
   const attacker = { x: 110, y: preferredY }, aim = { x: 155, y: preferredY }
   const facing = { x: 1, y: 0 }, targetFacing = { x: -1, y: 0 }
@@ -201,7 +202,7 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
   const hRight = hurtExtents.reduce((max, b) => Math.max(max, b[1]), 0)
   const outside = [Math.ceil(right - hLeft + 1), Math.floor(left - hRight - 1)].find((x) => x >= 8 && x <= 312 && Math.abs(x - attacker.x) >= 14)
   if (outside !== undefined) add('outside', '끝 밖', { ...scene, targets: [target(pointAt(outside, preferredY))] },
-    { targets: { A: { damageTaken: 0, hitCount: 0, unchangedPosition: true } }, events: [{ kind: 'miss', count: 1 }] })
+    { targets: { A: { damageTaken: 0, hitCount: 0, unchangedPosition: true } }, events: [{ kind: 'miss', count: misses }] })
   else skip('outside', '끝 밖', '장면 경계 안에 1px 여유를 둔 위치가 없습니다.')
 
   if (d.kind === 'projectile') {
@@ -217,7 +218,7 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
     add('wall', '벽 앞', { ...scene, targets: [target(inside)], obstacles: [{ x: wallX, y: 0, width: 7, height: ARENA_H, kind: 'terrain' }] },
       { wall: { targetId: 'A', edgeX: wallX }, events })
   } else skip('wall', '벽 앞', '맞는 위치 뒤에 벽을 두고 밀림을 확인할 수 없습니다.')
-  add('empty', '빈 바닥', scene, { events: [{ kind: 'hit', count: 0 }, { kind: 'block', count: 0 }, { kind: 'invincible', count: 0 }, { kind: 'miss', count: 1 }] })
+  add('empty', '빈 바닥', scene, { events: [{ kind: 'hit', count: 0 }, { kind: 'block', count: 0 }, { kind: 'invincible', count: 0 }, { kind: 'miss', count: misses }] })
   if (intent !== undefined) {
     const namedFrame = intent.match(/(\d+)\s*(?:번|프레임)/)
     const expectedFrame = namedFrame ? Number(namedFrame[1]) - 1 : skill.hitFrame

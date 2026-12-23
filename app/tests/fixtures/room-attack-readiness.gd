@@ -46,7 +46,7 @@ func _run() -> void:
 func _check_skills() -> void:
 	var fight := TopFight.new()
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/hero/asset.json"))
-	var fighter := {"mark": {"asset": "hero"}, "folder": "res://assets/hero", "motions": manifest.motions}
+	var fighter := {"mark": {"asset": "hero"}, "folder": "res://assets/hero", "motions": manifest.motions, "settings": {}}
 	var skills := fight.read_skills()
 	if skills.has("skill-2"):
 		print("Z_AFTER_SHORT ", fight._ready_skills(fighter, [skills["skill-1"], skills["skill-2"]], {})[0].id)
@@ -59,7 +59,7 @@ func _check_skills() -> void:
 func _check_variants() -> void:
 	var fight := TopFight.new()
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/hero/asset.json"))
-	var fighter := {"mark": {"asset": "hero"}, "folder": "res://assets/hero", "motions": manifest.motions}
+	var fighter := {"mark": {"asset": "hero"}, "folder": "res://assets/hero", "motions": manifest.motions, "settings": {}}
 	print("Z_AFTER_SHORT_DIRECT ", fight._ready_skills(fighter, fight.read_skills().values(), {})[0].id)
 	fight.free()
 	var retry := RetryFight.new()
@@ -102,7 +102,7 @@ func _check_projectiles() -> void:
 		var fight := SideFight.new() if view == "side" else TopFight.new()
 		var play := ShotPlay.new()
 		fight.room = map
-		fight.player_play = play
+		fight.player_plays = [play] as Array[Node2D]
 		fight.add_child(play)
 		root.add_child(fight)
 		fight.set_physics_process(false)

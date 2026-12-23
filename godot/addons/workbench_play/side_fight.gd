@@ -8,20 +8,18 @@ const Assets = preload("assets.gd")
 const SideBody = preload("side_body.gd")
 const Directions = preload("directions.gd")
 const CharacterMotion = preload("character_motion.gd")
+const CharacterSettings = preload("character_settings.gd")
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
 const GROUP := "workbench_enemy"
 const KINDS := ["melee", "dash", "projectile", "area"]
 
-# The numbers in one place. Lengths are in cells of the room.
-const HP := {"enemy": 3, "boss": 10}
+const ENEMY_TAGS := ["enemy", "boss"]
+
+# The numbers in one place. Lengths are in cells of the room. Health, speeds and sights are in character_settings.gd.
 const PLAYER_HP := 999999 # combat.gd never sees the hero die: player_life.gd (room_preview.life) keeps the health.
 const PATROL_TILES := 2.0 # How far an enemy walks from its spot either way.
-const SIGHT_TILES := 5.0 # How near the hero must be for an enemy to walk up and strike.
-const RANGED_TILES := 12.0 # How near the hero must be for a boss to shoot its thrown skill.
 const SAME_HEIGHT_TILES := 1.5 # How far above or below still counts as the same floor.
-const PATROL_SPEED := 24.0 # px/s
-const CHASE_SPEED := 40.0 # px/s
 const APART_TILES := 0.75 # Enemies nearer to each other than this make room.
 const APART_SPEED := 160.0 # px/s at which one standing right on another gives way; less the farther apart they are.
 const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
@@ -37,25 +35,32 @@ var enemy_casts := 0
 var room
 var _host: Node
 var player: Dictionary = {}
+## The skill on Z, or the first one the hero has.
 var player_play: Node2D
+## The hero's skills by key (character_settings.gd KEYS), the one that needs no key, and each of them once.
+var player_keys: Dictionary = {}
+var player_auto: Node2D
+var player_plays: Array[Node2D] = []
 var enemies: Array[Dictionary] = []
 ## Defeated enemies whose falling picture still plays.
 var _fallen: Array[Dictionary] = []
 var _clock := 0.0
-var _z_down := false
+var _keys_down := {}
 
 ## Picks a character's skills from skill.json contents: the ones the game uses (a name in workbench-skills.json) first,
 ## then by id in natural order (skill-2 before skill-10). "main" is the first, "ranged" the first other one that is thrown
 ## (projectile), for a boss to use from afar. Ids are "" when there is none.
 static func _ranked_skills(skills: Array, used: Dictionary, character: String) -> Array:
-	var own := skills.filter(func(skill) -> bool:
-		return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
-			and _kind(skill) in KINDS and not _is_roll(skill))
+	var own := skills.filter(func(skill) -> bool: return _owns(character, skill) and not _is_roll(skill))
 	own.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if used.has(a.id) != used.has(b.id):
 			return used.has(a.id)
 		return String(a.id).naturalnocasecmp_to(b.id) < 0)
 	return own
+
+static func _owns(character: String, skill: Variant) -> bool:
+	return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
+		and _kind(skill) in KINDS
 
 ## A dash with no hit box only moves the body (구르기), so nobody picks it as an attack by itself.
 static func _is_roll(skill: Dictionary) -> bool:
@@ -86,10 +91,79 @@ func _configured_attacks(fighter: Dictionary, skills: Array, used: Dictionary, b
 		var play := _play(fighter, skill.id)
 		if play == null:
 			continue
-		attacks.append({"play": play, "reach": _reach(skill), "thrown": thrown})
+		attacks.append({"id": skill.id, "play": play, "reach": _reach(skill), "thrown": thrown})
 		if not boss or attacks.size() == 2:
 			break
 	return attacks
+
+## The play of one skill a person chose, or null when it is gone, another character's or without its motion: nothing
+## takes its place. plays: the ones made so far by skill id.
+func _chosen_play(fighter: Dictionary, skills: Dictionary, id: String, plays: Dictionary) -> Node2D:
+	if not plays.has(id):
+		var skill: Variant = skills.get(id)
+		var usable: bool = _owns(fighter.mark.asset, skill) and _has_attack_motion(fighter, skill)
+		plays[id] = _play(fighter, id) if usable else null
+	return plays[id]
+
+## Gives the hero its skills: the first attack on Z, or the keys the person set, and the one that needs no key.
+func _arm_hero(skills: Dictionary, used: Dictionary) -> void:
+	var settings: Dictionary = player.settings
+	var plays := {}
+	var names: Array[String] = []
+	if settings.has("keys"):
+		for key: String in CharacterSettings.KEYS:
+			var play := _chosen_play(player, skills, settings.keys[key], plays) if settings.keys.has(key) else null
+			if play != null:
+				player_keys[key] = play
+				names.append("%s %s" % [key, play.skill.get("name", "")])
+	else:
+		for attack: Dictionary in _configured_attacks(player, skills.values(), used):
+			plays[attack.id] = attack.play
+			player_keys.Z = attack.play
+			names.append("Z 공격")
+	if settings.has("auto"):
+		player_auto = _chosen_play(player, skills, settings.auto, plays)
+	hint = " · ".join(names)
+	for play: Variant in plays.values():
+		if play != null:
+			player_plays.append(play)
+			play.hit_received.connect(_on_enemy_hit.bind(play))
+	player_play = player_keys.get("Z", player_plays[0] if not player_plays.is_empty() else null)
+
+## An enemy's skills: the usual ones unless the person set its attacks, and every one a list of theirs names.
+func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Array[Dictionary]:
+	var settings: Dictionary = enemy.settings
+	var attacks: Array[Dictionary] = []
+	if not settings.has("attacks"):
+		attacks = _configured_attacks(enemy, skills.values(), used, enemy.role == "boss")
+	enemy.usual = attacks.duplicate()
+	var plays := {}
+	for attack in attacks:
+		plays[attack.id] = attack.play
+	for list: Array in [settings.get("attacks", [])] + settings.get("phases", []).map(func(phase: Dictionary) -> Array: return phase.attacks):
+		for one: Dictionary in list:
+			if plays.has(one.skill):
+				continue
+			var play := _chosen_play(enemy, skills, one.skill, plays)
+			if play != null:
+				attacks.append({"id": one.skill, "play": play, "reach": _reach(play.skill), "thrown": _kind(play.skill) == "projectile"})
+	return attacks
+
+## What the attacks a person set do now: "" when none are set, so the enemy thinks as usual, "away" when the hero is out
+## of its notice, "near" when it has to come nearer, "strike" when it struck.
+## reaches: false while a flying enemy is not at the hero's height yet.
+func _set_attack(enemy: Dictionary, cells: float, reaches := true) -> String:
+	var list: Variant = CharacterSettings.attacks_at(enemy.settings, enemy.hp, enemy.max_hp)
+	if list == null:
+		return ""
+	if list.is_empty() or cells > enemy.stats.sight:
+		return "away"
+	var chosen := CharacterSettings.attack_at(list, cells) if reaches else {}
+	for entry: Dictionary in enemy.plays:
+		if entry.id == chosen.get("skill") and (not entry.thrown or _clear_shot(enemy, entry.play)):
+			_strike(enemy, entry.play)
+			return "strike"
+	return "near"
 
 func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
 	var name: Variant = skill.get("motion")
@@ -160,6 +234,7 @@ static func used_skills() -> Dictionary:
 func start(host: Node, data: Dictionary, actors: Array) -> void:
 	room = host.room
 	_host = host
+	process_priority = -2 # _stop_at_walls comes before side_body.gd walks the hero on from there.
 	if not ResourceLoader.exists(PLAY):
 		problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
 		return
@@ -172,37 +247,34 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if hero != null and fighter.node == hero or hero == null and tag == "player" and (player.is_empty() or int(fighter.mark.order) < int(player.mark.order)):
 			player = fighter
 	for fighter: Dictionary in fighters:
-		if fighter.mark.get("tag", "") in HP and not is_same(fighter, player):
+		if fighter.mark.get("tag", "") in ENEMY_TAGS and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
-		var attacks := _configured_attacks(player, skills.values(), used)
-		if not attacks.is_empty():
-			player_play = attacks[0].play
-		if player_play != null:
-			hint = "Z 공격"
-			player_play.hit_received.connect(_on_enemy_hit)
+		_arm_hero(skills, used)
 	for i in enemies.size():
 		var enemy := enemies[i]
 		enemy.id = "enemy-%d" % i
 		enemy.role = enemy.mark.tag
-		enemy.hp = HP[enemy.role]
+		enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
+		enemy.hp = enemy.stats.hp
 		enemy.max_hp = enemy.hp
 		enemy.home = enemy.node.position
 		enemy.dir = -1.0 if enemy.left else 1.0
 		enemy.rest_until = 0.0
 		enemy.pictures_node = _enemy_motion(enemy)
 		enemy.plays = []
+		enemy.fly = enemy.settings.get("fly", false)
 		# Enemies stand on the floor and fall like the hero (W60g); _walk moves them left and right.
 		enemy.body = SideBody.new()
 		enemy.body.player_input = false
 		add_child(enemy.body)
 		enemy.body.setup(room, enemy.node)
 		enemy.node.add_to_group(GROUP)
-		if player_play != null:
-			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
+		for play in player_plays:
+			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
 		if player.is_empty():
 			continue
-		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
+		for attack in _arm_enemy(enemy, skills, used):
 			var play: Node2D = attack.play
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP, {"hurtBoxY": _hurt_box_y.bind(player)})
 			play.hit_received.connect(_on_player_hit.bind(play))
@@ -221,13 +293,18 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 		"anchor_width": float(asset.get("size", [0, 32])[0]),
 		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
-		"asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
+		"settings": _settings_for(mark.asset), "asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
 	if sprite is Sprite2D:
 		fighter.left = sprite.flip_h
 		fighter.base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect}
 	elif sprite is AnimatedSprite2D:
 		fighter.left = sprite.flip_h
 	return fighter
+
+## What the person set for this character, from room_preview.gd.
+func _settings_for(asset: String) -> Dictionary:
+	var all: Variant = _host.get("character_settings") if is_instance_valid(_host) else null
+	return all.get(asset, {}) if all is Dictionary else {}
 
 func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	var play: Node2D = load(PLAY).new()
@@ -245,7 +322,9 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 			_play_options(fighter, "side")):
 		play.queue_free()
 		return null
-	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void: _show(fighter, motion, frame))
+	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void:
+		if _takes_picture(fighter, play):
+			_show(fighter, motion, frame))
 	return play
 
 func _play_options(fighter: Dictionary, view: String) -> Dictionary:
@@ -302,7 +381,7 @@ func _box_delta_y(fighter: Dictionary, box: Dictionary, picture_ground: float) -
 ## How far ahead the skill strikes, in room pixels: the farthest hit box edge (and dash) for a hit, the boss's range for a shot.
 func _reach(skill: Dictionary) -> float:
 	if _kind(skill) in ["projectile", "area"]:
-		return RANGED_TILES * room.tile_size
+		return CharacterSettings.THROWN_SIGHT * room.tile_size
 	var far := 0.0
 	for box: Variant in skill.get("hitboxes", []):
 		if box is Dictionary and box.get("box") is Dictionary:
@@ -326,31 +405,78 @@ func player_can_act() -> bool:
 	return true
 
 func player_attack() -> bool:
-	if _down() or player_play == null or not player_play.can_act() or not player_can_act():
+	return _cast(player_play)
+
+## The body does one skill at a time; the one that needs no key goes beside them. Cooldowns are each skill's own.
+func _cast(play: Node2D) -> bool:
+	if _down() or play == null or not play.can_act() or not player_can_act():
 		return false
-	var left := _facing_left(player)
-	var aim: Vector2 = player.node.global_position + Vector2(-16.0 if left else 16.0, 0.0)
-	return player_play.cast(aim)
+	if play != player_auto and _swings_other(play):
+		return false
+	return play.cast(_aim(play))
+
+func _swings_other(play: Node2D) -> bool:
+	return player_plays.any(func(other: Node2D) -> bool: return other != play and other != player_auto and _swinging(other))
+
+## In the skill's motion or its recovery; a cooldown left after that does not count.
+static func _swinging(play: Node2D) -> bool:
+	if play.state.casts.is_empty() or play.state.casts.back().ready:
+		return false
+	var length: int = play.durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
+	return play.state.casts.back().clock < length + play.combat.recoveryMs or play.state.time < play.state.stopUntil
+
+func _aim(_play: Node2D) -> Vector2:
+	return player.node.global_position + Vector2(-16.0 if _facing_left(player) else 16.0, 0.0)
+
+## Whether this play's frames go on the character now: a skill from a key comes before the one without.
+func _takes_picture(fighter: Dictionary, play: Node2D) -> bool:
+	if is_same(fighter, player) and play == player_auto and _swings_other(play):
+		return false
+	fighter.shown = play
+	return true
+
+func _read_keys() -> void:
+	var objects: Variant = _host.get("objects")
+	var used: bool = objects is Object and is_instance_valid(objects) and objects.get("used_at") == Engine.get_physics_frames()
+	var cast := false
+	for key: String in player_keys:
+		var down := Input.is_physical_key_pressed(CharacterSettings.KEYS[key])
+		if down and not _keys_down.get(key, false) and not cast and not (key == "Z" and used):
+			cast = _cast(player_keys[key])
+		_keys_down[key] = down
+	if player_auto != null:
+		_cast(player_auto)
+
+func _settle_hero() -> void:
+	if player_plays.is_empty() or _down():
+		return
+	if not player.settings.has("keys") and player_auto == null:
+		_settle(player, player_plays)
+	elif not player.has("shown") or not _swinging(player.shown):
+		_settle(player, []) # One skill's cooldown must not hold its last picture while others can go.
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
-	var z := Input.is_physical_key_pressed(KEY_Z)
-	if z and not _z_down:
-		player_attack()
-	_z_down = z
-	if player_play != null and not _down():
-		_settle(player, [player_play])
+	_stop_at_walls()
+	_read_keys()
+	_settle_hero()
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
-		enemy.body.step(delta, 0, false)
+		if not enemy.fly:
+			enemy.body.step(delta, 0, false)
 		enemy.before = enemy.node.position
-		if enemy.body.on_floor:
+		if enemy.fly:
+			_think_flying(enemy, delta)
+		elif enemy.body.on_floor:
 			_think(enemy, delta)
 	_keep_apart(delta)
 	for enemy in enemies:
-		_show_travel(enemy, enemy.node.position.distance_to(enemy.before) > WALK_SHOWN * delta, Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
+		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.fly and not enemy.body.on_floor)
+	_protect()
+	for fighter: Dictionary in [player] + enemies:
+		fighter.mark_at = fighter.node.position # The skills move them next, as this node's children.
 	for enemy in _fallen:
 		var height: float = enemy.node.position.y
 		enemy.body.step(delta, 0, false)
@@ -358,13 +484,79 @@ func _physics_process(delta: float) -> void:
 			enemy.node.hide() # Fell out of the room or onto a hazard: the body went back to its start.
 	queue_redraw()
 
+func _process(_delta: float) -> void:
+	if not player.is_empty() and is_instance_valid(player.node):
+		_stop_at_walls()
+
+## The skills of a side room know no walls (its floor would count as one), so whoever a dash or a push moved since the
+## last look stops in front of the first wall on the way.
+func _stop_at_walls() -> void:
+	for fighter: Dictionary in [player] + enemies:
+		if not fighter.has("mark_at"):
+			continue
+		var body: Object = _body() if is_same(fighter, player) else fighter.body
+		var at: Vector2 = fighter.mark_at
+		var to: Vector2 = fighter.node.position
+		fighter.erase("mark_at")
+		if body == null or at.x == to.x or body._hits_block(at):
+			continue
+		while at.x != to.x:
+			var next := Vector2(move_toward(at.x, to.x, 1.0), to.y)
+			if body._hits_block(next):
+				fighter.node.position.x = at.x
+				break
+			at = next
+
+## A skill's 「안 맞음」 and 「막기」 keep the one who casts it from every skill of the other side, each of which has its own
+## copy of who it can hit.
+func _protect() -> void:
+	var against: Array[Node2D] = []
+	for enemy in enemies:
+		for entry: Dictionary in enemy.plays:
+			against.append(entry.play)
+		_shield(enemy.id, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play), player_plays)
+	_shield("player", player_plays, against)
+
+func _shield(id: String, own: Array, against: Array[Node2D]) -> void:
+	var safe_ms := 0.0
+	var guard: Variant = null
+	for play: Node2D in own:
+		safe_ms = maxf(safe_ms, _part_left(play, "safe"))
+		if _part_left(play, "guard") > 0.0:
+			guard = play.state.facing if not play.get("_pending_fire") else play._pending_aim - Vector2(play.state.x, play.state.y)
+	for play in against:
+		for target: Dictionary in play.state.targets:
+			if target.id != id:
+				continue
+			target.defense = "invincible" if safe_ms > 0.0 else "block" if guard != null else "normal"
+			target.invincibleMs = play.state.time + ceili(safe_ms)
+			target.blockPercent = 100 if guard != null else 0
+			if guard != null:
+				target.facing = Vector2(signf(guard.x), 0) if room.view == "side" else guard.normalized()
+
+## How many ms of this part of a skill's motion (combat.safe, combat.guard) are left, 0 outside it. It ends with the motion.
+static func _part_left(play: Node2D, name: String) -> float:
+	var part: Variant = play.combat.get(name)
+	if not part is Dictionary:
+		return 0.0
+	var clock := 0
+	if not play.get("_pending_fire"): # Cast in this very frame.
+		if play.state.casts.is_empty():
+			return 0.0
+		clock = play.state.casts.back().clock
+	var length: float = play.durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
+	return maxf(0.0, minf(part.toMs, length) - clock) if clock >= part.fromMs else 0.0
+
+func _walked(enemy: Dictionary, delta: float) -> bool:
+	return enemy.node.position.distance_to(enemy.before) > minf(WALK_SHOWN, enemy.stats.patrol / 2.0) * delta
+
 ## Tells the enemy's own pictures whether it walks, stands or is in the air.
 func _show_travel(enemy: Dictionary, moved: bool, way: Vector2, airborne := false) -> void:
 	if enemy.pictures_node == null:
 		return
 	if moved:
 		enemy.walked_at = _clock
-	var state := "jump" if airborne else "move" if _clock - enemy.get("walked_at", -1.0) < WALK_HOLD else "idle"
+	var state := "fall" if airborne else "move" if _clock - enemy.get("walked_at", -1.0) < WALK_HOLD else "idle"
 	enemy.pictures_node.report_state(state, way)
 
 func _think(enemy: Dictionary, delta: float) -> void:
@@ -376,29 +568,74 @@ func _think(enemy: Dictionary, delta: float) -> void:
 	var to: Vector2 = player.node.global_position - enemy.node.global_position
 	var distance := absf(to.x)
 	var tile: float = room.tile_size
-	if not enemy.plays.is_empty() and absf(to.y) <= SAME_HEIGHT_TILES * tile:
-		var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
-		var near: Dictionary = enemy.plays[0]
+	var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
+	var same_height := absf(to.y) <= SAME_HEIGHT_TILES * tile
+	var way := _set_attack(enemy, distance / tile) if same_height else ""
+	if way in ["near", "strike"]:
+		_face(enemy, toward < 0)
+		if way == "near" and distance > 1.0:
+			_walk(enemy, toward * enemy.stats.speed * delta)
+		return
+	if way == "" and same_height and not enemy.usual.is_empty():
+		var near: Dictionary = enemy.usual[0]
 		var thrown: Variant = null
-		for entry: Dictionary in enemy.plays:
+		for entry: Dictionary in enemy.usual:
 			if entry.thrown:
 				thrown = entry
-		if distance <= SIGHT_TILES * tile and not near.thrown:
+		if distance <= enemy.stats.sight * tile and not near.thrown:
 			_face(enemy, toward < 0)
 			if distance > near.reach:
-				_walk(enemy, toward * CHASE_SPEED * delta)
+				_walk(enemy, toward * enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
-		if thrown != null and distance <= RANGED_TILES * tile and _clear_shot(enemy, thrown.play):
+		if thrown != null and distance <= enemy.stats.thrown_sight * tile and _clear_shot(enemy, thrown.play):
 			_face(enemy, toward < 0)
 			_strike(enemy, thrown.play)
 			return
 	_patrol(enemy, delta)
 
+## A flying enemy: straight at the hero it notices, down or up to the hero's height to strike, and back to its own spot.
+func _think_flying(enemy: Dictionary, delta: float) -> void:
+	if _busy(enemy) or _clock < enemy.rest_until:
+		return
+	var to: Vector2 = player.node.global_position - enemy.node.global_position
+	var cells: float = to.length() / room.tile_size
+	var level: bool = absf(to.y) <= room.tile_size / 2.0
+	var way := "away" if _down() else _set_attack(enemy, cells, level)
+	if way == "" and not enemy.usual.is_empty():
+		var near: Dictionary = enemy.usual[0]
+		way = "near" if cells <= enemy.stats.sight else "away"
+		for entry: Dictionary in enemy.usual:
+			var reaches: bool = cells <= enemy.stats.thrown_sight and _clear_shot(enemy, entry.play) if entry.thrown \
+				else way == "near" and absf(to.x) <= entry.reach
+			if level and reaches and (not entry.thrown or near.thrown or way == "away"):
+				_strike(enemy, entry.play)
+				way = "strike"
+				break
+	if way in ["near", "strike"]:
+		_face(enemy, to.x < 0.0 if to.x != 0.0 else enemy.left)
+		if way == "near" and to.length() > 1.0:
+			_fly(enemy, to.normalized() * enemy.stats.speed * delta)
+	elif enemy.node.position.y != enemy.home.y:
+		var back: Vector2 = enemy.node.position.move_toward(enemy.home, enemy.stats.patrol * delta) - enemy.node.position
+		_face(enemy, back.x < 0.0 if back.x != 0.0 else enemy.left)
+		_fly(enemy, back)
+	else:
+		_patrol(enemy, delta)
+
+## Each way on its own, so it slides along a wall or a ceiling; false when neither is open.
+func _fly(enemy: Dictionary, step: Vector2) -> bool:
+	var moved := false
+	for part: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
+		if part != Vector2.ZERO and not enemy.body._hits_block(enemy.node.position + part):
+			enemy.node.position += part
+			moved = true
+	return moved
+
 ## Held by the hero's hit or in the middle of a swing.
 func _busy(enemy: Dictionary) -> bool:
-	return player_play != null and not player_play.can_act(enemy.id) \
+	return player_plays.any(func(play: Node2D) -> bool: return not play.can_act(enemy.id)) \
 		or enemy.plays.any(func(entry: Dictionary) -> bool: return not entry.play.can_act())
 
 ## Whether a shot let go now would reach the hero: the play's own wall test along the way the shot flies.
@@ -462,7 +699,7 @@ func _spread(from_hero: Vector2, _index: int) -> Vector2:
 	return Vector2.LEFT if from_hero.x < 0.0 else Vector2.RIGHT
 
 func _give_way(enemy: Dictionary, push: Vector2) -> void:
-	if not enemy.body.on_floor:
+	if not enemy.fly and not enemy.body.on_floor:
 		return
 	enemy.dir = signf(push.x) # One walking about its spot turns round.
 	_walk(enemy, push.x)
@@ -480,7 +717,7 @@ func _patrol(enemy: Dictionary, delta: float) -> void:
 		enemy.dir = 1.0
 	elif x > enemy.home.x + range:
 		enemy.dir = -1.0
-	var next: float = x + enemy.dir * PATROL_SPEED * delta
+	var next: float = x + enemy.dir * enemy.stats.patrol * delta
 	var inside: bool = absf(next - enemy.home.x) <= range or absf(next - enemy.home.x) < absf(x - enemy.home.x)
 	if not inside or not _walk(enemy, next - x):
 		enemy.dir = -enemy.dir
@@ -491,6 +728,8 @@ func _patrol(enemy: Dictionary, delta: float) -> void:
 func _walk(enemy: Dictionary, dx: float) -> bool:
 	if dx == 0.0:
 		return true
+	if enemy.fly:
+		return _fly(enemy, Vector2(dx, 0))
 	var at: Vector2 = enemy.node.position
 	var front := Vector2(at.x + dx + signf(dx) * 4.0, at.y)
 	if room.ledge_at(front).size.x <= 0.0:
@@ -503,11 +742,16 @@ func _walk(enemy: Dictionary, dx: float) -> bool:
 	enemy.node.position.x += dx
 	return true
 
-func _on_enemy_hit(target: Node2D, event: Dictionary) -> void:
+func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 	for enemy in enemies:
 		if enemy.node != target:
 			continue
+		if event.kind != "hit":
+			return # Its own 「안 맞음」 or 「막기」 took it.
 		enemy.hp = int(event.get("hpAfter", enemy.hp))
+		for other in player_plays:
+			if other != play:
+				other.set_target_hp(enemy.id, enemy.hp) # Each skill keeps its own copy of the enemy.
 		var pictures := _character_motion(enemy)
 		if pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit"):
 			_flash(enemy)
@@ -533,8 +777,8 @@ func _let_go_of_hero() -> void:
 	for enemy in enemies:
 		for entry: Dictionary in enemy.plays:
 			entry.play.remove_target("player")
-	if player_play != null:
-		player_play.set_physics_process(false)
+	for play in player_plays:
+		play.set_physics_process(false)
 
 ## True while the hero lies fallen.
 func _down() -> bool:
@@ -544,8 +788,8 @@ func _down() -> bool:
 func _defeat(enemy: Dictionary) -> void:
 	enemies.erase(enemy)
 	enemy.node.remove_from_group(GROUP)
-	if player_play != null:
-		player_play.remove_target(enemy.id)
+	for play in player_plays:
+		play.remove_target(enemy.id)
 	for entry: Dictionary in enemy.plays:
 		entry.play.set_physics_process(false) # A swing under way lands nothing more, not even this frame.
 		entry.play.queue_free()
@@ -613,7 +857,8 @@ func _enemy_motion(enemy: Dictionary) -> CharacterMotion:
 		return null
 	var pictures := CharacterMotion.new()
 	pictures.setup(enemy.sprite, enemy.asset_path, {"side": room.view == "side", "walks": true,
-		"baseMotion": enemy.base_motion, "roomFeet": enemy.room_feet, "legacyFall": true})
+		"baseMotion": enemy.base_motion, "roomFeet": enemy.room_feet, "legacyFall": true,
+		"motions": enemy.settings.get("motions", {})})
 	if not pictures.has_reactions():
 		pictures.free()
 		return null
@@ -724,7 +969,8 @@ func _texture(path: String) -> Texture2D:
 	return null if image.is_empty() else ImageTexture.create_from_image(image)
 
 func _draw_shots() -> void:
-	_draw_shots_for(player_play)
+	for play in player_plays:
+		_draw_shots_for(play)
 	for enemy in enemies:
 		for entry: Dictionary in enemy.plays:
 			_draw_shots_for(entry.play)

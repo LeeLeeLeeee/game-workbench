@@ -120,7 +120,8 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
   const sheet = readSheet(json.sheet, problems)
   if (problems.length) throw new Error(problems.join(' · '))
   if (!sheetFits(sheet, width, height)) throw new Error('effect.json의 프레임 크기와 수가 sheet.png와 다릅니다.')
-  if (!palette && sheet.frameCount !== 1) throw new Error('여러 장으로 된 이펙트 묶음에는 제작 팔레트가 필요합니다.')
+  // Only a 2D drawing (free colours, drawn smooth) may leave the palette out of several cuts.
+  if (!palette && sheet.frameCount !== 1 && sheet.display !== 'smooth') throw new Error('여러 장으로 된 이펙트 묶음에는 제작 팔레트가 필요합니다.')
   const detail = '이펙트 ' + sheet.frameWidth + '×' + sheet.frameHeight + ' · ' + sheet.frameCount + '장' + (sheet.loop ? ' · 반복' : '')
   return { ...base, kind, mode: 'sheet' as const, sheet, detail }
 }

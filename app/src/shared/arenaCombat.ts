@@ -115,7 +115,14 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
   }
   const finish = (cast: ArenaCast): void => {
     cast.done = true
-    if (!cast.hit) record(cast, 'miss', '빗나감')
+    // A dash with no hit box only moves, so it has nobody to miss.
+    if (!cast.hit && !(d.kind === 'dash' && !attackBoxes(skill).length)) record(cast, 'miss', '빗나감')
+  }
+  /** Whether an attack comes from the side this target looks to: a shot from where it flies in, the rest from the attacker. */
+  const fromFront = (cast: ArenaCast, t: ArenaVictim): boolean => {
+    const { shot } = cast
+    const from = shot?.kind === 'projectile' ? { x: -shot.vx, y: -shot.vy } : { x: s.x - t.x, y: s.y - t.y }
+    return from.x * t.facing!.x + (side ? 0 : from.y * t.facing!.y) >= 0
   }
   const targets = [...s.targets].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   const stop = (who: CombatSettings['hitstopTarget'], ms: number, beforeClocks: boolean, target?: ArenaVictim): void => {
@@ -236,7 +243,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
             cast.contacts[key] = time
             if (cast.shot) cast.shot.hits[t.id] = { time, count: (prior?.count ?? 0) + 1 }
             const invincible = t.defense === 'invincible' && time < t.invincibleMs
-            const block = t.defense === 'block', hpBefore = t.hp
+            const block = t.defense === 'block' && fromFront(cast, t), hpBefore = t.hp
             const kind = invincible ? 'invincible' : block ? 'block' : 'hit'
             t.hp = Math.max(0, hpBefore - (invincible ? 0 : block ? Math.round(damage * (1 - t.blockPercent / 100)) : damage))
             const replaces = new Set<DefaultRole>()

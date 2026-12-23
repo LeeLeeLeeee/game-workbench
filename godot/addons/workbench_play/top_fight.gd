@@ -29,24 +29,20 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if hero != null and fighter.node == hero:
 			player = fighter
 	for fighter: Dictionary in fighters:
-		if fighter.mark.get("tag", "") in HP and not is_same(fighter, player):
+		if fighter.mark.get("tag", "") in ENEMY_TAGS and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
 		_last = player.node.position
 		facing = Vector2.LEFT if player.left else Vector2.RIGHT
-		var attacks := _configured_attacks(player, skills.values(), used)
-		if not attacks.is_empty():
-			player_play = attacks[0].play
-		if player_play != null:
-			hint = "Z 공격"
-			player_play.hit_received.connect(_on_enemy_hit)
-		elif not enemies.is_empty():
+		_arm_hero(skills, used)
+		if player_plays.is_empty() and not enemies.is_empty():
 			hint = NO_ATTACK # Review 4: says why the enemies, and a 「적을 다 잡으면」 exit, stay.
 	for i in enemies.size():
 		var enemy := enemies[i]
 		enemy.id = "enemy-%d" % i
 		enemy.role = enemy.mark.tag
-		enemy.hp = HP[enemy.role]
+		enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
+		enemy.hp = enemy.stats.hp
 		enemy.max_hp = enemy.hp
 		enemy.home = enemy.node.position
 		enemy.dir = -1.0 if enemy.left else 1.0
@@ -55,11 +51,11 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		enemy.way = Vector2.ZERO
 		enemy.plays = []
 		enemy.node.add_to_group(GROUP)
-		if player_play != null:
-			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+		for play in player_plays:
+			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
 		if player.is_empty():
 			continue
-		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
+		for attack in _arm_enemy(enemy, skills, used):
 			var play: Node2D = attack.play
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
 			play.hit_received.connect(_on_player_hit.bind(play))
@@ -78,7 +74,9 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 		play.queue_free()
 		return null
 	play.skill = _facing_boxes(play.skill)
-	play.attack_frame.connect(func(motion: String, frame: int, way: Vector2) -> void: _show(fighter, motion, frame, way))
+	play.attack_frame.connect(func(motion: String, frame: int, way: Vector2) -> void:
+		if _takes_picture(fighter, play):
+			_show(fighter, motion, frame, way))
 	return play
 
 ## Review 1: a skill made for side rooms puts its hit boxes above the feet (the kit's 「추 내려치기」: y −40 to −12).
@@ -96,23 +94,16 @@ static func _facing_boxes(skill: Dictionary) -> Dictionary:
 			box.y = -height / 2.0
 	return result
 
-func player_attack() -> bool:
-	if _down() or player_play == null or not player_play.can_act() or not player_can_act():
-		return false
-	var ahead := SHOT_AIM if player_play.delivery.get("kind") == "projectile" else 16.0
-	return player_play.cast(player.node.global_position + facing * ahead)
+func _aim(play: Node2D) -> Vector2:
+	return player.node.global_position + facing * (SHOT_AIM if play.delivery.get("kind") == "projectile" else 16.0)
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
 	_track_hero()
-	var z := Input.is_physical_key_pressed(KEY_Z)
-	if z and not _z_down:
-		player_attack()
-	_z_down = z
-	if player_play != null and not _down():
-		_settle(player, [player_play])
+	_read_keys()
+	_settle_hero()
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		enemy.before = enemy.node.position
@@ -121,7 +112,8 @@ func _physics_process(delta: float) -> void:
 			enemy.way = enemy.node.position - enemy.before
 	_keep_apart(delta)
 	for enemy in enemies:
-		_show_travel(enemy, enemy.node.position.distance_to(enemy.before) > WALK_SHOWN * delta, enemy.way)
+		_show_travel(enemy, _walked(enemy, delta), enemy.way)
+	_protect()
 	queue_redraw()
 
 ## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left
@@ -155,20 +147,26 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 	var at: Vector2 = enemy.node.position
 	var target: Vector2 = player.node.position
 	var cells := cells_between(at, target)
-	if not enemy.plays.is_empty():
-		var near: Dictionary = enemy.plays[0]
+	var way := _set_attack(enemy, cells)
+	if way in ["near", "strike"]:
+		_face_toward(enemy, target - at)
+		if way == "near" and at.distance_to(target) > 1.0:
+			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+		return
+	if way == "" and not enemy.usual.is_empty():
+		var near: Dictionary = enemy.usual[0]
 		var thrown: Variant = null
-		for entry: Dictionary in enemy.plays:
+		for entry: Dictionary in enemy.usual:
 			if entry.thrown:
 				thrown = entry
-		if cells <= SIGHT_TILES and not near.thrown:
+		if cells <= enemy.stats.sight and not near.thrown:
 			_face_toward(enemy, target - at)
 			if at.distance_to(target) > near.reach:
-				_walk_to(enemy, room.next_step(at, target), CHASE_SPEED * delta)
+				_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
-		if thrown != null and cells <= RANGED_TILES and _clear_shot(enemy, thrown.play):
+		if thrown != null and cells <= enemy.stats.thrown_sight and _clear_shot(enemy, thrown.play):
 			_face_toward(enemy, target - at)
 			_strike(enemy, thrown.play)
 			return
@@ -180,7 +178,7 @@ func _wander(enemy: Dictionary, delta: float) -> void:
 	var axis := Vector2(room.tile_size / 2.0, room.tile_size / 4.0) if room.view == "quarter" else Vector2(room.tile_size, 0)
 	var goal: Vector2 = enemy.home + axis * PATROL_TILES * enemy.dir
 	var at: Vector2 = enemy.node.position
-	if at.distance_to(goal) < 0.5 or not _walk_to(enemy, goal, PATROL_SPEED * delta):
+	if at.distance_to(goal) < 0.5 or not _walk_to(enemy, goal, enemy.stats.patrol * delta):
 		enemy.dir = -enemy.dir
 	_face_toward(enemy, axis * enemy.dir)
 
