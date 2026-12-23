@@ -1407,7 +1407,9 @@ def actor_sprites(s, placements, actors, feet, heights=None):
         x, y = entry["at"]
         scale = entry.get("scale", 1)
         rise = heights.at((x, y)) if heights else 0
-        order = (0, 0 if s["view"] == "side" else height_sort_y(y, rise), entry["order"])
+        # As roomSprites in the app: in a side room the hero is drawn over the enemies.
+        hero = s["view"] == "side" and entry.get("tag") == "player"
+        order = (0, 0 if s["view"] == "side" else height_sort_y(y, rise), math.inf if hero else entry["order"])
         yield order, math.floor(x - ax * scale + .5), math.floor(y - rise - ay * scale + .5), scaled_sprite(actor["image"], scale, exact_centers=heights is not None)
 
 
