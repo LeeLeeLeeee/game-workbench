@@ -7,6 +7,7 @@ const PLAY := "res://addons/workbench_play/workbench_play.gd"
 const Assets = preload("assets.gd")
 const SideBody = preload("side_body.gd")
 const Directions = preload("directions.gd")
+const CharacterMotion = preload("character_motion.gd")
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
 const GROUP := "workbench_enemy"
@@ -23,6 +24,7 @@ const PATROL_SPEED := 24.0 # px/s
 const CHASE_SPEED := 40.0 # px/s
 const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
 const FLASH := Color(1, 0.35, 0.35)
+const WALK_HOLD := 0.1 # s an enemy's walking picture stays after a step, so turning round at a wall does not blink.
 
 ## The guide line's part for this, empty when the hero has no skill.
 var hint := ""
@@ -34,6 +36,8 @@ var _host: Node
 var player: Dictionary = {}
 var player_play: Node2D
 var enemies: Array[Dictionary] = []
+## Defeated enemies whose falling picture still plays.
+var _fallen: Array[Dictionary] = []
 var _clock := 0.0
 var _z_down := false
 
@@ -179,6 +183,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		enemy.home = enemy.node.position
 		enemy.dir = -1.0 if enemy.left else 1.0
 		enemy.rest_until = 0.0
+		enemy.pictures_node = _enemy_motion(enemy)
 		enemy.plays = []
 		# Enemies stand on the floor and fall like the hero (W60g); _walk moves them left and right.
 		enemy.body = SideBody.new()
@@ -205,7 +210,7 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var sprite: Node2D = actor.sprite
 	var motions: Variant = actor.registration.get("motions")
 	var fighter := {"node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
-		"asset_path": file.get_base_dir().path_join("asset.json"), "anchor": actor.anchor,
+		"asset_path": file.get_base_dir().path_join("asset.json"), "base_motion": file.get_file().get_basename(), "anchor": actor.anchor,
 		"anchor_width": float(asset.get("size", [0, 32])[0]),
 		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
@@ -277,6 +282,8 @@ func _attack_box_y(motion: String, box: Dictionary, fighter: Dictionary) -> floa
 func _hurt_box_y(box: Dictionary, fighter: Dictionary) -> float:
 	var sprite: Variant = fighter.sprite
 	var ground: float = -sprite.get_rect().position.y if sprite is Sprite2D else fighter.anchor.y
+	if fighter.get("pictures_node") != null:
+		ground = fighter.anchor.y # The box belongs to the placed picture, whichever motion is on show.
 	return _box_delta_y(fighter, box, ground)
 
 func _box_delta_y(fighter: Dictionary, box: Dictionary, picture_ground: float) -> float:
@@ -331,9 +338,25 @@ func _physics_process(delta: float) -> void:
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		enemy.body.step(delta, 0, false)
+		var before: float = enemy.node.position.x
 		if enemy.body.on_floor:
 			_think(enemy, delta)
+		_show_travel(enemy, enemy.node.position.x != before, Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
+	for enemy in _fallen:
+		var height: float = enemy.node.position.y
+		enemy.body.step(delta, 0, false)
+		if enemy.node.position.y < height:
+			enemy.node.hide() # Fell out of the room or onto a hazard: the body went back to its start.
 	queue_redraw()
+
+## Tells the enemy's own pictures whether it walks, stands or is in the air.
+func _show_travel(enemy: Dictionary, moved: bool, way: Vector2, airborne := false) -> void:
+	if enemy.pictures_node == null:
+		return
+	if moved:
+		enemy.walked_at = _clock
+	var state := "jump" if airborne else "move" if _clock - enemy.get("walked_at", -1.0) < WALK_HOLD else "idle"
+	enemy.pictures_node.report_state(state, way)
 
 func _think(enemy: Dictionary, delta: float) -> void:
 	if player_play != null and not player_play.can_act(enemy.id):
@@ -410,7 +433,9 @@ func _on_enemy_hit(target: Node2D, event: Dictionary) -> void:
 		if enemy.node != target:
 			continue
 		enemy.hp = int(event.get("hpAfter", enemy.hp))
-		_flash(enemy)
+		var pictures := _character_motion(enemy)
+		if pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit"):
+			_flash(enemy)
 		if enemy.hp <= 0:
 			_defeat(enemy)
 		return
@@ -440,18 +465,29 @@ func _let_go_of_hero() -> void:
 func _down() -> bool:
 	return _life() != null and _life().down
 
-## Out of the enemy group at once (W59b's exits count it), then a short fade and gone.
+## Out of the enemy group at once (W59b's exits count it), then its falling picture if it has one, a short fade and gone.
 func _defeat(enemy: Dictionary) -> void:
 	enemies.erase(enemy)
 	enemy.node.remove_from_group(GROUP)
 	if player_play != null:
 		player_play.remove_target(enemy.id)
 	for entry: Dictionary in enemy.plays:
+		entry.play.set_physics_process(false) # A swing under way lands nothing more, not even this frame.
 		entry.play.queue_free()
-	enemy.body.queue_free()
+	var pictures := _character_motion(enemy)
+	var seconds: float = pictures.event_seconds() if pictures != null else 0.0
+	if enemy.has("body") and seconds > 0.0:
+		_fallen.append(enemy) # One struck in the air still comes down.
 	var fade := create_tween()
+	fade.tween_interval(seconds)
 	fade.tween_property(enemy.node, "modulate:a", 0.0, 0.25)
-	fade.tween_callback(enemy.node.queue_free)
+	fade.tween_callback(_remove.bind(enemy))
+
+func _remove(enemy: Dictionary) -> void:
+	_fallen.erase(enemy)
+	for node: Variant in [enemy.get("body"), enemy.pictures_node, enemy.node]:
+		if is_instance_valid(node):
+			node.queue_free()
 
 func _flash(fighter: Dictionary) -> void:
 	var sprite: Node2D = fighter.sprite
@@ -471,12 +507,16 @@ func _body() -> Object:
 func _facing_left(fighter: Dictionary) -> bool:
 	if is_same(fighter, player) and _body() != null and _body().get("facing") != null:
 		return float(_body().get("facing")) < 0.0
+	if fighter.get("pictures_node") != null:
+		return fighter.left
 	var sprite: Variant = fighter.sprite
 	return sprite.flip_h if sprite is Sprite2D or sprite is AnimatedSprite2D else fighter.left
 
 ## Turns a placed picture about its foot point, as the room editor's 「보는 쪽: 왼쪽」 does.
 func _face(fighter: Dictionary, left: bool) -> void:
 	fighter.left = left
+	if fighter.get("pictures_node") != null:
+		return
 	var sprite: Variant = fighter.sprite
 	if sprite is AnimatedSprite2D:
 		sprite.flip_h = left
@@ -489,13 +529,27 @@ func _face(fighter: Dictionary, left: bool) -> void:
 func _character_motion(fighter: Dictionary) -> Node:
 	if is_same(fighter, player) and is_instance_valid(_host) and "character_motion" in _host:
 		return _host.get("character_motion")
-	return null
+	return fighter.get("pictures_node")
+
+## The enemy's own walking, hit and falling pictures, or null when it has none of them: then the placed picture, the
+## flash and the fade stay as they are.
+func _enemy_motion(enemy: Dictionary) -> CharacterMotion:
+	if not enemy.sprite is Sprite2D:
+		return null
+	var pictures := CharacterMotion.new()
+	pictures.setup(enemy.sprite, enemy.asset_path, {"side": room.view == "side", "walks": true,
+		"baseMotion": enemy.base_motion, "roomFeet": enemy.room_feet, "legacyFall": true})
+	if not pictures.has_reactions():
+		pictures.free()
+		return null
+	add_child(pictures)
+	return pictures
 
 ## Shows the attack motion's frame from its sheet (<motion>.png beside asset.json), so the weapon tip effects find it.
 func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO) -> void:
 	var state_motion := _character_motion(fighter)
 	if state_motion != null:
-		if not _down():
+		if not is_same(fighter, player) or not _down():
 			if way == Vector2.ZERO:
 				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
 			state_motion.report_state("attack", way, motion, frame)

@@ -51,6 +51,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		enemy.home = enemy.node.position
 		enemy.dir = -1.0 if enemy.left else 1.0
 		enemy.rest_until = 0.0
+		enemy.pictures_node = _enemy_motion(enemy)
+		enemy.way = Vector2.ZERO
 		enemy.plays = []
 		enemy.node.add_to_group(GROUP)
 		if player_play != null:
@@ -113,7 +115,10 @@ func _physics_process(delta: float) -> void:
 		_settle(player, [player_play])
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
+		var before: Vector2 = enemy.node.position
 		_think_top(enemy, delta)
+		var moved: Vector2 = enemy.node.position - before
+		_show_travel(enemy, moved != Vector2.ZERO, enemy.way if moved == Vector2.ZERO else moved)
 	queue_redraw()
 
 ## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left
@@ -197,19 +202,9 @@ func _walk_to(enemy: Dictionary, goal: Vector2, length: float) -> bool:
 	return true
 
 func _face_toward(enemy: Dictionary, way: Vector2) -> void:
+	enemy.way = way
 	if absf(way.x) > 0.001 and (way.x < 0.0) != enemy.left:
 		_face(enemy, way.x < 0.0)
-
-func _defeat(enemy: Dictionary) -> void:
-	enemies.erase(enemy)
-	enemy.node.remove_from_group(GROUP)
-	if player_play != null:
-		player_play.remove_target(enemy.id)
-	for entry: Dictionary in enemy.plays:
-		entry.play.queue_free()
-	var fade := create_tween()
-	fade.tween_property(enemy.node, "modulate:a", 0.0, 0.25)
-	fade.tween_callback(enemy.node.queue_free)
 
 ## The health bar sits over the drawn picture, which a room with heights lifts above the ground point.
 func _draw() -> void:
