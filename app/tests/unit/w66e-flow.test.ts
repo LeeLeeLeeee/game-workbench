@@ -152,4 +152,6 @@ it('an effect piece is named with its effect and where it plays, never its ID or
 it('a tileset image list names its known files in words (A4-3)', async () => {
   const { staticFileLabel } = await import('../../src/renderer/assets/StaticAssetPreview')
   expect([staticFileLabel('tileset', 'tiles'), staticFileLabel('tileset', 'lower'), staticFileLabel('material', 'tiles')]).toEqual(['타일 시트', '아래 바탕', '재질 그림'])
+  // W176: an aixel file is named after its id.
+  expect(['', '.poses'].map((end) => staticFileLabel('item', 'aixel_7mjvqh1dcs9p39v4thufsj4msi' + end))).toEqual(['그림', '쥔 자세들'])
 })
