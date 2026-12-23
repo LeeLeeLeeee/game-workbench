@@ -107,12 +107,13 @@ func _run() -> void:
 	# Came in by a door: falling there starts again at that door, by itself after a while.
 	var hero := {"asset": "knight", "at": [0, 0], "tag": "player", "scale": 1, "order": 0}
 	var hero_asset := {"file": "res://assets/characters/knight/기준그림.png", "size": [80, 64], "anchor": [40, 64]}
-	set_meta(ARRIVAL, {"path": BELL, "exit": "west", "mark": hero, "asset": hero_asset})
+	set_meta(ARRIVAL, {"path": BELL, "exit": "west", "mark": hero, "asset": hero_asset, "run": {"hp": 99}})
 	change_scene_to_file(BELL)
 	await scene_changed
 	await _frames(2)
 	var bell := current_scene
 	result.arrived = _spot(bell)
+	result.capped = bell.get("life").hp
 	bell.get("player").position.x = 200.0
 	bell.get("life").hit(5)
 	var back := await _fresh(bell, 240)
@@ -125,7 +126,9 @@ func _run() -> void:
 
 	# On through the bell's east door into the yard, where the shaman by the door hits the hero's last heart with a big
 	# push toward the open west door. The hero stays down where the hit found it, in the yard.
+	back.get("life").hit(2)
 	var yard := await _through(back, Vector2(376, 64))
+	result.carried = yard.get("life").hp if yard != null else -1
 	result.yard = [yard != null and yard.scene_file_path == YARD, _spot(yard) if yard != null else [], has_meta(ARRIVAL)]
 	if yard == null:
 		print("PLAYER_LIFE " + JSON.stringify(result))
@@ -154,6 +157,7 @@ func _run() -> void:
 	# By itself it starts again at the yard's west door: the bell's earlier arrival is not used.
 	var yard_again := await _fresh(yard, 240)
 	result.yard_again = _spot(yard_again) if yard_again != null else []
+	result.refilled = yard_again.get("life").hp if yard_again != null else -1
 	if yard_again == null:
 		print("PLAYER_LIFE " + JSON.stringify(result))
 		quit()

@@ -1,6 +1,7 @@
 extends Node
 ## The hero's health in 「해 보기」 (W62a), for every view: hearts in the screen's top right corner, a short time without
-## damage after each hit, and at 0 the hero falls and the room starts again from where the hero came in.
+## damage after each hit, and at 0 the hero falls and the room starts again from where the hero came in. The health left
+## goes through doors with the hero (room_links.gd).
 ## room_preview.gd makes one when the room has a hero and calls setup(). A fight calls hit(damage) once per hit it lands
 ## on the hero (side_fight.gd passes the hit's damage, hpBefore − hpAfter from combat.gd) and can listen to fell.
 
@@ -46,6 +47,8 @@ func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "", 
 	if arrival.get("path") == host.scene_file_path:
 		_arrival = arrival.duplicate()
 		_arrival.erase(RoomLinks.KEY_RUN)
+		_arrival.erase(RoomLinks.RUN) # Starting again fills the health.
+		hp = clampi(int(arrival.get(RoomLinks.RUN, {}).get("hp", max_hp)), 1, max_hp)
 	if _state_motion == null:
 		_fall = _fall_motion(asset_file)
 	_hearts = Hearts.new()
