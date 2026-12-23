@@ -1,3 +1,4 @@
+import { fittedSurfaceVariant, fittedSurfaceWidth } from './fittedTerrainCourse'
 import { mapCellPosition, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from './map'
 import type { Point } from './projection'
 import type { RoomImage } from './roomGround'
@@ -13,6 +14,7 @@ export interface PlacedDetail extends DetailSite {
   source: DetailRect
   atlas: RoomImage
   surface: boolean
+  fittedStone?: true
 }
 interface Candidate extends PlacedDetail { key: string; priority: number; spacedTop: boolean; courseEnd: boolean }
 
@@ -102,6 +104,9 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     return pictures.find(({ weight }) => (roll -= weight) < 0)
   }
 
+  const assembled = new Set([...materials.values()].filter(material =>
+    material.rule.pieces?.some(piece => piece.depth === 'deep')))
+
   function candidate(terrain: string, material: DetailMaterial, piece: DetailPiece, at: Point, pinned: boolean): Candidate | undefined {
     if (!material.atlas) return
     const [x, y] = at
@@ -112,12 +117,26 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     const fullRow = settings.view === 'side' && w <= 3 && d === 1 &&
       piece.offset[0] === 0 && piece.offset[1] === 0 && piece.rect[2] === w * width && piece.rect[3] === height
     const course = fullRow && piece.place === 'inside'
-    const courseEnd = course && w === 1
+    if (piece.depth && !course) return
+    const fitted = assembled.has(material) && fullRow && (course || piece.place === 'top')
+    const courseEnd = (course || fitted) && w === 1
+    // Offset the repeating two- and three-cell pattern by one cell per row.
+    const rowOffset = y + seed - 1
+    const fittedPhase = ((x + rowOffset) % 5 + 5) % 5
+    const openSurface = (at: number, span: number) => y > 0 && at >= 0 && at + span <= cols &&
+      Array.from({ length: span }, (_, i) => at + i).every(cx => same(cx, y, terrain, h) && !same(cx, y - 1, terrain, h))
+    if (fitted && !pinned && w > 1) {
+      const selectedWidth = course ? (fittedPhase === 0 ? 2 : fittedPhase === 2 ? 3 : 0) :
+        fittedSurfaceWidth(x, rowOffset, openSurface)
+      if (selectedWidth !== w) return
+    }
     for (let cy = y; cy < y + d; cy++) {
       for (let cx = x; cx < x + w; cx++) {
         if (!same(cx, cy, terrain, h)) return
         if (course) {
-          if (!same(cx, cy - 1, terrain, h) || continues(cx, cy - 2, terrain, h)) return
+          if (piece.depth === 'deep') {
+            if (!continues(cx, cy - 1, terrain, h) || !continues(cx, cy - 2, terrain, h)) return
+          } else if (!same(cx, cy - 1, terrain, h) || continues(cx, cy - 2, terrain, h)) return
         } else if (piece.place === 'inside' && edge(cx, cy, terrain, h)) return
       }
     }
@@ -145,17 +164,22 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     if (occupied.some(bounds, () => true)) return
     const key = JSON.stringify([seed, material.tileset, terrain, piece.id, x, y])
     if (!pinned && priority(key + ':chance') % 100 >= piece.chance) return
-    const surface = course || (settings.view === 'side' && piece.place !== 'inside' && w > 1 &&
+    const surface = course || fitted || (settings.view === 'side' && piece.place !== 'inside' && w > 1 &&
       piece.offset[1] >= 0 && piece.offset[1] + piece.rect[3] <= d * height)
     // Prefer alternating two- and three-cell starts on each row. Competing drawings still use the hash.
     const courseRow = course ? y - 1 : y
     const phase = (x + (course ? 1 : 0) +
       priority(JSON.stringify([seed, material.tileset, terrain, course ? 'top' : piece.place, courseRow])) % 5) % 5
-    const preferred = surface && (w === 2 && phase === 0 || w === 3 && phase === 2)
+    const preferred = !fitted && surface && (w === 2 && phase === 0 || w === 3 && phase === 2)
     const spacedTop = settings.view === 'side' && piece.place === 'top' && w === 1 && piece.offset[1] < 0
     if (spacedTop && occupied.some([bounds[0] - width, bounds[1], bounds[2] + 2 * width, bounds[3]], entry => entry.exit === true)) return
+    const twins = fitted && piece.place === 'top' ? material.rule.pieces?.filter(other => other.place === 'top' &&
+      other.cells[0] === w && other.cells[1] === 1 && other.offset[0] === 0 && other.offset[1] === 0 &&
+      other.rect[2] === w * width && other.rect[3] === height) : undefined
+    const alternate = twins?.length && twins[fittedSurfaceVariant(x, w, rowOffset, openSurface) % twins.length] === piece
     return { ...site, id: piece.id, bounds, source, atlas: material.atlas, pinned, key,
-      surface, spacedTop, courseEnd, priority: priority(key) + (preferred ? 0x200000000 : 0) + (course ? 0x100000000 : 0) }
+      surface, ...(fitted && { fittedStone: true }), spacedTop, courseEnd,
+      priority: priority(key) + (preferred || alternate ? 0x200000000 : 0) + (course ? 0x100000000 : 0) }
   }
 
   const placed: Candidate[] = []
