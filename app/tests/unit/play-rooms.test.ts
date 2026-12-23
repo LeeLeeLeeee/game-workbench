@@ -183,3 +183,17 @@ it('puts a room in after the user backed out of the question in the room editor'
   edit(room, (placement) => { placement.brightness = 60 })
   expect(playRooms(game, scripts)).toMatchObject({ ok: true, rooms: [{ room }] })
 })
+
+it('W159 H2: puts a room in whose list of coming enemies names a deleted character', () => {
+  cpSync(resolve('../examples/sprite-lab/assets/characters/slime_lava'), join(game, 'assets/characters/slime_lava'), { recursive: true })
+  cpSync(scripts, join(game, 'addons/workbench_play'), { recursive: true })
+  const a = blank('right')
+  const spawn = { list: ['slime_lava', 'deleted'], gapMs: 1000 }
+  edit(a, (placement) => { placement.actors.push({ asset: 'slime_lava', at: [200, 240], scale: 1, tag: 'spawn', order: 1, spawn }) })
+  expect(openRoom(game, a)).toMatchObject({ warnings: [], notices: ['deleted 캐릭터가 없습니다. 게임에서는 차례로 나오는 적에서 빠집니다.'] })
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true })
+  expect(installed(a).actors[0].spawn).toEqual(spawn)
+  const scene = readFileSync(join(game, `generated/rooms/${a}/published.tscn`), 'utf8')
+  const data = JSON.parse(JSON.parse(/^map_json = (".*")$/m.exec(scene)![1]))
+  expect(Object.keys(data.actorAssets)).toEqual(['slime_lava'])
+})
