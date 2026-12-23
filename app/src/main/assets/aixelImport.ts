@@ -23,7 +23,7 @@ import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelBundleHeader, aixelEffectName, interruptedBundles, listedBundle, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
-import { gameReferenceHeight } from '../../shared/maker/kinds'
+import { CAMERA_VIEWS, gameReferenceHeight } from '../../shared/maker/kinds'
 import { migrationHandEditNote } from '../../shared/migration'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildTilePlan, persistTileKind } from './aixelTileImport'
@@ -432,11 +432,12 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
     bundle.goal === 'stand' ? '서 있기만' : '모름'
   const notes = previous?.handEditFiles.length ? [migrationHandEditNote] : []
+  const viewLabel = (id: string) => CAMERA_VIEWS.find((view) => view.id === id)?.label ?? id
   if (camera && bundle.sourceCamera && bundle.sourceCamera !== camera) {
-    notes.push(`캐릭터와 현재 게임의 시점이 다릅니다 (${bundle.sourceCamera} → ${camera}).`)
+    notes.push(`캐릭터와 현재 게임의 시점이 다릅니다 (${viewLabel(bundle.sourceCamera)} → ${viewLabel(camera)}).`)
   }
   if (camera && bundle.targetCamera && bundle.targetCamera !== camera) {
-    notes.push(`보낸 뒤 게임의 시점이 바뀌었습니다 (${bundle.targetCamera} → ${camera}).`)
+    notes.push(`보낸 뒤 게임의 시점이 바뀌었습니다 (${viewLabel(bundle.targetCamera)} → ${viewLabel(camera)}).`)
   }
   if (bundle.targetProfile && !prior && !Number.isInteger(size.gameScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   if (motions.some(pair => pair.gameName && pair.bundleName && pair.gameName !== pair.bundleName)) read(CHARACTER_SETTINGS_FILE)
