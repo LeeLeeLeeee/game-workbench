@@ -15,7 +15,7 @@ import type { ActionResult, GameEntry } from '../../shared/contracts/shell'
 import { GAME_GENRES } from '../../shared/gameGenre'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
@@ -488,7 +488,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
     ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), clearColor: gameClearColor(game), unlinked, tilesetReviews: resources.tilesetReviews,
-    warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
+    warnings: resources.warnings, notices: resources.notices, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
     drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name),
     versions: savedVersions
@@ -554,7 +554,7 @@ function usesAixelMaterial(map: MapOutput, { asset, kind }: AixelRoomMaterial): 
   if (map.version === 1) return false
   if (kind === 'tileset') return map.tilesets.some(({ name }) => name === asset)
   if (kind === 'wall') return usedWallNames(map.walls, map.version === 3 ? map.heightFaces : undefined).has(asset)
-  if (kind === 'character') return map.actors.some((actor) => actor.asset === asset)
+  if (kind === 'character') return roomActorNames(map).has(asset)
   return kind === 'item' && roomItemNames(map).has(asset)
 }
 
@@ -1805,7 +1805,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
       ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game, selected.version),
         props: selectedResources.props, unusableProps: selectedResources.unusableProps, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
-        warnings: selectedResources.warnings, wallRevision: selectedResources.wallRevision, wallSetProblems: selectedResources.wallSetProblems,
+        warnings: selectedResources.warnings, notices: selectedResources.notices, wallRevision: selectedResources.wallRevision, wallSetProblems: selectedResources.wallSetProblems,
         originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
           ? room.originalGround : null,
         originalPreview: null, originalPreviewMatchesPlacement: false })
@@ -1886,7 +1886,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game, validated.version),
-    actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems,
+    actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, notices: resources.notices, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
@@ -2527,7 +2527,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
     const prop = room.props[name]
     return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light, ...(prop.exitLayer ? [prop.exitLayer] : [])]
   })
-  const actors = [...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
+  const actors = [...roomActorNames(map)].map((name) => {
     const actor = room.actors[name]
     return actor && [actor.file, actor.anchor, imageKey(actor.image)]
   })
@@ -2588,10 +2588,12 @@ function sceneShowsRoom(room: RoomSnapshot, scene: RoomScene, loaderApi = ROOM_L
 }
 
 function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapshot['actors']) {
-  return Object.fromEntries([...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
+  return Object.fromEntries([...roomActorNames(map)].flatMap((name) => {
     const actor = actors[name]
+    // The game leaves out one that would only come in later.
+    if (!actor && map.actors.every(({ asset, spawn }) => asset !== name || spawn)) return []
     if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
-    return [name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor }]
+    return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor }]]
   }))
 }
 
@@ -2613,7 +2615,7 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   const settings = roomMapSettings(roomSettings(game, files.name, raw), raw)
   const map = readMapOutput(raw, settings)
   if (!map || map.version === 1) throw new Error('게임에 넣은 방의 배치를 읽을 수 없습니다.')
-  const actors = knownActors && map.actors.every(({ asset }) => Object.hasOwn(knownActors, asset))
+  const actors = knownActors && [...roomActorNames(map)].every((asset) => Object.hasOwn(knownActors, asset))
     ? knownActors : roomResources(game, settings, map, []).actors
   const items = roomItemNames(map).size ? roomResources(game, settings, map, []).items : undefined
   const data = { ...map, roomId: files.name, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),

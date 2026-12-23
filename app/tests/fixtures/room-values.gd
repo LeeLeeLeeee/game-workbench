@@ -136,3 +136,56 @@ func _cliff() -> Dictionary:
 	scene.room.change_prop(0)
 	await _frames(2)
 	return {"without": without, "before": before, "after": _ways(), "gate": scene.room.pass_at(Vector2i(10, 7))}
+
+func _enemies() -> Dictionary:
+	return {"here": get_node_count_in_group(&"workbench_enemy"), "left": scene.spawns.left(), "gate": _pass(19)}
+
+func _spawn() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		var seen := {}
+		await _open("spawn-" + view)
+		seen.start = _enemies().merged({"drawn": scene.room.find_child("bat*", true, false) != null})
+		await _frames(50) # The first after 0.8 s, the second half a second later.
+		seen.first = _enemies()
+		var enemy: Dictionary = scene.fight.enemies[0]
+		seen.scale = enemy.sprite.scale.x
+		seen.hp = enemy.hp
+		seen.role = enemy.role
+		scene.fight._defeat(enemy)
+		await _frames(2)
+		seen.felled = _enemies()
+		await _frames(35)
+		seen.second = _enemies()
+		scene.fight._defeat(scene.fight.enemies[0])
+		await _frames(3)
+		seen.clear = _enemies()
+		await _again("spawn-" + view, scene.links._run)
+		seen.again = scene.spawns.left()
+		await _open("spawn-fire-" + view)
+		await _frames(50)
+		scene.fight._defeat(scene.fight.enemies[0])
+		var run: Dictionary = scene.links._run
+		seen.fire = run.felled.values()[0].keys().map(func(id: String) -> String: return id.substr(id.find("#")))
+		await _again("spawn-fire-" + view, run)
+		seen.back = scene.spawns.left()
+		result[view] = seen
+	return result
+
+## The props and characters from back to front, as Godot draws them where their feet are level.
+func _order() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		await _open("order-" + view)
+		await _frames(55)
+		var drawn: Array = scene.room.get_children().filter(func(node: Node) -> bool: return node.has_meta("map_order"))
+		var keys := {}
+		for node: Node2D in drawn:
+			keys[node] = node.z_index * 1000 + node.get_index()
+		drawn.sort_custom(func(a: Node, b: Node) -> bool: return keys[a] < keys[b])
+		result[view] = drawn.map(func(node: Node) -> String:
+			for asset: String in ["hero", "bat"]:
+				if String(node.name).contains(asset) or scene.fight.enemies.any(func(enemy: Dictionary) -> bool: return enemy.node == node and asset == "bat"):
+					return asset
+			return "bush")
+	return result

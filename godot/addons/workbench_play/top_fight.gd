@@ -21,8 +21,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 	if not ResourceLoader.exists(PLAY):
 		problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
 		return
-	var skills := read_skills()
-	var used := used_skills()
+	_skills = read_skills()
+	_used = used_skills()
 	var fighters := actors.map(func(actor: Dictionary) -> Dictionary: return _fighter(actor, data))
 	var hero: Variant = host.get("player")
 	for fighter: Dictionary in fighters:
@@ -34,35 +34,39 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 	if not player.is_empty():
 		_last = player.node.position
 		facing = Vector2.LEFT if player.left else Vector2.RIGHT
-		_arm_hero(skills, used)
-		if player_plays.is_empty() and not enemies.is_empty():
+		_arm_hero(_skills, _used)
+		if player_plays.is_empty() and (not enemies.is_empty() or "spawns" in host and host.spawns.left() > 0):
 			hint = NO_ATTACK # Review 4: says why the enemies, and a 「적을 다 잡으면」 exit, stay.
-	for i in enemies.size():
-		var enemy := enemies[i]
-		enemy.id = "enemy-%d" % i
-		enemy.role = enemy.mark.tag
-		enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
-		enemy.hp = enemy.stats.hp
-		enemy.max_hp = enemy.hp
-		enemy.home = enemy.node.position
-		enemy.dir = -1.0 if enemy.left else 1.0
-		enemy.rest_until = 0.0
-		enemy.pictures_node = _enemy_motion(enemy)
-		enemy.way = Vector2.ZERO
-		enemy.plays = []
-		enemy.node.add_to_group(GROUP)
-		for play in player_plays:
-			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
-		if player.is_empty():
-			continue
-		for attack in _arm_enemy(enemy, skills, used):
-			var play: Node2D = attack.play
-			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
-			play.hit_received.connect(_on_player_hit.bind(play))
-			enemy.plays.append(attack)
+	for enemy in enemies:
+		_enter(enemy)
 	# Hits on the hero go to player_life.gd through side_fight.gd's _on_player_hit (W62a).
 	if _life() != null:
 		_life().fell.connect(_let_go_of_hero)
+
+## Makes one enemy ready to fight.
+func _enter(enemy: Dictionary) -> void:
+	enemy.id = "enemy-%d" % _enemy_count
+	_enemy_count += 1
+	enemy.role = enemy.mark.tag
+	enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
+	enemy.hp = enemy.stats.hp
+	enemy.max_hp = enemy.hp
+	enemy.home = enemy.node.position
+	enemy.dir = -1.0 if enemy.left else 1.0
+	enemy.rest_until = 0.0
+	enemy.pictures_node = _enemy_motion(enemy)
+	enemy.way = Vector2.ZERO
+	enemy.plays = []
+	enemy.node.add_to_group(GROUP)
+	for play in player_plays:
+		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+	if player.is_empty():
+		return
+	for attack in _arm_enemy(enemy, _skills, _used):
+		var play: Node2D = attack.play
+		play.add_target("player", player.node, player.asset_path, PLAYER_HP)
+		play.hit_received.connect(_on_player_hit.bind(play))
+		enemy.plays.append(attack)
 
 func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	var play: Node2D = load(PLAY).new()

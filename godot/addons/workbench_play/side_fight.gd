@@ -42,6 +42,9 @@ var player_keys: Dictionary = {}
 var player_auto: Node2D
 var player_plays: Array[Node2D] = []
 var enemies: Array[Dictionary] = []
+var _enemy_count := 0
+var _skills := {}
+var _used := {}
 ## Defeated enemies whose falling picture still plays.
 var _fallen: Array[Dictionary] = []
 var _clock := 0.0
@@ -240,8 +243,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 	if not ResourceLoader.exists(PLAY):
 		problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
 		return
-	var skills := read_skills()
-	var used := used_skills()
+	_skills = read_skills()
+	_used = used_skills()
 	var fighters := actors.map(func(actor: Dictionary) -> Dictionary: return _fighter(actor, data))
 	var hero: Variant = host.get("player")
 	for fighter: Dictionary in fighters:
@@ -252,37 +255,49 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if fighter.mark.get("tag", "") in ENEMY_TAGS and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
-		_arm_hero(skills, used)
-	for i in enemies.size():
-		var enemy := enemies[i]
-		enemy.id = "enemy-%d" % i
-		enemy.role = enemy.mark.tag
-		enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
-		enemy.hp = enemy.stats.hp
-		enemy.max_hp = enemy.hp
-		enemy.home = enemy.node.position
-		enemy.dir = -1.0 if enemy.left else 1.0
-		enemy.rest_until = 0.0
-		enemy.pictures_node = _enemy_motion(enemy)
-		enemy.plays = []
-		enemy.fly = enemy.settings.get("fly", false)
-		# Enemies stand on the floor and fall like the hero (W60g); _walk moves them left and right.
-		enemy.body = SideBody.new()
-		enemy.body.player_input = false
-		add_child(enemy.body)
-		enemy.body.setup(room, enemy.node)
-		enemy.node.add_to_group(GROUP)
-		for play in player_plays:
-			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
-		if player.is_empty():
-			continue
-		for attack in _arm_enemy(enemy, skills, used):
-			var play: Node2D = attack.play
-			play.add_target("player", player.node, player.asset_path, PLAYER_HP, {"hurtBoxY": _hurt_box_y.bind(player)})
-			play.hit_received.connect(_on_player_hit.bind(play))
-			enemy.plays.append(attack)
+		_arm_hero(_skills, _used)
+	for enemy in enemies:
+		_enter(enemy)
 	if _life() != null:
 		_life().fell.connect(_let_go_of_hero)
+
+## An enemy that comes in later (room_spawns.gd). Without the fight add-on it only stands there, as the others do.
+func add_enemy(actor: Dictionary, data: Dictionary) -> void:
+	if not problem.is_empty():
+		return
+	var enemy := _fighter(actor, data)
+	enemies.append(enemy)
+	_enter(enemy)
+
+## Makes one enemy ready to fight.
+func _enter(enemy: Dictionary) -> void:
+	enemy.id = "enemy-%d" % _enemy_count
+	_enemy_count += 1
+	enemy.role = enemy.mark.tag
+	enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
+	enemy.hp = enemy.stats.hp
+	enemy.max_hp = enemy.hp
+	enemy.home = enemy.node.position
+	enemy.dir = -1.0 if enemy.left else 1.0
+	enemy.rest_until = 0.0
+	enemy.pictures_node = _enemy_motion(enemy)
+	enemy.plays = []
+	enemy.fly = enemy.settings.get("fly", false)
+	# Enemies stand on the floor and fall like the hero (W60g); _walk moves them left and right.
+	enemy.body = SideBody.new()
+	enemy.body.player_input = false
+	add_child(enemy.body)
+	enemy.body.setup(room, enemy.node)
+	enemy.node.add_to_group(GROUP)
+	for play in player_plays:
+		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
+	if player.is_empty():
+		return
+	for attack in _arm_enemy(enemy, _skills, _used):
+		var play: Node2D = attack.play
+		play.add_target("player", player.node, player.asset_path, PLAYER_HP, {"hurtBoxY": _hurt_box_y.bind(player)})
+		play.hit_received.connect(_on_player_hit.bind(play))
+		enemy.plays.append(attack)
 
 func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var mark: Dictionary = actor.mark

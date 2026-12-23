@@ -4,8 +4,9 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { roomValuesProblem, valuesLoaderOldMessage } from '../../src/main/assets/mapPictures'
 import { newPropChange } from '../../src/shared/maker/prop'
-import { readMapOutput, readMapPictures, roomItemNames, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
+import { readMapOutput, readMapPictures, roomActorNames, roomItemNames, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
 import { roomPropNames } from '../../src/main/maker/roomMaterialRevisions'
+import { roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { roomLit } from '../../src/shared/maker/roomLight'
 
 const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
@@ -61,6 +62,16 @@ it('W159 H1: reads what makes a prop change and what it leaves, and refuses othe
   expect([...roomItemNames({ props: [{ name: 'chest', x: 0, y: 0, change: { to: 'open', drop: { asset: 'gem' } } }] })]).toEqual(['gem'])
 })
 
+it('W159 H2: reads which enemies come in and how often, only at a spot for it', () => {
+  const at = (spawn: unknown, tag = 'spawn') => room({ actors: [{ asset: 'bat', at: [10, 20], scale: 1, tag, order: 0, spawn }] })
+  const spawn = { list: ['bat', 'bat', 'spear'], gapMs: 2000 }
+  expect(at(spawn)).toMatchObject({ actors: [{ spawn }] })
+  expect(at(spawn, 'enemy')).toBeNull()
+  for (const wrong of [{}, { list: [], gapMs: 500 }, { list: Array(31).fill('bat'), gapMs: 500 }, { list: ['../bat'], gapMs: 500 }, { list: ['bat'] },
+    { list: ['bat'], gapMs: 0 }, { list: ['bat'], gapMs: 750 }, { list: ['bat'], gapMs: 8500 }]) expect(at(wrong), JSON.stringify(wrong)).toBeNull()
+  expect([...roomActorNames(at(spawn) as EditableMap)]).toEqual(['bat', 'spear'])
+})
+
 it('W159: asks for the app add-on only when a room holds a new value', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-values-'))
   try {
@@ -71,6 +82,9 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     expect(roomValuesProblem(game, map({ pictures: [picture], brightness: 50 }))).toBeUndefined()
     expect(roomValuesProblem(game, map({ pictures: [{ ...picture, lit: true }] }))).toBe(valuesLoaderOldMessage)
     expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBe(valuesLoaderOldMessage)
+    const spot = { asset: 'bat', at: [10, 20], scale: 1, tag: 'spawn', order: 0 }
+    expect(roomValuesProblem(game, map({ actors: [spot] }))).toBeUndefined()
+    expect(roomValuesProblem(game, map({ actors: [{ ...spot, spawn: { list: ['bat'], gapMs: 500 } }] }))).toBe(valuesLoaderOldMessage)
     expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1 }] }))).toBeUndefined()
     expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1, change: { to: 'open' } }] }))).toBe(valuesLoaderOldMessage)
     for (const extra of [{ repeat: 'x' }, { crop: [0, 0, 4, 4] }, { prop: 'mist' }, { layer: 'front', parallax: 1.3 }]) {
@@ -87,4 +101,16 @@ it('W159: reads a door that blocks the way over it in side rooms only', () => {
   const exits = [{ id: 'gate', cell: [2, 2], opens: 'key', tall: true }]
   expect(room({ exits })).toMatchObject({ exits })
   expect(room({ exits: [{ ...exits[0], tall: false }] })).toBeNull()
+})
+
+it('W159: draws the hero over enemies in a side room and under a prop kept in front', () => {
+  const image = { width: 16, height: 16, data: new Uint8ClampedArray(16 * 16 * 4) }
+  const actors = { hero: { image, anchor: [8, 16] }, boss: { image, anchor: [8, 16] } } as unknown as RoomSnapshot['actors'] // Only what is drawn.
+  const props = { bush: { image, anchor: [8, 16], footprint: [1, 1] } } as unknown as RoomSnapshot['props'] // Only what is drawn.
+  const drawn = (view: MapSettings['view']) => roomSprites({ ...room({
+    props: [{ name: 'bush', x: 1, y: 1, order: 0, front: true }],
+    actors: [{ asset: 'hero', at: [20, 32], scale: 1, tag: 'player', order: 1 }, { asset: 'boss', at: [20, 32], scale: 1, tag: 'boss', order: 2 }]
+  }), view } as unknown as RoomPlacement, props, actors).map(({ kind, index }) => `${kind}${index}`) // The other views need no more here.
+  expect(drawn('side')).toEqual(['actor1', 'actor0', 'prop0'])
+  expect(drawn('top-down')).toEqual(['prop0', 'actor0', 'actor1'])
 })
