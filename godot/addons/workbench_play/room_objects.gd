@@ -323,7 +323,7 @@ func _drop_spot(entry: Dictionary) -> Vector2:
 			return best
 	return hero
 
-## The reward pictures above this room's doors, and the reward the hero came through a door for (J1).
+## The reward pictures above this room's doors, and the rewards of the doors the hero came in by (J1).
 func _show_rewards() -> void:
 	for exit: Dictionary in _links.exits():
 		var reward: Variant = exit.get("reward")
@@ -339,16 +339,14 @@ func _show_rewards() -> void:
 		picture.offset = Vector2(-picture.texture.get_width() / 2.0, -picture.texture.get_height())
 		picture.z_index = 50
 		_room.add_child(picture)
-	if _links.arrival_reward.is_empty():
-		return
-	var spot := _links.reward_spot
-	var given := _item_sprite({"asset": _links.arrival_reward.get("asset"), "at": [spot.x, spot.y]}, _links.arrival_reward)
-	if given == null:
-		return
-	given.name = "ArrivalReward"
-	_room.add_actor(given, 0)
-	_pickups.append({"node": given, "reward": true, "id": "", "asset": str(_links.arrival_reward.get("asset")), "key": _links.arrival_reward.get("role") == "key"})
-	_total += 1
+	for reward: Dictionary in _links.waiting_rewards():
+		var given := _item_sprite(reward, reward)
+		if given == null:
+			continue
+		given.name = "ArrivalReward"
+		_room.add_actor(given, 0)
+		_pickups.append({"node": given, "reward": reward, "id": "", "asset": str(reward.get("asset")), "key": reward.get("role") == "key"})
+		_total += 1
 
 func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	var path := str(asset.get("file", ""))
@@ -482,8 +480,8 @@ func _take(pickup: Dictionary) -> void:
 	var key_id: String = pickup.get("key_id", "")
 	if not key_id.is_empty():
 		_links.take_key(key_id)
-	elif pickup.get("reward", false):
-		_links.take_reward()
+	elif pickup.has("reward"):
+		_links.take_reward(pickup.reward)
 	elif pickup.has("drop"):
 		_links.take_drop(pickup.id, pickup.drop)
 	elif pickup.has("left"):

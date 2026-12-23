@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import { ownSkills } from '../../../shared/characterStage'
 import type { SkillFile } from '../../../shared/play/types'
 import type { CharacterView, WeaponItem } from '../../../shared/types'
+import { itemDamage } from '../../../shared/arenaCombat'
+import type { ItemCombat } from '../../../shared/weapon'
 import { MAGAZINE_MAX, RELOAD_DEFAULT, RELOAD_MAX, RELOAD_STEP, RESERVE_MAX, type WeaponArms } from '../../../shared/weapons'
 import { errorText } from '../../input'
 import { Button } from '../../ui/Button'
@@ -15,6 +17,11 @@ import './weapon-stage.css'
 /** px of travel for one shot, and how wide the row of shots can get. */
 const SHOT = 12, ROW = 380
 const RELOAD_PX = 6 // for each 100 ms
+const HIT_ROW = 200
+type Damage = ItemCombat['damage']
+const NO_CHANGE: Damage = { add: 0, multiply: 1 }
+interface Values { arms: WeaponArms | null; damage: Damage }
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, Math.round(value)))
 
 function Skill({ skill, art, onDown, onKey }: { skill: SkillFile | undefined; art: CharacterArt | null; onDown: (event: ReactPointerEvent<HTMLButtonElement>) => void; onKey?: () => void }) {
@@ -23,7 +30,7 @@ function Skill({ skill, art, onDown, onKey }: { skill: SkillFile | undefined; ar
     <MotionThumb art={skill && art?.all.get(skill.motion)} width={56} height={40} /><b>{skill?.name ?? '없는 스킬'}</b></button>
 }
 
-/** A weapon's picture with the skill it puts on Z and the shots it holds, both set on the picture. */
+/** A weapon's picture with the skill it puts on Z, how hard it makes that hit and the shots it holds, all set on the picture. */
 export function WeaponStage({ gameId, item, children }: { gameId: string; item: WeaponItem; children: ReactNode }) {
   const { data, reload } = useWorkbenchQuery((wb) => wb.weaponArms(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
   const { plays } = useSkills(gameId)
@@ -33,9 +40,9 @@ export function WeaponStage({ gameId, item, children }: { gameId: string; item: 
     const own = views.filter(({ role }) => role === 'player')
     return own.length ? own : views.filter(({ role }) => role !== 'enemy' && role !== 'boss')
   }, [gameId, owners], { gameId, scopes: ['assets'] })
-  const [saved, setSaved] = useState<{ item: string; arms: WeaponArms | null } | null>(null)
-  const [draft, setDraft] = useState<WeaponArms | null>(null)
-  const [steps, setSteps] = useState<{ past: (WeaponArms | null)[]; future: (WeaponArms | null)[] }>({ past: [], future: [] })
+  const [saved, setSaved] = useState<Values | null>(null)
+  const [draft, setDraft] = useState<Values | null>(null)
+  const [steps, setSteps] = useState<{ past: Values[]; future: Values[] }>({ past: [], future: [] })
   const [carried, setCarried] = useState<{ skill: SkillFile; art: CharacterArt | null } | null>(null)
   const [hot, setHot] = useState(false)
   const [pop, setPop] = useState<PopState | null>(null)
@@ -46,30 +53,43 @@ export function WeaponStage({ gameId, item, children }: { gameId: string; item: 
 
   const stored = data && Object.hasOwn(data.weapons, item.name) ? data.weapons[item.name] : null
   // What was just set goes before a read that may be older than it.
-  const now = saved?.item === item.name ? saved.arms : stored
-  const arms = draft ?? now
+  const kept: Values = { arms: stored, damage: item.combat?.damage ?? NO_CHANGE }
+  const values = saved ?? kept
+  const now = values.arms, damage = (draft ?? values).damage
+  const arms = (draft ?? values).arms
+  const caughtUp = saved !== null && same(saved, kept)
+  useEffect(() => { if (caughtUp) setSaved(null) }, [caughtUp])
   const locked = !data || (data.problem !== null && !Object.keys(data.weapons).length)
 
-  const store = (next: WeaponArms | null): void => {
-    setSaved({ item: item.name, arms: next })
+  const store = (next: Values): void => {
+    const before = values
+    setSaved(next)
     setNotice('')
     saving.current = saving.current.then(async () => {
-      const result = await window.wb.saveWeaponArms(gameId, item.name, next).catch((error: unknown) => ({ ok: false as const, message: errorText(error) }))
+      const failed = (error: unknown): { ok: false; message: string } => ({ ok: false, message: errorText(error) })
+      let result = same(next.arms, before.arms) ? { ok: true as const } : await window.wb.saveWeaponArms(gameId, item.name, next.arms).catch(failed)
+      if (result.ok && !same(next.damage, before.damage)) {
+        // The names of the game's own skills are set beside this, so the last ones are read again.
+        result = await window.wb.weaponItems(gameId).then((all) => window.wb.saveItemCombat(gameId, item.name,
+          { damage: next.damage, skills: all.find(({ name }) => name === item.name)?.combat?.skills ?? [] })).catch(failed)
+      }
       if (result.ok) return
       setSaved(null)
       setNotice(`저장하지 못했습니다 · ${result.message ?? ''}`)
       reload()
     })
   }
-  const commit = (next: WeaponArms | null): void => {
-    if (locked || JSON.stringify(next) === JSON.stringify(now)) return
-    setSteps(({ past }) => ({ past: [...past.slice(-59), now], future: [] }))
+  const commitValues = (next: Values): void => {
+    if (same(next, values) || (locked && !same(next.arms, values.arms))) return
+    setSteps(({ past }) => ({ past: [...past.slice(-59), values], future: [] }))
     store(next)
   }
+  const commit = (next: WeaponArms | null): void => commitValues({ ...values, arms: next })
+  const commitDamage = (next: Damage): void => commitValues({ ...values, damage: next })
   const step = (from: 'past' | 'future', to: 'past' | 'future'): void => {
-    if (locked || !steps[from].length) return
-    const next = steps[from].at(-1) ?? null
-    setSteps((current) => ({ ...current, [from]: current[from].slice(0, -1), [to]: [...current[to], now] }))
+    const next = steps[from].at(-1)
+    if (!next || (locked && !same(next.arms, values.arms))) return
+    setSteps((current) => ({ ...current, [from]: current[from].slice(0, -1), [to]: [...current[to], values] }))
     store(next)
   }
   useEffect(() => {
@@ -89,14 +109,16 @@ export function WeaponStage({ gameId, item, children }: { gameId: string; item: 
   const withReserve = (value: number): WeaponArms | null => change({ reserve: clamp(value, 0, RESERVE_MAX) })
   const withReload = (ms: number): WeaponArms | null => change({ reloadMs: clamp(ms / RELOAD_STEP, 1, RELOAD_MAX / RELOAD_STEP) * RELOAD_STEP })
   /** A handle being dragged: the picture follows, and the change is saved when it is let go. */
-  const pull = (event: ReactPointerEvent, next: (dx: number, dy: number) => WeaponArms | null, click?: () => void): void => {
-    let last = now
+  const pullValues = (event: ReactPointerEvent, next: (dx: number, dy: number) => Partial<Values>, click?: () => void): void => {
+    let last = values
     drag(event, {
-      move: (dx, dy) => { last = next(dx, dy); setDraft(last) },
-      end: (_event, cancelled) => { setDraft(null); if (!cancelled) commit(last) },
+      move: (dx, dy) => { last = { ...values, ...next(dx, dy) }; setDraft(last) },
+      end: (_event, cancelled) => { setDraft(null); if (!cancelled) commitValues(last) },
       click
     })
   }
+  const pull = (event: ReactPointerEvent, next: (dx: number, dy: number) => WeaponArms | null, click?: () => void): void =>
+    pullValues(event, (dx, dy) => ({ arms: next(dx, dy) }), click)
   const over = (at: PointerEvent): boolean => {
     const box = stage.current?.querySelector('.wa-picture')?.getBoundingClientRect()
     return !!box && at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom
@@ -123,6 +145,14 @@ export function WeaponStage({ gameId, item, children }: { gameId: string; item: 
   const linked = arms && all.find(({ id }) => id === arms.skill)
   const shots = arms?.magazine
   const wide = shots ? Math.min(SHOT, ROW / shots) : SHOT
+  // The hit shown: the skill on Z, else the first the hero has, else ten.
+  const hit = linked ?? heroes?.flatMap(({ name }) => ownSkills(plays?.skills ?? [], name))[0]
+  const base = hit?.damage ?? 10, total = itemDamage(base, damage)
+  // Kept while dragging, so that the bar moves with the pointer.
+  const { damage: { multiply, add } } = values
+  const hitPx = Math.min(12, HIT_ROW / Math.max(1, base, base * multiply, itemDamage(base, values.damage)))
+  const withMultiply = (value: number): Damage => ({ ...values.damage, multiply: Math.max(0, Math.round(value * 10) / 10) })
+  const withAdd = (value: number): Damage => ({ ...values.damage, add: Math.max(-9999, Math.min(9999, Math.round(value))) })
   const reloadMs = arms?.reloadMs ?? RELOAD_DEFAULT
   const problem = notice || data?.problem || (arms && plays && !linked ? '이 무기의 스킬이 없습니다. 게임에서 Z는 캐릭터의 원래 공격입니다.' : '')
 
@@ -141,6 +171,22 @@ export function WeaponStage({ gameId, item, children }: { gameId: string; item: 
           node.focus()
         }} onRemove={() => commit(null)} /> : <span className="wa-hint">아래 스킬을 무기에 끌어 놓으세요</span>}
         {arms && <button type="button" className="wa-off" onClick={() => commit(null)}>빼기</button>}
+      </div>
+      <div className="wa-damage" role="group" aria-label="피해">
+        <span className="wa-hit" style={{ width: Math.max(base, base * damage.multiply, total) * hitPx }}>
+          <span className="wa-total" style={{ width: total * hitPx }} aria-hidden="true" />
+          <span className="wa-base" style={{ left: base * hitPx }} aria-hidden="true" />
+          <button type="button" className="wa-times cs-handle" style={{ left: base * damage.multiply * hitPx }} aria-label={`피해 ${damage.multiply}배, 끌어서 바꾸기`}
+            onPointerDown={(event) => pullValues(event, (dx) => ({ damage: withMultiply(multiply + dx / hitPx / Math.max(1, base)) }))}
+            onKeyDown={arrowKeys((dx, dy) => commitDamage(withMultiply(multiply + (dx || -dy) / 10)))}>×</button>
+          <button type="button" className="wa-plus cs-handle" style={{ left: total * hitPx }} aria-label={`더하는 피해 ${damage.add}, 끌어서 바꾸기`}
+            onPointerDown={(event) => pullValues(event, (dx) => ({ damage: withAdd(add + dx / hitPx) }))}
+            onKeyDown={arrowKeys((dx, dy) => commitDamage(withAdd(add + (dx || -dy))))}>+</button>
+        </span>
+        <span>{hit ? `${hit.name} ` : '피해 '}{base}</span>
+        <StageNumber text={`× ${damage.multiply}`} value={damage.multiply} label="피해 곱하기" plain={damage.multiply === 1} onValue={(value) => commitDamage({ ...values.damage, multiply: Math.max(0, value) })} />
+        <StageNumber text={`${damage.add < 0 ? '−' : '+'} ${Math.abs(damage.add)}`} value={damage.add} label="피해 더하기" plain={damage.add === 0} onValue={(value) => commitDamage({ ...values.damage, add: value })} />
+        <strong aria-label={`맞으면 ${total}`}>= {total}</strong>
       </div>
       {arms && <div className="wa-ammo">
         <div className="wa-shots" role="group" aria-label="탄창">

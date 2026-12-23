@@ -61,7 +61,7 @@
 .cs-speed { position: absolute; z-index: 6; --wide: clamp(24px, var(--long), calc(var(--w) - 340px)); left: clamp(8px, calc(var(--x) - (1 - var(--way)) / 2 * var(--wide)), calc(var(--w) - 90px - var(--wide))); top: calc(var(--floor) + 4px); width: var(--wide); height: 24px; padding: 0; border: 0; background: none; transform: scaleX(var(--way)); cursor: ew-resize; }
 .cs-speed::before { content: ''; position: absolute; left: 0; right: 10px; top: 11px; height: 3px; background: #8fd0ff; }
 .cs-speed::after { content: ''; position: absolute; right: 0; top: 4px; border: 8px solid transparent; border-right: 0; border-left: 12px solid #8fd0ff; }
-.cs-speed-text { position: absolute; z-index: 6; left: clamp(60px, calc(var(--x) + 8px), calc(var(--w) - 160px)); top: calc(var(--floor) + 28px); }
+.cs-speed-text { position: absolute; z-index: 6; left: clamp(60px, calc(var(--x) + 8px), calc(var(--w) - 160px)); top: calc(var(--floor) + 24px); }
 .cs-stage:not([data-hero]) .cs-speed { top: calc(var(--floor) + 100px); }
 .cs-stage:not([data-hero]) .cs-speed-text { top: calc(var(--floor) + 101px); left: calc(var(--x) - 96px); }
 .cs-band { position: absolute; z-index: 5; left: calc(var(--x) + min(var(--way) * var(--a), var(--way) * var(--b)) * var(--cell)); top: calc(var(--floor) + 3px); width: calc((var(--b) - var(--a)) * var(--cell)); height: 72px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-top: 5px solid var(--c); border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--c) 15%, transparent); }
@@ -78,7 +78,7 @@
 .cs-low { bottom: 8px; padding: 5px; gap: 6px; align-items: stretch; overflow-x: auto; scrollbar-width: none; }
 .cs-skills { min-width: 0; align-self: stretch; display: flex; flex-direction: column; gap: 6px; }
 .cs-skills > span { color: var(--fog); font-size: 12px; }
-.cs-skills > div { display: flex; flex-wrap: wrap; gap: 6px; max-height: 146px; overflow-y: auto; scrollbar-width: none; }
+.cs-skills > div { display: flex; flex-wrap: wrap; gap: 6px; max-height: 137px; overflow-y: auto; scrollbar-width: none; } /* As tall as the keys, so the speed above them stays in sight. */
 .cs-piece { flex: none; width: 70px; padding: 2px 5px 3px; border: 1px solid var(--iron); border-radius: 8px; background: #0c0c0c; cursor: grab; text-align: center; }
 .cs-piece canvas { display: block; margin: auto; }
 .cs-piece i { display: block; height: 40px; font: 24px/40px var(--font-sans); }
@@ -160,5 +160,5 @@
 .cs-stage[data-compact] .cs-key { width: 42px; height: 42px; }
 .cs-stage[data-compact] .cs-key[data-key='Shift'] { width: 64px; }
 .cs-stage[data-compact] .cs-space { width: 140px; }
-.cs-stage[data-compact] .cs-skills > div { max-height: 122px; }
+.cs-stage[data-compact] .cs-skills > div { max-height: 113px; }
 .cs-stage[data-compact] .cs-weapons { top: 110px; }
