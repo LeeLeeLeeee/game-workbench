@@ -342,6 +342,20 @@ test('W181: 방 가장자리를 끌어 넓히고 줄인다. 지워질 것이 있
   await expect(room().getByText('게임 데이터에서 옮길 칸 좌표')).toHaveCount(0)
 })
 
+test('W194: 목록을 펴 두어도 오른쪽 끝에 놓은 것의 단추를 누를 수 있다', async () => {
+  setRoom((now) => ({ ...now, items: [{ asset: 'potion', at: [(COLS - 2) * 16 + 8, groundY()], order: 1 }] }))
+  await open()
+  await room().getByRole('button', { name: '2배', exact: true }).click()
+  await room().getByRole('button', { name: /^놓은 것 \d+개$/ }).click()
+  const list = room().getByRole('region', { name: '방에 놓은 것', exact: true })
+  await list.locator('.room-props button').filter({ hasText: '물약' }).click()
+  const [side, box] = [await picked().boundingBox(), await list.boundingBox()]
+  expect(side!.x + side!.width <= box!.x || side!.y + side!.height <= box!.y).toBe(true)
+  await picked().getByRole('button', { name: '자세히' }).click()
+  await expect(picked().locator('.room-picked-body')).toBeVisible()
+  await expect(list).toBeVisible()
+})
+
 test('W183: 게임을 끝내는 적을 차례로 나오는 적에 넣으면 끝이 지워진 것을 그 자리에서 알린다', async () => {
   setRoom((now) => ({ ...now, actors: [{ ...knight(200, 0, 'enemy'), end: true }, { ...knight(400, 1, 'spawn'), spawn: { list: ['knight'], gapMs: 2000 } }] }))
   await open()

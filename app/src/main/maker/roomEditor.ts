@@ -1168,7 +1168,7 @@ function checkResizeChanges(value: unknown): void {
     entry.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && valid(n))
   if (!Array.isArray(value) || !value.every((entry: unknown) =>
     isRecord(entry) && pair(entry.added, (n) => Math.abs(n) <= 120) &&
-    (entry.anchor === undefined ? pair(entry.split, (n) => n >= 1 && n <= 127)
+    (entry.anchor === undefined ? pair(entry.split, (n) => n >= 1 && n <= 127) && (entry.edge === undefined || ['left', 'right', 'top', 'bottom'].some((side) => side === entry.edge))
       : entry.split === undefined && pair(entry.anchor, (n) => n >= 0 && n <= 2)))) {
     throw new Error('방 크기를 바꾼 기록을 읽을 수 없습니다.')
   }

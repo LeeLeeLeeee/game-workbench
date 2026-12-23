@@ -134,9 +134,20 @@ func _fit_quarter_camera(camera: Camera2D, bounds: Rect2) -> void:
 	camera.zoom = Vector2.ONE * minf(1.0, minf(available.x / bounds.size.x, available.y / bounds.size.y))
 	camera.force_update_scroll()
 
+## What the camera moves over in a side room. An axis less than one tile longer than the view stands still: on the floor
+## side up and down, in the middle left and right.
+func _side_bounds(bounds: Rect2, view: Vector2) -> Rect2:
+	var over := bounds.size - view
+	if over.y > 0.0 and over.y < room.tile_size:
+		bounds = Rect2(bounds.position + Vector2(0, over.y), Vector2(bounds.size.x, view.y))
+	if over.x > 0.0 and over.x < room.tile_size:
+		bounds = Rect2(bounds.position + Vector2(floorf(over.x / 2.0), 0), Vector2(view.x, bounds.size.y))
+	return bounds
+
 func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	if pixel_screen != null:
 		camera.zoom = Vector2.ONE * pixel_screen.camera_zoom(bounds)
+		side_camera_bounds = _side_bounds(bounds, Vector2(pixel_screen.base) / camera.zoom)
 		camera.force_update_scroll()
 		return
 	var available := get_viewport().get_visible_rect().size
@@ -149,6 +160,7 @@ func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	# A whole-number zoom that fills the window, so the camera never shows outside the room; it follows the player.
 	var fill := maxf(available.x / bounds.size.x, available.y / bounds.size.y)
 	camera.zoom = Vector2.ONE * maxf(ceilf(fill - 0.0001), 1.0)
+	bounds = _side_bounds(bounds, available / camera.zoom)
 	camera.limit_left = floori(bounds.position.x)
 	camera.limit_top = floori(bounds.position.y)
 	camera.limit_right = ceili(bounds.end.x)
@@ -528,7 +540,6 @@ func _ready() -> void:
 		_fit_quarter_camera(camera, bounds)
 		get_viewport().size_changed.connect(_fit_quarter_camera.bind(camera, bounds))
 	if room.view == "side":
-		side_camera_bounds = bounds
 		camera.position = bounds.get_center()
 		side_camera = camera
 		_fit_side_camera(camera, bounds)
