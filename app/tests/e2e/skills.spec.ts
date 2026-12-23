@@ -1407,7 +1407,10 @@ test('saves delivery settings when editing skills of each way of attacking', asy
       for (let i = 0; i < 22; i++) await end.press('ArrowRight')
       await expect.poll(values).toMatchObject(expected)
       await ways.getByRole('button', { name: '쏘기' }).click()
-      await expect.poll(() => values()?.delivery).toEqual({ kind: 'projectile', speed: 160, radius: 6, lifetimeMs: 1600, pierce: false })
+      await expect.poll(() => values()?.delivery).toEqual({ kind: 'projectile', speed: 160, radius: 6, lifetimeMs: 1600, pierce: false, origin: 'muzzle' })
+      // A new shot leaves from the hand or the middle of the body, over the feet.
+      expect(read<SkillFile>(file).anchors?.muzzle).toEqual([{ frame: 0, x: expect.any(Number), y: expect.any(Number) }])
+      expect(read<SkillFile>(file).anchors!.muzzle![0].y).toBeLessThan(0)
     }
     if (kind === 'dash') {
       await typeNumber(sheet(), '돌진하는 칸 수', '5.3125')

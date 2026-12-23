@@ -204,13 +204,17 @@ async function list() {
   }
 }
 
+/** A room still being read has no menu or list to open yet. Whatever it opens to is there once this line goes. */
+async function roomRead() {
+  await expect(room()).toBeVisible()
+  await expect(room().getByRole('status').filter({ hasText: '방을 불러오는 중…' })).toHaveCount(0)
+}
 async function openRoomTab() {
   const tab = page.getByRole('tab', { name: '방 편집', exact: true })
   await expect(room().or(tab).first()).toBeVisible()
   if (!await room().isVisible()) await tab.click()
-  // A room with nothing to edit yet (its layout still to choose) has neither.
-  await expect(room().locator('details.room-view-menu').or(room().getByRole('button')).first()).toBeVisible()
-  await room().locator('details.room-view-menu').waitFor({ timeout: 5000 }).catch(() => undefined)
+  // A room with nothing to edit yet (its layout still to choose) has no 「보기」 menu, and openView leaves it.
+  await roomRead()
   await openView()
   await openList()
 }
@@ -222,7 +226,7 @@ async function openView(on = true) {
 }
 async function openList(name = /^놓은 것 \d+개$/) {
   const button = room().getByRole('button', { name })
-  // These come once the room is read.
+  await roomRead()
   await button.waitFor({ timeout: 3000 }).catch(() => undefined)
   if (await button.count() && await button.getAttribute('aria-expanded') !== 'true') await button.click()
 }
