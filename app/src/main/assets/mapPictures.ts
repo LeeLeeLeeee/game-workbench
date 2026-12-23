@@ -8,7 +8,7 @@ import { registrationBytes } from './registrationOutput'
 
 const magic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 export const pictureLoaderOldMessage = '게임의 Godot 애드온이 방 그림을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
-export const valuesLoaderOldMessage = '게임의 Godot 애드온이 이 방에 정한 값(빈 곳의 색, 방 그림, 문, 바뀌는 소품, 차례로 나오는 적, 대화)를 읽을 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
+export const valuesLoaderOldMessage = '게임의 Godot 애드온이 이 방에 정한 값(빈 곳의 색, 방 그림, 문, 바뀌는 소품, 차례로 나오는 적, 대화)을 읽을 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 export const roomPictureLoader = 'addons/workbench_play/map.gd'
 
 export function readRoomPicture(bytes: Buffer | null | undefined, path: string) {

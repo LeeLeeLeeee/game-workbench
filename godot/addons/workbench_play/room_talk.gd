@@ -28,9 +28,9 @@ var _talk: Dictionary = {}
 var _index := 0
 var _was_down := false
 var _closing := false
-var _layer := CanvasLayer.new()
-var _box := Control.new()
-var _label := Label.new()
+var _layer: CanvasLayer
+var _box: Control
+var _label: Label
 var _area := Rect2()
 var _units := 1.0
 
@@ -49,12 +49,17 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 			if face != null:
 				_faces[talk.face] = face
 	if _speakers.is_empty():
+		set_process(false)
+		set_physics_process(false)
 		return
 	hint = "인물 앞에서 ↑ 또는 Z"
 	# First of all, so the press that starts a talk does not also swing, open a door or a chest.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = -1000
 	process_physics_priority = -1000
+	_layer = CanvasLayer.new()
+	_box = Control.new()
+	_label = Label.new()
 	_layer.layer = 100
 	_layer.hide()
 	add_child(_layer)
