@@ -7,7 +7,7 @@ export type DetailPlace = 'inside' | 'top' | 'bottom'
 export type DetailRect = [x: number, y: number, width: number, height: number]
 
 export interface DepthPicture { rect: DetailRect; weight: number }
-export interface DetailPiece { id: string; place: DetailPlace; cells: Point; rect: DetailRect; offset: Point; chance: number }
+export interface DetailPiece { id: string; place: DetailPlace; cells: Point; rect: DetailRect; offset: Point; chance: number; depth?: 'deep' }
 export interface DetailSide {
   baseWeights?: number[]
   depth?: { near?: DepthPicture[]; deep?: DepthPicture[] }
@@ -49,14 +49,17 @@ export function readTerrainDetail(raw: Record<string, unknown>, size: Point, cou
       if (!isRecord(rule.depth)) return null
       for (const depth of [rule.depth.near, rule.depth.deep]) {
         if (depth !== undefined && (!Array.isArray(depth) || !depth.every((p: unknown) => isRecord(p) &&
-          rect(p.rect) && p.rect[2] === size[0] && p.rect[3] === size[1] && whole(p.weight, 1, 10000)))) return null
+          p.depth === undefined && rect(p.rect) && p.rect[2] === size[0] && p.rect[3] === size[1] && whole(p.weight, 1, 10000)))) return null
       }
     }
     if (rule.pieces !== undefined) {
       if (!Array.isArray(rule.pieces) || !rule.pieces.every((p: unknown) => isRecord(p) && typeof p.id === 'string' &&
         pieceId.test(p.id) && place(p.place) && pair(p.cells, 1, 128) && rect(p.rect) &&
         p.rect[2] <= Math.floor(p.cells[0] * size[0] * 1.15) && p.rect[3] <= Math.floor(p.cells[1] * size[1] * 1.15) &&
-        pair(p.offset, -8192, 8192) && whole(p.chance, 0, 100))) return null
+        pair(p.offset, -8192, 8192) && whole(p.chance, 0, 100) &&
+        (p.depth === undefined || (p.depth === 'deep' && p.place === 'inside' &&
+          p.cells[0] <= 3 && p.cells[1] === 1 && p.offset[0] === 0 && p.offset[1] === 0 &&
+          p.rect[2] === p.cells[0] * size[0] && p.rect[3] === size[1])))) return null
       if (new Set(rule.pieces.map((p) => p.id)).size !== rule.pieces.length) return null
     }
   }
