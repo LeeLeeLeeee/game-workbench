@@ -73,7 +73,7 @@
 .ss-pill, .ss-ask { position: absolute; z-index: 11; left: 50%; top: 68px; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 40px); margin: 0; padding: 7px 14px; border: 1px solid var(--iron); border-radius: 12px; background: #101010f2; transform: translateX(-50%); }
 .ss-pill button { border: 0; border-radius: 6px; background: var(--graphite); cursor: pointer; }
 
-.ss-root .cs-pop { z-index: 60; }
+.ss-root .cs-pop { z-index: 60; background: #171717; }
 .ss-pop-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ss-pop-column { display: grid; gap: 6px; }
 .ss-pictures { display: flex; flex-wrap: wrap; gap: 4px; max-width: 540px; }

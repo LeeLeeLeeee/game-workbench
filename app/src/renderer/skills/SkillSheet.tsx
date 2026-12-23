@@ -716,7 +716,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={shown.skill} locked={locked} onChange={put}
     undo={{ can: history.back.length > 0, run: () => step('back', 'forth'), canRedo: history.forth.length > 0, redo: () => step('forth', 'back') }}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
-    attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={play.effects} sheets={sheets}
+    attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={new Map([...effects, ...play.effects])} sheets={sheets}
     result={shownResult} onResult={(next) => { setResult(next); setStage({ ...shownStage, scene: next === 'miss' ? 'miss' : 'hit' }) }} gap={gap} onGap={setGap}
     onTarget={(target) => { setGap(null); setStage({ ...shownStage, target }) }} facesLeft={shownStage.facesLeft} onFacesLeft={(facesLeft) => setStage({ ...shownStage, facesLeft })}
     range={{ target: rangeTarget, state: range, set: setRange, onSaved: (character, motion, boxes) => setSavedHurt((saved) => ({ ...saved, [`${character}/${motion}`]: boxes })) }}

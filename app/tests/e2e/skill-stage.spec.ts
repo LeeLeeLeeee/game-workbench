@@ -72,6 +72,10 @@ test.beforeEach(async () => {
   skill({ ...slash, activeEnd: 2, hitboxes: [{ id: 'near', from: 1, to: 1, group: 1, box: { x: 4, y: -60, width: 50, height: 40 } }, { id: 'far', from: 2, to: 2, group: 2, box: { x: 30, y: -50, width: 60, height: 30 } }] })
   skill(newSkill('arrow', '화살', 'hunter', '쏘기', 4, 1, 'projectile'))
   skill(newSkill('thrust', '찌르기', 'spear', '공격', 4, 1, 'melee'))
+  const effect = join(game, 'assets/effects/sparks')
+  mkdirSync(effect, { recursive: true })
+  writeFileSync(join(effect, 'effect.json'), JSON.stringify({ version: 1, id: 'sparks', name: '불티', description: '', style: 'sparks',
+    params: { colorSource: 'fixed', colors: ['#e8742c'], lifeMs: 240, count: 6, speed: 90, gravity: 300, spreadDeg: 160, size: 1, shape: 'star' } }))
   skill(newSkill('slam', '내려치기', 'giant', '공격', 4, 1, 'projectile'))
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
@@ -169,4 +173,20 @@ test('큰 보스의 새 때리기는 몸에 맞는 상자로 시작하고, 상�
   expect(read('slam').hitboxes![0].box.height).toBeGreaterThan(80)
   for (let step = 0; step < 3; step++) await pull(knob('corner-10'), 200, 0)
   await expect.poll(() => read('slam').hitboxes?.[0].box.width).toBeGreaterThan(256)
+})
+
+test('이펙트를 처음 붙이면 닿은 곳에 나오고, 닿기 전으로 옮기면 저장 전에 보일 곳을 묻는다', async () => {
+  await open('찌르기')
+  await drop('effect', 1)
+  await page.getByRole('group', { name: '붙일 이펙트' }).getByRole('button', { name: '불티' }).click()
+  await expect.poll(() => read('thrust').effects).toMatchObject([{ effect: 'sparks', at: 'hit', when: 'hit', attach: 'contact' }])
+  const mark = stage().locator('.st-cue')
+  const [from] = await middle(mark), [to] = await middle(stage().locator('.st-cut').nth(0))
+  await pull(mark, to - from - 60, 0)
+  // Asked before it is saved.
+  const ask = page.getByRole('dialog', { name: '이펙트가 보일 곳' })
+  await expect(ask).toBeVisible()
+  expect(read('thrust').effects?.[0].at).toBe('hit')
+  await ask.getByRole('button', { name: '몸에 붙이기' }).click()
+  await expect.poll(() => read('thrust').effects?.[0]).toMatchObject({ at: 'start', attach: 'attacker' })
 })
