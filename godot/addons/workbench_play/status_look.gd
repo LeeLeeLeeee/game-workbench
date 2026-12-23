@@ -221,18 +221,21 @@ static func figure_in(picture: Image, stands: int) -> Dictionary:
 	var feet := mini(stands, height)
 	if feet <= 0:
 		return {}
-	picture.convert(Image.FORMAT_RGBA8)
+	var painted := BitMap.new()
+	painted.create_from_image_alpha(picture, 0.0)
+	var mask := painted.convert_to_image() # One byte a cell, 255 where it is painted.
 	var used := picture.get_region(Rect2i(0, 0, width, feet)).get_used_rect()
 	if not used.has_area():
 		return {}
-	var figure := {"feet": feet, "width": width, "height": height, "cells": picture.get_data(), "top": used.position.y}
+	var figure := {"feet": feet, "width": width, "height": height, "cells": mask.get_data(), "top": used.position.y, "under": {}}
 	var count: Array[int] = []
 	count.resize(width)
 	count.fill(0)
+	var columns := mask.get_region(Rect2i(0, 0, width, feet))
+	columns.rotate_90(CLOCKWISE) # Each column is a row now, so its bytes lie together.
+	var bytes := columns.get_data()
 	for x in range(used.position.x, used.end.x):
-		for y in range(used.position.y, used.end.y):
-			if on(figure, x, y):
-				count[x] += 1
+		count[x] = bytes.slice(x * feet, (x + 1) * feet).count(255)
 	var wide := _trunk_width(count, feet - used.position.y, used.size.x > feet - used.position.y)
 	if wide == 0:
 		wide = used.size.x
@@ -255,7 +258,7 @@ static func figure_in(picture: Image, stands: int) -> Dictionary:
 	return {}
 
 static func on(figure: Dictionary, x: int, y: int) -> bool:
-	return x >= 0 and y >= 0 and x < figure.width and y < figure.height and figure.cells[(y * figure.width + x) * 4 + 3] != 0
+	return x >= 0 and y >= 0 and x < figure.width and y < figure.height and figure.cells[y * figure.width + x] != 0
 
 static func _widest(figure: Dictionary, y: int) -> int:
 	var most := 0
@@ -400,13 +403,9 @@ static func look_at(body: Dictionary, status: Dictionary, place: Dictionary) -> 
 			var x: int = column.call(k * 5.0)
 			if x < body.x0 or x >= body.x1 or not _shown(k, 12, strength) or age < 150 + noise(k, 12, 1) * 100.0:
 				continue
-			for y in range(body.feet - floori((body.feet - body.top) * 0.9), body.feet - floori((body.feet - body.top) * 0.32)):
-				if not [-2, -1, 0, 1, 2].all(func(i: int) -> bool: return on(body, x + i, y)) or [1, 2, 3].any(func(i: int) -> bool: return on(body, x, y + i)):
-					continue
-				var high: float = (body.feet - y) * scale
-				if high < reach and high >= 16.0:
-					look.front.append(["icicle", posmod(k, 3), _round(at_x.call(x)) - 6, _round(-high) - 1, posmod(k, 4) < 2])
-				break
+			var high: float = (body.feet - _underside(body, x)) * scale
+			if high < reach and high >= 16.0:
+				look.front.append(["icicle", posmod(k, 3), _round(at_x.call(x)) - 6, _round(-high) - 1, posmod(k, 4) < 2])
 	if kind == "poison":
 		for side: int in [-1, 1]:
 			var k := 0
@@ -439,6 +438,16 @@ static func look_at(body: Dictionary, status: Dictionary, place: Dictionary) -> 
 			look.front.append(["bolt", cut, _round(at_x.call(x)) - floori((box.position.x + box.end.x) / 2.0),
 				mini(-box.end.y, _round(-high) - floori((box.position.y + box.end.y) / 2.0)), noise(i, 35, beat) < 0.5])
 	return look
+
+## The row of the first underside in this column where an icicle can hang, or the feet. Kept with the cut.
+static func _underside(body: Dictionary, x: int) -> int:
+	if not body.under.has(x):
+		body.under[x] = body.feet
+		for y in range(body.feet - floori((body.feet - body.top) * 0.9), body.feet - floori((body.feet - body.top) * 0.32)):
+			if [-2, -1, 0, 1, 2].all(func(i: int) -> bool: return on(body, x + i, y)) and not [1, 2, 3].any(func(i: int) -> bool: return on(body, x, y + i)):
+				body.under[x] = y
+				break
+	return body.under[x]
 
 static func _drawn_box(name: String, cut: int) -> Rect2i:
 	var key := "%s:%d" % [name, cut]

@@ -19,7 +19,9 @@ export function skillsHandlers(deps: OpsDeps, gym: GymService, gymGame: (id: str
       const existing = skill.id ? list.skills.find((entry) => entry.id === skill.id) : undefined
       if (skill.id && !existing) throw new Refusal('unknown-skill', `스킬 ${skill.id}가 없습니다.`, '새로 만들려면 id를 빼세요.')
       const { id, ...body } = skill
-      const draft = { ...body, version: 2, id: id ?? 'new', sounds: body.sounds ?? existing?.skill?.sounds }
+      // The tool does not take a status, so a skill keeps the one it has.
+      const status = existing?.skill?.combat?.status
+      const draft = { ...body, ...(body.combat && status !== undefined && { combat: { ...body.combat, status } }), version: 2, id: id ?? 'new', sounds: body.sounds ?? existing?.skill?.sounds }
       const parsed = parseSkill(draft)
       if (!parsed.ok) throw new Refusal('invalid', parsed.problems.join(' · '))
       const problems = skillProblems(parsed.value, motionFrames(game.path), effectsOf(list))
