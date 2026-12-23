@@ -3,14 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { RoomExitConditionFields, RoomExitFields } from '../../src/renderer/assets/maker/RoomPlacementPanel'
 import { exitPictureFits, exitPicturesNote } from '../../src/shared/maker/roomWalls'
+import { picksIn } from '../fixtures/room-picks'
 
 // W62b: rooms seen from above and quarter-view rooms fight in play too, so every exit offers 「적을 다 잡으면」.
 it('offers 「적을 다 잡으면」 for an exit in any view', () => {
   const fields = renderToStaticMarkup(createElement(RoomExitConditionFields, {
     exit: { id: 'gate', cell: [3, 0] }, switches: [], disabled: false, change: () => {}
   }))
-  expect(fields).toContain('<option value="enemy-clear">적을 다 잡으면</option>')
-  expect(fields).toContain('<option value="key">열쇠</option>')
+  const ways = picksIn(fields, '열리는 때')
+  expect(ways.filter(({ disabled }) => !disabled).map(({ value, label }) => [value, label])).toEqual(expect.arrayContaining([['enemy-clear', '적을 다 잡으면'], ['key', '열쇠']]))
   expect(fields).not.toContain('옆모습 방에서만')
 })
 
@@ -40,15 +41,19 @@ it('says where a door picture picked by hand does not fit its state or the room\
     exit: { id: 'gate', frame, openFrame }, view, choices: { frames: ['closed', 'open', 'quarterOpen'], props: [] }, props,
     disabled: false, onId: () => {}, onFrame: () => {}
   }))
+  // The line under the pictures that says what does not fit; it is there, empty, when all fit.
+  const note = (html: string) => html.match(/<p class="room-reason" role="status"[^>]*>(.*?)<\/p>/)?.[1]
   const same = fields('top-down', 'quarterOpen', 'quarterOpen')
-  expect(same).toContain('닫힘에 열림 그림 · 닫힘·열림 같은 그림 · 쿼터뷰 문틀 · 이 방은 탑다운')
-  expect(fields('quarter', 'quarterOpen', 'open')).toContain('닫힘에 열림 그림')
-  expect(fields('quarter', 'quarterOpen', 'open')).not.toContain('이 방은')
+  expect(note(same)).toBe('닫힘에 열림 그림 · 닫힘·열림 같은 그림 · 쿼터뷰 문틀 · 이 방은 탑다운')
+  expect(note(fields('quarter', 'quarterOpen', 'open'))).toContain('닫힘에 열림 그림')
+  expect(note(fields('quarter', 'quarterOpen', 'open'))).not.toContain('이 방은')
   const fine = fields('top-down', 'closed', 'open')
-  expect(fine).not.toContain('그림 ·')
+  expect(note(fine)).toBe('')
   // The closed picture's list starts with the frames drawn closed for this view.
-  expect(fine).toContain('<optgroup label="맞는 문틀"><option value="closed" selected="">closed</option></optgroup>')
-  expect(fine).toContain('<optgroup label="다른 상태·시점 문틀"><option value="open">open</option><option value="quarterOpen">')
+  expect(picksIn(fine, '닫힌 문틀').map(({ value, title, picked }) => [value, title, picked])).toEqual([
+    ['', '그림 없음', false], ['closed', 'closed', true], ['open', 'open · 다른 상태·시점 문틀', false], ['quarterOpen', 'quarterOpen · 다른 상태·시점 문틀', false]])
+  expect(picksIn(fine, '열린 문틀').map(({ value, title, picked }) => [value, title, picked])).toEqual([
+    ['', '그림 없음', false], ['open', 'open', true], ['closed', 'closed · 다른 상태·시점 문틀', false], ['quarterOpen', 'quarterOpen · 다른 상태·시점 문틀', false]])
 })
 
 // W99 g1 review 11-13: a top-down floor frame (`exitLayer: floor`) does not fit a quarter room; the note shows with only
