@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { installedRoomRuntime, legacyInstalledRoomRuntime, previewScripts, refreshInstalledRoomRuntime, runtimeForRoomPublication, writeInstalledRoomRuntime } from '../../src/main/maker/roomRuntime'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -13,11 +14,7 @@ it('keeps the right-wall key notice visible and carries keys between rooms', () 
   const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
   expect(version.status, version.error?.message ?? version.stderr).toBe(0)
   const project = mkdtempSync(join(tmpdir(), 'wb-key-doors-'))
-  const write = (path: string, content: string | Buffer) => {
-    const file = join(project, path)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, content)
-  }
+  const { write } = projectFiles(project)
   const png = (path: string, width: number, height: number, shade = 255) => {
     const image = new PNG({ width, height, fill: true })
     image.data.fill(shade)

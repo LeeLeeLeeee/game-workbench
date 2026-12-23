@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
 import { STATUS_SAMPLES } from '../../src/shared/status/status'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -28,10 +29,7 @@ const skill = (character: string, status: unknown) => ({
 
 it.concurrent.each(Object.keys(views) as (keyof typeof views)[])('a skill puts its status on an enemy, a boss and the hero in a %s room', async (name) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-status-')), room = views[name]
-  const write = (path: string, content: string | Buffer) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
+  const { write } = projectFiles(root)
   const png = (path: string, width: number, height: number, top = 0) => {
     const image = new PNG({ width, height })
     for (let y = top; y < height; y++) for (let x = 0; x < width; x++) if (height !== HEIGHT || x % WIDTH > 8 && x % WIDTH < 24) image.data.fill(200, (y * width + x) * 4, (y * width + x) * 4 + 4)

@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createRoomPlayerAttack, readMotionNameRules, roomPlayerAttack } from '../../src/main/assets/playAssets'
 import { newSkill } from '../../src/shared/playAssets'
 import { fixturePng } from '../fixtures/png'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -14,11 +15,7 @@ const appearance = { frameWidth: 16, frameHeight: 16, frameCount: 6 }
 
 function inProject(run: (project: string, write: (file: string, content: string | Buffer) => void) => void) {
   const project = mkdtempSync(join(tmpdir(), 'wb-room-attack-'))
-  const write = (path: string, content: string | Buffer) => {
-    const file = join(project, path)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, content)
-  }
+  const { write } = projectFiles(project)
   try {
     write('project.godot', '[application]\nconfig/name="Room attack test"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
     write('.workbench/settings.json', JSON.stringify({ characterDir: 'assets', defaultFps: 10 }))

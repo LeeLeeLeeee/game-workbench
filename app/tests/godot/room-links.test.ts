@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -12,11 +13,7 @@ const godot = requirePrereqs('godot').godot ?? ''
 it('opens a gate after clearing enemies and enters the installed room in Godot and in the export', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'wb-room-links-'))
   const project = join(scratch, 'game')
-  const write = (path: string, content: string | Buffer) => {
-    const file = join(project, path)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, content)
-  }
+  const { write } = projectFiles(project)
   const png = (path: string, width: number, height: number, shade = 255) => {
     const image = new PNG({ width, height, fill: true })
     image.data.fill(shade)

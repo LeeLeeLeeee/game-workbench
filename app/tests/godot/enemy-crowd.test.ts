@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { PNG } from 'pngjs'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -33,15 +33,7 @@ const views = {
 // W154 E4: enemies do not shoot at a wall, and many of them come at the hero without piling up on one spot.
 it.concurrent.each(Object.entries(views))('keeps enemies from shooting through walls and from piling up (%s)', async (name, room) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-enemy-crowd-'))
-  const write = (path: string, content: string | Buffer) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
-  const png = (path: string, width: number, height: number) => {
-    const image = new PNG({ width, height, fill: true })
-    image.data.fill(255)
-    write(path, PNG.sync.write(image))
-  }
+  const { write, png } = projectFiles(root)
   try {
     write('project.godot', '[application]\nconfig/name="Enemy crowd test"\n')
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })

@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { PNG } from 'pngjs'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -29,15 +29,7 @@ const views = {
 // W154 A1: enemies walk, flinch and fall with their own pictures, as the hero does.
 it('shows enemies walking, being hit and falling in three views, and leaves enemies without those motions as they were', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-enemy-motion-'))
-  const write = (path: string, content: string | Buffer) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
-  const png = (path: string, width: number, height: number) => {
-    const image = new PNG({ width, height, fill: true })
-    image.data.fill(255)
-    write(path, PNG.sync.write(image))
-  }
+  const { write, png } = projectFiles(root)
   try {
     write('project.godot', '[application]\nconfig/name="Enemy motion test"\n')
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })
