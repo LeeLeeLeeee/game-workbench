@@ -4449,6 +4449,8 @@ test('selects every part of a visible game pixel on a half-scale character', asy
 })
 
 test('resizes a room draft with undo, a deletion review and an edge anchor', async () => {
+  // Cells may be written in a game's own code; without any there is nothing to move (W181).
+  writeFileSync(join(game, 'game.gd'), 'extends Node\n')
   await openLegacy()
   const resize = { click: () => clickMore('방 크기 바꾸기') }
   const dialog = room().getByRole('dialog', { name: '방 크기 바꾸기' })
@@ -4456,6 +4458,7 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   const rows = dialog.getByRole('spinbutton', { name: '세로 칸 수' })
   const mode = dialog.getByLabel('크기를 바꾸는 방식')
   const apply = dialog.getByRole('button', { name: '크기 바꾸기', exact: true })
+  const foldedMoves = () => room().locator('.room-resize-folded')
   const savedSize = () => expect.poll(() => readPlacement(game, legacyRoom).size)
 
   await openTerrain()
@@ -4472,6 +4475,9 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await expect(dialog).toBeHidden()
   await savedSize().toEqual([24, 18])
   await expect(room().locator('.screen-head-meta')).toContainText(' · 24×18칸 · 336×168px · ')
+  // One line until it is opened, so that it does not push the room down (W181).
+  await expect(foldedMoves()).toHaveJSProperty('open', false)
+  await foldedMoves().locator('summary').click()
   await expect(room().getByText('가운데 줄 · 가로 8번부터 +8칸 이동 · 세로 6번부터 +6칸 이동', { exact: true }).filter({ visible: true })).toBeVisible()
   await expect(roomButton('통행 확인')).toBeVisible()
   await roomButton('되돌리기').click()
@@ -4502,6 +4508,7 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await savedSize().toEqual([18, 12])
   await list()
   await openLegacy()
+  await foldedMoves().locator('summary').click()
   await expect(room().getByText('오른쪽 아래 · 가로 2칸 이동 · 세로 그대로', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
@@ -4520,6 +4527,8 @@ test('keeps the room editable when the coordinate history cannot be read', async
 })
 
 test('keeps confirmed resize guidance folded across registration and reopening', async () => {
+  // Cells may be written in a game's own code; without any there is nothing to move (W181).
+  writeFileSync(join(game, 'game.gd'), 'extends Node\n')
   copyWallRoom(appDir, game, true)
   await restart()
   await openWallRoom()

@@ -207,6 +207,7 @@
 }
 .room-resize-notice { padding: 8px 12px; }
 .room-resize-notice p { margin-block: 0 4px; }
+.room-resize-folded > summary { padding: 4px 12px; color: var(--fog); font-size: 12px; cursor: pointer; }
 .room-addon-slot { position: relative; flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .room-addon-slot:empty { display: none; }
 .room-addon-slot > button { flex: none; }

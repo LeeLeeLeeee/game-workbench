@@ -33,6 +33,7 @@ import { roomChangeCount, roomChangeSummary, roomLayerChange, sameRoomVersion, t
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
+import { atStageEnd, edgeBox, keptCells, pulledCells, pullRoom, RoomEdgePullNote, RoomEdges, type EdgePull } from './RoomEdgePull'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, roomPictureDrag, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
@@ -732,6 +733,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [gameId, name, startRead])
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [resizingRoom, setResizingRoom] = useState(false)
+  /** Pictures that ended at the edge the room was just widened past, and where they end now. */
+  const [shortPictures, setShortPictures] = useState<{ map: RoomPlacement; ids: string[]; box: StageBox } | null>(null)
+  const [edgePull, setEdgePull] = useState<EdgePull | null>(null)
   const [keptPropCount, setKeptPropCount] = useState(0)
   const [focusFooting, setFocusFooting] = useState(false)
   const footingPassSelect = useRef<HTMLButtonElement>(null)
@@ -1174,7 +1178,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function changeRoomSize(placement: RoomPlacement, propsKept: number) {
-    return edit(placement, false, () => {
+    const before = latest.current
+    const changed = edit(placement, false, () => {
       if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
       remember()
       setItem(null)
@@ -1188,7 +1193,65 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setTarget(null)
       setActivePicture(null)
     }, propsKept)
+    if (changed) setShortPictures(endingPictures(before, latest.current))
+    return changed
   }
+  function endingPictures(before: RoomPlacement, after: RoomPlacement): typeof shortPictures {
+    const ends = (map: RoomPlacement, id: string) => {
+      const picture = map.pictures?.find((entry) => entry.id === id), image = pictureSources[id]?.image
+      if (!picture || !image || picture.repeat) return null
+      const { x, width } = roomPictureRect(picture, image, roomOrigin)
+      return { left: x, right: x + width - mapCanvas(map)[0] }
+    }
+    const [width, height] = mapCanvas(after)
+    let box: StageBox | null = null
+    const ids = (after.pictures ?? []).flatMap(({ id }) => {
+      const was = ends(before, id), now = ends(after, id)
+      if (!was || !now) return []
+      const right = was.right >= 0 && now.right < 0
+      if (!right && !(was.left <= 0 && now.left > 0)) return []
+      box ??= right ? { x: width + now.right, y: 0, width: -now.right, height } : { x: 0, y: 0, width: now.left, height }
+      return [id]
+    })
+    return box && { map: after, ids, box }
+  }
+
+  // A pull is about the room it began on.
+  useEffect(() => setEdgePull(null), [map])
+  const pulled = useMemo(() => edgePull && pullRoom(map, edgePull, initial.wallSets, footprints), [map, edgePull, initial.wallSets, footprints])
+  function dropEdge(side: EdgePull['side'], cells: number) {
+    setHeightNotice('')
+    if (!cells) return setEdgePull(null)
+    const next = pullRoom(latest.current, { side, cells }, initial.wallSets, footprints)
+    if (next.asks || !changeRoomSize(next.placement, next.propsKept.length)) setEdgePull({ side, cells, from: cells, start: 0, asking: true, growing: false })
+  }
+  /** Where a pull starts: the edge may already stand away, waiting for an answer. */
+  const pulledFrom = (side: EdgePull['side']) => edgePull?.side === side ? edgePull.from : 0
+
+  function dragEdge(side: EdgePull['side'], dx: number, dy: number) {
+    const held = edgePull?.side === side ? edgePull : null
+    const from = held?.from ?? 0
+    const box = edgeBox(map, side, from), across = side === 'left' || side === 'right'
+    const start = held && !held.asking ? held.start : across ? box.x * zoom + stageView.x : box.y * zoom + stageView.y
+    setEdgePull({ side, cells: keptCells(map, side, from + pulledCells(map, side, dx, dy, zoom)), from, start, asking: false,
+      growing: atStageEnd(map, side, start, dx, dy, stageView) })
+  }
+  const growing = edgePull?.growing
+  useEffect(() => {
+    if (!growing) return
+    const timer = setInterval(() => setEdgePull((held) => {
+      if (!held) return held
+      const cells = keptCells(latest.current, held.side, held.cells + 1)
+      return cells === held.cells ? held : { ...held, from: held.from + 1, cells }
+    }), 120)
+    return () => clearInterval(timer)
+  }, [growing])
+  // The end of the stage follows the edge there.
+  useLayoutEffect(() => {
+    if (!growing) return
+    if (edgePull?.side === 'right') stageRef.current?.scrollTo({ left: stageRef.current.scrollWidth })
+    if (edgePull?.side === 'bottom') stageRef.current?.scrollTo({ top: stageRef.current.scrollHeight })
+  }, [growing, edgePull?.cells])
 
   function wallOccupancy(current: RoomPlacement, skipped: Set<string>) {
     return ([x, y]: Point) => {
@@ -2000,7 +2063,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setSelectedCell(drag.previousCell)
     }
     const detail = tileDetail.cancel()
-    return !!(active || picture || drag || detail)
+    setEdgePull(null)
+    setShortPictures(null)
+    return !!(active || picture || drag || detail || edgePull || shortPictures?.map === map)
   }
   function chooseTool(next: RoomTool) {
     cancelPointerEdit()
@@ -3179,9 +3244,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
       propName={(name) => initial.props[name]?.displayName || name}
       onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
-    {registered && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
+    {registered && initial.ownCode && map.resizeChanges?.length ? <RoomResizeNotice folded size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
     {initial.resizeHistoryProblem && <p className="caption" role="status">{initial.resizeHistoryProblem} · 기록 파일 복구 뒤 다시 넣기</p>}
-    {!!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
+    {initial.ownCode && !!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
       busy={publishing || acknowledgingResize} onAcknowledge={(id) => void acknowledgeResize(id)} />}
     {registeredPlayer && previousPlayers.length > 0 && <div className="room-message">
       <span role="status">
@@ -3226,7 +3291,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {needsPassCheck && <><dt>통행 확인</dt>
             <dd>확인 전</dd></>}
         </dl>
-        {registered && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
+        {registered && initial.ownCode && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         {hasCodeHandoff && <div className="room-publish-handoff" id={publishCompatibilityId}>
           {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
@@ -3637,6 +3702,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                       onPointerCancel={(event) => picturePointerMove(event, true)}
                       onLostPointerCapture={(event) => picturePointerMove(event, true)} />
                   }))}
+                {!inspectingDoodle && !showOriginal && !r && strokeTurn === null && <RoomEdges map={map} zoom={zoom} pull={edgePull} pulled={pulled} disabled={locked}
+                  onKeyDown={shortcuts} onDrag={dragEdge}
+                  onDrop={(side, dx, dy) => dropEdge(side, keptCells(map, side, pulledFrom(side) + pulledCells(map, side, dx, dy, zoom)))}
+                  onCancel={() => setEdgePull(null)}
+                  onStep={(side, cells) => dropEdge(side, keptCells(map, side, pulledFrom(side) + cells))} />}
               </div>
             </div>}
           </div>
@@ -3723,7 +3793,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {detailPick && !tileDetail.preview && <RoomTileDetailPopup
               box={stageBox(detailPick.bounds[0], detailPick.bounds[1] - heightCellRise(stageMap, detailPick.at), detailPick.bounds[2], detailPick.bounds[3])}
               bounds={stageView} shortcuts={shortcuts} remove={() => { tileDetail.remove(detailMapPiece, latest.current, updatePlacement) }} />}
-            {pickAnchor && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
+            {edgePull && pulled && (() => {
+              const { x, y, width, height } = edgeBox(map, edgePull.side, edgePull.cells)
+              return <RoomEdgePullNote map={map} pull={edgePull} pulled={pulled} box={stageBox(x, y, width, height)} bounds={stageView} problem={heightNotice} onKeyDown={shortcuts}
+                nameOf={(kind, id) => kind === '출입구' ? exitTitle(id, map.exits.findIndex((exit) => exit.id === id))
+                  : roomAssetName(initial, { kind: kind === '소품' ? 'prop' : kind === '아이템' ? 'item' : 'actor', name: id })}
+                onApply={() => { if (changeRoomSize(pulled.placement, pulled.propsKept.length)) setEdgePull(null) }} onCancel={() => setEdgePull(null)} />
+            })()}
+            {shortPictures?.map === map && !edgePull && !pickAnchor && (() => {
+              const { ids, box } = shortPictures
+              return <RoomPopup box={stageBox(box.x, box.y, box.width, box.height)} bounds={stageView} label="끝난 그림" onKeyDown={shortcuts}>
+                <div className="room-popup-row">
+                  <span className="room-edge-note" role="status">{ids.map(pictureName).join(', ')} · 여기서 끝남</span>
+                  <Button disabled={locked} onClick={() => updatePlacement({ ...map, pictures: map.pictures?.map((picture) => ids.includes(picture.id) ? { ...picture, repeat: 'x' } : picture) })}>옆으로 잇기</Button>
+                  <Button onClick={() => setShortPictures(null)}>그대로 두기</Button>
+                </div>
+              </RoomPopup>
+            })()}
+            {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
               {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
@@ -3896,7 +3983,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </Button>)}
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </section>}
-          {(tool === 'place' || tool === 'picture') && !comparing && <RoomSun brightness={brightness} saved={savedBrightness} disabled={locked} onPull={setSunPull} onChange={(value) => {
+          {(tool === 'place' || tool === 'picture') && !comparing && !edgePull && shortPictures?.map !== map && <RoomSun brightness={brightness} saved={savedBrightness} disabled={locked} onPull={setSunPull} onChange={(value) => {
             const { brightness: _, ...rest } = latest.current
             updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
           }} />}

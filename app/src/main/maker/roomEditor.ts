@@ -178,6 +178,12 @@ function inRoom<T>(game: string, files: RoomFiles, action: () => T): T {
   return withRegistrationLock(game, files.maker, files.registered, action)
 }
 
+/** Whether the game has scripts of its own, which may hold cells of its rooms. The app's add-ons and scenes keep none. */
+function hasOwnCode(folder: string, top = true): boolean {
+  return readdirSync(folder, { withFileTypes: true }).some((entry) => entry.isFile() ? /\.(?:gd|cs)$/.test(entry.name)
+    : entry.isDirectory() && !entry.name.startsWith('.') && !(top && ['addons', 'generated', 'art'].includes(entry.name)) && hasOwnCode(join(folder, entry.name), false))
+}
+
 function roomResizeHistoryPath(name: string): string {
   return join('.workbench/room-resizes', `${name}.json`)
 }
@@ -467,7 +473,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings: renderSettings, placement, ...(faceColors && { heightFaceColors: faceColors }), registered: hasRoomRegistration(game, name),
     registrationMigration,
-    mapCompatibility: readMapCompatibility(game),
+    mapCompatibility: readMapCompatibility(game), ...(hasOwnCode(game) && { ownCode: true as const }),
     doodleImport: readRoomDoodleImport(game, store, name, files.maker),
     outsideFloor: placement.view === 'quarter' && installedOutsideFloor(game),
     characterReferenceHeight,
@@ -1160,7 +1166,7 @@ function checkResizeChanges(value: unknown): void {
     entry.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && valid(n))
   if (!Array.isArray(value) || !value.every((entry: unknown) =>
     isRecord(entry) && pair(entry.added, (n) => Math.abs(n) <= 120) &&
-    (entry.anchor === undefined ? pair(entry.split, (n) => n >= 4 && n <= 64)
+    (entry.anchor === undefined ? pair(entry.split, (n) => n >= 1 && n <= 127)
       : entry.split === undefined && pair(entry.anchor, (n) => n >= 0 && n <= 2)))) {
     throw new Error('방 크기를 바꾼 기록을 읽을 수 없습니다.')
   }

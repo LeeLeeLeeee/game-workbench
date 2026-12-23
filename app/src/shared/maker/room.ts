@@ -159,6 +159,8 @@ export interface RoomSnapshot {
   linksHere?: RoomLinkHere[]
   doodleImport?: RoomDoodleImport
   mapCompatibility?: import('./mapCompatibility').MapCompatibility
+  /** The game has scripts of its own: a moved cell may be written in them too. */
+  ownCode?: true
   revision: string
   settings: MapSettings
   placement: RoomPlacement
