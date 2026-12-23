@@ -56,6 +56,24 @@ it('labels placed props as 소품 in the code handoff', () => {
   expect(gameCodeHandoff(game).split('\n')).toContain(`  소품 배치 ${JSON.stringify(props)}`)
 })
 
+it('includes what was set for a character and for one of them in a room', () => {
+  writeAsset('knight', { kind: 'character', role: 'enemy', gameScale: 1 })
+  const plain = gameCodeHandoff(game)
+  writeFileSync(join(game.path, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { knight: {} } }))
+  expect(gameCodeHandoff(game)).toBe(plain)
+
+  writeFileSync(join(game.path, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { knight: { hp: 7, attacks: [{ skill: 'slash', to: 2 }] } } }))
+  const file = join(registeredRoomPath(game.path, legacyRoom), 'map.json')
+  const actors = [{ asset: 'knight', at: [44, 56] as [number, number], scale: 1, tag: 'enemy', order: 0, override: { hp: 9 } },
+    { asset: 'knight', at: [60, 56] as [number, number], scale: 1, tag: 'enemy', order: 1 }]
+  writeFileSync(file, JSON.stringify({ ...writeMapOutput(JSON.parse(readFileSync(file, 'utf8')) as MapOutput, {}), actors }))
+  const text = gameCodeHandoff(game)
+  expect(text).toContain('- knight {"hp":7,"attacks":[{"skill":"slash","to":2}]}')
+  expect(text.split('"hp":7')).toHaveLength(2)
+  expect(text.split('"override":{"hp":9}')).toHaveLength(2)
+  expect(text).toContain('배치의 override는 그 한 명에게만 쓰는 값입니다')
+})
+
 it('only includes the game screen line when the game has a screen setting', () => {
   expect(gameCodeHandoff(game)).not.toContain('게임 내부 화면')
   expect(gameCodeHandoff({ ...game, screen: { width: 320, height: 180, scale: 3 } }))
