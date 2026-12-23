@@ -34,13 +34,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 	if not player.is_empty():
 		_last = player.node.position
 		facing = Vector2.LEFT if player.left else Vector2.RIGHT
-		var attacks := _configured_attacks(player, skills.values(), used)
-		if not attacks.is_empty():
-			player_play = attacks[0].play
-		if player_play != null:
-			hint = "Z 공격"
-			player_play.hit_received.connect(_on_enemy_hit)
-		elif not enemies.is_empty():
+		_arm_hero(skills, used)
+		if player_plays.is_empty() and not enemies.is_empty():
 			hint = NO_ATTACK # Review 4: says why the enemies, and a 「적을 다 잡으면」 exit, stay.
 	for i in enemies.size():
 		var enemy := enemies[i]
@@ -56,8 +51,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		enemy.way = Vector2.ZERO
 		enemy.plays = []
 		enemy.node.add_to_group(GROUP)
-		if player_play != null:
-			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+		for play in player_plays:
+			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
 		if player.is_empty():
 			continue
 		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
@@ -79,7 +74,9 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 		play.queue_free()
 		return null
 	play.skill = _facing_boxes(play.skill)
-	play.attack_frame.connect(func(motion: String, frame: int, way: Vector2) -> void: _show(fighter, motion, frame, way))
+	play.attack_frame.connect(func(motion: String, frame: int, way: Vector2) -> void:
+		if _takes_picture(fighter, play):
+			_show(fighter, motion, frame, way))
 	return play
 
 ## Review 1: a skill made for side rooms puts its hit boxes above the feet (the kit's 「추 내려치기」: y −40 to −12).
@@ -97,23 +94,16 @@ static func _facing_boxes(skill: Dictionary) -> Dictionary:
 			box.y = -height / 2.0
 	return result
 
-func player_attack() -> bool:
-	if _down() or player_play == null or not player_play.can_act() or not player_can_act():
-		return false
-	var ahead := SHOT_AIM if player_play.delivery.get("kind") == "projectile" else 16.0
-	return player_play.cast(player.node.global_position + facing * ahead)
+func _aim(play: Node2D) -> Vector2:
+	return player.node.global_position + facing * (SHOT_AIM if play.delivery.get("kind") == "projectile" else 16.0)
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
 	_track_hero()
-	var z := Input.is_physical_key_pressed(KEY_Z)
-	if z and not _z_down:
-		player_attack()
-	_z_down = z
-	if player_play != null and not _down():
-		_settle(player, [player_play])
+	_read_keys()
+	_settle_hero()
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		enemy.before = enemy.node.position

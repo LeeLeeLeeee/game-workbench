@@ -35,25 +35,32 @@ var enemy_casts := 0
 var room
 var _host: Node
 var player: Dictionary = {}
+## The skill on Z, or the first one the hero has.
 var player_play: Node2D
+## The hero's skills by key (character_settings.gd KEYS), the one that needs no key, and each of them once.
+var player_keys: Dictionary = {}
+var player_auto: Node2D
+var player_plays: Array[Node2D] = []
 var enemies: Array[Dictionary] = []
 ## Defeated enemies whose falling picture still plays.
 var _fallen: Array[Dictionary] = []
 var _clock := 0.0
-var _z_down := false
+var _keys_down := {}
 
 ## Picks a character's skills from skill.json contents: the ones the game uses (a name in workbench-skills.json) first,
 ## then by id in natural order (skill-2 before skill-10). "main" is the first, "ranged" the first other one that is thrown
 ## (projectile), for a boss to use from afar. Ids are "" when there is none.
 static func _ranked_skills(skills: Array, used: Dictionary, character: String) -> Array:
-	var own := skills.filter(func(skill) -> bool:
-		return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
-			and _kind(skill) in KINDS and not _is_roll(skill))
+	var own := skills.filter(func(skill) -> bool: return _owns(character, skill) and not _is_roll(skill))
 	own.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if used.has(a.id) != used.has(b.id):
 			return used.has(a.id)
 		return String(a.id).naturalnocasecmp_to(b.id) < 0)
 	return own
+
+static func _owns(character: String, skill: Variant) -> bool:
+	return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
+		and _kind(skill) in KINDS
 
 ## A dash with no hit box only moves the body (구르기), so nobody picks it as an attack by itself.
 static func _is_roll(skill: Dictionary) -> bool:
@@ -84,10 +91,44 @@ func _configured_attacks(fighter: Dictionary, skills: Array, used: Dictionary, b
 		var play := _play(fighter, skill.id)
 		if play == null:
 			continue
-		attacks.append({"play": play, "reach": _reach(skill), "thrown": thrown})
+		attacks.append({"id": skill.id, "play": play, "reach": _reach(skill), "thrown": thrown})
 		if not boss or attacks.size() == 2:
 			break
 	return attacks
+
+## The play of one skill a person chose, or null when it is gone, another character's or without its motion: nothing
+## takes its place. plays: the ones made so far by skill id.
+func _chosen_play(fighter: Dictionary, skills: Dictionary, id: String, plays: Dictionary) -> Node2D:
+	if not plays.has(id):
+		var skill: Variant = skills.get(id)
+		var usable: bool = _owns(fighter.mark.asset, skill) and _has_attack_motion(fighter, skill)
+		plays[id] = _play(fighter, id) if usable else null
+	return plays[id]
+
+## Gives the hero its skills: the first attack on Z, or the keys the person set, and the one that needs no key.
+func _arm_hero(skills: Dictionary, used: Dictionary) -> void:
+	var settings: Dictionary = player.settings
+	var plays := {}
+	var names: Array[String] = []
+	if settings.has("keys"):
+		for key: String in CharacterSettings.KEYS:
+			var play := _chosen_play(player, skills, settings.keys[key], plays) if settings.keys.has(key) else null
+			if play != null:
+				player_keys[key] = play
+				names.append("%s %s" % [key, play.skill.get("name", "")])
+	else:
+		for attack: Dictionary in _configured_attacks(player, skills.values(), used):
+			plays[attack.id] = attack.play
+			player_keys.Z = attack.play
+			names.append("Z 공격")
+	if settings.has("auto"):
+		player_auto = _chosen_play(player, skills, settings.auto, plays)
+	hint = " · ".join(names)
+	for play: Variant in plays.values():
+		if play != null:
+			player_plays.append(play)
+			play.hit_received.connect(_on_enemy_hit.bind(play))
+	player_play = player_keys.get("Z", player_plays[0] if not player_plays.is_empty() else null)
 
 func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
 	var name: Variant = skill.get("motion")
@@ -173,12 +214,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if fighter.mark.get("tag", "") in ENEMY_TAGS and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
-		var attacks := _configured_attacks(player, skills.values(), used)
-		if not attacks.is_empty():
-			player_play = attacks[0].play
-		if player_play != null:
-			hint = "Z 공격"
-			player_play.hit_received.connect(_on_enemy_hit)
+		_arm_hero(skills, used)
 	for i in enemies.size():
 		var enemy := enemies[i]
 		enemy.id = "enemy-%d" % i
@@ -197,8 +233,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		add_child(enemy.body)
 		enemy.body.setup(room, enemy.node)
 		enemy.node.add_to_group(GROUP)
-		if player_play != null:
-			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
+		for play in player_plays:
+			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
 		if player.is_empty():
 			continue
 		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
@@ -249,7 +285,9 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 			_play_options(fighter, "side")):
 		play.queue_free()
 		return null
-	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void: _show(fighter, motion, frame))
+	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void:
+		if _takes_picture(fighter, play):
+			_show(fighter, motion, frame))
 	return play
 
 func _play_options(fighter: Dictionary, view: String) -> Dictionary:
@@ -330,22 +368,62 @@ func player_can_act() -> bool:
 	return true
 
 func player_attack() -> bool:
-	if _down() or player_play == null or not player_play.can_act() or not player_can_act():
+	return _cast(player_play)
+
+## The body does one skill at a time; the one that needs no key goes beside them. Cooldowns are each skill's own.
+func _cast(play: Node2D) -> bool:
+	if _down() or play == null or not play.can_act() or not player_can_act():
 		return false
-	var left := _facing_left(player)
-	var aim: Vector2 = player.node.global_position + Vector2(-16.0 if left else 16.0, 0.0)
-	return player_play.cast(aim)
+	if play != player_auto and _swings_other(play):
+		return false
+	return play.cast(_aim(play))
+
+func _swings_other(play: Node2D) -> bool:
+	return player_plays.any(func(other: Node2D) -> bool: return other != play and other != player_auto and _swinging(other))
+
+## In the skill's motion or its recovery; a cooldown left after that does not count.
+static func _swinging(play: Node2D) -> bool:
+	if play.state.casts.is_empty() or play.state.casts.back().ready:
+		return false
+	var length: int = play.durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
+	return play.state.casts.back().clock < length + play.combat.recoveryMs or play.state.time < play.state.stopUntil
+
+func _aim(_play: Node2D) -> Vector2:
+	return player.node.global_position + Vector2(-16.0 if _facing_left(player) else 16.0, 0.0)
+
+## Whether this play's frames go on the character now: a skill from a key comes before the one without.
+func _takes_picture(fighter: Dictionary, play: Node2D) -> bool:
+	if is_same(fighter, player) and play == player_auto and _swings_other(play):
+		return false
+	fighter.shown = play
+	return true
+
+func _read_keys() -> void:
+	var objects: Variant = _host.get("objects")
+	var used: bool = objects is Object and is_instance_valid(objects) and objects.get("used_at") == Engine.get_physics_frames()
+	var cast := false
+	for key: String in player_keys:
+		var down := Input.is_physical_key_pressed(CharacterSettings.KEYS[key])
+		if down and not _keys_down.get(key, false) and not cast and not (key == "Z" and used):
+			cast = _cast(player_keys[key])
+		_keys_down[key] = down
+	if player_auto != null:
+		_cast(player_auto)
+
+func _settle_hero() -> void:
+	if player_plays.is_empty() or _down():
+		return
+	if not player.settings.has("keys") and player_auto == null:
+		_settle(player, player_plays)
+	elif not player.has("shown") or not _swinging(player.shown):
+		_settle(player, []) # One skill's cooldown must not hold its last picture while others can go.
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
-	var z := Input.is_physical_key_pressed(KEY_Z)
-	if z and not _z_down:
-		player_attack()
-	_z_down = z
-	if player_play != null and not _down():
-		_settle(player, [player_play])
+	_read_keys()
+	_settle_hero()
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		enemy.body.step(delta, 0, false)
@@ -405,7 +483,7 @@ func _think(enemy: Dictionary, delta: float) -> void:
 
 ## Held by the hero's hit or in the middle of a swing.
 func _busy(enemy: Dictionary) -> bool:
-	return player_play != null and not player_play.can_act(enemy.id) \
+	return player_plays.any(func(play: Node2D) -> bool: return not play.can_act(enemy.id)) \
 		or enemy.plays.any(func(entry: Dictionary) -> bool: return not entry.play.can_act())
 
 ## Whether a shot let go now would reach the hero: the play's own wall test along the way the shot flies.
@@ -510,11 +588,14 @@ func _walk(enemy: Dictionary, dx: float) -> bool:
 	enemy.node.position.x += dx
 	return true
 
-func _on_enemy_hit(target: Node2D, event: Dictionary) -> void:
+func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 	for enemy in enemies:
 		if enemy.node != target:
 			continue
 		enemy.hp = int(event.get("hpAfter", enemy.hp))
+		for other in player_plays:
+			if other != play:
+				other.set_target_hp(enemy.id, enemy.hp) # Each skill keeps its own copy of the enemy.
 		var pictures := _character_motion(enemy)
 		if pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit"):
 			_flash(enemy)
@@ -540,8 +621,8 @@ func _let_go_of_hero() -> void:
 	for enemy in enemies:
 		for entry: Dictionary in enemy.plays:
 			entry.play.remove_target("player")
-	if player_play != null:
-		player_play.set_physics_process(false)
+	for play in player_plays:
+		play.set_physics_process(false)
 
 ## True while the hero lies fallen.
 func _down() -> bool:
@@ -551,8 +632,8 @@ func _down() -> bool:
 func _defeat(enemy: Dictionary) -> void:
 	enemies.erase(enemy)
 	enemy.node.remove_from_group(GROUP)
-	if player_play != null:
-		player_play.remove_target(enemy.id)
+	for play in player_plays:
+		play.remove_target(enemy.id)
 	for entry: Dictionary in enemy.plays:
 		entry.play.set_physics_process(false) # A swing under way lands nothing more, not even this frame.
 		entry.play.queue_free()
@@ -732,7 +813,8 @@ func _texture(path: String) -> Texture2D:
 	return null if image.is_empty() else ImageTexture.create_from_image(image)
 
 func _draw_shots() -> void:
-	_draw_shots_for(player_play)
+	for play in player_plays:
+		_draw_shots_for(play)
 	for enemy in enemies:
 		for entry: Dictionary in enemy.plays:
 			_draw_shots_for(entry.play)

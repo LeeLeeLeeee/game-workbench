@@ -16,6 +16,8 @@ export interface TestGame {
   characters: Record<string, string[]>
   skills?: object[]
   settings?: Record<string, CharacterSettings>
+  /** 16×16 props and exit frames, at res://assets/<name>. */
+  props?: string[]
   rooms: Record<string, TestRoom>
 }
 
@@ -54,6 +56,10 @@ export async function playTestGame(godot: string, game: TestGame, script: string
       for (const [motion, entry] of Object.entries(entries)) png(`assets/characters/${name}/${motion}.png`, 16 * entry.frameCount, 16)
     }
     for (const skill of game.skills ?? []) write(`assets/skills/${(skill as { id: string }).id}/skill.json`, JSON.stringify(skill))
+    for (const prop of game.props ?? []) {
+      png(`assets/${prop}/${prop}.png`, 16, 16)
+      write(`assets/${prop}/prop.json`, JSON.stringify({ anchor: [8, 16], footprint: [1, 1] }))
+    }
     write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
     if (game.settings) write('workbench-characters.json', JSON.stringify({ version: 1, characters: game.settings }))
     for (const [name, room] of Object.entries(game.rooms)) {
