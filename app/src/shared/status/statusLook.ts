@@ -14,8 +14,6 @@ export interface StatusDot { x: number; y: number; c: number }
 export interface StatusLook { ground: StatusDot[]; back: StatusPiece[]; front: StatusPiece[]; burst: StatusDot[]; scatter: StatusDot[] }
 
 const GROW_MS = 250
-/** Up to here from the feet, the flames are in front of the body. */
-const LOW = 0.3
 
 /** Numbers that look random and are the same in TypeScript, GDScript and the shader: 0 to just under 1. */
 export function noise(a: number, b: number, c = 0): number {
@@ -115,17 +113,17 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
   if (kind === 'fire') {
     const cut = (k: number, seed: number): number => Math.floor((age + noise(k, seed, 2) * 480) / 80) % 6
     const put = (k: number, seed: number, x: number, high: number): void => {
-      (high < tall * LOW || wrap(k, 3) === 0 ? look.front : look.back)
-        .push({ name: 'flame', cut: cut(k, seed), x: x - 8, y: round(-high) - 21, flip: noise(k, seed, 3) < 0.5 })
+      // The root is in the body and two of three are behind it, so it is the body that burns.
+      (wrap(k >> 1, 3) === 0 ? look.front : look.back).push({ name: 'flame', cut: cut(k, seed), x: x - 8, y: round(-high) - 19, flip: noise(k, seed, 3) < 0.5 })
     }
     for (const side of [-1, 1]) for (let k = 0; ; k++) {
-      const high = 2 + k * 4 + noise(k, side, 1) * 5
+      const high = 2 + k * 3.5 + noise(k, side, 1) * 4
       if (high >= reach) break
       const x = shown(k, side, strength) ? edge(side, row(high)) : -1
-      if (x >= 0) put(k, side, round(atX(x)) + outward(side) * (3 - Math.floor(noise(k, side, 4) * 7)), high)
+      if (x >= 0) put(k, side, round(atX(x)) + outward(side) * -2, high)
     }
-    for (let k = -Math.floor(wide / 10); k <= Math.floor(wide / 10); k++) {
-      const x = column(k * 5)
+    for (let k = -Math.floor(wide / 7); k <= Math.floor(wide / 7); k++) {
+      const x = column(k * 3.5)
       if (x < body.x0 || x >= body.x1 || !shown(k, 5, strength)) continue
       let y = 0
       while (y < body.feet && !body.on(x, y)) y++
@@ -134,11 +132,11 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
     }
   }
   if (kind === 'ice') {
-    const most = Math.floor((wide / 2 + 6) / 4)
+    const most = Math.floor((wide / 2 + 6) / 3.5)
     for (let k = -most; k <= most; k++) {
       if (!shown(k, 11, strength) || age < 40 + noise(k, 11, 1) * 160) continue
-      const cut = full < 24 ? 3 : ICE_ORDER[wrap(k, 10)]
-      const piece: StatusPiece = { name: 'ice', cut, x: round(middle + k * 4) - 7, y: 2 - wrap(k, 2) - 36, flip: k < 0 && (cut === 1 || cut === 2) }
+      const cut = full < 24 ? 3 : ICE_ORDER[wrap(k >> 1, 10)]
+      const piece: StatusPiece = { name: 'ice', cut, x: round(middle + k * 3.5) - 7, y: 2 - wrap(k, 2) - 36, flip: k < 0 && (cut === 1 || cut === 2) }
       ;(cut === 0 ? look.back : look.front).push(piece)
     }
     for (let k = -Math.floor(wide / 10); k <= Math.floor(wide / 10); k++) {
@@ -146,7 +144,8 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
       if (x < body.x0 || x >= body.x1 || !shown(k, 12, strength) || age < 150 + noise(k, 12, 1) * 100) continue
       const last = body.feet - Math.floor((body.feet - body.top) * 0.32)
       for (let y = body.feet - Math.floor((body.feet - body.top) * 0.9); y < last; y++) {
-        if (!body.on(x, y) || body.on(x, y + 1)) continue
+        // Only under a part five cells wide with nothing right below it; elsewhere it seems to hang in the air.
+        if (![-2, -1, 0, 1, 2].every((i) => body.on(x + i, y)) || [1, 2, 3].some((i) => body.on(x, y + i))) continue
         const high = (body.feet - y) * scale
         if (high < reach) look.front.push({ name: 'icicle', cut: wrap(k, 3), x: round(atX(x)) - 6, y: round(-high) - 1, flip: wrap(k, 4) < 2 })
         break
@@ -155,7 +154,7 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
   }
   if (kind === 'poison') {
     for (const side of [-1, 1]) for (let k = 0; ; k++) {
-      const high = tall * 0.2 + k * 6 + noise(k, side, 21) * 4
+      const high = tall * 0.2 + k * 6.5 + noise(k, side, 21) * 4
       if (high >= reach) break
       const x = shown(k, side + 20, strength) ? edge(side, row(high)) : -1
       if (x >= 0) look.front.push({ name: 'drip', cut: Math.floor((age + noise(k, side, 22) * 660) / 110) % 6, x: round(atX(x)) - outward(side) * 2 - 5, y: round(-high) - 1, flip: noise(k, side, 23) < 0.5 })
