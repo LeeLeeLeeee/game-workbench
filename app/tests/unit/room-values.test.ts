@@ -72,6 +72,15 @@ it('W159 H2: reads which enemies come in and how often, only at a spot for it', 
   expect([...roomActorNames(at(spawn) as EditableMap)]).toEqual(['bat', 'spear'])
 })
 
+it('W159 J3: reads what a character says, but not of the hero and enemies', () => {
+  const at = (talk: unknown, tag = 'npc') => room({ actors: [{ asset: 'elder', at: [10, 20], scale: 1, tag, order: 0, talk }] })
+  expect(at({ lines: ['안녕'] })).toMatchObject({ actors: [{ talk: { lines: ['안녕'] } }] })
+  expect([...roomActorNames(at({ lines: ['안녕'], face: 'elder_face' }) as EditableMap)]).toEqual(['elder', 'elder_face'])
+  for (const tag of ['player', 'enemy', 'boss', 'spawn']) expect(at({ lines: ['안녕'] }, tag), tag).toBeNull()
+  for (const wrong of [{}, { lines: [] }, { lines: [''] }, { lines: ['  '] }, { lines: [1] }, { lines: Array(21).fill('안녕') }, { lines: ['가'.repeat(201)] },
+    { lines: ['안녕'], face: '../a' }]) expect(at(wrong), JSON.stringify(wrong)).toBeNull()
+})
+
 it('W159: asks for the app add-on only when a room holds a new value', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-values-'))
   try {
@@ -85,6 +94,7 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     const spot = { asset: 'bat', at: [10, 20], scale: 1, tag: 'spawn', order: 0 }
     expect(roomValuesProblem(game, map({ actors: [spot] }))).toBeUndefined()
     expect(roomValuesProblem(game, map({ actors: [{ ...spot, spawn: { list: ['bat'], gapMs: 500 } }] }))).toBe(valuesLoaderOldMessage)
+    expect(roomValuesProblem(game, map({ actors: [{ ...spot, tag: 'npc', talk: { lines: ['안녕'] } }] }))).toBe(valuesLoaderOldMessage)
     expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1 }] }))).toBeUndefined()
     expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1, change: { to: 'open' } }] }))).toBe(valuesLoaderOldMessage)
     for (const extra of [{ repeat: 'x' }, { crop: [0, 0, 4, 4] }, { prop: 'mist' }, { layer: 'front', parallax: 1.3 }]) {

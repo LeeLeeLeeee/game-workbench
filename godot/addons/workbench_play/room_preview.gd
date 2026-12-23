@@ -9,6 +9,7 @@ const TopFight = preload("top_fight.gd")
 const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const RoomSpawns = preload("room_spawns.gd")
+const RoomTalk = preload("room_talk.gd")
 const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
@@ -59,6 +60,8 @@ var screen_hud: ScreenHud
 var objects: RoomObjects
 ## Enemies that come in one after another (room_spawns.gd, W159).
 var spawns := RoomSpawns.new()
+## Talking to the characters of the room (room_talk.gd, W159).
+var talk := RoomTalk.new()
 ## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
 var links: RoomLinks
 ## Rooms seen from above: where touching a hazard cell puts the player back (side rooms keep side_body.start).
@@ -357,6 +360,12 @@ func _ready() -> void:
 	objects.setup(self, room, data, placed, room_links)
 	if not objects.hint.is_empty():
 		controls += (" · " if not controls.is_empty() else "") + objects.hint
+	talk.name = "RoomTalk"
+	add_child(talk)
+	if player != null:
+		talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top)
+	if not talk.hint.is_empty():
+		controls += (" · " if not controls.is_empty() else "") + talk.hint
 	var lines: Array[String] = []
 	if not controls.is_empty():
 		lines.append(controls)
