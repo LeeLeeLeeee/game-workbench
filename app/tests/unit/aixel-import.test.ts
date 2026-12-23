@@ -1982,7 +1982,7 @@ it.each([[84, 48, 2, 1], [28, 42, 2, 3], [84, 20, 2, 1], [50, 48, 2, 2]])('W176:
   // Not made as a hero, or without a goal: the size keeps its proportion to a person.
   for (const goal of ['stand', undefined]) {
     send(goal)
-    expect(plan()).toMatchObject({ suggested: { role: 'enemy', gameScale: tile * ratio / 32 } })
+    expect(plan()).toMatchObject({ suggested: { role: 'enemy', gameScale: tile * ratio / 32 }, roleScales: { player: { gameScale: scale }, other: { gameScale: tile * ratio / 32 } } })
   }
 })
 

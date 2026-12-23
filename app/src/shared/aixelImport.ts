@@ -357,6 +357,8 @@ export interface AixelImportPlan {
   roleWhy?: string
   /** First install only: why the suggested scale is not 1. */
   scaleWhy?: string
+  /** First install only: the scale suggested for a hero of this game, and for anyone else (who keeps the proportion to a person). */
+  roleScales?: Record<'player' | 'other', { gameScale: number; why?: string }>
   /** First install only: suggested name, role, and scale. */
   suggested: AixelGameValues | null
 }

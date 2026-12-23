@@ -281,6 +281,12 @@ test('first install saves chosen values after switching characters and retrying 
     await page.getByRole('button', { name: /토리 초안/ }).click()
     await expect(role).toHaveText('토리 초안 · 적')
     const priorScale = (await scale.innerText()).split(' · ')[0]
+    // The suggestion follows the role until the scale is set by hand (below, 「원래 크기」 stays with 「주인공」).
+    await page.getByRole('button', { name: '주인공' }).click()
+    await expect(page.getByText(/이 게임 기준 키 \d+px에 가장 가까운 \d+배/)).toBeVisible()
+    await expect(scale).toHaveText(/^\d+배 ·/)
+    await page.getByRole('button', { name: '적', exact: true }).click()
+    await expect(scale).toHaveText(new RegExp('^' + priorScale.replace('.', '\\.') + ' ·'))
 
     publishCharacter(draftId, '토리 다음 판', 2, edited(latest, 1, [200, 100, 50]), 3)
     await expect(install).toBeEnabled()
