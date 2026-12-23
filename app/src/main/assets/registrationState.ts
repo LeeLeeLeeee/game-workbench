@@ -8,7 +8,7 @@ import { isMapPictureFile, MAP_GROUND_MOTION } from '../../shared/maker/map'
 import { TILESET_MOTION_FILES } from '../../shared/maker/tileset'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isEffectLayerPath } from '../../shared/playAssets'
-import { isPropLayerPath } from '../../shared/maker/prop'
+import { isPropPartPath } from '../../shared/maker/prop'
 import { aixelEffectName, aixelMakerAsset } from './aixelIdentity'
 import { isRecord } from '../workbench'
 import {
@@ -52,7 +52,7 @@ export function registrationChoicePath(kind: unknown, asset: string, path: strin
   if (role !== 'output') return false
   if (kind === 'character') return path === '기준그림.png'
   if (kind === 'map') return mapRootOutputs.includes(path) || isMapPictureFile(path)
-  if (kind === 'prop' && isPropLayerPath(path)) return true
+  if (kind === 'prop' && isPropPartPath(path)) return true
   if (kind === 'effect') return path === 'effect.json' || isEffectLayerPath(path)
   if (kind === 'material') return path === 'material.json' || path === 'tiles.png'
   return !path.endsWith('.aseprite') && staticKindOutputs(kind, asset).includes(path)

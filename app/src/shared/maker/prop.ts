@@ -12,6 +12,23 @@ export function isPropLayerPath(path: string): boolean {
   return path === PROP_LAYER_MANIFEST || /^layers\/[a-z0-9-]{1,32}\.png$/.exec(path)?.[0] === path
 }
 
+/** The other looks a prop can change to in play (W159): opened, broken, turned over. One picture each. */
+export const PROP_STATES = ['open', 'broken', 'flipped'] as const
+export type PropState = typeof PROP_STATES[number]
+export const propStateFile = (state: PropState): string => `states/${state}.png`
+export const isPropStatePath = (path: string): boolean => PROP_STATES.some((state) => path === propStateFile(state))
+/** The states a prop.json names; null when they are not written as agreed (export-bundle-spec.md 「소품의 상태 그림」). */
+export function readPropStates(raw: Record<string, unknown>): PropState[] | null {
+  if (raw.states === undefined) return []
+  if (!object(raw.states) || raw.layers !== undefined || raw.exitFrame !== undefined) return null
+  const entries = Object.entries(raw.states)
+  return entries.length > 0 && entries.every(([state, value]) => isPropStatePath(`states/${state}.png`) &&
+    object(value) && Object.keys(value).length === 1 && value.file === `states/${state}.png`)
+    ? PROP_STATES.filter((state) => Object.hasOwn(raw.states as object, state)) : null
+}
+/** A picture installed with a prop besides its own: a layer or a state. */
+export const isPropPartPath = (path: string): boolean => isPropLayerPath(path) || isPropStatePath(path)
+
 export type PropLightColor = keyof typeof lightRules.lightColors
 export type PropLightRange = keyof typeof lightRules.lightRanges
 /** A prop that gives off light (a candle, a torch). Quarter-view rooms light the floor, walls and actors around it. */

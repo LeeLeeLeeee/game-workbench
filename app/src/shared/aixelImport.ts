@@ -235,7 +235,7 @@ export type AixelImportChoice =
       pixels: AixelPixelCounts | null
       related?: string[]
       wallSet?: true
-      propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number }
+      propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number; /** W159: it comes or came with state pictures. */ states?: true }
       effectLayers?: true
       /** M41: a moving tileset is chosen as one group. `bundleMoves` = the arriving version has water cuts. */
       tileMotion?: { picturesEdited: boolean; bundleMoves: boolean; metadataChanged: boolean; deletedMotionFiles: number; deletesVariants: boolean }
@@ -375,7 +375,9 @@ export interface AixelImportApply {
   gameValues?: AixelGameValues
 }
 
-export const propLayerKeepNotice = (firstCutEdited: boolean) => firstCutEdited
+export const propLayerKeepNotice = (firstCutEdited: boolean, states = false) => states
+  ? '게임에서 고친 소품 그림이나 정보가 있어 게임 쪽을 유지했습니다'
+  : firstCutEdited
   ? '게임에서 고친 첫 컷이 있어 새 레이어를 받지 않았습니다'
   : '게임에서 고친 소품 정보나 레이어가 있어 게임 쪽을 유지했습니다'
 
