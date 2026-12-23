@@ -47,6 +47,7 @@ import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
 import { AgentBoxButton, AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
 import { SkillStage, Words } from './stage/SkillStage'
+import { useStatuses, type StatusEdits } from './useStatuses'
 import { StageNumber } from '../assets/character/pointer'
 import { experimentStatus, runEnded } from './experimentStatus'
 import './skills.css'
@@ -122,6 +123,9 @@ function useGodotReady(gameId: string): boolean | null {
   }, [gameId])
   return ready
 }
+
+/** `statuses` holds only the named ones that step changed; null where there was none. */
+interface Step { skill: SkillFile; statuses: StatusEdits }
 
 /**
  * 스킬 한 장 (Skill.dc.html): the stage with 앱 / Godot / 맵 views and 지금 값 / 에이전트 제안 / 번갈아 보기, 바뀐 곳,
@@ -204,8 +208,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const stageNonce = focus?.stage?.nonce
   useEffect(() => { if (focus?.stage) setMcp(focus.stage) }, [stageNonce])
   const sound = useHitSound()
-  /** ⌘Z on the skill stage: the skill as it was before each change, and what was undone. */
-  const [history, setHistory] = useState<{ back: SkillFile[]; forth: SkillFile[] }>({ back: [], forth: [] })
+  /** ⌘Z on the skill stage: the skill and the named statuses as they were before each change, and what was undone. */
+  const [history, setHistory] = useState<{ back: Step[]; forth: Step[] }>({ back: [], forth: [] })
   const [agentOpen, setAgentOpen] = useState(false)
   const [namesOpen, setNamesOpen] = useState(focusGameName)
   const [playhead] = useState(() => new Playhead())
@@ -213,7 +217,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const godotReady = useGodotReady(gameId)
 
   const fileVersion = entry.skill ? canonical(entry.skill) : entry.problem ?? ''
-  const dirty = draft !== null && canonical(draft) !== (base ? canonical(base) : '')
+  const statuses = useStatuses(gameId, fileVersion)
+  const skillDirty = draft !== null && canonical(draft) !== (base ? canonical(base) : ''), dirty = skillDirty || Object.keys(statuses.edits).length > 0
   useUnsaved(`skill:${entry.id}`, `스킬 ‘${draft?.name ?? entry.id}’ 저장 안 한 변경`, dirty, { gameId, tab: decision ? 'todo' : 'skills' })
   useEffect(() => {
     if (!entry.skill) return
@@ -269,14 +274,14 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
 
   const frameCount = draft ? findSkillMotion(views[draft.character]?.motions, draft.motion)?.sheet.frameCount ?? null : null
   const issues = draft ? [...(draft.version === 1 ? ['옛 형식 · 공격 방식을 골라 새 형식으로 저장'] : []), ...(() => { const parsed = parseSkill(draft); return parsed.ok ? [] : parsed.problems })(), ...skillIssues(draft, frameCount, effects)] : []
-  const save = useAutosave(draft ? canonical(draft) : '', dirty, issues.length, async () => {
+  const save = useAutosave(draft ? canonical(draft) + JSON.stringify(statuses.edits) : '', dirty, issues.length, async () => {
     if (!draft) return { ok: false, message: '스킬 없음' }
-    const snapshot = draft
+    const snapshot = draft, sent = statuses.edits
     // As the file will read back: a new kind of attack leaves values here that are not saved.
     const saved = parseSkill(skillDefinition(snapshot))
     written.current = canonical(saved.ok ? saved.value : snapshot)
-    const result = await window.wb.saveSkill(gameId, snapshot)
-    if (result.ok) setBase(snapshot)
+    const result = await (Object.keys(sent).length ? window.wb.saveSkill(gameId, snapshot, sent) : window.wb.saveSkill(gameId, snapshot))
+    if (result.ok) { setBase(snapshot); statuses.saved(sent) }
     return result
   })
   useScreenHelp(decision ? DECISION_HELP : SHEET_HELP)
@@ -363,7 +368,13 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const sideLabel = side === 'proposal' ? '제안 값' : '현재 값'
   const attacker = aView?.displayName ?? shown.skill.character
   /** Every change here is one step of ⌘Z. */
-  const put = (next: SkillFile): void => { setHistory(({ back }) => ({ back: [...back.slice(-99), draft], forth: [] })); setDraft(next) }
+  const put = (next: SkillFile, changed: StatusEdits = {}): void => {
+    setHistory(({ back }) => ({ back: [...back.slice(-99), stepOf(changed)], forth: [] }))
+    setDraft(next)
+    if (Object.keys(changed).length) statuses.edit(changed)
+  }
+  /** The skill now, with these named statuses as they are now. */
+  const stepOf = (changed: StatusEdits): Step => ({ skill: draft, statuses: Object.fromEntries(Object.keys(changed).map((id) => [id, statuses.named[id] ?? null])) })
   const set = (patch: Partial<SkillFile>): void => put({ ...draft, ...patch })
   /** Values are changed on the picture. An old or undecided skill keeps the form until it can be saved. */
   const onStage = !decision && draft.version === 2 && way !== null
@@ -393,8 +404,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const step = (from: 'back' | 'forth', to: 'back' | 'forth'): void => {
     const next = history[from].at(-1)
     if (!next) return
-    setHistory({ ...history, [from]: history[from].slice(0, -1), [to]: [...history[to], draft] })
-    setDraft(next)
+    setHistory({ ...history, [from]: history[from].slice(0, -1), [to]: [...history[to], stepOf(next.statuses)] })
+    setDraft(next.skill)
+    if (Object.keys(next.statuses).length) statuses.edit(next.statuses)
   }
   const effectEntry = openEffect === null ? null : plays.effects.find((item) => item.id === openEffect) ?? null
   const pickMotion = (character: string, motionView: CharacterView | null | undefined, motion: string): void => {
@@ -687,7 +699,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       map={mapAsset} prop={mapProp} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
   </>
   const boxCard = <AgentBoxCard gameId={gameId} skill={draft} frame={Math.min(range.frame, (draftMotion?.sheet.frameCount ?? 1) - 1)}
-    characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => { setHistory(({ back }) => ({ back: [...back.slice(-99), draft], forth: [] })); setDraft((prior) => prior && { ...prior, ...patch }) }} view={combatView} />
+    characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => { setHistory(({ back }) => ({ back: [...back.slice(-99), stepOf({})], forth: [] })); setDraft((prior) => prior && { ...prior, ...patch }) }} view={combatView} />
   const panel = <>
     <div className="sk-tab" hidden={sideTab !== 'values' || godotStage}>
       <div ref={setDetailHost} className="sk-detail-host" />
@@ -732,7 +744,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     sound={{ synth: soundOn, play: sound.play, volume: shown.skill.staging.volume, attached: attachedAudio, attachedOn, controls: soundPicks }}
     meter={(hit) => aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={hit} playhead={playhead} lead={castLead(shown.skill)} />} sweep={sweep}
     tag={proposal ? sideLabel : undefined} onWrap={mode === 'alternate' ? () => setSlot((s) => s === 'current' ? 'proposal' : 'current') : undefined}
-    onOpenEffect={setOpenEffect} onOpenSound={setOpenSound} setPicture={(close) => <SkillBundleFields draft={draft} set={(patch) => { set(patch); close() }} plays={plays} effects={effects} />} waiting={waiting} />
+    onOpenEffect={setOpenEffect} onOpenSound={setOpenSound} statuses={statuses} onStatus={({ skill, statuses: changed }) => put(skill, changed)} setPicture={(close) => <SkillBundleFields draft={draft} set={(patch) => { set(patch); close() }} plays={plays} effects={effects} />} waiting={waiting} />
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {SIDE_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => { if (item.id === 'values' && godotStage) pickView('app'); choose(item.id) }}>{item.label}</button>)}
   </div>

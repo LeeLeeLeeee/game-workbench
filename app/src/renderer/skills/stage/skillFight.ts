@@ -4,6 +4,7 @@ import { attackBoxes, castLead, castLength, shotsOf } from '../../../shared/play
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatView, type SkillFile } from '../../../shared/play/types'
 import { cutStarts, muzzleOf, setAim } from '../../../shared/skillStage'
 import type { PreviewResult } from '../../../shared/skillFeedback'
+import { STATUS_END_MS, type SkillStatus } from '../../../shared/status/status'
 
 // One cast of the skill at one target on an open floor, run by the game's own rules from start to end. The stage draws
 // any moment of it, so the timeline can be dragged to any time.
@@ -40,6 +41,12 @@ export function stateAt(states: readonly ArenaState[], time: number): ArenaState
   return states[low]
 }
 export const clockOf = (state: ArenaState, lead: number): number => state.clock ?? -lead
+/** The cast's own clock, going on after the cast has come to rest: a status lasts longer than the swing. */
+export function clockPast(fight: Fight, state: ArenaState, lead: number): number {
+  const last = fight.states[fight.states.length - 1].clock
+  if (state.clock === undefined || state.clock !== last) return clockOf(state, lead)
+  return state.clock + state.time - fight.states.find(({ clock }) => clock === last)!.time
+}
 /** The first moment of the fight at which the cast's own clock reads this. */
 export function timeOfClock(fight: Fight, clock: number): number {
   const at = fight.states.find((state) => state.clock !== undefined && state.clock >= clock)
@@ -80,20 +87,23 @@ export function mouseOf(skill: SkillFile, view: CombatView, gap: number, enemy: 
   return pointer ?? { x: gap, y: view === 'side' ? muzzleOf(skill).y : 0 }
 }
 
-export function runFight({ skill: given, durations, view, rules, gap, result, enemy, pointer }: {
+export function runFight({ skill: given, durations, view, rules, gap, result, enemy, pointer, status = null, stopLimited = false }: {
   skill: SkillFile; durations: number[]; view: CombatView; rules: ArenaRules
   gap: number; result: PreviewResult
   /** An enemy aims at its target, a hero where it looks. */
   enemy: boolean
   /** The mouse, from the attacker's feet. */
   pointer: ArenaPoint | null
+  /** What the hit leaves: the fight goes on until it is gone. */
+  status?: SkillStatus | null
+  /** The target is a boss or the hero, who stand still only so long. */
+  stopLimited?: boolean
 }): Fight {
   // An enemy has no mouse: the game lets it aim at the hero as before.
   const skill = enemy && given.combat?.aim ? setAim(given, false) : given
   const combat = skill.combat ?? DEFAULT_COMBAT, delivery = deliveryOf(skill), lead = castLead(skill)
   const groups = [...new Set(attackBoxes(skill).map(({ group }) => group))]
   const total = (groups.length ? groups : [1]).reduce((sum, group) => sum + damageForGroup(skill, group), 0) * shotsOf(skill).count
-  const maxHp = result === 'kill' ? Math.max(1, damageForGroup(skill, groups[0] ?? 1)) : Math.max(5, total + 1)
   const at = { x: HOME, y: COMBAT_FLOOR }
   const mouse = mouseOf(skill, view, gap, enemy, pointer)
   // A ground attack of an enemy lands where the hero stood, so the hero has walked on when it misses.
@@ -102,14 +112,22 @@ export function runFight({ skill: given, durations, view, rules, gap, result, en
   const { count, gapMs } = shotsOf(skill)
   const start = cutStarts(durations)[Math.min(skill.activeStart, durations.length)]
   const flying = delivery?.kind === 'projectile' || delivery?.kind === 'area' ? start + (count - 1) * gapMs + delivery.lifetimeMs : 0
-  const length = Math.min(MOST_MS, lead + Math.max(castLength(skill, durations) + combat.recoveryMs, flying) + skill.staging.hitstop * Math.max(1, groups.length * count) + TAIL_MS)
-  const scene: ArenaScene = { attacker: at, aim, area: AREA, durationMs: length, obstacles: [], inputs: singleCast(aim),
-    targets: [{ id: 'A', x: HOME + gap, y: COMBAT_FLOOR, hp: maxHp, resistance: 0, defense: result === 'block' ? 'block' : 'normal', blockPercent: 75, invincibleMs: 0, facing: { x: gap < 0 ? 1 : -1, y: 0 } }] }
-  const states = simulateArena(skill, combat, scene, durations, rules, false, true)
+  const castMs = Math.min(MOST_MS, lead + Math.max(castLength(skill, durations) + combat.recoveryMs, flying) + skill.staging.hitstop * Math.max(1, groups.length * count) + TAIL_MS)
+  // Enough to outlast what the status takes too, or the hit would show as a kill.
+  const maxHp = result === 'kill' ? Math.max(1, damageForGroup(skill, groups[0] ?? 1)) : Math.max(5, total + 1) + (status ? status.damagePerSecond * Math.ceil((castMs + status.ms) / 1000) : 0)
+  const sceneOf = (durationMs: number): ArenaScene => ({ attacker: at, aim, area: AREA, durationMs, obstacles: [], inputs: singleCast(aim),
+    targets: [{ id: 'A', x: HOME + gap, y: COMBAT_FLOOR, hp: maxHp, resistance: 0, defense: result === 'block' ? 'block' : 'normal', blockPercent: 75, invincibleMs: 0, ...(stopLimited && { stopLimited }), facing: { x: gap < 0 ? 1 : -1, y: 0 } }] })
+  const run = (durationMs: number): ArenaState[] => simulateArena(skill, combat, sceneOf(durationMs), durations, status ? { ...rules, status } : rules, false, true)
+  let length = castMs, states = run(length)
+  const lastHit = status && (states[states.length - 1].eventsV2 ?? []).findLast(({ kind }) => kind === 'hit')
+  if (status && lastHit && lastHit.time + status.ms + STATUS_END_MS > length) {
+    length = Math.min(MOST_MS, lastHit.time + status.ms + STATUS_END_MS)
+    states = run(length)
+  }
   const last = states[states.length - 1], events = last.eventsV2 ?? []
   const touch = events.find(({ kind }) => kind === 'hit' || kind === 'block')
   const outcome = !touch ? 'miss' : touch.kind === 'block' ? 'block' : events.some(({ kind }) => kind === 'kill') ? 'kill' : 'hit'
-  return { states, length, events, frames: last.frameEntries ?? [], outcome, hitAt: touch ? stateAt(states, touch.time).clock ?? null : null, maxHp, scene }
+  return { states, length, events, frames: last.frameEntries ?? [], outcome, hitAt: touch ? stateAt(states, touch.time).clock ?? null : null, maxHp, scene: sceneOf(length) }
 }
 
 /** What a shot that reaches the attacker at this moment of the cast does. */

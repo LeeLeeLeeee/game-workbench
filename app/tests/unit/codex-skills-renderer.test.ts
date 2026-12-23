@@ -82,7 +82,7 @@ type Node = ReactElement<Record<string, unknown>>
 let component: () => ReactNode, tree: ReactNode, view: ExperimentView, plays: PlayAssetList, base: PlayBundle
 let changes: Set<(event: ChangedEvent) => void>, keys: Set<(event: KeyboardEvent) => void>
 const wb = {
-  getExperiment: vi.fn(), listExperiments: vi.fn(), getSettings: vi.fn(), listPlayAssets: vi.fn(), listCharacters: vi.fn(),
+  getExperiment: vi.fn(), listExperiments: vi.fn(), getSettings: vi.fn(), listPlayAssets: vi.fn(), listStatuses: vi.fn(), listCharacters: vi.fn(),
   onChanged: vi.fn(), setExperimentVerdict: vi.fn(), applyExperimentAttempt: vi.fn(), adoptExperimentAttempt: vi.fn(), saveExperimentRequest: vi.fn(),
   createExperiment: vi.fn(), saveSkill: vi.fn(), agentRunStop: vi.fn(),
   getSound: vi.fn(), saveSound: vi.fn(), gymBugList: vi.fn(), gymBugSave: vi.fn(), onGymProgress: vi.fn(),
@@ -160,6 +160,7 @@ beforeEach(() => {
   wb.getSettings.mockResolvedValue({ godotPath: null, godotPathExists: false })
   wb.effectBakeStatus.mockResolvedValue({ latest: null, matches: false })
   wb.listPlayAssets.mockImplementation(async () => plays); wb.listCharacters.mockResolvedValue({ characters: [] })
+  wb.listStatuses.mockResolvedValue({ statuses: {}, uses: {}, problem: null })
   wb.onChanged.mockImplementation((listener: (event: ChangedEvent) => void) => { changes.add(listener); return () => changes.delete(listener) })
   wb.onGymProgress.mockReturnValue(() => undefined); wb.gymBugList.mockResolvedValue([])
   for (const name of ['setExperimentVerdict', 'applyExperimentAttempt', 'adoptExperimentAttempt', 'saveExperimentRequest', 'createExperiment', 'saveSkill', 'agentRunStop'] as const) wb[name].mockResolvedValue({ ok: true, id: 'saved' })

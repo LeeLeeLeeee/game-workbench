@@ -6,6 +6,8 @@ import { isSkillGuidePath, skillPathRange, type SkillPathLink } from '../../../s
 import type { PlayAssetList } from '../../../shared/types'
 import { eventBase, eventWord, FEEDBACK_LABEL, fires, pieceLength, RESULT_LABEL, triggerText, type Feedback, type MotionEvent } from '../../../shared/skillFeedback'
 import * as edit from '../../../shared/skillStage'
+import { FOLD_WIDTH, foldClock, foldX, MOVE_WORDS, nextMove, setDot, setMs, STATUS_WORDS, type Fold } from '../../../shared/skillStatus'
+import { STATUS_END_MS, STATUS_LIMITS, STATUS_RAMPS, STATUS_STOP_LIMIT, type SkillStatus } from '../../../shared/status/status'
 import type { Art } from '../../assets/character/characterArt'
 import { arrowKeys, drag, StageNumber } from '../../assets/character/pointer'
 import { testShot, type Fight } from './skillFight'
@@ -23,6 +25,16 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 const seconds = (ms: number): string => `${Math.round(ms / 10) / 100}초`
 const same = (a: TimelinePick | null, b: TimelinePick): boolean => JSON.stringify(a) === JSON.stringify(b)
 
+/** What the hit leaves, and how the lane changes it. */
+export interface StatusLane {
+  look: SkillStatus; name: string | null
+  change: (edit: (now: SkillStatus) => SkillStatus) => void
+  pull: (event: ReactPointerEvent, make: (from: SkillStatus, dx: number, dy: number) => SkillStatus, click?: () => void) => void
+  drop: () => void
+}
+/** Room after the band for 「3초 · 멈춤 · 초당 2 · 보스와 주인공은 2초까지」. */
+const RULES_WIDTH = 270
+
 interface Cue {
   what: TimelinePick; label: string; at: number; length: number | null; color: string; off: boolean
   move: (from: SkillFile, by: number) => SkillFile
@@ -31,7 +43,7 @@ interface Cue {
   drop: (from: SkillFile) => SkillFile
 }
 
-export function SkillTimeline({ skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guide, meter, sweep, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo }: {
+export function SkillTimeline({ skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guide, meter, sweep, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status }: {
   /** As shown now, also while something is dragged; `saved` keeps the scale still meanwhile. */
   skill: SkillFile; saved: SkillFile; locked: boolean
   durations: number[]; attack: Art | null; fight: Fight; lead: number; enemy: boolean
@@ -45,6 +57,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
   onNewEvent: (frame: number) => void
   newBox: () => CombatBox
   bar: ReactNode; undo: ReactNode
+  status: StatusLane | null
 }) {
   const [tab, setTab] = useState<Tab>('time')
   const [carry, setCarry] = useState<{ chip: Chip; x: number; y: number; at: number | null } | null>(null)
@@ -65,12 +78,20 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
   const againOf = (of: SkillFile): number => Math.max(of.cooldownMs - castLead(of), endOf(of))
   const pinned = againOf(saved) > endOf(saved) + 1200
   const span = castLead(saved) + (pinned ? endOf(saved) + 400 : againOf(saved)) + 120
-  const scale = clamp((wide - NAMES - 40) / span, 0.2, 1.1), rest = castLead(saved)
-  const X = (clock: number): number => NAMES + (clock + rest) * scale
+  const scale = clamp((wide - NAMES - 40 - (status ? FOLD_WIDTH + RULES_WIDTH - 40 : 0)) / span, 0.2, 1.1), rest = castLead(saved)
+  const plainX = (clock: number): number => NAMES + (clock + rest) * scale, plainClock = (x: number): number => (x - NAMES) / scale - rest
+  let fold: Fold | null = null
+  const X = (clock: number): number => foldX(fold, clock, plainX)
   /** Beside the end of the recovery when it comes no later, so both can be taken hold of. */
   const againX = pinned ? X(endOf(saved) + 400) : Math.max(X(againOf(skill)), X(endOf(skill)) + 16)
-  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 110)
-  const toClock = (clientX: number): number => (clientX - (tracks.current?.getBoundingClientRect().left ?? 0) + (tracks.current?.scrollLeft ?? 0) - NAMES) / scale - rest
+  const touch = fight.hitAt ?? starts[Math.min(skill.hitFrame, durations.length - 1)], hitEnd = status ? touch + status.look.ms : 0
+  if (status) {
+    // Folded past the cast and past what a late shot does as it lands, so that the longest status still fits.
+    const x = Math.max(againX, plainX(touch + Math.max(saved.staging.hitstop, saved.staging.shakeMs)) + 12), clock = plainClock(x)
+    fold = { clock, x, scale: FOLD_WIDTH / Math.max(1, touch + STATUS_LIMITS.ms.max - clock) }
+  }
+  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 110, fold ? fold.x + FOLD_WIDTH + RULES_WIDTH : 0)
+  const toClock = (clientX: number): number => foldClock(fold, clientX - (tracks.current?.getBoundingClientRect().left ?? 0) + (tracks.current?.scrollLeft ?? 0), plainClock)
   const ms = (dx: number): number => dx / scale
 
   const lane = (key: string, name: string, color: string, content: ReactNode): ReactNode => <div key={key} className="st-row" style={{ color }}><span className="st-name">{name}</span>{content}</div>
@@ -93,7 +114,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
         onPointerDown={(event) => pull(event, (now, dx) => make(now, ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => by(now, dx || -dy)))} />
     return <>
       <button type="button" className="st-band" data-band={key} data-on={same(picked as TimelinePick | null, what) || (what.kind === 'box' && box === what.id) || undefined} aria-label={`${label} ${seconds(from)}부터 ${seconds(to)}까지`}
-        style={{ left: X(from), width: Math.max(6, (to - from) * scale), height, background: color }}
+        style={{ left: X(from), width: Math.max(6, X(to) - X(from)), height, background: color }}
         onPointerDown={(event) => { const node = event.currentTarget, high = top && event.clientY - node.getBoundingClientRect().top < 7; pull(event, (now, dx, dy) => high ? top(now, dy) : move(now, ms(dx)), { click: () => pressed(node), look: look ? () => (look === 'from' ? from : to) : undefined }) }}
         onKeyDown={(event) => {
           if (top && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) { event.preventDefault(); change((now) => top(now, event.key === 'ArrowUp' ? -6 : 6)); return }
@@ -147,7 +168,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       <StageNumber text={shots.gapMs ? `${shots.gapMs / 1000}초 사이로 이어 쏨` : '한꺼번에'} value={shots.gapMs / 1000} label="이어 쏘는 사이 초" onValue={(value) => change((now) => edit.setShots(now, { gapMs: value * 1000 }))} /></span>}
   </>)
 
-  const { staging } = skill, touch = fight.hitAt ?? starts[Math.min(skill.hitFrame, cuts - 1)]
+  const { staging } = skill
   const hitName = fight.outcome === 'block' ? '막으면' : '맞으면'
   const stopBy = (now: SkillFile, by: number): SkillFile => setStaging(now, { hitstop: clamp(Math.round(now.staging.hitstop + by), 0, 200) })
   const still = (now: SkillFile): SkillFile => now
@@ -157,6 +178,26 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
   const shakeLane = hits && staging.shake > 0 && lane('shake', '흔들림', COLOR.shake, band({ key: 'shake', what: { kind: 'shake' }, label: '흔들림', from: touch, to: touch + staging.shakeMs, color: COLOR.shake, height: 6 + staging.shake,
     move: still, stop: shakeBy, step: still, stepStop: (now, by) => shakeBy(now, by * 10), drop: (now) => setStaging(now, { shake: 0 }),
     top: (now, dy) => setStaging(now, { shake: clamp(Math.round(now.staging.shake - dy / 6), 1, 12) }) }))
+
+  const statusLane = (): ReactNode => {
+    if (!status || !hits) return null
+    const { look, name } = status, { on } = STATUS_WORDS[look.kind], color = STATUS_RAMPS[look.kind][3], label = name ?? on, what = { kind: 'status' } as const
+    const longer = (dx: number) => (from: SkillStatus): SkillStatus => setMs(from, foldClock(fold, foldX(fold, touch + from.ms, plainX) + dx, plainClock) - touch)
+    return lane('status', label, color, <>
+      <button type="button" className="st-band" data-band="status" data-on={picked?.kind === 'status' || undefined} data-off={fight.outcome !== 'hit' || undefined}
+        aria-label={`${label} ${seconds(look.ms)}${fight.outcome === 'hit' ? '' : `, ${RESULT_LABEL[fight.outcome]}에서는 걸리지 않음`}`} style={{ left: X(touch), width: Math.max(6, X(hitEnd) - X(touch)), height: 18, backgroundColor: color }}
+        onClick={(event) => press(what, label, event.currentTarget)}
+        onKeyDown={(event) => { if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); status.drop() } else arrowKeys((dx, dy) => status.change((now) => setMs(now, now.ms + (dx || -dy) * STATUS_LIMITS.ms.step)))(event) }} />
+      <button type="button" className="st-grip" data-grip="status-stop" aria-label={`${label} 끝`} style={{ left: X(hitEnd) }} onPointerDown={(event) => status.pull(event, (from, dx) => longer(dx)(from))}
+        onKeyDown={arrowKeys((dx, dy) => status.change((now) => setMs(now, now.ms + (dx || -dy) * STATUS_LIMITS.ms.step)))} />
+      {fold && hitEnd > fold.clock && <i className="st-fold" style={{ left: fold.x }} />}
+      <span className="st-rules" style={{ left: Math.max(X(hitEnd), fold?.x ?? 0) + 14 }}>
+        <StageNumber text={`${look.ms / 1000}초`} value={look.ms / 1000} label="걸려 있는 시간 초" onValue={(value) => status.change((now) => setMs(now, value * 1000))} />
+        <button type="button" aria-label={`움직임 ${MOVE_WORDS[look.move]}`} title="누르면 바뀝니다" onClick={() => status.change(nextMove)}>{MOVE_WORDS[look.move]}</button>
+        <StageNumber text={look.damagePerSecond ? `초당 ${look.damagePerSecond}` : '피해 없음'} value={look.damagePerSecond} label="초당 피해" onValue={(value) => status.change((now) => setDot(now, value))} />
+        {look.move === 'stop' && look.ms > STATUS_STOP_LIMIT.stopMs && <small>보스와 주인공은 {STATUS_STOP_LIMIT.stopMs / 1000}초까지</small>}
+      </span></>)
+  }
 
   // ── Marks ──
   const events = skill.motionEvents ?? [], hitClock = fight.hitAt
@@ -200,7 +241,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     (rows[at] ??= []).push(entry)
   })
   const cueLanes = rows.map((entries, row) => lane(`cues-${row}`, row ? '' : '이펙트·소리', COLOR.cue, entries.map(({ cue, index }) => <span key={index} style={{ color: cue.color }}>
-    {cue.length !== null && <i className="st-long" style={{ left: X(cue.at), width: Math.max(2, cue.length * scale) }} />}
+    {cue.length !== null && <i className="st-long" style={{ left: X(cue.at), width: Math.max(2, X(cue.at + cue.length) - X(cue.at)) }} />}
     <button type="button" className="st-cue" data-cue={`${cue.what.kind}:${'index' in cue.what ? cue.what.index : ''}`} data-off={cue.off || undefined} data-on={same(picked as TimelinePick | null, cue.what) || undefined}
       aria-label={`${cue.label} ${seconds(cue.at)}${cue.off ? `, ${RESULT_LABEL[fight.outcome]}에서는 나오지 않음` : ''}`} style={{ left: X(cue.at) }}
       onPointerDown={(event) => { const node = event.currentTarget; pull(event, (now, dx) => cue.move(now, ms(dx)), { click: () => press(cue.what, cue.label, node) }) }}
@@ -234,7 +275,8 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     const area = tracks.current?.getBoundingClientRect()
     return area && event.clientX > area.left && event.clientX < area.right && event.clientY > area.top - 12 && event.clientY < area.bottom ? Math.max(-lead, toClock(event.clientX)) : null
   }
-  const scrub = (event: ReactPointerEvent): void => { const go = (clientX: number): void => seek(clamp(toClock(clientX), -lead, endOf(skill))); go(event.clientX); drag(event, { move: (_dx, _dy, at) => go(at.clientX) }) }
+  const lastClock = status && fight.outcome === 'hit' ? Math.max(endOf(skill), hitEnd + STATUS_END_MS) : endOf(skill)
+  const scrub = (event: ReactPointerEvent): void => { const go = (clientX: number): void => seek(clamp(toClock(clientX), -lead, lastClock)); go(event.clientX); drag(event, { move: (_dx, _dy, at) => go(at.clientX) }) }
 
   // ── Again ──
   const againBy = (now: SkillFile, by: number): SkillFile => ({ ...now, cooldownMs: clamp(Math.round((againOf(now) + castLead(now) + by) / 10) * 10, 0, 60000) })
@@ -266,7 +308,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
         <span className="st-name">{attack ? `컷 ${cuts}` : '동작 없음'}</span>
         {lead > 0 && <div className="st-wait" style={{ left: X(-lead), width: lead * scale }}>{lead * scale > 70 ? `${lead / 1000}초 기다림` : ''}</div>}
         {durations.map((long, frame) => <button key={frame} type="button" className="st-cut" data-frame={frame} data-hit={(hits && frame === skill.hitFrame) || undefined} aria-label={`${frame + 1}번 컷${frame === skill.hitFrame ? ', 맞는 컷' : ''}`} style={{ left: X(starts[frame]), width: Math.max(4, long * scale - 2) }}
-          onPointerDown={(event) => { const node = event.currentTarget; drag(event, { move: (_dx, _dy, at) => seek(clamp(toClock(at.clientX), -lead, endOf(skill))), click: () => { seek(starts[frame]); press({ kind: 'cut', frame }, `${frame + 1}번 컷`, node) } }) }}
+          onPointerDown={(event) => { const node = event.currentTarget; drag(event, { move: (_dx, _dy, at) => seek(clamp(toClock(at.clientX), -lead, lastClock)), click: () => { seek(starts[frame]); press({ kind: 'cut', frame }, `${frame + 1}번 컷`, node) } }) }}
           onContextMenu={(event) => { event.preventDefault(); if (!locked) onNewEvent(frame) }}
           onClick={(event) => { if (event.detail === 0) { seek(starts[frame]); press({ kind: 'cut', frame }, `${frame + 1}번 컷`, event.currentTarget) } }}>{attack && <CutPicture art={attack} frame={frame} width={long * scale - 2} />}</button>)}
         <div className="st-rest" style={{ left: X(motionStop), width: Math.max(2, combat.recoveryMs * scale) }}>{combat.recoveryMs * scale > 44 ? '회복' : ''}</div>
@@ -279,10 +321,10 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       {boxLanes}{shotLane}
       {delivery?.kind === 'area' && goLane('area', '바닥', delivery.lifetimeMs)}
       {WINDOWS.slice(1).map(windowLane)}
-      {touchLane}{shakeLane}{cueLanes}
+      {touchLane}{statusLane()}{shakeLane}{cueLanes}
       {guideLane()}
       {testLine}
-      <i className="st-head" style={{ '--from': `${NAMES + rest * scale}px`, '--scale': `${scale}px` } as CSSProperties} />
+      <i className="st-head" style={{ '--from': `${NAMES + rest * scale}px`, '--scale': `${scale}px`, ...(fold && { '--fold': fold.clock, '--fold-scale': `${fold.scale}px` }) } as CSSProperties} />
     </div></div></div>
     {tab !== 'time' && <div className="st-other">{tab === 'meter' ? meter : sweep}</div>}</div>
     {carry && <span className="st-ghost" data-ok={carry.at !== null || undefined} style={{ left: carry.x, top: carry.y }}>{chips.find(([chip]) => chip === carry.chip)?.[1]}{carry.at !== null && ` · ${seconds(carry.at)}`}</span>}
