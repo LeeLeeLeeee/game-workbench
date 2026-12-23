@@ -5,6 +5,7 @@ import { motionMs } from '../../../shared/characterStage'
 import { isBasePicture } from '../../../shared/animation'
 import { idleMotion } from '../../../shared/motionUse'
 import type { CharacterView, MotionView } from '../../../shared/types'
+import { itemHandFrame, type ItemHold } from '../../../shared/weapon'
 import { dataUrlToBlob, readPixels } from '../sprite'
 
 /** One motion ready to draw: where its painted pixels are in any frame, and the row its feet stand on. */
@@ -65,6 +66,14 @@ export function attackBoxOf(art: CharacterArt | null, motion: string, view: Comb
   const drawn = art?.all.get(motion)
   if (!art || !drawn) return undefined
   return boxForBody(paintedReach(drawn.box, drawn.motion.sheet.frameWidth, drawn.feet, art.scale), view)
+}
+
+/** Where a new shot leaves, from the feet in game px: the hand on this cut, else the middle of the body. */
+export function shotStartOf(art: CharacterArt | null, motion: string, cut: number, hold?: ItemHold): { x: number; y: number } | undefined {
+  if (!art) return undefined
+  const drawn = art.all.get(motion), hand = itemHandFrame(drawn?.motion.hand, cut, hold)
+  if (!drawn || !hand) return { x: 0, y: -art.tall / 2 }
+  return { x: (hand.at[0] + 0.5 - drawn.motion.sheet.frameWidth / 2) * art.scale, y: (hand.at[1] + 0.5 - drawn.feet) * art.scale }
 }
 
 async function artOf(view: CharacterView): Promise<CharacterArt | null> {

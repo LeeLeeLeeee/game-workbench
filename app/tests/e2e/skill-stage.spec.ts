@@ -139,6 +139,25 @@ test('W182: 맞는 쪽은 공격하는 쪽의 상대 역할에서 고른다', as
   await expect(stage().getByRole('button', { name: '맞는 쪽 사냥꾼' })).toBeVisible()
 })
 
+test('W182: 쏘기로 바꾼 탄은 손에서, 손 자리가 없으면 몸 가운데에서 나온다', async () => {
+  const sheet = join(game, 'assets/characters/spear/asset.json'), spear = JSON.parse(readFileSync(sheet, 'utf8'))
+  spear.motions['공격'].hand = { version: 1, source: 'marked', frames: [0, 1, 2, 3].map(() => ({ at: [70, 30], pose: 'held', layer: 'front' })) }
+  writeFileSync(sheet, JSON.stringify(spear))
+  const arrow = readFileSync(path('arrow'), 'utf8')
+  for (const [name, id, at] of [['베기', 'slash', { x: 0, y: -42 }], ['찌르기', 'thrust', { x: 29, y: -53 }]] as const) {
+    await open(name)
+    await stage().getByRole('button', { name: '쏘기', exact: true }).click()
+    await expect.poll(() => read(id).anchors?.muzzle?.[0]).toMatchObject(at)
+    expect(read(id).combat?.delivery).toMatchObject({ kind: 'projectile', origin: 'muzzle' })
+    await page.screenshot({ path: test.info().outputPath(`${id}.png`), animations: 'disabled', scale: 'css' })
+    await page.getByRole('button', { name: '스킬·이펙트', exact: true }).last().click()
+  }
+  // One that was already set to shoot stays as it was.
+  await open('화살')
+  await page.waitForTimeout(300)
+  expect(readFileSync(path('arrow'), 'utf8')).toBe(arrow)
+})
+
 test('안 맞음을 시간줄에 놓고 끝을 끌면, 시험 탄이 그 안에서만 지나간다', async () => {
   await open('베기')
   await drop('safe', 1)

@@ -16,7 +16,7 @@ import { errorText, isEditableTarget } from '../../input'
 import { ignoreKey } from '../../gym/keys'
 import { controlTarget } from '../../ui/decisionKeys'
 import { Button, Icon, Spinner } from '../../ui'
-import { MotionThumb, attackBoxOf, useCharacterArt, type Art } from '../../assets/character/characterArt'
+import { MotionThumb, attackBoxOf, shotStartOf, useCharacterArt, type Art } from '../../assets/character/characterArt'
 import { Face } from '../../assets/character/CharacterScreen'
 import { arrowKeys, drag, Pop, StageNumber, type PopState } from '../../assets/character/pointer'
 import { drawGround } from '../../assets/character/stagePicture'
@@ -62,7 +62,7 @@ export interface SkillStageProps {
   locked: string | null
   onChange: (next: SkillFile) => void
   undo: { can: boolean; run: () => void; canRedo: boolean; redo: () => void }
-  onWay: (kind: 'melee' | 'dash' | 'projectile' | 'area', box?: CombatBox) => void
+  onWay: (kind: 'melee' | 'dash' | 'projectile' | 'area', box?: CombatBox, shotAt?: { x: number; y: number }) => void
   onMotion: (character: string, motion: string) => void
   onRequestMotion?: () => void
   attacker: CharacterView | null; target: CharacterView | null; item: WeaponItem | null
@@ -568,7 +568,7 @@ export function SkillStage(props: SkillStageProps) {
         <button type="button" className="ss-motion" aria-label={`동작 ${now.motion}`} title={now.motion} disabled={locked !== null} onClick={(event) => press({ kind: 'motion' }, '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
         <div><Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} /></div>
       </div>
-      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
+      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
       {!enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
         {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}
