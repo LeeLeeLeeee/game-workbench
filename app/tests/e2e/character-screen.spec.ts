@@ -398,6 +398,25 @@ test('a skill goes onto a weapon by dragging, and its shots are pulled on the pi
   await page.getByRole('button', { name: '끝없이' }).click()
   await expect.poll(made).toEqual({ pick: { skill: 'slash', magazine: 5 } })
 
+  // What the weapon makes of the skill's hit is pulled on its bar, and the result is in sight.
+  const damage = board.getByRole('group', { name: '피해' })
+  const hit = (JSON.parse(readFileSync(join(game, 'assets/skills/slash/skill.json'), 'utf8')) as SkillFile).damage
+  const combat = (): unknown => (JSON.parse(readFileSync(join(game, 'assets/characters/pick/item.json'), 'utf8')) as { combat?: unknown }).combat
+  await expect(damage).toContainText(`베기 ${hit}`)
+  await expect(damage.getByLabel(`맞으면 ${hit}`)).toBeVisible()
+  expect(combat()).toBeUndefined()
+  await drag(damage.getByRole('button', { name: '더하는 피해 0, 끌어서 바꾸기' }), { dx: 36, dy: 0 })
+  await expect.poll(combat).toMatchObject({ damage: { add: expect.any(Number), multiply: 1 }, skills: [] })
+  const { add } = (combat() as { damage: { add: number } }).damage
+  expect(add).toBeGreaterThan(0)
+  await expect(damage.getByLabel(`맞으면 ${hit + add}`)).toBeVisible()
+  await damage.getByRole('button', { name: '피해 1배, 끌어서 바꾸기' }).press('Shift+ArrowRight')
+  await expect.poll(combat).toEqual({ damage: { add, multiply: 1.5 }, skills: [] })
+  await expect(damage.getByLabel(`맞으면 ${Math.round(hit * 1.5 + add)}`)).toBeVisible()
+  await page.keyboard.press('Meta+z')
+  await expect.poll(combat).toEqual({ damage: { add, multiply: 1 }, skills: [] })
+  expect(made()).toEqual({ pick: { skill: 'slash', magazine: 5 } })
+
   // The hero who holds it shows the weapon's skill on Z, and its own Z is kept.
   await open('사냥꾼')
   await expect(button('Z 키, 베기, 광부 곡괭이의 스킬')).toBeVisible()
@@ -466,4 +485,16 @@ test('손을 목록에서 끌어 보스의 몸에 붙이고, 옮기고, 뒤집�
   await expect(stage().getByRole('alert').filter({ hasText: '「fist」' })).toBeVisible()
   await button('없는 손 떼기').click()
   await expect.poll(() => saved('giant')?.parts).toBeUndefined()
+})
+
+test('the speed stays in sight over a long list of skills', async () => {
+  for (let i = 0; i < 6; i++) skill(`more-${i}`, `기술 ${i}`, 'hunter')
+  writeFileSync(file(), JSON.stringify({ version: 1, characters: { hunter: { keys: {} } } }))
+  for (const size of [[1440, 900], [1100, 900]] as [number, number][]) {
+    await launch(size)
+    await open('사냥꾼')
+    const speed = (await button(/^빠르기 1초에 .*눌러서/).boundingBox())!, keys = (await stage().locator('.cs-keys').boundingBox())!
+    expect(speed.y + speed.height).toBeLessThanOrEqual(keys.y)
+    await app.close()
+  }
 })

@@ -44,3 +44,24 @@ it.each([true, false])('keeps the weapon through doors and falls, campfire %s', 
     }
   }, 'weapon-run.gd', 'WEAPON RUN OK')
 }, 90_000)
+
+// What a fallen enemy, a chest and a door give is a weapon like any other, and waits until it is taken.
+it('leaves weapons from enemies, chests and doors lying until they are taken, in every view', async () => {
+  const rooms: Record<string, TestRoom> = {}
+  for (const view of ['side', 'top', 'quarter'] as const) {
+    const [width, height, tileSize] = [14, 7, view === 'quarter' ? 32 : 16]
+    const pass = view === 'side' ? [...Array<string>(6).fill('.'.repeat(width)), '#'.repeat(width)] : Array<string>(height).fill('.'.repeat(width))
+    const at = (x: number): [number, number] => view === 'quarter' ? [(x - 5 + height) * 16, (x + 6) * 8] : [x * 16 + 8, view === 'side' ? 96 : 88]
+    const room = (actors: TestActor[], more: object): TestRoom => ({ view: view === 'top' ? 'top-down' : view, pass, tileSize, actors, more: { assetRoot: 'res://assets', ...more } })
+    const door = (id: string, x: number, to: string, exit: string, more = {}): object => ({ id, cell: [x, 5], link: { room: `${view}_${to}`, exit }, ...more })
+    rooms[`${view}_a`] = room([{ asset: 'hero', at: at(2), tag: 'player' }, { asset: 'friend', at: at(9), tag: 'enemy' }], {
+      itemAssets: { axe: picture('axe'), bow: picture('bow') }, props: [{ name: 'lever', x: 5, y: 5, order: 7, change: { to: 'open', drop: { asset: 'axe' } } }],
+      exits: [door('right', 13, 'b', 'left', { reward: { asset: 'bow' } })] })
+    rooms[`${view}_b`] = room([], { exits: [door('left', 0, 'a', 'right'), door('right', 13, 'c', 'left')] })
+    rooms[`${view}_c`] = room([], { rest: at(7), exits: [door('left', 0, 'b', 'right')] })
+  }
+  await playTestGame(godot, {
+    ...game, weapons: ['pistol', 'sword', 'axe', 'bow'], arms: { ...game.arms, axe: { skill: 'slash' }, bow: { skill: 'shoot' } },
+    settings: { hero: { weapon: 'sword' }, friend: { drops: [{ item: 'pistol' }] } }, published: true, rooms
+  }, 'weapon-gifts.gd', 'WEAPON GIFTS OK')
+}, 90_000)

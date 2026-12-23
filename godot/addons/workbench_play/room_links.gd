@@ -11,7 +11,7 @@ const KEY_RUN := "key_run"
 ## What else one run carries between rooms (W156): hp, the health left (player_life.gd); hasRest, whether a room of the
 ## game has a campfire; start, the scene the run began in; rest, the last campfire passed {room, at, path}; routes,
 ## which way a door with several went {room: {door: {room, exit}}}; rewards, doors whose reward was taken
-## {room: {door: true}}; chests, props that changed and drops taken from them {room: {placement: true}}; counts {asset: n}.
+## {room: {door: true}}; waiting, rewards left lying in a room {room: {door: reward and at}}; chests, props that changed and drops taken from them {room: {placement: true}}; counts {asset: n}.
 ## Only with a campfire in the game: felled and picked {room: {placement: true}}; dropped, what fallen enemies left lying
 ## {room: {placement: [{item, at}]}}. weapon is what the hero holds: {item, loaded, reserve, reloading} (weapons.gd).
 const RUN := "run"
@@ -34,7 +34,7 @@ var _run := {}
 var _room_id := ""
 var _rest: Variant
 var _rest_mark: Campfire
-## The reward of the door the hero came through, lying here until picked up: {asset, role, file, anchor, room, exit}.
+## The reward of the door the hero came through (waiting_rewards keeps it in the room until it is picked up): {asset, role, file, anchor, room, exit}.
 var arrival_reward := {}
 ## Where to put it: in front of the door the hero came in by.
 var reward_spot := Vector2.ZERO
@@ -167,11 +167,23 @@ func take_left(id: String, left: Dictionary) -> void:
 	left_behind().get(id, []).erase(left)
 	_receive({"asset": left.item})
 
-func take_reward() -> void:
-	_run.get_or_add("rewards", {}).get_or_add(arrival_reward.room, {})[arrival_reward.exit] = true
-	var reward := arrival_reward
-	arrival_reward = {}
+## The rewards lying in this room, each {"at": [x, y]} more than arrival_reward: the one the hero comes for now and those
+## it left before, whichever door it comes back through.
+func waiting_rewards() -> Array:
+	if not arrival_reward.is_empty():
+		var waiting := _memory("waiting")
+		var id := _reward_id(arrival_reward)
+		if not waiting.has(id):
+			waiting[id] = arrival_reward.merged({"at": [reward_spot.x, reward_spot.y]})
+	return _run.get("waiting", {}).get(_room_id, {}).values()
+
+func take_reward(reward: Dictionary) -> void:
+	_run.get_or_add("rewards", {}).get_or_add(reward.room, {})[reward.exit] = true
+	_memory("waiting").erase(_reward_id(reward))
 	_receive(reward)
+
+static func _reward_id(reward: Dictionary) -> String:
+	return "%s/%s" % [reward.room, reward.exit]
 
 func _receive(item: Dictionary) -> void:
 	if item.get("role") == "key":
