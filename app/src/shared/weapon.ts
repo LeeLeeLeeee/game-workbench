@@ -81,12 +81,22 @@ export interface MotionHand {
   frames: (HandFrame | null)[]
   hands?: Partial<Record<HoldSide, (HandFrame | null)[]>>
   sideUnknown?: boolean[]
+  /** The hands of a marked one that were set in the game; 'any' is `frames`. Without this it is one hand for every weapon. */
+  edited?: HandTrack[]
 }
+
+export type HandTrack = HoldSide | 'any'
+const handTrack = (hand: MotionHand, hold?: ItemHold): HandTrack => hold?.hand && hand.hands ? hold.hand : 'any'
 
 export function itemHandFrame(hand: MotionHand | undefined, index: number, hold?: ItemHold): HandFrame | null {
   if (!hand) return null
-  if (hand.source === 'marked' || !hold) return hand.frames[index] ?? null
   const fallback = hand.frames[index]
+  if (hand.source === 'marked') {
+    const track = handTrack(hand, hold)
+    if (!hand.edited || track === 'any' && hand.edited.includes(track)) return fallback ?? null
+    if (track !== 'any' && hand.edited.includes(track)) return hand.hands?.[track]?.[index] ?? null
+  }
+  if (!hold) return fallback ?? null
   const frame = hold.hand && hand.hands
     ? hand.hands[hold.hand]?.[index] ?? (hand.sideUnknown?.[index] ? fallback : null)
     : fallback
@@ -107,6 +117,16 @@ export interface HeldWeapons {
 /** Every cut's hand for this item; a motion without any has none on every cut. */
 export function handFrames(hand: MotionHand | undefined, count: number, hold?: ItemHold): (HandFrame | null)[] {
   return Array.from({ length: count }, (_, index) => itemHandFrame(hand, index, hold))
+}
+
+/** The motion's hand with these frames for this weapon. Hands that other weapons use stay as they were received. */
+export function editHand(hand: MotionHand | undefined, frames: MotionHand['frames'], hold?: ItemHold): MotionHand | null {
+  if (!hand) return frames.some(Boolean) ? { version: 1, source: 'marked', frames } : null
+  if (!hand.hands || hand.source === 'marked' && !hand.edited) return { ...hand, source: 'marked', frames }
+  const track = handTrack(hand, hold)
+  const edited = [...new Set([...hand.edited ?? [], track])]
+  return track === 'any' ? { ...hand, source: 'marked', frames, edited }
+    : { ...hand, source: 'marked', hands: { ...hand.hands, [track]: frames }, edited }
 }
 
 /** The hand put on one cut. The first one of a motion goes on all its cuts; a new one takes the pose of the cut before it. */
@@ -154,7 +174,9 @@ export function isMotionHand(value: unknown, frameCount: number, width?: number,
   return validTrack(value.frames) && (value.hands === undefined || isRecord(value.hands) &&
     Object.entries(value.hands).every(([side, frames]) => (side === 'left' || side === 'right') && validTrack(frames))) &&
     (value.sideUnknown === undefined || Array.isArray(value.sideUnknown) && value.sideUnknown.length === frameCount &&
-      [...value.sideUnknown].every(flag => typeof flag === 'boolean'))
+      [...value.sideUnknown].every(flag => typeof flag === 'boolean')) &&
+    (value.edited === undefined || Array.isArray(value.edited) &&
+      [...value.edited].every(track => track === 'left' || track === 'right' || track === 'any'))
 }
 
 /** The rig's IK target already uses the resting frame's top-left origin. */

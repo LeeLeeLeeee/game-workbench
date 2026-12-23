@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CharacterListView, MotionView, WeaponItem } from '../../../shared/types'
-import { itemHandFrame, WEAPON_POSES, type HandFrame, type MotionHand, type WeaponPoint } from '../../../shared/weapon'
+import { editHand, itemHandFrame, WEAPON_POSES, type HandFrame, type MotionHand, type WeaponPoint } from '../../../shared/weapon'
 import { Button } from '../../ui'
 import { heldFrame, useWeaponSheet } from './weaponPreview'
 
@@ -9,7 +9,7 @@ const layerLabel = { front: '몸 앞', back: '몸 뒤' }
 const layers = ['front', 'back'] as const
 
 export function useEquipment(gameId: string, character: string | null, weapons: WeaponItem[] | null, motion: MotionView | null, frame: number,
-  onSaved: (motion: string, hand: MotionHand) => void) {
+  onSaved: (motion: string, hand: MotionHand | undefined) => void) {
   const items = weapons ?? []
   const [selection, setSelection] = useState<string | null>(null)
   const [draft, setDraft] = useState<{ motion: string; frames: MotionHand['frames'] } | null>(null)
@@ -50,13 +50,13 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   const pick = (at: WeaponPoint) => setFrame({ pose: 'held', layer: 'front', ...hand, at })
   const save = async () => {
     if (character === null || !editing || busy) return
-    const value: MotionHand = { version: 1, source: 'marked', frames: draft.frames }
+    const value = editHand(motionHand, draft.frames, item?.hold)
     setBusy(true)
     setError('')
     try {
       const result = await window.wb.saveHand(gameId, character, draft.motion, value)
       if (!result.ok) { setError(result.message); return }
-      onSaved(draft.motion, value)
+      onSaved(draft.motion, value ?? undefined)
       setDraft(null)
     } catch {
       setError('잡는 점 저장 실패')

@@ -7,7 +7,7 @@ import * as rules from '../../../shared/characterStage'
 import { castSkill, stageBody, stepStage, type StageFighter, type StageWorld } from '../../../shared/stageFight'
 import { DEFAULT_TILE_SIZE, isCharacter } from '../../../shared/maker/kinds'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
-import { WEAPON_POSES, placeHand, type HandFrame, type MotionHand, type WeaponPoint, type WeaponPose } from '../../../shared/weapon'
+import { WEAPON_POSES, editHand, handFrames, placeHand, type HandFrame, type MotionHand, type WeaponPoint, type WeaponPose } from '../../../shared/weapon'
 import { errorText, isEditableTarget } from '../../input'
 import { controlTarget } from '../../ui/decisionKeys'
 import { Button, Icon, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp } from '../../ui'
@@ -42,6 +42,7 @@ const HELP: ScreenHelp = { topic: 'motion', items: [
 
 type Carried = { kind: 'skill' | 'motion' | 'weapon'; id: string }
 type Hands = { motion: string; frames: (HandFrame | null)[] }
+type SavedHand = MotionHand | undefined
 type Vars = CSSProperties & Record<`--${string}`, string | number>
 
 export function Face({ row, current, onPick }: { row: CharacterRow; current: boolean; onPick: () => void }) {
@@ -102,8 +103,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   /** The cut whose hand is being put in place; the body holds still on it. */
   const [fitting, setFitting] = useState<{ motion: string; cut: number } | null>(null)
   /** Hands changed here. They go before the asset's own, which may still come from a read older than the last save. */
-  const [handEdits, setHandEdits] = useState<Record<string, Hands['frames']>>({})
-  const putHands = ({ motion, frames }: Hands): void => setHandEdits((edits) => ({ ...edits, [motion]: frames }))
+  const [handEdits, setHandEdits] = useState<Record<string, SavedHand>>({})
+  const putHand = (motion: string, hand: SavedHand): void => setHandEdits((edits) => ({ ...edits, [motion]: hand }))
   const [picked, setPicked] = useState<string | null>(null)
   const [pop, setPop] = useState<PopState | null>(null)
   const [carried, setCarried] = useState<Carried | null>(null)
@@ -129,7 +130,9 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const weaponOf = (name: string | undefined): Weapon | undefined => weapons.all.find(({ item }) => item.name === name)
   const previewWeapon = settings.weapon === undefined ? weaponOf(weapons.previewOnly) : undefined
   const weapon = weaponOf(settings.weapon) ?? previewWeapon
-  const hands = (motion: string): Hands['frames'] => handEdits[motion] ?? handsOf(character, motion, weapon)
+  const handOf = (motion: string): SavedHand => Object.hasOwn(handEdits, motion) ? handEdits[motion] : character.motions.find(({ name }) => name === motion)?.hand
+  const hands = (motion: string): Hands['frames'] =>
+    handFrames(handOf(motion), character.motions.find(({ name }) => name === motion)?.sheet.frameCount ?? 0, weapon?.item.hold)
   const names = save.game?.motionNames ?? CHARACTER_MOTION_DEFAULTS
   const stats = fighterStats(tag, settings)
   const skills = useMemo(() => rules.ownSkills(plays?.skills ?? [], character.name), [plays, character.name])
@@ -316,20 +319,20 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
 
   // ── The weapon and the hand it is held in ──
   const isMissing = settings.weapon !== undefined && weapons.items !== null && !weapons.items.some(({ name }) => name === settings.weapon)
-  const writeHands = async ({ motion, frames }: Hands, before: Hands['frames']): Promise<void> => {
-    putHands({ motion, frames })
-    const hand: MotionHand | null = frames.some(Boolean) ? { version: 1, source: 'marked', frames } : null
-    const result = await window.wb.saveHand(gameId, character.name, motion, hand).catch((error: unknown) => ({ ok: false as const, message: errorText(error) }))
+  const writeHand = async (motion: string, hand: SavedHand, before: SavedHand): Promise<void> => {
+    putHand(motion, hand)
+    const result = await window.wb.saveHand(gameId, character.name, motion, hand ?? null).catch((error: unknown) => ({ ok: false as const, message: errorText(error) }))
     if (result.ok) return
-    putHands({ motion, frames: before })
+    putHand(motion, before)
     setNotice(`손 자리를 저장하지 못했습니다 · ${result.message}`)
   }
+  const edited = ({ motion, frames }: Hands): SavedHand => editHand(handOf(motion), frames, weapon?.item.hold) ?? undefined
   const saveHands = ({ motion, frames }: Hands): void => {
-    const before = hands(motion)
-    if (JSON.stringify(before) === JSON.stringify(frames)) return
-    const go = (): void => void writeHands({ motion, frames }, before)
+    const before = handOf(motion), hand = edited({ motion, frames })
+    if (JSON.stringify(hands(motion)) === JSON.stringify(frames)) return
+    const go = (): void => void writeHand(motion, hand, before)
     go()
-    save.note({ back: () => void writeHands({ motion, frames: before }, frames), forth: go })
+    save.note({ back: () => void writeHand(motion, before, hand), forth: go })
   }
   /** Keeps a point on the frame of the cut being fitted. */
   const onFrame = (motion: string, x: number, y: number): WeaponPoint => {
@@ -359,10 +362,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (!start) return
     openFitting(motion, cut)
     let next = here ? placeHand(frames, cut, start) : frames
-    if (here) putHands({ motion, frames: next })
+    if (here) putHand(motion, edited({ motion, frames: next }))
     drag(event, {
-      move: (dx, dy) => { next = placeHand(frames, cut, onFrame(motion, start[0] + dx * on.facing / on.scale, start[1] + dy / on.scale)); putHands({ motion, frames: next }) },
-      end: (_event, cancelled) => { if (cancelled) putHands({ motion, frames }); else saveHands({ motion, frames: next }) },
+      move: (dx, dy) => { next = placeHand(frames, cut, onFrame(motion, start[0] + dx * on.facing / on.scale, start[1] + dy / on.scale)); putHand(motion, edited({ motion, frames: next })) },
+      end: (_event, cancelled) => { if (cancelled) putHand(motion, handOf(motion)); else saveHands({ motion, frames: next }) },
       click: () => saveHands({ motion, frames: next }),
     })
   }

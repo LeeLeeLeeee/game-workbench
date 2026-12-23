@@ -107,14 +107,17 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	if not frames is Array or frame >= frames.size():
 		return
 	var point: Variant = frames[frame]
-	var manual: bool = hand.get("source") == "marked"
 	var side: Variant = _hold.get("hand")
 	var hands: Variant = hand.get("hands")
-	if not manual and side in ["left", "right"] and hands is Dictionary:
+	var sided: bool = side in ["left", "right"] and hands is Dictionary
+	# "edited" names the hands set in the game; without it a marked hand is one for every weapon.
+	var edited: Variant = hand.get("edited")
+	var manual: bool = hand.get("source") == "marked" and (not edited is Array or (side if sided else "any") in edited)
+	if sided and (not manual or edited is Array):
 		var track: Variant = hands.get(side)
 		var chosen: Variant = track[frame] if track is Array and frame < track.size() else null
 		var side_unknown: Variant = hand.get("sideUnknown")
-		var fallback: bool = (side_unknown is Array and side_unknown.size() == frames.size()
+		var fallback: bool = (not manual and side_unknown is Array and side_unknown.size() == frames.size()
 			and side_unknown[frame] is bool and side_unknown[frame])
 		if chosen != null or not fallback:
 			point = chosen
