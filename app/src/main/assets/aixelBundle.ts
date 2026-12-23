@@ -203,7 +203,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
       const inputs = new Map([['background.png', picture]])
       const hashes = kindHashes(inputs)
       const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes }))
-      return { ...common, kind, picture, width, height, inputs, hash, hashes }
+      return { ...common, kind, picture, ...(raw.pixel === true && { pixel: true as const }), width, height, inputs, hash, hashes }
     }
     const data = readKindBundle(kind, layout, manifest.madeFor, read)
     const hashes = kindHashes(data.inputs)

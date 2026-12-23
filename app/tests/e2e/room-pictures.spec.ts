@@ -30,11 +30,11 @@ const png = (width: number, height: number, color: (x: number, y: number) => num
 }
 
 /** The library with one background, as aixel sends it. */
-function sendBackground(): string {
+function sendBackground(picture = png(640, 384, (x, y) => [x % 256, 30 + y % 200, x > 320 ? 160 : 90, 255]), asset: object = { version: 1, kind: 'background' }): string {
   writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: '작업실', createdAt: '2026-12-23T00:00:00.000Z' }))
   publishAixelBundle(join(library, 'exports', ASSET), 'lib', { assetId: ASSET, kind: 'background', name: '배경 1', profile: { gameId: GAME, version: 1 } }, {
-    'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'background' })),
-    'background.png': png(640, 384, (x, y) => [x % 256, 30 + y % 200, x > 320 ? 160 : 90, 255])
+    'asset.json': Buffer.from(JSON.stringify(asset)),
+    'background.png': picture
   })
   return ASSET
 }
@@ -128,5 +128,43 @@ test('W159: aixel에서 보낸 배경을 방에 놓고 이어 그리면 편집 �
     let worst = 0
     for (let i = 0; i < shown.data.length; i++) worst = Math.max(worst, Math.abs(shown.data[i] - played.data[i]))
     expect(worst, `camera ${corner}`).toBeLessThanOrEqual(MOST)
+  }
+})
+
+test('W175: 도트로 그린 1280×360 배경은 640×360 방에서도 줄지 않고 게임에 1배로 나온다', async () => {
+  test.setTimeout(120_000)
+  // W175_PICTURE: a picture really drawn in aixel, to look at.
+  const picture = process.env.W175_PICTURE ? readFileSync(process.env.W175_PICTURE)
+    : png(1280, 360, (x, y) => [(x * 7) % 256, (y * 5) % 256, (x + y) % 2 ? 200 : 40, 255])
+  const source = PNG.sync.read(picture)
+  writeFileSync(join(game, 'project.godot'), readFileSync(join(game, 'project.godot'), 'utf8').replace('viewport_height=384', 'viewport_height=360'))
+  cpSync(join(APP_DIR, 'tests/fixtures/room-pictures.gd'), join(game, 'room-pictures.gd'))
+  for (const pixel of [true, false]) {
+    const asset = sendBackground(picture, { version: 1, kind: 'background', ...(pixel && { pixel }) })
+    const made = createBlankRoom(game, { view: 'side', tileSize: 40, size: [16, 9] }, 'right')
+    if (!made.ok) throw new Error(made.message)
+    const placed = importRoomBackground({ id: GAME, path: game, aixelLibrary: library }, made.room, asset)
+    if (!placed.ok) throw new Error(placed.message)
+    const opened = openRoom(game, made.room)
+    const saved = saveRoom(game, made.room, randomUUID(), opened.revision, { ...opened.placement, pictures: [{ ...placed.picture, lit: false }] }, false)
+    if (!saved.ok) throw new Error(saved.message)
+    const scene = makeRoomScene(game, made.room, saved.revision, join(APP_DIR, '../godot/addons/workbench_play'))
+    if (!scene.ok) throw new Error(scene.message)
+    await promisify(execFile)(godot, ['--headless', '--path', game, '--import'], { timeout: 60_000 })
+    const shot = join(root, pixel ? 'dots-' : 'plain-')
+    const { stderr } = await promisify(execFile)(godot, ['--path', game, '--audio-driver', 'Dummy', '--resolution', '640x360',
+      '--script', 'res://room-pictures.gd', '--', `res://${scene.scene.path}`, shot, '0'], { timeout: 60_000 })
+    expect(stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+    if (process.env.W175_SHOTS) cpSync(`${shot}0.png`, join(process.env.W175_SHOTS, pixel ? 'godot-dots.png' : 'godot-no-mark.png'))
+    const played = PNG.sync.read(readFileSync(`${shot}0.png`))
+    expect([played.width, played.height]).toEqual([640, 360])
+    // The sky part, over the floor and the player.
+    let same = 0
+    for (let y = 60; y < 160; y++) for (let x = 0; x < 640; x++) {
+      const at = (y * 640 + x) * 4, from = (y * 1280 + x) * 4
+      if ([0, 1, 2].every((i) => Math.abs(played.data[at + i] - source.data[from + i]) <= MOST)) same++
+    }
+    if (pixel) expect(same / 64_000).toBeGreaterThan(0.99)
+    else if (!process.env.W175_PICTURE) expect(same / 64_000).toBeLessThan(0.5)
   }
 })

@@ -52,6 +52,17 @@ it('W159: copies a background sent for this game into the room, byte for byte', 
   expect(importRoomBackground(entry(), room, OTHER)).toMatchObject({ ok: false, message: expect.stringContaining('찾을 수 없습니다') })
 })
 
+it('W175: a background larger than the room is shrunk to it, and one drawn in pixels stays at 1×', () => {
+  const wide = png(1280, 360)
+  send(MINE, 'mine', wide)
+  expect(importRoomBackground(entry(), room, MINE)).toMatchObject({ ok: true, picture: { display: 'smooth', resolution: 2 } })
+  send(MINE, 'mine', wide, { version: 1, kind: 'background', pixel: true })
+  const placed = importRoomBackground(entry(), room, MINE)
+  expect(placed).toMatchObject({ ok: true, picture: { id: 'background-2', at: [0, 0] }, image: { image: { width: 1280, height: 360 } } })
+  expect(placed.ok && placed.picture).not.toHaveProperty('display')
+  expect(placed.ok && placed.picture).not.toHaveProperty('resolution')
+})
+
 it('W159: a background is not an asset to import, so the list and its count leave it out', () => {
   send(MINE, 'mine')
   expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'mine' })).toMatchObject({ state: 'ready', entries: [] })
