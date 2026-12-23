@@ -151,13 +151,14 @@ func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Arra
 
 ## What the attacks a person set do now: "" when none are set, so the enemy thinks as usual, "away" when the hero is out
 ## of its notice, "near" when it has to come nearer, "strike" when it struck.
-func _set_attack(enemy: Dictionary, cells: float) -> String:
+## reaches: false while a flying enemy is not at the hero's height yet.
+func _set_attack(enemy: Dictionary, cells: float, reaches := true) -> String:
 	var list: Variant = CharacterSettings.attacks_at(enemy.settings, enemy.hp, enemy.max_hp)
 	if list == null:
 		return ""
 	if list.is_empty() or cells > enemy.stats.sight:
 		return "away"
-	var chosen := CharacterSettings.attack_at(list, cells)
+	var chosen := CharacterSettings.attack_at(list, cells) if reaches else {}
 	for entry: Dictionary in enemy.plays:
 		if entry.id == chosen.get("skill") and (not entry.thrown or _clear_shot(enemy, entry.play)):
 			_strike(enemy, entry.play)
@@ -262,6 +263,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		enemy.rest_until = 0.0
 		enemy.pictures_node = _enemy_motion(enemy)
 		enemy.plays = []
+		enemy.fly = enemy.settings.get("fly", false)
 		# Enemies stand on the floor and fall like the hero (W60g); _walk moves them left and right.
 		enemy.body = SideBody.new()
 		enemy.body.player_input = false
@@ -462,13 +464,16 @@ func _physics_process(delta: float) -> void:
 	_settle_hero()
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
-		enemy.body.step(delta, 0, false)
+		if not enemy.fly:
+			enemy.body.step(delta, 0, false)
 		enemy.before = enemy.node.position
-		if enemy.body.on_floor:
+		if enemy.fly:
+			_think_flying(enemy, delta)
+		elif enemy.body.on_floor:
 			_think(enemy, delta)
 	_keep_apart(delta)
 	for enemy in enemies:
-		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
+		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.fly and not enemy.body.on_floor)
 	_protect()
 	for fighter: Dictionary in [player] + enemies:
 		fighter.mark_at = fighter.node.position # The skills move them next, as this node's children.
@@ -590,6 +595,44 @@ func _think(enemy: Dictionary, delta: float) -> void:
 			return
 	_patrol(enemy, delta)
 
+## A flying enemy: straight at the hero it notices, down or up to the hero's height to strike, and back to its own spot.
+func _think_flying(enemy: Dictionary, delta: float) -> void:
+	if _busy(enemy) or _clock < enemy.rest_until:
+		return
+	var to: Vector2 = player.node.global_position - enemy.node.global_position
+	var cells: float = to.length() / room.tile_size
+	var level: bool = absf(to.y) <= room.tile_size / 2.0
+	var way := "away" if _down() else _set_attack(enemy, cells, level)
+	if way == "" and not enemy.usual.is_empty():
+		var near: Dictionary = enemy.usual[0]
+		way = "near" if cells <= enemy.stats.sight else "away"
+		for entry: Dictionary in enemy.usual:
+			var reaches: bool = cells <= enemy.stats.thrown_sight and _clear_shot(enemy, entry.play) if entry.thrown \
+				else way == "near" and absf(to.x) <= entry.reach
+			if level and reaches and (not entry.thrown or near.thrown or way == "away"):
+				_strike(enemy, entry.play)
+				way = "strike"
+				break
+	if way in ["near", "strike"]:
+		_face(enemy, to.x < 0.0 if to.x != 0.0 else enemy.left)
+		if way == "near" and to.length() > 1.0:
+			_fly(enemy, to.normalized() * enemy.stats.speed * delta)
+	elif enemy.node.position.y != enemy.home.y:
+		var back: Vector2 = enemy.node.position.move_toward(enemy.home, enemy.stats.patrol * delta) - enemy.node.position
+		_face(enemy, back.x < 0.0 if back.x != 0.0 else enemy.left)
+		_fly(enemy, back)
+	else:
+		_patrol(enemy, delta)
+
+## Each way on its own, so it slides along a wall or a ceiling; false when neither is open.
+func _fly(enemy: Dictionary, step: Vector2) -> bool:
+	var moved := false
+	for part: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
+		if part != Vector2.ZERO and not enemy.body._hits_block(enemy.node.position + part):
+			enemy.node.position += part
+			moved = true
+	return moved
+
 ## Held by the hero's hit or in the middle of a swing.
 func _busy(enemy: Dictionary) -> bool:
 	return player_plays.any(func(play: Node2D) -> bool: return not play.can_act(enemy.id)) \
@@ -656,7 +699,7 @@ func _spread(from_hero: Vector2, _index: int) -> Vector2:
 	return Vector2.LEFT if from_hero.x < 0.0 else Vector2.RIGHT
 
 func _give_way(enemy: Dictionary, push: Vector2) -> void:
-	if not enemy.body.on_floor:
+	if not enemy.fly and not enemy.body.on_floor:
 		return
 	enemy.dir = signf(push.x) # One walking about its spot turns round.
 	_walk(enemy, push.x)
@@ -685,6 +728,8 @@ func _patrol(enemy: Dictionary, delta: float) -> void:
 func _walk(enemy: Dictionary, dx: float) -> bool:
 	if dx == 0.0:
 		return true
+	if enemy.fly:
+		return _fly(enemy, Vector2(dx, 0))
 	var at: Vector2 = enemy.node.position
 	var front := Vector2(at.x + dx + signf(dx) * 4.0, at.y)
 	if room.ledge_at(front).size.x <= 0.0:
