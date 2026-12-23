@@ -1,8 +1,9 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { ARENA_H, arenaProblems, blocked, deliveryOf, simulateArena, type ArenaPoint, type ArenaRules, type ArenaScene, type ArenaShape, type ArenaTarget, type CombatEvent } from '../../shared/arena'
-import { activeHurtboxes, damageForGroup, feedbackTimeBudget, groundAt, itemDamage, objectHitGroups, singleCast } from '../../shared/arenaCombat'
-import { contactPoint, forward, place, rectangle } from '../../shared/arenaGeometry'
+import { activeHurtboxes, damageForGroup, feedbackTimeBudget, itemDamage, objectHitGroups, shotStart, singleCast } from '../../shared/arenaCombat'
+import { contactPoint, rectangle } from '../../shared/arenaGeometry'
 import { DEFAULT_COMBAT, frameAt, type CaseActual, type Expectation, type SkillCase, type SkillChecksFile, type TargetExpectation, type UnavailableCase } from '../../shared/combat'
+import { castLead, castLength, shotsOf } from '../../shared/play/combatPrimitives'
 import { attackBoxes, type SkillFile } from '../../shared/playAssets'
 
 const eventNames: Record<CombatEvent['kind'], string> = { cast: '시전', spawn: '공격 물체 생성', motion: '동작 사건', hit: '명중', block: '방어',
@@ -120,39 +121,39 @@ const pointAt = (x: number, y: number): ArenaPoint => ({ x, y })
 export function defaultSkillCases(skill: SkillFile, targetAsset: string, durations: number[], rules: ArenaRules, intent?: string) {
   const d = deliveryOf(skill)!, c = skill.combat ?? DEFAULT_COMBAT, { view } = rules
   const direct = d.kind === 'melee' || d.kind === 'dash'
-  const legacyMulti = !direct && skill.version === 1 && d.maxHits > 1
+  // How often it hits is not known ahead: the target is pushed between two hits.
+  const legacyMulti = !direct && skill.version === 1 && d.maxHits > 1, many = legacyMulti || shotsOf(skill).count > 1
   const misses = d.kind === 'dash' && !attackBoxes(skill).length ? 0 : 1 // A roll has nobody to miss.
   const preferredY = view === 'side' ? rules.floorY : ARENA_H / 2
   const attacker = { x: 110, y: preferredY }, aim = { x: 155, y: preferredY }
   const facing = { x: 1, y: 0 }, targetFacing = { x: -1, y: 0 }
-  const start = sum(durations.slice(0, skill.activeStart))
-  const end = sum(durations.slice(0, skill.activeEnd + 1))
+  const { count, gapMs } = shotsOf(skill), lead = castLead(skill)
+  const start = lead + sum(durations.slice(0, skill.activeStart))
+  const end = lead + sum(durations.slice(0, skill.activeEnd + 1))
   const groupsForTiming = direct ? new Set(attackBoxes(skill).map(({ group }) => group)).size : skill.version === 2 ? skill.hits?.length ?? 1 : 1
-  const recovery = sum(durations) + c.recoveryMs + skill.staging.hitstop * groupsForTiming
-  const feedbackTime = feedbackTimeBudget(skill, groupsForTiming)
+  const recovery = lead + castLength(skill, durations) + c.recoveryMs + skill.staging.hitstop * groupsForTiming
+  const feedbackTime = feedbackTimeBudget(skill, groupsForTiming * count)
   const scene: ArenaScene = { attacker, aim, targets: [], obstacles: [], inputs: singleCast(aim),
     durationMs: Math.min(15000, Math.max(500, recovery + c.knockMs + c.stunMs + feedbackTime + 1, skill.cooldownMs + 1,
-      start + (direct ? end - start + skill.staging.hitstop + 1 : d.lifetimeMs + feedbackTime + 1))) }
+      start + (direct ? end - start + skill.staging.hitstop + 1 : (count - 1) * gapMs + d.lifetimeMs + feedbackTime + 1))) }
   const boxes: TimedShape[] = []
   if (direct) {
     const definitions = attackBoxes(skill)
     for (let t = start; t < end; t++) {
-      const frame = frameAt(t, durations)
+      const frame = frameAt(t - lead, durations)
       const distance = d.kind === 'dash' ? c.dashDistance * Math.min(1, (t - start) / c.dashMs) : 0
       const origin = pointAt(Math.min(314, attacker.x + distance), attacker.y)
       for (const { box, from, to, group } of definitions) if (from <= frame && frame <= to) {
         boxes.push({ at: t, group, shape: rectangle(skill.version === 1 && view === 'top' ? { ...box, y: -box.height / 2 } : box, origin, facing, view) })
       }
     }
-  } else {
-    const key = d.origin ? groundAt(skill, skill.activeStart, d.origin) : null
-    const origin = key ? place(attacker, key, facing, view) : d.kind === 'area' ? aim : attacker
-    const f = forward(aim.x - origin.x, view === 'side' ? 0 : aim.y - origin.y)
+  } else for (let i = 0; i < count; i++) {
+    const at = start + i * gapMs, { at: origin, way: f } = shotStart({ aim, facing }, attacker, skill, view, frameAt(at - lead, durations), i)
     for (let age = 0; age < d.lifetimeMs; age++) {
       const x = origin.x + (d.kind === 'area' ? 0 : f.x * d.speed * age / 1000)
       const y = origin.y + (d.kind === 'area' ? 0 : f.y * d.speed * age / 1000)
       if (d.kind === 'projectile' && blocked(x, y, d.radius, [])) break
-      for (const group of objectHitGroups(skill, age, d.lifetimeMs)) boxes.push({ at: start + age, group, shape: { kind: 'circle', x, y, radius: d.radius } })
+      for (const group of objectHitGroups(skill, age, d.lifetimeMs)) boxes.push({ at: at + age, group, shape: { kind: 'circle', x, y, radius: d.radius } })
     }
   }
   const cases: SkillCase[] = [], unavailable: UnavailableCase[] = []
@@ -164,7 +165,7 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
   }
   const damageFor = (group: number): number => itemDamage(damageForGroup(skill, group), rules.itemDamage)
   const groups = [...new Set(boxes.map((entry) => entry.group))]
-  const maxDamage = legacyMulti ? damageFor(1) * d.maxHits : sum(groups.map(damageFor))
+  const maxDamage = legacyMulti ? damageFor(1) * d.maxHits : sum(groups.map(damageFor)) * count
   const hp = Math.max(60, maxDamage + 1)
   const target = ({ x, y }: ArenaPoint): ArenaTarget => ({ x, y, id: 'A', hp, resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0, facing: targetFacing })
   const hurtAt = (at: number) => activeHurtboxes({ ...target(pointAt(0, 0)), clock: at, hits: 0, lastHit: -1, stunUntil: 0, stopUntil: 0, vx: 0, vy: 0 }, rules)
@@ -182,9 +183,9 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
   }
   if (inside && first) {
     const groups = [...new Set(boxes.filter((entry) => hit(entry, inside!)).map((entry) => entry.group))]
-    const expected: Expectation = legacyMulti ? { events: [{ kind: 'miss', count: 0 }] } :
+    const expected: Expectation = many ? { events: [{ kind: 'miss', count: 0 }] } :
       { events: [{ kind: 'hit', targetId: 'A', group: first.group, count: 1 }] }
-    if (!legacyMulti && groups.length === 1) {
+    if (!many && groups.length === 1) {
       expected.targets = { A: { damageTaken: damageFor(first.group), hitCount: 1 } }
     }
     add('inside', '앞발 안', { ...scene, targets: [target(inside)] }, expected)
@@ -209,11 +210,11 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
     const x = attacker.x + Math.max(12, d.radius + 4), far = Math.max(x + 24, inside?.x ?? 0)
     if (right > far && far < 312 && boxes[0]?.shape.kind === 'circle' && boxes[0].shape.x + d.radius <= x && boxes.some((b) => hit(b, pointAt(far, preferredY)))) {
       add('wall', '벽 앞', { ...scene, targets: [target(pointAt(far, preferredY))], obstacles: [{ x, y: 0, width: 5, height: ARENA_H, kind: 'terrain' }] },
-        { targets: { A: { damageTaken: 0, unchangedPosition: true } }, events: [{ kind: 'wall', count: 1 }] })
+        { targets: { A: { damageTaken: 0, unchangedPosition: true } }, ...(many ? {} : { events: [{ kind: 'wall' as const, count: 1 }] }) })
     } else skip('wall', '벽 앞', '투사체 원점과 도달 가능한 대상 사이에 벽을 배치할 공간이 없습니다.')
   } else if (inside && inside.x >= attacker.x + 14 && inside.x <= 304 && c.knockDirection === 'away' && skill.staging.knockback > 2 && c.knockMs) {
     const wallX = inside.x + 9
-    const events: Expectation['events'] = legacyMulti ? [{ kind: 'miss', count: 0 }] :
+    const events: Expectation['events'] = many ? [{ kind: 'miss', count: 0 }] :
       [{ kind: 'hit', targetId: 'A', group: first!.group, count: 1 }]
     add('wall', '벽 앞', { ...scene, targets: [target(inside)], obstacles: [{ x: wallX, y: 0, width: 7, height: ARENA_H, kind: 'terrain' }] },
       { wall: { targetId: 'A', edgeX: wallX }, events })

@@ -147,6 +147,8 @@ func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Arra
 			var play := _chosen_play(enemy, skills, one.skill, plays)
 			if play != null:
 				attacks.append({"id": one.skill, "play": play, "reach": _reach(play.skill), "thrown": _kind(play.skill) == "projectile"})
+	for attack in attacks:
+		attack.play.combat.erase("aim") # The mouse is the player's: an enemy aims at the hero as before.
 	return attacks
 
 ## What the attacks a person set do now: "" when none are set, so the enemy thinks as usual, "away" when the hero is out
@@ -413,7 +415,10 @@ func _cast(play: Node2D) -> bool:
 		return false
 	if play != player_auto and _swings_other(play):
 		return false
-	return play.cast(_aim(play))
+	var aim := _aim(play)
+	if _by_mouse(play):
+		_turn_hero(aim.x - player.node.global_position.x)
+	return play.cast(aim)
 
 func _swings_other(play: Node2D) -> bool:
 	return player_plays.any(func(other: Node2D) -> bool: return other != play and other != player_auto and _swinging(other))
@@ -422,11 +427,44 @@ func _swings_other(play: Node2D) -> bool:
 static func _swinging(play: Node2D) -> bool:
 	if play.state.casts.is_empty() or play.state.casts.back().ready:
 		return false
-	var length: int = play.durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
+	var length: float = play.durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
+	if play.combat.get("shots") is Dictionary and _kind(play.skill) == "projectile": # The last shot can leave after the motion.
+		var start: float = play.durations.slice(0, play.skill.activeStart).reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
+		length = maxf(length, start + (play.combat.shots.count - 1) * play.combat.shots.get("gapMs", 0))
 	return play.state.casts.back().clock < length + play.combat.recoveryMs or play.state.time < play.state.stopUntil
 
-func _aim(_play: Node2D) -> Vector2:
+func _aim(play: Node2D) -> Vector2:
+	if _by_mouse(play):
+		return _mouse_at()
 	return player.node.global_position + Vector2(-16.0 if _facing_left(player) else 16.0, 0.0)
+
+## A skill that shoots toward the mouse (combat.aim).
+static func _by_mouse(play: Node2D) -> bool:
+	return play.combat.get("aim") == "mouse"
+
+## The mouse in the room, also through the pixel screen and the camera.
+func _mouse_at() -> Vector2:
+	if is_instance_valid(_host) and _host.has_method("screen_to_game"):
+		return _host.screen_to_game(get_tree().root.get_mouse_position())
+	return get_global_mouse_position()
+
+func _turn_hero(way: float) -> void:
+	if way == 0.0:
+		return
+	if _body() == null:
+		_face(player, way < 0.0)
+		return
+	player.left = way < 0.0
+	_body().held_facing = -1 if way < 0.0 else 1
+	_body()._face(_body().held_facing)
+
+## A hero that walks one way and shoots the other keeps looking where it shoots until the swing is over.
+func _hold_aim() -> void:
+	if _body() != null:
+		_body().held_facing = 0
+	for play in player_plays:
+		if _by_mouse(play) and _swinging(play):
+			_turn_hero(play.state.casts.back().facing.x)
 
 ## Whether this play's frames go on the character now: a skill from a key comes before the one without.
 func _takes_picture(fighter: Dictionary, play: Node2D) -> bool:
@@ -487,6 +525,7 @@ func _physics_process(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if not player.is_empty() and is_instance_valid(player.node):
 		_stop_at_walls()
+		_hold_aim()
 
 ## The skills of a side room know no walls (its floor would count as one), so whoever a dash or a push moved since the
 ## last look stops in front of the first wall on the way.
@@ -539,8 +578,8 @@ static func _part_left(play: Node2D, name: String) -> float:
 	var part: Variant = play.combat.get(name)
 	if not part is Dictionary:
 		return 0.0
-	var clock := 0
-	if not play.get("_pending_fire"): # Cast in this very frame.
+	var clock := mini(0, int(play.combat.get("warn", {}).get("fromMs", 0))) # Cast in this very frame.
+	if not play.get("_pending_fire"):
 		if play.state.casts.is_empty():
 			return 0.0
 		clock = play.state.casts.back().clock
@@ -982,6 +1021,8 @@ func _draw_shots_for(play: Node2D) -> void:
 		if _has_projectile_picture(play, shot.id):
 			continue
 		var center := to_local(_shot_position(Vector2(shot.x, shot.y)))
+		if room.view != "side":
+			center.y -= float(play.combat.get("shotHeight", 0))
 		draw_circle(center, float(play.delivery.radius), Color("d4d4d5"))
 
 func _shot_position(position: Vector2) -> Vector2:
@@ -999,7 +1040,7 @@ func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
 		return false
 	for layer: Dictionary in baked.get("_layers"):
 		var sprite: Variant = layer.get("sprite")
-		if layer.get("attach") == "projectile" and layer.cast.id == shot_id and is_instance_valid(sprite) \
+		if layer.get("attach") == "projectile" and layer.get("shot", layer.cast).id == shot_id and is_instance_valid(sprite) \
 			and sprite.texture != null and sprite.is_visible_in_tree():
 			return true
 	return false

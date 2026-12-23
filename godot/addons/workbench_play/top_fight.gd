@@ -95,6 +95,11 @@ static func _facing_boxes(skill: Dictionary) -> Dictionary:
 	return result
 
 func _aim(play: Node2D) -> Vector2:
+	if _by_mouse(play):
+		# The pointer is over the drawing: a raised floor lifts it, and the shot's picture flies above the ground it hits.
+		var at := _mouse_at()
+		at.y += float(play.combat.get("shotHeight", 0)) + (room.height_at(player.node.position) if room.view == "quarter" else 0.0)
+		return at
 	return player.node.global_position + facing * (SHOT_AIM if play.delivery.get("kind") == "projectile" else 16.0)
 
 func _physics_process(delta: float) -> void:
@@ -131,6 +136,11 @@ func _track_hero() -> void:
 		return
 	if absf(moved.x) > 0.001 and (moved.x < 0.0) != player.left:
 		_face(player, moved.x < 0.0)
+
+## The swing's picture follows the way it goes, so only a hero without pictures of its own turns here.
+func _turn_hero(way: float) -> void:
+	if way != 0.0 and _character_motion(player) == null and (way < 0.0) != player.left:
+		_face(player, way < 0.0)
 
 ## Distance in cells between two room points (diamond cells in a quarter room).
 func cells_between(a: Vector2, b: Vector2) -> float:

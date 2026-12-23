@@ -40,6 +40,8 @@ export const DEFAULT_COMBAT: CombatSettings = {
   dashDistance: 48, dashMs: 180, hitstopTarget: 'both', stunMs: 320, recoveryMs: 180,
   knockMs: 220, knockEase: 'out', knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55
 }
+/** Room for a boss a few hundred px tall. Apps before W158 refuse a file with a box past 256. */
+export const MAX_BOX = 1024
 export interface CombatBox {
   x: number; y: number; width: number; height: number
   /** Unscaled sheet row used as y=0 when the box was proposed. */

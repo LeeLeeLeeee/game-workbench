@@ -1,7 +1,7 @@
 import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type CombatEvent } from './arena'
-import { arenaRules, feedbackTimeBudget, itemDamage, laneArena } from './arenaCombat'
-import { attackBoxes, deliveryOf, frameAt } from './play/combatPrimitives'
-import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatView, type SkillFile } from './play/types'
+import { arenaRules, feedbackTimeBudget, itemDamage, laneArena, warnShapes } from './arenaCombat'
+import { attackBoxes, castLead, castLength, deliveryOf, frameAt, shotsOf } from './play/combatPrimitives'
+import { COMBAT_FLOOR, DEFAULT_COMBAT, MAX_BOX, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatView, type SkillFile } from './play/types'
 import { HEX_COLOR, isRecord } from './validators'
 
 export { frameAt } from './play/combatPrimitives'
@@ -22,7 +22,7 @@ export interface CombatSample {
   targetState: 'idle' | 'stunned' | 'dead'
   phase: string; next: string; hitstop: boolean; targetCanAct: boolean
   hitbox: CombatBox; hurtbox: CombatBox
-  attackShapes?: ArenaShape[]; hurtShapes?: ArenaShape[]; targetClock?: number; shots?: import('./arena').ArenaShot[]
+  attackShapes?: ArenaShape[]; hurtShapes?: ArenaShape[]; warnShapes?: ArenaShape[]; targetClock?: number; shots?: import('./arena').ArenaShot[]
 }
 export interface CombatReplayData {
   samples: CombatSample[]; hitAt: number | null; wallAt: number | null; total: number
@@ -84,20 +84,21 @@ function skillAdditionProblems(v: Record<string, unknown>): string[] {
  * Visual preview only; Godot's independent physics probe is run separately. Timers use their own actor clocks.
  */
 export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: number[], obstacle: CombatBox | null = null, facing = 1, rules?: ArenaRules): CombatReplayData {
-  const c = skill.combat ?? DEFAULT_COMBAT
+  const c: NonNullable<SkillFile['combat']> = skill.combat ?? DEFAULT_COMBAT
   const times = durations.length ? durations : [100]
   const start = times.slice(0, skill.activeStart).reduce((a, b) => a + b, 0)
-  const motionEnd = times.reduce((a, b) => a + b, 0)
-  const total = Math.max(motionEnd + c.recoveryMs + skill.staging.hitstop, skill.cooldownMs, start + c.dashMs + c.stunMs + c.knockMs + 500)
+  const lead = castLead(skill), motionEnd = lead + castLength(skill, times), { count, gapMs } = shotsOf(skill)
+  const total = Math.max(motionEnd + c.recoveryMs + skill.staging.hitstop, skill.cooldownMs, lead + start + c.dashMs + c.stunMs + c.knockMs + 500)
   const delivery = deliveryOf(skill)
   const activeRules = rules ?? (skill.version === 2 ? arenaRules('side', scene) : undefined)
   if (activeRules && delivery) {
     const object = delivery.kind === 'projectile' || delivery.kind === 'area'
     const groups = object ? skill.version === 2 ? skill.hits?.length ?? 1 : 1 : new Set(attackBoxes(skill).map(({ group }) => group)).size
-    const base = object ? Math.max(total, start + delivery.lifetimeMs + c.knockMs + c.stunMs + skill.staging.hitstop) :
+    const base = object ? Math.max(total, lead + start + (count - 1) * gapMs + delivery.lifetimeMs + c.knockMs + c.stunMs + skill.staging.hitstop) :
       total + Math.max(0, groups - 1) * skill.staging.hitstop
-    const length = skill.version === 2 ? Math.min(15000, base + feedbackTimeBudget(skill, groups)) : base
-    const states = simulateArena(skill, c, laneArena(scene, length + 1, obstacle, facing), times, activeRules, false, true)
+    const length = skill.version === 2 ? Math.min(15000, base + feedbackTimeBudget(skill, groups * count)) : base
+    const lane = laneArena(scene, length + 1, obstacle, facing)
+    const states = simulateArena(skill, c, lane, times, activeRules, false, true)
     const final = states.at(-1)!
     const contacts = final.eventsV2 ?? []
     const hitAt = contacts.find((event) => event.kind === 'hit')?.time ?? null
@@ -115,7 +116,7 @@ export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: 
           active ? '공격 판정 중' : state.time < state.readyAt ? '다시 시전할 수 있을 때까지 대기' : '다시 시전 가능',
         hitstop, targetCanAct: targetState === 'idle' && state.time >= target.stopUntil,
         hitbox: worldBox(skill.hitbox, state.x, facing), hurtbox: worldBox(scene.hurtbox, target.x),
-        attackShapes: state.attackShapes, hurtShapes: state.hurtShapes, targetClock: target.clock, shots: state.shots }
+        attackShapes: state.attackShapes, hurtShapes: state.hurtShapes, ...(c.warn && { warnShapes: warnShapes(state, lane, skill, times, activeRules.view) }), targetClock: target.clock, shots: state.shots }
     })
     return { samples, hitAt, wallAt, total: length, events: contacts, contacts, frameEntries: final.frameEntries }
   }
@@ -245,8 +246,8 @@ export function combatSceneProblems(value: unknown): string[] {
   if (!isRecord(box)) return [...errors, '피격 영역이 없습니다.']
   const b = box
   for (const key of ['x', 'y', 'width', 'height']) {
-    const n = b[key], min = key === 'width' || key === 'height' ? 1 : -256
-    if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > 256) errors.push(`hurtbox.${key}: ${min}–256 정수여야 합니다`)
+    const n = b[key], min = key === 'width' || key === 'height' ? 1 : -MAX_BOX
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > MAX_BOX) errors.push(`hurtbox.${key}: ${min}–${MAX_BOX} 정수여야 합니다`)
   }
   const reactions = s.reactions
   if (!isRecord(reactions)) return [...errors, '피격 동작 연결 정보가 없습니다.']

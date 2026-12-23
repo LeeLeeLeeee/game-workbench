@@ -1,4 +1,4 @@
-import { ARENA_H, ARENA_W, DEFAULT_DELIVERY, type ArenaArea, type AttackBox, type CombatBox, type Delivery, type SkillFile } from './types'
+import { ARENA_H, ARENA_W, DEFAULT_DELIVERY, type ArenaArea, type AttackBox, type CombatBox, type Delivery, type SkillFile, type SkillShots } from './types'
 
 export function attackBoxes(skill: SkillFile): AttackBox[] {
   return skill.version === 1 ? [{ id: 'legacy', from: skill.activeStart, to: skill.activeEnd, group: 1, box: skill.hitbox }] : skill.hitboxes ?? []
@@ -16,6 +16,27 @@ export function deliveryOf(skill: SkillFile): Delivery | null {
   const kind = skill.version === 1 && delivery.kind === 'melee' && (skill.combat?.dashDistance ?? 0) > 0 ? 'dash' : delivery.kind
   return { ...DEFAULT_DELIVERY, ...delivery, kind }
 }
+
+const sum = (ns: number[]): number => ns.reduce((a, b) => a + b, 0)
+
+/** How long the attacker stands on its first frame before the motion begins (a warning that starts below 0). */
+export const castLead = (skill: SkillFile): number => Math.max(0, -(skill.combat?.warn?.fromMs ?? 0))
+
+/** The shots of one cast; anything but a projectile makes one. */
+export function shotsOf(skill: SkillFile): Required<SkillShots> {
+  const shots = deliveryOf(skill)?.kind === 'projectile' ? skill.combat?.shots : undefined
+  return { count: shots?.count ?? 1, spreadDeg: shots?.spreadDeg ?? 0, gapMs: shots?.gapMs ?? 0 }
+}
+
+/** From the first frame to the end of the motion, or to the last shot when that leaves later. Recovery follows. */
+export function castLength(skill: SkillFile, durations: number[]): number {
+  const { count, gapMs } = shotsOf(skill)
+  return Math.max(sum(durations), sum(durations.slice(0, skill.activeStart)) + (count - 1) * gapMs)
+}
+
+/** How far shot `index` turns from where the cast aims, in degrees. A full circle keeps the first and last apart. */
+export const shotAngle = (index: number, { count, spreadDeg }: Required<SkillShots>): number =>
+  count < 2 ? 0 : spreadDeg === 360 ? index * 360 / count - 180 : (index / (count - 1) - 0.5) * spreadDeg
 
 const DEFAULT_AREA: ArenaArea = { width: ARENA_W, top: 0 }
 export const blocked = (x: number, y: number, radius: number, boxes: CombatBox[], area: ArenaArea = DEFAULT_AREA): boolean => x < radius || y < area.top + radius || x > area.width - radius || y > ARENA_H - radius || boxes.some((b) => x + radius > b.x && x - radius < b.x + b.width && y + radius > b.y && y - radius < b.y + b.height)

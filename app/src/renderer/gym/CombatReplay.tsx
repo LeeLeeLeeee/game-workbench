@@ -23,6 +23,8 @@ import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, dra
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
 import { idleMotion } from '../../shared/motionUse'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
+import { castLead, castLength } from '../../shared/play/combatPrimitives'
+import { atShot, drawWarning, trailStamps } from './skillExtras'
 
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
 
@@ -66,7 +68,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
   const replay = useMemo(() => simulateCombat(bundle.skill, scene, a ? durationsOf(a) : [100], obstacle, 1, rules), [bundle.skill, scene, a, obstacle, rules])
   const motionEnd = (a ? durationsOf(a) : [100]).reduce((sum, ms) => sum + ms, 0)
-  const castMs = Math.max(bundle.skill.cooldownMs, motionEnd + c.recoveryMs)
+  const castMs = Math.max(bundle.skill.cooldownMs, castLead(bundle.skill) + castLength(bundle.skill, a ? durationsOf(a) : [100]) + c.recoveryMs)
   const weaponEnd = replay.samples.findLast((sample) => sample.attackerTime < motionEnd)?.time ?? 0
   const weaponPointAt = (at: number) => {
     const sample = combatSample(replay, Math.min(at, weaponEnd))
@@ -254,15 +256,19 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
           const layers = body.version === 2 && spawn && replay.contacts ? combatLayerOptions(bundle.skill, null, spawn, replay.contacts, (at) => ({
             ...layerSample(at), projectile: combatSample(replay, at).shots?.find(({ id }) => id === shot.id)
           }), weaponAt, () => weaponEnd) : {}
-          drawEffect(ctx, body, age, shot, {
+          atShot(ctx, bundle.skill, view, shot, () => drawEffect(ctx, body, age, shot, {
             seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [], sheets: images, projectileBody: true,
             pass, palettes, untilEnd: delivery.lifetimeMs, trailAt: (sinceSpawn) => trail(shot.born + sinceSpawn), ...layers
-          })
+          }))
         } else if (pass === 'front') {
           ctx.fillStyle = shot.kind === 'area' ? '#ffffff22' : '#d4d4d5'
-          ctx.beginPath(); ctx.arc(shot.x, shot.y, delivery.radius, 0, Math.PI * 2); ctx.fill()
+          atShot(ctx, bundle.skill, view, shot, () => { ctx.beginPath(); ctx.arc(shot.x, shot.y, delivery.radius, 0, Math.PI * 2); ctx.fill() })
         }
       }
+    }
+    drawWarning(ctx, sample.warnShapes ?? [], time)
+    if (armed) for (const { pose, alpha } of trailStamps(bundle.skill, a ? durationsOf(a) : [], replay.samples, time, (old) => old.attackerTime)) {
+      sprite(ctx, armed, pose.frame, pose.attackerX - armed.frameWidth / 2, COMBAT_FLOOR - armed.frameHeight, false, 0, alpha)
     }
     drawEffects('behind')
     drawShots('behind')

@@ -119,6 +119,7 @@ func request(id: String, attach: String, offset: Vector2, event: Dictionary, cas
 		var invocation := {"id":id,"data":data,"attach":layer_attach,"offset":offset,
 			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile",
 			"projectile_picture":projectile_picture,"legacy_picture":legacy_picture}
+		if invocation.body: invocation.shot = _shot_of(cast, event)
 		var trigger = data.layer.get("trigger")
 		if not legacy_picture and trigger is Dictionary:
 			_waiting.append(invocation)
@@ -144,6 +145,12 @@ func _schedule(invocation: Dictionary, event: Dictionary) -> void:
 		entry.end = entry.start + ceili(float(lasts.ms) / loop_ms) * loop_ms
 	_layers.append(entry)
 
+## The shot whose body this is. A cast can let several go, and each one's picture follows and ends with its own.
+static func _shot_of(cast: Dictionary, event: Dictionary):
+	for shot in cast.get("shots", []):
+		if shot.id == event.get("attackId"): return shot
+	return cast.shot
+
 ## The layer's lasts ("once", "cast" or {"ms"}), or null for an old layer, the projectile body and a legacy picture.
 static func _lasts(entry: Dictionary) -> Variant:
 	if entry.body or entry.legacy_picture: return null
@@ -166,6 +173,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 		for event in events:
 			if event.castId != invocation.cast.id or event.kind != trigger.kind: continue
 			if event.time < invocation.event.time or event.get("seq", 0) < invocation.event.get("seq", 0): continue
+			if invocation.body and event.kind in ["hit", "block", "kill"] and event.attackId != invocation.event.attackId: continue
 			if trigger.kind == "motion" and event.get("motionId") != trigger.id: continue
 			_schedule(invocation, event)
 	_waiting = _waiting.filter(func(entry): return not entry.cast.done or not entry.cast.ready)
@@ -180,7 +188,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 		var once: bool = _lasts(entry) is String and _lasts(entry) == "once"
 		var timed: bool = entry.has("end")
 		# "once" plays one loop; {ms} loops until its end whatever the cast does; "cast" and old layers finish the loop the cast ends in.
-		var ended: bool = false if timed else (entry.cast.done if entry.body else entry.cast.ready)
+		var ended: bool = false if timed else (entry.shot.done if entry.body else entry.cast.ready)
 		while now >= entry.edge:
 			entry.frame += 1
 			if entry.frame == cells.frameCount:
@@ -193,9 +201,11 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 		var layer: Dictionary = entry.data.layer
 		if not entry.has("sprite") or entry.projectile_picture or entry.attach == "weapon" or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
 			# Use the live shot every frame and project it onto the room floor for drawing.
-			var anchor = core.vec(entry.cast.shot) if entry.projectile_picture else owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
+			var anchor = core.vec(entry.shot) if entry.projectile_picture else owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
 			if entry.projectile_picture and owner.has_method("projectile_display_position"):
 				anchor = owner.projectile_display_position(anchor)
+			elif entry.body and entry.attach == "projectile" and anchor != null:
+				anchor.y -= owner.shot_height()
 			if anchor == null:
 				if not entry.has("sprite"): continue
 			else:
@@ -210,6 +220,11 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 					entry.sprite = sprite
 				var offsets := Vector2(layer.get("offsetX", 0), layer.get("offsetY", 0))
 				entry.sprite.global_position = core.placed(anchor, entry.offset + offsets, facing)
+				if entry.body and owner.turns_shots():
+					var way := Vector2(entry.shot.vx, entry.shot.vy)
+					var back: bool = entry.flip and way.x < 0
+					entry.sprite.scale.x = absf(entry.sprite.scale.x) * (-1.0 if back else 1.0)
+					entry.sprite.rotation = (-way).angle() if back else way.angle()
 		entry.sprite.texture = entry.data.textures[entry.frame]
 		live.append(entry)
 	_layers = live

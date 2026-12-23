@@ -1,10 +1,12 @@
 import { idleMotion } from './motionUse'
-import type { ArenaCast, ArenaMotion, ArenaRules, ArenaShape, ArenaState, ArenaVictim, CombatEvent } from './arena'
+import type { ArenaCast, ArenaMotion, ArenaRules, ArenaShape, ArenaShot, ArenaState, ArenaVictim, CombatEvent } from './arena'
 import { contactPoint, forward, place, rectangle } from './arenaGeometry'
-import { attackBoxes, blocked, deliveryOf, frameAt, moveArena } from './play/combatPrimitives'
+import { attackBoxes, blocked, castLead, castLength, deliveryOf, frameAt, moveArena, shotAngle, shotsOf } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_SCENE, TOP_HURTBOX, type ArenaInput, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatSettings, type CombatView, type SkillEffect, type SkillFile } from './play/types'
 import { FEEDBACK_LABEL, motionWord, pieceLength, type DefaultRole } from './skillFeedback'
 
+/** A cast's first shot has the cast's own number; the others are this much apart, so no two share one. */
+const SHOT_IDS = 1_000_000
 const point = (p: ArenaPoint): ArenaPoint => ({ x: p.x, y: p.y })
 const total = (durations: number[]): number => durations.reduce((sum, ms) => sum + ms, 0)
 
@@ -84,29 +86,71 @@ export function feedbackTimeBudget(skill: SkillFile, groups: number): number {
   return pause + Math.max(0, ...pieces.map((piece) => piece.delayMs + (pieceLength(piece) ?? 0)))
 }
 
+/** Where shot `index` of a cast starts and which way it goes, in the frame it leaves in. */
+export function shotStart(cast: Pick<ArenaCast, 'aim' | 'facing' | 'way'>, s: ArenaPoint, skill: SkillFile, view: CombatView, frame: number, index: number): { at: ArenaPoint; way: ArenaPoint; first: ArenaPoint } {
+  const d = deliveryOf(skill)!, side = view === 'side', mouse = skill.combat?.aim === 'mouse'
+  const local = d.origin && groundAt(skill, frame, d.origin)
+  const at = local ? place(s, local, cast.facing, view) : d.kind === 'area' ? cast.aim : point(s)
+  const aimed = (): ArenaPoint => {
+    const to = { x: cast.aim.x - at.x, y: side && !mouse ? 0 : cast.aim.y - at.y }
+    // The pointer between the body and the place shots leave from must not turn the shot back.
+    if (mouse && to.x * (cast.aim.x - s.x) + to.y * (cast.aim.y - s.y) <= 0) return cast.facing
+    return forward(to.x, to.y, cast.facing)
+  }
+  const first = cast.way ?? aimed()
+  const turn = shotAngle(index, shotsOf(skill)) * Math.PI / 180 * (side && cast.facing.x < 0 ? -1 : 1)
+  const way = turn ? { x: first.x * Math.cos(turn) - first.y * Math.sin(turn), y: first.x * Math.sin(turn) + first.y * Math.cos(turn) } : first
+  return { at, way, first }
+}
+
+/** What the attack on show will reach, while its 예고 lasts: the boxes, the way each shot flies, or the ground it covers. */
+export function warnShapes(s: ArenaState, scene: Pick<ArenaScene, 'obstacles' | 'area'>, skill: SkillFile, durations: number[], view: CombatView): ArenaShape[] {
+  const cast = s.casts?.at(-1), warn = skill.combat?.warn, c = skill.combat, d = deliveryOf(skill)
+  if (!cast || !warn || !c || !d || cast.clock < warn.fromMs || cast.clock >= Math.min(warn.toMs, total(durations))) return []
+  const until = (frame: number): number => total(durations.slice(0, frame)), start = until(skill.activeStart)
+  if (d.kind === 'melee' || d.kind === 'dash') {
+    const moved = (at: number): number => d.kind === 'dash' ? c.dashDistance * Math.max(0, Math.min(1, (at - start) / c.dashMs)) : 0
+    return attackBoxes(skill).map(({ from, to, box }) => {
+      const near = moved(Math.max(start, until(from))) - moved(cast.clock)
+      const far = moved(Math.min(until(skill.activeEnd + 1), until(to + 1)) - 1) - moved(cast.clock)
+      return rectangle({ ...box, x: box.x + near, width: box.width + far - near }, s, cast.facing, view)
+    })
+  }
+  const { count, gapMs } = shotsOf(skill), reach = d.speed * d.lifetimeMs / 1000, step = Math.max(4, d.radius)
+  return Array.from({ length: count }, (_, i): ArenaShape => {
+    const { at, way } = shotStart(cast, s, skill, view, frameAt(start + i * gapMs, durations), i)
+    if (d.kind === 'area') return { kind: 'circle', ...point(at), radius: d.radius }
+    let length = 0
+    while (length < reach && !blocked(at.x + way.x * length, at.y + way.y * length, d.radius, scene.obstacles, scene.area)) length += step
+    return rectangle({ x: -d.radius, y: -d.radius, width: Math.min(length, reach) + d.radius * 2, height: d.radius * 2 }, at, way, 'top')
+  })
+}
+
 export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFile, c: CombatSettings, durations: number[], input: ArenaInput, rules: ArenaRules): void {
   const d = deliveryOf(skill)!
   const time = s.time, side = rules.view === 'side', direct = d.kind === 'melee' || d.kind === 'dash'
-  const motionEnd = total(durations), start = total(durations.slice(0, skill.activeStart)), end = total(durations.slice(0, skill.activeEnd + 1))
+  const motionEnd = castLength(skill, durations), start = total(durations.slice(0, skill.activeStart)), end = total(durations.slice(0, skill.activeEnd + 1))
+  const shots = shotsOf(skill)
   const casts = s.casts ??= [], events = s.eventsV2 ??= []
   const pieces = skill.version === 2 ? skill.feedbacks ?? [] : []
   let pending = s.pendingFeedback ??= []
-  const makeEvent = (cast: ArenaCast, kind: CombatEvent['kind'], label: string, extras: Partial<CombatEvent> = {}, target?: ArenaVictim, anchor?: string): CombatEvent => {
+  const makeEvent = (cast: ArenaCast, kind: CombatEvent['kind'], label: string, extras: Partial<CombatEvent> = {}, target?: ArenaVictim, anchor?: string, from?: ArenaShot): CombatEvent => {
     const contact = extras.contact ?? null
-    const attacker = point(s), projectile = !direct && cast.shot ? point(cast.shot) : null
+    const shot = from ?? cast.shot
+    const attacker = point(s), projectile = !direct && shot ? point(shot) : null
     const ground = groundAt(skill, cast.animFrame)
     const named = Object.fromEntries(Object.keys(skill.anchors ?? {}).map((name) =>
       [name, place(attacker, groundAt(skill, cast.animFrame, name)!, cast.facing, rules.view)]))
     const floor = (anchor && named[anchor]) || (ground ? place(attacker, ground, cast.facing, rules.view) : contact ?? attacker)
     const pos = contact ?? (target ? point(target) : projectile ?? attacker)
     return { time, timeMs: time, seq: events.length + 1, frame: null, animFrame: cast.animFrame, kind, label,
-      castId: cast.id, skillId: skill.id, attackerId: 'attacker', attackId: cast.id, group: null, targetId: target?.id ?? null,
+      castId: cast.id, skillId: skill.id, attackerId: 'attacker', attackId: from?.id ?? cast.id, group: null, targetId: target?.id ?? null,
       ...(target ? { target: target.id } : {}), x: pos.x, y: pos.y, view: rules.view, direction: cast.facing,
       anchors: { ...named, attacker, target: target ? point(target) : null, projectile, ground: side ? { x: floor.x, y: rules.floorY } : floor },
       contact, attackShape: null, hurtShape: null, attackShapeId: null, hurtShapeId: null, hpBefore: null, hpAfter: null, ...extras }
   }
-  const record = (cast: ArenaCast, kind: CombatEvent['kind'], label: string, extras?: Partial<CombatEvent>, target?: ArenaVictim, anchor?: string): void => {
-    const e = makeEvent(cast, kind, label, extras, target, anchor)
+  const record = (cast: ArenaCast, kind: CombatEvent['kind'], label: string, extras?: Partial<CombatEvent>, target?: ArenaVictim, anchor?: string, from?: ArenaShot): void => {
+    const e = makeEvent(cast, kind, label, extras, target, anchor, from)
     events.push(e)
     s.events.push(e)
     for (const piece of pieces) if (piece.trigger.kind === kind && (piece.trigger.kind !== 'motion' || piece.trigger.id === e.motionId)) {
@@ -119,8 +163,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     if (!cast.hit && !(d.kind === 'dash' && !attackBoxes(skill).length)) record(cast, 'miss', '빗나감')
   }
   /** Whether an attack comes from the side this target looks to: a shot from where it flies in, the rest from the attacker. */
-  const fromFront = (cast: ArenaCast, t: ArenaVictim): boolean => {
-    const { shot } = cast
+  const fromFront = (shot: ArenaShot | null, t: ArenaVictim): boolean => {
     const from = shot?.kind === 'projectile' ? { x: -shot.vx, y: -shot.vy } : { x: s.x - t.x, y: s.y - t.y }
     return from.x * t.facing!.x + (side ? 0 : from.y * t.facing!.y) >= 0
   }
@@ -181,7 +224,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     record(last, 'ready', '다시 시전 가능')
   }
   s.aimX = input.aimX
-  s.aimY = side ? s.y : input.aimY
+  s.aimY = side && !(d.kind === 'projectile' && skill.combat?.aim === 'mouse') ? s.y : input.aimY
   if (!frozen && (!last || last.ready)) {
     if (input.dx || (!side && input.dy)) {
       const movement = forward(input.dx, side ? 0 : input.dy)
@@ -189,8 +232,8 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     }
     if (input.fire) {
       const direction = forward(s.aimX - s.x, side ? 0 : s.aimY - s.y, s.facing)
-      const cast: ArenaCast = { id: ++s.serial, time, clock: 0, animFrame: 0, facing: direction, aim: { x: s.aimX, y: s.aimY },
-        hit: false, done: false, ready: false, shot: null, contacts: {} }
+      const cast: ArenaCast = { id: ++s.serial, time, clock: -castLead(skill), animFrame: 0, facing: direction, aim: { x: s.aimX, y: s.aimY },
+        hit: false, done: false, ready: false, shot: null, shots: [], contacts: {} }
       s.castAt = time
       s.facing = direction
       casts.push(cast)
@@ -211,39 +254,42 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
   s.shots = []
   for (const cast of casts) {
     const frame = frameAt(cast.clock, durations)
-    const entered = cast.time === time || cast.animFrame !== frame
+    const entered = cast.clock >= 0 && (!cast.begun || cast.animFrame !== frame)
+    cast.begun ||= entered
     cast.animFrame = frame
     if (entered && cast.clock < motionEnd) {
-      if (frame !== 0) (s.frameEntries ??= []).push(makeEvent(cast, 'motion', '프레임 진입'))
+      if (frame !== 0 || castLead(skill)) (s.frameEntries ??= []).push(makeEvent(cast, 'motion', '프레임 진입'))
       for (const motion of skill.version === 2 ? skill.motionEvents ?? [] : []) if (motion.frame === frame) {
         record(cast, 'motion', motionWord(motion.id), { motionId: motion.id }, undefined, motion.anchor)
       }
     }
     if (cast.done) continue
     if (cast.clock < start) continue
-    if (direct && cast.clock >= end || cast.shot && time - cast.shot.born >= d.lifetimeMs) { finish(cast); continue }
-    if (!cast.shot && !direct) {
-      const local = d.origin && groundAt(skill, frame, d.origin)
-      const origin = local ? place(s, local, cast.facing, rules.view) : d.kind === 'area' ? cast.aim : point(s)
-      const facing = forward(cast.aim.x - origin.x, side ? 0 : cast.aim.y - origin.y, cast.facing)
-      cast.shot = { ...origin, id: cast.id, kind: d.kind, born: time, vx: facing.x * d.speed / 1000, vy: facing.y * d.speed / 1000, hits: {} }
-      record(cast, 'spawn', d.kind === 'area' ? '장판 생성' : '투사체 생성')
+    if (direct && cast.clock >= end) { finish(cast); continue }
+    while (!direct && cast.shots.length < shots.count && cast.clock >= start + cast.shots.length * shots.gapMs) {
+      const index = cast.shots.length
+      const { at, way, first } = shotStart(cast, s, skill, rules.view, frame, index)
+      cast.way = first
+      cast.shot = { ...point(at), id: cast.id + index * SHOT_IDS, kind: d.kind, born: time, vx: way.x * d.speed / 1000, vy: way.y * d.speed / 1000, hits: {}, contacts: {} }
+      cast.shots.push(cast.shot)
+      record(cast, 'spawn', d.kind === 'area' ? '장판 생성' : '투사체 생성', undefined, undefined, undefined, cast.shot)
     }
-    const apply = (group: number, shapes: { id: string; shape: ArenaShape }[]): boolean => {
+    const apply = (group: number, shapes: { id: string; shape: ArenaShape }[], shot: ArenaShot | null = null): boolean => {
+      const contacts = shot?.contacts ?? cast.contacts
       const damage = itemDamage(damageForGroup(skill, group), rules.itemDamage)
       for (const attack of shapes) {
         for (const { t, shapes: hurtBoxes } of hurt) {
           if (t.hp <= 0) continue
-          const key = `${group}:${t.id}`, last = cast.contacts[key], prior = cast.shot?.hits[t.id]
+          const key = `${group}:${t.id}`, last = contacts[key], prior = shot?.hits[t.id]
           const legacyMulti = !direct && skill.version === 1 && d.maxHits > 1
           if (last !== undefined && (!legacyMulti || (prior?.count ?? 0) >= d.maxHits || time - last < d.intervalMs)) continue
           for (const hurtBox of hurtBoxes) {
             const contact = contactPoint(attack.shape, hurtBox.shape)
             if (!contact) continue
-            cast.contacts[key] = time
-            if (cast.shot) cast.shot.hits[t.id] = { time, count: (prior?.count ?? 0) + 1 }
+            contacts[key] = time
+            if (shot) shot.hits[t.id] = { time, count: (prior?.count ?? 0) + 1 }
             const invincible = t.defense === 'invincible' && time < t.invincibleMs
-            const block = t.defense === 'block' && fromFront(cast, t), hpBefore = t.hp
+            const block = t.defense === 'block' && fromFront(shot, t), hpBefore = t.hp
             const kind = invincible ? 'invincible' : block ? 'block' : 'hit'
             t.hp = Math.max(0, hpBefore - (invincible ? 0 : block ? Math.round(damage * (1 - t.blockPercent / 100)) : damage))
             const replaces = new Set<DefaultRole>()
@@ -252,7 +298,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
             }
             const info = { contact, group, attackShape: attack.shape, hurtShape: hurtBox.shape, attackShapeId: attack.id, hurtShapeId: hurtBox.id,
               hpBefore, hpAfter: t.hp, damage: hpBefore - t.hp }
-            record(cast, kind, `${t.id} · ${invincible ? '무적' : block ? '방어' : '명중'} −${info.damage}`, replaces.size ? { ...info, replaces: [...replaces].sort() } : info, t)
+            record(cast, kind, `${t.id} · ${invincible ? '무적' : block ? '방어' : '명중'} −${info.damage}`, replaces.size ? { ...info, replaces: [...replaces].sort() } : info, t, undefined, shot ?? undefined)
             t.hits++
             t.lastHit = time
             if (!invincible) {
@@ -268,7 +314,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
               const away = forward(t.x - s.x, side ? 0 : t.y - s.y, cast.facing)
               const force = skill.staging.knockback * (1 - t.resistance / 100) * (c.knockDirection === 'away' ? 1 : -1)
               t.knock = { age: 0, wall: false, delta: { x: away.x * force, y: away.y * force }, cast }
-              if (t.hp === 0) record(cast, 'kill', `${t.id} · 사망`, { ...info, hpBefore: 0, damage: 0, causeSeq: events.length }, t)
+              if (t.hp === 0) record(cast, 'kill', `${t.id} · 사망`, { ...info, hpBefore: 0, damage: 0, causeSeq: events.length }, t, undefined, shot ?? undefined)
             }
             if (d.kind === 'projectile' && !d.pierce) return true
             break
@@ -287,23 +333,26 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
       }
       continue
     }
-    const shot = cast.shot!
-    const groups = objectHitGroups(skill, time - shot.born, d.lifetimeMs)
-    const steps = time === shot.born || d.kind === 'area' ? 0 : Math.max(1, Math.ceil(Math.hypot(shot.vx, shot.vy) / 2))
-    for (let i = 0; i < Math.max(1, steps); i++) {
-      if (steps) { shot.x += shot.vx / steps; shot.y += shot.vy / steps }
-      const shape: ArenaShape = { kind: 'circle', ...point(shot), radius: d.radius }
-      if (d.kind === 'projectile' && blocked(shot.x, shot.y, d.radius, scene.obstacles, scene.area)) {
-        record(cast, 'wall', '투사체 · 지형에서 소멸', { attackShape: shape, attackShapeId: String(shot.id) })
-        finish(cast)
-        break
+    for (const shot of cast.shots) {
+      if (shot.done) continue
+      if (time - shot.born >= d.lifetimeMs) { shot.done = true; continue }
+      const groups = objectHitGroups(skill, time - shot.born, d.lifetimeMs)
+      const steps = time === shot.born || d.kind === 'area' ? 0 : Math.max(1, Math.ceil(Math.hypot(shot.vx, shot.vy) / 2))
+      for (let i = 0; i < Math.max(1, steps) && !shot.done; i++) {
+        if (steps) { shot.x += shot.vx / steps; shot.y += shot.vy / steps }
+        const shape: ArenaShape = { kind: 'circle', ...point(shot), radius: d.radius }
+        if (d.kind === 'projectile' && blocked(shot.x, shot.y, d.radius, scene.obstacles, scene.area)) {
+          record(cast, 'wall', '투사체 · 지형에서 소멸', { attackShape: shape, attackShapeId: String(shot.id) }, undefined, undefined, shot)
+          shot.done = true
+          break
+        }
+        shot.done = groups.some((group) => apply(group, [{ id: String(shot.id), shape }], shot))
       }
-      if (groups.some((group) => apply(group, [{ id: String(shot.id), shape }]))) { finish(cast); break }
-    }
-    if (!cast.done) {
+      if (shot.done) continue
       s.shots.push(shot)
       if (groups.length) s.attackShapes.push({ kind: 'circle', ...point(shot), radius: d.radius })
     }
+    if (cast.shots.length === shots.count && cast.shots.every((shot) => shot.done)) finish(cast)
   }
   s.casts = casts.filter((cast) => !cast.done || cast === current)
   executeFeedback(false)

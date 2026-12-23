@@ -9,7 +9,7 @@ import { parsePathSource } from './paths'
 import { combatSettingsProblems } from './combat'
 import { DISPLAY_EDGE, readDisplay } from './display'
 import { attackBoxes, deliveryOf } from './play/combatPrimitives'
-import { DEFAULT_COMBAT, DEFAULT_DELIVERY, EFFECT_EVENTS, EFFECT_PALETTES } from './play/types'
+import { DEFAULT_COMBAT, DEFAULT_DELIVERY, EFFECT_EVENTS, EFFECT_PALETTES, MAX_BOX } from './play/types'
 import type {
   CombatBox, CombatSettings, Delivery, DustParams, EffectAt, EffectAttach, EffectBody, EffectColor, EffectFile,
   EffectHeader, EffectLasts, EffectLayer, EffectPalettes, EffectStyle, EffectTrigger,
@@ -425,7 +425,7 @@ export function hurtBoxToFeet(box: CombatBox): CombatBox {
 
 function readBox(value: Record<string, unknown>, path: string, problems: string[]): CombatBox {
   const r = new Reader(value, path)
-  const box: CombatBox = { x: r.int('x', -256, 256), y: r.int('y', -256, 256), width: r.int('width', 1, 256), height: r.int('height', 1, 256) }
+  const box: CombatBox = { x: r.int('x', -MAX_BOX, MAX_BOX), y: r.int('y', -MAX_BOX, MAX_BOX), width: r.int('width', 1, MAX_BOX), height: r.int('height', 1, MAX_BOX) }
   if (Object.hasOwn(value, 'groundY')) box.groundY = r.int('groundY', Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
   problems.push(...r.problems)
   return box
