@@ -137,6 +137,23 @@ test('4-3 no library, then pick one: the folder becomes this game\'s library and
   await expect.poll(() => JSON.parse(readFileSync(join(library, 'profiles', 'sprite-lab.json'), 'utf8')).name).toBe('새 게임 이름')
 })
 
+test('W176: changing the cell size in the settings shows in the open import screen', async () => {
+  const made = page.getByText(/^게임 프로필 · .*px$/)
+  const before = await made.innerText()
+  const setSize = async (size: string) => {
+    await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+    const settings = page.getByRole('dialog')
+    const tile = settings.getByLabel('한 칸 크기 (px)')
+    if (!await tile.isVisible()) await settings.locator('summary:visible').filter({ hasText: /^자세히$/ }).click()
+    await tile.fill(size)
+    await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
+  }
+  await setSize('24')
+  await expect(made).toHaveText(/24px$/)
+  await setSize(before.match(/(\d+)px$/)![1])
+  await expect(made).toHaveText(before)
+})
+
 test('B14 external open uses the connected library and shows the requested bundle state', async () => {
   const child = app.process()
   const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env

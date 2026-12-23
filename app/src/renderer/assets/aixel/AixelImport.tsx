@@ -829,6 +829,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const last = useRef<{ plan: AixelImportPlan | null; answers: Record<string, AixelImportAnswer> }>({ plan: null, answers: {} })
   last.current = { plan, answers }
 
+  const madeFor = useRef<string | undefined>(undefined)
   const read = useCallback(async (recheck?: BatchProblem[]) => {
     const ticket = ++libraryTicket.current
     try {
@@ -864,7 +865,10 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         if (resolved.size) setBatchProblems((current) => current.filter((issue) => !resolved.has(issue)))
       }
       setView(next)
-      if (recheck) setReread((n) => n + 1)
+      // Sizes were compared with the game's settings of the last read.
+      const summary = next.state === 'ready' ? next.profile?.summary : undefined
+      if (recheck || (madeFor.current && summary !== madeFor.current)) setReread((n) => n + 1)
+      madeFor.current = summary
       setLibraryProblem(null)
       if (next.state !== 'ready') return
       // The pick stays in what the list shows: a filter left empty shows nothing on the right either.
@@ -877,6 +881,9 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     }
   }, [gameId])
   useEffect(() => { void read() }, [read])
+  useEffect(() => window.wb.onChanged((event) => {
+    if (event.gameId === gameId && event.scope === 'settings') void read()
+  }), [gameId, read])
 
   const entries = view?.state === 'ready' ? view.entries : []
   const batch = batchPlan(entries)
