@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterAll, expect, it } from 'vitest'
 import { bakeEffect } from '../../src/main/assets/effectBake'
 import { newEffectLayer, newSkill, skillDefinition, TEMPLATES } from '../../src/shared/playAssets'
@@ -199,3 +200,72 @@ it('plays all four E5 baked materials when a delayed motion feedback executes', 
   expect(result.status, result.stdout + result.stderr).toBe(0)
   expect(result.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
 }, 30000)
+
+it('plays a multi-cut 512 drawing in order, for its times, uncropped and with its contact point on the target', () => {
+  const colors = [[230, 40, 40], [40, 200, 60], [50, 80, 240], [240, 210, 40], [200, 60, 220]]
+  const durations = [90, 60, 120, 90, 200]
+  const game = newGame('drawing-game')
+  const dir = join(game, 'assets/effects/drawing')
+  mkdirSync(dir, { recursive: true })
+  // Each cut is a 100-wide block that stands on the anchor row and grows 60 taller a cut.
+  const sheet = new PNG({ width: 512 * 5, height: 512 })
+  colors.forEach((color, i) => {
+    for (let y = 400 - 100 - i * 60; y < 400; y++) for (let x = 206; x < 306; x++) sheet.data.set([...color, 255], (y * sheet.width + i * 512 + x) * 4)
+  })
+  writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(sheet))
+  writeFileSync(join(dir, 'effect.json'), JSON.stringify({ version: 2, id: 'drawing', name: 'Drawing', layers: [
+    { ...newEffectLayer('drawing', { style: 'sheet', sheet: {
+      file: 'sheet.png', frameWidth: 512, frameHeight: 512, frameCount: 5, durations, loop: false, anchor: { x: 256, y: 400 }, display: 'smooth'
+    } }), attach: 'attacker' }
+  ] }))
+  const bake = bakeEffect(game, { effectId: 'drawing', seed: 5, sampleMs: 20 })
+  if (!bake.ok) throw new Error(`그림 굽기 실패: ${bake.message}`)
+  writeFileSync(join(game, 'skill-drawing.json'), JSON.stringify(skillDefinition({ ...skill(), effects: [
+    { effect: 'drawing', at: 'start', frame: 0, when: 'always', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 0.5, flip: false }
+  ] })))
+  writeFileSync(join(game, 'verify-drawing.gd'), `extends SceneTree
+const Play = preload("res://addons/workbench_play/workbench_play.gd")
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	var actor := Node2D.new()
+	root.add_child(actor)
+	actor.position = Vector2(160, 230)
+	var play := Play.new()
+	root.add_child(play)
+	play.set_physics_process(false)
+	if not play.configure(actor, "res://skill-drawing.json", "res://actor.json", {"floorY":230}):
+		quit(2)
+		return
+	var cuts: Array = []
+	var last: Texture2D = null
+	for i in 700:
+		play.step_check({"aimX":300,"aimY":230,"dx":0,"dy":0,"fire":i == 0})
+		if play.get_child_count() == 0:
+			if last != null: break
+			continue
+		var sprite := play.get_child(0) as Sprite2D
+		if sprite.is_queued_for_deletion(): break
+		if sprite.texture != last:
+			last = sprite.texture
+			var image := last.get_image()
+			var used := image.get_used_rect()
+			var middle := image.get_pixelv(used.get_center())
+			var corner := sprite.to_global(sprite.offset + Vector2(used.position))
+			var foot := sprite.to_global(sprite.offset + Vector2(used.end))
+			cuts.append({"color": [middle.r8, middle.g8, middle.b8], "ticks": 0, "box": [corner.x, corner.y, foot.x, foot.y]})
+		cuts[-1].ticks += 1
+	print("CUTS:", JSON.stringify(cuts))
+	quit()
+`)
+  const run = spawnSync(godot, ['--headless', '--path', game, '--import'], { encoding: 'utf8', timeout: 20000 })
+  expect(run.status, run.stdout + run.stderr).toBe(0)
+  const result = play(game, 'verify-drawing.gd')
+  expect(result.status, result.stdout + result.stderr).toBe(0)
+  expect(result.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
+  const cuts = JSON.parse(result.stdout.split('\n').find((line) => line.startsWith('CUTS:'))!.slice('CUTS:'.length))
+  // Drawn at half size, every cut stands on the target's floor (y 230) and keeps its whole height.
+  expect(cuts).toEqual(colors.map((color, i) => ({ color, ticks: durations[i], box: [135, 180 - i * 30, 185, 230] })))
+}, 60000)
