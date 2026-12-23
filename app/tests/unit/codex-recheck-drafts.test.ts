@@ -184,7 +184,7 @@ describe('recheck 1: save failure recovery and edit preservation', () => {
     expect(button('시작하는 중…').props.disabled).toBe(true)
     expect(button('요청문 보기').props.disabled).toBe(true)
     // The back button stays available during the pending save.
-    expect((elements(harness.tree).find((node) => node.type === 'header')?.props.back as { label: string } | undefined)?.label).toBe('방 목록')
+    expect((elements(harness.tree).find((node) => node.type === 'header')?.props.back as { label: string } | undefined)?.label).toBe('게임 지도')
     expect(keptText()).toBe('대기 중 편집')
     expect(api.makerSend).not.toHaveBeenCalled()
     pending.resolve(fail()); await drain()

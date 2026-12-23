@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import type { AppConfig } from '../../src/shared/types'
+import type { AppConfig, GameEntry } from '../../src/shared/types'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { registeredRoomPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
@@ -42,10 +42,10 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-async function launch(): Promise<void> {
+async function launch(entry: Partial<GameEntry> = {}): Promise<void> {
   const userData = join(root, 'userData')
   mkdirSync(userData, { recursive: true })
-  const config: AppConfig = { games: [{ id: 'map', path: game, name: 'Map', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'map', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'map', path: game, name: 'Map', godotPath: null, ...entry }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'map', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
   app = await electron.launch({ args: [appDir], env: { ...env, WB_USER_DATA: userData } })
@@ -178,7 +178,15 @@ test('asks first when a room was edited in the game, and puts none in', async ()
 })
 
 test('sets the campfire, the start and the screen on the map, and does it all with the keyboard', async () => {
-  await launch()
+  // A linked aixel library: its profile of this game says how tall the screen is.
+  const library = join(root, 'library')
+  mkdirSync(library)
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: 'lib' }))
+  const screenHeight = () => {
+    const file = join(library, 'profiles/map.json')
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).screenHeight : undefined
+  }
+  await launch({ aixelLibrary: library })
   await blankRoom()
   await blankRoom()
   actor('room', 'hero', [60, 240], 'player')
@@ -228,10 +236,12 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   await dragTo([spot.x + 10, spot.y + 10], [spot.x + 60, spot.y - 20])
   await expect(stage().getByRole('button', { name: '화면 640×360' })).toBeVisible()
   expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain('[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n\n[workbench_pixel_screen]')
+  await expect.poll(screenHeight).toBe(360)
   await shot('09-screen-640')
   await handle.focus()
   await page.keyboard.press('ArrowLeft')
   await expect(stage().getByRole('button', { name: '화면 480×270' })).toBeVisible()
+  await expect.poll(screenHeight).toBe(270)
 
   await page.getByRole('button', { name: 'Godot에서 해 보기' }).click()
   await expect.poll(scenes).toHaveLength(2)

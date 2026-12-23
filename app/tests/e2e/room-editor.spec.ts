@@ -32,6 +32,7 @@ import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 import { MANUAL_AGENTS } from './agents-off'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { toAssetPictures } from '../fixtures/asset-pictures'
+import { mapStage, newMapRoom } from '../fixtures/game-map'
 
 const appDir = join(__dirname, '../..')
 const blank = 'second_cave'
@@ -468,7 +469,7 @@ test('lists installed wall sets separately from wall sets used in the new room',
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
   await restart()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   const materials = page.locator('.room-list-panel details', { hasText: '쓸 재료' })
   await materials.locator('summary').click()
   const unusedWall = materials.getByRole('button', { name: '벽 세트 · gray_wall · 설치됨 · 이 방에서 사용 안 함', exact: true })
@@ -1271,7 +1272,7 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
   writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
   await restart()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   await page.getByLabel('방 이름', { exact: true }).fill('서고 입구')
   await page.getByLabel('어떤 방인가요?').fill('책장이 늘어선 서고')
   await page.getByRole('spinbutton', { name: '가로', exact: true }).fill('16')
@@ -1297,7 +1298,7 @@ test('할 일 opens a saved room request that is waiting for manual execution', 
   await restart()
   const nav = page.getByRole('navigation', { name: '주 메뉴' })
   await nav.getByRole('button', { name: '방', exact: true }).click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   await page.getByLabel('방 이름', { exact: true }).fill('기다리는 방')
   await page.getByLabel('어떤 방인가요?').fill('책장이 늘어선 서고')
   await page.getByRole('button', { name: '방 콘셉트 요청하기', exact: true }).click()
@@ -2563,9 +2564,8 @@ test('a side room put in the game becomes the start room, named in its header, m
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
   // createRoom titles the copy after its source.
-  const rows = page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row')
-  await expect(rows.filter({ hasText: '시작 방' })).toHaveCount(1)
-  await expect(rows.filter({ hasText: '시작 방' })).toContainText('side_source 2시작 방 · 옆모습')
+  const flag = mapStage(page).getByRole('button', { name: '시작 자리, 「side_source 2」', exact: true })
+  await expect(flag).toBeVisible()
 
   const project = join(game, 'project.godot')
   writeFileSync(project, readFileSync(project, 'utf8').replace(/^run\/main_scene=.*$/m, ''))
@@ -2581,7 +2581,7 @@ test('a side room put in the game becomes the start room, named in its header, m
   await expect(exportPanel).toContainText('시작 방 side_source 2')
   expect(readFileSync(project, 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
   await settings.getByTitle('닫기 (Esc)').click()
-  await expect(rows.filter({ hasText: '시작 방' })).toHaveCount(1)
+  await expect(flag).toBeVisible()
 })
 
 test('hides a side terrain in the editor, Godot review scene, and published ground', async () => {
