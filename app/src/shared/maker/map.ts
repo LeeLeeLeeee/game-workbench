@@ -114,6 +114,8 @@ export interface MapExit {
   opens?: 'enemy-clear' | 'switch' | 'key'
   /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
   switch?: number
+  /** Side rooms: while closed it blocks the way over it too, up to the first blocked cell. Missing: only its own cell. */
+  tall?: true
 }
 
 
@@ -398,7 +400,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.lockedFrame === undefined || name(e.lockedFrame)) &&
     (e.framePosition === undefined || e.framePosition === 'cell') && (e.frameFlip === undefined || e.frameFlip === true) &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
-    (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
+    (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) && (e.tall === undefined || (e.tall === true && s.view === 'side')) &&
     (e.link === undefined || exitLink(e.link)) &&
     (e.moreLinks === undefined || moreLinks(e.moreLinks, e.link)) &&
     (e.reward === undefined || (isRecord(e.reward) && name(e.reward.asset) && (e.reward.role === undefined || e.reward.role === 'key')))) ||

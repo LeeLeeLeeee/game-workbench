@@ -1540,7 +1540,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const next: RoomPlacement = { ...current, exits: [...current.exits, { id: exitID, cell,
       ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}),
-      ...(current.view === 'top-down' ? { framePosition: 'cell' } : {}) }] }
+      ...(current.view === 'top-down' ? { framePosition: 'cell' } : {}), ...(current.view === 'side' ? { tall: true } : {}) }] }
     if (fromDoodle && doodleSource) {
       if (!id) {
         setNotice('출입구 이름 없음')

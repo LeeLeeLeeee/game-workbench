@@ -30,7 +30,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('makes the first %s room of a 
   expect(opened.warnings).toEqual([])
   expect(opened.placement.pass.at(-1)).toBe((view === 'side' ? '#' : '.').repeat(30))
   expect(opened.placement.pass[0]).toBe('.'.repeat(30))
-  expect(opened.placement.exits).toEqual([{ id: 'exit_1', cell: [29, view === 'side' ? 14 : 8] }])
+  expect(opened.placement.exits).toEqual([{ id: 'exit_1', cell: [29, view === 'side' ? 14 : 8], ...(view === 'side' && { tall: true }) }])
   expect(publishRoom(game, room, opened.revision, undefined, undefined, scripts)).toMatchObject({ ok: true })
   expect(existsSync(join(game, 'generated/rooms', room, 'published.tscn'))).toBe(true)
 })

@@ -34,6 +34,6 @@ export function blankRoom(settings: Pick<MapSettings, 'size' | 'tileSize' | 'vie
     ...room, terrain,
     terrains: room.terrains.filter(({ id }) => used.has(id))
       .map((entry) => ({ ...entry, pass: side && entry.id === ground ? 'block' as const : 'walk' as const })),
-    exits: [{ id: 'exit_1', cell: [door === 'left' ? 0 : cols - 1, side ? rows - GROUND_ROWS - 1 : Math.floor(rows / 2)] }]
+    exits: [{ id: 'exit_1', cell: [door === 'left' ? 0 : cols - 1, side ? rows - GROUND_ROWS - 1 : Math.floor(rows / 2)], ...(side && { tall: true as const }) }]
   }, {})
 }

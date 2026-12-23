@@ -48,3 +48,9 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     rmSync(game, { recursive: true, force: true })
   }
 })
+
+it('W159: reads a door that blocks the way over it in side rooms only', () => {
+  const exits = [{ id: 'gate', cell: [2, 2], opens: 'key', tall: true }]
+  expect(room({ exits })).toMatchObject({ exits })
+  expect(room({ exits: [{ ...exits[0], tall: false }] })).toBeNull()
+})

@@ -26,7 +26,7 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 # Background and foreground pictures (W10-N0 4). Kept in sync with app/src/shared/maker/map.ts readMapPictures and
 # app/src/shared/display.ts pictureAt.
 const PICTURE_API := 1
-# Values a room can hold since W159: backdrop and a picture's lit. The app asks for it only when a room uses one.
+# Values a room can hold since W159: backdrop, a picture's lit, an exit's tall. The app asks for it only when a room uses one.
 const ROOM_VALUES_API := 1
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
@@ -613,7 +613,26 @@ func set_exit_open(id: String, is_open: bool) -> void:
 func set_exit_blocked(id: String, blocked: bool) -> void:
 	if not _exits.has(id):
 		return
+	for cell in _exit_cells(id):
+		_block_cell(cell, blocked)
+
+## What a closed exit blocks: its cell, and with "tall" in a side room (W159) the cells over it up to the first blocked
+## one or another exit, so nobody jumps or flies over the door.
+func _exit_cells(id: String) -> Array[Vector2i]:
 	var cell := Vector2i(_point(_exits[id].data.cell))
+	var cells: Array[Vector2i] = [cell]
+	var tall = _exits[id].data.get("tall")
+	if view != "side" or not (tall is bool and tall):
+		return cells
+	var others := _exits.values().map(func(entry: Dictionary) -> Vector2i: return Vector2i(_point(entry.data.cell)))
+	for y in range(cell.y - 1, -1, -1):
+		var above := Vector2i(cell.x, y)
+		if PASS_VALUES[_pass[y].unicode_at(cell.x)] == "block" or above in others:
+			break
+		cells.append(above)
+	return cells
+
+func _block_cell(cell: Vector2i, blocked: bool) -> void:
 	if blocked == _blocked_exits.has(cell):
 		return
 	_flow_goal = Vector2i(-1, -1) # next_step's ways change with the gate.
