@@ -106,14 +106,16 @@ export function useOpponent(gameId: string, rows: readonly CharacterRow[], chara
   useEffect(() => {
     let alive = true
     void (async () => {
-      const fits = (view: CharacterView): boolean => hero ? view.role === 'enemy' || view.role === 'boss' : view.role === 'player'
+      // The hero meets an ordinary enemy first: a boss can be as big as the stage.
+      const wanted = hero ? ['enemy', 'boss'] : ['player']
+      const rank = (view: CharacterView): number => (wanted.indexOf(view.role ?? '') + wanted.length + 1) % (wanted.length + 1)
       let found: CharacterView | null = null
       for (const name of others.split('/').filter(Boolean)) {
         const view = await window.wb.getCharacter(gameId, name).catch(() => null)
         if (!alive) return
         if (!view?.motions.length) continue
-        found ??= view
-        if (fits(view)) { found = view; break }
+        if (!found || rank(view) < rank(found)) found = view
+        if (rank(view) === 0) break
       }
       const view = found ?? character
       const game = await window.wb.getCharacterGame(gameId, view.name).catch(() => null)

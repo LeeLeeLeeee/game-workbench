@@ -4619,6 +4619,26 @@ function prepareLayeredRoomProp() {
   ] }))
 }
 
+test('W176: an item can be brought over a moving prop', async () => {
+  prepareLayeredRoomProp()
+  const item = registeredRoomPath(game, 'gold_key')
+  mkdirSync(item, { recursive: true })
+  const picture = new PNG({ width: 16, height: 16 })
+  picture.data.fill(255)
+  writeFileSync(join(item, 'gold_key.png'), PNG.sync.write(picture))
+  writeFileSync(join(item, 'item.json'), JSON.stringify({ version: 1, grip: [8, 14] }))
+  writeFileSync(join(item, 'asset.json'), JSON.stringify({ version: 1, kind: 'item', displayName: '열쇠', motions: {} }))
+  await openLegacy()
+  await roomButton('놓기').click()
+  await palette().getByRole('button', { name: /^아이템 \d+$/ }).click()
+  await palette().getByRole('button', { name: '열쇠', exact: true }).click()
+  const prop = (await appBoard().locator('.room-layered-prop').first().boundingBox())!
+  await page.mouse.move(prop.x + prop.width / 2, prop.y + prop.height / 2, { steps: 4 })
+  await expect(palette()).toBeVisible()
+  await page.mouse.click(prop.x + prop.width / 2, prop.y + prop.height / 2)
+  await expect.poll(() => readPlacement(game, legacyRoom).items?.length).toBe(1)
+})
+
 test('labels a layered prop in the room palette and offers the Godot add-on update', async () => {
   prepareLayeredRoomProp()
   const loader = join(game, 'addons/workbench_play/map.gd')

@@ -119,6 +119,13 @@ test('동작을 키에 놓으면 스킬이 생기고, 지금 쓰던 공격도 �
   await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
 })
 
+test('W176: 주인공의 상대는 보스보다 적이 먼저다', async () => {
+  character('spear', '창병', 'enemy', 42, { 기준그림: 1, 공격: 4 }, [80, 90, 160])
+  await launch()
+  await open('사냥꾼')
+  await expect(button('상대 창병, 끌어서 옮기기')).toBeVisible()
+})
+
 test('키보드만으로 동작을 키에 놓고 체력을 바꾼다', async () => {
   await launch()
   await open('사냥꾼')
@@ -216,6 +223,19 @@ function weapon(name: string, displayName: string, color: [number, number, numbe
 }
 type Hand = { source: string; frames: ({ at: [number, number]; pose: string; layer: string } | null)[] }
 const hand = (motion: string): Hand | undefined => (JSON.parse(readFileSync(join(game, 'assets/characters/hunter/asset.json'), 'utf8')) as { motions: Record<string, { hand?: Hand }> }).motions[motion].hand
+
+test('W176: 서 있는 그림에 손 자리가 없으면 든 무기가 안 보이는 까닭을 알린다', async () => {
+  weapon('pick', '광부 곡괭이', [240, 210, 90])
+  const asset = join(game, 'assets/characters/hunter/asset.json')
+  const made = JSON.parse(readFileSync(asset, 'utf8')) as { motions: Record<string, { hand?: Hand }> }
+  made.motions['공격'].hand = { version: 1, source: 'marked', frames: Array(4).fill({ at: [10, 16], pose: 'held', layer: 'front' }) } as Hand
+  writeFileSync(asset, JSON.stringify(made))
+  await launch()
+  await open('사냥꾼')
+  await drag(button('무기 광부 곡괭이'), stage().locator('.cs-body'))
+  await expect.poll(() => saved('hunter')).toEqual({ weapon: 'pick' })
+  await expect(stage().getByRole('status').filter({ hasText: '이 그림에는 손 자리가 없어' })).toBeVisible()
+})
 
 test('a weapon goes into the hand by dragging, and the hand is put in place cut by cut', async () => {
   weapon('pick', '광부 곡괭이', [240, 210, 90])
