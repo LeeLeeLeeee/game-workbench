@@ -897,7 +897,32 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     image.floor = floor
     paintSides(image, settings, map, floor, owners && ((i) => order?.[owners[i]]))
   }
-  for (const { bounds: [x, y], source, atlas, surface } of detail?.pieces ?? []) {
+  const pieces = detail?.pieces ?? []
+  // Fitted stones define the open silhouette. Clear bedding first so hanging decorations remain intact.
+  for (const { at: [col, row], bounds: [x, y], source, atlas, fittedStone } of pieces) {
+    if (!fittedStone) continue
+    const stone = cropDetail(atlas, source)
+    const exposed = (cx: number, cy: number) => hidden.has(map.terrain[cy]?.[cx])
+    const end = col + Math.ceil(stone.width / w)
+    const rim = Math.ceil(w / 8) + 1
+    const openLeft = exposed(col - 1, row), openRight = exposed(end, row)
+    for (let sy = -rim; sy < h + rim; sy++) {
+      for (let sx = -rim; sx < stone.width + rim; sx++) {
+        const dx = x - originX + sx, dy = y - originY + sy
+        if (dx < 0 || dx >= width || dy < 0 || dy >= height) continue
+        const start = (dy * width + dx) * 4
+        if (!image.data[start + 3]) continue
+        const withinRow = sy >= 0 && sy < h
+        const withinSpan = sx >= 0 && sx < stone.width
+        if (withinRow && withinSpan && stone.data[(sy * stone.width + sx) * 4 + 3]) continue
+        const cx = col + Math.floor(sx / w)
+        if (!(withinRow && (sx < rim && openLeft || sx >= stone.width - rim && openRight) ||
+          withinSpan && (sy < rim && exposed(cx, row - 1) || sy >= h - rim && exposed(cx, row + 1)))) continue
+        image.data.fill(0, start, start + 4)
+      }
+    }
+  }
+  for (const { bounds: [x, y], source, atlas, surface } of pieces) {
     compositeRoomImage(image, cropDetail(atlas, source), x - originX, y - originY,
       surface ? (dx, dy) => image.data[(dy * image.width + dx) * 4 + 3] !== 0 : undefined)
   }

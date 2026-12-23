@@ -163,7 +163,7 @@ it('preserves the exact painted pixels of a pack without marked pieces', () => {
 
 it('fills and staggers fitted courses, with the same placement as the aixel room sample', () => {
   const map: RoomDetailMap = {
-    terrains: [], terrain: Array.from({ length: 9 }, (_, y) => Array.from({ length: 12 }, () => y >= 5 ? 'stone' : 'air'))
+    terrains: [], terrain: Array.from({ length: 9 }, (_, y) => Array.from({ length: 12 }, (_, x) => y >= 5 || y === 2 && x >= 1 && x < 6 || y === 3 && x >= 8 && x < 11 || y === 1 && x >= 7 && x < 11 ? 'stone' : 'air'))
   }
   const settings = { size: [12, 9], tileSize: 32, view: 'side' } as MapSettings
   const pieces = (['surface', 'inside', 'deep'] as const).flatMap(role => [1, 2, 3].map(width => ({
@@ -171,12 +171,18 @@ it('fills and staggers fitted courses, with the same placement as the aixel room
     cells: [width, 1] as [number, number], rect: [0, 0, width * 32, 32] as [number, number, number, number],
     offset: [0, 0] as [number, number], chance: 100, ...(role === 'deep' && { depth: 'deep' as const })
   })))
+  for (const width of [2, 3]) {
+    const surface = pieces.find(piece => piece.id === `surface-${width}`)!
+    pieces.push({ ...surface, id: `trim-${width}` })
+  }
   const materials = new Map([['stone', { tileset: 'wall', atlas: roomImage(96, 32), rule: { pieces } }]])
   const place = (edits?: RoomDetailMap['terrainDetailEdits']) =>
     roomTerrainDetail(settings, { ...map, terrainDetailEdits: edits }, materials).pieces
   const layout = place()
   const row = (y: number) => layout.filter(piece => piece.at[1] === y).sort((a, b) => a.at[0] - b.at[0])
-  expect(row(5).map(piece => piece.id)).toEqual(['surface-2', 'surface-3', 'surface-2', 'surface-3', 'surface-2'])
+  expect(row(5).map(piece => piece.id.replace('trim', 'surface'))).toEqual(['surface-2', 'surface-3', 'surface-2', 'surface-3', 'surface-2'])
+  expect(row(3).map(({ id, at }) => [id.replace('trim', 'surface'), at])).toEqual([['surface-3', [8, 3]]])
+  expect(row(1).map(({ id }) => id).sort()).toEqual(['surface-2', 'trim-2'])
   expect(row(6).map(piece => piece.id)).toEqual(['inside-1', 'inside-3', 'inside-2', 'inside-3', 'inside-2', 'inside-1'])
   expect(row(7).map(piece => piece.id)).toEqual(['deep-3', 'deep-2', 'deep-3', 'deep-2', 'deep-1', 'deep-1'])
   expect(row(8).map(piece => piece.id)).toEqual(['deep-1', 'deep-1', 'deep-2', 'deep-3', 'deep-2', 'deep-3'])
@@ -191,6 +197,40 @@ it('fills and staggers fitted courses, with the same placement as the aixel room
   const moved = place({ hidden, pinned: [{ at: target, terrain, tileset, piece: id }] })
   expect(moved.filter(piece => piece.pinned)).toMatchObject([{ id, at: target }])
   expect(moved.filter(piece => piece.at[1] === 8 && piece.at[0] < 4).map(piece => piece.at)).toEqual([[1, 8], [0, 8]])
+})
+
+it('clears fitted bedding against air while preserving the stone and interior joints', () => {
+  const settings = { size: [6, 4], tileSize: 32, view: 'side' } as MapSettings
+  const terrain = [
+    ['air', 'air', 'air', 'air', 'air', 'air'],
+    ['air', 'stone', 'stone', 'stone', 'stone', 'air'],
+    ['air', 'air', 'air', 'air', 'air', 'air'],
+    Array<string>(6).fill('stone')
+  ]
+  const tile = roomImage(32, 32)
+  tile.data.fill(255)
+  const atlas = roomImage(64, 32)
+  for (let y = 3; y < 29; y++) for (let x = 3; x < 61; x++) {
+    atlas.data.set([96, 96, 96, 255], (y * 64 + x) * 4)
+  }
+  const { image } = renderRoomGround(settings, {
+    terrain, terrainOrder: ['stone', 'air'], terrains: [
+      { id: 'stone', name: 'Stone', color: '#808080' }, { id: 'air', name: 'Air', color: '#000000', draw: false }
+    ]
+  }, [{
+    name: 'wall', upper: 'stone', lower: null, lowerEmpty: true, layout: 16,
+    tiles: { 0: tile, 15: tile }, lowerImage: tile, detailAtlas: atlas,
+    detail: { version: 1, upper: { pieces: [
+      { id: 'surface', place: 'top', cells: [2, 1], rect: [0, 0, 64, 32], offset: [0, 0], chance: 100 },
+      { id: 'deep', place: 'inside', cells: [2, 1], rect: [0, 0, 64, 32], offset: [0, 0], chance: 100, depth: 'deep' }
+    ] } }
+  }])
+  const pixel = (x: number, y: number) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)]
+  expect(pixel(33, 48)[3]).toBe(0)
+  expect(pixel(44, 62)[3]).toBe(0)
+  expect(pixel(44, 48)).toEqual([96, 96, 96, 255])
+  expect(pixel(95, 48)).toEqual([255, 255, 255, 255])
+  expect(pixel(44, 126)).toEqual([255, 255, 255, 255])
 })
 
 it('accepts only the deep flag on a full inside course piece', () => {

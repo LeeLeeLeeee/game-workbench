@@ -1,3 +1,4 @@
+import { fittedSurfaceVariant, fittedSurfaceWidth } from './fittedTerrainCourse'
 import { mapCellPosition, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from './map'
 import type { Point } from './projection'
 import type { RoomImage } from './roomGround'
@@ -13,6 +14,7 @@ export interface PlacedDetail extends DetailSite {
   source: DetailRect
   atlas: RoomImage
   surface: boolean
+  fittedStone?: true
 }
 interface Candidate extends PlacedDetail { key: string; priority: number; spacedTop: boolean; courseEnd: boolean }
 
@@ -119,8 +121,15 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     const fitted = assembled.has(material) && fullRow && (course || piece.place === 'top')
     const courseEnd = (course || fitted) && w === 1
     // Offset the repeating two- and three-cell pattern by one cell per row.
-    const fittedPhase = ((x + y + seed - 1) % 5 + 5) % 5
-    if (fitted && !pinned && (w === 2 && fittedPhase !== 0 || w === 3 && fittedPhase !== 2)) return
+    const rowOffset = y + seed - 1
+    const fittedPhase = ((x + rowOffset) % 5 + 5) % 5
+    const openSurface = (at: number, span: number) => y > 0 && at >= 0 && at + span <= cols &&
+      Array.from({ length: span }, (_, i) => at + i).every(cx => same(cx, y, terrain, h) && !same(cx, y - 1, terrain, h))
+    if (fitted && !pinned && w > 1) {
+      const selectedWidth = course ? (fittedPhase === 0 ? 2 : fittedPhase === 2 ? 3 : 0) :
+        fittedSurfaceWidth(x, rowOffset, openSurface)
+      if (selectedWidth !== w) return
+    }
     for (let cy = y; cy < y + d; cy++) {
       for (let cx = x; cx < x + w; cx++) {
         if (!same(cx, cy, terrain, h)) return
@@ -167,9 +176,10 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     const twins = fitted && piece.place === 'top' ? material.rule.pieces?.filter(other => other.place === 'top' &&
       other.cells[0] === w && other.cells[1] === 1 && other.offset[0] === 0 && other.offset[1] === 0 &&
       other.rect[2] === w * width && other.rect[3] === height) : undefined
-    const alternate = twins?.length && twins[Math.floor((x + y) / 5) % twins.length] === piece
+    const alternate = twins?.length && twins[fittedSurfaceVariant(x, w, rowOffset, openSurface) % twins.length] === piece
     return { ...site, id: piece.id, bounds, source, atlas: material.atlas, pinned, key,
-      surface, spacedTop, courseEnd, priority: priority(key) + (preferred || alternate ? 0x200000000 : 0) + (course ? 0x100000000 : 0) }
+      surface, ...(fitted && { fittedStone: true }), spacedTop, courseEnd,
+      priority: priority(key) + (preferred || alternate ? 0x200000000 : 0) + (course ? 0x100000000 : 0) }
   }
 
   const placed: Candidate[] = []
