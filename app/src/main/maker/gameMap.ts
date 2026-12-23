@@ -1,8 +1,10 @@
 // 게임 지도 (W156): reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
 // rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { separateRooms, type GameMap, type GameMapEdit, type GameMapEnd, type GameMapResult, type GameMapRoom } from '../../shared/maker/gameMap'
-import { exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, type MapExit, type RoomExitLink } from '../../shared/maker/map'
+import { actorEndsGame, endsGame, exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, type MapExit, type RoomExitLink } from '../../shared/maker/map'
+import type { DoorReturns, DoorReturnsResult } from '../../shared/contracts/maker'
 import type { Point } from '../../shared/maker/projection'
 import { roomCellFoot, roomExitNames, roomNextOrder, snapSideRoomFoot, type RoomPlacement } from '../../shared/maker/room'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -59,11 +61,12 @@ export function readGameMap(game: string, screen: Point): GameMap {
       layout: layout && {
         doors: layout.exits.map((exit, index) => ({
           id: exit.id, name: doorNames[index], at: roomCellFoot(layout, exit.cell), links: exitLinks(exit).map(({ room, exit: to }) => ({ room, ...(to !== undefined && { exit: to }) })),
-          ...(exit.opens && { opens: exit.opens }), ...(exit.reward && { reward: exit.reward })
+          ...(exit.opens && { opens: exit.opens }), ...(exit.reward && { reward: exit.reward }), ...(endsGame(exit) && { end: true as const })
         })),
         heroes: [...layout.actors].filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order).map(({ asset, at }) => ({ asset, at })),
         ...(layout.rest && { rest: layout.rest }),
         characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))].map((asset) => ({ name: asset, title: titles.get(asset) ?? asset })),
+        ...(layout.actors.some(actorEndsGame) && { ends: layout.actors.filter(actorEndsGame).map(({ asset, at }) => ({ title: titles.get(asset) ?? asset, at })) }),
         pass: layout.pass
       },
       ...(layout?.backdrop && { backdrop: layout.backdrop }), ...(picture && { picture }), ...(problem && { problem })
@@ -129,6 +132,7 @@ function addWay(exit: MapExit, link: RoomExitLink): void {
   if (links.some((entry) => sameLink(entry, link))) return
   if (links.length > MAX_MORE_LINKS) throw new Error(`한 문에서 갈 수 있는 방은 ${MAX_MORE_LINKS + 1}개까지입니다.`)
   if (links.some(({ exit: to }) => to === undefined)) throw new Error('도착할 문을 고르지 않은 연결이 있습니다. 그 연결을 먼저 떼세요.')
+  delete exit.end
   setLinks(exit, [...links, link])
 }
 
@@ -137,7 +141,7 @@ function doorAt(placement: RoomPlacement, end: GameMapEnd, reserved: string[]): 
   if ('exit' in end) return doorOf(placement, end.exit).id
   const [cols, rows] = placement.size
   const left = end.side === 'left'
-  const free = placement.exits.filter((exit) => !exitLinks(exit).length)
+  const free = placement.exits.filter((exit) => !exitLinks(exit).length && !exit.end)
   const here = free.find(({ cell }) => (cell[0] < cols / 2) === left) ?? free[0]
   if (here) return here.id
   const used = new Set(placement.exits.map(({ cell }) => cell.join()))
@@ -188,6 +192,16 @@ function edit(game: string, map: GameMap, request: Exclude<GameMapEdit, { kind: 
     const done = editMapRoom(game, name, change)
     if (done) changes.push(done)
   }
+  /** The other side of ways just taken off a door, where it is still there. */
+  const cutBack = (gone: RoomExitLink[], from: { room: string; exit: string }) => {
+    for (const { room: name, exit: id } of gone) {
+      if (id === undefined || !map.rooms.some((entry) => entry.name === name && entry.layout?.doors.some((door) => door.id === id))) continue
+      room(name, (placement) => {
+        const exit = doorOf(placement, id)
+        setLinks(exit, exitLinks(exit).filter((link) => link.room !== from.room || link.exit !== from.exit))
+      })
+    }
+  }
   const titleOf = (name: string) => map.rooms.find((entry) => entry.name === name)?.title ?? name
   const back = () => { for (const { file, before } of changes.reverse()) if (before !== null) writeFileSync(file, before) }
   try {
@@ -217,13 +231,7 @@ function edit(game: string, map: GameMap, request: Exclude<GameMapEdit, { kind: 
           gone.push(...exitLinks(exit).filter((link) => !to || (link.room === to.room && link.exit === to.exit)))
           setLinks(exit, exitLinks(exit).filter((link) => !gone.includes(link)))
         })
-        for (const { room: name, exit: id } of gone) {
-          if (id === undefined || !map.rooms.some((entry) => entry.name === name && entry.layout?.doors.some((door) => door.id === id))) continue
-          room(name, (placement) => {
-            const exit = doorOf(placement, id)
-            setLinks(exit, exitLinks(exit).filter((link) => link.room !== from.room || link.exit !== from.exit))
-          })
-        }
+        cutBack(gone, from)
         return changes
       }
       case 'opens':
@@ -241,6 +249,19 @@ function edit(game: string, map: GameMap, request: Exclude<GameMapEdit, { kind: 
           else delete exit.reward
         })
         return changes
+      case 'end': {
+        const gone: RoomExitLink[] = []
+        room(request.room, (placement) => {
+          const exit = doorOf(placement, request.exit)
+          if (!request.end) { delete exit.end; return }
+          gone.push(...exitLinks(exit))
+          setLinks(exit, [])
+          delete exit.reward
+          exit.end = true
+        })
+        cutBack(gone, request)
+        return changes
+      }
       case 'rest': {
         const { at, from } = request
         room(request.room, (placement) => {
@@ -326,4 +347,49 @@ export function editGameMap(game: string, request: GameMapEdit, screen: Point): 
     }
     return { ok: true, map: readGameMap(game, screen) }
   } catch (error) { return { ok: false, message: errorMessage(error) } }
+}
+
+/** The ways back that 「여기서 게임 끝」 took off doors of other rooms while the door itself is open in its editor. */
+const cut = new Map<string, { from: { room: string; exit: string }; links: RoomExitLink[]; taken: { room: string; exit: string; link: RoomExitLink; index: number }[] }>()
+
+function takeReturns(game: string, id: string, from: { room: string; exit: string }, links: RoomExitLink[]): DoorReturns {
+  const taken: NonNullable<ReturnType<typeof cut.get>>['taken'] = []
+  const skipped: string[] = []
+  for (const { room, exit, roomTitle } of links) {
+    if (exit === undefined || room === from.room) continue
+    try {
+      editMapRoom(game, room, (placement) => {
+        const door = placement.exits.find((entry) => entry.id === exit)
+        const index = door ? exitLinks(door).findIndex((link) => sameLink(link, from)) : -1
+        if (!door || index < 0) return
+        taken.push({ room, exit, link: exitLinks(door)[index], index })
+        setLinks(door, exitLinks(door).filter((_, at) => at !== index))
+      })
+    } catch { skipped.push(roomTitle ?? room) }
+  }
+  cut.set(id, { from, links, taken })
+  return { id, rooms: new Set(taken.map(({ room }) => room)).size, skipped }
+}
+
+export function cutDoorReturns(game: string, from: { room: string; exit: string }, links: RoomExitLink[]): DoorReturnsResult {
+  try { return { ok: true, ...takeReturns(game, randomUUID(), from, links) } } catch (error) { return { ok: false, message: errorMessage(error) } }
+}
+
+export function stepDoorReturns(game: string, id: string, direction: 'undo' | 'redo'): DoorReturnsResult {
+  const entry = cut.get(id)
+  if (!entry) return { ok: false, message: '돌아오는 길을 뗀 기록이 없어 되돌릴 수 없습니다.' }
+  if (direction === 'redo') return { ok: true, ...takeReturns(game, id, entry.from, entry.links) }
+  const skipped: string[] = []
+  for (const { room, exit, link, index } of [...entry.taken].reverse()) {
+    try {
+      editMapRoom(game, room, (placement) => {
+        const door = doorOf(placement, exit)
+        const links = exitLinks(door)
+        if (links.some((entry) => sameLink(entry, link))) return
+        if (door.end || links.length > MAX_MORE_LINKS) throw new Error('그 사이 문이 바뀌었습니다.')
+        setLinks(door, links.toSpliced(index, 0, link))
+      })
+    } catch { skipped.push(entry.links.find((to) => to.room === room)?.roomTitle ?? room) }
+  }
+  return { ok: true, id, rooms: new Set(entry.taken.map(({ room }) => room)).size - skipped.length, skipped }
 }

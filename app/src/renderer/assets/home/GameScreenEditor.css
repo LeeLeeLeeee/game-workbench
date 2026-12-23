@@ -127,6 +127,10 @@
 .gs-card.boss i::before { content: ''; width: 36px; height: 7px; border: 1px solid #dab1b5; background: linear-gradient(90deg, #bb576c 52%, #d9b088 53%, #171621 56%); }
 .gs-card.minimap i { color: #ffd078; text-shadow: -9px 4px #9c84ac, 9px 4px #9c84ac; }
 .gs-card.damageNumbers i { color: #ffe7a5; font-size: 20px; }
+.gs-end { position: absolute; inset: 0; background: rgb(0 0 0 / .82); }
+.gs-end input, .gs-end span { position: absolute; left: 0; width: 100%; padding: 0; border: 0; background: none; color: #fff; font-family: system-ui, sans-serif; font-weight: 400; line-height: 1; text-align: center; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke-color: rgb(0 0 0 / .85); }
+.gs-end input { outline: 0; cursor: text; user-select: text; }
+.gs-end input:hover, .gs-end input:focus { background: rgb(255 208 128 / .14); }
 .gs-hint { margin: 0; color: #a8a5b0; font-size: 12px; }
 .gs-notice, .gs-problem { margin: 0; padding: 8px 16px; }
 .gs-problem { color: #ffd49a; background: #382a25; }

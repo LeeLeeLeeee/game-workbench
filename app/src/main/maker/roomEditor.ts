@@ -944,7 +944,7 @@ function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean 
     if (data.work === undefined) openRoomLocked(game, target.name, target)
     const { placement } = workingPlacement(game, target.name, target)
     const destination = placement.exits.find(({ id }) => id === link.exit)
-    if (!destination || exitLinks(destination).length) return false
+    if (!destination || destination.end || exitLinks(destination).length) return false
     destination.link = { room: source.name, exit: exit.id, roomTitle: roomLinkTitle(game, source) }
     writeJsonAtomic(target.placement, placement)
     return true
@@ -1083,7 +1083,7 @@ const COPIED_GROUND_ID = 'copied-ground'
 
 /**
  * 게임 지도 「복사」 (E1): everything painted and placed, under a new name. The source is only read. The hero, the
- * campfire and where exits lead stay with the source: a game has one of each, and an exit's way back names one room.
+ * campfire, where exits lead and what ends the game stay with the source: a game has one of each, and an exit's way back names one room.
  */
 export function copyRoom(game: string, source: string): RoomCreated {
   try {
@@ -1094,8 +1094,8 @@ export function copyRoom(game: string, source: string): RoomCreated {
     const original = inspectRoomLayout(game, source, installed ? 'installed' : 'work')
     const { resizeChanges, doodleApplied, terrainMigratedFrom, terrainMigrationCount, rest, ...kept } = original.placement
     const placement: RoomPlacement = {
-      ...kept, actors: kept.actors.filter(({ tag }) => tag !== 'player'),
-      exits: kept.exits.map(({ link, ...exit }) => exit)
+      ...kept, actors: kept.actors.filter(({ tag }) => tag !== 'player').map(({ end, ...actor }) => actor),
+      exits: kept.exits.map(({ link, end, ...exit }) => exit)
     }
     const settings = {
       ...original.settings,
@@ -1509,7 +1509,8 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   const describeActor = (actor: RoomPlacement['actors'][number], other: typeof actor | undefined) => [
     actor.asset, actor.at.join(', '),
     actor.scale !== other?.scale && `배율 ${actor.scale}`,
-    actor.tag !== other?.tag && `꼬리표 ${actor.tag || '없음'}`
+    actor.tag !== other?.tag && `꼬리표 ${actor.tag || '없음'}`,
+    actor.end !== other?.end && (actor.end ? '쓰러뜨리면 게임 끝' : '게임 끝 아님')
   ].filter(Boolean).join(' · ')
   const removedActors = new Set<number>()
   for (const [key, before] of oldActors) {
@@ -1568,6 +1569,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     exit.opens !== other?.opens && (exit.opens === 'key' ? '열쇠' : exit.opens === 'switch' ? '스위치를 누르면'
       : exit.opens === 'enemy-clear' ? '적을 다 잡으면' : '늘 열림'),
     !equal(exit.moreLinks, other?.moreLinks) && `다른 길 ${exit.moreLinks?.length ?? 0}개`,
+    exit.end !== other?.end && (exit.end ? '여기서 게임 끝' : '게임 끝 아님'),
     !equal(exit.reward, other?.reward) && `보상 ${exit.reward?.asset ?? '없음'}`,
     exit.framePosition !== other?.framePosition && `그림 위치 ${exit.framePosition === 'cell' ? '칸에 맞춤' : '예전 자리'}`
   ].filter(Boolean).join(' · ')
@@ -2021,7 +2023,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
           returnLinkProblem = [returnLinkProblem, `되돌아오는 출입구를 저장하지 못했습니다. ${errorMessage(error)}`].filter(Boolean).join(' ')
         }
       }
-      const added = next.exits.filter((exit) => !exitLinks(exit).length && !previous.exits.some((old) => old.id === exit.id))
+      const added = next.exits.filter((exit) => !exitLinks(exit).length && !exit.end && !previous.exits.some((old) => old.id === exit.id))
       const pairedLinks = added.length ? pairWaitingLinks(game, files, added) : []
       return { ok: true, revision: saved, ...(disconnected.length ? { disconnected } : {}), ...(returnLinks.length ? { returnLinks } : {}), ...(returnLinkProblem ? { returnLinkProblem } : {}),
         ...(pairedLinks.length ? { pairedLinks } : {}), ...(renamed.length ? { renamedLinks: renamed } : {}) }

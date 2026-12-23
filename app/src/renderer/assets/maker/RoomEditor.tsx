@@ -1,9 +1,9 @@
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
-import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type PlayerChange, type PlayerChangeResult, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
+import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type DoorReturns, type PlayerChange, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapExit, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
+import { actorEndsGame, DESIGN_BACKGROUND_ID, endsGame, exitLinks, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapExit, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -22,7 +22,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, Icon, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
-import { RoomExitConditionFields, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, RoomThumb, type RoomAsset } from './RoomPlacementPanel'
+import { RoomExitConditionFields, RoomExitEnd, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, RoomThumb, type RoomAsset } from './RoomPlacementPanel'
 import { RoomPlayerAttack } from './RoomPlayerAttack'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
@@ -173,8 +173,9 @@ function roomGroundPixel(map: RoomPlacement, cell: Point, ground: Point): Point 
   return [Math.round(x), Math.round(y)]
 }
 type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean; restorePass?: RoomPlacement['passEdits']; renames?: RoomExitRename[]; claims: string[] }
-/** `playerChange`: the step that also changed the hero in other rooms and its values. */
-type HistoryEntry = { placement: RoomPlacement; keptPropCount: number; playerChange?: string }
+/** `playerChange`: the step that also changed the hero in other rooms and its values. `doorReturns`: the one that took ways
+ * back off doors of other rooms (W183). */
+type HistoryEntry = { placement: RoomPlacement; keptPropCount: number; playerChange?: string; doorReturns?: string }
 type SaveFailure = { message: string; draft: string }
 
 function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back = false): string {
@@ -183,6 +184,11 @@ function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back =
     skipped.length && `${back ? '되돌리지' : '바꾸지'} 못한 방: ${named(skipped.map(({ title, why }) => ({ name: `「${title}」`, why })))}`,
     lost.length && `못 옮긴 스킬: ${named(lost)}`,
     copied.length && `옮긴 스킬: ${copied.join(', ')} · 새 주인공의 키에 맞췄습니다.`].filter(Boolean).join(' ')
+}
+
+function doorReturnsNote({ rooms, skipped }: DoorReturns, back = false): string {
+  return [rooms && `다른 방 ${rooms}개의 돌아오는 길도 ${back ? '되돌렸습니다' : '뗐습니다'}.`,
+    skipped.length && `돌아오는 길을 ${back ? '되돌리지' : '떼지'} 못한 방: ${skipped.map((title) => `「${title}」`).join(', ')}`].filter(Boolean).join(' ')
 }
 
 const roomSaves = new Set<Promise<void>>()
@@ -751,6 +757,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const noticeText = typeof notice === 'string' ? notice : notice.problem
   const tilesetReplacement = typeof notice === 'string' ? undefined : notice.replacement
   // W65d: a character or item placed just now, told once how to place another of it.
+  /** The actor that just stopped ending the game. */
+  const [lostEnd, setLostEnd] = useState<number | null>(null)
   const [justPlaced, setJustPlaced] = useState<RoomItem | null>(null)
   useEffect(() => {
     if (justPlaced && (item?.kind !== justPlaced.kind || item.index !== justPlaced.index)) setJustPlaced(null)
@@ -1125,15 +1133,25 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   async function undoOrRedo(direction: 'undo' | 'redo') {
     const next = history.current[direction].at(-1)
     if (!next) return
-    const { playerChange } = next
+    const { playerChange, doorReturns } = next
+    if (doorReturns) {
+      // What is still being saved may join the doors again.
+      await flushRoomSaves()
+      const step = (way: 'undo' | 'redo') => window.wb.makerDoorReturnsStep(gameId, doorReturns, way)
+      const result = await whileChangingRooms(() => step(direction))
+      if (!result) return
+      if (!stepRoom(direction, next)) return void step(direction === 'undo' ? 'redo' : 'undo')
+      setPlayerNote(doorReturnsNote(result, direction === 'undo'))
+      return
+    }
     if (!playerChange) return void stepRoom(direction, next)
     const step = (way: 'undo' | 'redo') => window.wb.makerPlayerChangeStep(gameId, playerChange, way)
-    const result = await whileChangingPlayer(() => step(direction))
+    const result = await whileChangingRooms(() => step(direction))
     if (!result) return
     if (!stepRoom(direction, next)) return void step(direction === 'undo' ? 'redo' : 'undo')
     setPlayerNote(playerChangeNote(result, direction === 'undo'))
   }
-  async function whileChangingPlayer(run: () => Promise<PlayerChangeResult>): Promise<PlayerChange | null> {
+  async function whileChangingRooms<T extends { ok: true }>(run: () => Promise<T | { ok: false; message: string }>): Promise<T | null> {
     cancelPointerEdit()
     setChangingPlayer(true)
     setPlayerNote('')
@@ -1165,7 +1183,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setDoodleExit(null)
       setDoodlePass(null)
       history.current[direction].pop()
-      history.current[direction === 'undo' ? 'redo' : 'undo'].push({ placement: current, keptPropCount, playerChange: next.playerChange })
+      history.current[direction === 'undo' ? 'redo' : 'undo'].push({ placement: current, keptPropCount, playerChange: next.playerChange, doorReturns: next.doorReturns })
       setItem(null)
       setSelectedCell(null)
       setHoverItem(null)
@@ -1381,6 +1399,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function updatePlacement(next: RoomPlacement): boolean {
     cancelPointerEdit()
+    setLostEnd(null)
     const current = latest.current
     if (next === current) return false
     return edit(next.walls !== current.walls || next.exits !== current.exits ? resolveWalls(next, current) : next,
@@ -1396,7 +1415,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   async function replaceRoomPlayer(from: string[], to: string, everyRoom: boolean) {
     if (locked) return
-    const result = await whileChangingPlayer(() => window.wb.makerPlayerChange(gameId, { room: name, from, to, everyRoom }))
+    const result = await whileChangingRooms(() => window.wb.makerPlayerChange(gameId, { room: name, from, to, everyRoom }))
     if (!result) return
     const current = latest.current
     const replaced = edit({ ...current, actors: current.actors.map((actor) => actor.tag === 'player' && from.includes(actor.asset)
@@ -1406,6 +1425,37 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     })
     if (!replaced) return void window.wb.makerPlayerChangeStep(gameId, result.id, 'undo')
     setPlayerNote(playerChangeNote(result))
+  }
+
+  /** 「여기서 게임 끝」 (W183): the door's ways, the ways back to it and its reward go, and one step brings them all back. */
+  async function endAtExit(id: string, end: boolean) {
+    if (locked) return
+    const ended = (current: RoomPlacement): RoomPlacement => ({ ...current, exits: current.exits.map((entry) => {
+      if (entry.id !== id) return entry
+      const { end: _end, link: _link, moreLinks: _more, reward: _reward, ...rest } = entry
+      return end ? { ...rest, end: true as const } : rest
+    }) })
+    const links = end ? exitLinks(latest.current.exits.find((entry) => entry.id === id) ?? {}) : []
+    if (!links.length) return void updatePlacement(ended(latest.current))
+    setExitLinkNotice('')
+    // A link still being saved would put its way back after this took it off.
+    await flushRoomSaves()
+    const result = await whileChangingRooms(() => window.wb.makerDoorReturns(gameId, { room: name, exit: id }, links))
+    if (!result) return
+    const current = latest.current
+    const changed = edit(ended(current), false, () => {
+      history.current.undo = [...history.current.undo.slice(-39), { placement: current, keptPropCount, doorReturns: result.id }]
+      history.current.redo = []
+    })
+    if (!changed) return void window.wb.makerDoorReturnsStep(gameId, result.id, 'undo')
+    setPlayerNote(doorReturnsNote(result))
+  }
+
+  /** An enemy put in a line or given another role no longer ends the game: said beside it. */
+  function updateActors(next: RoomPlacement): void {
+    const index = item?.kind === 'actor' ? item.index : -1
+    const lost = !!latest.current.actors[index]?.end && next.actors[index]?.tag !== latest.current.actors[index].tag && !next.actors[index]?.end
+    if (updatePlacement(next) && lost) setLostEnd(index)
   }
 
   function changePicture(picture: MapPicture) {
@@ -1522,8 +1572,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   function putInSpawn(index: number, asset: string, taken?: number) {
     const joined = joinSpawn(latest.current, index, asset, taken)
+    const ended = taken !== undefined && !!latest.current.actors[taken]?.end
     if (!joined || !updatePlacement(joined.room)) return false
     setItem({ kind: 'actor', index: joined.index })
+    if (ended) setLostEnd(joined.index)
     setSelectedCell(null)
     setTarget(null)
     return true
@@ -2101,7 +2153,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!item || (item.kind === 'prop' && map.props.length >= 1024)) return
     const order = roomNextOrder(map)
     if (item.kind === 'actor') {
-      if (updatePlacement({ ...map, actors: [...map.actors, { ...map.actors[item.index], order }] })) {
+      const { end: _, ...actor } = map.actors[item.index]
+      if (updatePlacement({ ...map, actors: [...map.actors, { ...actor, order }] })) {
         setItem({ ...item, index: map.actors.length })
       }
     } else if (item.kind === 'item') {
@@ -2784,6 +2837,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if ('frame' in patch) next = pickClosedFrame(map, next, initial.props)
     if (!next.framePosition) delete next.framePosition
     if (!next.link) delete next.link
+    else delete next.end
     if (!next.opens) delete next.opens
     if (next.opens !== 'switch' || next.switch === undefined) delete next.switch
     if ('link' in patch) setExitLinkNotice('')
@@ -3733,11 +3787,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 style={{ left: box.x + box.width / 2, top: box.y, visibility: nameTags ? undefined : 'hidden' }}>
                 {roomAssetName(initial, { kind: 'actor', name: actor.asset })}{actor.tag && ` · ${roomActorTagName(actor.tag)}`}
               </span>)}
-            {nameTags && marksShown && layerOpacity('exit') > 0 && map.exits.map((entry, index) => {
+            {marksShown && layerOpacity('exit') > 0 && map.exits.map((entry, index) => {
+              if (!nameTags && (!endsGame(entry) || exitIndex === index)) return null
               const cell = viewCell(entry.cell), { id } = entry
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
-              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" data-actor-label="" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}</span>
+              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" data-actor-label="" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}{endsGame(entry) && ' · 게임 끝'}</span>
             })}
             {actorMarks.map(({ sprite, box, foot, size }) => {
               if (!size || !visibleBox(box)) return null
@@ -3772,14 +3827,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             })}
             {marksShown && layerOpacity('actor') > 0 && displayed.map((sprite) => {
               if (sprite.kind !== 'actor') return null
-              const { spawn: line, talk } = visual.actors[sprite.index] ?? {}
-              if (!line && !talk && joining !== sprite.index) return null
+              const { spawn: line, talk, ...actor } = visual.actors[sprite.index] ?? { tag: '' }
+              const ends = actorEndsGame(actor) && !(item?.kind === 'actor' && item.index === sprite.index) // Its button says so.
+              if (!line && !talk && !ends && joining !== sprite.index) return null
               const box = placementStageBox(sprite)
               return box && visibleBox(box) && <span key={`spawn:${sprite.index}`} className="room-holder" data-over={joining === sprite.index || undefined}
                 style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
                 {joining === sprite.index ? <span className="room-holder-note">차례에 넣기</span>
                   : line && <span className="room-held-mark room-spawn-mark" title="차례로 나오는 적">{line.list.length}마리 · {line.gapMs / 1000}초마다</span>}
                 {talk && <span className="room-held-mark" title={talk.lines[0]}>💬 {talk.lines.length}</span>}
+                {ends && <span className="room-held-mark" title="쓰러뜨리면 게임 끝">🏁 게임 끝</span>}
               </span>
             })}
             {fighterPlain && pickAnchor && pickedActor && item && selectedSprite && (() => {
@@ -3821,13 +3878,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))} nudge={nudge}
-            change={updatePlacement} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
-            placedNote={justPlaced?.kind === item.kind && justPlaced.index === item.index
+            change={updateActors} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
+            placedNote={item.kind === 'actor' && lostEnd === item.index ? '「쓰러뜨리면 게임 끝」 지워짐 · 놓은 적이나 보스에만 정할 수 있음' : justPlaced?.kind === item.kind && justPlaced.index === item.index
               ? '방에 놓음' : undefined} flies={fighterPlain?.fly} onPlayer={(from, to, everyRoom) => void replaceRoomPlayer([from], to, everyRoom)} />
                 : pickedExit ? <>
               <div className="room-popup-row">
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
                 <RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />
+                <RoomExitEnd key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} items={initial.items} disabled={locked} change={(end) => void endAtExit(pickedExit.id, end)} />
                 <Button disabled={locked} onClick={removeExit}>출입구 빼기</Button>
                 <Button aria-expanded={itemDetail} onClick={() => setItemDetail(!itemDetail)}>자세히</Button>
               </div>
@@ -4006,7 +4064,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const name = placementName(initial, map, entry)
               const light = prop && initial.props[prop.name]?.light
               const isKey = entry.kind === 'item' && map.items?.[entry.index]?.role === 'key'
-              const role = actor && actor.tag ? roomActorTagName(actor.tag) : light ? propLightSummary(light, map.tileSize) : isKey ? '열쇠' : ''
+              const role = actor && actor.tag ? `${roomActorTagName(actor.tag)}${actorEndsGame(actor) ? ' · 게임 끝' : ''}` : light ? propLightSummary(light, map.tileSize) : isKey ? '열쇠' : ''
               return <button type="button" key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
                 aria-label={[name, role, position].filter(Boolean).join(' · ')} disabled={locked}
                 data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
@@ -4023,7 +4081,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const destination = roomExitDestination(initial.linkRooms ?? [], entry.link)
               const gone = roomExitArrivalGone(initial.linkRooms ?? [], entry.link)
               // B22 (W99): short enough to stay whole in the row; the panel names the room.
-              const role = destination ? `출입구 → ${destination.title}` : gone ? '도착 문 사라짐'
+              const role = endsGame(entry) ? '게임 끝' : destination ? `출입구 → ${destination.title}` : gone ? '도착 문 사라짐'
                 : roomExitRoomMissing(initial.linkRooms ?? [], entry.link) ? '이을 방 없음' : '출입구'
               return <button type="button" key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
                 aria-label={`${exitNames[index]} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>

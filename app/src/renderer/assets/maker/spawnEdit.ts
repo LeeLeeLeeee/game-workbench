@@ -1,17 +1,17 @@
-import { canTalk, MAX_SPAWNS, SPAWN_GAP, type MapSpawn } from '../../../shared/maker/map'
+import { canEndGame, canTalk, MAX_SPAWNS, SPAWN_GAP, type MapSpawn } from '../../../shared/maker/map'
 import type { RoomPlacement } from '../../../shared/maker/room'
 
 type Actor = RoomPlacement['actors'][number]
 type Placement = Pick<RoomPlacement, 'actors'>
 
 /** The enemies of a 등장 위치 (W163 H2). Its picture is the first of them, as the game reads it. */
-export const withSpawn = (actor: Actor, spawn: MapSpawn): Actor => ({ ...actor, asset: spawn.list[0], spawn })
+export const withSpawn = ({ end: _, ...actor }: Actor, spawn: MapSpawn): Actor => ({ ...actor, asset: spawn.list[0], spawn })
 
 export const newSpawn = (asset: string): MapSpawn => ({ list: [asset], gapMs: 2000 })
 
-/** Another role: enemies come one after another at a 등장 위치 only, and who fights does not talk. */
-export function withActorTag({ spawn, talk, ...actor }: Actor, tag: string): Actor {
-  const next = { ...actor, tag, ...(talk && canTalk(tag) && { talk }) }
+/** Another role: enemies come one after another at a 등장 위치 only, who fights does not talk, and only who fights ends the game. */
+export function withActorTag({ spawn, talk, end, ...actor }: Actor, tag: string): Actor {
+  const next = { ...actor, tag, ...(talk && canTalk(tag) && { talk }), ...(end && canEndGame(tag) && { end }) }
   return tag === 'spawn' ? withSpawn(next, spawn ?? newSpawn(actor.asset)) : next
 }
 

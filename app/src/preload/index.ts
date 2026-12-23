@@ -127,6 +127,8 @@ const maker: MakerApi = {
   makerMapEdit: invoke('makerMapEdit'),
   makerPlayerChange: invoke('makerPlayerChange'),
   makerPlayerChangeStep: invoke('makerPlayerChangeStep'),
+  makerDoorReturns: invoke('makerDoorReturns'),
+  makerDoorReturnsStep: invoke('makerDoorReturnsStep'),
   makerMapPicture: invoke('makerMapPicture'),
   makerRoomVersionTry: invoke('makerRoomVersionTry'),
   makerRoomVersionRead: invoke('makerRoomVersionRead'),

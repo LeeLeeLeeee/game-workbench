@@ -10,6 +10,7 @@ const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const RoomSpawns = preload("room_spawns.gd")
 const RoomTalk = preload("room_talk.gd")
+const RoomEnd = preload("room_end.gd")
 const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
@@ -66,6 +67,8 @@ var spawns: RoomSpawns
 var weapons: Weapons
 ## Talking to the characters of the room (room_talk.gd, W159).
 var talk: RoomTalk
+## The end of the game (room_end.gd, W183).
+var ending: RoomEnd
 ## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
 var links: RoomLinks
 ## Rooms seen from above: where touching a hazard cell puts the player back (side rooms keep side_body.start).
@@ -474,6 +477,11 @@ func _ready() -> void:
 	add_child(talk)
 	if player != null:
 		talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top)
+	if life != null:
+		ending = RoomEnd.new()
+		ending.name = "RoomEnd"
+		add_child(ending)
+		ending.setup(self, screen_layout)
 	controls = _keys_line()
 	var lines: Array[String] = []
 	if not controls.is_empty():

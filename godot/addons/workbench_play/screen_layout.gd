@@ -2,6 +2,7 @@ extends RefCounted
 
 const FILE := "res://workbench-screen.json"
 const SAFE := 9007199254740991
+const END_LENGTH := 40 # As MAX_END_TEXT in gameScreen.ts.
 
 static func read() -> Dictionary:
 	if not FileAccess.file_exists(FILE):
@@ -15,6 +16,10 @@ static func parse(raw: Variant) -> Dictionary:
 		if key == "version" or (key == "damageNumbers" and is_same(raw[key], true)):
 			continue
 		var piece: Variant = raw[key]
+		if key == "end":
+			if not piece is Dictionary or piece.size() != 1 or not _line(piece.get("text")):
+				return {}
+			continue
 		if not piece is Dictionary or not _anchor(piece.get("at")):
 			return {}
 		var fields := ["at"]
@@ -40,6 +45,9 @@ static func parse(raw: Variant) -> Dictionary:
 
 static func _whole(value: Variant, low: int) -> bool:
 	return (value is float or value is int) and value == floor(value) and value >= low and value <= SAFE
+
+static func _line(value: Variant) -> bool:
+	return value is String and not value.strip_edges().is_empty() and value.length() <= END_LENGTH and not value.contains("\n") and not value.contains("\r")
 
 static func _anchor(value: Variant) -> bool:
 	if not value is Dictionary or value.size() != 2:

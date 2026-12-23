@@ -1,15 +1,16 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withScreenSize } from '../../src/main/config'
 import { sha256File } from '../../src/main/infra/jsonStore'
-import { editGameMap, readGameMap } from '../../src/main/maker/gameMap'
+import { cutDoorReturns, editGameMap, readGameMap, stepDoorReturns } from '../../src/main/maker/gameMap'
 import { playRooms } from '../../src/main/maker/playRooms'
-import { createBlankRoom, openRoom, roomKeyItems, roomViewport } from '../../src/main/maker/roomEditor'
+import { copyRoom, createBlankRoom, openRoom, roomKeyItems, roomViewport } from '../../src/main/maker/roomEditor'
 import { startSceneOf } from '../../src/main/maker/roomMainScene'
-import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMapEdit, type GameMapRoom } from '../../src/shared/maker/gameMap'
+import { arrangeRooms, freePlace, lostEnds, returnsTo, screenStops, type GameMapEdit, type GameMapRoom } from '../../src/shared/maker/gameMap'
+import { exitLinks } from '../../src/shared/maker/map'
 import { copyRoomExample, readPlacement } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.'), getPath: () => tmpdir() }, dialog: {}, shell: {}, BrowserWindow: {}, ipcMain: {} }))
@@ -256,4 +257,64 @@ it('knows the items a room uses as a key, placed or given (W171)', () => {
   const exits = map.exits.map((exit: object) => ({ ...exit, reward: { asset: 'silver_key', role: 'key' } }))
   writeFileSync(path, JSON.stringify({ ...map, items, exits }))
   expect(roomKeyItems(game).sort()).toEqual(['gold_key', 'silver_key'])
+})
+
+it('ends the game at a door in place of its ways and reward, and brings both rooms back in one step', () => {
+  const [a, b, c] = [blank('right'), blank('left'), blank('left')]
+  hero(a, [40, 240])
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, exit: 'exit_1' } })
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: c, exit: 'exit_1' } })
+  edit({ kind: 'opens', room: a, exit: 'exit_1', opens: 'enemy-clear' })
+  const before = [a, b, c].map((room) => readPlacement(game, room))
+  const map = edit({ kind: 'end', room: a, exit: 'exit_1', end: true })
+  expect(readPlacement(game, a).exits[0]).toEqual({ id: 'exit_1', cell: [29, 14], tall: true, opens: 'enemy-clear', end: true })
+  expect([b, c].map((room) => readPlacement(game, room).exits[0].link)).toEqual([undefined, undefined])
+  expect(map.rooms.find(({ name }) => name === a)?.layout?.doors[0]).toMatchObject({ end: true, links: [] })
+  cpSync(scripts, join(game, 'addons/workbench_play'), { recursive: true }) // `opens` needs the add-on, as before.
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true })
+  edit({ kind: 'undo' })
+  expect([a, b, c].map((room) => readPlacement(game, room))).toEqual(before)
+  edit({ kind: 'redo' })
+  // A line dropped on the room does not take the door the game ends at; one dropped on that door does.
+  edit({ kind: 'link', from: { room: b, exit: 'exit_1' }, to: { room: a, side: 'right' } })
+  expect(readPlacement(game, a).exits).toMatchObject([{ id: 'exit_1', end: true }, { id: 'exit_2', link: { room: b } }])
+  edit({ kind: 'link', from: { room: c, exit: 'exit_1' }, to: { room: a, exit: 'exit_1' } })
+  expect(readPlacement(game, a).exits[0]).not.toHaveProperty('end')
+  edit({ kind: 'end', room: a, exit: 'exit_1', end: true })
+  expect(edit({ kind: 'end', room: a, exit: 'exit_1', end: false }).rooms.find(({ name }) => name === a)?.layout?.doors[0].end).toBeUndefined()
+})
+
+it('takes the ways back to a door off other rooms and puts them back', () => {
+  const [a, b, c] = [blank('right'), blank('left'), blank('left')]
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, exit: 'exit_1' } })
+  edit({ kind: 'link', from: { room: b, exit: 'exit_1' }, to: { room: c, exit: 'exit_1' } })
+  const before = [a, b, c].map((room) => readPlacement(game, room))
+  const cut = cutDoorReturns(game, { room: a, exit: 'exit_1' }, exitLinks(before[0].exits[0]))
+  if (!cut.ok) throw new Error(cut.message)
+  expect(cut).toMatchObject({ rooms: 1, skipped: [] })
+  expect(readPlacement(game, a)).toEqual(before[0])
+  expect(exitLinks(readPlacement(game, b).exits[0]).map(({ room }) => room)).toEqual([c])
+  expect(stepDoorReturns(game, cut.id, 'undo')).toMatchObject({ ok: true, rooms: 1, skipped: [] })
+  expect([a, b, c].map((room) => readPlacement(game, room))).toEqual(before)
+  expect(stepDoorReturns(game, cut.id, 'redo')).toMatchObject({ ok: true, rooms: 1 })
+  expect(exitLinks(readPlacement(game, b).exits[0]).map(({ room }) => room)).toEqual([c])
+})
+
+it('finds the ends no door leads to from the start', () => {
+  const [a, b] = [blank('right'), blank('left')]
+  hero(a, [40, 240])
+  hero(b, [80, 240])
+  const file = join(game, 'art/make', b, '05-map/placement.json')
+  const placement = JSON.parse(readFileSync(file, 'utf8'))
+  Object.assign(placement.actors[0], { tag: 'boss', end: true })
+  writeFileSync(file, JSON.stringify(placement))
+  const map = { ...read(), start: { room: a } }
+  expect(map.rooms.find(({ name }) => name === b)?.layout?.ends).toEqual([{ title: 'hero', at: [80, 240] }])
+  expect(lostEnds(map).map(({ name }) => name)).toEqual([b])
+  const joined = edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, exit: 'exit_1' } })
+  expect(lostEnds({ ...joined, start: { room: a } })).toEqual([])
+  // A copy is another room: the game does not end there too.
+  const copy = copyRoom(game, b)
+  if (!copy.ok) throw new Error(copy.message)
+  expect(readPlacement(game, copy.room).actors[0]).not.toHaveProperty('end')
 })

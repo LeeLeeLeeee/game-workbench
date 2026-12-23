@@ -8,7 +8,7 @@ import { changeBy, changedBy, changeTo, withHits, withPropChange } from './propC
 import { PROP_STATE_NAMES, propSizeLabel, type PropChange, type PropState } from '../../../shared/maker/prop'
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { canTalk, type MapExit, type MapFacing, type MapPass } from '../../../shared/maker/map'
+import { actorEndsGame, canEndGame, canTalk, endsGame, exitLinks, type MapExit, type MapFacing, type MapPass, type RoomExitLink } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
 import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
@@ -223,6 +223,10 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
       {actor?.tag === 'spawn' && (actor.spawn
         ? <RoomSpawnLine spawn={actor.spawn} room={room} disabled={disabled} change={(spawn) => setActor(withSpawn(actor, spawn))} />
         : <Button disabled={disabled} onClick={() => setActor(withSpawn(actor, newSpawn(actor.asset)))}>이 적부터 차례로 나오게</Button>)}
+      {actor && canEndGame(actor.tag) && <Button aria-pressed={actorEndsGame(actor)} disabled={disabled} onClick={() => {
+        const { end, ...rest } = actor
+        change({ ...map, actors: map.actors.map((value, index) => index === item.index ? end ? rest : { ...rest, end: true as const } : value) })
+      }}>쓰러뜨리면 게임 끝</Button>}
       {actor?.override && isFighter(actor.tag) && <Button className="room-own-reset" disabled={disabled} title="이 방에서 바꾼 값을 지우고 캐릭터 값을 씁니다" onClick={() => {
         const { override: _, ...rest } = actor
         change({ ...map, actors: map.actors.map((value, index) => index === item.index ? rest : value) })
@@ -442,6 +446,30 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: 
       {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(room)}>그 방 열기</Button></>}</p>}
     <p className="room-tool-hint">빈 도착 출입구를 고르면 돌아오는 길도 이어짐</p>
   </div>
+}
+
+/** 「여기서 게임 끝」 (W183). A door that leads somewhere or gives something first shows what choosing it takes away. */
+export function RoomExitEnd({ exit, rooms, items, disabled, change }: {
+  exit: MapExit; rooms: RoomLinkRoom[]; items: RoomSnapshot['items']; disabled: boolean; change: (end: boolean) => void
+}) {
+  const [asking, setAsking] = useState(false)
+  const on = endsGame(exit)
+  const removes = endRemoves(exit, ({ room, roomTitle }) => rooms.find(({ name }) => name === room)?.title ?? roomTitle ?? room, (item) => items?.[item]?.displayName || item)
+  return <>
+    <Button aria-pressed={on} aria-expanded={!on && removes ? asking : undefined} disabled={disabled}
+      onClick={() => { if (!on && removes) setAsking(!asking); else change(!on) }}>여기서 게임 끝</Button>
+    {asking && !on && removes && <span className="room-end-ask" role="group" aria-label="게임 끝으로 정하기">
+      <span className="room-reason" role="status">지워지는 것: {removes}</span>
+      <Button disabled={disabled} onClick={() => { setAsking(false); change(true) }}>지우고 끝으로 정하기</Button>
+      <Button onClick={() => setAsking(false)}>그대로 두기</Button>
+    </span>}
+  </>
+}
+
+/** What a door loses when the game ends at it, or ''. */
+export function endRemoves(exit: Pick<MapExit, 'link' | 'moreLinks' | 'reward'>, room: (link: RoomExitLink) => string, item: (name: string) => string): string {
+  const rooms = [...new Set(exitLinks(exit).map(room))].map((title) => `「${title}」`).join(', ')
+  return [rooms && `${rooms} 방과 오가는 길`, exit.reward && `문 보상 ${item(exit.reward.asset)}`].filter(Boolean).join(', ')
 }
 
 export function RoomExitConditionFields({ exit, switches, disabled, change }: {

@@ -308,7 +308,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 	for enemy in enemies:
 		_enter(enemy)
 	if _life() != null:
-		_life().fell.connect(_let_go_of_hero)
+		# A boss that ends the game falls with the hero when both are struck in one step, whoever swings first.
+		_life().fell.connect(_let_go_of_hero, CONNECT_DEFERRED if enemies.any(_ends_game) else 0)
 
 ## An enemy that comes in later (room_spawns.gd). Without the fight add-on it only stands there, as the others do.
 func add_enemy(actor: Dictionary, data: Dictionary) -> void:
@@ -1110,6 +1111,13 @@ func _defeat(enemy: Dictionary) -> void:
 		fade.tween_interval(seconds)
 		fade.tween_property(one.node, "modulate:a", 0.0, 0.25)
 		fade.tween_callback(_remove.bind(one))
+	var ending: Variant = _host.get("ending") if is_instance_valid(_host) else null
+	if _ends_game(enemy) and ending is Object and is_instance_valid(ending):
+		ending.win(seconds + 0.25)
+
+## Placed with 「쓰러뜨리면 게임 끝」 (map.json actors[].end). Not for those that come in from a spot.
+static func _ends_game(enemy: Dictionary) -> bool:
+	return is_same(enemy.mark.get("end"), true) and not enemy.mark.has("spawn")
 
 func _remove(enemy: Dictionary) -> void:
 	_fallen.erase(enemy)

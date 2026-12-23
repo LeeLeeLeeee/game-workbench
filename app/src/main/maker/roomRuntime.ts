@@ -8,7 +8,7 @@ import { sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 
 /** The scripts room_preview.gd can load from its own folder (W59). */
-export const previewScripts = ['assets.gd', 'map.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'drop_spots.gd', 'room_spawns.gd', 'room_talk.gd', 'player_life.gd', 'directions.gd', 'character_settings.gd', 'character_shadow.gd', 'character_motion.gd', 'held.gd', 'weapons.gd', 'pixel_screen.gd', 'screen_layout.gd', 'screen_minimap.gd', 'screen_hud.gd', 'room_preview.gd']
+export const previewScripts = ['assets.gd', 'map.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'drop_spots.gd', 'room_spawns.gd', 'room_talk.gd', 'room_end.gd', 'player_life.gd', 'directions.gd', 'character_settings.gd', 'character_shadow.gd', 'character_motion.gd', 'held.gd', 'weapons.gd', 'pixel_screen.gd', 'screen_layout.gd', 'screen_minimap.gd', 'screen_hud.gd', 'room_preview.gd']
 export const legacyInstalledRoomRuntime = 'generated/rooms/_runtime'
 export const installedRoomRuntime = 'generated/workbench_room_runtime'
 const installedRoomRuntimes = [legacyInstalledRoomRuntime, installedRoomRuntime] as const

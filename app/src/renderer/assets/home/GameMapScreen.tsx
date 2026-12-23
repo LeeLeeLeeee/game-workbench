@@ -1,9 +1,10 @@
 // 게임 지도 (W156): the rooms of a game, joined by dragging from door to door.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMap, type GameMapDoor, type GameMapEdit, type GameMapEnd, type GameMapRoom } from '../../../shared/maker/gameMap'
+import { arrangeRooms, freePlace, lostEnds, returnsTo, screenStops, type GameMap, type GameMapDoor, type GameMapEdit, type GameMapEnd, type GameMapRoom } from '../../../shared/maker/gameMap'
 import { ROOM_FIRST_PUBLISH_NOTICE, type RoomsPlay } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
 import { isEditorExitName } from '../../../shared/maker/room'
+import { endRemoves } from '../maker/RoomPlacementPanel'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { errorText } from '../../input'
 import { Button, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
@@ -282,8 +283,10 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
     onRoomsChanged: load, onOpen: open, onNotice: setNotice
   })
   async function link(from: { room: string; exit: string }, to: GameMapEnd): Promise<void> {
-    const ways = roomOf(from.room)?.layout?.doors.find(({ id }) => id === from.exit)?.links.length ?? 0
-    await change({ kind: 'link', from, to }, ways ? '판마다 둘 중 하나로 갑니다' : '오가는 길을 이었습니다')
+    const doorOf = (end: GameMapEnd) => 'exit' in end ? roomOf(end.room)?.layout?.doors.find(({ id }) => id === end.exit) : undefined
+    const ways = doorOf(from)?.links.length ?? 0
+    const ended = doorOf(from)?.end || doorOf(to)?.end
+    await change({ kind: 'link', from, to }, ended ? '두 방을 잇고 그 문의 「여기서 게임 끝」을 지웠습니다' : ways ? '판마다 둘 중 하나로 갑니다' : '오가는 길을 이었습니다')
   }
   /** A new room's door faces the door it is made from; the first room's door leads on to the right. */
   async function makeRoom(copy: string | null, where: Point, door?: { room: string; exit: string }): Promise<void> {
@@ -369,12 +372,25 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
   function askDoor(room: GameMapRoom, door: GameMapDoor): void {
     const [x, y] = inRoom(room, door.at)
     const here = { room: room.name, exit: door.id }
+    const spot = { at: [x, y + 20] as Point, label: `${room.title} ${doorName(door)}`, from: `door-${room.name}-${door.id}` }
+    const [link, ...moreLinks] = door.links
+    const removes = endRemoves({ link, moreLinks: moreLinks as Required<(typeof door.links)[number]>[], reward: door.reward }, (to) => roomOf(to.room)?.title ?? to.room,
+      (name) => map!.items.find((item) => item.name === name)?.title ?? name)
+    const end = (on: boolean) => void change({ kind: 'end', ...here, end: on }, on ? '이 문으로 나가면 게임이 끝납니다' : '')
+    // What goes is said before it is chosen (W183).
+    const askEnd = () => setMenu({ ...spot, items: <>
+      <p className="caption">지워지는 것: {removes}</p>
+      {act('지우고 끝으로 정하기', () => end(true))}
+      {act('그대로 두기', () => closeMenu(true))}
+    </> })
     const opens = (value: 'enemy-clear' | 'key' | null) => () => void change({ kind: 'opens', ...here, opens: value })
-    setMenu({ at: [x, y + 20], label: `${room.title} ${doorName(door)}`, from: `door-${room.name}-${door.id}`, items: <>
+    setMenu({ ...spot, items: <>
       {act('늘 열림', opens(null), { pressed: !door.opens })}
       {act(OPENS['enemy-clear'], opens('enemy-clear'), { pressed: door.opens === 'enemy-clear' })}
       {act(OPENS.key, opens('key'), { pressed: door.opens === 'key' })}
       {act(OPENS.switch, () => door.opens === 'switch' ? closeMenu(true) : open(room.name), { pressed: door.opens === 'switch', name: door.opens === 'switch' ? undefined : '스위치. 방에서 고르기' })}
+      <hr />
+      {act('여기서 게임 끝', () => door.end ? end(false) : removes ? askEnd() : end(true), { pressed: !!door.end })}
       {door.links.length > 0 && <>
         {map!.items.length > 0 && <hr />}
         {map!.items.map(({ name, title }) => {
@@ -490,6 +506,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
     if (both && `${room.name}\n${door.id}` > `${other.name}\n${end.id}`) return []
     return [{ room, door, other, end, both, many: door.links.length > 1 || end.links.length > 1 }]
   })))
+  const lost = map ? lostEnds(map) : []
   const falls = map && pick && roomOf(pick)?.layout ? returnsTo(map, pick) : undefined
   const fallWords = falls === undefined || !map?.start ? null : falls === null ? '시작에서 이어지지 않음' : falls === 'door' ? '쓰러지면 들어온 문에서'
     : falls === 'start' ? '모닥불을 지나기 전에는 시작 깃발에서' : falls.room === pick ? '쓰러지면 이 모닥불에서' : `쓰러지면 「${roomOf(falls.room)?.title}」의 모닥불에서`
@@ -534,6 +551,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
     {map?.ownScene !== undefined && <p className="gm-strip" role="status"><b>이 게임은 코드가 정합니다.</b> 여기서 정한 값은 게임에 나오지 않을 수 있습니다. 위의 「코드 AI에게 보낼 글」을 복사해 코드 AI에게 보내세요.</p>}
     <div className="gm-addon"><PlayAddonUpdate gameId={gameId} install={false} addon={addon} /></div>
     {map?.problem && <p className="gm-strip gm-problem" role="alert">{map.problem}</p>}
+    {lost.length > 0 && <p className="gm-strip gm-problem" role="alert">{lost.map(({ title }) => `「${title}」`).join(', ')} 방에 게임의 끝이 있지만 시작 방에서 갈 수 없습니다. 문을 이어 주세요.</p>}
     <section ref={stage} className="gm-stage" aria-label="이 게임의 방" onKeyDown={(event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault()
@@ -599,10 +617,10 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
         </svg>
         {rooms.flatMap((room) => (room.layout?.doors ?? []).map((door) => {
           const [x, y] = inRoom(room, door.at)
-          const words = [door.links.length > 1 && (door.links.length === 2 ? '둘 중 하나' : `${door.links.length}곳 중 하나`), door.opens && OPENS[door.opens]].filter(Boolean).join(' · ')
+          const words = [door.end && '게임 끝', door.links.length > 1 && (door.links.length === 2 ? '둘 중 하나' : `${door.links.length}곳 중 하나`), door.opens && OPENS[door.opens]].filter(Boolean).join(' · ')
           const reward = door.reward && map.items.find(({ name }) => name === door.reward!.asset)
-          return <button key={`${room.name}-${door.id}`} type="button" className="gm-door" data-map-id={`door-${room.name}-${door.id}`} data-linked={door.links.length > 0 || undefined} data-shut={!!door.opens || undefined}
-            data-small={(pick !== room.name && room.size[0] * zoom < 320) || undefined}
+          return <button key={`${room.name}-${door.id}`} type="button" className="gm-door" data-map-id={`door-${room.name}-${door.id}`} data-linked={door.links.length > 0 || undefined} data-shut={!!door.opens || undefined} data-end={door.end}
+            data-small={(!door.end && pick !== room.name && room.size[0] * zoom < 320) || undefined}
             data-hot={(hot?.room === room.name && hot.exit === door.id) || undefined} style={{ left: x, top: y }}
             aria-label={`${room.title} ${doorName(door)}${words ? `, ${words}` : ''}${aim?.from === `${room.name}-${door.id}` ? `, 「${roomOf(aim.to.room)?.title}」 ${doorName(roomOf(aim.to.room)?.layout?.doors.find(({ id }) => id === aim.to.exit))} 고름` : ''}`}
             onPointerDown={(event) => pullDoor(event, room, door)} onClick={(event) => { if (!event.detail) askDoor(room, door) }}
@@ -610,6 +628,13 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
             {words && <span className="gm-words">{words}</span>}
             {reward && <i className="gm-reward"><ItemPicture gameId={gameId} name={reward.name} title={reward.title} /></i>}
           </button>
+        }))}
+        {rooms.flatMap((room) => (room.layout?.ends ?? []).map(({ title, at: feet }, index) => {
+          const [x, y] = inRoom(room, feet)
+          const id = `end-${room.name}-${index}`
+          const ask = () => setMenu({ at: [x, y + 8], label: `${title} 게임 끝`, from: id, items: act('방 열기', () => open(room.name)) })
+          return <button key={id} type="button" className="gm-end" data-map-id={id} aria-label={`${room.title}, ${title} 쓰러뜨리면 게임 끝`} style={{ left: x, top: y }}
+            onPointerDown={(event) => press(event, { click: ask })} onClick={(event) => { if (!event.detail) ask() }}>쓰러뜨리면 게임 끝</button>
         }))}
         {rooms.flatMap((room) => {
           if (!room.layout?.rest) return []
