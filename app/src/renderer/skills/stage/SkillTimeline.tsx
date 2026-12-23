@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as 
 import { attackBoxes, castLead, castLength, deliveryOf, shotsOf } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, type CombatBox } from '../../../shared/play/types'
 import type { EffectFile, SkillFile } from '../../../shared/playAssets'
-import { isSkillGuidePath, type SkillPathLink } from '../../../shared/paths'
+import { isSkillGuidePath, skillPathRange, type SkillPathLink } from '../../../shared/paths'
 import type { PlayAssetList } from '../../../shared/types'
 import { eventBase, eventWord, FEEDBACK_LABEL, fires, pieceLength, RESULT_LABEL, triggerText, type Feedback, type MotionEvent } from '../../../shared/skillFeedback'
 import * as edit from '../../../shared/skillStage'
@@ -209,6 +209,13 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       onKeyDown={arrowKeys((dx, dy) => change((now) => cue.grow!(now, (dx || -dy) * 10)))} />}
   </span>)))
 
+  const guideLane = (): ReactNode => {
+    if (!guide || !isSkillGuidePath(guide.path)) return null
+    const from = starts[guide.startFrame] ?? 0, { end, clipped } = skillPathRange(guide.path, from, motionEnd)
+    return lane('guide', '참고선', '#76e3ff', <><i className="st-long st-guide" style={{ left: X(from), width: Math.max(2, (end - from) * scale) }} />
+      <span className="st-ms" style={{ left: X(end) + 10 }}><span>{guide.path.meaning}</span>{clipped > 0 && <span> · 동작 끝에서 {clipped}ms 잘림</span>}</span></>)
+  }
+
   // ── Pieces to put on ──
   const chips: (readonly [Chip, string, string])[] = [
     ...(way === 'melee' || way === 'dash' ? [['hit', '때리기', COLOR.hit] as const] : []),
@@ -241,7 +248,8 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
   return <section className="st-root" aria-label="시간줄">
     <div className="st-bar">{bar}<span className="ss-grow-space" />
       <span className="ss-group" role="group" aria-label="아래 보기">{TABS.map(([id, name]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>)}</span>{undo}</div>
-    {tab === 'time' && <div className="st-chips" role="group" aria-label="시간줄에 끌어 놓기" inert={locked}>
+    {/* What is under the bar keeps its height, so another view of it never moves the stage. */}
+    <div className="st-body"><div className="st-time" data-off={tab !== 'time' || undefined}><div className="st-chips" role="group" aria-label="시간줄에 끌어 놓기" inert={locked}>
       <span>끌어 놓기</span>
       {chips.map(([chip, name, color]) => <button key={chip} type="button" className="st-chip" data-chip={chip} style={{ color }}
         onPointerDown={(event) => { const node = event.currentTarget; drag(event, {
@@ -252,8 +260,8 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       <span className="ss-grow-space" />
       {plays.effectSets?.length ? <button type="button" className="st-plain" onClick={(event) => press({ kind: 'set' }, '그림 묶음', event.currentTarget)}>그림 묶음</button> : null}
       <button type="button" className="st-plain" onClick={(event) => press({ kind: 'guide' }, '미리 보기 참고선', event.currentTarget)}>참고선{guide ? ` · ${guide.path.name}` : ''}</button>
-    </div>}
-    <div ref={tracks} className="st-tracks" data-hot={carry?.at != null || undefined} hidden={tab !== 'time'}><div className="st-inner" style={{ width: total }} inert={locked}>
+    </div>
+    <div ref={tracks} className="st-tracks" data-hot={carry?.at != null || undefined}><div className="st-inner" style={{ width: total }} inert={locked}>
       <div className="st-cuts" onPointerDown={(event) => { if (event.target === event.currentTarget) scrub(event) }}>
         <span className="st-name">{attack ? `컷 ${cuts}` : '동작 없음'}</span>
         {lead > 0 && <div className="st-wait" style={{ left: X(-lead), width: lead * scale }}>{lead * scale > 70 ? `${lead / 1000}초 기다림` : ''}</div>}
@@ -272,11 +280,11 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       {delivery?.kind === 'area' && goLane('area', '바닥', delivery.lifetimeMs)}
       {WINDOWS.slice(1).map(windowLane)}
       {touchLane}{shakeLane}{cueLanes}
-      {guide && isSkillGuidePath(guide.path) && lane('guide', '참고선', '#76e3ff', <i className="st-long st-guide" style={{ left: X(starts[guide.startFrame] ?? 0), width: Math.max(2, ((guide.path.points.at(-1)?.tMs ?? 0)) * scale) }} />)}
+      {guideLane()}
       {testLine}
       <i className="st-head" style={{ '--from': `${NAMES + rest * scale}px`, '--scale': `${scale}px` } as CSSProperties} />
-    </div></div>
-    {tab !== 'time' && <div className="st-other">{tab === 'meter' ? meter : sweep}</div>}
+    </div></div></div>
+    {tab !== 'time' && <div className="st-other">{tab === 'meter' ? meter : sweep}</div>}</div>
     {carry && <span className="st-ghost" data-ok={carry.at !== null || undefined} style={{ left: carry.x, top: carry.y }}>{chips.find(([chip]) => chip === carry.chip)?.[1]}{carry.at !== null && ` · ${seconds(carry.at)}`}</span>}
   </section>
 }

@@ -1,7 +1,7 @@
 import { effectImageSources } from '../gym/playDraw'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { castLead } from '../../shared/play/combatPrimitives'
 import { SKILL_GAME_NAME, type SkillNamesRead } from '../../shared/skillNames'
@@ -42,7 +42,7 @@ import { useCombatView } from '../gym/combatPlayback'
 import { initialRange, RangeCard, RangeView, type RangeState, type RangeTarget } from './RangeEditor'
 import { DELIVERY_KINDS, DELIVERY_WORDS, legacyRepeat, skillEffectsSummary, summaryLine, wayOf } from './skillRange'
 import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
-import { AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
+import { AgentBoxButton, AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
 import { SkillStage, Words } from './stage/SkillStage'
 import { StageNumber } from '../assets/character/pointer'
@@ -294,6 +294,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // The stage shows the result of confirming, retaining edits the proposal did not change.
   const proposal = offered && from && current ? mergeBundles(from, current, offered) : offered
   const mode: Compare = proposal ? compare : 'current'
+  // A result that arrives while a value is typed on the stage waits beside it: switching to it would throw the typing away.
+  const waits = proposal !== null
+  useLayoutEffect(() => {
+    const typed = document.activeElement
+    if (waits && typed instanceof HTMLInputElement && typed.closest('.ss-root, .ss-head')) setCompare('current')
+  }, [waits])
   const side: Side = mode === 'alternate' ? slot : mode === 'proposal' ? 'proposal' : 'current'
   const shown = side === 'proposal' && proposal ? proposal : current
   const mapReplay = savedArena && side === 'current' ? mapStaging?.bundle ?? shown : shown
@@ -494,7 +500,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(e) => { if (e.target.checked) attachedAudio.unlock(); setAttachedOn(e.target.checked) }} />붙인 소리 듣기</label>
   </>
   const sweep = <SweepTable skill={shown.skill} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
-    view={combatView} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
+    view={combatView} aim={!onStage ? undefined : aView?.role === 'enemy' || aView?.role === 'boss' ? 'enemy' : 'hero'} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
   const godotView = <><p className="sk-meta">무기 피해 보정 없이 검사</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
@@ -670,7 +676,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       map={mapAsset} prop={mapProp} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
   </>
   const boxCard = <AgentBoxCard gameId={gameId} skill={draft} frame={Math.min(range.frame, (draftMotion?.sheet.frameCount ?? 1) - 1)}
-    characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => setDraft((prior) => prior && { ...prior, ...patch })} view={combatView} />
+    characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => { setHistory(({ back }) => ({ back: [...back.slice(-99), draft], forth: [] })); setDraft((prior) => prior && { ...prior, ...patch }) }} view={combatView} />
   const panel = <>
     <div className="sk-tab" hidden={sideTab !== 'values' || godotStage}>
       <div ref={setDetailHost} className="sk-detail-host" />
@@ -713,7 +719,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     range={{ target: rangeTarget, state: range, set: setRange, onSaved: (character, motion, boxes) => setSavedHurt((saved) => ({ ...saved, [`${character}/${motion}`]: boxes })) }}
     guide={pathGuide.shown ? pathGuide.guide : undefined} guideControls={pathGuide.controls(aMotion?.sheet.frameCount ?? 0)} playhead={playhead}
     sound={{ synth: soundOn, play: sound.play, volume: shown.skill.staging.volume, attached: attachedAudio, attachedOn, controls: soundPicks }}
-    meter={aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={shownResult !== 'miss'} playhead={playhead} lead={castLead(shown.skill)} />} sweep={sweep}
+    meter={(hit) => aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={hit} playhead={playhead} lead={castLead(shown.skill)} />} sweep={sweep}
     tag={proposal ? sideLabel : undefined} onWrap={mode === 'alternate' ? () => setSlot((s) => s === 'current' ? 'proposal' : 'current') : undefined}
     onOpenEffect={setOpenEffect} onOpenSound={setOpenSound} setPicture={(close) => <SkillBundleFields draft={draft} set={(patch) => { set(patch); close() }} plays={plays} effects={effects} />} waiting={waiting} />
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
@@ -780,7 +786,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const decided = decision ? decisionFrame() : null
   return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled={!decision}>
     <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide={!decision} head={decided?.head ?? head} view={viewBar} sideHead={decided || onStage ? undefined : sideHead} notice={onStage && !agentOpen ? undefined : sideNotice} hideSide={hideSide}
-      side={decided?.side ?? (onStage ? <>{agentCards}{boxCard}</> : panel)} foot={decided?.foot} onSideUse={touched} overlay={overlay}
+      side={decided?.side ?? (onStage ? <>{agentCards}{way === 'melee' || way === 'dash' ? <section className="sk-card" aria-label="상자 제안"><div className="sk-card-head"><h2 className="sk-card-title">그림에서 상자 찾기</h2></div><div className="sk-row"><AgentBoxButton outsideAttackSpan={false} /></div></section> : null}{boxCard}</> : panel)} foot={decided?.foot} onSideUse={touched} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록 읽기 실패 · {experiment.problem}</p>}
         {mcpReplay}

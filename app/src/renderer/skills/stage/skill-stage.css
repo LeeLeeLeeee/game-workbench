@@ -5,6 +5,7 @@
 .ss-stage[data-aim='mouse'] .cs-canvas { cursor: crosshair; }
 .ss-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .ss-layer :is(button, input) { pointer-events: auto; touch-action: none; }
+.ss-moving > .sk-box-suggestions { left: 0; z-index: 5; transform: none; }
 .ss-moving { position: absolute; inset: 0; transform: translateX(var(--go, 0)); }
 
 .ss-knob { position: absolute; z-index: 8; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border: 0; background: none; cursor: move; }
@@ -132,7 +133,10 @@
 .st-test::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 2px dashed #ffe08a; }
 .st-test span { position: absolute; bottom: 1px; left: 12px; padding: 0 7px; border-radius: 99px; background: #ffe08a; color: #000; font-size: 11px; line-height: 18px; white-space: nowrap; }
 .st-test[data-out='hit'] span { background: #ff8b8b; }
-.st-other { min-height: 180px; overflow: auto; padding: 8px 14px; border-top: 1px solid #1a1e25; }
+.st-body { position: relative; flex: 0 1 auto; display: flex; flex-direction: column; min-height: 180px; overflow: hidden; }
+.st-time { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.st-time[data-off] { visibility: hidden; }
+.st-other { position: absolute; inset: 0; overflow: auto; padding: 8px 14px; border-top: 1px solid #1a1e25; }
 
 .ss-notice, .ss-names { position: absolute; z-index: 50; top: 8px; right: 14px; width: 360px; max-width: calc(100% - 28px); padding: 10px 14px; border: 1px solid var(--iron); border-radius: 12px; background: #171717; box-shadow: 0 8px 24px #000a; }
 .ss-notice { left: 50%; right: auto; transform: translateX(-50%); }

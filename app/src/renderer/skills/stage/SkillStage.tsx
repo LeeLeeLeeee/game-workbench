@@ -13,6 +13,8 @@ import * as edit from '../../../shared/skillStage'
 import type { CharacterRow, CharacterView, PlayAssetList, WeaponItem } from '../../../shared/types'
 import { ownSkills, plainKeys, putOnKey, takeOff } from '../../../shared/characterStage'
 import { errorText, isEditableTarget } from '../../input'
+import { ignoreKey } from '../../gym/keys'
+import { controlTarget } from '../../ui/decisionKeys'
 import { Button, Icon, Spinner } from '../../ui'
 import { MotionThumb, useCharacterArt, type Art } from '../../assets/character/characterArt'
 import { Face } from '../../assets/character/CharacterScreen'
@@ -24,6 +26,7 @@ import { combatEffectEvents } from '../../gym/combatPlayback'
 import { useHeldWeapon } from '../../gym/heldWeapon'
 import type { Playhead } from '../../gym/playback'
 import { useOwnedBitmaps } from '../../gym/stageAssets'
+import { AgentBoxOverlay, useBoxProposal } from '../AgentBoxProposal'
 import { hurtEdit, hurtList, withHurtEdit, type RangeState, type RangeTarget } from '../RangeEditor'
 import { groundAt, setGround, splitBox } from '../skillRange'
 import { drawGuide } from './guideLine'
@@ -75,7 +78,7 @@ export interface SkillStageProps {
   guide?: SkillPathLink; guideControls: ReactNode
   playhead: Playhead
   sound: { synth: boolean; play: (volume: number) => void; volume: number; attached: SoundAudio; attachedOn: boolean; controls: ReactNode }
-  meter: ReactNode; sweep: ReactNode
+  meter: (hit: boolean) => ReactNode; sweep: ReactNode
   tag?: string; onWrap?: () => void
   onOpenEffect: (id: string) => void; onOpenSound: (id: string) => void
   setPicture: (close: () => void) => ReactNode
@@ -201,6 +204,7 @@ export function SkillStage(props: SkillStageProps) {
     const frame = String(edit.cutAt(durations, clockOf(state, lead)))
     if (node.dataset.frame !== frame) {
       node.dataset.frame = frame
+      showsCut.current(Number(frame))
       for (const entry of node.querySelectorAll<HTMLElement>('[data-from]')) entry.toggleAttribute('data-live', Number(entry.dataset.from) <= Number(frame) && Number(frame) <= Number(entry.dataset.to))
     }
   }
@@ -219,6 +223,10 @@ export function SkillStage(props: SkillStageProps) {
     playhead.describe = (time) => String(Math.floor(time / 33))
     return () => { playhead.describe = () => '' }
   }, [playhead])
+  // The proposal of the cut on the stage is the one shown and resized.
+  const proposing = useBoxProposal(), showsCut = useRef<(frame: number) => void>(() => undefined)
+  showsCut.current = (frame) => { if (proposing && range.state.frame !== frame) range.set({ ...range.state, frame }) }
+  useEffect(() => { if (proposing) showsCut.current(Number(root.current?.dataset.frame ?? 0)) }, [proposing])
   const seek = (clock: number): void => { setPlaying(false); playhead.t = timeOfClock(fight, clock) }
 
   // ── Changing ──
@@ -449,7 +457,7 @@ export function SkillStage(props: SkillStageProps) {
   /** Following the pointer everywhere would turn the handles away from it, so the stage aims only when pressed. */
   const aimAt = ({ clientX, clientY }: { clientX: number; clientY: number }): void =>
     setPointer({ x: round((clientX - stageLeft() - home) / zoom), y: round((clientY - stageTop() - floor) / zoom + (side ? 0 : now.combat?.shotHeight ?? 0)) })
-  const popContext: PopContext = { skill: now, change, close, result: fight.outcome, durations, hitAt: fight.hitAt, plays, effects, item, targetName: range.target.title, audio: sound.attached,
+  const popContext: PopContext = { skill: now, change, close, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, item, targetName: range.target.title, audio: sound.attached,
     onPick: (what) => { if (what) setOpen((was) => was && { ...was, what }); else close() }, onNewEvent: setNewEvent,
     onGround: (frame) => { seek(edit.cutStarts(durations)[frame]); setMode({ kind: 'ground', frame }) },
     onOpenEffect: props.onOpenEffect, onOpenSound: props.onOpenSound, setPicture: props.setPicture, guideControls: props.guideControls }
@@ -511,7 +519,16 @@ export function SkillStage(props: SkillStageProps) {
   keys.current = (event) => {
     if (isEditableTarget(event.target) || event.defaultPrevented) return
     if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') { event.preventDefault(); if (locked) return; if (event.shiftKey) undo.redo(); else undo.run(); return }
-    if (event.key === ' ' && !(event.target instanceof HTMLElement && event.target.closest('button, summary, a'))) { event.preventDefault(); setPlaying(!playing) }
+    // One stage takes a key: the one holding the focus, else the newest on screen (an effect panel over this one).
+    const target = event.target instanceof Element ? event.target : null
+    if (ignoreKey(event) || (!root.current?.contains(target) && document.querySelector('[data-stage]:not(.ss-root)'))) return
+    if (event.key === ' ' && !controlTarget(target)) { event.preventDefault(); setPlaying(!playing) }
+    if (event.key === 'Home') { event.preventDefault(); setPlaying(false); playhead.t = 0 }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      const cuts = edit.cutStarts(durations), clock = clockOf(stateAt(fight.states, playhead.t), lead), by = event.key === 'ArrowRight' ? 1 : -1
+      seek(cuts[clamp(clock < 0 ? Math.min(by, 0) : edit.cutAt(durations, clock) + by, 0, durations.length - 1)])
+    }
     if (event.key === 'Escape' && mode) setMode(null)
   }
   useEffect(() => {
@@ -522,7 +539,7 @@ export function SkillStage(props: SkillStageProps) {
 
   const test = testAt ?? middle(now)
   const said = fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}`
-  return <section ref={root} className="ss-root cs-screen" aria-label="무대">
+  return <section ref={root} className="ss-root cs-screen" aria-label="무대" data-stage="skill">
     <div ref={stage} className="ss-stage cs-stage" data-aim={now.combat?.aim}
       onPointerDown={(event) => {
         if (event.target !== canvas.current) return
@@ -535,7 +552,7 @@ export function SkillStage(props: SkillStageProps) {
       <div className="ss-layer" inert={locked !== null || !cast}>
         {mode?.kind === 'hurt' ? hurtLayer : mode?.kind === 'ground' ? ground && knob('ground', X(ground.x), Y(ground.y), `${mode.frame + 1}번 컷 바닥점`,
           (from, dx, dy) => moveGround(mode.frame)(from, round(dx / zoom), round(dy / zoom)), moveGround(mode.frame), { className: 'ss-cross', look: () => edit.cutStarts(durations)[mode.frame] + 1 })
-          : <>{targetLayer}{areaLayer}{boxLayer}{effectLayer}{shotLayer()}{dashLayer}</>}
+          : <>{targetLayer}{areaLayer}{boxLayer}{proposing && <div className="ss-moving"><AgentBoxOverlay skill={now} frame={range.state.frame} layout={{ width: size.width / zoom, height: size.height / zoom, ax: home / zoom, floor: floor / zoom }} scale={zoom} view={view} /></div>}{effectLayer}{shotLayer()}{dashLayer}</>}
       </div>
       <div className="ss-name">
         <button type="button" className="ss-motion" aria-label={`동작 ${now.motion}`} title={now.motion} disabled={locked !== null} onClick={(event) => press({ kind: 'motion' }, '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
@@ -560,7 +577,7 @@ export function SkillStage(props: SkillStageProps) {
       {byBox && !boxes.length && !mode && <p className="ss-pill">움직이기만 하고 때리지 않습니다. 때리게 하려면 「때리기」를 시간줄에 놓으세요</p>}
     </div>
     <SkillTimeline skill={now} saved={skill} locked={locked !== null} durations={durations} attack={attack} fight={fight} lead={lead} enemy={enemy} plays={plays} effects={effects}
-      guide={props.guide} meter={props.meter} sweep={props.sweep}
+      guide={props.guide} meter={props.meter(fight.outcome !== 'miss')} sweep={props.sweep}
       change={change} pull={pull} press={press} seek={seek} picked={open?.what ?? null} box={many ? box : null} onBox={setBox}
       test={now.combat?.safe || now.combat?.guard ? { at: test, set: setTestAt } : null} onNewEvent={setNewEvent}
       newBox={() => attack && art ? edit.boxForBody(edit.paintedReach(attack.box, attack.motion.sheet.frameWidth, attack.feet, art.scale), view) : { x: 2, y: side ? -28 : -12, width: 24, height: 24 }}

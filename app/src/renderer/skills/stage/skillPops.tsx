@@ -5,7 +5,7 @@ import { DEFAULT_COMBAT, type CombatSettings } from '../../../shared/play/types'
 import { allowedAttach, ATTACH_LABEL, defaultAttach, effectLayers, type EffectAttach, type EffectFile, type SkillEffect, type SkillFile, type SkillSound, type SkillStaging } from '../../../shared/playAssets'
 import { FEEDBACK_KINDS, FEEDBACK_LABEL, newFeedback, nextPieceId, replacedDefaults, RESULT_LABEL, type Feedback, type FeedbackKind, type FeedbackTrigger, type MotionEvent, type PreviewResult } from '../../../shared/skillFeedback'
 import * as edit from '../../../shared/skillStage'
-import type { MotionView, PlayAssetList, WeaponItem } from '../../../shared/types'
+import type { FrameIntent, MotionView, PlayAssetList, WeaponItem } from '../../../shared/types'
 import { weaponTip } from '../../../shared/weapon'
 import { StageNumber } from '../../assets/character/pointer'
 import { EffectThumb } from '../../assets/play/EffectThumb'
@@ -96,6 +96,8 @@ export interface PopContext {
   durations: readonly number[]; hitAt: number | null
   plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; item: WeaponItem | null; targetName: string; audio: SoundAudio
   onPick: (pick: TimelinePick | null) => void
+  /** What each cut does, as written with the motion. */
+  notes: readonly FrameIntent[] | undefined
   onNewEvent: (frame: number) => void; onGround: (frame: number) => void
   onOpenEffect: (id: string) => void; onOpenSound: (id: string) => void
   setPicture: (close: () => void) => ReactNode; guideControls: ReactNode
@@ -104,7 +106,7 @@ export interface PopContext {
 const WINDOW_SAID: Record<edit.WindowKey, string> = { warn: '맞는 자리를 미리 보입니다', safe: '이 동안 다치지도 밀리지도 않습니다', guard: '이 동안 앞에서 온 공격을 막습니다', trail: '이 동안 지나온 모습이 남습니다' }
 
 export function TimelinePop({ what, context }: { what: TimelinePick; context: PopContext }) {
-  const { skill, change, close, result, durations, hitAt, plays, effects, item, targetName, audio, onPick } = context
+  const { skill, change, close, result, durations, hitAt, plays, effects, item, targetName, audio, onPick, notes } = context
   const pieces = skill.feedbacks ?? [], events = skill.motionEvents ?? []
   const sounds = (plays.sounds ?? []).filter(({ sound, problem }) => sound && !problem)
   const drop = (run: (now: SkillFile) => SkillFile): ReactNode => word('빼기', () => { close(); change(run) })
@@ -122,6 +124,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
       <StageNumber text={`${skill.staging.shakeMs / 1000}초`} value={skill.staging.shakeMs / 1000} label="흔들리는 시간 초" onValue={(value) => change((now) => setStaging(now, { shakeMs: clamp(value * 1000, 0, 400) }))} />
       {drop((now) => setStaging(now, { shake: 0 }))}</>
     case 'cut': return <>
+      {notes?.[what.frame] && <span className="cs-pop-text">{notes[what.frame].intent}{notes[what.frame].next && ` · 다음: ${notes[what.frame].next}`}</span>}
       {what.frame >= skill.activeStart && what.frame <= skill.activeEnd && word('맞는 컷으로', () => { close(); change((now) => ({ ...now, hitFrame: what.frame })) }, skill.hitFrame === what.frame)}
       {word('동작 사건 더하기', () => { close(); context.onNewEvent(what.frame) })}
       {word('바닥점', () => { close(); context.onGround(what.frame) })}</>
