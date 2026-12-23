@@ -4,10 +4,12 @@ import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { PlayStops } from './PlayStops'
 
-export function useRoomsPlay({ gameId, available, blocked, onRoomsChanged, onOpen, onNotice }: {
+export function useRoomsPlay({ gameId, available, blocked, settled, onRoomsChanged, onOpen, onNotice }: {
   gameId: string
   available: boolean
   blocked?: string
+  /** Waits for what the screen is still saving; false when that failed, and the game does not start. */
+  settled?: () => Promise<boolean>
   onRoomsChanged: () => void
   onOpen: (room: string) => void
   onNotice: (message: string) => void
@@ -23,6 +25,7 @@ export function useRoomsPlay({ gameId, available, blocked, onRoomsChanged, onOpe
     onNotice('')
     setBusy('방을 게임에 넣는 중')
     try {
+      if (settled && !await settled()) return
       const result = await window.wb.makerRoomsPlay(gameId, undefined, skip)
       onRoomsChanged()
       if (!result.ok) {

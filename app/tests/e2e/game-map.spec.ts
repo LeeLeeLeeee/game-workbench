@@ -8,6 +8,7 @@ import { sha256File } from '../../src/main/infra/jsonStore'
 import { launchApp } from '../fixtures/launch'
 import { registeredRoomPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
+import { openPickedDetail } from './room-picks'
 
 // 게임 지도 (W156). WB_W156_SHOTS: a folder for captures.
 const appDir = join(__dirname, '..', '..')
@@ -99,6 +100,13 @@ const played = () => app!.evaluate(({ ipcMain }) => {
   ipcMain.handle('wb:play-godot-scene', (_event, _game: string, scene: string) => { calls.push(scene); return { ok: true } })
 })
 const scenes = () => app!.evaluate(() => (globalThis as unknown as { played: string[] }).played)
+/** Every answer on the channel comes `ms` later, as on a busy disk. */
+const slow = (channel: string, ms: number) => app!.evaluate(({ ipcMain }, { channel, ms }) => {
+  type Handler = (...args: unknown[]) => unknown
+  const original = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get(channel)!
+  ipcMain.removeHandler(channel)
+  ipcMain.handle(channel, async (...args) => { const answer = await original(...args); await new Promise((done) => setTimeout(done, ms)); return answer })
+}, { channel, ms })
 
 test('W176: an opened room shows down to its floor, and all of it beside a picture wider than it', async () => {
   await launch()
@@ -651,6 +659,62 @@ test('W183: the game ends at a door or with a boss, and the map, the room and on
   await expect.poll(() => saved().end).toBeUndefined()
   await expect(words).toHaveValue('끝까지 왔습니다')
 })
+
+test('W199: one press of 「Godot에서 해 보기」 right after typing the end screen saves the words and starts the game', async () => {
+  await launch()
+  await blankRoom()
+  actor('room', 'hero', [60, 240], 'player')
+  await page.getByRole('button', { name: '게임 화면', exact: true }).click()
+  const screen = page.getByRole('region', { name: '게임 화면', exact: true })
+  const file = join(game, 'workbench-screen.json')
+  const saved = () => JSON.parse(readFileSync(file, 'utf8')).end
+  await played()
+  await slow('wb:game-screen-save', 500)
+  await screen.getByRole('button', { name: '끝 화면' }).click()
+  const words = screen.getByLabel('끝 화면의 글')
+  await words.fill('마을에 평화가 왔습니다')
+  await screen.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect.poll(scenes).toHaveLength(1)
+  expect(saved()).toEqual({ text: '마을에 평화가 왔습니다' })
+  // With a step to go back to, 「되돌리기」 takes back what was just typed.
+  await words.fill('끝')
+  await screen.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect(words).toHaveValue('마을에 평화가 왔습니다')
+  await expect.poll(saved).toEqual({ text: '마을에 평화가 왔습니다' })
+  // Words that could not be saved do not start the game.
+  rmSync(file)
+  mkdirSync(file)
+  await words.fill('다른 끝')
+  await screen.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect(screen.getByRole('alert')).toBeVisible()
+  await expect(screen.getByRole('button', { name: 'Godot에서 해 보기' })).toBeEnabled()
+  expect(await scenes()).toHaveLength(1)
+})
+
+for (const button of ['Godot에서 해 보기', '판으로 저장', /게임에 넣기$/]) {
+  test(`W199: one press of ${button} right after typing a door's name in the room editor`, async () => {
+    await launch()
+    await blankRoom()
+    actor('room', 'hero', [60, 240], 'player')
+    await stage().locator('.gm-room').first().click()
+    await menu().getByRole('button', { name: '방 열기' }).click()
+    const room = page.getByRole('region', { name: '방 편집', exact: true })
+    await played()
+    await room.getByRole('button', { name: '출입구', exact: true }).click()
+    await room.getByRole('region', { name: '놓을 문' }).getByRole('button', { name: /^오른쪽 문/ }).click()
+    await openPickedDetail(room)
+    await slow('wb:maker-room-save', 500)
+    await room.getByRole('textbox', { name: '출입구 이름' }).fill('east')
+    await room.getByRole('button', { name: button, exact: true }).first().click()
+    await expect.poll(() => placement('room').exits[0].id, { timeout: 5000 }).toBe('east')
+    if (button === 'Godot에서 해 보기') await expect.poll(scenes).toHaveLength(1)
+    else if (button === '판으로 저장') {
+      const version = join(game, 'art/make/room/room-versions/1.json')
+      await expect.poll(() => existsSync(version)).toBe(true)
+      expect(JSON.parse(readFileSync(version, 'utf8')).exits[0].id).toBe('east')
+    } else await expect(page.locator('dialog[open]')).toBeVisible()
+  })
+}
 
 test('W183: a door with a reward becomes the end, and undo and redo move its room and the one behind it together', async () => {
   await launch()

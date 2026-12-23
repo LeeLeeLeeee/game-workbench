@@ -245,6 +245,30 @@ test('4-2 first install asks for the name; the import writes the game values wit
   await shot('4-1d-same')
 })
 
+test('W199: one press right after typing the name of an imported asset saves the name and does what was pressed', async () => {
+  const saved = () => JSON.parse(readFileSync(join(game, 'assets/characters', ASSET, 'asset.json'), 'utf8')).displayName
+  const name = page.getByRole('textbox')
+  const read = page.locator('.ai-top').getByText(/에 읽음$/)
+  for (const [typed, press] of [
+    ['주술사 하나', () => page.getByRole('button', { name: /^새로 \d+$/ }).click()],
+    ['용암 주술사', () => page.getByRole('button', { name: '적', exact: true }).click()],
+  ] as const) {
+    const release = await holdImportRequest(IPC.assetRename)
+    await name.fill(typed)
+    await press()
+    await release()
+    await expect.poll(saved).toBe(typed)
+    if (typed === '주술사 하나') {
+      await expect(page.getByRole('button', { name: /^새로 \d+$/ })).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('button', { name: /^모두 \d+$/ }).click()
+    } else await expect(page.getByRole('button', { name: '적', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  }
+  await expect(name).toHaveValue('용암 주술사')
+  await page.getByRole('button', { name: '보스' }).click()
+  await expect(page.getByRole('button', { name: '보스' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(read).toBeVisible()
+})
+
 test('first install saves chosen values after switching characters and retrying a new picture edition', async () => {
   const draftId = randomUUID()
   const otherId = randomUUID()

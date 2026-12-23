@@ -215,3 +215,33 @@ test('W199: 「1판과 견주기」에 방 그림이 나오고, 옛 판에만 �
   await opacity.press('End')
   expect(await colors()).toEqual([[200, 90, 60], [200, 90, 60], [200, 90, 60], [40, 60, 200]])
 })
+
+test('W199: 이름은 그대로 두고 파일만 바꾼 방 그림도 「1판과 견주기」 왼쪽에는 옛 그림이 나온다', async () => {
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [40, 24] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  const name = made.room
+  const flat = (color: number[]) => png(640, 384, () => color)
+  const imported = importRoomPicture(game, name, { bytes: flat([200, 90, 60, 255]) })
+  if (!imported.ok) throw new Error(imported.message)
+  const { display: _, resolution: __, ...sky } = imported.picture
+  const opened = openRoom(game, name)
+  const saved = saveRoom(game, name, randomUUID(), opened.revision, { ...opened.placement, pictures: [sky] }, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(saveRoomVersion(game, name, saved.revision)).toMatchObject({ ok: true })
+  writeFileSync(join(game, 'art/make', name, '05-map', sky.file), flat([40, 60, 200, 255]))
+
+  const page = await openApp()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
+  const room = page.getByRole('region', { name: '방 편집', exact: true })
+  await room.getByRole('button', { name: '1판과 견주기', exact: true }).click()
+  const view = room.getByRole('group', { name: '1판과 지금 방 견주기' })
+  const colors = async () => {
+    const shot = PNG.sync.read(await view.locator('.room-compare-box').screenshot({ scale: 'css' }))
+    return [200, 440].map((x) => [...shot.data.subarray((110 * shot.width + x) * 4, (110 * shot.width + x) * 4 + 3)])
+  }
+  expect(await colors()).toEqual([[200, 90, 60], [40, 60, 200]])
+  // The new picture is a change to save; the next version keeps it as its own.
+  await room.getByRole('button', { name: '견주기 닫기' }).click()
+  await room.getByRole('button', { name: '판으로 저장', exact: true }).click()
+  await expect(room.getByRole('button', { name: '2판과 견주기', exact: true })).toBeDisabled()
+})
