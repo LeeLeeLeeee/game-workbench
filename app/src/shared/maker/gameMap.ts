@@ -204,7 +204,7 @@ export function lostEnds({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>): Ga
   return rooms.filter(({ name, layout }) => !reached.has(name) && (!!layout?.ends?.length || !!layout?.doors.some(({ end }) => end)))
 }
 
-export const SCREEN_SIZES: readonly Point[] = [[384, 216], [480, 270], [640, 360], [640, 400]]
+export const SCREEN_SIZES: readonly Point[] = [[384, 216], [480, 270], [640, 360], [640, 400], [960, 540]]
 
 /** The sizes the yellow frame stops at: the usual ones and the game's own. */
 export function screenStops(own: Point): Point[] {

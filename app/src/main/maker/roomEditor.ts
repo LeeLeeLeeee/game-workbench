@@ -2312,8 +2312,11 @@ export function roomViewport(game: string, fallback: Point = [480, 270]): Point 
     return value > 0 ? value : fallback
   }
   const own: Point = [dimension('width', fallback[0]), dimension('height', fallback[1])]
-  // pixel_screen.gd: a size that holds 480×270 twice or more is the window's, and the game still shows 480×270.
-  return /^\[workbench_pixel_screen\]\s*$(?:(?!^\[)[\s\S])*?^enabled\s*=\s*true\s*$/m.test(text) && Math.min(own[0] / 480, own[1] / 270) >= 2 ? [480, 270] : own
+  // pixel_screen.gd: a size that holds 480×270 twice or more is the window's, and the game still shows 480×270, unless
+  // the person chose it on the game map (own_size).
+  const pixel = text.match(/^\[workbench_pixel_screen\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
+  const on = (key: string) => new RegExp(`^${key}\\s*=\\s*true\\s*$`, 'm').test(pixel)
+  return on('enabled') && !on('own_size') && Math.min(own[0] / 480, own[1] / 270) >= 2 ? [480, 270] : own
 }
 
 /** What project.godot says the game shows at once, or undefined when it says nothing. */

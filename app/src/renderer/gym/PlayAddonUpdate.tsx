@@ -37,7 +37,8 @@ const featureAddons = {
   groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' },
   quarterFloor: { missing: (state: PlayAddonState) => !state.quarterFloor, subject: '쿼터뷰 바닥 두께', particle: '를' },
   bossHands: { missing: (state: PlayAddonState) => !state.bossHands, subject: '손이 붙은 보스', particle: '를' },
-  shadowFreeRoom: { missing: (state: PlayAddonState) => !state.shadowFreeRoom, subject: '그림자 없는 방', particle: '을' }
+  shadowFreeRoom: { missing: (state: PlayAddonState) => !state.shadowFreeRoom, subject: '그림자 없는 방', particle: '을' },
+  ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' }
 }
 
 type AddonFeature = keyof typeof featureAddons

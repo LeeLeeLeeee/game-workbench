@@ -38,7 +38,7 @@ const pixelDisplayOf = ([width, height]: readonly [number, number], times: numbe
   '[workbench_pixel_screen]\nenabled=true\n'
 const pixelDisplay = pixelDisplayOf([480, 270], 3)
 
-/** project.godot with these two values in `[display]`, every other line kept. */
+/** project.godot with these two values in `[display]`, and marked as the game's own size where the pixel screen is on (pixel_screen.gd reads it); every other line kept. */
 export function withScreenSize(text: string, [width, height]: readonly [number, number]): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const lines = text.split(/\r?\n/)
@@ -55,6 +55,10 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
     if (at >= 0) lines[at] = lines[at].replace(/=\s*\d+/, `=${value}`)
     else lines.splice(end++, 0, `window/size/viewport_${key}=${value}`)
   }
+  if (iniSection(text, 'workbench_pixel_screen').some((line) => /^own_size\s*=\s*true$/.test(line))) return lines.join(eol)
+  const pixel = lines.findIndex((line) => /^\s*\[workbench_pixel_screen\]\s*$/.test(line))
+  const on = lines.findIndex((line, index) => index > pixel && /^\s*enabled\s*=\s*true\s*$/.test(line))
+  if (pixelScreenStatus(text) === 'enabled') lines.splice(on + 1, 0, 'own_size=true')
   return lines.join(eol)
 }
 
@@ -664,7 +668,7 @@ export function registerConfigIpc(
       assertRoomPixelScreenCompatible(game.path)
       refreshInstalledRoomRuntime(game.path, roomScripts())
       const eol = text.includes('\r\n') ? '\r\n' : '\n'
-      writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + pixelDisplayOf([width, height], times).replaceAll('\n', eol))
+      writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + (pixelDisplayOf([width, height], times) + 'own_size=true\n').replaceAll('\n', eol))
     } else {
       const next = withScreenSize(text, size)
       if (next === text) return { changed: false }
