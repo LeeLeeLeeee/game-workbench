@@ -221,18 +221,30 @@ export function lightRoomSprite(image: RoomImage, x: number, y: number, width: n
 
 type PreviewSprite = LitSprite & { height: number; prop: { image: RoomImage; light?: PropLight } }
 
+/** The part of a room picture's file that is drawn. */
+export function cropRoomPicture(image: RoomImage, crop: MapPicture['crop']): RoomImage {
+  if (!crop) return image
+  const [left, top, width, height] = crop
+  const cut = roomImage(width, height)
+  for (let y = 0; y < height; y++) {
+    const start = ((top + y) * image.width + left) * 4
+    cut.data.set(image.data.subarray(start, start + width * 4), y * width * 4)
+  }
+  return cut
+}
+
 /** Average the covered source pixels in premultiplied RGBA, including the fractional outer edge. */
-function previewPicture(source: RoomImage, resolution: number, box: { x: number; y: number; width: number; height: number }): RoomImage {
+function previewPicture(source: RoomImage, resolution: number, box: { x: number; y: number; width: number; height: number }, repeat = false): RoomImage {
   const image = roomImage(box.width, box.height)
   for (let y = 0; y < box.height; y++) {
     const top = (box.y + y) * resolution, bottom = Math.min(source.height, top + resolution)
     for (let x = 0; x < box.width; x++) {
-      const left = (box.x + x) * resolution, right = Math.min(source.width, left + resolution)
+      const left = (box.x + x) * resolution, right = repeat ? left + resolution : Math.min(source.width, left + resolution)
       let alpha = 0, red = 0, green = 0, blue = 0
       for (let sy = Math.floor(top); sy < bottom; sy++) {
         const coverY = Math.min(bottom, sy + 1) - Math.max(top, sy)
         for (let sx = Math.floor(left); sx < right; sx++) {
-          const index = (sy * source.width + sx) * 4
+          const index = (sy * source.width + (repeat ? (sx % source.width + source.width) % source.width : sx)) * 4
           const weight = source.data[index + 3] * coverY * (Math.min(right, sx + 1) - Math.max(left, sx))
           alpha += weight
           red += source.data[index] * weight
@@ -270,18 +282,18 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
   const back = pictures.some(({ layer, id }) => layer === 'back' && sources && Object.hasOwn(sources, id))
   let image = roomImage(width, height)
   function drawPictures(layer: MapPicture['layer']) {
-    for (const { id, layer: pictureLayer, at: [x, y], resolution = 1, lit: pictureLit } of pictures) {
+    for (const { id, layer: pictureLayer, at: [x, y], resolution = 1, lit: pictureLit, repeat, crop } of pictures) {
       if (layer !== pictureLayer || !sources || !Object.hasOwn(sources, id)) continue
-      const { image: source } = sources[id]
-      if (resolution === 1) {
+      const source = cropRoomPicture(sources[id].image, crop)
+      if (resolution === 1 && !repeat) {
         compositeRoomImage(image, lightRoomPicture(source, { lit: pictureLit }, [x, y], lights, brightness), x - left, y - top)
         continue
       }
-      const dx = Math.max(left, x), dy = Math.max(top, y)
-      const w = Math.min(left + width, x + Math.ceil(source.width / resolution)) - dx
+      const dx = repeat ? left : Math.max(left, x), dy = Math.max(top, y)
+      const w = (repeat ? left + width : Math.min(left + width, x + Math.ceil(source.width / resolution))) - dx
       const h = Math.min(top + height, y + Math.ceil(source.height / resolution)) - dy
       if (w <= 0 || h <= 0) continue
-      const scaled = previewPicture(source, resolution, { x: dx - x, y: dy - y, width: w, height: h })
+      const scaled = previewPicture(source, resolution, { x: dx - x, y: dy - y, width: w, height: h }, !!repeat)
       compositeRoomImage(image, lightRoomPicture(scaled, { lit: pictureLit }, [dx, dy], lights, brightness), dx - left, dy - top)
     }
   }

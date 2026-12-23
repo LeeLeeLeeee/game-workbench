@@ -47,7 +47,8 @@ export function checkRoomPictureLoader(game: string, version: number): { problem
 }
 
 const usesRoomValues = (map: Pick<EditableMap, 'backdrop' | 'pictures' | 'exits'>): boolean =>
-  map.exits.some(({ tall, opens }) => tall && opens) || map.backdrop !== undefined || !!map.pictures?.some(({ lit }) => lit !== undefined)
+  map.exits.some(({ tall, opens }) => tall && opens) || map.backdrop !== undefined || !!map.pictures?.some(({ lit, repeat, crop, prop, parallax = 1 }) =>
+    lit !== undefined || repeat || crop || prop || parallax > 1)
 
 /** A game with its own room loader decides for itself what it draws. */
 export function roomValuesProblem(game: string, map: EditableMap): string | undefined {

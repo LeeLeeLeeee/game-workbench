@@ -40,6 +40,11 @@ export interface RoomActorImage extends RoomItemImage {
 }
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
 export interface RoomPictureImage { image: RoomImage; hash: string }
+/** A picture sent from aixel for rooms; `path` is its PNG. */
+export interface RoomBackground { assetId: string; name: string; path: string }
+/** Where a new room picture comes from: a chosen file, the design cut to the room, the whole design, an aixel background,
+ * or a prop of the game with flowing layers. */
+export type RoomPictureFrom = 'design' | 'concept' | { background: string } | { prop: string }
 export type RoomPictureImport = { ok: true; picture: import('./map').MapPicture; image: RoomPictureImage; addonOutdated: boolean } |
   { ok: false; message: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }

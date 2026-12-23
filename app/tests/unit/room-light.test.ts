@@ -251,6 +251,35 @@ print(json.dumps([bounds, list(preview.tobytes())]))
   expect(pixel(6, -1)).toEqual([10, 20, 110, 255])
 })
 
+it('W159: repeats and crops room pictures alike in the app and Python previews', () => {
+  const ground = roomImage(24, 12)
+  const source = roomImage(7, 5)
+  for (let i = 0; i < source.data.length; i++) source.data[i] = i * 37 % 256
+  const repeat = 'x' as const
+  const pictures: MapPicture[] = [
+    { id: 'plain', file: 'pictures/plain.png', at: [-3, 0], layer: 'back', order: 0, repeat, lit: false },
+    { id: 'cut', file: 'pictures/cut.png', at: [5, 3], layer: 'front', order: 1, repeat, crop: [1, 1, 5, 3], lit: true },
+    { id: 'fine', file: 'pictures/fine.png', at: [2, 6], layer: 'front', order: 2, repeat, crop: [2, 0, 5, 5], display: 'smooth', resolution: 1.7 },
+    { id: 'once', file: 'pictures/once.png', at: [14, 7], layer: 'front', order: 3, crop: [0, 2, 4, 3] }
+  ]
+  const map = { view: 'quarter', size: [3, 3], tileSize: 8, brightness: 60, pictures }
+  const app = roomLitPreview(ground, ground, map, [], Object.fromEntries(pictures.map(({ id }) => [id, { image: source, hash: '' }])))
+  const python = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from PIL import Image
+from map_geometry import render_preview
+data = json.load(sys.stdin)
+def image(info):
+    return Image.frombytes("RGBA", (info["width"], info["height"]), bytes(info["data"]))
+s = data["map"]
+preview, bounds = render_preview(s, image(data["ground"]), [], {}, brightness=s["brightness"], pictures=[(p, image(data["source"])) for p in s["pictures"]])
+print(json.dumps(list(preview.tobytes())))
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8',
+    input: JSON.stringify({ map, ground: { ...ground, data: [...ground.data] }, source: { ...source, data: [...source.data] } }) })
+  const worst = Math.max(...(JSON.parse(python) as number[]).map((value, i) => Math.abs(value - app.image.data[i])))
+  expect(worst).toBeLessThanOrEqual(1)
+})
+
 it('names a light with its range in cells of the game', () => {
   expect(propLightRangeLabel('medium', 32)).toBe('보통 · 약 3칸')
   expect(propLightSummary({ color: '#ffc773', radius: 96, at: [1, 1] }, 32)).toBe('빛 · 따뜻한 색 · 보통 · 약 3칸')

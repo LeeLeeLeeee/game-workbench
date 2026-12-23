@@ -68,7 +68,15 @@ export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
   /** true: the room's brightness and lamps. false: stays as drawn. Missing (made before W159): brightness only. */
   lit?: boolean
+  /** Carried on sideways without end, both ways. */
+  repeat?: 'x'
+  /** The part of the file used, in its own pixels: [x, y, width, height]. `at` is where the part's corner goes. */
+  crop?: [number, number, number, number]
+  /** A prop with flowing layers, drawn in place of the file; the file stays for when they cannot be read. */
+  prop?: string
 }
+/** How much faster than the room a front picture may pass. */
+export const MAX_FRONT_PARALLAX = 2.5
 export const DESIGN_BACKGROUND_ID = 'design-background'
 export const mapPictureFile = (id: string): string => `pictures/${id}.png`
 export const isMapPictureFile = (file: string): boolean =>
@@ -234,6 +242,9 @@ const moreLinks = (v: unknown, first: unknown): boolean => Array.isArray(v) && v
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(integer)
 
+const pictureCrop = (v: unknown): v is [number, number, number, number] => Array.isArray(v) && v.length === 4 &&
+  v.every((n) => integer(n) && n >= 0) && v[2] > 0 && v[3] > 0
+
 export function readMapPictures(value: unknown): MapPicture[] | null {
   if (value === undefined) return []
   if (!Array.isArray(value)) return null
@@ -241,17 +252,21 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
   const ids = new Set<string>()
   for (const entry of value as unknown[]) {
     if (!isRecord(entry)) return null
-    const { id, file, at, layer, order, parallax, lit } = entry
+    const { id, file, at, layer, order, parallax, lit, repeat, crop, prop } = entry
     if (typeof id !== 'string' || !PLAY_ID.test(id) || ids.has(id) || file !== mapPictureFile(id) || !point(at) ||
         (layer !== 'back' && layer !== 'front') || !integer(order) || order < 0 || order > 3) return null
     if (parallax !== undefined && (typeof parallax !== 'number' || !Number.isFinite(parallax) ||
-        parallax < 0 || parallax > 1 || (layer === 'front' && parallax !== 1))) return null
+        parallax < 0 || parallax > (layer === 'front' ? MAX_FRONT_PARALLAX : 1))) return null
     if (lit !== undefined && typeof lit !== 'boolean') return null
+    if (repeat !== undefined && repeat !== 'x') return null
+    if (crop !== undefined && (!pictureCrop(crop) || prop !== undefined)) return null
+    if (prop !== undefined && !name(prop)) return null
     const problems: string[] = []
     const display = readDisplay(entry, problems, 'pictures.')
     if (problems.length) return null
     ids.add(id)
-    pictures.push({ id, file, at, ...display, layer, order, ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}), ...(lit !== undefined && { lit }) })
+    pictures.push({ id, file, at, ...display, layer, order, ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}), ...(lit !== undefined && { lit }),
+      ...(repeat && { repeat }), ...(crop && { crop }), ...(prop && { prop }) })
   }
   return pictures
 }

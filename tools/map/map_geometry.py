@@ -1484,12 +1484,14 @@ def light_image(image, left, top, lights, brightness):
     return out
 
 
-def preview_picture(source, resolution, x, y, width, height):
+def preview_picture(source, resolution, x, y, width, height, repeat=False):
     """Average the covered source area in premultiplied RGBA (roomLight.ts)."""
     from PIL import Image
-    left = np.minimum(source.width, np.arange(x, x + width) * resolution)
-    right = np.minimum(source.width, left + resolution)
-    first, last = left.astype(int), right.astype(int)
+    left = np.arange(x, x + width) * resolution
+    right = left + resolution
+    if not repeat:
+        left, right = np.minimum(source.width, left), np.minimum(source.width, right)
+    first, last = np.floor(left).astype(int), np.floor(right).astype(int)
     start, end = first[0], last[-1]
     first, last = first - start, last - start
     out = np.zeros((height, width, 4), dtype=np.uint8)
@@ -1500,7 +1502,11 @@ def preview_picture(source, resolution, x, y, width, height):
             continue
         rows = np.arange(math.floor(top), math.ceil(bottom))
         weights = np.minimum(bottom, rows + 1) - np.maximum(top, rows)
-        pixels = np.asarray(source.crop((start, rows[0], end + 1, rows[-1] + 1)), dtype=np.float64)
+        if repeat:
+            strip = np.asarray(source.crop((0, rows[0], source.width, rows[-1] + 1)), dtype=np.float64)
+            pixels = strip[:, np.arange(start, end + 1) % source.width]
+        else:
+            pixels = np.array(source.crop((start, rows[0], end + 1, rows[-1] + 1)), dtype=np.float64)
         pixels[:, :, :3] *= pixels[:, :, 3:]
         vertical = np.sum(pixels * weights[:, None, None], axis=0)
         sums = np.concatenate((np.zeros((1, 4)), np.cumsum(vertical, axis=0)))
@@ -1563,16 +1569,19 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), he
             if picture["layer"] != layer:
                 continue
             x, y = picture["at"]
-            resolution = picture.get("resolution", 1)
-            dx, dy = max(left, x), max(top, y)
-            w = min(right, x + math.ceil(source.width / resolution)) - dx
+            resolution, repeat = picture.get("resolution", 1), "repeat" in picture
+            if "crop" in picture:
+                cx, cy, cw, ch = picture["crop"]
+                source = source.crop((cx, cy, cx + cw, cy + ch))
+            dx, dy = left if repeat else max(left, x), max(top, y)
+            w = (right if repeat else min(right, x + math.ceil(source.width / resolution))) - dx
             h = min(bottom, y + math.ceil(source.height / resolution)) - dy
             if w <= 0 or h <= 0:
                 continue
-            if resolution == 1:
+            if resolution == 1 and not repeat:
                 scaled = source.crop((dx - x, dy - y, dx - x + w, dy - y + h))
             else:
-                scaled = preview_picture(source, resolution, dx - x, dy - y, w, h)
+                scaled = preview_picture(source, resolution, dx - x, dy - y, w, h, repeat)
             # map.ts MapPicture.lit: no value is the look from before W159, darkened but without lamps.
             lit = picture.get("lit")
             if lit is not False:

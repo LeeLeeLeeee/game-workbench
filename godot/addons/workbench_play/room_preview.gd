@@ -314,7 +314,7 @@ func _ready() -> void:
 			CameraMode.FOLLOW_2X:
 				magnification = 2
 			CameraMode.AUTO:
-				magnification = pixel_screen.camera_zoom(bounds) if pixel_screen != null else 2
+				magnification = pixel_screen.camera_zoom(bounds) if pixel_screen != null else PixelScreen.large_screen_zoom(bounds)
 	# Without the pixel screen, a room seen from above that fits the game's own screen keeps its still camera.
 	var view_size := get_viewport().get_visible_rect().size
 	var still := room.view != "quarter" and pixel_screen == null and Rect2((ground_size - view_size) / 2.0, view_size).encloses(bounds)

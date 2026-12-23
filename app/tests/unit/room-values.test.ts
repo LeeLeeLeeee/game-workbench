@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { roomValuesProblem, valuesLoaderOldMessage } from '../../src/main/assets/mapPictures'
-import { readMapOutput, readMapPictures, writeMapOutput, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { readMapOutput, readMapPictures, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
+import { roomPropNames } from '../../src/main/maker/roomMaterialRevisions'
 import { roomLit } from '../../src/shared/maker/roomLight'
 
 const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
@@ -32,6 +33,18 @@ it('W159: lights a top-down room only once it has its own empty space', () => {
   expect(roomLit({ view: 'top-down', backdrop: '#102030' })).toBe(true)
 })
 
+it('W159: reads how a picture repeats, is cut, flows and passes', () => {
+  const front = { ...picture, layer: 'front' }
+  for (const kept of [{ ...picture, repeat: 'x' }, { ...picture, crop: [3, 0, 10, 4], repeat: 'x' }, { ...front, prop: 'mist', parallax: 1.3 },
+    { ...front, parallax: 2.5 }, { ...front, parallax: 0.5 }]) expect(readMapPictures([kept])).toEqual([kept])
+  for (const extra of [{ repeat: 'y' }, { repeat: true }, { crop: [0, 0, 0, 4] }, { crop: [-1, 0, 4, 4] }, { crop: [0, 0, 4] }, { crop: [0, 0, 1.5, 4] },
+    { prop: '' }, { prop: '../mist' }, { prop: 'mist', crop: [0, 0, 4, 4] }, { parallax: 1.3 }]) {
+    expect(readMapPictures([{ ...picture, ...extra }]), JSON.stringify(extra)).toBeNull()
+  }
+  expect(readMapPictures([{ ...front, parallax: 2.6 }])).toBeNull()
+  expect(roomPropNames({ pictures: [{ ...front, prop: 'mist' } as MapPicture] })).toEqual(new Set(['mist']))
+})
+
 it('W159: asks for the app add-on only when a room holds a new value', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-values-'))
   try {
@@ -42,6 +55,9 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     expect(roomValuesProblem(game, map({ pictures: [picture], brightness: 50 }))).toBeUndefined()
     expect(roomValuesProblem(game, map({ pictures: [{ ...picture, lit: true }] }))).toBe(valuesLoaderOldMessage)
     expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBe(valuesLoaderOldMessage)
+    for (const extra of [{ repeat: 'x' }, { crop: [0, 0, 4, 4] }, { prop: 'mist' }, { layer: 'front', parallax: 1.3 }]) {
+      expect(roomValuesProblem(game, map({ pictures: [{ ...picture, ...extra }] }))).toBe(valuesLoaderOldMessage)
+    }
     loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 1\n')
     expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBeUndefined()
   } finally {

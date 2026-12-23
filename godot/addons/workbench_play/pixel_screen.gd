@@ -82,5 +82,13 @@ static func size_text(label: Label, hud: int, zoom := 1.0) -> void:
 func units() -> float:
 	return float(_scale)
 
+## Without this node: 2, but 1 in a game whose own screen is so large that twice still shows more than BASE twice over,
+## for a room that then does not fit.
+static func large_screen_zoom(bounds: Rect2) -> int:
+	var own := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height"))
+	var large := own.x >= BASE.x * 4 and own.y >= BASE.y * 4
+	return 1 if large and (bounds.size.x * 2.0 > own.x or bounds.size.y * 2.0 > own.y) else 2
+
 func camera_zoom(bounds: Rect2) -> int:
 	return 2 if bounds.size.x * 2.0 <= base.x and bounds.size.y * 2.0 <= base.y else 1

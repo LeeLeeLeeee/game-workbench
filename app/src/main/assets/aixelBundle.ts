@@ -7,6 +7,7 @@ import { aixelUuid } from './aixelIdentity'
 import { readKindBundle } from './aixelKindBundle'
 import { isAixelTileKind, readTileBundle } from './aixelTileBundle'
 import { AIXEL_SET_PHASES, type AixelAssetKind, type AixelSetPhases } from '../../shared/aixelImport'
+import { readRoomPicture } from './mapPictures'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
 import { isGroundY, parseProductionPalette, readAssetLayout } from './layout'
@@ -18,7 +19,7 @@ export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
 /** The export.json versions this importer reads; the library list shows only these. */
 export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
 export const aixelBundleKind = (version: unknown, kind: unknown): kind is AixelAssetKind =>
-  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || kind === 'effect-set' || isAixelTileKind(kind)))
+  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || kind === 'effect-set' || kind === 'background' || isAixelTileKind(kind)))
 export const aixelEdition = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const aixelMotionName = (name: unknown): name is string =>
@@ -192,6 +193,16 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
       const hashes = kindHashes(data.inputs)
       const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes, materials: data.materials }))
       return { ...common, ...data, hash, hashes }
+    }
+    if (kind === 'background') {
+      const raw: unknown = JSON.parse(layout.toString('utf8'))
+      if (!isRecord(raw) || raw.version !== 1 || raw.kind !== kind || manifest.madeFor !== undefined) throw new Error('asset.json의 배경 종류를 확인하세요.')
+      const picture = read('background.png')
+      const { image: { width, height } } = readRoomPicture(picture, 'background.png')
+      const inputs = new Map([['background.png', picture]])
+      const hashes = kindHashes(inputs)
+      const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes }))
+      return { ...common, kind, picture, width, height, inputs, hash, hashes }
     }
     const data = readKindBundle(kind, layout, manifest.madeFor, read)
     const hashes = kindHashes(data.inputs)

@@ -39,6 +39,7 @@ const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
 const PICTURE_BACK_Z := -4
 const PICTURE_FRONT_Z := 8
+const PICTURE_FRONT_SPEED := 2.5
 const BACKDROP_Z := -6
 ## Where a raised prop or actor stands on the ground; its node sits lower, at its sort position.
 const OUTSIDE := &"workbench_outside_floor"
@@ -1645,52 +1646,19 @@ func _set_prop(sprite: Sprite2D, asset: String, picture_offset := Vector2.ZERO) 
 	return meta
 
 func _prop_layers(sprite: Sprite2D, folder: String) -> Node2D:
-	var manifest := _read(folder.path_join("layers/layers.json"))
-	var canvas: Variant = manifest.get("canvas")
-	var rows: Variant = manifest.get("layers")
-	var size := sprite.texture.get_size()
-	if manifest.get("version") != PROP_LAYER_API or not canvas is Dictionary or canvas.get("width") != size.x or canvas.get("height") != size.y:
+	var layers := _prop_layer_rows(folder, sprite.texture.get_size())
+	if layers.is_empty():
 		return null
-	if not rows is Array or rows.is_empty() or rows.size() > 12:
-		return null
-	var ordered := {}
-	var sheets := {}
-	var pattern := RegEx.create_from_string("^[a-z0-9-]{1,32}\\z")
-	for row in rows:
-		if not row is Dictionary or not row.get("id") is String or pattern.search(row.id) == null:
-			return null
-		var file: String = "layers/" + row.id + ".png"
-		if row.get("file") != file or sheets.has(file):
-			return null
-		if not _layer_int(row.get("order"), 0, rows.size() - 1) or ordered.has(int(row.order)):
-			return null
-		if not _layer_int(row.get("frameCount"), 1, 64) or not _layer_int(row.get("columns"), 1, int(row.frameCount)):
-			return null
-		if not _layer_int(row.get("cellWidth"), 1, 1024) or not _layer_int(row.get("cellHeight"), 1, 1024):
-			return null
-		if not _layer_int(row.get("x"), -1024, 2048) or not _layer_int(row.get("y"), -1024, 2048):
-			return null
-		if row.get("blend") != "normal" and row.get("blend") != "add":
-			return null
-		var durations: Variant = row.get("durations")
-		if not durations is Array or durations.size() != int(row.frameCount) or not durations.all(func(ms): return _layer_int(ms, 20, 60000)):
-			return null
-		var expected := Vector2(row.cellWidth * row.columns, row.cellHeight * ceilf(float(row.frameCount) / float(row.columns)))
-		var sheet := _texture(folder.path_join(file))
-		if sheet == null or sheet.get_size() != expected or expected.x > 1024 or expected.y > 1024:
-			return null
-		ordered[int(row.order)] = row
-		sheets[file] = sheet
 	var raise := Node2D.new()
 	raise.name = "Raise"
 	var bounds := Rect2()
-	for order in rows.size():
-		var row: Dictionary = ordered[order]
+	for item in layers:
+		var row: Dictionary = item.row
 		var cell := Vector2(row.cellWidth, row.cellHeight)
 		var position_in_prop := sprite.offset + Vector2(row.x, row.y)
 		var rect := Rect2(position_in_prop, cell)
 		bounds = rect if raise.get_child_count() == 0 else bounds.merge(rect)
-		var layer := _prop_layer_sprite(row, sheets[row.file], cell)
+		var layer := _prop_layer_sprite(row, item.sheet, cell)
 		layer.position = position_in_prop
 		if row.blend == "add":
 			var material := CanvasItemMaterial.new()
@@ -1700,6 +1668,48 @@ func _prop_layers(sprite: Sprite2D, folder: String) -> Node2D:
 		raise.add_child(layer)
 	raise.set_meta("layer_bounds", bounds)
 	return raise
+
+## A flowing prop's layers from back to front, each {"row", "sheet"}; empty when any of them cannot be used.
+func _prop_layer_rows(folder: String, size: Vector2) -> Array[Dictionary]:
+	var manifest := _read(folder.path_join("layers/layers.json"))
+	var canvas: Variant = manifest.get("canvas")
+	var rows: Variant = manifest.get("layers")
+	if manifest.get("version") != PROP_LAYER_API or not canvas is Dictionary or canvas.get("width") != size.x or canvas.get("height") != size.y:
+		return []
+	if not rows is Array or rows.is_empty() or rows.size() > 12:
+		return []
+	var ordered := {}
+	var sheets := {}
+	var pattern := RegEx.create_from_string("^[a-z0-9-]{1,32}\\z")
+	for row in rows:
+		if not row is Dictionary or not row.get("id") is String or pattern.search(row.id) == null:
+			return []
+		var file: String = "layers/" + row.id + ".png"
+		if row.get("file") != file or sheets.has(file):
+			return []
+		if not _layer_int(row.get("order"), 0, rows.size() - 1) or ordered.has(int(row.order)):
+			return []
+		if not _layer_int(row.get("frameCount"), 1, 64) or not _layer_int(row.get("columns"), 1, int(row.frameCount)):
+			return []
+		if not _layer_int(row.get("cellWidth"), 1, 1024) or not _layer_int(row.get("cellHeight"), 1, 1024):
+			return []
+		if not _layer_int(row.get("x"), -1024, 2048) or not _layer_int(row.get("y"), -1024, 2048):
+			return []
+		if row.get("blend") != "normal" and row.get("blend") != "add":
+			return []
+		var durations: Variant = row.get("durations")
+		if not durations is Array or durations.size() != int(row.frameCount) or not durations.all(func(ms): return _layer_int(ms, 20, 60000)):
+			return []
+		var expected := Vector2(row.cellWidth * row.columns, row.cellHeight * ceilf(float(row.frameCount) / float(row.columns)))
+		var sheet := _texture(folder.path_join(file))
+		if sheet == null or sheet.get_size() != expected or expected.x > 1024 or expected.y > 1024:
+			return []
+		ordered[int(row.order)] = row
+		sheets[file] = sheet
+	var layers: Array[Dictionary] = []
+	for order in rows.size():
+		layers.append({"row": ordered[order], "sheet": sheets[ordered[order].file]})
+	return layers
 
 func _layer_int(value: Variant, low: int, high: int) -> bool:
 	return (value is int or value is float) and value >= low and value <= high and value == floorf(float(value))
@@ -1727,7 +1737,8 @@ func _prop_layer_sprite(row: Dictionary, sheet: Texture2D, cell: Vector2) -> Nod
 
 ## Pictures right behind the ground and walls (layer back) or in front of everything in the room (layer front). They have no collision
 ## silhouette, and do not widen camera_bounds(). "lit": true takes the room's brightness and lamps, false neither; without it
-## (made before W159) only the brightness.
+## (made before W159) only the brightness. "crop" uses a part of the file, "repeat": "x" carries it on sideways without end,
+## and "prop" draws that prop's flowing layers in place of the file, which stays for when they cannot be read.
 ## A picture with wrong values is left out with a reason in problems; the room still opens.
 func _build_pictures(folder: String, pictures: Variant) -> void:
 	if not pictures is Array:
@@ -1759,10 +1770,18 @@ func _build_pictures(folder: String, pictures: Variant) -> void:
 		if texture.get_width() > PICTURE_EDGE or texture.get_height() > PICTURE_EDGE:
 			problems.append("방 그림 %s가 %d×%dpx보다 큽니다." % [entry.id, PICTURE_EDGE, PICTURE_EDGE])
 			continue
-		var sprite := Sprite2D.new()
+		if entry.has("crop"):
+			var cut := Rect2i(entry.crop[0], entry.crop[1], entry.crop[2], entry.crop[3])
+			if not Rect2i(Vector2i.ZERO, Vector2i(texture.get_size())).encloses(cut):
+				problems.append("방 그림 %s의 잘라 쓸 자리가 그림 밖으로 나갑니다." % entry.id)
+				continue
+			texture = _cut_texture(texture, cut)
+		var width := texture.get_width() if entry.has("repeat") else 0
+		var flow := _picture_flow(entry.prop, display.smooth) if entry.has("prop") else null
+		if flow != null and width > 0:
+			width = flow.width
+		var sprite: Node2D = flow if flow != null else _still_picture(_display_texture(texture, display.smooth), width > 0)
 		sprite.name = entry.id
-		sprite.centered = false
-		sprite.texture = _display_texture(texture, display.smooth)
 		sprite.scale = Vector2.ONE / display.resolution
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if display.smooth else CanvasItem.TEXTURE_FILTER_NEAREST
 		var lit = entry.get("lit")
@@ -1772,13 +1791,63 @@ func _build_pictures(folder: String, pictures: Variant) -> void:
 			var unlit := CanvasItemMaterial.new()
 			unlit.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 			sprite.material = unlit
+		if flow != null:
+			for part: FlowLayer in flow.get_children():
+				part.light_mask = sprite.light_mask
+				part.use_parent_material = part.material == null
 		sprite.z_index = PICTURE_FRONT_Z if entry.layer == "front" else PICTURE_BACK_Z
-		layer.add_picture(sprite, _point(entry.at), float(entry.get("parallax", 1.0)), display.smooth)
+		layer.add_picture(sprite, _point(entry.at), float(entry.get("parallax", 1.0)), display.smooth, width / display.resolution)
 	if layer.get_child_count() == 0:
 		layer.free()
 		return
 	_add_room_node(layer)
 	layer.update_positions()
+
+func _still_picture(texture: Texture2D, repeats: bool) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.centered = false
+	sprite.texture = texture
+	if repeats:
+		sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		sprite.region_enabled = true
+	return sprite
+
+func _picture_flow(prop: String, smooth: bool) -> PictureFlow:
+	var folder := _asset_root.path_join(prop)
+	var base := _texture(folder.path_join(prop + ".png"))
+	if base == null or _read(folder.path_join("prop.json")).get("layers") != PROP_LAYER_API:
+		return null
+	var layers := _prop_layer_rows(folder, base.get_size())
+	if layers.is_empty():
+		return null
+	var flow := PictureFlow.new()
+	flow.width = base.get_width()
+	for item in layers:
+		var row: Dictionary = item.row
+		var part := FlowLayer.new()
+		part.at = Vector2(row.x, row.y)
+		part.step = flow.width
+		var cell := Vector2i(row.cellWidth, row.cellHeight)
+		var end := 0.0
+		for frame in int(row.frameCount):
+			var spot := Vector2i(frame % int(row.columns), frame / int(row.columns)) * cell
+			part.frames.append(_display_texture(_cut_texture(item.sheet, Rect2i(spot, cell)), smooth))
+			end += float(row.durations[frame])
+			part.ends.append(end)
+		if row.blend == "add":
+			var material := CanvasItemMaterial.new()
+			material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+			part.material = material
+		flow.spare = maxi(flow.spare, ceili(maxf(-row.x, row.x + row.cellWidth - flow.width) / flow.width))
+		flow.add_child(part)
+	return flow
+
+func _cut_texture(texture: Texture2D, cut: Rect2i) -> Texture2D:
+	var image := texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	return ImageTexture.create_from_image(image.get_region(cut))
 
 ## Why a picture entry cannot be used, in Korean; "" when it can. Same rules as the app's readMapPictures.
 func _picture_problem(entry: Variant, ids: Dictionary, pattern: RegEx) -> String:
@@ -1801,10 +1870,16 @@ func _picture_problem(entry: Variant, ids: Dictionary, pattern: RegEx) -> String
 		return "order가 0–3 정수가 아닙니다"
 	if entry.has("parallax"):
 		var parallax = entry.parallax
-		if not (parallax is int or parallax is float) or not is_finite(float(parallax)) or float(parallax) < 0.0 or float(parallax) > 1.0:
-			return "parallax가 0–1이 아닙니다"
-		if entry.layer == "front" and float(parallax) != 1.0:
-			return "앞 그림(front)은 패럴랙스를 쓰지 않습니다"
+		if not (parallax is int or parallax is float) or not is_finite(float(parallax)) or float(parallax) < 0.0 or float(parallax) > (PICTURE_FRONT_SPEED if entry.layer == "front" else 1.0):
+			return "parallax가 뒤 그림은 0–1, 앞 그림은 0–2.5여야 합니다"
+	if entry.has("repeat") and not (entry.repeat is String and entry.repeat == "x"):
+		return "repeat가 x가 아닙니다"
+	if entry.has("prop") and (not entry.prop is String or entry.prop.is_empty() or entry.prop.contains("/") or entry.has("crop")):
+		return "prop이 소품 이름이 아니거나 crop과 함께 있습니다"
+	if entry.has("crop"):
+		var crop = entry.crop
+		if not crop is Array or crop.size() != 4 or not crop.all(func(n): return _layer_int(n, 0, PICTURE_EDGE)) or crop[2] < 1 or crop[3] < 1:
+			return "crop이 [x, y, 너비, 높이]가 아닙니다"
 	if _display_of(entry).is_empty():
 		return "display와 resolution이 맞지 않습니다(pixel은 1, smooth는 1–16)"
 	return ""
@@ -2583,8 +2658,9 @@ class PictureLayer extends Node2D:
 	func _init() -> void:
 		process_priority = 1000
 
-	func add_picture(sprite: Sprite2D, at: Vector2, parallax: float, smooth: bool) -> void:
-		_entries.append({"sprite": sprite, "at": at, "parallax": parallax, "smooth": smooth})
+	## `width`: how far apart the copies of a picture that repeats sideways stand, 0 for one copy.
+	func add_picture(sprite: Node2D, at: Vector2, parallax: float, smooth: bool, width := 0.0) -> void:
+		_entries.append({"sprite": sprite, "at": at, "parallax": parallax, "smooth": smooth, "width": width})
 		add_child(sprite, true)
 
 	func _process(_delta: float) -> void:
@@ -2601,11 +2677,63 @@ class PictureLayer extends Node2D:
 	func update_positions() -> void:
 		var camera := camera_top_left()
 		for entry in _entries:
-			entry.sprite.position = picture_at(entry.at, entry.parallax, camera, entry.smooth)
+			var spot := picture_at(entry.at, entry.parallax, camera, entry.smooth)
+			if entry.width > 0.0:
+				spot.x += _cover(entry.sprite, entry.width, camera.x, spot.x)
+			entry.sprite.position = spot
+
+	## Enough copies to fill the screen from its left edge; answers how far the first one moves.
+	func _cover(sprite: Node2D, width: float, left: float, x: float) -> float:
+		var screen := get_viewport_rect().size.x / absf(get_viewport().get_canvas_transform().get_scale().x) if is_inside_tree() else width
+		var copies := ceili(screen / width) + 1
+		var first := floori((left - x) / width)
+		if sprite is PictureFlow:
+			first -= sprite.spare
+			copies += 2 * sprite.spare
+			for part: FlowLayer in sprite.get_children():
+				part.show_copies(copies)
+		else:
+			sprite.region_rect = Rect2(Vector2.ZERO, sprite.texture.get_size() * Vector2(copies, 1))
+		return first * width
 
 	static func picture_at(at: Vector2, parallax: float, camera: Vector2, smooth: bool) -> Vector2:
 		var spot := at + (1.0 - parallax) * camera
 		return spot if smooth else spot.round()
+
+## A room picture drawn from a flowing prop's layers: one child for each layer.
+class PictureFlow extends Node2D:
+	var width := 0
+	## Copies more on each side, for layers that reach past the prop's own picture.
+	var spare := 0
+
+class FlowLayer extends Node2D:
+	var frames: Array[Texture2D] = []
+	var ends: Array[float] = []
+	var at: Vector2
+	var step := 0
+	var _copies := 1
+	var _time := 0.0
+	var _frame := 0
+
+	func show_copies(copies: int) -> void:
+		if copies != _copies:
+			_copies = copies
+			queue_redraw()
+
+	func _process(delta: float) -> void:
+		if ends.size() == 1:
+			return
+		_time = fmod(_time + delta * 1000.0, ends[-1])
+		var frame := 0
+		while _time >= ends[frame]:
+			frame += 1
+		if frame != _frame:
+			_frame = frame
+			queue_redraw()
+
+	func _draw() -> void:
+		for copy in _copies:
+			draw_texture(frames[_frame], at + Vector2(copy * step, 0))
 
 class QuarterCamera extends Camera2D:
 	var _player: Node2D

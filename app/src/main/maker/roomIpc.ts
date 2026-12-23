@@ -15,6 +15,8 @@ import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { editGameMap, readGameMap } from './gameMap'
 import { playRooms } from './playRooms'
+import { importRoomBackground } from './roomBackground'
+import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
@@ -99,12 +101,17 @@ export function registerRoomIpc(ctx: MainContext): void {
     saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass, renames, claims, wallRevision))
   handle('makerRoomImportPicture', async (gameId, room, from) => {
     if (from === 'design') return importRoomPicture(getGame(gameId).path, room, null)
+    if (from === 'concept') return importRoomPicture(getGame(gameId).path, room, 'concept')
+    if (from && 'prop' in from) return importRoomPicture(getGame(gameId).path, room, from)
+    if (from) return importRoomBackground(getGame(gameId), room, from.background)
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const options = { title: '방에 놓을 그림(PNG) 고르기', filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile' as const] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     const picked = result.canceled ? undefined : result.filePaths[0]
     return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
   })
+  handle('makerRoomBackgrounds', (gameId) => readBackgrounds(getGame(gameId))
+    .map(({ source, name, folder }) => ({ assetId: source.assetId, name, path: join(folder, 'background.png') })))
   handle('makerRoomLinkedIds', async (gameId, room): Promise<InvokeResult<'makerRoomLinkedIds'>> => {
     try {
       return { ok: true, ids: await incomingExitIds(getGame(gameId).path, room) }

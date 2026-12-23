@@ -19,7 +19,7 @@ export interface AixelSource {
 
 export const aixelBundleLabel = (version: number): string => `${version}번째 묶음`
 
-export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set'
+export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set' | 'background'
 
 export function usesAixelRoomFormat(kind: AixelAssetKind): boolean {
   return kind === 'prop' || kind === 'material' || kind === 'tileset' || kind === 'wall'

@@ -2204,9 +2204,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const plain = roomBackdrop({ backdrop: map.backdrop }, 0, 0, emptyWidth, emptyHeight, noLights)
     return plain && mixRoomLight(plain, lightRoomImage(plain, emptyLeft, emptyTop, stageLights, brightness), lighting)
   }, [map.backdrop, emptyLeft, emptyTop, emptyWidth, emptyHeight, stageLights, brightness, lighting])
+  const animatePictures = showMotion && stagePictures.some(({ prop, layer }) => layerOpacity(layer) > 0 && prop &&
+    initial.props[prop]?.layers?.some(({ durations }) => durations.length > 1))
   const animateProps = showMotion && layerOpacity('prop') > 0 &&
     frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
-  useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
+  useEffect(() => { motionClock.play(animateProps || animateGround || animatePictures) }, [motionClock, animateProps, animateGround, animatePictures])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
   const outsideMap = useMemo(() => ({
     view: map.view, size: stageMap.size, tileSize: map.tileSize, terrain: stageMap.terrain, terrains: map.terrains, heights: r ? undefined : heights
@@ -2242,6 +2244,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
       background.height + padTop + padSide, outsideFloor, outsideOpacity, groundOpacity, combinedOutside ? background : undefined)
     : null, [map.view, outsideMap, background, padTop, padSide, outsideFloor, outsideOpacity, groundOpacity, combinedOutside])
+  const stageSpan = useMemo((): Point => [0, width], [width])
+  const cameraSpan = useMemo((): Point => [0, initial.viewport[0]], [initial.viewport])
   const litMargin = useMemo(() => margin && lightRoomImage(margin, -padSide, -padTop, stageLights, brightness),
     [margin, padSide, padTop, stageLights, brightness])
   const stageMargin = useMemo(() => margin && litMargin && mixRoomLight(margin, litMargin, lighting), [margin, litMargin, lighting])
@@ -2334,12 +2338,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (next !== current) edit(next, false, remember)
   }
 
-  function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point) {
+  function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point, span: Point) {
     const shift = (x: number, y: number): Point => [x - camera[0], y - camera[1]]
     const pictures = (layer: MapPicture['layer']) => stagePictures.filter((picture) => picture.layer === layer)
       .map((picture) => {
         const source = pictureSources[picture.id]
-        return source?.image && <RoomPictureBitmap key={picture.id} picture={picture} source={source}
+        return source?.image && <RoomPictureBitmap key={picture.id} picture={picture} source={source} span={span}
+          flow={picture.prop ? initial.props[picture.prop] : undefined} clock={motionClock} playing={showMotion}
           lights={stageLights} brightness={brightness} lighting={lighting} opacity={layerOpacity(layer)} zoom={zoom} camera={camera} />
       })
     return <>
@@ -3315,10 +3320,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <div className="room-stage" ref={stageRef}>
             {cameraPreview && map.pictures?.length ? <div className="room-camera-preview" role="img" aria-label="카메라 미리보기"
               style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom, background: initial.clearColor }}>
-              {roomArt(pictureCamera, cameraMargin, roomOrigin)}
+              {roomArt(pictureCamera, cameraMargin, roomOrigin, cameraSpan)}
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
               <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom, background: initial.clearColor }}>
-                {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
+                {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop], stageSpan)}
                 <span className="room-dimensions">{roomDimensionLabel(map)}{(turnable || strokeTurn !== null) && <span role="status" aria-label="방향"> · {roomTurnLabel(r, turn,
                   strokeTurn !== null || turnTool ? null : tool === 'picture' ? '방 그림' : tool === 'height' ? '높이' : '낙서')}</span>}</span>
                 {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {

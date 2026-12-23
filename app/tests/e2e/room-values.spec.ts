@@ -30,7 +30,7 @@ function paint(file: string, width: number, height: number, color: (x: number, y
 }
 
 /** A room whose ground covers only its middle, so a picture and the empty space show around it. */
-function makeGame(name: string, view: CameraView, extra: object, { addon = 'now', rendering = '' } = {}): string {
+function makeGame(name: string, view: CameraView, extra: object, { addon = 'now', rendering = '', screen = SCREEN as readonly [number, number], cells = undefined as [number, number] | undefined } = {}): string {
   const game = join(root, name)
   mkdirSync(join(game, 'addons'), { recursive: true })
   if (addon === 'now') cpSync(join(APP_DIR, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
@@ -38,10 +38,10 @@ function makeGame(name: string, view: CameraView, extra: object, { addon = 'now'
     const tar = execFileSync('git', ['-C', join(APP_DIR, '..'), 'archive', addon, 'godot/addons/workbench_play'], { maxBuffer: 1 << 26 })
     execFileSync('tar', ['-x', '--strip-components=1', '-C', game], { input: tar })
   }
-  cpSync(join(APP_DIR, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
-  writeFileSync(join(game, 'project.godot'), `[application]\nconfig/name="Room values"\n[display]\nwindow/size/viewport_width=${SCREEN[0]}\n` +
-    `window/size/viewport_height=${SCREEN[1]}\nwindow/dpi/allow_hidpi=false\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n${rendering}`)
-  const size: [number, number] = view === 'quarter' ? [16, 12] : [14, 10]
+  for (const file of ['room-capture.gd', 'room-pictures.gd']) cpSync(join(APP_DIR, 'tests/fixtures', file), join(game, file))
+  writeFileSync(join(game, 'project.godot'), `[application]\nconfig/name="Room values"\n[display]\nwindow/size/viewport_width=${screen[0]}\n` +
+    `window/size/viewport_height=${screen[1]}\nwindow/dpi/allow_hidpi=false\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n${rendering}`)
+  const size: [number, number] = cells ?? (view === 'quarter' ? [16, 12] : [14, 10])
   const canvas = mapCanvas({ view, size, tileSize: 16 })
   const [width, height] = canvas
   paint(join(game, 'map-ground.png'), width, height, (x, y) =>
@@ -152,4 +152,105 @@ test('W159: 위에서 본 옛 방은 등불과 방 밝기 값이 있어도 어�
   const before = await capture(makeGame('top-old-before', 'top-down', { brightness: 40 }, { addon: BEFORE }))
   const now = await capture(makeGame('top-old-now', 'top-down', { brightness: 40 }))
   expect(now.data.equals(before.data)).toBe(true)
+})
+
+/** The room from several camera corners, and the zoom it opened with. */
+async function captureAt(game: string, screen: readonly [number, number], corners: number[]): Promise<{ shots: PNG[]; zoom: number }> {
+  const { stdout, stderr } = await promisify(execFile)(godot, ['--path', game, '--audio-driver', 'Dummy', '--resolution', screen.join('x'),
+    '--script', 'res://room-pictures.gd', '--', 'res://room.tscn', join(game, 'at-'), corners.join()], { timeout: 60_000 })
+  expect(stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+  const { zoom } = JSON.parse(stdout.split('\n').find((line) => line.startsWith('{"zoom"')) ?? '{}') as { zoom: number }
+  return { zoom, shots: corners.map((_, index) => PNG.sync.read(readFileSync(join(game, `at-${index}.png`)))) }
+}
+
+/** Every column of a picture has its own color. */
+const column = (x: number): number[] => [x % 256, 40 + Math.floor(x / 256) * 60, 200 - x % 7 * 10, 255]
+const rowOf = ({ data, width }: PNG, y: number, from = 0, to = width): number[][] =>
+  Array.from({ length: to - from }, (_, x) => [...data.subarray((y * width + from + x) * 4, (y * width + from + x) * 4 + 3)])
+const mod = (n: number, by: number): number => (n % by + by) % by
+
+test('W159: 옆으로 잇는 그림이 1280 방을 틈 없이 채우고, 자른 그림도 편집 화면과 같다', async () => {
+  const wide = [1280, 160] as const
+  const base = { layer: 'back', lit: false, repeat: 'x' }
+  const make = (name: string, picture: object) => {
+    const game = makeGame(name, 'side', { props: [], actors: [], pictures: [{ id: 'far', file: 'pictures/far.png', at: [0, 0], order: 0, ...base, ...picture }] },
+      { screen: wide, cells: [80, 10] })
+    paint(join(game, 'pictures/far.png'), 640, 160, column)
+    return game
+  }
+  const plain = await captureAt(make('repeat', { at: [-100, 0] }), wide, [0, 333])
+  for (const [index, corner] of [0, 333].entries()) {
+    expect(rowOf(plain.shots[index], 5)).toEqual(Array.from({ length: 1280 }, (_, x) => column(mod(x + corner + 100, 640)).slice(0, 3)))
+  }
+  const cropped = make('repeat-crop', { at: [30, 0], crop: [200, 10, 90, 150] })
+  const { shots: [crop] } = await captureAt(cropped, wide, [0])
+  expect(rowOf(crop, 5)).toEqual(Array.from({ length: 1280 }, (_, x) => column(200 + mod(x - 30, 90)).slice(0, 3)))
+  const picture = (game: string): RoomImage => {
+    const map = JSON.parse(readFileSync(join(game, 'map.json'), 'utf8')) as RoomPlacement
+    const ground = { width: 1280, height: 160, data: new Uint8Array(1280 * 160 * 4) }
+    return roomLitPreview(ground, ground, map, [], { far: { image: readImage(join(game, 'pictures/far.png')), hash: '' } }).image
+  }
+  const app = picture(cropped)
+  expect(rowOf(app as unknown as PNG, 5)).toEqual(rowOf(crop, 5))
+  // Shrunk copies meet inside a pixel: neither side may show what is behind.
+  const smooth = make('repeat-smooth', { at: [7, 0], crop: [0, 0, 101, 160], display: 'smooth', resolution: 1.5 })
+  paint(join(smooth, 'pictures/far.png'), 640, 160, () => [220, 180, 160, 255])
+  const { shots: [joined] } = await captureAt(smooth, wide, [0])
+  expect(new Set(rowOf(joined, 5).map(String))).toEqual(new Set(['220,180,160']))
+  expect(new Set(rowOf(picture(smooth) as unknown as PNG, 5).map(String))).toEqual(new Set(['220,180,160']))
+})
+
+test('W159: 앞 그림이 방보다 빠르게 지나가고, 이어 그려도 경계가 맞는다', async () => {
+  const corners = [0, 40, 401]
+  const game = makeGame('fast-front', 'side', { props: [], actors: [],
+    pictures: [{ id: 'near', file: 'pictures/near.png', at: [12, 0], layer: 'front', order: 0, parallax: 1.3, repeat: 'x', lit: true }] }, { cells: [80, 10] })
+  paint(join(game, 'pictures/near.png'), 300, 40, column)
+  const { shots } = await captureAt(game, SCREEN, corners)
+  for (const [index, corner] of corners.entries()) {
+    const start = Math.round(12 - 0.3 * corner) - corner
+    expect(rowOf(shots[index], 5), `camera ${corner}`).toEqual(Array.from({ length: SCREEN[0] }, (_, x) => column(mod(x - start, 300)).slice(0, 3)))
+  }
+})
+
+test('W159: 뒤에 놓은 흐르는 안개는 바탕 없이 비치고 흐른다', async () => {
+  const fog = { id: 'fog', file: 'pictures/fog.png', at: [0, 0], layer: 'back', order: 1, lit: true, repeat: 'x', prop: 'mist' }
+  const wall = { id: 'wall', file: 'pictures/wall.png', at: [0, 0], layer: 'back', order: 0, lit: true }
+  const make = (name: string, pictures: object[]) => {
+    const game = makeGame(name, 'side', { props: [], actors: [], pictures })
+    paint(join(game, 'pictures/wall.png'), 224, 160, () => [40, 60, 90, 255])
+    paint(join(game, 'pictures/fog.png'), 50, 30, () => [255, 0, 0, 255])
+    const folder = join(game, 'assets/characters/mist')
+    paint(join(folder, 'mist.png'), 50, 30, () => [255, 0, 0, 255])
+    // Two frames: a light bar that moves on black.
+    paint(join(folder, 'layers/flow.png'), 100, 30, (x) => x >= 10 && x < 20 || x >= 80 && x < 90 ? [50, 50, 50, 255] : [0, 0, 0, 255])
+    writeFileSync(join(folder, 'prop.json'), JSON.stringify({ anchor: [25, 30], footprint: [1, 1], layers: 1 }))
+    writeFileSync(join(folder, 'layers/layers.json'), JSON.stringify({ version: 1, canvas: { width: 50, height: 30 }, layers: [
+      { id: 'flow', name: '안개', file: 'layers/flow.png', cellWidth: 50, cellHeight: 30, columns: 2, frameCount: 2, durations: [60000, 60000], x: 0, y: 0, blend: 'add', order: 0 }] }))
+    return game
+  }
+  const { shots: [shown] } = await captureAt(make('fog', [wall, fog]), SCREEN, [0])
+  expect(rowOf(shown, 5)).toEqual(Array.from({ length: SCREEN[0] }, (_, x) => mod(x, 50) >= 10 && mod(x, 50) < 20 ? [90, 110, 140] : [40, 60, 90]))
+  // Without its prop the still picture stands in.
+  const { shots: [still] } = await captureAt(make('fog-still', [wall, { ...fog, prop: 'gone' }]), SCREEN, [0])
+  expect(new Set(rowOf(still, 5).map(String))).toEqual(new Set(['255,0,0']))
+})
+
+test('W159: 1920×1080 배경의 1px 선이 그대로 보이고, 쿼터뷰는 큰 화면에서만 1배가 된다', async () => {
+  const large = [1920, 1080] as const
+  const game = makeGame('lines', 'side', { props: [], actors: [],
+    pictures: [{ id: 'lines', file: 'pictures/lines.png', at: [0, 0], layer: 'back', order: 0, lit: true }] }, { screen: large, cells: [120, 68] })
+  const line = (x: number, y: number) => x % 40 === 0 || y % 40 === 0 ? [250, 240, 200, 255] : [30, 40, 60, 255]
+  paint(join(game, 'pictures/lines.png'), 1920, 1080, line)
+  // The window cannot be wider than this computer's screen, so the camera goes over the picture in two steps.
+  const { shots } = await captureAt(game, large, [0, 960])
+  for (const [index, corner] of [0, 960].entries()) {
+    expect(shots[index].width).toBeGreaterThanOrEqual(960)
+    expect(rowOf(shots[index], 5, 0, 960)).toEqual(Array.from({ length: 960 }, (_, x) => line(x + corner, 5).slice(0, 3)))
+  }
+  const zoom = async (name: string, screen: readonly [number, number], cells: [number, number]) =>
+    (await captureAt(makeGame(`zoom-${name}`, 'quarter',
+      { actors: [{ asset: 'hero', at: [60, 60], scale: 1, tag: 'player', role: 'player', order: 0 }] }, { screen, cells }), screen, [0])).zoom
+  expect(await zoom('large', large, [64, 64])).toBe(1)
+  expect(await zoom('large-small-room', large, [16, 12])).toBe(2)
+  expect(await zoom('usual', [1152, 648], [64, 64])).toBe(2)
 })
