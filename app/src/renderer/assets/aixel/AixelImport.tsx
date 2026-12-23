@@ -622,10 +622,10 @@ function AskRows({ plan, choices, answers, onAnswer }: {
 /** Why 「안 정함」 is off for an installed asset: the asset IPC sets a role but cannot clear one. */
 const ROLE_CLEAR_OFF = '가져온 뒤에는 역할을 비울 수 없습니다.'
 
-function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, suggestion, roleWhy, scaleWhy }: {
+function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, naming, suggestion, roleWhy, scaleWhy }: {
   values: AixelGameValues; onChange: (next: AixelGameValues, field: ValueField) => void; onNameDone?: () => void
   suggestion?: AssetRole | null; roleWhy?: string; scaleWhy?: string
-  saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null; disabled: boolean
+  saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null; disabled: boolean; naming: boolean
   /** Height in the room at this scale, as 방에서의 크기 measures it; null while unknown. */
   height: number | null
   /** W75real2-11: `height` is the body's length. */
@@ -637,7 +637,7 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, he
       <span className={problem ? 'ai-note ai-warn' : 'ai-note'}>{problem ?? saveNote}</span></header>
     <div className="ai-values-row">
       <label className="ai-value"><span className="ai-sub">이름</span>
-        <input disabled={disabled} value={values.displayName} onChange={(e) => onChange({ ...values, displayName: e.target.value }, 'displayName')}
+        <input disabled={disabled || naming} value={values.displayName} onChange={(e) => onChange({ ...values, displayName: e.target.value }, 'displayName')}
           onBlur={onNameDone} onKeyDown={(e) => { if (e.key === 'Enter') onNameDone?.() }} />
         <span className={nameMissing ? 'ai-warn' : 'ai-sub'}>{nameMissing ? '이름 필요' : ''}</span></label>
       <div className="ai-value"><span className="ai-sub">역할</span>
@@ -820,10 +820,25 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const [roomProblems, setRoomProblems] = useState<string[]>([])
   const [confirmRooms, setConfirmRooms] = useState(false)
   const [valueBusy, setValueBusy] = useState(false)
+  /** The name saves when its field is left, so the press that left it starts the save: that button stays on and waits. */
+  const [naming, setNaming] = useState(false)
+  const nameSave = useRef<Promise<boolean> | null>(null)
+  const pressed = useRef<(() => void) | null>(null)
+  const afterName = (act: () => void): void => {
+    if (!nameSave.current) return act()
+    const waiting = pressed.current !== null
+    pressed.current = act
+    if (waiting) return
+    void nameSave.current.then((ok) => {
+      const next = pressed.current
+      pressed.current = null
+      if (ok) next?.()
+    })
+  }
   useLayoutEffect(() => {
-    onBusy?.(busy !== null || valueBusy)
+    onBusy?.(busy !== null || valueBusy || naming)
     return () => onBusy?.(false)
-  }, [busy, valueBusy, onBusy])
+  }, [busy, valueBusy, naming, onBusy])
   /** `asset`: the character the question is about; it never carries over to another one. */
   const [scalePrompt, setScalePrompt] = useState<{ asset: string; next: AixelGameValues; targets: AixelRoomTarget[] } | null>(null)
   /** Registered folder of the installed asset as it is now (after an install or on the same version). */
@@ -1151,33 +1166,34 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   }, [gameId, installedDir, result, plan?.planHash])
 
   /** One value of an installed asset saves right away (4-1d 「변경 즉시 저장」); a refused save shows the saved value and why. */
-  const saveInstalled = async (next: AixelGameValues, field: ValueField, scaleTargets?: AixelRoomTarget[]): Promise<void> => {
-    if (valueBusy) return
+  const saveInstalled = async (next: AixelGameValues, field: ValueField, scaleTargets?: AixelRoomTarget[]): Promise<boolean> => {
+    if (valueBusy || (field === 'displayName' && naming)) return false
     const asset = plan?.installed?.asset ?? (result && 'asset' in result ? result.asset : null)
     setValues(next)
-    if (!asset || !saved || next[field] === saved[field]) return
-    if (scaleTargets !== undefined && scalePrompt?.asset !== asset) { setScalePrompt(null); return }
-    if (field === 'displayName' && !next.displayName.trim()) return
-    if (field === 'role' && next.role === null) return
+    if (!asset || !saved || next[field] === saved[field]) return true
+    if (scaleTargets !== undefined && scalePrompt?.asset !== asset) { setScalePrompt(null); return false }
+    if (field === 'displayName' && !next.displayName.trim()) return false
+    if (field === 'role' && next.role === null) return false
     const undo = (why: string): void => {
       setValues((now) => now && { ...now, [field]: saved[field] })
       setSaveProblem(`${FIELD_LABEL[field]} 저장 실패 · ${why}`)
     }
-    setValueBusy(true)
+    const setSaving = field === 'displayName' ? setNaming : setValueBusy
+    setSaving(true)
     try {
       if (field === 'gameScale' && scaleTargets === undefined) {
         const targets = await window.wb.aixelPlacedActors(gameId, asset)
         if (targets.length) {
           setScalePrompt({ asset, next, targets })
-          return
+          return false
         }
       }
       setScalePrompt(null)
       const done = field === 'displayName' ? await window.wb.assetRename(gameId, asset, next.displayName)
         : field === 'role' && next.role !== null ? await window.wb.assetSetRole(gameId, asset, next.role)
           : await window.wb.assetSetGameScale(gameId, asset, next.gameScale)
-      if (!done.ok) { undo('message' in done ? done.message : done.problems.map((p) => p.message).join(' ')); return }
-      setSaved({ ...saved, [field]: next[field] })
+      if (!done.ok) { undo('message' in done ? done.message : done.problems.map((p) => p.message).join(' ')); return false }
+      setSaved((now) => now && { ...now, [field]: next[field] })
       setSaveProblem(null)
       if (scaleTargets?.length) {
         try {
@@ -1188,17 +1204,21 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           setRoomProblems([errorText(e)])
         }
       }
+      return true
     } catch (e) {
       undo(errorText(e))
+      return false
     } finally {
-      setValueBusy(false)
+      setSaving(false)
     }
   }
   /** An emptied name goes back to the saved one when the field is left. */
   const nameDone = (): void => {
     if (!values || !saved) return
     if (!values.displayName.trim()) { setValues({ ...values, displayName: saved.displayName }); return }
-    void saveInstalled(values, 'displayName')
+    const task = saveInstalled(values, 'displayName')
+    nameSave.current = task
+    void task.finally(() => { if (nameSave.current === task) nameSave.current = null })
   }
 
   const libraryLabel = view?.state === 'ready' ? `라이브러리 「${view.libraryName}」` : ''
@@ -1209,7 +1229,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       <span className="ai-top-info" title={libraryLabel}>{libraryLabel}</span>
       <span className="ai-sub ai-top-info ai-grow" title={profileLabel}>{profileLabel}</span>
       <span className="ai-sub">{when(view.readAt)}에 읽음</span>
-      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { setBatchNote(''); void read(batchProblems) }}>다시 읽기</button>
+      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => afterName(() => { setBatchNote(''); void read(batchProblems) })}>다시 읽기</button>
     </> : <span className="ai-grow" />}
     <span className="ai-sub ai-top-info" title={from.label}>{from.label}</span>
     <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={from.onBack}>{from.back}</button>
@@ -1251,7 +1271,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       // The suggested scale follows the role until the person sets one.
       if (field === 'role' && plan && prior?.gameScale === undefined) next = { ...next, gameScale: scaleFor(plan, next.role).gameScale }
     } else if (field !== 'displayName' && next[field] !== values?.[field]) {
-      void saveInstalled(next, field)
+      afterName(() => { void saveInstalled(next, field) })
       return
     }
     setValues(next)
@@ -1267,7 +1287,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         {/* 구성안 4: the counts are on the filter buttons below, not in a second line here. */}
         <h3>가져올 수 있는 에셋</h3>
         {/* 7: the count is what one press takes (characters are checked one by one); once that is 0 a line keeps its place. */}
-        {batch.ordered.length > 0 ? <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval} onClick={() => void installBatch()}>
+        {batch.ordered.length > 0 ? <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval} onClick={() => afterName(() => { void installBatch() })}>
           {busy === 'batch' ? '에셋을 가져오는 중…' : batch.updates > 0
             ? `${batch.fresh > 0 ? `새로 ${batch.fresh}개 · ` : ''}방 재료 새 묶음 ${batch.updates}개 한꺼번에 가져오기`
             : `새로 ${batch.fresh}개 한꺼번에 가져오기`}
@@ -1276,7 +1296,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
         <BatchWarnings problems={batchProblems.filter(issue => !issue.blockedSource || entries.some(row =>
           issue.blockedSource === sourceKey(gameId, row.source) && issue.blockedVersion === row.source.exportVersion))} />
-        {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt} onClick={() => void republishRooms()}>
+        {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt} onClick={() => afterName(() => { void republishRooms() })}>
           {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
         </button>}
         {confirmRooms && <section className="ai-card" aria-label="방 다시 넣기 확인">
@@ -1289,7 +1309,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         </section>}
         {roomNote && <span className="ai-sub" role="status">{roomNote}</span>}
         {roomProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
-        <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => pickFilter(f.id)}>{f.label} {counts[f.id]}<Picked on={filter === f.id} /></button>)}</div>
+        <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => afterName(() => pickFilter(f.id))}>{f.label} {counts[f.id]}<Picked on={filter === f.id} /></button>)}</div>
         <ul ref={listRef}>
           {listOrder(rows).map(({ row, group, doorSet }) => {
             if (!row && doorSet) {
@@ -1297,14 +1317,14 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               return <li key={`door:${doorSet.assetId}`} className="ai-group"><b>{doorSet.name}</b>
                 <span className="ai-sub">문틀 벌 · {count.installed}/{count.total} 설치</span>
                 {count.missing.length > 0 && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval}
-                  onClick={() => void installBatch(count.missing)}>{busy === 'batch' ? '에셋을 가져오는 중…' : `빠진 ${count.missing.length}개 가져오기`}</button>}
+                  onClick={() => afterName(() => { void installBatch(count.missing) })}>{busy === 'batch' ? '에셋을 가져오는 중…' : `빠진 ${count.missing.length}개 가져오기`}</button>}
               </li>
             }
             if (!row) return <li key={`group:${group}`} className="ai-group"><b>게임 프로필 없음</b><span className="ai-sub">시점·칸 크기 미확인</span></li>
             const line = rowLine(row)
             const on = row.source.assetId === selected
             const inSet = (row.partOf && rows.some((other) => other.source.assetId === row.partOf?.assetId)) || !!row.doorSet
-            return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => choose(row.source.assetId)}>
+            return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => afterName(() => choose(row.source.assetId))}>
               <Thumb gameId={gameId} entry={row} stamp={view.readAt} />
               <span className="ai-row-text">
                 <span><b>{rowName(row)}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
@@ -1357,7 +1377,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           </p>
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
-            <GameValuesPanel values={values} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined}
+            <GameValuesPanel values={values} naming={naming} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined}
               scaleWhy={beforeInstall && values.gameScale === scaleFor(plan, values.role).gameScale ? scaleFor(plan, values.role).why : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
               roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={ratio !== null && ratio > 1.5 && values.role !== 'enemy' && values.role !== 'boss' ? '기준 키의 1.5배 초과' : null}
               onNameDone={beforeInstall ? undefined : nameDone} onChange={changeValues} />
@@ -1468,7 +1488,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           {plan.shadowChange && !roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => choose(null)}>취소</button>}
           {roomApproval && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing} onClick={() => setResult(null)}>취소</button>}
           {plan.kind === 'character' && values && <span className="ai-sub ai-import-role">{values.displayName.trim() || plan.name} · {roleLabel(values.role)}</span>}
-          <button type="button" className={roomApproval ? 'ai-go ai-confirm' : 'ai-go'} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !planFits || (!plan.refreshDoorSet && left > 0) || nameMissing || plan.status === 'blocked'} onClick={() => void install(roomApproval?.roomApproval)}>
+          <button type="button" className={roomApproval ? 'ai-go ai-confirm' : 'ai-go'} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !planFits || (!plan.refreshDoorSet && left > 0) || nameMissing || plan.status === 'blocked'} onClick={() => afterName(() => { void install(roomApproval?.roomApproval) })}>
             {busy === plan.source.assetId ? '가져오는 중' : roomApproval ? '확인하고 가져오기' : failed ? '다시 시도' : plan.refreshDoorSet ? '문틀 벌 기록 갱신' : keepingGame ? '게임 쪽 유지' : '가져오기'}</button>
         </>}
     </footer>}

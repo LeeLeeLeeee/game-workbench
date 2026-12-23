@@ -3,13 +3,15 @@
 // room-checks.json처럼 방 작업 내용(revision)에 들어가지 않습니다.
 import { isRecord } from '../validators'
 import type { RoomPlayCheck } from './roomChecks'
-import type { RoomPlacement, RoomScene } from './room'
+import type { RoomPictureImage, RoomPlacement, RoomScene } from './room'
 
 export interface RoomVersionRecord {
   /** 판 번호(1부터). 한 번 쓴 번호는 다시 쓰지 않습니다. */
   version: number
   /** ISO 시각 */
   savedAt: string
+  /** 그때의 방 그림: 이름(id)마다 파일의 sha256. 그림은 room-versions/pictures/<sha256>.png에 있습니다. 그림을 남기기 전의 판에는 없습니다. */
+  pictures?: Record<string, string>
 }
 
 export interface RoomVersionsFile {
@@ -29,6 +31,8 @@ export interface RoomVersions {
   inGame?: number
   /** 가장 새 판의 방 모습. 작업 파일과 견줍니다. */
   latest?: RoomPlacement
+  /** 가장 새 판을 저장한 뒤 파일이 바뀐 방 그림의 그때 모습. 남긴 그림을 읽을 수 없으면 null입니다. */
+  oldPictures?: Record<string, RoomPictureImage | null>
   /** 다음에 저장하면 붙을 판 번호 */
   next: number
 }
@@ -66,7 +70,9 @@ export function parseRoomVersions(raw: unknown): RoomVersionsFile {
   const byVersion = new Map<number, RoomVersionRecord>()
   for (const item of raw.versions as unknown[]) {
     if (!isRecord(item) || !versionNumber(item.version) || typeof item.savedAt !== 'string') continue
-    byVersion.set(item.version, { version: item.version, savedAt: item.savedAt })
+    const pictures = isRecord(item.pictures) ? Object.entries(item.pictures)
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /^[a-f0-9]{64}$/.test(entry[1])) : []
+    byVersion.set(item.version, { version: item.version, savedAt: item.savedAt, ...(pictures.length && { pictures: Object.fromEntries(pictures) }) })
   }
   const versions = [...byVersion.values()].sort((a, b) => a.version - b.version)
   return versionNumber(raw.inGame) && byVersion.has(raw.inGame)

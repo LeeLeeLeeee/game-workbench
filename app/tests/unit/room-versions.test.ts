@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createRoom, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
+import { createRoom, importRoomPicture, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { readMapOutput } from '../../src/shared/maker/map'
 import { assetOverview } from '../../src/main/assets/overview'
 import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
@@ -434,4 +435,48 @@ it.each(['등록본', '제작본'])('roomedit review 6 warns about old names in 
     exits: [{ id: 'gate', cell: [31, 3] }] }, false, undefined, [{ from: 'east', to: 'gate' }]))
     .toMatchObject({ ok: true, returnLinkProblem: expect.stringContaining(copy) })
   expect(readFileSync(placementPath(game, room))).toEqual(before)
+})
+
+it('W199: keeps each version\'s pictures, so a file written over under the same name is told and shown as it was', () => {
+  newRoom()
+  const picture = (color: number[]) => {
+    const image = new PNG({ width: 8, height: 8 })
+    for (let i = 0; i < 64; i++) image.data.set(color, i * 4)
+    return PNG.sync.write(image)
+  }
+  const [red, blue] = [picture([200, 0, 0, 255]), picture([0, 0, 200, 255])]
+  const made = importRoomPicture(game, room, { bytes: red })
+  if (!made.ok) throw new Error(made.message)
+  const saved = saveRoomVersion(game, room, edit((map) => { map.pictures = [made.picture] }))
+  if (!saved.ok) throw new Error(saved.message)
+  expect(saved.versions.oldPictures).toBeUndefined()
+  const { id, file } = made.picture
+  const source = join(dirname(placementPath(game, room)), file)
+
+  writeFileSync(source, blue)
+  const changed = openRoom(game, room)
+  expect([...changed.versions!.oldPictures![id]!.image.data.subarray(0, 3)]).toEqual([200, 0, 0])
+  expect([...changed.pictures![id].image.data.subarray(0, 3)]).toEqual([0, 0, 200])
+  expect(roomVersionPublishProblem(game, room, 1, changed.revision)).toContain('방을 고쳤습니다')
+  const second = saveRoomVersion(game, room, changed.revision)
+  if (!second.ok) throw new Error(second.message)
+  expect(second.versions.versions.map(({ version }) => version)).toEqual([2, 1])
+  expect(second.versions.oldPictures).toBeUndefined()
+  expect(roomVersionPublishProblem(game, room, 2, changed.revision)).toBeUndefined()
+  expect(saveRoomVersion(game, room, changed.revision)).toMatchObject({ ok: false })
+
+  // Copies leave with the last version that used them; a version from before they were kept says nothing.
+  const copies = join(game, roomVersionsFolder(room), 'pictures')
+  expect(readdirSync(copies)).toHaveLength(2)
+  for (let n = 0; n < 20; n++) {
+    const next = saveRoomVersion(game, room, edit((map) => { map.exits = [{ id: `e${n}`, cell: [0, 3] }] }))
+    if (!next.ok) throw new Error(next.message)
+  }
+  expect(readdirSync(copies)).toHaveLength(1)
+  const index = join(game, roomVersionsFolder(room), 'index.json')
+  const kept = JSON.parse(readFileSync(index, 'utf8'))
+  for (const record of kept.versions) delete record.pictures
+  writeFileSync(index, JSON.stringify(kept))
+  writeFileSync(source, red)
+  expect(openRoom(game, room).versions!.oldPictures).toBeUndefined()
 })
