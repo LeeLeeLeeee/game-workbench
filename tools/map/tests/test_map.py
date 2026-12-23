@@ -1707,6 +1707,23 @@ def test_map_redo_keeps_picture_sources_and_composites_the_preview(map_dir):
         assert preview.getpixel((36, 19)) != (0, 0, 204, 255)
 
 
+def test_room_with_a_picture_and_no_terrain_order_gets_no_motion_notice(map_dir):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    step = map_dir / "05-map"
+    (step / "pictures").mkdir()
+    Image.new("RGBA", (8, 8), "#aa0000").save(step / "pictures/back.png")
+    layout = read(step / "placement.json")
+    layout["pictures"] = [{"id": "back", "file": "pictures/back.png", "at": [0, 0], "layer": "back", "order": 0}]
+    status.write_json_atomic(step / "placement.json", layout)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    made = read(map_dir / "map.json")
+    assert made["pictures"] == layout["pictures"] and "terrainOrder" not in made
+    checks = read(map_dir / "status.json")["steps"]["05-map"]["checks"]
+    assert "움직임 겹침" not in next(check["detail"] for check in checks if check["id"] == "preview")
+
+
 def test_v1_working_layout_upgrades_with_pass_check_only_in_working_file(map_dir):
     finished_prop(map_dir, view="quarter")
     settings(map_dir, {**SETTINGS, "view": "quarter", "props": ["tree"]})

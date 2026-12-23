@@ -1109,10 +1109,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 generated = design_image if picture_id == "design-background" else None
                 if picture.get("file") != file or path.is_symlink() or (generated is None and not path.is_file()):
                     raise ValueError(f"방 그림을 찾을 수 없습니다. {file}")
-                at, layer, order = picture.get("at"), picture.get("layer"), picture.get("order")
+                at, layer, depth = picture.get("at"), picture.get("layer"), picture.get("order")
                 display, resolution = picture.get("display", "pixel"), picture.get("resolution", 1)
                 if (not isinstance(at, list) or len(at) != 2 or any(type(n) is not int for n in at)
-                        or layer not in ("back", "front") or type(order) is not int or not 0 <= order <= 3
+                        or layer not in ("back", "front") or type(depth) is not int or not 0 <= depth <= 3
                         or display not in ("pixel", "smooth") or type(resolution) not in (int, float)
                         or not 1 <= resolution <= (16 if display == "smooth" else 1)
                         or type(picture.get("lit", True)) is not bool
