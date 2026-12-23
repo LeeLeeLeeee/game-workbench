@@ -588,7 +588,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
   const checksSide = <div className="review-side as-side">
-    <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
+    <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : staticFileLabel(kind, motion.name)} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}

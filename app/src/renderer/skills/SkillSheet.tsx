@@ -587,7 +587,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     setGroups((open) => new Set([...open, 'basic']))
     setGameNameFocus((request) => request + 1)
   }
-  const gameNamesButton = <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임에서 안 씀 · 이름 정하기'}</Button>
+  const gameNamesButton = <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '코드에서 부를 이름 정하기'}</Button>
   const head = <ScreenHeader back={onClose ? { label: backLabel, onClick: onClose } : undefined} title={onStage
     ? <span className="ss-head"><Words key={draft.name} value={draft.name} label="스킬 이름" most={40} className="ss-title" locked={locked !== null} onValue={(name) => put({ ...draft, name })} /></span> : draft.name}
     notice={onStage ? undefined : <>{!decision && gameNamesButton}{addonNotice}</>}

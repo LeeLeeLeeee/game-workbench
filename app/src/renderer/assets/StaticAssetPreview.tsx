@@ -34,6 +34,9 @@ export function staticFileLabel(kind: ReadyAssetKind, name: string): string {
   if (name === 'tiles') return kind === 'material' ? '재질 그림' : '타일 시트'
   if (name === 'lower') return '아래 바탕'
   if (name === 'map-preview') return '배치 초안'
+  // aixel names the files after its own id, which says nothing to a person.
+  const made = /^aixel_[a-z0-9]{26}(.*)$/.exec(name)
+  if (made) return made[1] === '.poses' ? '쥔 자세들' : `그림${made[1].replace(/^[._-]/, ' ')}`
   return name
 }
 

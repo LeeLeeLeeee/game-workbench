@@ -639,7 +639,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       const motion = character.motions.find((entry) => entry.name === name)
       if (!motion) return
       try {
-        const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView)))
+        const draft = rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView))
+        const made = await window.wb.createSkill(gameId, { ...draft, name: rules.freeSkillName(draft.name, skills) })
         if (!made.ok) { setNotice(made.message); return }
         await reloadSkills()
         setPicked(made.id)

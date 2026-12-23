@@ -241,6 +241,14 @@ export function motionWay(name: string): Delivery['kind'] | 'roll' {
   return THROW.test(text) ? 'projectile' : 'melee'
 }
 
+/** A second skill from one motion gets a number, so the two can be told apart. */
+export function freeSkillName(name: string, others: readonly { name: string }[]): string {
+  const taken = new Set(others.map((skill) => skill.name))
+  let free = name
+  for (let number = 2; taken.has(free); number++) free = `${[...name].slice(0, 36).join('')} ${number}`
+  return free
+}
+
 /** The skill a motion becomes. A dash is safe while it moves; 구르기 and 회피 hit nothing. `box`: what a close attack hits, as large as the body. */
 export function skillFromMotion(character: string, motion: StageMotion, view: CombatView, box?: CombatBox): SkillFile {
   const way = motionWay(motion.name)

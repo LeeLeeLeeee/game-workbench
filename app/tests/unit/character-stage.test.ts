@@ -59,6 +59,9 @@ describe('changing the settings', () => {
     expect(stage.setMotion({ motions: { move: '뛰기' } }, 'move', null)).toEqual({})
     expect(stage.setFlag({ shadow: true }, 'shadow', false)).toEqual({})
   })
+  it('W176: numbers a skill whose name is taken', () => {
+    expect(['공격', '구르기'].map((name) => stage.freeSkillName(name, [{ name: '공격' }, { name: '공격 2' }]))).toEqual(['공격 3', '구르기'])
+  })
   it('gives a new close attack the box of the body, and a roll or a shot none', () => {
     const box = { x: 2, y: -260, width: 209, height: 258 }
     const made = (name: string): SkillFile => stage.skillFromMotion('giant', motion(name), 'side', box)
