@@ -183,6 +183,7 @@ export interface SpriteSheet {
 
 export interface CharacterRow {
   displayName?: string
+  role?: AssetRole
   name: string
   kind: ReadyAssetKind
   badge: BadgeView

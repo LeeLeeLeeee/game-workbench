@@ -128,6 +128,17 @@ test('W176: 공격 방식을 바꾼 것도 저장된 뒤에 되돌린다', async
   expect(read('slash').hitboxes).toEqual(before.hitboxes)
 })
 
+test('W182: 맞는 쪽은 공격하는 쪽의 상대 역할에서 고른다', async () => {
+  character('apple', '사과', 'npc', 20, { 기준그림: 1 })
+  character('bear', '곰', 'boss', 90, { 기준그림: 1 })
+  await open('베기')
+  await expect(stage().getByRole('button', { name: '맞는 쪽 창병' })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('target.png'), animations: 'disabled', scale: 'css' })
+  await page.getByRole('button', { name: '스킬·이펙트', exact: true }).last().click()
+  await open('찌르기')
+  await expect(stage().getByRole('button', { name: '맞는 쪽 사냥꾼' })).toBeVisible()
+})
+
 test('안 맞음을 시간줄에 놓고 끝을 끌면, 시험 탄이 그 안에서만 지나간다', async () => {
   await open('베기')
   await drop('safe', 1)

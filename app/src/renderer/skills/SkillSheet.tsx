@@ -248,7 +248,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mapStaging = pastAttempt?.input?.staging ?? staging
   const savedArena = mapStaging?.conditions.combat?.arena ? mapStaging.conditions.combat : null
   const actors = characters.filter(isCharacter)
-  const fallback: Stage = { target: actors.find((row) => row.name !== draft?.character)?.name ?? actors[0]?.name ?? '', facesLeft: false, scene: 'hit' }
+  // The other side first: an ordinary enemy before a boss, which can be as big as the stage.
+  const others = actors.filter((row) => row.name !== draft?.character)
+  const attackerRole = actors.find((row) => row.name === draft?.character)?.role
+  const wanted = attackerRole === 'enemy' || attackerRole === 'boss' ? ['player'] : ['enemy', 'boss']
+  const opponent = wanted.map((role) => others.find((row) => row.role === role)).find(Boolean) ?? others[0] ?? actors[0]
+  const fallback: Stage = { target: opponent?.name ?? '', facesLeft: false, scene: 'hit' }
   const shownStage: Stage = stage ?? (conditions ? { target: conditions.target.name, facesLeft: conditions.target.facesLeft, scene: conditions.scene } : fallback)
   // 장면이 다른 곳(조건 반복표·실험 조건)에서 바뀌면 그 장면에 맞는 결과로 읽는다.
   const shownResult: PreviewResult = (result === 'miss') === (shownStage.scene === 'miss') ? result : shownStage.scene === 'miss' ? 'miss' : 'hit'
