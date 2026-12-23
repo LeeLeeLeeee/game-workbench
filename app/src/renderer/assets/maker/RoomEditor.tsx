@@ -9,7 +9,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitNameReserved, roomExitRoomMissing, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
@@ -33,6 +33,7 @@ import { roomChangeCount, roomChangeSummary, roomLayerChange, sameRoomVersion, t
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
+import { atStageEnd, edgeBox, keptCells, pulledCells, pullRoom, RoomEdgePullNote, RoomEdges, type EdgePull } from './RoomEdgePull'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, roomPictureDrag, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
@@ -317,9 +318,6 @@ function joinRenames(earlier: RoomExitRename[], later: RoomExitRename[]): RoomEx
   }
   return joined
 }
-
-/** An exit on the stage and in 「고른 것」 (W65d): 「출구 1」 for a name the editor gave, 「출구 · 정문」 for a typed one. */
-const exitTitle = (id: string, index: number): string => isEditorExitName(id) ? roomExitLabel(id, index) : `출입구 · ${id}`
 
 /** Screen pixels of horizontal drag per 90° turn of the view (W96 「돌려 보기」). */
 const TURN_STEP = 48
@@ -732,6 +730,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [gameId, name, startRead])
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [resizingRoom, setResizingRoom] = useState(false)
+  /** Pictures that ended at the edge the room was just widened past, and where they end now. */
+  const [shortPictures, setShortPictures] = useState<{ map: RoomPlacement; ids: string[]; box: StageBox } | null>(null)
+  const [edgePull, setEdgePull] = useState<EdgePull | null>(null)
   const [keptPropCount, setKeptPropCount] = useState(0)
   const [focusFooting, setFocusFooting] = useState(false)
   const footingPassSelect = useRef<HTMLButtonElement>(null)
@@ -938,10 +939,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (!result.ok) throw result
         queue.revision = result.revision
         queue.base = task.placement
-        const otherExits = (room: string) => initial.linkRooms?.find(({ name }) => name === room)?.exits ?? []
+        const otherExits = (room: string): [string[], string[]] => {
+          const other = initial.linkRooms?.find(({ name }) => name === room)
+          return [other?.exits ?? [], other?.exitNames ?? []]
+        }
         const returned = result.returnLinks?.map(({ room, exit }) => {
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
-          return `「${title}」 ${roomExitMention(exit, otherExits(room))}도 이 방으로 이어짐`
+          return `「${title}」 ${roomExitMention(exit, ...otherExits(room))}도 이 방으로 이어짐`
         })
         const paired = result.pairedLinks ?? []
         if (paired.length) {
@@ -953,13 +957,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }) })
         }
         const mine = latest.current.exits.map(({ id }) => id)
-        const pairedNotes = paired.map(({ exit, link }) => `두 출입구 이어짐: 이 방 ${roomExitMention(exit, mine)} · ` +
-          `「${link.roomTitle ?? link.room}」 ${roomExitMention(link.exit ?? '', otherExits(link.room))}`)
+        const pairedNotes = paired.map(({ exit, link }) => `두 출입구 이어짐: 이 방 ${roomExitMention(exit, mine, roomExitNames(latest.current))} · ` +
+          `「${link.roomTitle ?? link.room}」 ${roomExitMention(link.exit ?? '', ...otherExits(link.room))}`)
         // W65d: other rooms' links followed an exit renamed here; a room already in the game needs putting in again.
         const renamed = result.renamedLinks ?? []
         const renamedNotes = renamed.map(({ room, exit }) => {
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
-          return `「${title}」 ${roomExitMention(exit, otherExits(room))}도 바뀐 이름으로 이어짐`
+          return `「${title}」 ${roomExitMention(exit, ...otherExits(room))}도 바뀐 이름으로 이어짐`
         })
         // What needs doing (a room to put in again, a link not fixed) goes to 「알림」, which stays whatever tool is open (review 2).
         const inGameRooms = [...new Set(renamed.filter(({ inGame }) => inGame).map(({ room }) =>
@@ -1174,7 +1178,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function changeRoomSize(placement: RoomPlacement, propsKept: number) {
-    return edit(placement, false, () => {
+    const before = latest.current
+    const changed = edit(placement, false, () => {
       if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
       remember()
       setItem(null)
@@ -1188,7 +1193,68 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setTarget(null)
       setActivePicture(null)
     }, propsKept)
+    if (changed) setShortPictures(endingPictures(before, latest.current))
+    return changed
   }
+  function endingPictures(before: RoomPlacement, after: RoomPlacement): typeof shortPictures {
+    const ends = (map: RoomPlacement, id: string) => {
+      const picture = map.pictures?.find((entry) => entry.id === id), image = pictureSources[id]?.image
+      if (!picture || !image || picture.repeat) return null
+      const { x, width } = roomPictureRect(picture, image, roomOrigin)
+      return { left: x, right: x + width - mapCanvas(map)[0] }
+    }
+    const [width, height] = mapCanvas(after)
+    let box: StageBox | null = null
+    const ids = (after.pictures ?? []).flatMap(({ id }) => {
+      const was = ends(before, id), now = ends(after, id)
+      if (!was || !now) return []
+      const right = was.right >= 0 && now.right < 0
+      if (!right && !(was.left <= 0 && now.left > 0)) return []
+      box ??= right ? { x: width + now.right, y: 0, width: -now.right, height } : { x: 0, y: 0, width: now.left, height }
+      return [id]
+    })
+    return box && { map: after, ids, box }
+  }
+
+  const exitNames = useMemo(() => roomExitNames(map), [map])
+  /** An exit on the stage and in 「고른 것」 (W65d): 「오른쪽 문」 for a name the editor gave, 「출입구 · 정문」 for a typed one. */
+  const exitTitle = (id: string, index: number): string => isEditorExitName(id) ? exitNames[index] : `출입구 · ${id}`
+  // A pull is about the room it began on.
+  useEffect(() => setEdgePull(null), [map])
+  const pulled = useMemo(() => edgePull && pullRoom(map, edgePull, initial.wallSets, footprints), [map, edgePull, initial.wallSets, footprints])
+  function dropEdge(side: EdgePull['side'], cells: number) {
+    setHeightNotice('')
+    if (!cells) return setEdgePull(null)
+    const next = pullRoom(latest.current, { side, cells }, initial.wallSets, footprints)
+    if (next.asks || !changeRoomSize(next.placement, next.propsKept.length)) setEdgePull({ side, cells, from: cells, start: 0, asking: true, growing: false })
+  }
+  /** Where a pull starts: the edge may already stand away, waiting for an answer. */
+  const pulledFrom = (side: EdgePull['side']) => edgePull?.side === side ? edgePull.from : 0
+
+  function dragEdge(side: EdgePull['side'], dx: number, dy: number) {
+    const held = edgePull?.side === side ? edgePull : null
+    const from = held?.from ?? 0
+    const box = edgeBox(map, side, from), across = side === 'left' || side === 'right'
+    const start = held && !held.asking ? held.start : across ? box.x * zoom + stageView.x : box.y * zoom + stageView.y
+    setEdgePull({ side, cells: keptCells(map, side, from + pulledCells(map, side, dx, dy, zoom)), from, start, asking: false,
+      growing: atStageEnd(map, side, start, dx, dy, stageView) })
+  }
+  const growing = edgePull?.growing
+  useEffect(() => {
+    if (!growing) return
+    const timer = setInterval(() => setEdgePull((held) => {
+      if (!held) return held
+      const cells = keptCells(latest.current, held.side, held.cells + 1)
+      return cells === held.cells ? held : { ...held, from: held.from + 1, cells }
+    }), 120)
+    return () => clearInterval(timer)
+  }, [growing])
+  // The end of the stage follows the edge there.
+  useLayoutEffect(() => {
+    if (!growing) return
+    if (edgePull?.side === 'right') stageRef.current?.scrollTo({ left: stageRef.current.scrollWidth })
+    if (edgePull?.side === 'bottom') stageRef.current?.scrollTo({ top: stageRef.current.scrollHeight })
+  }, [growing, edgePull?.cells])
 
   function wallOccupancy(current: RoomPlacement, skipped: Set<string>) {
     return ([x, y]: Point) => {
@@ -2000,7 +2066,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setSelectedCell(drag.previousCell)
     }
     const detail = tileDetail.cancel()
-    return !!(active || picture || drag || detail)
+    setEdgePull(null)
+    setShortPictures(null)
+    return !!(active || picture || drag || detail || edgePull || shortPictures?.map === map)
   }
   function chooseTool(next: RoomTool) {
     cancelPointerEdit()
@@ -2624,6 +2692,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const [x, y] = dropPicture(pictureDrop, size, [width, height])
     return <img className="room-picture-ghost" alt="" src={image} style={{ left: x * zoom, top: y * zoom, width: size[0] * zoom, height: size[1] * zoom }} />
   })()
+  const restCell = stageMap.rest && mapCellAt(stageSettings, ...stageMap.rest)
+  const restRise = restCell ? heightCellRise(stageMap, restCell) : 0
   function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point, span: Point) {
     const shift = (x: number, y: number): Point => [x - camera[0], y - camera[1]]
     const pictures = (layer: MapPicture['layer'], above = -1, upTo = 3) => stagePictures
@@ -2657,6 +2727,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
           : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
       })}
+      {stageMap.rest && <RoomCampfire at={shift(stageMap.rest[0], stageMap.rest[1] - restRise)} tileSize={map.tileSize} zoom={zoom} />}
       {pictures('front')}
     </>
   }
@@ -3179,9 +3250,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
       propName={(name) => initial.props[name]?.displayName || name}
       onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
-    {registered && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
+    {registered && initial.ownCode && map.resizeChanges?.length ? <RoomResizeNotice folded size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
     {initial.resizeHistoryProblem && <p className="caption" role="status">{initial.resizeHistoryProblem} · 기록 파일 복구 뒤 다시 넣기</p>}
-    {!!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
+    {initial.ownCode && !!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
       busy={publishing || acknowledgingResize} onAcknowledge={(id) => void acknowledgeResize(id)} />}
     {registeredPlayer && previousPlayers.length > 0 && <div className="room-message">
       <span role="status">
@@ -3226,7 +3297,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {needsPassCheck && <><dt>통행 확인</dt>
             <dd>확인 전</dd></>}
         </dl>
-        {registered && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
+        {registered && initial.ownCode && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         {hasCodeHandoff && <div className="room-publish-handoff" id={publishCompatibilityId}>
           {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
@@ -3637,6 +3708,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                       onPointerCancel={(event) => picturePointerMove(event, true)}
                       onLostPointerCapture={(event) => picturePointerMove(event, true)} />
                   }))}
+                {!inspectingDoodle && !showOriginal && !r && strokeTurn === null && <RoomEdges map={map} zoom={zoom} pull={edgePull} pulled={pulled} disabled={locked}
+                  onKeyDown={shortcuts} onDrag={dragEdge}
+                  onDrop={(side, dx, dy) => dropEdge(side, keptCells(map, side, pulledFrom(side) + pulledCells(map, side, dx, dy, zoom)))}
+                  onCancel={() => setEdgePull(null)}
+                  onStep={(side, cells) => dropEdge(side, keptCells(map, side, pulledFrom(side) + cells))} />}
               </div>
             </div>}
           </div>
@@ -3723,7 +3799,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {detailPick && !tileDetail.preview && <RoomTileDetailPopup
               box={stageBox(detailPick.bounds[0], detailPick.bounds[1] - heightCellRise(stageMap, detailPick.at), detailPick.bounds[2], detailPick.bounds[3])}
               bounds={stageView} shortcuts={shortcuts} remove={() => { tileDetail.remove(detailMapPiece, latest.current, updatePlacement) }} />}
-            {pickAnchor && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
+            {edgePull && pulled && (() => {
+              const { x, y, width, height } = edgeBox(map, edgePull.side, edgePull.cells)
+              return <RoomEdgePullNote map={map} pull={edgePull} pulled={pulled} box={stageBox(x, y, width, height)} bounds={stageView} problem={heightNotice} onKeyDown={shortcuts}
+                nameOf={(kind, id) => kind === '출입구' ? exitTitle(id, map.exits.findIndex((exit) => exit.id === id))
+                  : roomAssetName(initial, { kind: kind === '소품' ? 'prop' : kind === '아이템' ? 'item' : 'actor', name: id })}
+                onApply={() => { if (changeRoomSize(pulled.placement, pulled.propsKept.length)) setEdgePull(null) }} onCancel={() => setEdgePull(null)} />
+            })()}
+            {shortPictures?.map === map && !edgePull && !pickAnchor && (() => {
+              const { ids, box } = shortPictures
+              return <RoomPopup box={stageBox(box.x, box.y, box.width, box.height)} bounds={stageView} label="끝난 그림" onKeyDown={shortcuts}>
+                <div className="room-popup-row">
+                  <span className="room-edge-note" role="status">{ids.map(pictureName).join(', ')} · 여기서 끝남</span>
+                  <Button disabled={locked} onClick={() => updatePlacement({ ...map, pictures: map.pictures?.map((picture) => ids.includes(picture.id) ? { ...picture, repeat: 'x' } : picture) })}>옆으로 잇기</Button>
+                  <Button onClick={() => setShortPictures(null)}>그대로 두기</Button>
+                </div>
+              </RoomPopup>
+            })()}
+            {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
               {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
@@ -3741,7 +3834,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               {itemDetail && <div className="room-picked-body">
               <p className="room-tool-hint">칸 {cellLabel(pickedExit.cell)}</p>
-              <RoomExitFields exit={pickedExit} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}
+              <RoomExitFields exit={pickedExit} label={exitNames[exitIndex ?? 0]} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}
                 preview={{ picture: roomExitPicture(pickedExit, preview), change: (picture) => setExitPreview({ id: pickedExit.id, picture }) }}
                 position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}
                 flip={(map.view === 'top-down' || map.view === 'quarter') && !(pickedExit.frame && initial.props[pickedExit.frame]?.exitWallHeight) ? { value: !!pickedExit.frameFlip, change: (frameFlip) => updateExit({ frameFlip: frameFlip || undefined }) } : undefined}
@@ -3896,7 +3989,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </Button>)}
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </section>}
-          {(tool === 'place' || tool === 'picture') && !comparing && <RoomSun brightness={brightness} saved={savedBrightness} disabled={locked} onPull={setSunPull} onChange={(value) => {
+          {(tool === 'place' || tool === 'picture') && !comparing && !edgePull && shortPictures?.map !== map && <RoomSun brightness={brightness} saved={savedBrightness} disabled={locked} onPull={setSunPull} onChange={(value) => {
             const { brightness: _, ...rest } = latest.current
             updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
           }} />}
@@ -3933,8 +4026,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const role = destination ? `출입구 → ${destination.title}` : gone ? '도착 문 사라짐'
                 : roomExitRoomMissing(initial.linkRooms ?? [], entry.link) ? '이을 방 없음' : '출입구'
               return <button type="button" key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
-                aria-label={`${roomExitLabel(entry.id, index)} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
-                <strong>{roomExitLabel(entry.id, index)}</strong>
+                aria-label={`${exitNames[index]} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
+                <strong>{exitNames[index]}</strong>
                 <span className="room-placed-role">{role}</span>
                 <span className="room-position">{position}</span>
               </button>
@@ -4290,6 +4383,17 @@ function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.h
   }, [image])
   return <canvas ref={canvas} aria-hidden="true" width={image.width} height={image.height} className="room-bitmap"
     style={{ opacity, width: size[0] * zoom, height: size[1] * zoom, left: at[0] * zoom, top: at[1] * zoom }} />
+}
+
+/** The fire room_links.gd Campfire draws, at its feet. It burns here, so that it is seen before anyone has passed it. */
+const CAMPFIRE = [[-7, -5, 14, 5, '#1f1510'], [-6, -2, 12, 2, '#9a6238'], [-4, -4, 8, 2, '#c98a52'], [-8, -3, 2, 3, '#a9adb8'], [6, -3, 2, 3, '#a9adb8'],
+  [-3, -8, 6, 4, '#e8653a'], [-2, -11, 4, 3, '#f2a33c'], [-1, -7, 2, 3, '#ffe08a']] as const
+function RoomCampfire({ at, tileSize, zoom }: { at: Point; tileSize: number; zoom: number }) {
+  const scale = Math.max(1, Math.round(tileSize / 16)) * zoom
+  return <svg className="room-campfire" role="img" aria-label="모닥불" viewBox="-8 -11 16 11" shapeRendering="crispEdges"
+    style={{ left: at[0] * zoom - 8 * scale, top: at[1] * zoom - 11 * scale, width: 16 * scale, height: 11 * scale }}>
+    {CAMPFIRE.map(([x, y, width, height, fill], index) => <rect key={index} x={x} y={y} width={width} height={height} fill={fill} />)}
+  </svg>
 }
 
 function CellOutline({ map, cell, zoom, className }: { map: RoomPlacement; cell: Point; zoom: number; className: string }) {

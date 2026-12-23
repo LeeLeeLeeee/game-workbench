@@ -18,7 +18,15 @@ function movedCount(before: RoomPlacement, after: RoomPlacement): number {
 
 const anchors = ['왼쪽 위', '위', '오른쪽 위', '왼쪽', '가운데', '오른쪽', '왼쪽 아래', '아래', '오른쪽 아래']
 
-export function RoomResizeNotice({ size, changes, pending = false }: { size: Point; changes: NonNullable<RoomPlacement['resizeChanges']>; pending?: boolean }) {
+export function RoomResizeNotice({ size, changes, pending = false, folded = false }: {
+  size: Point; changes: NonNullable<RoomPlacement['resizeChanges']>; pending?: boolean
+  /** One line that opens, so that it does not push the room down. */
+  folded?: boolean
+}) {
+  if (folded) return <details className="room-resize-folded">
+    <summary>{pending && '크기 변경 · 게임에 넣기 전 · '}게임 데이터에서 옮길 칸 좌표 {changes.length}건</summary>
+    <RoomResizeNotice size={size} changes={changes} />
+  </details>
   return <div className="room-resize-notice">
     {pending && <p><strong>크기 변경 · 게임에 넣기 전</strong></p>}
     <p className="caption">게임 데이터의 칸 좌표 · 아래 순서로 옮기기 (0부터)</p>
@@ -40,7 +48,7 @@ export function RoomResizeNotice({ size, changes, pending = false }: { size: Poi
           if (amount < 0) return `${start}–${start - amount - 1}번 삭제, 그 뒤 ${amount}칸 이동`
           return '그대로'
         }
-        const label = 'anchor' in change ? anchors[change.anchor[1] * 3 + change.anchor[0]] : '가운데 줄'
+        const label = 'anchor' in change ? anchors[change.anchor[1] * 3 + change.anchor[0]] : change.added.some((amount, axis) => amount && change.split[axis] !== Math.floor(Math.min(before[axis], before[axis] + amount) / 2)) ? '가장자리' : '가운데 줄'
         return <li className="caption" key={index}>{label} · 가로 {describe(0)} · 세로 {describe(1)}</li>
       })}
     </ol>

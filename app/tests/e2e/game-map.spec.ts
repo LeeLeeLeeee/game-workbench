@@ -478,3 +478,48 @@ for (const view of ['side', 'top-down']) {
     await expect(editor.getByText(/^주인공 시작 2곳 · 하나만 남기세요/)).toBeVisible()
   })
 }
+
+test('W181: the screen size is set on the map before there is a room', async () => {
+  await launch()
+  await page.getByRole('toolbar', { name: '지도 도구' }).getByRole('button', { name: /^화면 480×270/ }).click()
+  const size_ = stage().getByRole('slider', { name: '게임 화면 크기' })
+  await expect(size_).toHaveAttribute('aria-valuetext', '480×270')
+  await shot('w181-screen-without-rooms')
+  await size_.press('ArrowRight')
+  await expect(page.getByRole('toolbar', { name: '지도 도구' }).getByRole('button', { name: /^화면 640×360/ })).toBeVisible()
+  const project = readFileSync(join(game, 'project.godot'), 'utf8')
+  expect([/viewport_width=640/.test(project), /viewport_height=360/.test(project)]).toEqual([true, true])
+})
+
+test('W181: a grown room pushes the next one aside, doors are named by where they are, and the fire and the empty color show', async () => {
+  writeFileSync(join(game, 'project.godot'), `${readFileSync(join(game, 'project.godot'), 'utf8')}\n[rendering]\nenvironment/defaults/default_clear_color=Color(0.2, 0.4, 0.6, 1)\n`)
+  await launch()
+  await blankRoom()
+  await blankRoom()
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await dragTo(await middle('door-room-exit_1'), await middle('door-room_2-exit_1'))
+  await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+  const links = [placement('room').exits, placement('room_2').exits]
+  // As after the first room was made wider by hand: the second one starts inside it.
+  const { size: cells, tileSize } = placement('room')
+  const file = join(game, 'workbench-rooms.json')
+  writeFileSync(file, JSON.stringify({ version: 1, rooms: { room: [0, 0], room_2: [(cells[0] - 6) * tileSize, 0] } }))
+  const map = join(game, 'art/make/room/05-map/placement.json')
+  writeFileSync(map, JSON.stringify({ ...placement('room'), rest: [8 * tileSize + 8, 10 * tileSize] }))
+  await page.reload()
+  await page.getByRole('navigation').getByRole('button', { name: '방', exact: true }).click()
+  const cards = stage().locator('.gm-room')
+  await expect(cards).toHaveCount(2)
+  await expect.poll(async () => {
+    const [a, b] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!]
+    return Math.min(a.x + a.width, b.x + b.width) <= Math.max(a.x, b.x) || Math.min(a.y + a.height, b.y + b.height) <= Math.max(a.y, b.y)
+  }).toBe(true)
+  expect([placement('room').exits, placement('room_2').exits]).toEqual(links)
+  await expect(part('door-room-exit_1')).toHaveAccessibleName(/(왼쪽|오른쪽|가운데) 문$/)
+  await expect(part('room-room')).toHaveCSS('background-color', 'rgb(51, 102, 153)')
+  await shot('w181-pushed')
+  await part('room-room').dblclick()
+  await expect(page.locator('.room-board').getByRole('img', { name: '모닥불' })).toBeVisible()
+  await expect(page.locator('.room-board')).toHaveCSS('background-color', 'rgb(51, 102, 153)')
+  await shot('w181-fire')
+})

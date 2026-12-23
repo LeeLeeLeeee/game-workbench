@@ -5,6 +5,8 @@ import type { MapExit } from './map'
 
 export interface GameMapDoor {
   id: string
+  /** 「오른쪽 문」, or the name the user typed. */
+  name: string
   /** In room pixels, like everything else on a room. */
   at: Point
   opens?: MapExit['opens']
@@ -18,6 +20,8 @@ export interface GameMapRoom {
   title: string
   size: Point
   view: CameraView
+  /** The room's own empty space, when it has one. */
+  backdrop?: string
   inGame: boolean
   /** null while it is still being made: it has no layout to change yet. */
   layout: null | {
@@ -45,6 +49,8 @@ export interface GameMap {
   ownScene?: string
   /** What the game shows at once. */
   screen: Point
+  /** What the game shows where a room draws nothing. */
+  clearColor: string
   /** Items a door can give. */
   items: { name: string; title: string }[]
   /** Why positions cannot be read or kept. */
@@ -88,12 +94,34 @@ export function freePlace(at: Point, size: Point, others: { at: Point; size: Poi
   }
 }
 
+/** Rooms that lie over each other after one grew: the one further on is pushed right or down, and pushes the next. Doors keep their
+ * links. Rooms that do not touch stay where they were put. */
+export function separateRooms(places: Record<string, Point>, sizes: ReadonlyMap<string, Point>): Record<string, Point> {
+  const at = { ...places }
+  const names = Object.keys(at).filter((name) => sizes.has(name))
+  const end = (name: string, axis: 0 | 1) => at[name][axis] + sizes.get(name)![axis]
+  const middle = (name: string, axis: 0 | 1) => at[name][axis] + sizes.get(name)![axis] / 2
+  const shared = (a: string, b: string, axis: 0 | 1) => Math.min(end(a, axis), end(b, axis)) - Math.max(at[a][axis], at[b][axis])
+  // Each push goes right or down only, so the rooms run out.
+  for (let left = names.length ** 2; left > 0; left--) {
+    const pair = names.flatMap((a, index) => names.slice(index + 1).map((b) => [a, b] as const)).find(([a, b]) => shared(a, b, 0) > 0 && shared(a, b, 1) > 0)
+    if (!pair) break
+    const axis = shared(...pair, 0) <= shared(...pair, 1) ? 0 : 1
+    const [stays, goes] = middle(pair[0], axis) <= middle(pair[1], axis) ? pair : [pair[1], pair[0]]
+    const next: Point = [...at[goes]]
+    next[axis] = end(stays, axis) + GAP[axis]
+    at[goes] = next
+  }
+  return at
+}
+
 /** Where each room is shown: its saved place, else a free one, following the doors from the start room to the right. Rooms no
  * door joins stand in rows below. */
 export function arrangeRooms({ rooms, positions, start }: Pick<GameMap, 'rooms' | 'positions' | 'start'>): Record<string, Point> {
   const byName = new Map(rooms.map((room) => [room.name, room]))
-  const placed: Record<string, Point> = {}
-  for (const { name } of rooms) if (Object.hasOwn(positions, name)) placed[name] = positions[name]
+  const saved: Record<string, Point> = {}
+  for (const { name } of rooms) if (Object.hasOwn(positions, name)) saved[name] = positions[name]
+  const placed = separateRooms(saved, new Map(rooms.map(({ name, size }) => [name, size])))
   const taken = () => Object.entries(placed).map(([name, at]) => ({ at, size: byName.get(name)!.size }))
   const put = (name: string, at: Point) => { placed[name] ??= freePlace(at, byName.get(name)!.size, taken()) }
   // The start room first, then rooms with doors, so rooms being made come last.

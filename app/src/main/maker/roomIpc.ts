@@ -14,7 +14,7 @@ import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
 import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
-import { editGameMap, readGameMap } from './gameMap'
+import { editGameMap, readGameMap, settleRoomPlaces } from './gameMap'
 import { changePlayer, stepPlayerChange } from './playerChange'
 import { playRooms } from './playRooms'
 import { importRoomBackground } from './roomBackground'
@@ -205,6 +205,7 @@ export function registerRoomIpc(ctx: MainContext): void {
       try { recordRoomInGame(getGame(gameId).path, room, version) } catch { recorded = false }
       if (recorded && 'room' in result && result.room.versions) result.room.versions = { ...result.room.versions, inGame: version }
     }
+    settleRoomPlaces(getGame(gameId).path)
     if ('room' in result) {
       // A game starts in the published room, not in an older tried scene of it.
       try { if (adoptPublishedRoomScene(getGame(gameId).path, room)) result.startRoomSet = true }

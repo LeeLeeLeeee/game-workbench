@@ -22,7 +22,7 @@ import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomNextOrder, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { blankRoom } from '../../shared/maker/blankRoom'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { roomExitHeightBlocks } from '../../shared/maker/heightGeometry'
@@ -176,6 +176,12 @@ export function roomReadOnlyReason(game: string, name: string): string | undefin
 
 function inRoom<T>(game: string, files: RoomFiles, action: () => T): T {
   return withRegistrationLock(game, files.maker, files.registered, action)
+}
+
+/** Whether the game has scripts of its own, which may hold cells of its rooms. The app's add-ons and scenes keep none. */
+function hasOwnCode(folder: string, top = true): boolean {
+  return readdirSync(folder, { withFileTypes: true }).some((entry) => entry.isFile() ? /\.(?:gd|cs)$/.test(entry.name)
+    : entry.isDirectory() && !entry.name.startsWith('.') && !(top && ['addons', 'generated', 'art'].includes(entry.name)) && hasOwnCode(join(folder, entry.name), false))
 }
 
 function roomResizeHistoryPath(name: string): string {
@@ -467,7 +473,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings: renderSettings, placement, ...(faceColors && { heightFaceColors: faceColors }), registered: hasRoomRegistration(game, name),
     registrationMigration,
-    mapCompatibility: readMapCompatibility(game),
+    mapCompatibility: readMapCompatibility(game), ...(hasOwnCode(game) && { ownCode: true as const }),
     doodleImport: readRoomDoodleImport(game, store, name, files.maker),
     outsideFloor: placement.view === 'quarter' && installedOutsideFloor(game),
     characterReferenceHeight,
@@ -851,7 +857,7 @@ function sideRoomLinks(game: string, current: string, incomingOnly = false): { l
       if (!isRecord(raw)) continue
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
       if (!map || map.version === 1) continue
-      linkRooms.push({ name, title: titleOf(), exits: map.exits.map(({ id }) => id), registered })
+      linkRooms.push({ name, title: titleOf(), exits: map.exits.map(({ id }) => id), exitNames: roomExitNames(map), registered })
     } catch {
       if (incomingOnly) throw linkReadError(name)
       // Opening a room still offers the destinations we could read.
@@ -993,6 +999,7 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
     const target = roomFiles(game, name)
     let found: string[] = []
     let all: string[] = []
+    let names: string[] = []
     try {
       inRoom(game, target, () => {
         const data = readRoomData(target)
@@ -1007,6 +1014,7 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
         if (!found.length) return
         if (data.work === undefined) openRoomLocked(game, target.name, target)
         const { placement } = workingPlacement(game, target.name, target)
+        names = roomExitNames(placement)
         for (const link of placement.exits.flatMap(exitLinks)) {
           const to = link.room === source.name && link.exit !== undefined ? renames.get(link.exit) : undefined
           if (to) link.exit = to
@@ -1018,7 +1026,7 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
       })
     } catch (error) {
       const title = (() => { try { return roomLinkTitle(game, target) } catch { return name } })()
-      const which = found.map((exit) => roomExitMention(exit, all)).join(', ') || '출입구'
+      const which = found.map((exit) => roomExitMention(exit, all, names)).join(', ') || '출입구'
       problems.push(`「${title}」의 ${which}를 새 출입구 이름으로 고치지 못했습니다. 그 방을 열어 다시 이으세요. ${errorMessage(error)}`)
     }
   }
@@ -1160,7 +1168,7 @@ function checkResizeChanges(value: unknown): void {
     entry.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && valid(n))
   if (!Array.isArray(value) || !value.every((entry: unknown) =>
     isRecord(entry) && pair(entry.added, (n) => Math.abs(n) <= 120) &&
-    (entry.anchor === undefined ? pair(entry.split, (n) => n >= 4 && n <= 64)
+    (entry.anchor === undefined ? pair(entry.split, (n) => n >= 1 && n <= 127)
       : entry.split === undefined && pair(entry.anchor, (n) => n >= 0 && n <= 2)))) {
     throw new Error('방 크기를 바꾼 기록을 읽을 수 없습니다.')
   }

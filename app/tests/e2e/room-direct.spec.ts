@@ -302,3 +302,42 @@ test('W163: 「확인할 것」은 방 그림 밖에 있어 바닥 구석까지 
   await page.mouse.click(...await at(0, ROWS - 1))
   await expect.poll(() => saved().terrain[ROWS - 1][0]).not.toBe(before)
 })
+
+test('W181: 방 가장자리를 끌어 넓히고 줄인다. 지워질 것이 있으면 먼저 묻고, 끝난 그림은 그 자리에서 잇는다', async () => {
+  publishBackground()
+  const placed = importRoomBackground({ id: GAME, path: game, aixelLibrary: library }, name, ASSET)
+  if (!placed.ok) throw new Error(placed.message)
+  setRoom((now) => ({ ...now, actors: [knight(8 * 16 + 8, 0, 'player'), knight(30 * 16 + 8, 1, 'enemy')],
+    pictures: [{ id: placed.picture.id, file: placed.picture.file, at: [COLS * 16 - 200, 0], layer: 'back', order: 0 }] }))
+  await open()
+  const edge = (side: string) => grip(room(), new RegExp(`^방 ${side} 끝 · `))
+  const note = room().getByRole('region', { name: '방 크기', exact: true })
+  const width = () => saved().size[0]
+  await edge('왼쪽').scrollIntoViewIfNeeded()
+  await pullGrip(edge('왼쪽'), 3 * 16, 0, { during: () => expect(note).toContainText('37×14칸') })
+  await expect.poll(() => [width(), saved().actors[0].at[0], saved().pictures?.[0].at]).toEqual([COLS - 3, 5 * 16 + 8, [COLS * 16 - 248, 0]])
+  await page.keyboard.press('Meta+z')
+  await expect.poll(() => [width(), saved().actors[0].at[0]]).toEqual([COLS, 8 * 16 + 8])
+
+  await edge('오른쪽').scrollIntoViewIfNeeded()
+  await pullGrip(edge('오른쪽'), -15 * 16)
+  await expect(note).toContainText('지워짐')
+  await page.keyboard.press('Escape')
+  await expect(note).toBeHidden()
+  expect(width()).toBe(COLS)
+  await pullGrip(edge('오른쪽'), -15 * 16)
+  await note.getByRole('button', { name: '지우고 줄이기' }).click()
+  await expect.poll(() => [width(), saved().actors.length, saved().exits[0].cell[0]]).toEqual([COLS - 15, 1, COLS - 16])
+  await undo()
+  await expect.poll(() => [width(), saved().actors.length]).toEqual([COLS, 2])
+
+  await edge('오른쪽').press('ArrowRight')
+  await expect.poll(width).toBe(COLS + 1)
+  const ended = room().getByRole('region', { name: '끝난 그림', exact: true })
+  expect(saved().pictures?.[0].repeat).toBeUndefined()
+  await ended.getByRole('button', { name: '옆으로 잇기' }).click()
+  await expect.poll(() => saved().pictures?.[0].repeat).toBe('x')
+  await expect(ended).toBeHidden()
+  // No code of its own: nothing outside the rooms holds a cell to move.
+  await expect(room().getByText('게임 데이터에서 옮길 칸 좌표')).toHaveCount(0)
+})

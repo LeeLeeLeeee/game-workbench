@@ -4,7 +4,9 @@ import type { Point } from './projection'
 import type { RoomPlacement } from './room'
 import { refreshRoomWalls, roomWallOverrides, type RoomWallSets } from './roomWalls'
 
-export type RoomResizeMode = { mode: 'middle' } | { mode: 'edge'; anchor: Point; terrain: string }
+export type RoomSide = 'left' | 'right' | 'top' | 'bottom'
+/** `side`: one edge is pulled. Its outermost line, with the walls and doors on it, goes along; the lines just inside it are repeated or cut. */
+export type RoomResizeMode = { mode: 'middle' } | { mode: 'edge'; anchor: Point; terrain: string } | { mode: 'side'; side: RoomSide }
 export type RoomResizeChange = { split: Point; added: Point } | { anchor: Point; added: Point }
 export interface RoomResizeReceipt {
   id: string
@@ -12,7 +14,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-type RemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '모닥불' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+export type RoomRemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '모닥불' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -35,9 +37,10 @@ export function roomResizeSource(after: Point, before: Point, change: RoomResize
   return x >= 0 && x < before[0] && y >= 0 && y < before[1] ? [x, y] : null
 }
 
-function resizeAxis(length: number, size: number, anchor: number | undefined) {
+function resizeAxis(length: number, size: number, anchor: number | undefined, end?: 'first' | 'last') {
   const added = size - length
-  const split = Math.floor(Math.min(length, size) / 2)
+  // A cut keeps the last line only; a stretch repeats the line inside it, so that one goes along too.
+  const split = end === 'first' ? 1 : end === 'last' ? Math.min(length, size) - (added > 0 ? 2 : 1) : Math.floor(Math.min(length, size) / 2)
   const offset = Math.trunc(added * (anchor ?? 0) / 2)
   function move(value: number): number {
     if (anchor !== undefined) return value + offset
@@ -67,16 +70,21 @@ function resizeAxis(length: number, size: number, anchor: number | undefined) {
 
 export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMode,
   wallSets: RoomWallSets, footprints: Readonly<Record<string, Point>>, propName = (name: string) => name): {
-    placement: RoomPlacement; removed: Map<RemovedKind, string[]>; change: RoomResizeChange
+    placement: RoomPlacement; removed: Map<RoomRemovedKind, string[]>; change: RoomResizeChange
+    /** What `removed` lists, by where it stands and the name it is kept under. */
+    cut: { kind: RoomRemovedKind; cell: Point; name?: string }[]
     terrainCut: { count: number; columns: number[]; rows: number[] }; propsToMove: { name: string; cell: Point }[]; propsKept: string[]
   } {
   const anchor = mode.mode === 'edge' ? mode.anchor : undefined
-  const horizontal = resizeAxis(room.size[0], size[0], anchor?.[0])
-  const vertical = resizeAxis(room.size[1], size[1], anchor?.[1])
+  const side = mode.mode === 'side' ? mode.side : undefined
+  const horizontal = resizeAxis(room.size[0], size[0], anchor?.[0], side === 'left' ? 'first' : side === 'right' ? 'last' : undefined)
+  const vertical = resizeAxis(room.size[1], size[1], anchor?.[1], side === 'top' ? 'first' : side === 'bottom' ? 'last' : undefined)
   const added: Point = [horizontal.added, vertical.added]
   const change: RoomResizeChange = anchor ? { added, anchor } : { split: [horizontal.split, vertical.split], added }
-  const removed = new Map<RemovedKind, string[]>()
-  const remove = (kind: RemovedKind, cell: Point, name?: string) => {
+  const removed = new Map<RoomRemovedKind, string[]>()
+  const cut: { kind: RoomRemovedKind; cell: Point; name?: string }[] = []
+  const remove = (kind: RoomRemovedKind, cell: Point, name?: string, id = name) => {
+    cut.push({ kind, cell, name: id })
     const entries = removed.get(kind) ?? []
     entries.push(name ? `${name} (${cell.join(', ')})` : cell.join(', '))
     removed.set(kind, entries)
@@ -84,7 +92,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
   const keeps = ([x, y]: Point) => horizontal.keeps(x) && vertical.keeps(y)
   const move = ([x, y]: Point): Point => [horizontal.move(x), vertical.move(y)]
   const inside = ([x, y]: Point) => x >= 0 && y >= 0 && x < room.size[0] && y < room.size[1]
-  function pixels([x, y]: Point, kind: '캐릭터' | '아이템' | '방 그림' | '모닥불', name?: string): Point | null {
+  function pixels([x, y]: Point, kind: '캐릭터' | '아이템' | '방 그림' | '모닥불', name?: string, id = name): Point | null {
     const t = room.tileSize
     const quarter = room.view === 'quarter'
     const u = quarter ? (x + 2 * y - room.size[1] * t / 2) / t : x / t
@@ -92,16 +100,19 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     const footY = room.view === 'side' && kind !== '방 그림' ? y - 1 : y
     const v = quarter ? (2 * y - x + room.size[1] * t / 2) / t : footY / t
     const cell: Point = [Math.floor(u), Math.floor(v)]
-    if (inside(cell) && !keeps(cell)) {
-      remove(kind, cell, name)
+    const picture = side && kind === '방 그림'
+    if (!picture && inside(cell) && !keeps(cell)) {
+      remove(kind, cell, name, id)
       return null
     }
-    const dx = horizontal.move(u) - u, dy = vertical.move(v) - v
+    // Pictures lie behind the whole room: they keep to what stays in place, not to the line at the pulled edge.
+    const dx = picture ? side === 'left' ? horizontal.added : 0 : horizontal.move(u) - u
+    const dy = picture ? side === 'top' ? vertical.added : 0 : vertical.move(v) - v
     return quarter
       ? [Math.round(x + (dx - dy + vertical.added) * t / 2), Math.round(y + (dx + dy) * t / 4)]
       : [Math.round(x + dx * t), Math.round(y + dy * t)]
   }
-  function atCell<T, U>(entries: readonly T[], getCell: (entry: T) => Point, kind: RemovedKind,
+  function atCell<T, U>(entries: readonly T[], getCell: (entry: T) => Point, kind: RoomRemovedKind,
     moved: (entry: T, cell: Point) => U, label?: (entry: T) => string): U[] {
     return entries.flatMap((entry) => {
       const cell = getCell(entry)
@@ -160,7 +171,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     const anchorStays = keeps(cell)
     if (!anchorStays && !(survives(entry.x, width, room.size[0], horizontal) &&
         survives(entry.y, height, room.size[1], vertical))) {
-      remove('소품', cell, propName(entry.name))
+      remove('소품', cell, propName(entry.name), entry.name)
       return []
     }
     const before = overlap(entry.x, width, room.size[0]) * overlap(entry.y, height, room.size[1])
@@ -190,7 +201,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     props,
     exits: atCell(room.exits, ({ cell }) => cell, '출입구', (entry, cell) => ({ ...entry, cell }), ({ id }) => id),
     actors: room.actors.flatMap((actor) => {
-      const at = pixels(actor.at, '캐릭터', actor.tag || actor.asset)
+      const at = pixels(actor.at, '캐릭터', actor.tag || actor.asset, actor.asset)
       return at ? [{ ...actor, at }] : []
     }),
     items: room.items?.flatMap((item) => {
@@ -235,5 +246,5 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     })
   } : { version: 2 as const }
   return { placement: writeMapOutput(refreshRoomWalls({ ...next, ...height }, wallSets), footprints),
-    removed, change, terrainCut: { count, columns, rows }, propsToMove, propsKept }
+    removed, cut, change, terrainCut: { count, columns, rows }, propsToMove, propsKept }
 }

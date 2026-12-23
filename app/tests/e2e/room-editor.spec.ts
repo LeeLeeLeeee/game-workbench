@@ -3659,16 +3659,16 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(roomCanvas()).toHaveAccessibleDescription(/벽이나 길의 칸을 누르면 문이 놓임/)
   await roomCanvas().focus()
   await roomCanvas().press('Enter')
-  await expect(roomButton('출입구 1 · 출입구 · 칸 (0, 0)')).toBeVisible()
+  await expect(roomButton('왼쪽 위 문 · 출입구 · 칸 (0, 0)')).toBeVisible()
   await roomCanvas().press('ArrowDown')
   await roomCanvas().press('Enter')
-  await expectPlaced(['출입구 1 · 출입구 · 칸 (0, 0)'])
+  await expectPlaced(['왼쪽 위 문 · 출입구 · 칸 (0, 0)'])
   await roomButton('새 출입구').press('Enter')
   await roomCanvas().focus()
   await roomCanvas().press('ArrowDown')
   await roomCanvas().press('Enter')
-  await expectPlaced(['출입구 1 · 출입구 · 칸 (0, 0)', '출입구 2 · 출입구 · 칸 (0, 1)'])
-  await roomButton('출입구 1 · 출입구 · 칸 (0, 0)').press('Enter')
+  await expectPlaced(['왼쪽 위 문 1 · 출입구 · 칸 (0, 0)', '왼쪽 위 문 2 · 출입구 · 칸 (0, 1)'])
+  await roomButton('왼쪽 위 문 1 · 출입구 · 칸 (0, 0)').press('Enter')
   await expect(room().getByRole('button', { name: '문틀 소품 가져오기' })).toBeVisible()
   await openPickedDetail(room())
   expect(await choose('닫힌 문틀').locator('[title$=" · 출입구 문틀"]').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))).toEqual([names.gray_door, names.gray_door_open])
@@ -3687,7 +3687,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await roomCanvas().focus()
   await roomCanvas().press('ArrowRight')
   await roomCanvas().press('Enter')
-  await expectPlaced(['출입구 1 · 출입구 · 칸 (1, 0)', '출입구 2 · 출입구 · 칸 (0, 1)'])
+  await expectPlaced(['오른쪽 위 문 · 출입구 · 칸 (1, 0)', '왼쪽 위 문 · 출입구 · 칸 (0, 1)'])
   await expect.poll(() => wallDraft().exits).toEqual([
     { id: 'exit_1', cell: [1, 0], frame: 'gray_door', openFrame: 'gray_door_open' },
     { id: 'exit_2', cell: [0, 1] }
@@ -3818,7 +3818,7 @@ test('keeps the placed list still and stays in the room when its save fails whil
   await roomCanvas().press('Enter')
   const placedCard = () => room().getByRole('region', { name: '방에 놓은 것', exact: true }).boundingBox()
   const placedBefore = await placedCard()
-  await roomButton('출입구 1 · 출입구 · 칸 (0, 0)').press('Enter')
+  await roomButton('왼쪽 위 문 · 출입구 · 칸 (0, 0)').press('Enter')
   await expect(room().locator('.read-bar').getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
   if (!app) throw new Error('The app is missing')
   type Held = typeof globalThis & { failSave?: () => void }
@@ -3841,7 +3841,7 @@ test('keeps the placed list still and stays in the room when its save fails whil
   expect(await saving.evaluate(textLines)).toBe(1)
   await app.evaluate(() => (globalThis as Held).failSave?.())
   await expect(room().getByText('시험용 저장 실패')).toBeVisible()
-  await expect(roomButton('출입구 1 · 출입구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
+  await expect(roomButton('왼쪽 위 문 · 출입구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
 })
 
 test('matches wall occlusion in the app and Godot and walks a player through a framed exit', async ({}, testInfo) => {
@@ -4449,6 +4449,8 @@ test('selects every part of a visible game pixel on a half-scale character', asy
 })
 
 test('resizes a room draft with undo, a deletion review and an edge anchor', async () => {
+  // Cells may be written in a game's own code; without any there is nothing to move (W181).
+  writeFileSync(join(game, 'game.gd'), 'extends Node\n')
   await openLegacy()
   const resize = { click: () => clickMore('방 크기 바꾸기') }
   const dialog = room().getByRole('dialog', { name: '방 크기 바꾸기' })
@@ -4456,6 +4458,7 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   const rows = dialog.getByRole('spinbutton', { name: '세로 칸 수' })
   const mode = dialog.getByLabel('크기를 바꾸는 방식')
   const apply = dialog.getByRole('button', { name: '크기 바꾸기', exact: true })
+  const foldedMoves = () => room().locator('.room-resize-folded')
   const savedSize = () => expect.poll(() => readPlacement(game, legacyRoom).size)
 
   await openTerrain()
@@ -4472,6 +4475,9 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await expect(dialog).toBeHidden()
   await savedSize().toEqual([24, 18])
   await expect(room().locator('.screen-head-meta')).toContainText(' · 24×18칸 · 336×168px · ')
+  // One line until it is opened, so that it does not push the room down (W181).
+  await expect(foldedMoves()).toHaveJSProperty('open', false)
+  await foldedMoves().locator('summary').click()
   await expect(room().getByText('가운데 줄 · 가로 8번부터 +8칸 이동 · 세로 6번부터 +6칸 이동', { exact: true }).filter({ visible: true })).toBeVisible()
   await expect(roomButton('통행 확인')).toBeVisible()
   await roomButton('되돌리기').click()
@@ -4502,6 +4508,7 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await savedSize().toEqual([18, 12])
   await list()
   await openLegacy()
+  await foldedMoves().locator('summary').click()
   await expect(room().getByText('오른쪽 아래 · 가로 2칸 이동 · 세로 그대로', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 
@@ -4520,6 +4527,8 @@ test('keeps the room editable when the coordinate history cannot be read', async
 })
 
 test('keeps confirmed resize guidance folded across registration and reopening', async () => {
+  // Cells may be written in a game's own code; without any there is nothing to move (W181).
+  writeFileSync(join(game, 'game.gd'), 'extends Node\n')
   copyWallRoom(appDir, game, true)
   await restart()
   await openWallRoom()

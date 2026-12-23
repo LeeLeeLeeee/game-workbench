@@ -86,7 +86,8 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
 /** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
-export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
+/** `exitNames`: what the app calls each of `exits`. */
+export interface RoomLinkRoom { name: string; title: string; exits: string[]; exitNames: string[]; registered?: boolean }
 
 /**
  * B22 (W99): another room's exit (`exit`) whose link names an exit of the room open now (`to`), from any copy of that room,
@@ -109,16 +110,30 @@ export function numberedRoomName(original: string, taken: ReadonlySet<string>): 
  * says plain 「문」 for those in play. */
 export const isEditorExitName = (id: string): boolean => /^exit_[0-9]+$/.test(id)
 
-/** What the editor shows for an exit (W60g review 7): a name the user typed, or 「출입구 2」 by its place in the room for a
- * name the editor gave (exit_2), as play text says 「문」 for those (room_links.gd door_name). */
-export const roomExitLabel = (id: string, index: number): string => isEditorExitName(id) ? `출입구 ${index + 1}` : id
+const EXIT_SIDES = { left: '왼쪽', right: '오른쪽', top: '위쪽', bottom: '아래쪽', middle: '가운데' } as const
+const QUARTER_EXIT_SIDES = { left: '왼쪽 위', right: '오른쪽 아래', top: '오른쪽 위', bottom: '왼쪽 아래', middle: '가운데' } as const
 
-/** An exit of another room in a saved-link notice (W60e review 8): 「출입구 「west」」 for a typed name, 「출입구 2」 by its place
- * among that room's exits for one the editor gave, plain 「출입구」 when it is no longer there. */
-export function roomExitMention(id: string, ids: string[]): string {
+/** What the app calls each exit of a room, in order: a name the user typed, or 「오른쪽 문」 by where it is for a name the editor
+ * gave (exit_2), numbered when that side has more (W181). The saved name stays. */
+export function roomExitNames({ exits, size, view }: Pick<RoomPlacement, 'exits' | 'size' | 'view'>): string[] {
+  const names = exits.map(({ id, cell }) => {
+    if (!isEditorExitName(id)) return id
+    const [x, y] = cell.map((at, axis) => (at + 0.5) / size[axis] - 0.5)
+    // A room seen from the side is left by its ends; its doors stand on the ground.
+    const sideways = view === 'side' || Math.abs(x) >= Math.abs(y)
+    const off = sideways ? x : y
+    const side = Math.abs(off) < 1 / 6 ? 'middle' : sideways ? off < 0 ? 'left' : 'right' : off < 0 ? 'top' : 'bottom'
+    return `${(view === 'quarter' ? QUARTER_EXIT_SIDES : EXIT_SIDES)[side]} 문`
+  })
+  return names.map((name, index) => !isEditorExitName(exits[index].id) || names.filter((other) => other === name).length < 2 ? name
+    : `${name} ${names.slice(0, index + 1).filter((other) => other === name).length}`)
+}
+
+/** An exit of another room in a saved-link notice (W60e review 8): 「출입구 「west」」 for a typed name, 「오른쪽 문」 for one the
+ * editor gave, plain 「출입구」 when it is no longer there. `names` go with `ids`. */
+export function roomExitMention(id: string, ids: string[], names: string[]): string {
   if (!isEditorExitName(id)) return `출입구 「${id}」`
-  const index = ids.indexOf(id)
-  return index >= 0 ? roomExitLabel(id, index) : '출입구'
+  return names[ids.indexOf(id)] ?? '출입구'
 }
 
 /** B22 (W99): the exit names of this room other rooms' links name. A new exit does not take one, or that link would lead to it. */
@@ -159,6 +174,8 @@ export interface RoomSnapshot {
   linksHere?: RoomLinkHere[]
   doodleImport?: RoomDoodleImport
   mapCompatibility?: import('./mapCompatibility').MapCompatibility
+  /** The game has scripts of its own: a moved cell may be written in them too. */
+  ownCode?: true
   revision: string
   settings: MapSettings
   placement: RoomPlacement
