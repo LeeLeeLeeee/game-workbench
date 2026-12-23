@@ -184,6 +184,8 @@ export interface RoomSnapshot {
   unlinked: string[]
   tilesetReviews: string[]
   props: Record<string, RoomPropImage>
+  /** The game's props this room cannot use, and why in words for the screen. Door frames are left out. */
+  unusableProps?: Record<string, { displayName?: string; why: string; image: RoomImage }>
   actors: Record<string, RoomActorImage>
   items?: Record<string, RoomItemImage>
   wallSets: RoomWallSets

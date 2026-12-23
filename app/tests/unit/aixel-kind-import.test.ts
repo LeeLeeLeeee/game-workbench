@@ -199,6 +199,16 @@ it('W159 H1: installs the state pictures of a prop and takes a new version of th
   expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 62))
 })
 
+it('W159: says why a prop made for another cell size cannot be used in a room', () => {
+  publish('prop', 1, { 'prop.json': data(stateProp), 'prop.png': image(32, 16) })
+  const name = basename(importAixelBundle(bundle, game).dir)
+  const room = (tileSize: number) => roomResources(game, { view: 'side', size: [4, 4], tileSize, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [], actors: [] }, [])
+  expect(room(16)).toMatchObject({ props: { [name]: {} }, unusableProps: {} })
+  expect(room(32).props).toEqual({})
+  expect(room(32).unusableProps).toMatchObject({ [name]: { displayName: '작은 그림', why: '한 칸 16px 소품 · 이 방은 32px', image: { width: 32, height: 16 } } })
+})
+
 it('W159 H1: refuses state pictures with layers or a door frame, of another size, or written otherwise', () => {
   const refused = (json: object, extra: Record<string, Buffer> = {}) => {
     publish('prop', 1, { 'prop.json': data(json), 'prop.png': image(32, 16), 'states/open.png': image(32, 16, 60), ...extra })

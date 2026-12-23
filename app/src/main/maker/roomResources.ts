@@ -151,6 +151,7 @@ export function roomResources(game: string, settings: MapSettings,
   const tilesetReviews: string[] = []
   const warnings: string[] = []
   const props: RoomSnapshot['props'] = Object.create(null)
+  const unusableProps: NonNullable<RoomSnapshot['unusableProps']> = Object.create(null)
   const actors: RoomSnapshot['actors'] = Object.create(null)
   const items: NonNullable<RoomSnapshot['items']> = Object.create(null)
   const materialRevisions: RoomMaterialRevisions = { tilesets: Object.create(null), wallSets: Object.create(null) }
@@ -284,6 +285,10 @@ export function roomResources(game: string, settings: MapSettings,
       }
       const { folder: from, installed } = source
       const meta = readJsonOptional(file(from, 'prop.json'))
+      if (installed && isRecord(meta) && typeof meta.tileSize === 'number' && meta.tileSize !== w && meta.exitFrame !== true) {
+        unusableProps[name] = { displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName,
+          why: `한 칸 ${meta.tileSize}px 소품 · 이 방은 ${w}px`, image: pixels(png(from, `${name}.png`)) }
+      }
       if (!isRecord(meta) || (meta.tileSize !== w && !(installed && meta.version === 1 && meta.tileSize === undefined)) || !propPoint(meta.anchor) ||
           !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
@@ -388,7 +393,7 @@ export function roomResources(game: string, settings: MapSettings,
   }
   const walls = readRoomWalls(game, settings, undefined, candidates, usedWallNames(map.walls), warnings)
   materialRevisions.wallSets = walls.wallRevisions
-  return { tiles, materials, props, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings }
+  return { tiles, materials, props, unusableProps, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings }
 }
 
 export function readRoomWalls(game: string, settings: MapSettings, known?: RoomSnapshot['wallRevision'],

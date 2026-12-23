@@ -485,7 +485,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
-    tiles: resources.tiles, materials: resources.materials, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
+    tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
     ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), clearColor: gameClearColor(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
@@ -1804,7 +1804,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
       ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game, selected.version),
-        props: selectedResources.props, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
+        props: selectedResources.props, unusableProps: selectedResources.unusableProps, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
         warnings: selectedResources.warnings, wallRevision: selectedResources.wallRevision, wallSetProblems: selectedResources.wallSetProblems,
         originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
           ? room.originalGround : null,
