@@ -2,6 +2,7 @@ extends Node
 ## Exits use the installed scene even if the current room is a preview. Side rooms since W59b, every view since W60g.
 
 const MapLoader = preload("map.gd")
+const PixelScreen = preload("pixel_screen.gd")
 const ARRIVAL := &"workbench_room_arrival"
 const KEY_RUN := "key_run"
 ## What else one run carries between rooms: hp, the health left (player_life.gd).
@@ -172,6 +173,7 @@ func _show_key_notice(id: String) -> void:
 		rows.move_child(notice, _label.get_index() + 1)
 	else:
 		_host.add_child(notice)
+		PixelScreen.size_text(notice, PixelScreen.hud_units(_host.get_viewport()), _host.get_global_transform_with_canvas().x.length())
 		_key_notice_width = notice.get_combined_minimum_size().x
 		_key_notice_exit = id
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

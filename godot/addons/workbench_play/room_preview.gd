@@ -65,13 +65,20 @@ func _fit_info() -> void:
 		for label: Label in _hud_rows.get_children():
 			pixel_screen.style(label)
 		return
-	var width := maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0)
+	var units := PixelScreen.hud_units(get_viewport())
+	var width := maxf(get_viewport().get_visible_rect().size.x - 16.0 * units, 1.0)
+	PixelScreen.size_text(info_label, units)
+	info_label.position = Vector2(8, 24) * units
 	info_label.size = Vector2(width, 0.0)
 	if exit_label != null:
-		exit_label.size.x = width
+		PixelScreen.size_text(exit_label, units)
+		exit_label.position = Vector2(8, 6) * units
+		exit_label.size = Vector2(width, 0.0)
+		_place_info_below_exit()
 
 func _place_info_below_exit() -> void:
-	info_label.position.y = maxf(24.0, exit_label.position.y + exit_label.size.y + 2.0)
+	var units := PixelScreen.hud_units(get_viewport())
+	info_label.position.y = maxf(24.0 * units, exit_label.position.y + exit_label.size.y + 2.0 * units)
 
 func _fit_quarter_camera(camera: Camera2D, bounds: Rect2) -> void:
 	var available := get_viewport().get_visible_rect().size

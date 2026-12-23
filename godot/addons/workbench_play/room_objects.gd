@@ -8,6 +8,7 @@ extends Node
 
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")
+const PixelScreen = preload("pixel_screen.gd")
 const PICKUP_TAGS := ["item", "treasure"]
 const PICKUP_RADIUS_TILES := 0.5
 const NOTICE_SECONDS := 2.0
@@ -28,6 +29,7 @@ var _unswitched: Array[String] = []
 var _links: RoomLinks
 var _label: Label
 var _info: Label
+var _text_units := 1
 var _notice := ""
 var _notice_left := 0.0
 var _up_was_down := true
@@ -216,5 +218,9 @@ func _show() -> void:
 func _process(_delta: float) -> void:
 	# The info label above changes height (wrapping, heights rooms rewrite it every frame): stay right under it.
 	if _label != null and is_instance_valid(_info) and not _label.get_parent() is VBoxContainer:
+		var units := PixelScreen.hud_units(_host.get_viewport())
+		if units != _text_units:
+			_text_units = units
+			PixelScreen.size_text(_label, units)
 		var shown := _info.text.strip_edges()
 		_label.position = _info.position + Vector2(0, _info.get_combined_minimum_size().y if not shown.is_empty() else 0.0)
