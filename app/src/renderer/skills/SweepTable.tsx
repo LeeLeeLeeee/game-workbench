@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CombatView } from '../../shared/combat'
 import type { SkillFile } from '../../shared/playAssets'
 import type { CharacterView } from '../../shared/types'
+import type { SkillStatus } from '../../shared/status/status'
 import { canSweep, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, SWEEP_WORD, type SweepAim, type SweepCell } from './skillSweep'
 import { Button, Spinner } from '../ui'
 import './sweep.css'
@@ -14,7 +15,7 @@ const BATCH = 3
 
 type Run = { key: string; cells: SweepCell[]; total: number; done: boolean }
 
-export function SweepTable({ skill, durations, target, targetTitle, view, aim, picked, onPick }: {
+export function SweepTable({ skill, durations, target, targetTitle, view, status, aim, picked, onPick }: {
   skill: SkillFile
   /** 공격자 동작의 프레임 시간(ms). 없으면 동작을 불러오는 중. */
   durations: readonly number[] | null
@@ -22,12 +23,14 @@ export function SweepTable({ skill, durations, target, targetTitle, view, aim, p
   target: CharacterView | null
   targetTitle: string
   view: CombatView
+  /** What a hit of this skill puts on its target. */
+  status?: SkillStatus
   aim?: SweepAim
   /** 지금 미리 보는 거리(px), 없으면 null. */
   picked: number | null
   onPick: (distance: number, cell: SweepCell) => void
 }) {
-  const key = useMemo(() => JSON.stringify([skill, durations, target?.name, target?.motions.map((m) => [m.name, m.hurtboxes, m.durations]), view, aim]), [skill, durations, target, view, aim])
+  const key = useMemo(() => JSON.stringify([skill, durations, target?.name, target?.motions.map((m) => [m.name, m.hurtboxes, m.durations]), view, status, aim]), [skill, durations, target, view, status, aim])
   const [run, setRun] = useState<Run | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -39,7 +42,7 @@ export function SweepTable({ skill, durations, target, targetTitle, view, aim, p
     if (!durations || !ready) return
     clearTimeout(timer.current)
     const jobs = sweepJobs(skill)
-    const rules = sweepRules(view, target)
+    const rules = sweepRules(view, target, status)
     const frames = [...durations]
     const cells: SweepCell[] = []
     setRun({ key, cells: [], total: jobs.length, done: false })

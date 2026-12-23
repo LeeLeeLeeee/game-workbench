@@ -212,7 +212,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const screen = target && tree?.['pixel_screen.gd'] ? readFileSync(join(target, 'pixel_screen.gd'), 'utf8') : ''
   const state: PlayAddonState = {
     installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), quarterFloor: supportsQuarterFloor(loader), bossHands: addonApi(main, 'TARGET_BODY_API') >= 1, wallApis: wallAddonApis(loader),
-    shadowFreeRoom: supportsShadowFreeRoom(loader), ownScreen: supportsOwnScreen(screen), old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
+    shadowFreeRoom: supportsShadowFreeRoom(loader), ownScreen: supportsOwnScreen(screen), status: addonApi(main, 'STATUS_API') >= 1, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state
   let gameProblem: string | undefined

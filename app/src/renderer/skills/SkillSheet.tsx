@@ -48,6 +48,7 @@ import { AgentBoxButton, AgentBoxCard, AgentBoxProvider } from './AgentBoxPropos
 import { LookCard } from './LookCard'
 import { SkillStage, Words } from './stage/SkillStage'
 import { useStatuses, type StatusEdits } from './useStatuses'
+import { resolveStatus } from '../../shared/status/status'
 import { StageNumber } from '../assets/character/pointer'
 import { experimentStatus, runEnded } from './experimentStatus'
 import './skills.css'
@@ -359,7 +360,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mapTarget = views[mapTargetName] ?? null
   const mapAsset = views[mapName] ?? null
   const mapProp = views[mapPropName] ?? null
-  const mapScene = savedArena ?? mapPreviewScene(mapBundle.skill, mapName || null, mapAttacker, mapTarget, combatView)
+  const mapPlaced = savedArena ?? mapPreviewScene(mapBundle.skill, mapName || null, mapAttacker, mapTarget, combatView)
+  // A boss and the hero stand still for a short time only, here as in the game.
+  const mapScene = mapBundle.skill.combat?.status !== undefined && mapPlaced.arena && (mapTarget?.role === 'boss' || mapTarget?.role === 'player')
+    ? { ...mapPlaced, arena: { ...mapPlaced.arena, targets: mapPlaced.arena.targets.map((one) => ({ ...one, stopLimited: true })) } } : mapPlaced
   const way = wayOf(draft)
   const changes = proposal ? bundleDiff(current, proposal) : []
   const mcpAttempt = mcp && known ? known.attempts.find((item) => item.record.id === mcp.attemptId) ?? null : null
@@ -522,7 +526,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     </>}
     <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(e) => { if (e.target.checked) attachedAudio.unlock(); setAttachedOn(e.target.checked) }} />붙인 소리 듣기</label>
   </>
-  const sweep = <SweepTable skill={shown.skill} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
+  const sweep = <SweepTable skill={shown.skill} status={resolveStatus(shown.skill, statuses.named)} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
     view={combatView} aim={!onStage ? undefined : aView?.role === 'enemy' || aView?.role === 'boss' ? 'enemy' : 'hero'} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
   const godotView = <><p className="sk-meta">무기 피해 보정 없이 검사</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
@@ -595,8 +599,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const usesEffects = draft.effects.length > 0 || !!deliveryOf(draft)?.bodyEffect || !!deliveryOf(draft)?.endEffect
   const usesAdditions = (['warn', 'trail', 'safe', 'guard', 'shots', 'shotHeight', 'aim'] as const).some((key) => draft.combat?.[key] !== undefined)
   const locked = side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : null
+  const olderFeature = usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : null
   const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
-    <PlayAddonUpdate gameId={gameId} feature={usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : undefined} install inline />
+    <PlayAddonUpdate gameId={gameId} features={[...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status !== undefined ? ['status'] as const : [])]} install inline />
   </div>
   const openGameNames = (): void => {
     if (onStage) { setNamesOpen(!namesOpen); setGameNameFocus((request) => request + 1); return }

@@ -19,6 +19,8 @@ import { useBitmaps, useOwnedBitmaps } from './stageAssets'
 import { sprite } from './effectsDraw'
 import { drawEffect, type EffectDrawOptions } from './playDraw'
 import { atShot, drawWarning, trailStamps } from './skillExtras'
+import { drawStatus } from '../skills/stage/drawStatus'
+import { statusArt } from '../skills/stage/skillPicture'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { attachedEffectEvents, combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
 
@@ -215,7 +217,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
     }
     type Bounds = { left: number; right: number; top: number; bottom: number }
     const actorBounds: Bounds[] = []
-    const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number, equipped = false): void => {
+    const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number, equipped = false, held?: ArenaState['targets'][number]['status']): void => {
       if (!image || !m) return
       const px = Math.round(x), py = Math.round(y)
       const halfWidth = m.sheet.frameWidth / 4, frameHeight = m.sheet.frameHeight / 2
@@ -223,6 +225,15 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
         const start = overlay.point({ x: px - halfWidth, y: py - frameHeight })
         const end = overlay.point({ x: px + halfWidth, y: py })
         actorBounds.push({ left: start.x, right: end.x, top: start.y, bottom: end.y })
+      }
+      const feet = m.groundY ?? m.sheet.frameHeight, art = held && statusArt({ bitmap: image, motion: m, feet })
+      if (held && art) {
+        ctx.save(); ctx.globalAlpha = alpha
+        drawStatus(ctx, { art, frame: frameAt(clock, durationsOf(m)), x: px, y: py - (m.sheet.frameHeight - feet) / 2, flip, scale: 0.5, status: held.look, age: state.time - held.at,
+          standing: (targetImage && victim && statusArt({ bitmap: targetImage, motion: victim, feet: victim.groundY ?? victim.sheet.frameHeight })) || undefined,
+          flash: { strength: flash.strength, color: flashRgb(flash.color) }, ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
+        ctx.restore()
+        return
       }
       ctx.save(); ctx.translate(px, py); ctx.scale(0.5, 0.5)
       sprite(ctx, actorSprite(image, m, equipped ? weapon : undefined), frame ?? frameAt(clock, durationsOf(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash.strength, alpha, flashRgb(flash.color))
@@ -362,7 +373,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       const hp = (selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, at)
       const flash = log ? feedbackFlash(log, state.time, t.id, skill.staging.flash, c.flashStrength / 100, c.flashColor) :
         { strength: state.time - t.lastHit < skill.staging.flash ? c.flashStrength / 100 : 0, color: c.flashColor }
-      actor(targetImages.get(motion?.name ?? '') ?? targetImage, motion, x, y, clock, (t.facing?.x ?? -1) < 0, flash, hp ? 1 : 0.2)
+      actor(targetImages.get(motion?.name ?? '') ?? targetImage, motion, x, y, clock, (t.facing?.x ?? -1) < 0, flash, hp ? 1 : 0.2, undefined, false, t.status)
       if (!annotations) continue
       drawCombatCross(annotations, { x, y }, '', overlay)
       hpLabels.push({ text: `${t.id} · HP ${hp}`, x, y })

@@ -26,6 +26,8 @@ export interface PlayAddonState {
   shadowFreeRoom: boolean
   /** pixel_screen.gd shows a screen of 960×540 or more that was chosen on the game map. */
   ownScreen: boolean
+  /** workbench_play.gd puts the status of a skill on whom it hits. */
+  status: boolean
   /**
    * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
    * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put

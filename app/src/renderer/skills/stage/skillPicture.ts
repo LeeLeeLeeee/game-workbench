@@ -59,14 +59,14 @@ export function effectSpots(cast: Cast): EffectSpot[] {
   })
 }
 
-const statusArts = new WeakMap<Art, StatusArt | null>()
+const statusArts = new WeakMap<ImageBitmap, StatusArt | null>()
 /** A motion as drawStatus reads it; its pixels are read once. */
-export function statusArt(art: Art): StatusArt | null {
-  const known = statusArts.get(art)
+export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusArt | null {
+  const known = statusArts.get(art.bitmap)
   if (known !== undefined) return known
   const data = readPixels(art.bitmap), { frameWidth, frameHeight, frameCount } = art.motion.sheet
   const made = data && { bitmap: art.bitmap, data, frameWidth, frameHeight, frameCount, feet: art.feet }
-  statusArts.set(art, made)
+  statusArts.set(art.bitmap, made)
   return made
 }
 
@@ -151,7 +151,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
     if (held && look) {
       ctx.save()
       ctx.globalAlpha = victim.hp > 0 ? 1 : 0.35
-      drawStatus(ctx, { art: look, frame, x: victim.x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, flash: { strength: flash.strength, color: flashRgb(flash.color) },
+      drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x: victim.x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, flash: { strength: flash.strength, color: flashRgb(flash.color) },
         ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
       ctx.restore()
     } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame, x: victim.x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
