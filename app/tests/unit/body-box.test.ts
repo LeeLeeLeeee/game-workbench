@@ -1,4 +1,9 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
+import { setRegisteredAssetMetadata } from '../../src/main/assets/transfer'
 import { areBodyBoxes, bodyBoxes, fitBodyBoxes, moveBodyBoxes, type BodySheet } from '../../src/shared/bodyBox'
 
 type Rect = [x: number, y: number, width: number, height: number]
@@ -42,4 +47,29 @@ describe('맞는 범위 (W176)', () => {
     expect(areBodyBoxes([...boxes, { ...boxes[0], id: 'head' }])).toBe(false)
   })
   it('gives nothing for an empty picture', () => expect(bodyBoxes(sheet([]), new Map(), false)).toEqual({}))
+})
+
+it('W176: hurt boxes, filled or drawn by a person, grow and shrink with the character', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-body-scale-')), dir = join(game, 'assets/characters/giant')
+  try {
+    mkdirSync(join(game, '.workbench'))
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(game, 'project.godot'), 'config_version=5\n')
+    writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+    writeFileSync(join(dir, 'walk.png'), PNG.sync.write(new PNG({ width: 16, height: 16 })))
+    const box = (id: string, x: number, y: number, width: number, height: number) => ({ id, from: 0, to: 0, box: { x, y, width, height, groundY: 14 } })
+    const walk = { frameWidth: 16, frameHeight: 16, frameCount: 1 }
+    writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', gameScale: 2,
+      motions: { walk: { ...walk, hurtboxes: [box('body', -10, -40, 20, 40), box('head', -4, -60, 9, 20)] }, idle: walk } }))
+    const saved = () => JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8')) as Record<string, unknown>
+
+    expect(setRegisteredAssetMetadata(game, 'giant', { gameScale: 3 })).toEqual({ ok: true })
+    // The ground row is a row of the picture, so it stays.
+    expect(saved()).toMatchObject({ gameScale: 3, motions: { walk: { hurtboxes: [box('body', -15, -60, 30, 60), box('head', -6, -90, 14, 30)] }, idle: walk } })
+    const before = saved()
+    expect(setRegisteredAssetMetadata(game, 'giant', { role: 'boss' })).toEqual({ ok: true })
+    expect(saved()).toEqual({ ...before, role: 'boss' })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
 })

@@ -19,6 +19,7 @@ import { getMake } from '../maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { readAssetLayout } from './layout'
 import { ASSET_ROLES, isAssetRole, isGameScale, type AssetRegistrationMetadata, type AssetRole } from '../../shared/contracts/assets'
+import { scaleHurtboxes } from '../../shared/bodyBox'
 import { registeredAsset } from './scan'
 import { registeredDirectory, registeredDirectoryForWrite, requireSeparateRegistrationRoot } from './registeredDirectory'
 
@@ -339,8 +340,12 @@ export function setRegisteredAssetMetadata(game: string, name: string, metadata:
         throw new Error('asset.json의 형식을 확인하세요.')
       }
       const manifest = previous ?? { version: 1, kind: asset.kind, motions: {} }
+      const ratio = gameScale === undefined ? 1 : gameScale / (isGameScale(manifest.gameScale) ? manifest.gameScale : 1)
+      const motions = ratio === 1 || !isRecord(manifest.motions) ? manifest.motions : Object.fromEntries(Object.entries(manifest.motions).map(([motion, saved]) =>
+        [motion, isRecord(saved) && Array.isArray(saved.hurtboxes) ? { ...saved, hurtboxes: scaleHurtboxes(saved.hurtboxes, ratio) } : saved]))
       writeJsonAtomic(registrationPath(game, file).path, {
         ...manifest,
+        ...(motions === undefined ? {} : { motions }),
         ...(role === undefined ? {} : { role }),
         ...(gameScale === undefined ? {} : { gameScale }),
       }, false)
