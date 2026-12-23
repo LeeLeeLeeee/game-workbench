@@ -77,13 +77,17 @@ async function turnBy(steps: number) {
 async function setTurn(r: QuarterTurn) {
   const now = Number((await turnStatus().textContent())?.match(/(\d+)°/)?.[1]) / 90
   if (now !== r) await turnBy(r - now)
-  await expect(turnStatus()).toHaveText(` · 방향 ${r * 90}°`)
+  await expect(turnStatus()).toHaveText(`방향 ${r * 90}°`)
 }
 async function setLowFront(on: boolean) {
-  const toggle = room().getByRole('button', { name: /^앞벽 낮게 [켬끔]$/ })
+  // In the 「보기」 menu, closed again so it does not lie over the board.
+  const menu = room().locator('details.room-view-menu')
+  await menu.locator('summary').click()
+  const toggle = menu.getByRole('button', { name: /^앞벽 낮게 [켬끔]$/ })
   await expect(toggle).toBeVisible({ timeout: 3000 })
   if ((await toggle.getAttribute('aria-pressed') === 'true') !== on) await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', String(on))
+  await menu.locator('summary').click()
   await expect.poll(() => !!readPlacement(game, current).lowFrontWalls).toBe(on)
 }
 let current = ''
@@ -257,7 +261,7 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   }
   await expect.poll(() => readPlacement(game, 'q_room').exits.map(({ frame }) => frame)).toEqual(
     [door('up', 'high'), door('side-right', 'high'), door('down', 'high'), door('side', 'high')])
-  await expect(turnStatus()).toHaveText(' · 방향 0°')
+  await expect(turnStatus()).toHaveText('방향 0°')
   await shot('room-high')
 
   // 「앞벽 낮게」: the right and bottom doors take the low frames; turned back off they are high again.
@@ -268,14 +272,14 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
 
   // Turn once to the right: the view only. A wall painted and a door placed land on the saved cells under the pointer.
   await turnBy(1)
-  await expect(turnStatus()).toHaveText(' · 방향 90°')
+  await expect(turnStatus()).toHaveText('방향 90°')
   await shot('room-low-90')
   // W99 g3 B15: 방 그림 shows the turned room at 0° for now, says so, and the wall tool turns it back.
   await roomButton('방 그림').click()
-  await expect(turnStatus()).toHaveText(' · 방향 0° · 방 그림 편집 중 · 다른 도구에서 90°')
+  await expect(turnStatus()).toHaveText('방향 0° · 방 그림 편집 중 · 다른 도구에서 90°')
   await shot('room-picture-held-turn')
   await roomButton('벽').click()
-  await expect(turnStatus()).toHaveText(' · 방향 90°')
+  await expect(turnStatus()).toHaveText('방향 90°')
   saved = readPlacement(game, 'q_room')
   expect(saved.lowFrontWalls).toBe(true)
   await roomButton('벽').click()
@@ -289,7 +293,7 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   expect(saved.wallPieces).toEqual(quarterRoomWallPieces(saved, {}).pieces)
   expect(saved.exits.find(({ cell }) => cell.join() === '2,7')?.frame).toBe(door('down', 'low'))
   await turnBy(-1)
-  await expect(turnStatus()).toHaveText(' · 방향 0°')
+  await expect(turnStatus()).toHaveText('방향 0°')
 
   // An older loader recognizes W96 but can skip a set without the obsolete shade image.
   // Publishing requires the new loader before it writes the room to the game.
@@ -329,7 +333,10 @@ test('shows the fixture rooms in four turns with the front walls high and low', 
     current = `q_${name.toLowerCase()}`
     await openRoom(current)
     await roomButton('벽').click()
-    await expect(room().getByRole('status', { name: '벽 상태' })).toBeVisible()
+    // With nothing to say it has no words, but its lines are kept so the brushes beside it do not move.
+    const wallStatus = room().getByRole('status', { name: '벽 상태' })
+    await expect(wallStatus).toBeAttached()
+    expect((await wallStatus.boundingBox())?.height).toBeGreaterThan(0)
     for (const low of [false, true]) {
       await setLowFront(low)
       for (const r of [0, 1, 2, 3] as const) {
@@ -402,13 +409,13 @@ test('keeps the turn through a stroke and picks, selects and drags on the turned
   // the room stops turning only after the stroke ends.
   await roomButton('벽').click()
   await pickFrom(choose('벽 세트'), 'old_wall')
-  await expect(turnStatus()).toHaveText(' · 방향 90°')
+  await expect(turnStatus()).toHaveText('방향 90°')
   const line: Point[] = [[4, 3], [4, 4], [4, 5], [4, 6]]
   await page.mouse.move(...await cell(size, line[0], 1))
   await page.mouse.down()
   for (const at of line.slice(1)) {
     await page.mouse.move(...await cell(size, at, 1), { steps: 4 })
-    await expect(turnStatus()).toHaveText(' · 방향 90°')
+    await expect(turnStatus()).toHaveText('방향 90°')
   }
   await page.mouse.up()
   const old = () => readPlacement(game, current).walls.flatMap((row, y) => row.flatMap((key, x) => key === 'old_wall' ? [[x, y]] : []))
