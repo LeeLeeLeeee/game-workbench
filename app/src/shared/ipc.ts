@@ -130,6 +130,8 @@ export const IPC = {
   makerMap: 'wb:maker-map',
   roomKeyItems: 'wb:room-key-items',
   makerMapEdit: 'wb:maker-map-edit',
+  makerPlayerChange: 'wb:maker-player-change',
+  makerPlayerChangeStep: 'wb:maker-player-change-step',
   makerMapPicture: 'wb:maker-map-picture',
   makerRoomVersionTry: 'wb:maker-room-version-try',
   makerRoomVersionRead: 'wb:maker-room-version-read',

@@ -15,6 +15,7 @@ import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
 import { editGameMap, readGameMap } from './gameMap'
+import { changePlayer, stepPlayerChange } from './playerChange'
 import { playRooms } from './playRooms'
 import { importRoomBackground } from './roomBackground'
 import { readBackgrounds } from '../aixel/library'
@@ -158,6 +159,8 @@ export function registerRoomIpc(ctx: MainContext): void {
     if (result.ok && edit.kind !== 'place') ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
+  handle('makerPlayerChange', (gameId, request) => changePlayer(getGame(gameId).path, request))
+  handle('makerPlayerChangeStep', (gameId, id, direction) => stepPlayerChange(getGame(gameId).path, id, direction))
   handle('makerMapPicture', (gameId, room) => {
     const picture = mapRoomPicture(getGame(gameId).path, room)
     return picture ? `data:image/png;base64,${readFileSync(picture).toString('base64')}` : null

@@ -1,7 +1,7 @@
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
-import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
+import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type PlayerChange, type PlayerChangeResult, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
 import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapExit, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
@@ -172,8 +172,17 @@ function roomGroundPixel(map: RoomPlacement, cell: Point, ground: Point): Point 
   return [Math.round(x), Math.round(y)]
 }
 type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean; restorePass?: RoomPlacement['passEdits']; renames?: RoomExitRename[]; claims: string[] }
-type HistoryEntry = { placement: RoomPlacement; keptPropCount: number }
+/** `playerChange`: the step that also changed the hero in other rooms and its values. */
+type HistoryEntry = { placement: RoomPlacement; keptPropCount: number; playerChange?: string }
 type SaveFailure = { message: string; draft: string }
+
+function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back = false): string {
+  const named = (entries: { name: string; why: string }[]) => entries.map(({ name, why }) => `${name}(${why})`).join(', ')
+  return [rooms && `다른 방 ${rooms}개도 함께 ${back ? '되돌렸습니다' : '바꿨습니다'}.`,
+    skipped.length && `${back ? '되돌리지' : '바꾸지'} 못한 방: ${named(skipped.map(({ title, why }) => ({ name: `「${title}」`, why })))}`,
+    lost.length && `못 옮긴 스킬: ${named(lost)}`,
+    copied.length && `옮긴 스킬: ${copied.join(', ')} · 맞는 범위는 옛 주인공 크기 그대로`].filter(Boolean).join(' ')
+}
 
 const roomSaves = new Set<Promise<void>>()
 declare global { interface Window { wbFlushRoomSaves?: () => Promise<void> } }
@@ -748,6 +757,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [exitLinkNotice, setExitLinkNotice] = useState('')
   /** A link warning from a save, kept in 「알림」 until dismissed (W65d review 2). */
   const [linkWarning, setLinkWarning] = useState('')
+  const [changingPlayer, setChangingPlayer] = useState(false)
+  /** What changing the hero did outside this room. */
+  const [playerNote, setPlayerNote] = useState('')
   /** The exit rename the next edit makes, sent with its save (W65d review 4). */
   const nextRename = useRef<RoomExitRename | null>(null)
   const [heightNotice, setHeightNotice] = useState('')
@@ -898,7 +910,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const duplicateExits = useMemo(() => duplicateExitCells(map.exits), [map.exits])
   const [exitsToKeep, setExitsToKeep] = useState<Record<string, string>>({})
   const hasDuplicateExits = duplicateExits.length > 0
-  const operationLocked = failure !== null || publishing || makingScene || recovering || !!initial.recovery
+  const operationLocked = failure !== null || changingPlayer || publishing || makingScene || recovering || !!initial.recovery
   const locked = operationLocked || hasDuplicateExits
   const detailPick = tool === 'terrain' && !locked ? tileDetail.selected(detailPieces) : null
   const detailMapPiece = detailPick && r ? { ...detailPick, at: quarterMapCell(detailPick.at, map.size, r) } : detailPick
@@ -1106,9 +1118,30 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     history.current.undo = [...history.current.undo.slice(-39), { placement: latest.current, keptPropCount }]
     history.current.redo = []
   }
-  function undoOrRedo(direction: 'undo' | 'redo') {
+  async function undoOrRedo(direction: 'undo' | 'redo') {
     const next = history.current[direction].at(-1)
     if (!next) return
+    const { playerChange } = next
+    if (!playerChange) return void stepRoom(direction, next)
+    const step = (way: 'undo' | 'redo') => window.wb.makerPlayerChangeStep(gameId, playerChange, way)
+    const result = await whileChangingPlayer(() => step(direction))
+    if (!result) return
+    if (!stepRoom(direction, next)) return void step(direction === 'undo' ? 'redo' : 'undo')
+    setPlayerNote(playerChangeNote(result, direction === 'undo'))
+  }
+  async function whileChangingPlayer(run: () => Promise<PlayerChangeResult>): Promise<PlayerChange | null> {
+    cancelPointerEdit()
+    setChangingPlayer(true)
+    setPlayerNote('')
+    try {
+      const result = await run()
+      if (result.ok) return result
+      setPlayerNote(result.message)
+    } catch (error) { setPlayerNote(errorText(error)) }
+    finally { setChangingPlayer(false) }
+    return null
+  }
+  function stepRoom(direction: 'undo' | 'redo', next: HistoryEntry): boolean {
     const { passCheck: _passCheck, ...previous } = next.placement
     const current = latest.current
     const savedPass = new Map(current.passEdits.map((cell) => [mapCellKey(cell), cell.pass]))
@@ -1124,11 +1157,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const confirmed = confirmedPass.current
     const restore = checksPass && !addsDoodleBlock && !!confirmed && previous.pass.length === confirmed.length &&
       previous.pass.every((row, index) => row === confirmed[index])
-    edit(checksPass && !restore ? { ...previous, passCheck: 'needed' } : previous, restore, () => {
+    return edit(checksPass && !restore ? { ...previous, passCheck: 'needed' } : previous, restore, () => {
       setDoodleExit(null)
       setDoodlePass(null)
       history.current[direction].pop()
-      history.current[direction === 'undo' ? 'redo' : 'undo'].push({ placement: current, keptPropCount })
+      history.current[direction === 'undo' ? 'redo' : 'undo'].push({ placement: current, keptPropCount, playerChange: next.playerChange })
       setItem(null)
       setSelectedCell(null)
       setHoverItem(null)
@@ -1295,10 +1328,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return framed === resolved ? resolved : resolveRoomWalls(framed, initial.wallSets, current)
   }
 
-  function replaceRoomPlayer(player: string) {
+  async function replaceRoomPlayer(from: string[], to: string, everyRoom: boolean) {
+    if (locked) return
+    const result = await whileChangingPlayer(() => window.wb.makerPlayerChange(gameId, { room: name, from, to, everyRoom }))
+    if (!result) return
     const current = latest.current
-    updatePlacement({ ...current, actors: current.actors.map((actor) =>
-      actor.tag === 'player' && actor.asset !== player ? { ...actor, asset: player } : actor) })
+    const replaced = edit({ ...current, actors: current.actors.map((actor) => actor.tag === 'player' && from.includes(actor.asset)
+      ? { ...actor, asset: to, scale: initial.actors[to]?.gameScale ?? actor.scale } : actor) }, false, () => {
+      history.current.undo = [...history.current.undo.slice(-39), { placement: current, keptPropCount, playerChange: result.id }]
+      history.current.redo = []
+    })
+    if (!replaced) return void window.wb.makerPlayerChangeStep(gameId, result.id, 'undo')
+    setPlayerNote(playerChangeNote(result))
   }
 
   function changePicture(picture: MapPicture) {
@@ -2035,7 +2076,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       event.preventDefault()
       event.currentTarget.focus({ preventScroll: true })
       cancelPointerEdit()
-      undoOrRedo(event.shiftKey ? 'redo' : 'undo')
+      void undoOrRedo(event.shiftKey ? 'redo' : 'undo')
     } else if (event.key === 'Escape') {
       if (cancelPointerEdit()) {
         event.preventDefault()
@@ -2913,7 +2954,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   // Everything is done on the room itself or in the line under it; only layers, tileset links and the doodle sit beside it.
   const toolPanel = (tool === 'exit' && !!doodleExit) || (tool === 'terrain' && terrainDetail) || (showDoodle && !!doodleImport)
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
-  const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
+  const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || !!playerNote || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
     urgentCard.current?.scrollIntoView({ block: 'nearest' })
     urgentCard.current?.focus()
@@ -3143,7 +3184,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         새로 넣은 ‘{roomAssetName(initial, { kind: 'actor', name: registeredPlayer })}’로 바꾸기 가능
         {initial.actors[registeredPlayer].file.split(/[/\\]/).at(-1) === '기준그림.png' && ' · 새 주인공 동작 없음'}
       </span>{' '}
-      <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
+      <Button disabled={locked} onClick={() => void replaceRoomPlayer(previousPlayers, registeredPlayer, true)}>새 주인공으로 바꾸기</Button>
     </div>}
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
@@ -3684,7 +3725,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))} nudge={nudge}
             change={updatePlacement} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
             placedNote={justPlaced?.kind === item.kind && justPlaced.index === item.index
-              ? '방에 놓음' : undefined} flies={fighterPlain?.fly} />
+              ? '방에 놓음' : undefined} flies={fighterPlain?.fly} onPlayer={(from, to, everyRoom) => void replaceRoomPlayer([from], to, everyRoom)} />
                 : pickedExit ? <>
               <div className="room-popup-row">
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
@@ -3815,6 +3856,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }}>{tilesetReplacement.from} 대신 이걸로 바꾸기</Button>}
           {failure && <p role="alert">{failure.message}</p>}
           {linkWarning && <p role="alert">{linkWarning} <Button variant="text" onClick={() => setLinkWarning('')}>확인</Button></p>}
+          {playerNote && <p role="status">{playerNote} <Button variant="text" onClick={() => setPlayerNote('')}>확인</Button></p>}
           {(failure || notice) && <>
             <Button aria-describedby={reloadHintId} onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="caption" id={reloadHintId}>{reloadHint}</p>
@@ -4031,8 +4073,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     <div className="room-bottom-bar">
       <ReadBar>
         <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title={`되돌리기 · ${history.current.undo.length ? `고친 것 ${history.current.undo.length}건` : '고친 것 없음'}`}
-          disabled={locked || history.current.undo.length === 0} onClick={() => undoOrRedo('undo')} />
-        <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기" disabled={locked || history.current.redo.length === 0} onClick={() => undoOrRedo('redo')} />
+          disabled={locked || history.current.undo.length === 0} onClick={() => void undoOrRedo('undo')} />
+        <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기" disabled={locked || history.current.redo.length === 0} onClick={() => void undoOrRedo('redo')} />
         <div className="room-version-actions">
           <span role="status">{failure ? '작업 파일 저장 실패' : saving ? '작업 파일 저장 중…' : '작업 파일 저장됨'}</span>
           <div className="room-version-action">

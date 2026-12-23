@@ -872,6 +872,70 @@ test('places a registered base-picture character and replaces the old room playe
   expect(sha256File(fixture.installedMap)).toBe(installed)
 })
 
+test('a click on the hero offers every hero of the game, and one undo takes back all rooms and the values', async () => {
+  const fixture = createRoomWithSentDoodle(game, 'top-down')
+  const manifest = (name: string) => join(registeredRoomPath(game, name), 'asset.json')
+  const old = JSON.parse(readFileSync(manifest('knight'), 'utf8'))
+  writeFileSync(manifest('knight'), JSON.stringify({ ...old, role: 'player', displayName: '옛 기사' }))
+  // Drawn all over, as a click takes a character by its drawn pixels.
+  const idle = join(registeredRoomPath(game, 'knight'), 'idle.png')
+  const picture = PNG.sync.read(readFileSync(idle))
+  picture.data.fill(255)
+  writeFileSync(idle, PNG.sync.write(picture))
+  cpSync(registeredRoomPath(game, 'knight'), registeredRoomPath(game, 'yard_keeper'), { recursive: true })
+  writeFileSync(manifest('yard_keeper'), JSON.stringify({ ...old, role: 'player', displayName: '새 기사' }))
+  const values = join(game, 'workbench-characters.json')
+  writeFileSync(values, JSON.stringify({ version: 1, characters: { knight: { hp: 12, speed: 100 } } }))
+  const settings = () => JSON.parse(readFileSync(values, 'utf8')).characters
+  const heroes = (name: string) => readPlacement(game, name).actors.filter(({ tag }) => tag === 'player').map(({ asset }) => asset)
+  const stand = (name: string) => {
+    const file = placementPath(game, name)
+    writeFileSync(file, JSON.stringify({ ...readPlacement(game, name), actors: [{ asset: 'knight', at: [39, 57], scale: 1, tag: 'player', order: 0 }] }))
+  }
+  stand(sentDoodleRoom)
+  const made = createRoom(game, sentDoodleRoom, 'other_room', [32, 16], '다른 방')
+  expect(made).toMatchObject({ ok: true })
+  stand('other_room')
+  const installed = sha256File(fixture.installedMap)
+
+  await openSentDoodleRoom()
+  await expect(roomButton('새 주인공으로 바꾸기')).toHaveCount(0)
+  const hero = room().locator('.room-actor-body')
+  const pickHero = async () => {
+    const [box, stage] = [await hero.boundingBox(), await roomCanvas().boundingBox()]
+    await roomCanvas().click({ position: { x: box!.x + box!.width / 2 - stage!.x, y: box!.y + box!.height / 2 - stage!.y } })
+  }
+  await pickHero()
+  const picked = room().getByRole('region', { name: '고른 것', exact: true })
+  const choices = picked.getByRole('group', { name: '주인공', exact: true })
+  await expect(choices.getByRole('button', { name: '옛 기사' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(picked.getByRole('button', { name: '모든 방' })).toHaveAttribute('aria-pressed', 'true')
+  await pickFrom(choices, { label: '새 기사' })
+  await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['yard_keeper'])
+  expect(heroes('other_room')).toEqual(['yard_keeper'])
+  expect(settings()).toEqual({ knight: { hp: 12, speed: 100 }, yard_keeper: { hp: 12, speed: 100 } })
+  await expect(room().getByRole('region', { name: '알림', exact: true })).toContainText('다른 방 1개도 함께 바꿨습니다.')
+  await expect(choices.getByRole('button', { name: '새 기사' })).toHaveAttribute('aria-pressed', 'true')
+
+  await roomButton('되돌리기').click()
+  await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['knight'])
+  expect(heroes('other_room')).toEqual(['knight'])
+  expect(settings()).toEqual({ knight: { hp: 12, speed: 100 } })
+  await roomButton('다시 하기').click()
+  await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['yard_keeper'])
+  expect(heroes('other_room')).toEqual(['yard_keeper'])
+  expect(settings().yard_keeper).toEqual({ hp: 12, speed: 100 })
+  await roomButton('되돌리기').click()
+  await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['knight'])
+
+  await pickHero()
+  await picked.getByRole('button', { name: '이 방만' }).click()
+  await pickFrom(choices, { label: '새 기사' })
+  await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['yard_keeper'])
+  expect(heroes('other_room')).toEqual(['knight'])
+  expect(sha256File(fixture.installedMap)).toBe(installed)
+})
+
 test('quarter room marks a blocked entrance on a color-block floor and opens only its inner cell', async () => {
   const fixture = createRoomWithSentDoodle(game, 'quarter')
   const edited = readPlacement(game, sentDoodleRoom)

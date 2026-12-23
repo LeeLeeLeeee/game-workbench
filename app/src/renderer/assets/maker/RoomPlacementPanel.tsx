@@ -151,7 +151,7 @@ const steps = {
   flat: [['←', '왼쪽 칸으로', -1, 0], ['↑', '위 칸으로', 0, -1], ['↓', '아래 칸으로', 0, 1], ['→', '오른쪽 칸으로', 1, 0]]
 } as const
 
-export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies }: {
+export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
   /** The cell it stands on, or null outside the room. */
   cell: Point | null
@@ -165,6 +165,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   placedNote?: string
   /** 나는 적: it stays at the height it is placed at. */
   flies?: boolean
+  onPlayer: (from: string, to: string, everyRoom: boolean) => void
 }) {
   const prop = item.kind === 'prop' ? map.props[item.index] : undefined
   const actor = item.kind === 'actor' ? map.actors[item.index] : undefined
@@ -179,6 +180,9 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
     ...map, actors: map.actors.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
   const [talking, setTalking] = useState(false)
+  const [everyRoom, setEveryRoom] = useState(true)
+  const players = actor?.tag === 'player'
+    ? Object.keys(room.actors).filter((asset) => asset === actor.asset || room.actors[asset].role === 'player') : []
   if (!prop && !actor && !pickup) return null
   const name = prop?.name ?? actor?.asset ?? pickup?.asset ?? ''
   const states = prop && room.props[prop.name]?.states
@@ -230,6 +234,14 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
       {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
     </div>
+    {actor && players.length > 1 && <div className="room-popup-row">
+      <RoomPicks label="주인공" value={actor.asset} disabled={disabled} onPick={(to) => onPlayer(actor.asset, to, everyRoom)}
+        picks={players.map((value) => ({ value, label: roomAssetName(room, { kind: 'actor', name: value }), image: room.actors[value].image }))} />
+      <span className="room-seg" role="group" aria-label="주인공을 바꿀 방">
+        {([[true, '모든 방'], [false, '이 방만']] as const).map(([value, label]) => <button key={label} type="button" disabled={disabled}
+          aria-pressed={everyRoom === value} onClick={() => setEveryRoom(value)}>{label}</button>)}
+      </span>
+    </div>}
     {actor && canTalk(actor.tag) && (actor.talk || talking) && <RoomTalk talk={actor.talk} asset={actor.asset} room={room} disabled={disabled} change={(talk) => {
       const { talk: _, ...rest } = actor
       setTalking(false)
