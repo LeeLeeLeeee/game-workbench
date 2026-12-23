@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { RoomsPlay } from '../../../shared/maker/roomVersions'
+import type { RoomsPlay } from '../../../shared/contracts/maker'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { Button } from '../../ui'
 

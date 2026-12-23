@@ -1,9 +1,8 @@
 // 게임 지도 (W156): the rooms of a game, joined by dragging from door to door.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMap, type GameMapDoor, type GameMapEdit, type GameMapEnd, type GameMapRoom } from '../../../shared/maker/gameMap'
-import { ROOM_FIRST_PUBLISH_NOTICE } from '../../../shared/contracts/maker'
+import { ROOM_FIRST_PUBLISH_NOTICE, type RoomsPlay } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
-import type { RoomsPlay } from '../../../shared/maker/roomVersions'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { errorText } from '../../input'
 import { Button, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'

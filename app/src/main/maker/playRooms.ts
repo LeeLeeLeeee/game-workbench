@@ -1,5 +1,5 @@
 // 「해 보기」 (K1): the rooms that differ from the game go in together, then the game starts.
-import type { RoomsPlay, RoomStop } from '../../shared/maker/roomVersions'
+import type { RoomsPlay, RoomStop } from '../../shared/contracts/maker'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'

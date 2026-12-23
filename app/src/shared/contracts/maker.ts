@@ -49,6 +49,14 @@ export type RoomPublishResult =
     /** The game's add-on cannot draw this room (lights or brightness): the editor offers to replace it with the app's. */
     addonOutdated?: true }
 
+/** A room 「해 보기」 waits for: its question is answered in the room itself. */
+export interface RoomStop { room: string; title: string; message: string; addonOutdated?: true }
+/** 「해 보기」 (K1): the scene to open and the rooms put into the game for it. */
+export type RoomsPlay = { ok: true; scene: string; rooms: { room: string; version: number }[]; notes: string[]
+    /** `from.room` as it is in the game now, when this play put it in. */
+    opened?: Extract<RoomPublishResult, { ok: true }> }
+  | { ok: false; message: string; stopped: RoomStop[]; rooms: { room: string; version: number }[] }
+
 const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => ({ wall: '벽 세트', tileset: '타일셋', material: '재질', prop: '소품' })[kind]
 
 export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
