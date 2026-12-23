@@ -1027,6 +1027,9 @@ func _defeat(enemy: Dictionary) -> void:
 	var links: Variant = _host.get("links") if is_instance_valid(_host) else null
 	if links is Object and is_instance_valid(links):
 		links.remember_felled(enemy.placement)
+	var objects: Variant = _host.get("objects") if is_instance_valid(_host) else null
+	if objects is Object and is_instance_valid(objects):
+		objects.enemy_fell(enemy)
 	var all: Array = [enemy] + enemy.parts # The hands go with the body.
 	var seconds := 0.0
 	for one: Dictionary in all:

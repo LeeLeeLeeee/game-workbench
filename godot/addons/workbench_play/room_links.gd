@@ -1,6 +1,9 @@
 extends Node
 ## Exits use the installed scene even if the current room is a preview. Side rooms since W59b, every view since W60g.
 
+## One more of an item was picked up, wherever it lay, and how many that makes in this run (W171). Keys are counted apart.
+signal item_received(item: String, count: int)
+
 const MapLoader = preload("map.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const ARRIVAL := &"workbench_room_arrival"
@@ -8,7 +11,9 @@ const KEY_RUN := "key_run"
 ## What else one run carries between rooms (W156): hp, the health left (player_life.gd); hasRest, whether a room of the
 ## game has a campfire; start, the scene the run began in; rest, the last campfire passed {room, at, path}; routes,
 ## which way a door with several went {room: {door: {room, exit}}}; rewards, doors whose reward was taken
-## {room: {door: true}}; chests, props that changed and drops taken from them {room: {placement: true}}. Only with a campfire in the game: felled and picked {room: {placement: true}}, counts {asset: n}.
+## {room: {door: true}}; chests, props that changed and drops taken from them {room: {placement: true}}; counts {asset: n}.
+## Only with a campfire in the game: felled and picked {room: {placement: true}}; dropped, what fallen enemies left lying
+## {room: {placement: [{item, at}]}}.
 const RUN := "run"
 const REST_RADIUS_TILES := 1.0
 const REST_NOTICE := "쓰러지면 여기서 다시 시작합니다"
@@ -134,11 +139,7 @@ func remember_felled(id: String) -> void:
 func remember_picked(id: String, asset: String) -> void:
 	if has_rest():
 		_memory("picked")[id] = true
-	elif asset != "coin" or not is_instance_valid(_host) or not "screen_hud" in _host \
-			or _host.screen_hud == null or not _host.screen_hud.layout.has("coin"):
-		return
-	var counts: Dictionary = _run.get_or_add("counts", {})
-	counts[asset] = int(counts.get(asset, 0)) + 1
+	_receive({"asset": asset})
 
 ## A prop that changed for good (a chest opened, a jar broken) stays so for the run, with a campfire in the game or not.
 func changed(id: String) -> bool:
@@ -154,17 +155,35 @@ func take_drop(id: String, drop: Dictionary) -> void:
 	remember_changed(id + "/drop")
 	_receive(drop)
 
+## What fallen enemies of this room left and nobody took. Without a campfire they come back and drop it again.
+func left_behind() -> Dictionary:
+	return _memory("dropped") if has_rest() else {}
+
+func leave_behind(id: String, items: Array) -> void:
+	if has_rest():
+		_memory("dropped")[id] = items
+
+func take_left(id: String, left: Dictionary) -> void:
+	left_behind().get(id, []).erase(left)
+	_receive({"asset": left.item})
+
 func take_reward() -> void:
 	_run.get_or_add("rewards", {}).get_or_add(arrival_reward.room, {})[arrival_reward.exit] = true
-	_receive(arrival_reward)
+	var reward := arrival_reward
 	arrival_reward = {}
+	_receive(reward)
 
 func _receive(item: Dictionary) -> void:
 	if item.get("role") == "key":
 		_key_run.count += 1
 		return
 	var counts: Dictionary = _run.get_or_add("counts", {})
-	counts[item.asset] = int(counts.get(item.asset, 0)) + 1
+	counts[item.asset] = item_count(item.asset) + 1
+	item_received.emit(item.asset, counts[item.asset])
+
+## How many of an item were picked up in this run.
+func item_count(item: String) -> int:
+	return int(_run.get("counts", {}).get(item, 0))
 
 func reward_taken(exit_id: String) -> bool:
 	return _run.get("rewards", {}).get(_room_id, {}).has(exit_id)
@@ -177,6 +196,7 @@ func rest_arrival() -> Dictionary:
 	var rest: Dictionary = _run.get("rest", {})
 	_run.erase("hp")
 	_run.erase("felled")
+	_run.erase("dropped") # The enemies are back and drop it again.
 	var arrival := {"path": rest.get("path", _run.get("start", "")), "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run}
 	if rest.has("at"):
 		arrival.at = rest.at

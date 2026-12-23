@@ -63,6 +63,7 @@ export async function playTestGame(godot: string, game: TestGame, script: string
     }
     for (const name of game.weapons ?? []) {
       write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'item' }))
+      png(`assets/characters/${name}/${name}.png`, 16, 16)
       png(`assets/characters/${name}/${name}.poses.png`, 64, 16)
       write(`assets/characters/${name}/item.json`, JSON.stringify({ size: 16, poseSet: { version: 1, sheet: `${name}.poses.png`, madeFor: 'hero',
         poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [pose, { cell, grip: [3, 12], tip: [12, 3], angle: WEAPON_POSE_ANGLES[pose] }])) } }))

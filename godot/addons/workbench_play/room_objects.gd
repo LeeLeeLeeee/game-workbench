@@ -7,10 +7,12 @@ extends Node
 ## ("switch" is the prop's order, as map.gd numbers props) and presses ↑ or Z.
 ## Changing props (W159): one with "change" turns into its other state for good when the hero uses or hits it, leaves its
 ## item and opens the exits it is the switch of.
+## Fallen enemies (W171) leave what workbench-characters.json says ("drops").
 
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")
 const PixelScreen = preload("pixel_screen.gd")
+const DropSpots = preload("drop_spots.gd")
 const PICKUP_TAGS := ["item", "treasure"]
 const PICKUP_RADIUS_TILES := 0.5
 const NOTICE_SECONDS := 2.0
@@ -26,10 +28,14 @@ var problem := ""
 
 var _host: Node2D
 var _room: MapLoader
+## {node, id, asset, key: whether it is one, wait: seconds until it can be taken} and where it came from: key_id of a placed
+## key, drop of a chest, reward, left by an enemy.
 var _pickups: Array[Dictionary] = []
 var _total := 0
 ## {asset: {file, anchor}} for the room's items and its doors' rewards.
 var item_assets: Dictionary = {}
+## The folder the characters and items of the game are registered in.
+var _registry := ""
 var _taken := 0
 ## {id: exit id, prop: Sprite2D}
 var _switches: Array[Dictionary] = []
@@ -55,8 +61,11 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 	process_physics_priority = -1 # Before the fight reads the same press.
 	for entry: Dictionary in placed:
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
-			_pickups.append({"node": entry.node, "id": entry.id, "asset": entry.mark.asset})
+			_pickups.append({"node": entry.node, "id": entry.id, "asset": entry.mark.asset, "key": false})
 	item_assets = data.get("itemAssets", {})
+	for actor: Dictionary in data.get("actorAssets", {}).values():
+		_registry = str(actor.get("file", "")).get_base_dir().get_base_dir()
+		break
 	var seen := {}
 	for item: Dictionary in data.get("items", []):
 		var order := int(item.get("order", -1))
@@ -79,7 +88,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 			room.add_actor(point, order, sprite)
 		else:
 			room.add_actor(sprite, order)
-		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", ""))})
+		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", "")), "key": not key_id.is_empty()})
 	_taken = _links.picked_count()
 	_total = _pickups.size() + _taken
 	_read_changing(data.get("props", []))
@@ -117,16 +126,22 @@ func attach(info: Label) -> void:
 				for id: String in entry.exits:
 					_links.open_exit(id)
 				_drop(entry)
-	if _total == 0 and _switches.is_empty() and _changing.is_empty():
-		return
+		var left := _links.left_behind()
+		for id: String in left:
+			for one: Dictionary in left[id]:
+				_lay(id, one)
+	if _total > 0 or not _switches.is_empty() or not _changing.is_empty():
+		_add_label()
+		_show()
+
+func _add_label() -> void:
 	_label = Label.new()
 	_label.name = "PickupLine"
-	info.get_parent().add_child(_label)
+	_info.get_parent().add_child(_label)
 	var screen: Node = _host.get("pixel_screen") if "pixel_screen" in _host else null
 	if screen != null:
 		screen.style(_label)
 		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_show()
 
 static func _is_hit(change: Dictionary) -> bool:
 	return change.get("by", "hit" if change.to == "broken" else "use") == "hit"
@@ -197,8 +212,60 @@ func _drop(entry: Dictionary) -> void:
 	point.position = spot
 	point.add_child(sprite)
 	_room.add_actor(point, int(entry.sprite.get_meta("map_order", 0)), sprite)
-	_pickups.append({"node": point, "drop": drop, "id": entry.id, "wait": DROP_SECONDS})
+	_pickups.append({"node": point, "drop": drop, "id": entry.id, "asset": str(drop.asset), "key": drop.get("role") == "key", "wait": DROP_SECONDS})
 	_total += 1
+
+## Called once for each enemy that falls (side_fight.gd). What it leaves falls out of it onto the floor.
+func enemy_fell(enemy: Dictionary) -> void:
+	var items := rolled(enemy.settings.get("drops", [])).filter(func(item: String) -> bool: return not registered_item(item).is_empty())
+	if items.is_empty() or _links == null:
+		return
+	var from: Vector2 = enemy.node.position
+	var player := _host.get("player") as Node2D
+	var hero := _room.to_local(player.global_position) if player != null else from
+	var spots := DropSpots.spots(_room, from, items.size(), hero, _host.get("side_body"))
+	var left := []
+	for i in items.size():
+		left.append({"item": items[i], "at": [spots[i].x, spots[i].y]})
+	_links.leave_behind(enemy.placement, left)
+	for one: Dictionary in left:
+		var picture := _lay(enemy.placement, one)
+		if picture != null:
+			var rest := picture.position
+			picture.position += from - Vector2(one.at[0], one.at[1]) - Vector2(0, enemy.height / 2.0)
+			create_tween().tween_property(picture, "position", rest, DROP_SECONDS).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	if _label == null:
+		_add_label()
+	_show()
+
+## The items that come out this time, each by its own chance.
+static func rolled(drops: Array) -> Array:
+	return drops.filter(func(drop: Dictionary) -> bool: return randi_range(1, 100) <= drop.get("chance", 100)).map(func(drop: Dictionary) -> String: return drop.item)
+
+## Puts one thing an enemy left on the floor and returns its picture.
+func _lay(id: String, left: Dictionary) -> Sprite2D:
+	var sprite := _item_sprite({"asset": left.item, "at": [0, 0]}, registered_item(left.item))
+	if sprite == null:
+		return null
+	var point := Node2D.new()
+	point.name = "Left"
+	point.position = Vector2(left.at[0], left.at[1])
+	point.add_child(sprite)
+	_room.add_actor(point, 0, sprite)
+	_pickups.append({"node": point, "left": left, "id": id, "asset": left.item, "key": false, "wait": DROP_SECONDS})
+	_total += 1
+	return sprite
+
+## The picture of any item of the game, as item_assets has the room's own; {} when the game has no such item.
+func registered_item(item: String) -> Dictionary:
+	if item_assets.has(item):
+		return item_assets[item]
+	var folder := _registry.path_join(item)
+	var file := folder.path_join(item + ".png")
+	if _registry.is_empty() or not FileAccess.file_exists(folder.path_join("item.json")) or not (ResourceLoader.exists(file, "Texture2D") or FileAccess.file_exists(file)):
+		return {}
+	var picture := _picture(file)
+	return {} if picture == null else {"file": file, "anchor": [picture.get_width() / 2, picture.get_height()]}
 
 ## Where the hero can reach it: on the prop's own cells when they can be walked on, else beside it, nearest to the hero.
 func _drop_spot(entry: Dictionary) -> Vector2:
@@ -252,7 +319,7 @@ func _show_rewards() -> void:
 		return
 	given.name = "ArrivalReward"
 	_room.add_actor(given, 0)
-	_pickups.append({"node": given, "reward": true})
+	_pickups.append({"node": given, "reward": true, "id": "", "asset": str(_links.arrival_reward.get("asset")), "key": _links.arrival_reward.get("role") == "key"})
 	_total += 1
 
 func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
@@ -261,13 +328,7 @@ func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	var anchor: Variant = asset.get("anchor")
 	if path.is_empty() or not at is Array or at.size() != 2 or not anchor is Array or anchor.size() != 2:
 		return null
-	var texture: Texture2D
-	if ResourceLoader.exists(path, "Texture2D"):
-		texture = load(path) as Texture2D
-	else:
-		var image := Image.load_from_file(path)
-		if not image.is_empty():
-			texture = ImageTexture.create_from_image(image)
+	var texture := _picture(path)
 	if texture == null:
 		push_warning("Cannot read item: " + str(item.get("asset", "")))
 		return null
@@ -278,6 +339,12 @@ func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	sprite.offset = -Vector2(float(anchor[0]), float(anchor[1]))
 	sprite.position = Vector2(float(at[0]), float(at[1]))
 	return sprite
+
+static func _picture(path: String) -> Texture2D:
+	if ResourceLoader.exists(path, "Texture2D"):
+		return load(path) as Texture2D
+	var image := Image.load_from_file(path)
+	return null if image.is_empty() else ImageTexture.create_from_image(image)
 
 ## The placed prop map.gd drew with this order (props are its children named Prop<index>).
 func _prop(order: int) -> Sprite2D:
@@ -325,21 +392,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		if not is_instance_valid(node) or _pickup_distance_squared(_room.to_local(node.global_position) - at) > radius * radius:
 			continue
-		_pickups.erase(pickup)
-		_taken += 1
-		var key_id: String = pickup.get("key_id", "")
-		if not key_id.is_empty():
-			_links.take_key(key_id)
-		elif pickup.get("reward", false):
-			_links.take_reward()
-		elif pickup.has("drop"):
-			_links.take_drop(pickup.id, pickup.drop)
-		else:
-			_links.remember_picked(pickup.id, pickup.asset)
-		var fade := create_tween()
-		fade.tween_property(node, "modulate:a", 0.0, 0.15)
-		fade.tween_callback(node.queue_free)
-		_show()
+		_take(pickup)
 	if not used or _links == null:
 		return
 	var closed := _links.closed_count()
@@ -375,6 +428,26 @@ func _physics_process(delta: float) -> void:
 		return a.sprite.global_position.distance_squared_to(player.global_position) < b.sprite.global_position.distance_squared_to(player.global_position))
 	used_at = Engine.get_physics_frames()
 	_change(near[0])
+
+## The hero gets it: gone from the floor, remembered and counted (room_links.gd item_received). Until then it lies there.
+func _take(pickup: Dictionary) -> void:
+	_pickups.erase(pickup)
+	_taken += 1
+	var fade := create_tween()
+	fade.tween_property(pickup.node, "modulate:a", 0.0, 0.15)
+	fade.tween_callback(pickup.node.queue_free)
+	var key_id: String = pickup.get("key_id", "")
+	if not key_id.is_empty():
+		_links.take_key(key_id)
+	elif pickup.get("reward", false):
+		_links.take_reward()
+	elif pickup.has("drop"):
+		_links.take_drop(pickup.id, pickup.drop)
+	elif pickup.has("left"):
+		_links.take_left(pickup.id, pickup.left)
+	else:
+		_links.remember_picked(pickup.id, pickup.asset)
+	_show()
 
 func _pickup_distance_squared(offset: Vector2) -> float:
 	if _room.view == "quarter":

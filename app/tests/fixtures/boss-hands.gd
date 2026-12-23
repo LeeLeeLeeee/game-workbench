@@ -154,6 +154,8 @@ func _run() -> void:
 	fight._on_enemy_hit(hand.node, {"kind": "hit", "hpBefore": boss.hp, "hpAfter": 0, "damage": 9}, fight.player_play)
 	fight._on_enemy_hit(nodes[0], {"kind": "hit", "hpBefore": 1, "hpAfter": 0, "damage": 1}, fight.player_play)
 	_check(fight.enemies.is_empty() and get_node_count_in_group("workbench_enemy") == 0, "the room is clear")
+	var left_lying: Array = scene.get("objects")._pickups.map(func(pickup: Dictionary) -> String: return pickup.asset)
+	_check(left_lying == ["club"], "the body leaves its things once, the hands nothing: %s" % [left_lying]) # W171
 	await _frames(20) # Past the cut that strikes; the falling picture lasts 300 ms.
 	_check(scene.get("life").hp == left, "the swing lands nothing: %d of %d" % [scene.get("life").hp, left])
 	_check(nodes.all(func(node: Variant) -> bool: return is_instance_valid(node)), "all still fade")
