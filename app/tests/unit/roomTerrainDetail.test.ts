@@ -70,6 +70,40 @@ describe('automatic terrain detail', () => {
     expect(layout()).toEqual(before)
   })
 
+  it('staggers the solid lower course and leaves space for underside stones on ledges', () => {
+    const settings = { size: [40, 6], tileSize: 32, view: 'side' } as MapSettings
+    const terrain = Array.from({ length: 6 }, (_, y) => Array.from({ length: 40 }, () =>
+      y === 1 || y >= 3 ? 'ground' : 'air'))
+    const materials = new Map<string, DetailMaterial>([['ground', {
+      tileset: 'keep_wall', atlas: roomImage(96, 64),
+      rule: { pieces: [
+        { id: 'cap-two', place: 'top', cells: [2, 1], rect: [0, 0, 64, 32], offset: [0, 0], chance: 100 },
+        { id: 'cap-three', place: 'top', cells: [3, 1], rect: [0, 0, 96, 32], offset: [0, 0], chance: 100 },
+        { id: 'row-two', place: 'inside', cells: [2, 1], rect: [0, 0, 64, 32], offset: [0, 0], chance: 100 },
+        { id: 'row-three', place: 'inside', cells: [3, 1], rect: [0, 0, 96, 32], offset: [0, 0], chance: 100 },
+        { id: 'underside', place: 'bottom', cells: [2, 1], rect: [0, 0, 64, 13], offset: [0, 19], chance: 100 }
+      ] }
+    }]])
+    const { pieces } = roomTerrainDetail(settings, { terrain, terrains: [] }, materials)
+    const material = materials.get('ground')!
+    material.rule.pieces!.push({
+      id: 'row-end', place: 'inside', cells: [1, 1], rect: [0, 0, 32, 32], offset: [0, 0], chance: 100
+    })
+    const completed = roomTerrainDetail(settings, { terrain, terrains: [] }, materials).pieces
+    expect(completed.filter(piece => piece.id !== 'row-end')).toEqual(pieces)
+    expect(completed.filter(piece => piece.place === 'inside').reduce((n, piece) => n + piece.bounds[2] / 32, 0)).toBe(40)
+    const starts = (place: string, row: number) => pieces
+      .filter(piece => piece.place === place && piece.at[1] === row && piece.at[0] >= 4 && piece.at[0] < 36)
+      .map(piece => piece.at[0])
+    expect(starts('inside', 4).length).toBeGreaterThan(10)
+    expect(starts('inside', 4).filter(x => starts('top', 3).includes(x))).toEqual([])
+    expect(starts('inside', 2)).toEqual([])
+    expect(starts('inside', 5)).toEqual([])
+    expect(starts('bottom', 1).length).toBeGreaterThan(8)
+    expect(pieces.filter(piece => piece.place === 'top' && piece.at[1] === 1).every(piece => piece.source[3] === 19)).toBe(true)
+    expect(pieces.filter(piece => piece.place === 'top' && piece.at[1] === 3).every(piece => piece.source[3] === 32)).toBe(true)
+  })
+
   it('keeps distant placements in place as a cell is painted and erased', () => {
     const settings = { size: [54, 10], tileSize: 32, view: 'side' } as MapSettings
     const terrain = Array.from({ length: 10 }, (_, y) =>
