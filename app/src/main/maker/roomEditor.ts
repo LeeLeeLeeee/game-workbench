@@ -773,6 +773,13 @@ export function mapRooms(game: string) {
   })
 }
 
+/** The items some room uses as a key, wherever the room gives them. */
+export function roomKeyItems(game: string): string[] {
+  const given = mapRooms(game).flatMap(({ layout }) => layout ? [...layout.items ?? [], ...layout.exits.flatMap(({ reward }) => reward ?? []),
+    ...(layout.props ?? []).flatMap(({ change }) => change?.drop ?? [])] : [])
+  return [...new Set(given.filter(({ role }) => role === 'key').map(({ asset }) => asset))]
+}
+
 /** 게임 지도: changes a room's working layout, opening one first for a room that is only in the game. */
 export function editMapRoom(game: string, name: string, change: (placement: RoomPlacement) => void): { file: string; before: string; after: string } | null {
   const files = roomFiles(game, name)

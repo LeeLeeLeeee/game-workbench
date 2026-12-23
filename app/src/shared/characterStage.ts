@@ -1,6 +1,6 @@
 import type { CharacterMotionNames } from './characterMotions'
 import { CHARACTER_MOTION_DEFAULTS } from './characterMotions'
-import { FIGHTER_DEFAULTS, SKILL_KEYS, phaseHp, type CharacterAttack, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from './characterSettings'
+import { FIGHTER_DEFAULTS, MAX_DROPS, SKILL_KEYS, phaseHp, type CharacterAttack, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from './characterSettings'
 import type { MotionView, SkillEntry } from './types'
 import { findNamedMotion } from './motionUse'
 import motionNames from './motionNames.json'
@@ -122,6 +122,20 @@ export const setFlag = (settings: CharacterSettings, key: 'shadow' | 'fly', on: 
 
 export const setWeapon = (settings: CharacterSettings, weapon: string | null): CharacterSettings =>
   weapon === null ? without(settings, 'weapon') : { ...settings, weapon }
+
+/** What it leaves when it falls. A new one always falls. */
+export const addDrop = (settings: CharacterSettings, item: string): CharacterSettings =>
+  (settings.drops?.length ?? 0) >= MAX_DROPS ? settings : { ...settings, drops: [...settings.drops ?? [], { item }] }
+
+export function removeDrop(settings: CharacterSettings, index: number): CharacterSettings {
+  const drops = (settings.drops ?? []).filter((_, at) => at !== index)
+  return drops.length ? { ...settings, drops } : without(settings, 'drops')
+}
+
+export function setChance(settings: CharacterSettings, index: number, chance: number): CharacterSettings {
+  const kept = Math.max(1, Math.min(100, Math.round(chance)))
+  return { ...settings, drops: settings.drops?.map((drop, at) => at !== index ? drop : { item: drop.item, ...(kept < 100 && { chance: kept }) }) }
+}
 
 type Keys = Partial<Record<SkillKey, string>>
 const keyOf = (keys: Keys, skill: string): SkillKey | undefined => SKILL_KEYS.find((key) => keys[key] === skill)

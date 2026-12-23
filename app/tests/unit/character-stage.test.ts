@@ -212,3 +212,14 @@ it('방 그림 밖은 그림 가장자리의 색을 어둡게 한 한 색이다'
   expect(edgeColor({ data, width: 3, height: 3 })).toEqual([31, 12, 16])
   expect(edgeColor({ data: new Uint8ClampedArray(4), width: 1, height: 1 })).toEqual([11, 15, 21])
 })
+
+it('adds, prices and takes away what an enemy leaves, writing no chance for one that always falls (W171)', () => {
+  const two = stage.addDrop(stage.addDrop({ hp: 7 }, 'coin'), 'coin')
+  expect(two).toEqual({ hp: 7, drops: [{ item: 'coin' }, { item: 'coin' }] })
+  expect(stage.setChance(two, 1, 45).drops).toEqual([{ item: 'coin' }, { item: 'coin', chance: 45 }])
+  expect(stage.setChance(two, 1, -3).drops?.[1]).toEqual({ item: 'coin', chance: 1 })
+  expect(stage.setChance(stage.setChance(two, 1, 45), 1, 130)).toEqual(two)
+  expect(stage.removeDrop(stage.removeDrop(two, 0), 0)).toEqual({ hp: 7 })
+  const full = Array.from({ length: 8 }).reduce<CharacterSettings>((all) => stage.addDrop(all, 'coin'), {})
+  expect(stage.addDrop(full, 'gem')).toBe(full)
+})

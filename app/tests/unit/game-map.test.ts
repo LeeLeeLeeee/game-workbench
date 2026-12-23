@@ -7,7 +7,7 @@ import { withScreenSize } from '../../src/main/config'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { editGameMap, readGameMap } from '../../src/main/maker/gameMap'
 import { playRooms } from '../../src/main/maker/playRooms'
-import { createBlankRoom, openRoom, roomViewport } from '../../src/main/maker/roomEditor'
+import { createBlankRoom, openRoom, roomKeyItems, roomViewport } from '../../src/main/maker/roomEditor'
 import { startSceneOf } from '../../src/main/maker/roomMainScene'
 import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMapEdit, type GameMapRoom } from '../../src/shared/maker/gameMap'
 import { copyRoomExample, readPlacement } from '../fixtures/rooms'
@@ -215,4 +215,15 @@ it('changes only the two size lines of project.godot', () => {
     writeFileSync(file, body)
     expect(roomViewport(game)).toEqual(size)
   }
+})
+
+it('knows the items a room uses as a key, placed or given (W171)', () => {
+  const room = blank('left')
+  expect(roomKeyItems(game)).toEqual([])
+  const path = join(game, 'art/make', room, '05-map/placement.json')
+  const map = JSON.parse(readFileSync(path, 'utf8'))
+  const items = [{ asset: 'coin', at: [40, 40], order: 0 }, { asset: 'gold_key', at: [60, 40], order: 1, role: 'key' }]
+  const exits = map.exits.map((exit: object) => ({ ...exit, reward: { asset: 'silver_key', role: 'key' } }))
+  writeFileSync(path, JSON.stringify({ ...map, items, exits }))
+  expect(roomKeyItems(game).sort()).toEqual(['gold_key', 'silver_key'])
 })

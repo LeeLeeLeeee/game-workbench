@@ -185,6 +185,8 @@ export interface MakerApi extends RoomDoodleApi {
   /** 「해 보기」 (K1): puts every changed room in, then `scene` is what to open. `skip`: rooms the user left out. */
   /** 게임 지도 (W156): reading writes no file. */
   makerMap(gameId: string): Promise<GameMap>
+  /** Items some room of the game uses as a key: placed, in a chest or behind a door. */
+  roomKeyItems(gameId: string): Promise<string[]>
   makerMapEdit(gameId: string, edit: GameMapEdit): Promise<GameMapResult>
   /** The room's saved map-preview.png as a data URL. */
   makerMapPicture(gameId: string, room: string): Promise<string | null>

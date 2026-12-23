@@ -126,6 +126,7 @@ export const IPC = {
   gameScreenIcons: 'wb:game-screen-icons',
   gameScreenIcon: 'wb:game-screen-icon',
   makerMap: 'wb:maker-map',
+  roomKeyItems: 'wb:room-key-items',
   makerMapEdit: 'wb:maker-map-edit',
   makerMapPicture: 'wb:maker-map-picture',
   makerRoomVersionTry: 'wb:maker-room-version-try',
