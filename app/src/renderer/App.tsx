@@ -14,6 +14,7 @@ import { installAppControl, registerNavigator, type Navigator } from './control/
 import { GuideDialog, type MenuTarget } from './guide/GuideDialog'
 import { errorText } from './input'
 import { SettingsDialog } from './settings/SettingsDialog'
+import { flushPendingSaves } from './wb/pendingSaves'
 import { AgentSettingsContext, createAgentSettingsHub } from './wb/AgentSettingsContext'
 import { SessionMemoryContext, createSessionMemory } from './wb/SessionMemoryContext'
 import { StartScreen } from './start/StartScreen'
@@ -76,7 +77,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent' | 'palette' | 'assetFolder'>(false)
   // Keep the return route and settings form while the normal room screen is in use.
   const [exportRoute, setExportRoute] = useState<AssetsRoute | null>(null)
-  const backToExport = () => void Promise.resolve(window.wbFlushRoomSaves?.()).then(() => setExportRoute(null))
+  const backToExport = () => void flushPendingSaves().then(() => setExportRoute(null))
   /** The full guide, opened from the help panel at that screen's topic. */
   const [guideOpen, setGuideOpen] = useState<{ topic: GuideTopic } | null>(null)
   /** Workbench MCP asked to show an experiment attempt. */
@@ -147,7 +148,7 @@ export function App() {
     let active = true
     let timeout: ReturnType<typeof setTimeout>
     void Promise.race([
-      Promise.allSettled([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()]),
+      flushPendingSaves(),
       new Promise((resolve) => { timeout = setTimeout(resolve, FLUSH_SAVES_MS) })
     ]).then(() => {
       clearTimeout(timeout)

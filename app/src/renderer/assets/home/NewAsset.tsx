@@ -14,6 +14,7 @@ import type { MakerActionResult, MakerView, NewAssetDefaults, StyleRefOption } f
 import { errorText } from '../../input'
 import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, SideSlotHost, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { Dropdown } from '../../ui/Dropdown'
+import { usePendingSave } from '../../wb/pendingSaves'
 import { useAgentSettings } from '../../wb/AgentSettingsContext'
 import { screenOf } from '../maker/kindScreens'
 import { useMakerActions } from '../maker/MakerActions'
@@ -406,6 +407,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     await writes.tail
     return writes.failed.size === 0
   }
+  usePendingSave(settleFields)
   const fieldError = (field: SaveField, label: string) => saveErrors[field] &&
     <span role="alert" className="caption na-warn">{label} 저장하지 못했습니다. {saveErrors[field]}</span>
   const saveCriteriaField = (field: SaveField, patch: CriteriaPatch): void => {

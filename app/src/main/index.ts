@@ -73,7 +73,7 @@ let savesFlushed = false
 async function flushThen(win: BrowserWindow, next: () => void): Promise<void> {
   try {
     await Promise.race([
-      win.webContents.executeJavaScript('Promise.allSettled([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()])'),
+      win.webContents.executeJavaScript('window.wbFlushSaves?.()'),
       new Promise((resolve) => setTimeout(resolve, FLUSH_SAVES_MS))
     ])
   } catch { /* A page that cannot answer has nothing to wait for. */ }
