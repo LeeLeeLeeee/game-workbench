@@ -18,9 +18,10 @@ describe.each(['side', 'top-down'] as const)('a boss with hands in a %s room', (
     await playTestGame(godot, {
       characters: { hero: ['기준그림', '공격'], body: ['기준그림'], fist: ['기준그림', '공격', '쓰러지기'] },
       skills: [testSkill('hero-wide', 'hero', { hitboxes: wide }), testSkill('fist-hit', 'fist')],
+      weapons: ['club'],
       settings: {
-        body: { hp: 9, parts: [{ character: 'fist', at: [-40, -24] }, { character: 'fist', at: [40, -24], facing: 'left' }, { character: 'gone', at: [0, 0] }] },
-        fist: { hp: 2, speed: 240, sight: 8, attacks: [{ skill: 'fist-hit', to: 1.5 }] }
+        body: { hp: 9, parts: [{ character: 'fist', at: [-40, -24] }, { character: 'fist', at: [40, -24], facing: 'left' }, { character: 'gone', at: [0, 0] }], drops: [{ item: 'club' }] },
+        fist: { hp: 2, speed: 240, sight: 8, attacks: [{ skill: 'fist-hit', to: 1.5 }], drops: [{ item: 'club' }] }
       },
       rooms: {
         first: room({ at: [560, y] }, { roomId: 'first', exits: [{ id: 'east', cell: [47, 9], link: { room: 'next', exit: 'west' } }] }),

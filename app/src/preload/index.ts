@@ -117,6 +117,7 @@ const maker: MakerApi = {
   gameScreenIcons: invoke('gameScreenIcons'),
   gameScreenIcon: invoke('gameScreenIcon'),
   makerMap: invoke('makerMap'),
+  roomKeyItems: invoke('roomKeyItems'),
   makerMapEdit: invoke('makerMapEdit'),
   makerMapPicture: invoke('makerMapPicture'),
   makerRoomVersionTry: invoke('makerRoomVersionTry'),

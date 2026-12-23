@@ -112,6 +112,23 @@
 .cs-weapons .cs-face { cursor: grab; touch-action: none; }
 .cs-weapons .cs-face[data-plain] { border-style: dashed; }
 .cs-weapons .cs-num { cursor: pointer; }
+.cs-stage:not([data-hero]) .cs-weapons { max-height: calc(var(--floor) - 180px); }
+.cs-weapons [data-key-item] { opacity: 0.35; cursor: default; }
+.cs-weapons small { padding: 1px 6px; border-radius: 5px; background: #000b; color: var(--fog); font-size: 12px; white-space: nowrap; }
+/* While something is carried to an enemy, its hand is named above and its feet below. */
+.cs-stage:not([data-hero]) [data-drop='hand:'] { place-items: start center; }
+.cs-stage:not([data-hero]) [data-drop='hand:'] span { margin: -28px 0 0; }
+.cs-auto.cs-feet { z-index: 9; top: calc(var(--floor) + 10px); height: 64px; width: max(170px, calc(var(--half) * 2 + 60px)); background: #0c140fcc; }
+.cs-feet span { margin-bottom: 18px; background: none; }
+/* What it leaves lies on the floor behind it, away from the distances. */
+.cs-drops > div { position: absolute; z-index: 5; left: calc(var(--x) - var(--way) * (var(--half) + 26px + var(--i) * 48px)); top: calc(var(--floor) - 42px); width: 46px; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); }
+.cs-drops > span { position: absolute; z-index: 5; left: calc(var(--x) - var(--way) * 78px); top: calc(var(--floor) + 8px); width: 136px; color: var(--fog); font-size: 12px; line-height: 17px; text-align: center; word-break: keep-all; text-shadow: 0 0 4px #000, 0 0 4px #000; transform: translateX(-50%); }
+.cs-stage[data-carry] .cs-drops > span { display: none; }
+.cs-drop { width: 42px; height: 42px; display: grid; place-items: end center; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.cs-drop:is(:hover, :focus-visible) { border-color: var(--pick); }
+.cs-chance { width: 42px; height: 18px; padding: 5px 0; border: 0; background: linear-gradient(90deg, #f2c94c var(--chance), #2b2b2b var(--chance)) content-box; cursor: ew-resize; }
+.cs-chance:is(:hover, :focus-visible) { background-image: linear-gradient(90deg, var(--pick) var(--chance), #2b2b2b var(--chance)); }
+.cs-stage[data-fitting] .cs-drops { display: none; }
 .cs-grip { position: absolute; z-index: 5; left: var(--hx); top: var(--hy); width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; border: 0; background: none; cursor: move; }
 .cs-grip::before { content: ''; position: absolute; inset: 8px; border: 2px solid #000; border-radius: 50%; background: var(--pick); opacity: 0.8; }
 .cs-stage:not([data-hand]) .cs-grip { display: none; }

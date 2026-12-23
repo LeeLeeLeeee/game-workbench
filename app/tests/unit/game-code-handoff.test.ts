@@ -44,6 +44,7 @@ it('includes registered roles, character gameScale, placed items and the scale r
   expect(assetLine('potion')).toContain('· 아이템 · res://assets/characters/potion')
   expect(lines.filter(line => line.startsWith('- ') && line.includes('(gameScale)'))).toEqual([assetLine('knight')])
   expect(lines).toContain(`  아이템 배치 ${JSON.stringify([item])}`)
+  expect(lines.filter((line) => line.includes('links.item_count(이름)') && line.includes('links.item_received(이름, 수)'))).toHaveLength(1)
   expect(lines).toContain('방에 배치된 캐릭터는 배치의 scale을 그대로 최종 배율로 쓰고, 소환이나 스폰으로 새로 만드는 캐릭터는 gameScale을 쓰세요.')
 })
 
@@ -70,6 +71,7 @@ it('includes what was set for a character and for one of them in a room', () => 
   const text = gameCodeHandoff(game)
   expect(text).toContain('- knight {"hp":7,"attacks":[{"skill":"slash","to":2}]}')
   expect(text.split('"hp":7')).toHaveLength(2)
+  expect(text).toContain('drops는 적과 보스가 쓰러질 때 떨어뜨리는 아이템')
   expect(text.split('"override":{"hp":9}')).toHaveLength(2)
   expect(text).toContain('배치의 override는 그 한 명에게만 쓰는 값입니다')
 })

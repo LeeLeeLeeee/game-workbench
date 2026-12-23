@@ -79,10 +79,14 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
     lines.push(`- ${label} · ${[kindLabel, role, resource(dir), scale].filter(Boolean).join(' · ')}${kind === 'character' ? ` · 동작 ${motions.join(', ') || '없음'}` : ''}`)
   }
 
+  if (assets.some(({ kind }) => kind === 'item')) lines.push(
+    '아이템을 주운 수를 경험치나 성장에 쓰려면 방 장면의 links.item_count(이름)으로 읽고 links.item_received(이름, 수) 신호를 받으세요. 이름은 등록 폴더 이름이고 열쇠는 들어가지 않습니다.')
+
   const characters = Object.entries(readCharacterSettingsFile(readJsonOptional(join(game.path, CHARACTER_SETTINGS_FILE))))
     .filter(([, settings]) => Object.keys(settings).length)
   if (characters.length) lines.push('', `캐릭터마다 정한 값 (${CHARACTER_SETTINGS_FILE})`,
     '체력은 hp, 빠르기는 speed(1초에 px), 알아채는 거리는 sight(칸)입니다. 적지 않은 값은 정하지 않은 것입니다.',
+    'drops는 적과 보스가 쓰러질 때 떨어뜨리는 아이템이고 chance는 저마다 나올 확률(%)입니다. chance가 없으면 언제나 나옵니다.',
     ...characters.map(([name, settings]) => `- ${name} ${JSON.stringify(settings)}`))
 
   const rooms: { created: number; text: string[] }[] = []
