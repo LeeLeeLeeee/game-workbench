@@ -37,6 +37,9 @@ export function sweepScene(distance: number, hp: number, base: CombatScene = DEF
   return { ...base, arena: undefined, map: null, prop: null, attackerX: SWEEP_ATTACKER_X, targetX: SWEEP_ATTACKER_X + distance, targetHp: hp }
 }
 
+/** Where the game aims (side_fight.gd): a hero a step ahead, an enemy at its target. Without it, far ahead as in the Godot check. */
+export type SweepAim = 'hero' | 'enemy'
+
 /** The parts of a target motion the combat run reads (a registered MotionView fits). */
 export interface HitTarget { name: string; durations?: number[]; fps: number; sheet: { frameCount: number }; loop?: boolean }
 
@@ -84,8 +87,8 @@ export function radiusJudgement(radius: number, hit: boolean): string {
 /** 공격 방식이 정해진 스킬만 돌릴 수 있다(방식이 없으면 앱 판정이 옛 계산으로 빠진다). */
 export const canSweep = (skill: SkillFile): boolean => skill.version === 2 && deliveryOf(skill) !== null
 
-export function sweepCell(skill: SkillFile, durations: number[], distance: number, hp: number, rules: ArenaRules): SweepCell {
-  const replay = simulateCombat(skill, sweepScene(distance, hp), durations, null, 1, rules)
+export function sweepCell(skill: SkillFile, durations: number[], distance: number, hp: number, rules: ArenaRules, aim?: SweepAim): SweepCell {
+  const replay = simulateCombat(skill, sweepScene(distance, hp), durations, null, 1, rules, aim && SWEEP_ATTACKER_X + (aim === 'hero' ? 16 : distance))
   const contacts = replay.contacts ?? []
   // 죽음(kill)은 그 명중(hit) 뒤에 따로 기록되므로 명중만 센다.
   const hits = contacts.filter((event) => event.kind === 'hit').length

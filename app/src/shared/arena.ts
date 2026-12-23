@@ -35,7 +35,9 @@ export interface ArenaVictim extends ArenaTarget {
   clock?: number; reaction?: keyof NonNullable<ArenaRules['reactions']>; age?: number
   knock?: { delta: ArenaPoint; age: number; wall: boolean; cast: ArenaCast }
 }
-export interface ArenaShot { id: number; kind: Delivery['kind']; x: number; y: number; vx: number; vy: number; born: number; hits: Record<string, { time: number; count: number }> }
+export interface ArenaShot { id: number; kind: Delivery['kind']; x: number; y: number; vx: number; vy: number; born: number; hits: Record<string, { time: number; count: number }>
+  /** Which target each hit group of this shot has touched. */
+  contacts?: Record<string, number>; done?: boolean }
 export type ArenaShape = { kind: 'rect'; corners: ArenaPoint[] } | { kind: 'circle'; x: number; y: number; radius: number }
 export interface ArenaEvent {
   time: number; label: string; target?: string; damage?: number; x: number; y: number
@@ -53,7 +55,11 @@ export interface CombatEvent extends ArenaEvent {
 }
 export interface ArenaCast {
   id: number; time: number; clock: number; animFrame: number; facing: ArenaPoint; aim: ArenaPoint
-  done: boolean; hit: boolean; ready: boolean; shot: ArenaShot | null; contacts: Record<string, number>
+  done: boolean; hit: boolean; ready: boolean
+  /** `shot` is the one let go last; `shots` holds every one, also those that are gone. */
+  shot: ArenaShot | null; shots: ArenaShot[]; contacts: Record<string, number>
+  /** Where the first shot went: the others turn from it. */
+  way?: ArenaPoint; begun?: boolean
 }
 export interface ArenaState {
   time: number; x: number; y: number; aimX: number; aimY: number; castAt: number; readyAt: number; stopUntil: number

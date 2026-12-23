@@ -2,7 +2,7 @@ import { stepCombatArena } from './arenaCombat'
 import { createArena, type ArenaRules, type ArenaState } from './arena'
 import { attackAt, attacksAt, type CharacterSettings, type FighterStats, type FighterTag } from './characterSettings'
 import { motionMs, plainAttacks, skillReach, type StageMotion } from './characterStage'
-import { deliveryOf } from './play/combatPrimitives'
+import { castLength, deliveryOf } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaInput, type ArenaScene, type CombatView, type SkillFile } from './play/types'
 import { attackBoxToFeet, drawnAtBodyHeight } from './playAssets'
 
@@ -75,7 +75,7 @@ const settingsOf = (skill: SkillFile): NonNullable<SkillFile['combat']> => skill
 const current = (cast: StageCast) => cast.state.casts?.at(-1)
 const swinging = (cast: StageCast): boolean => {
   const at = current(cast)
-  return !cast.fired || at !== undefined && at.clock < total(cast.durations) + settingsOf(cast.skill).recoveryMs
+  return !cast.fired || at !== undefined && at.clock < castLength(cast.skill, cast.durations) + settingsOf(cast.skill).recoveryMs
 }
 const ready = (cast: StageCast): boolean => cast.fired && current(cast)?.ready !== false
 
@@ -95,8 +95,10 @@ export function isSafe(body: StageBody): boolean {
 }
 
 /** Skills drawn at body height are put on the floor in a view from above (top_fight.gd _facing_boxes). */
-const forView = (skill: SkillFile, view: CombatView): SkillFile => view === 'side' ? skill
-  : { ...skill, hitboxes: skill.hitboxes?.map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: attackBoxToFeet(entry.box) } : entry) }
+const forView = ({ combat, ...rest }: SkillFile, view: CombatView): SkillFile => {
+  const skill: SkillFile = { ...rest, combat: combat && { ...combat, aim: undefined } } // The stage has keys only, so shots go where the body looks.
+  return view === 'side' ? skill : { ...skill, hitboxes: skill.hitboxes?.map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: attackBoxToFeet(entry.box) } : entry) }
+}
 
 /** Starts a skill unless a swing or its own cooldown is still going. */
 export function castSkill(world: StageWorld, body: StageBody, id: string, auto = false): boolean {

@@ -4,8 +4,9 @@ import { FIGHTER_DEFAULTS, SKILL_KEYS, phaseHp, type CharacterAttack, type Chara
 import type { MotionView, SkillEntry } from './types'
 import { findNamedMotion } from './motionUse'
 import motionNames from './motionNames.json'
+import { withNewBox } from './skillStage'
 import { deliveryOf } from './play/combatPrimitives'
-import type { CombatView, Delivery, SkillFile } from './play/types'
+import type { CombatBox, CombatView, Delivery, SkillFile } from './play/types'
 import { defaultHitFrame, newSkill } from './playAssets'
 
 // What the character screen shows and saves. The picks below follow character_motion.gd and side_fight.gd.
@@ -68,6 +69,12 @@ export function skillReach(skill: SkillFile, tile: number): number {
   const far = Math.max(0, ...(skill.hitboxes ?? []).map(({ box }) => box.x + box.width))
   const reach = kind === 'dash' ? far + (skill.combat?.dashDistance ?? 0) : far
   return reach > 0 ? reach : tile
+}
+
+/** How many cells ahead a hit or a dash reaches; a thrown or a ground attack is not kept near by it. */
+export function closeReach(skill: SkillFile, tile: number): number | undefined {
+  const kind = deliveryOf(skill)?.kind
+  return kind === 'projectile' || kind === 'area' ? undefined : skillReach(skill, tile) / tile
 }
 
 /** What an enemy fights with when no distances are set: its first attack, and for a boss a thrown one besides. */
@@ -151,11 +158,13 @@ export function setDistances(settings: CharacterSettings, phase: number, attacks
 
 export const MAX_DISTANCES = 8
 
-/** Puts a skill on the band at `index`, or on a new band past the last one ending at `to`. */
-export function putAtDistance(attacks: readonly CharacterAttack[], index: number, skill: string, to: number): CharacterAttack[] {
-  if (index < attacks.length) return attacks.map((attack, at) => at === index ? { ...attack, skill } : attack)
+/** Puts a skill on the band at `index`, or on a new band past the last one ending at `to`. A band never ends past `reach`,
+ * rounded down so that the skill strikes everywhere in it, but always past the band before. */
+export function putAtDistance(attacks: readonly CharacterAttack[], index: number, skill: string, to: number, reach = 99): CharacterAttack[] {
+  const end = (far: number): number => Math.min(99, Math.max((attacks[index - 1]?.to ?? 0) + 0.5, Math.min(far, Math.floor(reach * 2) / 2)))
+  if (index < attacks.length) return attacks.map((attack, at) => at === index && attack.skill !== skill ? { skill, to: end(attack.to) } : attack)
   if (attacks.length >= MAX_DISTANCES) return [...attacks]
-  return [...attacks, { skill, to: Math.min(99, Math.max((attacks.at(-1)?.to ?? 0) + 0.5, halfCell(to))) }]
+  return [...attacks, { skill, to: end(halfCell(to)) }]
 }
 
 /** Moves the far edge of one band, never past its neighbours. */
@@ -201,12 +210,13 @@ export function motionWay(name: string): Delivery['kind'] | 'roll' {
   return THROW.test(text) ? 'projectile' : 'melee'
 }
 
-/** The skill a motion becomes. A dash is safe while it moves; 구르기 and 회피 hit nothing. */
-export function skillFromMotion(character: string, motion: StageMotion, view: CombatView): SkillFile {
+/** The skill a motion becomes. A dash is safe while it moves; 구르기 and 회피 hit nothing. `box`: what a close attack hits, as large as the body. */
+export function skillFromMotion(character: string, motion: StageMotion, view: CombatView, box?: CombatBox): SkillFile {
   const way = motionWay(motion.name)
   const count = motion.sheet.frameCount
-  const skill = newSkill('new', [...motion.name].slice(0, 40).join(''), character, motion.name, count, way === 'roll' ? 0 : defaultHitFrame(count, motion.frameIntents),
+  const made = newSkill('new', [...motion.name].slice(0, 40).join(''), character, motion.name, count, way === 'roll' ? 0 : defaultHitFrame(count, motion.frameIntents),
     way === 'roll' ? 'dash' : way, view)
+  const skill = box ? withNewBox(made, box) : made
   if (!skill.combat || way !== 'roll' && way !== 'dash') return skill
   const durations = motionMs(motion)
   if (way === 'dash') {

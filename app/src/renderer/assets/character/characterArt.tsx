@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CombatBox, CombatView } from '../../../shared/play/types'
+import { boxForBody, paintedReach } from '../../../shared/skillStage'
 import { motionMs } from '../../../shared/characterStage'
 import { isBasePicture } from '../../../shared/animation'
 import { idleMotion } from '../../../shared/motionUse'
@@ -57,6 +59,13 @@ function shadowOf(base: Art, scale: number): CharacterArt['shadow'] {
 
 export const basePicture = <T extends { name: string; sheet: { frameCount: number } }>(motions: readonly T[]): T | undefined =>
   motions.find((motion) => motion.sheet.frameCount === 1 && isBasePicture(motion.name))
+
+/** The box a new close attack starts with: as large as the body its motion draws. */
+export function attackBoxOf(art: CharacterArt | null, motion: string, view: CombatView): CombatBox | undefined {
+  const drawn = art?.all.get(motion)
+  if (!art || !drawn) return undefined
+  return boxForBody(paintedReach(drawn.box, drawn.motion.sheet.frameWidth, drawn.feet, art.scale), view)
+}
 
 export function useCharacterArt(view: CharacterView | null): CharacterArt | null {
   const [art, setArt] = useState<CharacterArt | null>(null)

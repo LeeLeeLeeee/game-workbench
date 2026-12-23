@@ -41,10 +41,10 @@ test.beforeAll(async () => {
   const swing = { ...swingBase, hitbox: drawn, hitboxes: swingBase.hitboxes?.map((b) => ({ ...b, box: drawn })) }
   mkdirSync(join(game, 'assets/skills/swing'), { recursive: true })
   writeFileSync(join(game, 'assets/skills/swing/skill.json'), JSON.stringify(skillDefinition(swing)))
-  // Two boxes, A over frames 4-6 and B on frame 4 only, for a round trip that narrows the active frames (close check 2).
+  // Two boxes, A over frames 4-6 and B on frame 6 only, for a round trip that moves the shot (close check 2).
   const pairBase = newSkill('pair', '두 상자 휘두르기', 'lava_shaman', 'attack', 8, 4, 'melee', 'top')
   const pair = { ...pairBase, activeStart: 3, activeEnd: 5, hitFrame: 4, hitbox: { x: 0, y: -14, width: 40, height: 28 },
-    hitboxes: [{ id: 'a', from: 3, to: 5, group: 1, box: { x: 0, y: -14, width: 40, height: 28 } }, { id: 'b', from: 3, to: 3, group: 1, box: { x: 8, y: -8, width: 16, height: 16 } }] }
+    hitboxes: [{ id: 'a', from: 3, to: 5, group: 1, box: { x: 0, y: -14, width: 40, height: 28 } }, { id: 'b', from: 5, to: 5, group: 1, box: { x: 8, y: -8, width: 16, height: 16 } }] }
   mkdirSync(join(game, 'assets/skills/pair'), { recursive: true })
   writeFileSync(join(game, 'assets/skills/pair/skill.json'), JSON.stringify(skillDefinition(pair)))
   // A projectile at the same bat: no attack boxes, but the bat's hurt box is edited and saved from its card too.
@@ -73,144 +73,117 @@ test.afterAll(async () => {
 })
 
 const sheet = (): Locator => page.getByRole('region', { name: '스킬 화면' })
+const timeline = (): Locator => sheet().getByRole('region', { name: '시간줄' })
+const open = async (name: RegExp): Promise<void> => {
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name }).first().click()
+  await expect(sheet().locator('.ss-stage')).toBeVisible()
+}
+const pickWay = (name: string): Promise<void> => sheet().getByRole('group', { name: '공격 방식' }).getByRole('button', { name }).click()
+/** The target's hurt boxes are changed from the target itself. */
+const openHurt = async (): Promise<Locator> => {
+  await sheet().getByRole('button', { name: /^맞는 쪽 / }).press('Enter')
+  await sheet().getByRole('dialog', { name: '맞는 쪽' }).getByRole('button', { name: '맞는 범위' }).click()
+  return sheet().getByRole('group', { name: '맞는 범위 저장' })
+}
+/** The stage's zoom: a ground circle 6px round is 12 game pixels wide on it. */
+const px = (locator: Locator): Promise<{ left: number; top: number; width: number; height: number }> => locator.evaluate((node: HTMLElement) => ({ left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight }))
 /** WB_CAPS=<folder> keeps pictures of the stage for the step's note. */
 const capture = async (name: string): Promise<void> => {
-  if (process.env.WB_CAPS) await sheet().locator('.sk-view.sk-range').screenshot({ path: join(process.env.WB_CAPS, name) })
+  if (process.env.WB_CAPS) await sheet().locator('.ss-stage').screenshot({ path: join(process.env.WB_CAPS, name) })
 }
 
-test('a quarter-view projectile shows its judged radius on the floor in both views', async () => {
-  // Record the Canvas2D call's world radius. The editor scales its coordinates, while the stage scales its context.
-  await page.evaluate(() => {
-    const proto = CanvasRenderingContext2D.prototype
-    const original = proto.arc
-    proto.arc = function (x, y, radius, start, end, counterclockwise) {
-      const label = this.canvas.getAttribute('aria-label') ?? ''
-      if (label.includes('연출 미리보기') || label.includes('공격 범위 편집 무대')) {
-        const bar = this.canvas.closest('.fx-stage-card')?.querySelector('.fx-stage-bar')
-        const scale = label.includes('공격 범위 편집 무대') ? Number(bar?.textContent?.match(/([\d.]+)배/)?.[1]) : 1
-        this.canvas.dataset.drawnRadius = (radius / scale).toFixed(2)
-      }
-      original.call(this, x, y, radius, start, end, counterclockwise)
-    }
-    window.addEventListener('wb-test-restore-arc', () => { proto.arc = original }, { once: true })
-  })
-  try {
-    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-    await page.getByRole('button', { name: /용암 탄/ }).first().click()
-    const stage = sheet().getByRole('img', { name: /연출 미리보기/ })
-    await expect(sheet().locator('.fx-miss-tag')).toHaveText('반경 6px 안의 피격자가 맞음')
-    await expect(stage).toHaveAttribute('data-drawn-radius', '6.00')
-    const background = (element: Element): number[] => Array.from((element as HTMLCanvasElement).getContext('2d')!.getImageData(2, 2, 1, 1).data)
-    await expect.poll(() => stage.evaluate(background)).toEqual([26, 32, 42, 255])
-
-    await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
-    const range = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
-    await expect(sheet().locator('.sk-range-line')).toHaveText('반경 6px 안의 피격자가 맞음 · 피격자 거리 16px')
-    await expect(range).toHaveAttribute('data-drawn-radius', '6.00')
-    await expect.poll(() => range.evaluate(background)).toEqual([26, 32, 42, 255])
-  } finally {
-    await page.evaluate(() => window.dispatchEvent(new Event('wb-test-restore-arc')))
-  }
+test('a quarter-view projectile is as large on the stage as the game judges it, and hits there', async () => {
+  await open(/용암 탄/)
+  await expect(sheet().locator('.ss-said')).toHaveText(/ · \d+번 컷에 맞음$/)
+  const ball = sheet().getByRole('button', { name: '탄 크기와 그림' })
+  const before = await px(ball)
+  // One more pixel of radius is two more across, at the stage's whole zoom.
+  await ball.press('ArrowRight')
+  await expect.poll(() => read<SkillFile>(join(game, 'assets/skills/bolt/skill.json')).combat?.delivery).toMatchObject({ radius: 7 })
+  const zoom = ((await px(ball)).width - before.width) / 2
+  expect(zoom).toBeGreaterThanOrEqual(1)
+  expect(before.width).toBe(12 * zoom)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => read<SkillFile>(join(game, 'assets/skills/bolt/skill.json')).combat?.delivery).toMatchObject({ radius: 6 })
 })
 
-test('a projectile’s card still offers to move and save the target’s hurt box (W8-H1 review P2-4)', async () => {
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-  await page.getByRole('button', { name: /용암 탄/ }).first().click()
-  await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
-  const card = sheet().getByRole('region', { name: '공격 물체' })
-  await expect(card).toContainText('공격 물체의 원으로 맞힘')
-  await expect(card).toContainText('동굴 박쥐의 피격 범위가 몸 높이에 있음')
-  await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
-  await expect(card).toContainText('16×16 · 저장 전')
-  await card.getByRole('button', { name: '되돌리기' }).click()
-  await expect(card).toContainText('피격 범위가 몸 높이에 있음')
+test('a projectile still offers to move and save the target’s hurt box (W8-H1 review P2-4)', async () => {
+  await open(/용암 탄/)
+  const ask = await openHurt()
+  await expect(ask).toContainText('동굴 박쥐의 맞는 범위를 끌어서 고칩니다')
+  const before = await px(sheet().getByRole('button', { name: '맞는 범위', exact: true }))
+  await ask.getByRole('button', { name: '발밑으로 옮기기' }).click()
+  await expect(ask).toContainText('등록 캐릭터 파일을 고침')
+  await expect(ask).toContainText('동굴 박쥐을 맞히는 모든 스킬에 쓰임')
+  expect((await px(sheet().getByRole('button', { name: '맞는 범위', exact: true }))).width).toBeCloseTo(before.width * 16 / 24, 0)
+  await ask.getByRole('button', { name: '되돌리기' }).click()
+  await expect(ask).toHaveCount(0)
+  expect(Object.values(batMotions()).every((motion) => motion.hurtboxes?.[0].box.width === 24)).toBe(true)
 })
 
 test('a box drawn by hand comes back after the skill was saved as a projectile and made a melee again (close check P1-2)', async () => {
   const file = (): SkillFile => read<SkillFile>(join(game, 'assets/skills/swing/skill.json'))
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-  await page.getByRole('button', { name: /지팡이 휘두르기/ }).first().click()
-  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
-  await values.getByRole('button', { name: /^기본/ }).click()
-  await values.getByLabel('스킬 공격 방식').selectOption('projectile')
+  await open(/지팡이 휘두르기/)
+  await pickWay('쏘기')
   await expect(sheet()).toContainText('공격 범위 1개는')
   await expect.poll(() => file().hitboxes).toEqual([])
-  await values.getByLabel('스킬 공격 방식').selectOption('melee')
+  await pickWay('때리기')
   await expect.poll(() => file().hitboxes?.[0]?.box).toEqual({ x: 40, y: -36, width: 60, height: 12 })
   // The notice says what happened now, not that the box will go (close check 2 P2-2).
   await expect(sheet()).toContainText('공격 범위 1개 되살림')
   await expect(sheet()).not.toContainText('저장하면 빠짐')
 })
 
-test('a kept box the narrowed active frames no longer hold is named, and why (close check 2)', async () => {
+test('a kept box that begins before the shot was moved to is named, and why (close check 2)', async () => {
   const file = (): SkillFile => read<SkillFile>(join(game, 'assets/skills/pair/skill.json'))
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-  await page.getByRole('button', { name: /두 상자 휘두르기/ }).first().click()
-  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
-  await values.getByRole('button', { name: /^기본/ }).click()
-  await values.getByLabel('스킬 공격 방식').selectOption('projectile')
+  await open(/두 상자 휘두르기/)
+  await pickWay('쏘기')
   await expect.poll(() => file().hitboxes).toEqual([])
-  await values.getByRole('button', { name: /^발동/ }).click()
-  await values.getByLabel('발동 끝').selectOption('4')
-  await expect.poll(() => file().activeEnd).toBe(4)
-  await values.getByLabel('스킬 공격 방식').selectOption('melee')
-  await expect(sheet()).toContainText('공격 범위 1개 되살림 · 상자 1(4~6번)은 판정 구간(4~5번) 밖이라 못 되살림')
+  await timeline().locator('[data-shot="0"]').press('ArrowRight')
+  await expect.poll(() => file().activeStart).toBe(4)
+  await pickWay('때리기')
+  await expect(sheet()).toContainText('공격 범위 1개 되살림 · 상자 1(4~6번)은 판정 구간(5~6번) 밖이라 못 되살림')
   await expect.poll(() => file().hitboxes?.map((b) => b.id)).toEqual(['b'])
 })
 
 test('a quarter-view skill screen puts body-height boxes on the floor at the feet', async () => {
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-  await page.getByRole('button', { name: /발 구르기/ }).first().click()
-  await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
-  await expect(sheet().getByRole('img', { name: /공격 범위 편집 무대/ })).toBeVisible()
-  await expect(sheet().getByText('위보기 · 발밑 바닥 자리', { exact: true })).toBeVisible()
+  await open(/발 구르기/)
   // The game judges on the floor: the body-height box never meets the bat's body-height box turned round.
-  const line = sheet().locator('.sk-range-line')
-  await expect(line).toContainText('안 닿음')
+  const said = sheet().locator('.ss-said')
+  await expect(said).toContainText('안 닿음')
   await capture('w8-H1-range-before.png')
-
-  const card = sheet().getByRole('region', { name: '범위 값' })
-  await expect(card).toContainText('상자 1이 몸 높이에 있음')
-  await expect(card).toContainText('동굴 박쥐의 피격 범위가 몸 높이에 있음')
-  await card.getByRole('button', { name: '발밑으로 옮기기' }).first().click()
-  await expect(card).toContainText('x 8 y -14 폭 24 높이 28')
-  await expect(card).not.toContainText('상자 1이 통째로')
+  await expect(sheet().getByText('때리는 상자가 몸 높이에 있음 · 이 게임은 발밑으로 판정')).toBeVisible()
+  await sheet().getByRole('button', { name: '발밑으로 옮기기' }).click()
   // The skill saves by itself, with the box at the feet.
   await expect.poll(() => skillFile().hitboxes?.[0].box).toEqual({ x: 8, y: -14, width: 24, height: 28 })
-  await expect(line).toContainText('처음 닿는 그림')
+  await expect(sheet().getByText('때리는 상자가 몸 높이에 있음')).toHaveCount(0)
 
   // The hurt box waits for 저장 (it is the character's file, used by every skill that hits the bat).
-  await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
-  await expect(card).not.toContainText('피격 범위가 몸 높이에 있음')
-  await expect(card).toContainText('16×16 · 저장 전')
+  const ask = await openHurt()
+  await ask.getByRole('button', { name: '발밑으로 옮기기' }).click()
+  await expect(ask.getByRole('button', { name: '발밑으로 옮기기' })).toHaveCount(0)
+  const hurt = sheet().getByRole('button', { name: '맞는 범위', exact: true })
+  const zoom = (await px(hurt)).width / 16
   // Drag the bat's box 4px down the screen. The bat faces back, so from above its box is turned round: down on screen is
-  // a smaller y in its own terms (W8-H1 review P3-1). Its feet are at stage (74, 78): the attacker's feet at 12 + 72 ÷ 2,
-  // 26px apart; the bat's 72px picture over the feet line.
-  await sheet().getByRole('group', { name: '도구' }).getByRole('button', { name: '피격 범위', exact: true }).click()
-  const stage = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
-  const scale = Number((await sheet().locator('.fx-stage-bar').textContent())?.match(/([\d.]+)배/)?.[1])
-  const at = await stage.boundingBox()
-  if (!at || !scale) throw new Error('stage not laid out')
-  await page.mouse.move(at.x + 74 * scale, at.y + 78 * scale)
+  // a smaller y in its own terms (W8-H1 review P3-1).
+  const at = (await hurt.boundingBox())!
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
   await page.mouse.down()
-  await page.mouse.move(at.x + 74 * scale, at.y + 82 * scale, { steps: 4 })
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + 4 * zoom, { steps: 4 })
   await page.mouse.up()
-  await card.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(card).toContainText('피격 범위 저장함')
-  const saved = batMotions()
-  const changed = Object.values(saved).filter((motion) => motion.hurtboxes?.[0].box.width === 16)
+  expect(Object.values(batMotions()).every((motion) => motion.hurtboxes?.[0].box.width === 24)).toBe(true)
+  await ask.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(ask).toHaveCount(0)
+  const changed = Object.values(batMotions()).filter((motion) => motion.hurtboxes?.[0].box.width === 16)
   expect(changed).toHaveLength(1)
   expect(changed[0].hurtboxes?.[0].box).toEqual({ x: -8, y: -12, width: 16, height: 16 })
-  await expect(line).toContainText('처음 닿는 그림')
+  await expect(said).toHaveText(/ · \d+번 컷에 맞음$/)
   await capture('w8-H1-range-after.png')
-  await expect(line).toContainText('동굴 박쥐(26px)에 처음 닿는 그림')
 
-  const views = sheet().getByRole('group', { name: '보기' })
-  await views.getByRole('button', { name: '앱에서 미리 보기' }).click()
-  await sheet().getByRole('group', { name: '무대 아래 탭' }).getByRole('button', { name: '조건 바꿔 돌리기' }).click()
+  await timeline().getByRole('group', { name: '아래 보기' }).getByRole('button', { name: '조건 바꿔 돌리기' }).click()
   const sweep = sheet().getByRole('region', { name: '조건 바꿔 돌리기' })
   await sweep.getByRole('button', { name: '돌리기' }).click()
   await sweep.getByRole('button', { name: /^거리 96px · HP 30 · 빗나감/ }).click()
-  await views.getByRole('button', { name: '공격 범위', exact: true }).click()
-  await expect(line).toContainText('동굴 박쥐(96px)에 안 닿음')
+  await expect(said).toHaveText('6칸 거리 · 안 닿음')
 })

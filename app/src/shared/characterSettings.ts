@@ -7,8 +7,8 @@ import { FieldReader, PLAY_ID, isRecord } from './validators'
 export const CHARACTER_SETTINGS_FILE = 'workbench-characters.json'
 export const CHARACTER_STATES = ['idle', 'move', 'jump', 'land', 'hit', 'defeat'] as const
 export type CharacterState = typeof CHARACTER_STATES[number]
-/** Arrows and Space move, R starts again. */
-export const SKILL_KEYS = ['Q', 'W', 'E', 'A', 'S', 'D', 'Shift', 'Z', 'X', 'C'] as const
+/** Arrows and Space move, R starts again. An app from before W158 skips the two mouse buttons. */
+export const SKILL_KEYS = ['Q', 'W', 'E', 'A', 'S', 'D', 'Shift', 'Z', 'X', 'C', 'MouseLeft', 'MouseRight'] as const
 export type SkillKey = typeof SKILL_KEYS[number]
 
 /** `to`: the farthest distance in cells at which this skill is used. */

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { findSkillMotion, parseSkill, type SkillFile } from '../../shared/playAssets'
 import type { SkillBoxFrame, SkillBoxParts, SkillBoxPartsResult, SkillBoxProposalInput, SkillBoxProposalResult } from '../../shared/skillAgentTools'
 import type { CombatBox } from '../../shared/combat'
+import { MAX_BOX } from '../../shared/play/types'
 import type { MotionView } from '../../shared/contracts/assets'
 import { weaponItem } from '../assets/equipment'
 import { readAssetLayout } from '../assets/layout'
@@ -119,8 +120,8 @@ function bounds(points: Point[], width: number, height: number, groundY?: number
   }
   const box = { x: Math.round(x - width / 2), y: y - (groundY ?? height), width: right - x, height: bottom - y,
     ...(groundY === undefined ? {} : { groundY }) }
-  if (Math.abs(box.x) > 256 || Math.abs(box.y) > 256 || box.width > 256 || box.height > 256) {
-    throw new Error('그림의 범위가 상자로 저장할 수 있는 크기(256px)를 넘습니다.')
+  if (Math.abs(box.x) > MAX_BOX || Math.abs(box.y) > MAX_BOX || box.width > MAX_BOX || box.height > MAX_BOX) {
+    throw new Error(`그림의 범위가 상자로 저장할 수 있는 크기(${MAX_BOX}px)를 넘습니다.`)
   }
   return box
 }

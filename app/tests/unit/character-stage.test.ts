@@ -6,7 +6,7 @@ import * as stage from '../../src/shared/characterStage'
 import { castSkill, enemyPlan, isSafe, stageBody, stepStage, type StageFighter, type StageInput, type StageWorld } from '../../src/shared/stageFight'
 import { DEFAULT_SCENE } from '../../src/shared/combat'
 import { parseSkill, skillDefinition } from '../../src/shared/playAssets'
-import type { SkillFile } from '../../src/shared/play/types'
+import { DEFAULT_COMBAT, type SkillFile } from '../../src/shared/play/types'
 import { edgeColor } from '../../src/renderer/assets/character/stagePicture'
 
 const motion = (name: string, frameCount = 4, extra: Partial<stage.StageMotion> = {}): stage.StageMotion =>
@@ -59,12 +59,34 @@ describe('changing the settings', () => {
     expect(stage.setMotion({ motions: { move: '뛰기' } }, 'move', null)).toEqual({})
     expect(stage.setFlag({ shadow: true }, 'shadow', false)).toEqual({})
   })
+  it('gives a new close attack the box of the body, and a roll or a shot none', () => {
+    const box = { x: 2, y: -260, width: 209, height: 258 }
+    const made = (name: string): SkillFile => stage.skillFromMotion('giant', motion(name), 'side', box)
+    expect(made('내려치기').hitboxes?.map((entry) => entry.box)).toEqual([box])
+    expect(made('구르기').hitboxes).toEqual([])
+    expect(made('쏘기').hitboxes).toEqual([])
+  })
   it('keeps the bands in order and never past their neighbours', () => {
     const bands = [{ skill: 'a', to: 2 }, { skill: 'b', to: 6 }]
     expect(stage.moveDistance(bands, 0, 9)[0].to).toBe(5.5)
     expect(stage.moveDistance(bands, 1, 0)[1].to).toBe(2.5)
     expect(stage.putAtDistance(bands, 2, 'c', 3)).toEqual([...bands, { skill: 'c', to: 6.5 }])
     expect(stage.putAtDistance(bands, 0, 'c', 3)[0]).toEqual({ skill: 'c', to: 2 })
+  })
+  it('shortens a band to how far a close attack goes, only when it is put there', () => {
+    const bands = [{ skill: 'a', to: 4 }, { skill: 'b', to: 12 }]
+    expect(stage.putAtDistance(bands, 0, 'c', 3, 2.3)).toEqual([{ skill: 'c', to: 2 }, bands[1]])
+    expect(stage.putAtDistance(bands, 0, 'c', 3, 6)[0].to).toBe(4)
+    expect(stage.putAtDistance(bands, 1, 'c', 3, 2)[1].to).toBe(4.5)
+    expect(stage.putAtDistance(bands.slice(0, 1), 1, 'c', 9, 6)[1].to).toBe(6)
+    expect(stage.putAtDistance(bands, 0, 'a', 3, 2)).toEqual(bands)
+  })
+  it('knows how far a close attack goes, and nothing about a thrown one', () => {
+    const skill = (kind: 'melee' | 'dash' | 'projectile'): SkillFile => ({ version: 2, hitboxes: [{ id: 'x', from: 0, to: 0, group: 1, box: { x: 4, y: -9, width: 36, height: 9 } }],
+      combat: { ...DEFAULT_COMBAT, dashDistance: 64, delivery: { kind, speed: 1, radius: 1, lifetimeMs: 1, pierce: false } } } as unknown as SkillFile)
+    expect(stage.closeReach(skill('melee'), 32)).toBe(1.25)
+    expect(stage.closeReach(skill('dash'), 32)).toBe(3.25)
+    expect(stage.closeReach(skill('projectile'), 32)).toBeUndefined()
   })
   it('splits the health into at most three phases and copies the attacks in use', () => {
     const plain = [{ skill: 'a', to: 2 }]

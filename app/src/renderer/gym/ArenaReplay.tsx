@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { idleMotion } from '../../shared/motionUse'
 import type { CharacterView, MotionView, StageTarget, WeaponItem } from '../../shared/types'
 import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, legacyArenaDelivery, simulateArena, stepArena, type ArenaInput, type ArenaScene, type ArenaState, type CombatEvent } from '../../shared/arena'
-import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
+import { activeHurtboxes, arenaRules, warnShapes } from '../../shared/arenaCombat'
+import { castLead, castLength } from '../../shared/play/combatPrimitives'
 import { effectMirrored } from '../../shared/effectPixels'
 import { rectangle } from '../../shared/arenaGeometry'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
@@ -17,6 +18,7 @@ import { Playhead, usePlayhead } from './playback'
 import { useBitmaps, useOwnedBitmaps } from './stageAssets'
 import { sprite } from './effectsDraw'
 import { drawEffect, type EffectDrawOptions } from './playDraw'
+import { atShot, drawWarning, trailStamps } from './skillExtras'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { attachedEffectEvents, combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
 
@@ -231,7 +233,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       ? at >= state.time || !livePoses.current.length ? state : sampleArena(livePoses.current, at, state.time)
       : sampleArena(replay, at, arena.durationMs)
     const attackDuration = durations.reduce((a, b) => a + b, 0)
-    const castMs = Math.max(skill.cooldownMs, attackDuration + c.recoveryMs)
+    const castMs = Math.max(skill.cooldownMs, castLead(skill) + castLength(skill, durations) + c.recoveryMs)
     const castLog = live ? log ?? [] : replay.at(-1)?.eventsV2 ?? []
     const motionEnds = new Map<number, number>()
     for (const pose of live ? [...livePoses.current, state] : replay) {
@@ -329,16 +331,26 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
           const spawn = log?.find((event) => event.kind === 'spawn' && event.attackId === shot.id)
           const layers = body.version === 2 && spawn && log ? { ...combatLayerOptions(skill, null, spawn, log, (at, id) => layerSample(at, id, shot.id), weaponAt, weaponEndAt),
             trailAt: (age: number) => trail(shot.born + age) } : {}
-          drawEffect(ctx, body, age, shot, { seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [],
-            sheets: effectImages, projectileBody: true, pass, palettes, untilEnd: d.lifetimeMs, ...layers })
+          atShot(ctx, skill, view, shot, () => drawEffect(ctx, body, age, shot, { seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [],
+            sheets: effectImages, projectileBody: true, pass, palettes, untilEnd: d.lifetimeMs, ...layers }))
         } else if (pass === 'front') {
-          ctx.beginPath(); ctx.arc(shot.x, shot.y, d.radius, 0, Math.PI * 2)
-          ctx.fillStyle = '#d4d4d5'; ctx.fill()
+          atShot(ctx, skill, view, shot, () => {
+            ctx.beginPath(); ctx.arc(shot.x, shot.y, d.radius, 0, Math.PI * 2)
+            ctx.fillStyle = '#d4d4d5'; ctx.fill()
+          })
         }
         if (shot.kind !== 'area' && pass === 'front' && boxes && !state.attackShapes && annotations) drawCombatShapes(annotations, [{ kind: 'circle', x: shot.x, y: shot.y, radius: d.radius }], 'attack', undefined, overlay)
       }
     }
     const hpLabels: { text: string; x: number; y: number }[] = []
+    drawWarning(ctx, warnShapes(state, arena, skill, durations, view), state.time)
+    for (const { pose, alpha } of trailStamps<ArenaPose>(skill, durations, live ? livePoses.current : replay, state.time, (old) => old.clock)) {
+      const old = trail(pose.time)
+      if (!old) continue
+      ctx.save(); ctx.translate(old.x, old.y); ctx.scale(old.scale, old.scale)
+      sprite(ctx, old.actor, old.frame, 0, 0, old.flip, 0, alpha)
+      ctx.restore()
+    }
     drawShots('behind')
     drawEffects('behind')
     for (const t of [...state.targets].sort((a, b) => a.y - b.y)) {

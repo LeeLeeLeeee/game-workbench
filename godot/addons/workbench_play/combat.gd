@@ -1,5 +1,7 @@
 extends RefCounted
 # The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
+## A cast's first shot has the cast's own number; the others are this much apart, so no two share one.
+const SHOT_IDS := 1000000
 var runtime
 var rules: Dictionary
 
@@ -97,11 +99,12 @@ func anchor_at(keys: Array, frame: int) -> Vector2:
 		result = vec(key)
 	return result
 
-func log_event(cast: Dictionary, kind: String, label: String, extra := {}, target = null, anchor := ""):
+func log_event(cast: Dictionary, kind: String, label: String, extra := {}, target = null, anchor := "", from = null):
 	var s: Dictionary = runtime.state
 	var skill: Dictionary = runtime.skill
 	var attacker := vec(s)
-	var projectile = point(vec(cast.shot)) if cast.shot else null
+	var shot = from if from else cast.shot
+	var projectile = point(vec(shot)) if shot else null
 	var hit = extra.get("contact")
 	var position = hit if hit else point(vec(target)) if target else projectile if projectile else point(attacker)
 	var names: Dictionary = skill.get("anchors", {})
@@ -113,7 +116,7 @@ func log_event(cast: Dictionary, kind: String, label: String, extra := {}, targe
 	anchors.ground = {"x":ground.x,"y":rules.get("floorY", attacker.y)} if rules.view == "side" else ground
 	s.eventSeq = s.get("eventSeq", 0) + 1
 	var e := {"time":s.time,"timeMs":s.time,"seq":s.eventSeq,"frame":null,"animFrame":cast.animFrame,"kind":kind,"label":label,
-		"castId":cast.id,"attackerId":"attacker","attackId":cast.id,"skillId":skill.id,"group":null,"targetId":target.id if target else null,
+		"castId":cast.id,"attackerId":"attacker","attackId":from.id if from else cast.id,"skillId":skill.id,"group":null,"targetId":target.id if target else null,
 		"x":position.x,"y":position.y,"view":rules.view,"direction":point(cast.facing),"anchors":anchors,"contact":null,
 		"attackShape":null,"hurtShape":null,"attackShapeId":null,"hurtShapeId":null,"hpBefore":null,"hpAfter":null}
 	if target: e.target = target.id
@@ -153,6 +156,12 @@ func execute_feedback(targets: Array, before_clocks: bool):
 		s.events.append(e)
 	s.pendingFeedback = waiting
 
+## The shot an event tells about; the cast's last one for the rest.
+func shot_of(cast: Dictionary, event: Dictionary):
+	for shot in cast.shots:
+		if shot.id == event.get("attackId"): return shot
+	return cast.shot
+
 func finish(cast: Dictionary):
 	cast.done = true
 	if not cast.hit and not is_roll(runtime.skill, runtime.delivery): log_event(cast, "miss", "빗나감")
@@ -162,11 +171,86 @@ static func is_roll(skill: Dictionary, delivery: Dictionary) -> bool:
 	return delivery.kind == "dash" and skill.get("hitboxes", [1] if skill.has("hitbox") else []).is_empty()
 
 ## Whether an attack comes from the side this target looks to: a shot from where it flies in, the rest from the attacker.
-func from_front(cast: Dictionary, t: Dictionary) -> bool:
-	var shot = cast.shot
+func from_front(shot, t: Dictionary) -> bool:
 	var from := vec(runtime.state) - vec(t)
 	if shot and shot.kind == "projectile": from = -Vector2(shot.vx, shot.vy)
 	return (from.x * t.facing.x if rules.view == "side" else from.dot(t.facing)) >= 0.0
+
+## How long the attacker stands on its first frame before the motion begins (a warning that starts below 0).
+static func lead_ms(definition: Dictionary) -> int:
+	return maxi(0, -int(definition.get("warn", {}).get("fromMs", 0)))
+
+## The shots of one cast; anything but a projectile makes one.
+static func shots_of(definition: Dictionary, delivery: Dictionary) -> Dictionary:
+	var shots: Dictionary = definition.get("shots", {}) if delivery.kind == "projectile" else {}
+	return {"count":int(shots.get("count", 1)),"spreadDeg":float(shots.get("spreadDeg", 0)),"gapMs":int(shots.get("gapMs", 0))}
+
+## How far shot `index` turns from where the cast aims, in degrees. A full circle keeps the first and last apart.
+static func shot_angle(index: int, shots: Dictionary) -> float:
+	if shots.count < 2: return 0.0
+	if shots.spreadDeg == 360.0: return index * 360.0 / shots.count - 180.0
+	return (index / float(shots.count - 1) - 0.5) * shots.spreadDeg
+
+func _until(frame: int) -> int:
+	return runtime.durations.slice(0, frame).reduce(func(sum, ms): return sum + ms, 0)
+
+## Where shot `index` of a cast starts and which way it goes, in the frame it leaves in.
+func shot_start(cast: Dictionary, frame: int, index: int) -> Dictionary:
+	var s := vec(runtime.state)
+	var d: Dictionary = runtime.delivery
+	var side: bool = rules.view == "side"
+	var mouse: bool = runtime.combat.get("aim") == "mouse"
+	var at: Vector2 = vec(cast.aim) if d.kind == "area" else s
+	var name = d.get("origin")
+	var keys: Dictionary = runtime.skill.get("anchors", {})
+	if name and keys.has(name): at = placed(s, anchor_at(keys[name], frame), cast.facing)
+	var first = cast.get("way")
+	if first == null:
+		var to := Vector2(cast.aim.x - at.x, 0.0 if side and not mouse else cast.aim.y - at.y)
+		# The pointer between the body and the place shots leave from must not turn the shot back.
+		first = cast.facing if mouse and to.dot(vec(cast.aim) - s) <= 0.0 else direction(to.x, to.y, cast.facing)
+	var turn := deg_to_rad(shot_angle(index, shots_of(runtime.combat, d))) * (-1.0 if side and cast.facing.x < 0 else 1.0)
+	return {"at":at,"way":first.rotated(turn) if turn else first,"first":first}
+
+## What the attack on show will reach, while its warning lasts: the boxes, the way each shot flies, or the ground it covers.
+func warn_shapes() -> Array:
+	var s: Dictionary = runtime.state
+	var c: Dictionary = runtime.combat
+	var d: Dictionary = runtime.delivery
+	var skill: Dictionary = runtime.skill
+	var warn = c.get("warn")
+	if not warn or s.casts.is_empty(): return []
+	var cast: Dictionary = s.casts.back()
+	if cast.clock < warn.fromMs or cast.clock >= mini(int(warn.toMs), _until(runtime.durations.size())): return []
+	var start := _until(skill.activeStart)
+	var shapes := []
+	if d.kind in ["dash", "melee"]:
+		var moved := func(at: int) -> float: return c.dashDistance * clampf((at - start) / float(c.dashMs), 0.0, 1.0) if d.kind == "dash" else 0.0
+		for entry in skill.get("hitboxes", []):
+			var near: float = moved.call(maxi(start, _until(entry.from))) - moved.call(cast.clock)
+			var far: float = moved.call(mini(_until(skill.activeEnd + 1), _until(entry.to + 1)) - 1) - moved.call(cast.clock)
+			var box: Dictionary = entry.box
+			var origin := vec(s)
+			if rules.has("attackBoxY"): origin.y += rules.attackBoxY.call(skill.get("motion", ""), box)
+			shapes.append(rect({"x":box.x + near,"y":box.y,"width":box.width + far - near,"height":box.height}, origin, cast.facing))
+		return shapes
+	var shots := shots_of(c, d)
+	var reach: float = d.speed * d.lifetimeMs / 1000.0
+	var step := maxf(4.0, d.radius)
+	for i in shots.count:
+		var shot := shot_start(cast, runtime.anim_frame(start + i * shots.gapMs, runtime.durations), i)
+		var at: Vector2 = shot.at
+		var way: Vector2 = shot.way
+		if d.kind == "area":
+			shapes.append({"kind":"circle","x":at.x,"y":at.y,"radius":d.radius})
+			continue
+		var length := 0.0
+		while length < reach and not runtime.blocked(at.x + way.x * length, at.y + way.y * length, d.radius): length += step
+		var across: Vector2 = way.orthogonal() * d.radius
+		var from: Vector2 = at - way * d.radius
+		var to: Vector2 = at + way * (minf(length, reach) + d.radius)
+		shapes.append({"kind":"rect","corners":[from + across, to + across, to - across, from - across].map(point)})
+	return shapes
 
 func hurt_shapes(t: Dictionary) -> Array:
 	var reaction = t.get("reactions", rules.get("reactions", {})).get(t.get("reaction", ""))
@@ -196,11 +280,12 @@ func object_hit_groups(skill: Dictionary, age: int, lifetime: int) -> Array:
 	groups.sort()
 	return groups
 
-func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -> bool:
+func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, shot = null) -> bool:
 	var s: Dictionary = runtime.state
 	var c: Dictionary = runtime.combat
 	var d: Dictionary = runtime.delivery
 	var skill: Dictionary = runtime.skill
+	var contacts: Dictionary = shot.contacts if shot else cast.contacts
 	var amount: float = skill.damage
 	if skill.version == 2:
 		for hit in skill.get("hits", []):
@@ -215,16 +300,16 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -
 			var t: Dictionary = victim.target
 			if t.hp <= 0: continue
 			var key: String = str(group) + ":" + t.id
-			var prior = cast.shot.hits.get(t.id, 0) if cast.shot else 0
-			var legacy_multi = cast.shot and skill.version == 1 and d.maxHits > 1
-			if cast.contacts.has(key) and (not legacy_multi or prior >= d.maxHits or s.time - cast.contacts[key] < d.intervalMs): continue
+			var prior = shot.hits.get(t.id, 0) if shot else 0
+			var legacy_multi = shot and skill.version == 1 and d.maxHits > 1
+			if contacts.has(key) and (not legacy_multi or prior >= d.maxHits or s.time - contacts[key] < d.intervalMs): continue
 			for hurt in victim.shapes:
 				var hit = contact(attack.shape, hurt.shape)
 				if not hit: continue
-				cast.contacts[key] = s.time
-				if cast.shot: cast.shot.hits[t.id] = prior + 1
+				contacts[key] = s.time
+				if shot: shot.hits[t.id] = prior + 1
 				var invincible = t.defense == "invincible" and s.time < t.invincibleMs
-				var block: bool = t.defense == "block" and from_front(cast, t)
+				var block: bool = t.defense == "block" and from_front(shot, t)
 				var hp: int = t.hp
 				var kind: String = "invincible" if invincible else "block" if block else "hit"
 				var rate: float = 1.0 - t.blockPercent / 100.0 if block else 1.0
@@ -240,7 +325,7 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -
 					"attackShapeId":attack.id,"hurtShapeId":hurt.id,"hpBefore":hp,"hpAfter":t.hp,"damage":hp-t.hp}
 				var contact_info := info.duplicate()
 				if not replaces.is_empty(): contact_info.replaces = replaces
-				log_event(cast, kind, "%s · %s −%s" % [t.id, "무적" if invincible else "방어" if block else "명중", info.damage], contact_info, t)
+				log_event(cast, kind, "%s · %s −%s" % [t.id, "무적" if invincible else "방어" if block else "명중", info.damage], contact_info, t, "", shot)
 				t.hits += 1
 				t.lastHit = s.time
 				if not invincible:
@@ -258,7 +343,7 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -
 					if t.hp == 0:
 						info = info.duplicate()
 						info.merge({"hpBefore":0,"damage":0,"causeSeq":s.eventSeq}, true)
-						log_event(cast, "kill", t.id + " · 사망", info, t)
+						log_event(cast, "kill", t.id + " · 사망", info, t, "", shot)
 				if d.kind == "projectile" and not d.pierce: return true
 				break
 	return false
@@ -276,6 +361,8 @@ func step(input: Dictionary):
 	var total: int = times.reduce(func(sum, ms): return sum + ms, 0)
 	var start: int = times.slice(0, skill.activeStart).reduce(func(sum, ms): return sum + ms, 0)
 	var end: int = times.slice(0, skill.activeEnd+1).reduce(func(sum, ms): return sum + ms, 0)
+	var shots := shots_of(c, d)
+	var length := maxi(total, start + (shots.count - 1) * shots.gapMs)
 	var casts: Array = s.casts
 	var targets: Array = s.targets.duplicate()
 	targets.sort_custom(func(a,b): return a.id < b.id)
@@ -301,13 +388,13 @@ func step(input: Dictionary):
 			log_event(k.cast, "wall", "벽/프롭 정지", {}, t)
 	var last = casts.back() if casts.size() else null
 	var frozen: bool = time <= s.stopUntil and s.stopUntil > 0
-	var advance = last and time > last.time and time > s.stopUntil and last.clock < total + c.recoveryMs
+	var advance = last and time > last.time and time > s.stopUntil and last.clock < length + c.recoveryMs
 	if advance: last.clock += 1
-	if last and not last.ready and not frozen and time >= last.time+skill.cooldownMs and last.clock >= total+c.recoveryMs:
+	if last and not last.ready and not frozen and time >= last.time+skill.cooldownMs and last.clock >= length+c.recoveryMs:
 		last.ready = true
 		log_event(last, "ready", "다시 시전 가능")
 	s.aimX = input.aimX
-	s.aimY = s.y if side else input.aimY
+	s.aimY = s.y if side and not (d.kind == "projectile" and c.get("aim") == "mouse") else input.aimY
 	if not frozen and (not last or last.ready):
 		if input.dx or (not side and input.dy):
 			var movement := direction(input.dx, 0 if side else input.dy)
@@ -316,8 +403,8 @@ func step(input: Dictionary):
 			s.serial += 1
 			s.castAt = time
 			s.facing = direction(s.aimX-s.x, 0 if side else s.aimY-s.y, s.facing)
-			var cast := {"id":s.serial,"time":time,"clock":0,"animFrame":0,"facing":s.facing,"aim":{"x":s.aimX,"y":s.aimY},
-				"hit":false,"done":false,"ready":false,"shot":null,"contacts":{}}
+			var cast := {"id":s.serial,"time":time,"clock":-lead_ms(c),"animFrame":0,"facing":s.facing,"aim":{"x":s.aimX,"y":s.aimY},
+				"hit":false,"done":false,"ready":false,"begun":false,"shot":null,"shots":[],"contacts":{}}
 			casts.append(cast)
 			log_event(cast, "cast", "시전")
 	var current = casts.back() if casts.size() else null
@@ -330,24 +417,24 @@ func step(input: Dictionary):
 	s.attackShapes = []
 	for cast in casts:
 		var frame: int = runtime.anim_frame(cast.clock, times)
-		var entered: bool = cast.time == time or cast.animFrame != frame
+		var entered: bool = cast.clock >= 0 and (not cast.begun or cast.animFrame != frame)
+		cast.begun = cast.begun or entered
 		cast.animFrame = frame
-		if entered and cast.clock < total and skill.version == 2:
+		if entered and cast.clock < length and skill.version == 2:
 			for motion in skill.get("motionEvents", []):
 				if motion.frame == frame:
 					log_event(cast, "motion", motion.id, {"motionId":motion.id}, null, motion.get("anchor", ""))
 		if cast.done or cast.clock < start: continue
-		if (direct and cast.clock >= end) or (cast.shot and time-cast.shot.born >= d.lifetimeMs):
+		if direct and cast.clock >= end:
 			finish(cast)
 			continue
-		if not cast.shot and not direct:
-			var origin: Vector2 = vec(cast.aim) if d.kind == "area" else vec(s)
-			var name = d.get("origin")
-			var keys: Dictionary = skill.get("anchors", {})
-			if name and keys.has(name): origin = placed(vec(s), anchor_at(keys[name], frame), cast.facing)
-			var aim := direction(cast.aim.x-origin.x, 0 if side else cast.aim.y-origin.y, cast.facing)
-			cast.shot = {"x":origin.x,"y":origin.y,"id":cast.id,"kind":d.kind,"born":time,"vx":aim.x*d.speed/1000.0,"vy":aim.y*d.speed/1000.0,"hits":{}}
-			log_event(cast, "spawn", "장판 생성" if d.kind == "area" else "투사체 생성")
+		while not direct and cast.shots.size() < shots.count and cast.clock >= start + cast.shots.size() * shots.gapMs:
+			var index: int = cast.shots.size()
+			var shot := shot_start(cast, frame, index)
+			cast.way = shot.first
+			cast.shot = {"x":shot.at.x,"y":shot.at.y,"id":cast.id + index * SHOT_IDS,"kind":d.kind,"born":time,"vx":shot.way.x*d.speed/1000.0,"vy":shot.way.y*d.speed/1000.0,"hits":{},"contacts":{},"done":false}
+			cast.shots.append(cast.shot)
+			log_event(cast, "spawn", "장판 생성" if d.kind == "area" else "투사체 생성", {}, null, "", cast.shot)
 		if direct:
 			var boxes: Array = skill.get("hitboxes", [{"id":"legacy","from":skill.activeStart,"to":skill.activeEnd,"group":1,"box":skill.hitbox}] if skill.has("hitbox") else [])
 			var groups := {}
@@ -363,27 +450,32 @@ func step(input: Dictionary):
 			order.sort()
 			for group in order: apply_group(cast, group, groups[group], victims)
 			continue
-		var shot: Dictionary = cast.shot
-		var groups := object_hit_groups(skill, time - int(shot.born), d.lifetimeMs)
-		var steps: int = 0 if time == shot.born or d.kind == "area" else maxi(1, ceili(sqrt(shot.vx*shot.vx+shot.vy*shot.vy)/2))
-		for i in maxi(1, steps):
-			if steps:
-				shot.x += shot.vx / steps
-				shot.y += shot.vy / steps
-			var shape := {"kind":"circle","x":shot.x,"y":shot.y,"radius":d.radius}
-			if d.kind == "projectile" and runtime.blocked(shot.x, shot.y, d.radius):
-				log_event(cast, "wall", "투사체 · 지형에서 소멸", {"attackShape":shape,"attackShapeId":str(shot.id)})
-				finish(cast)
-				break
-			for group in groups:
-				if apply_group(cast, group, [{"id":str(shot.id),"shape":shape}], victims):
-					finish(cast)
+		for shot in cast.shots:
+			if shot.done: continue
+			if time - shot.born >= d.lifetimeMs:
+				shot.done = true
+				continue
+			var groups := object_hit_groups(skill, time - int(shot.born), d.lifetimeMs)
+			var steps: int = 0 if time == shot.born or d.kind == "area" else maxi(1, ceili(sqrt(shot.vx*shot.vx+shot.vy*shot.vy)/2))
+			for i in maxi(1, steps):
+				if steps:
+					shot.x += shot.vx / steps
+					shot.y += shot.vy / steps
+				var shape := {"kind":"circle","x":shot.x,"y":shot.y,"radius":d.radius}
+				if d.kind == "projectile" and runtime.blocked(shot.x, shot.y, d.radius):
+					log_event(cast, "wall", "투사체 · 지형에서 소멸", {"attackShape":shape,"attackShapeId":str(shot.id)}, null, "", shot)
+					shot.done = true
 					break
-			if cast.done: break
-		if not cast.done:
+				for group in groups:
+					if apply_group(cast, group, [{"id":str(shot.id),"shape":shape}], victims, shot):
+						shot.done = true
+						break
+				if shot.done: break
+			if shot.done: continue
 			s.shots.append(shot)
 			if not groups.is_empty(): s.attackShapes.append({"kind":"circle","x":shot.x,"y":shot.y,"radius":d.radius})
+		if cast.shots.size() == shots.count and cast.shots.all(func(shot): return shot.done): finish(cast)
 	s.casts = casts.filter(func(cast): return not cast.done or is_same(cast, current))
 	execute_feedback(targets, false)
-	s.readyAt = maxi(current.time+skill.cooldownMs,time+maxi(0,s.stopUntil-time)+total+c.recoveryMs-current.clock) if current else time
+	s.readyAt = maxi(current.time+skill.cooldownMs,time+maxi(0,s.stopUntil-time)+length+c.recoveryMs-current.clock) if current else time
 	s.time += 1

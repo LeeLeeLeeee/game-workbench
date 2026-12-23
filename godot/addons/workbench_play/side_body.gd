@@ -27,6 +27,8 @@ var on_floor := false
 var jumped := false
 ## 1 looks right (the picture as drawn), -1 looks left.
 var facing := 1
+## While it shoots at the mouse it keeps looking there (1 or -1) whichever way it walks; 0 looks where it walks.
+var held_facing := 0
 ## Where a fall out of the room puts the body back.
 var start := Vector2.ZERO
 ## The motion on show: "", 「대기」, 「뛰기」 or 「걷기」.
@@ -77,7 +79,9 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	var cell := float(room.tile_size)
 	var gravity := 2.0 * jump_cells * cell / (rise_seconds * rise_seconds)
 	velocity.x = direction * speed
-	if direction != 0:
+	if held_facing != 0:
+		_face(held_facing)
+	elif direction != 0:
 		_face(direction)
 	on_floor = _grounded(body.position)
 	if on_floor:

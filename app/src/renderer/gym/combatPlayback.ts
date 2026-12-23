@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ArenaPoint, ArenaShape, CombatEvent } from '../../shared/arena'
 import { effectPosition, groundAt } from '../../shared/arenaCombat'
 import { place } from '../../shared/arenaGeometry'
+import { castLead } from '../../shared/play/combatPrimitives'
 import { effectMirrored } from '../../shared/effectPixels'
 import type { CombatView } from '../../shared/combat'
 import { EFFECT_EVENTS, type EffectLayer, type SkillEffect, type SkillFile } from '../../shared/playAssets'
@@ -122,9 +123,11 @@ function replayEffectPosition(event: CombatEvent, ref: SkillEffect, weaponAt?: W
 
 export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: CombatEvent[], frames: CombatEvent[], weaponAt?: WeaponAt) {
   const hits = events.filter((event) => event.kind === 'hit')
+  // After a wait the motion's own first cut is the start, not the key.
+  const starts = castLead(skill) ? frames.filter((event) => event.animFrame === 0) : events.filter((event) => event.kind === 'cast')
   const triggers = ref.at === 'hit' && !(skill.version === 1 && ref.when === 'always') ? hits :
-    ref.at === 'start' ? events.filter((event) => event.kind === 'cast') :
-    (ref.at === 'hit' ? skill.hitFrame : ref.frame) === 0 ? events.filter((event) => event.kind === 'cast') :
+    ref.at === 'start' ? starts :
+    (ref.at === 'hit' ? skill.hitFrame : ref.frame) === 0 ? starts :
     frames.filter((event) => event.animFrame === (ref.at === 'hit' ? skill.hitFrame : ref.frame))
   return triggers.flatMap((event) => {
     const hit = ref.when === 'hit' ? hits.findLast((hit) => hit.castId === event.castId && hit.time <= event.time) : undefined

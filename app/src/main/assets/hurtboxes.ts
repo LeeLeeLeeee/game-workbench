@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import type { FrameBox } from '../../shared/combat'
+import { MAX_BOX } from '../../shared/play/types'
 import type { ActionResult } from '../../shared/types'
 import { makeDir } from '../productionFiles'
 import { pendingRegistration } from './registrationState'
@@ -57,7 +58,7 @@ function saveHurtboxFile(gamePath: string, character: string, motion: string, fi
     if (!isRecord(box) || typeof box.id !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(box.id) || ids.has(box.id)) return { ok: false, message: `${path}: ID가 비었거나 겹칩니다.` }
     if (!int(box.from, 0, count - 1) || !int(box.to, box.from, count - 1)) return { ok: false, message: `${path}: 프레임 범위가 동작(${count}프레임) 밖입니다.` }
     const b = box.box
-    if (!isRecord(b) || !int(b.x, -256, 256) || !int(b.y, -256, 256) || !int(b.width, 1, 256) || !int(b.height, 1, 256)) return { ok: false, message: `${path}.box: 정수 좌표와 양수 크기가 필요합니다.` }
+    if (!isRecord(b) || !int(b.x, -MAX_BOX, MAX_BOX) || !int(b.y, -MAX_BOX, MAX_BOX) || !int(b.width, 1, MAX_BOX) || !int(b.height, 1, MAX_BOX)) return { ok: false, message: `${path}.box: 정수 좌표와 양수 크기가 필요합니다.` }
     if (b.groundY !== undefined && !Number.isSafeInteger(b.groundY)) return { ok: false, message: `${path}.box.groundY: 정수 바닥선이 필요합니다.` }
     ids.add(box.id)
   }

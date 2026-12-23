@@ -8,6 +8,8 @@ const motions = ['기준그림', '대기', '뛰기', '걷기', '맞기', '쓰러
 const heroes: Record<string, CharacterSettings> = {
   keyed: { keys: { Z: 'keyed-strike', X: 'keyed-shot', C: 'gone', Q: 'plain-1', Shift: 'keyed-roll' } },
   none: { keys: {} },
+  moused: { keys: { MouseLeft: 'moused-shot', MouseRight: 'moused-strike' } },
+  'left-only': { keys: { MouseLeft: 'left-only-shot' } },
   auto: { auto: 'auto-shot' },
   same: { keys: { X: 'same-1' }, auto: 'same-1' }
 }
@@ -15,6 +17,8 @@ const skills = [
   testSkill('plain-1', 'plain'), testSkill('keyed-strike', 'keyed', { name: '베기', cooldownMs: 2000 }),
   testSkill('keyed-shot', 'keyed', { name: '쏘기', kind: 'projectile', combat: { delivery: { kind: 'projectile', speed: 300, radius: 6, lifetimeMs: 600, pierce: false } } }),
   testSkill('keyed-roll', 'keyed', { name: '구르기', motion: '구르기', kind: 'dash', activeStart: 0, activeEnd: 2, hitboxes: [], combat: { dashDistance: 48, dashMs: 200 } }),
+  ...['moused', 'left-only'].map((hero) => testSkill(`${hero}-shot`, hero, { name: '쏘기', kind: 'projectile', cooldownMs: 200, combat: { delivery: { kind: 'projectile', speed: 300, radius: 6, lifetimeMs: 600, pierce: false } } })),
+  testSkill('moused-strike', 'moused', { name: '베기', cooldownMs: 200 }),
   testSkill('none-1', 'none'), testSkill('auto-1', 'auto'),
   testSkill('auto-shot', 'auto', { kind: 'projectile', cooldownMs: 500, combat: { delivery: { kind: 'projectile', speed: 300, radius: 6, lifetimeMs: 200, pierce: false } } }),
   testSkill('same-1', 'same', { cooldownMs: 500 })
