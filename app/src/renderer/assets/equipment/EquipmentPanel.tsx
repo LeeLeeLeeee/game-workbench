@@ -103,7 +103,7 @@ export function EquipmentPanel({ equipment, registeredAssets, frame, count, rece
       </> : <>
         <Button disabled={busy} onClick={onEdit}>{handCount === 0 ? '잡는 점 선택' : '잡는 점 고치기'}</Button>
       </>}
-      {error && <p role="alert" className="animation-error">{error}</p>}
+      {error && <p role="alert" className="sk-problem">{error}</p>}
     </section>
   </div>
 }

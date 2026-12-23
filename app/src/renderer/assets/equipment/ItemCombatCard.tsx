@@ -40,6 +40,6 @@ export function ItemCombatCard({ gameId, item }: { gameId: string; item: WeaponI
     </div>
     <Button disabled={busy || !edit || !!saved} onClick={() => void save()}>전투 값 저장</Button>
     {saved && <p className="caption" role="status">{saved}</p>}
-    {problem && <p className="animation-error" role="alert">{problem}</p>}
+    {problem && <p className="sk-problem" role="alert">{problem}</p>}
   </section>
 }

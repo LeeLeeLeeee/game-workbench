@@ -166,7 +166,7 @@ function soundSheet({ title, meta, onBack, state, changed, notice, godotImportRe
       <Button onClick={play.onStop}>멈추기</Button>
       <b>{play.position.toFixed(2)} / {play.duration.toFixed(2)}초</b>
       <span className="read-gap" />
-      <label className="animation-check"><input type="checkbox" checked={play.loop} onChange={(event) => play.onLoop(event.target.checked)} />반복 재생</label>
+      <label className="fx-check"><input type="checkbox" checked={play.loop} onChange={(event) => play.onLoop(event.target.checked)} />반복 재생</label>
     </>}
     side={side} notice={godotImportRequired || (notice && notice !== '저장됨') ? <>
       {godotImportRequired && <div className="sound-actions"><span role="status">Godot 소리 가져오기 필요</span><Button onClick={openEditor}>Godot 편집기 열기</Button></div>}
