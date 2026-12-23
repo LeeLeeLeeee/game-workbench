@@ -7,6 +7,7 @@ import { castSkill, enemyPlan, isSafe, stageBody, stepStage, type StageFighter, 
 import { DEFAULT_SCENE } from '../../src/shared/combat'
 import { parseSkill, skillDefinition } from '../../src/shared/playAssets'
 import type { SkillFile } from '../../src/shared/play/types'
+import { edgeColor } from '../../src/renderer/assets/character/stagePicture'
 
 const motion = (name: string, frameCount = 4, extra: Partial<stage.StageMotion> = {}): stage.StageMotion =>
   ({ name, fps: 10, durations: Array.from({ length: frameCount }, () => 100), sheet: { frameCount }, ...extra })
@@ -180,4 +181,12 @@ describe('the stage fight', () => {
     run(at, 300)
     expect(at.hero.casts[0].state.shots).toHaveLength(1)
   })
+})
+
+it('방 그림 밖은 그림 가장자리의 색을 어둡게 한 한 색이다', () => {
+  // 3×3: a red rim, one rim pixel missing, and a white middle that does not count.
+  const data = new Uint8ClampedArray(3 * 3 * 4)
+  for (let at = 0; at < 9; at++) data.set(at === 0 ? [0, 0, 0, 0] : at === 4 ? [255, 255, 255, 255] : [100, 0, 0, 255], at * 4)
+  expect(edgeColor({ data, width: 3, height: 3 })).toEqual([31, 12, 16])
+  expect(edgeColor({ data: new Uint8ClampedArray(4), width: 1, height: 1 })).toEqual([11, 15, 21])
 })

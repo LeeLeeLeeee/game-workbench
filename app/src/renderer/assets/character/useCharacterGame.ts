@@ -4,7 +4,7 @@ import type { CharacterRow, CharacterView, PlayAssetList } from '../../../shared
 import { isCharacter } from '../../../shared/maker/kinds'
 import { errorText } from '../../input'
 import { dataUrlToBlob } from '../sprite'
-import type { Backdrop } from './stagePicture'
+import { edgeColor, type Backdrop } from './stagePicture'
 
 /** Whatever order the values were written in. */
 const same = (a: CharacterSettings, b: CharacterSettings): boolean => JSON.stringify(readCharacterSettings(a)) === JSON.stringify(readCharacterSettings(b))
@@ -124,7 +124,9 @@ export function useRoom(gameId: string, character: string): Backdrop | null {
     const load = async (): Promise<void> => {
       const found = await window.wb.getCharacterRoom(gameId, character)
       const bitmap = found && await createImageBitmap(dataUrlToBlob(found.image), { colorSpaceConversion: 'none' })
-      if (shown) setRoom(found && bitmap && { bitmap, at: found.at })
+      const ctx = bitmap && new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      if (bitmap) ctx?.drawImage(bitmap, 0, 0)
+      if (shown) setRoom(found && bitmap && ctx && { bitmap, at: found.at, edge: edgeColor(ctx.getImageData(0, 0, bitmap.width, bitmap.height)) })
     }
     // Only the look of the stage: without a room it has its grid.
     const read = (): void => void load().catch(() => { if (shown) setRoom(null) })

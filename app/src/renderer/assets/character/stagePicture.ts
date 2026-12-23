@@ -36,10 +36,63 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
 }
 
 /** A room of the game behind the stage. Its floor line meets the stage's under `home`; the fight does not know its walls. */
-export interface Backdrop { bitmap: ImageBitmap; at: [number, number] }
+export interface Backdrop { bitmap: ImageBitmap; at: [number, number]; edge: Rgb }
+export type Rgb = [number, number, number]
 
-export function drawGround(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }: StageLayout, cell: number, camera: number, room: Backdrop | null, home: number): void {
-  ctx.fillStyle = '#0b0f15'
+const NIGHT: Rgb = [11, 15, 21]
+const ROOM_ALPHA = 0.42
+const EDGE_ALPHA = 0.22
+/** How far the picture fades into the color around it, in cells. */
+const FADE = 2
+
+/** The color around a room's picture: the average of its outermost pixels, darker than the picture is drawn. */
+export function edgeColor({ data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>): Rgb {
+  const sum = [0, 0, 0]
+  let count = 0
+  const add = (x: number, y: number): void => {
+    const at = (y * width + x) * 4
+    if (data[at + 3] === 0) return
+    for (const channel of [0, 1, 2]) sum[channel] += data[at + channel]
+    count++
+  }
+  for (let x = 0; x < width; x++) { add(x, 0); add(x, height - 1) }
+  for (let y = 1; y < height - 1; y++) { add(0, y); add(width - 1, y) }
+  if (count === 0) return NIGHT
+  const mix = (channel: 0 | 1 | 2): number => Math.round(NIGHT[channel] * (1 - EDGE_ALPHA) + sum[channel] / count * EDGE_ALPHA)
+  return [mix(0), mix(1), mix(2)]
+}
+
+function drawRoom(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }: StageLayout, cell: number, camera: number, room: Backdrop, home: number): void {
+  const x = Math.round((home - room.at[0]) * zoom - camera), y = Math.round(floor - room.at[1] * zoom)
+  const w = room.bitmap.width * zoom, h = room.bitmap.height * zoom
+  const [r, g, b] = room.edge
+  ctx.fillStyle = `rgb(${NIGHT.join(',')})`
+  ctx.fillRect(x, y, w, h)
+  ctx.globalAlpha = ROOM_ALPHA
+  ctx.imageSmoothingEnabled = zoom < 1
+  ctx.drawImage(room.bitmap, x, y, w, h)
+  ctx.globalAlpha = 1
+  const fade = Math.min(FADE * cell * zoom, w / 2, h / 2)
+  for (const [fromX, fromY, toX, toY] of [[x, y, x + fade, y], [x + w, y, x + w - fade, y], [x, y, x, y + fade], [x, y + h, x, y + h - fade]]) {
+    const shade = ctx.createLinearGradient(fromX, fromY, toX, toY)
+    shade.addColorStop(0, `rgb(${r},${g},${b})`)
+    shade.addColorStop(1, `rgba(${r},${g},${b},0)`)
+    ctx.fillStyle = shade
+    if (fromY === toY) ctx.fillRect(Math.min(fromX, toX), y, fade, h)
+    else ctx.fillRect(x, Math.min(fromY, toY), w, fade)
+  }
+  ctx.fillStyle = `rgb(${r},${g},${b})`
+  ctx.fillRect(0, 0, width, Math.max(0, y))
+  ctx.fillRect(0, y + h, width, Math.max(0, height - y - h))
+  ctx.fillRect(0, y, Math.max(0, x), h)
+  ctx.fillRect(x + w, y, Math.max(0, width - x - w), h)
+  // The values below the floor stay readable.
+  ctx.fillStyle = 'rgba(16, 21, 28, 0.6)'
+  ctx.fillRect(0, floor, width, height - floor)
+}
+
+function drawGrid(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }: StageLayout, cell: number, camera: number): void {
+  ctx.fillStyle = `rgb(${NIGHT.join(',')})`
   ctx.fillRect(0, 0, width, height)
   const step = cell * zoom
   ctx.strokeStyle = '#18212d'
@@ -50,21 +103,13 @@ export function drawGround(ctx: CanvasRenderingContext2D, { width, height, floor
   ctx.stroke()
   ctx.fillStyle = '#1a222c'
   ctx.fillRect(0, floor, width, height - floor)
-  if (room) {
-    const x = Math.round((home - room.at[0]) * zoom - camera), y = Math.round(floor - room.at[1] * zoom)
-    const w = room.bitmap.width * zoom, h = room.bitmap.height * zoom
-    ctx.fillStyle = '#0b0f15'
-    ctx.fillRect(x, y, w, h)
-    ctx.globalAlpha = 0.42
-    ctx.imageSmoothingEnabled = zoom < 1
-    ctx.drawImage(room.bitmap, x, y, w, h)
-    ctx.globalAlpha = 1
-    // The values below the floor stay readable.
-    ctx.fillStyle = 'rgba(16, 21, 28, 0.6)'
-    ctx.fillRect(0, floor, width, height - floor)
-  }
+}
+
+export function drawGround(ctx: CanvasRenderingContext2D, layout: StageLayout, cell: number, camera: number, room: Backdrop | null, home: number): void {
+  if (room) drawRoom(ctx, layout, cell, camera, room, home)
+  else drawGrid(ctx, layout, cell, camera)
   ctx.fillStyle = '#2b3746'
-  ctx.fillRect(0, floor, width, 2)
+  ctx.fillRect(0, layout.floor, layout.width, 2)
 }
 
 export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: CharacterArt, picture: Picture, { floor, zoom }: StageLayout, camera: number): void {
