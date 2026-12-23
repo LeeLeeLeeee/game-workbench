@@ -3279,10 +3279,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <div className="room-stage-shell">
           <div className="room-stage" ref={stageRef}>
             {cameraPreview && map.pictures?.length ? <div className="room-camera-preview" role="img" aria-label="카메라 미리보기"
-              style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom }}>
+              style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom, background: initial.clearColor }}>
               {roomArt(pictureCamera, cameraMargin, roomOrigin)}
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
-              <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom }}>
+              <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom, background: initial.clearColor }}>
                 {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
                 <span className="room-dimensions">{roomDimensionLabel(map)}{(turnable || strokeTurn !== null) && <span role="status" aria-label="방향"> · {roomTurnLabel(r, turn,
                   strokeTurn !== null || turnTool ? null : tool === 'picture' ? '방 그림' : tool === 'height' ? '높이' : '낙서')}</span>}</span>

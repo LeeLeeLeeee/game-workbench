@@ -222,6 +222,9 @@ for (const view of ['quarter', 'top-down', 'side'] as const) {
     const files = [placementPath(game, name), join(registeredRoomPath(game, name), 'map.json')]
     const snapshot = () => files.map(file => existsSync(file) ? sha256File(file) : null)
     const before = snapshot()
+    // The game's own color shows where the room draws nothing (W159).
+    await expect(appBoard()).toHaveCSS('background-color', 'rgb(76, 76, 76)')
+    if (process.env.W159_SHOTS) await room().screenshot({ path: join(process.env.W159_SHOTS, `empty-space-${view}.png`) })
     const board = (await appBoard().boundingBox())!
     const mode = (label: string) => room().getByRole('group', { name: '구도', exact: true })
       .getByRole('button', { name: label, exact: true })

@@ -186,6 +186,8 @@ export interface RoomSnapshot {
   scene: RoomScene | null
   sceneCurrent: boolean
   viewport: Point
+  /** What the game shows where the room draws nothing (project.godot's default clear color). */
+  clearColor?: string
   warnings: string[]
   drafts: string[]
   resizeHistory?: RoomResizeReceipt[]

@@ -474,7 +474,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       : undefined,
     tiles: resources.tiles, materials: resources.materials, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
     ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
-    scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
+    scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), clearColor: gameClearColor(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
     drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name),
@@ -2037,6 +2037,16 @@ export function roomViewport(game: string, fallback: Point = [480, 270]): Point 
     return value > 0 ? value : fallback
   }
   return [dimension('width', fallback[0]), dimension('height', fallback[1])]
+}
+
+/** Godot's own gray as its window shows it (0.3 lands on 76) where project.godot names no color. A named one may differ by 1. */
+export function gameClearColor(game: string): string {
+  const file = resolveInside(game, 'project.godot')
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const rendering = text.match(/^\[rendering\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
+  const saved = rendering.match(/^environment\/defaults\/default_clear_color\s*=\s*Color\(([^)]*)\)/m)?.[1].split(',').map(Number) ?? []
+  if (saved.length < 3 || !saved.every(Number.isFinite)) return '#4c4c4c'
+  return `#${saved.slice(0, 3).map((part) => Math.round(Math.min(1, Math.max(0, part)) * 255).toString(16).padStart(2, '0')).join('')}`
 }
 
 const sceneFingerprintFile = '.workbench-generated'
