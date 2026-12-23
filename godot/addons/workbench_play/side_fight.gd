@@ -130,6 +130,40 @@ func _arm_hero(skills: Dictionary, used: Dictionary) -> void:
 			play.hit_received.connect(_on_enemy_hit.bind(play))
 	player_play = player_keys.get("Z", player_plays[0] if not player_plays.is_empty() else null)
 
+## An enemy's skills: the usual ones unless the person set its attacks, and every one a list of theirs names.
+func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Array[Dictionary]:
+	var settings: Dictionary = enemy.settings
+	var attacks: Array[Dictionary] = []
+	if not settings.has("attacks"):
+		attacks = _configured_attacks(enemy, skills.values(), used, enemy.role == "boss")
+	enemy.usual = attacks.duplicate()
+	var plays := {}
+	for attack in attacks:
+		plays[attack.id] = attack.play
+	for list: Array in [settings.get("attacks", [])] + settings.get("phases", []).map(func(phase: Dictionary) -> Array: return phase.attacks):
+		for one: Dictionary in list:
+			if plays.has(one.skill):
+				continue
+			var play := _chosen_play(enemy, skills, one.skill, plays)
+			if play != null:
+				attacks.append({"id": one.skill, "play": play, "reach": _reach(play.skill), "thrown": _kind(play.skill) == "projectile"})
+	return attacks
+
+## What the attacks a person set do now: "" when none are set, so the enemy thinks as usual, "away" when the hero is out
+## of its notice, "near" when it has to come nearer, "strike" when it struck.
+func _set_attack(enemy: Dictionary, cells: float) -> String:
+	var list: Variant = CharacterSettings.attacks_at(enemy.settings, enemy.hp, enemy.max_hp)
+	if list == null:
+		return ""
+	if list.is_empty() or cells > enemy.stats.sight:
+		return "away"
+	var chosen := CharacterSettings.attack_at(list, cells)
+	for entry: Dictionary in enemy.plays:
+		if entry.id == chosen.get("skill") and (not entry.thrown or _clear_shot(enemy, entry.play)):
+			_strike(enemy, entry.play)
+			return "strike"
+	return "near"
+
 func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
 	var name: Variant = skill.get("motion")
 	var first: Variant = skill.get("activeStart")
@@ -237,7 +271,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
 		if player.is_empty():
 			continue
-		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
+		for attack in _arm_enemy(enemy, skills, used):
 			var play: Node2D = attack.play
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP, {"hurtBoxY": _hurt_box_y.bind(player)})
 			play.hit_received.connect(_on_player_hit.bind(play))
@@ -461,11 +495,18 @@ func _think(enemy: Dictionary, delta: float) -> void:
 	var to: Vector2 = player.node.global_position - enemy.node.global_position
 	var distance := absf(to.x)
 	var tile: float = room.tile_size
-	if not enemy.plays.is_empty() and absf(to.y) <= SAME_HEIGHT_TILES * tile:
-		var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
-		var near: Dictionary = enemy.plays[0]
+	var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
+	var same_height := absf(to.y) <= SAME_HEIGHT_TILES * tile
+	var way := _set_attack(enemy, distance / tile) if same_height else ""
+	if way in ["near", "strike"]:
+		_face(enemy, toward < 0)
+		if way == "near" and distance > 1.0:
+			_walk(enemy, toward * enemy.stats.speed * delta)
+		return
+	if way == "" and same_height and not enemy.usual.is_empty():
+		var near: Dictionary = enemy.usual[0]
 		var thrown: Variant = null
-		for entry: Dictionary in enemy.plays:
+		for entry: Dictionary in enemy.usual:
 			if entry.thrown:
 				thrown = entry
 		if distance <= enemy.stats.sight * tile and not near.thrown:

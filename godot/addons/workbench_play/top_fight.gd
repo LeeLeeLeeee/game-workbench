@@ -55,7 +55,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
 		if player.is_empty():
 			continue
-		for attack in _configured_attacks(enemy, skills.values(), used, enemy.role == "boss"):
+		for attack in _arm_enemy(enemy, skills, used):
 			var play: Node2D = attack.play
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
 			play.hit_received.connect(_on_player_hit.bind(play))
@@ -146,10 +146,16 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 	var at: Vector2 = enemy.node.position
 	var target: Vector2 = player.node.position
 	var cells := cells_between(at, target)
-	if not enemy.plays.is_empty():
-		var near: Dictionary = enemy.plays[0]
+	var way := _set_attack(enemy, cells)
+	if way in ["near", "strike"]:
+		_face_toward(enemy, target - at)
+		if way == "near" and at.distance_to(target) > 1.0:
+			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+		return
+	if way == "" and not enemy.usual.is_empty():
+		var near: Dictionary = enemy.usual[0]
 		var thrown: Variant = null
-		for entry: Dictionary in enemy.plays:
+		for entry: Dictionary in enemy.usual:
 			if entry.thrown:
 				thrown = entry
 		if cells <= enemy.stats.sight and not near.thrown:
