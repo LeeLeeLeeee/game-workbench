@@ -4112,7 +4112,8 @@ test('replaces an old game add-on beside the refusal and puts the dimmed room in
   await publish().click()
   await confirmPublish().click()
   const review = room().getByRole('region', { name: '등록 미리보기' })
-  await expect(review).toContainText('방 밝기와 빛 내는 소품을 그릴 수 없습니다')
+  // Setting the brightness also keeps the empty space's colour (W159 I3), which this add-on cannot read either.
+  await expect(review).toContainText('이 방에 정한 값(빈 곳의 색')
   await expect(review).toContainText('바꿀 파일 1개map.gd')
   await review.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
@@ -5621,8 +5622,8 @@ test('updates the registered outside floor after only the add-on changes', async
   await roomButton('앱 것으로 바꾸기').click()
   await expect(room().getByText(/애드온을 앱 것으로 바꿈/)).toBeVisible()
   const layers = room().locator('.room-stage-pad canvas.room-bitmap')
-  await expect(layers).toHaveCount(2)
-  const stage = await layers.evaluateAll(([outside, ground]: HTMLCanvasElement[]) => {
+  await expect(layers).toHaveCount(3) // The empty space's colour is under both (W159 I3).
+  const stage = await layers.evaluateAll(([, outside, ground]: HTMLCanvasElement[]) => {
     const image = document.createElement('canvas')
     image.width = ground.width
     image.height = ground.height
