@@ -14,3 +14,10 @@
 .cleanup-subhead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); height: 32px; border-bottom: 1px solid var(--graphite); }
 .cleanup-empty { margin: var(--space-4) 0; color: var(--fog); }
 .cleanup-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+
+/* 게임에서 뺀 것 (W184): one card per asset, picture first. */
+.removed-stage { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px; }
+.removed-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.removed-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--graphite); border-radius: var(--radius-card); background: var(--charcoal); }
+.removed-actions { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; }
+.removed-problem { color: var(--todo-stopped); overflow-wrap: anywhere; }

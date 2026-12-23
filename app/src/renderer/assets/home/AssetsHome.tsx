@@ -9,6 +9,7 @@ import { errorText } from '../../input'
 import { Button, ScreenHeader, Spinner } from '../../ui'
 import { AixelImportButton, AixelPaletteNotice, AixelRecoveryNotice, useAixelNotices } from '../aixel/entry'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
+import { useAssetRemoval } from '../removal/AssetRemoval'
 import './home.css'
 
 const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음', '작성 중', 'aixel로 옮김'] as const
@@ -227,10 +228,13 @@ function MakeCard({ gameId, row, onOpen }: { gameId: string; row: MakeOverviewRo
 }
 
 function RegisteredCard({ gameId, row, aixel, onOpen }: { gameId: string; row: RegisteredOverviewRow; aixel?: number; onOpen: () => void }) {
+  const removal = useAssetRemoval()
+  const onRemove = removal && row.kind !== 'map' ? (): void => removal({ type: 'asset', id: row.name }, () => undefined) : undefined
   const thumb = useThumb(gameId, 'registered', row.name, '')
   const kind = kindLabel(row.kind)
   const height = HEIGHT_KINDS.includes(row.kind) ? thumb?.drawnHeight : undefined
-  return <button type="button" className="ah-card" data-state="registered" data-card={`registered:${row.name}`} title={`${row.title} · ${kind} · ${row.detail}${height ? ` · 그림 높이 ${height}px` : ''}`} onClick={onOpen}>
+  return <button type="button" className="ah-card" data-state="registered" data-card={`registered:${row.name}`} title={`${row.title} · ${kind} · ${row.detail}${height ? ` · 그림 높이 ${height}px` : ''}${onRemove ? '\nDelete: 게임에서 빼기' : ''}`} onClick={onOpen}
+    onKeyDown={(event) => { if (onRemove && (event.key === 'Delete' || event.key === 'Backspace')) onRemove() }}>
     <Thumb sheet={thumb} label={kind} height={height} />
     <span className="ah-name">{row.title}</span>
     <span className="ah-meta"><span className="caption">{kind} · {row.detail}</span>{row.reviews > 0 && <b className="ah-state">새 동작 확인 {row.reviews}</b>}

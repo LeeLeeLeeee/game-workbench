@@ -11,6 +11,7 @@ import { controlTarget } from '../ui/decisionKeys'
 import { ASSET_KINDS, isCharacter } from '../../shared/maker/kinds'
 import { combatMotionLine } from '../motionUse'
 import { RenameDialog } from './maker/MakerActions'
+import { useAssetRemoval } from './removal/AssetRemoval'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, staticFileLabel, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
 import { NewRoomForm, RoomEditor, type RoomAssetRequest } from './maker/RoomEditor'
@@ -394,6 +395,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   useScreenHelp(help)
 
   const kindLabel = ASSET_KINDS.find((k) => k.id === kind)?.label ?? '에셋'
+  const removal = useAssetRemoval()
   const title = character.displayName ?? character.name
   const [renaming, setRenaming] = useState(false)
   const isMap = kind === 'map'
@@ -414,6 +416,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const aixelId = character.aixelAssetId
   if (aixelId) more.push({ label: 'aixel ID 복사', onSelect: () => void navigator.clipboard.writeText(aixelId) })
   if (isCharacter && motion) more.push({ label: '검사 장면에서 시험', onSelect: () => onGym({ name: character.name, motion: motion.name, frame: shown }) })
+  if (removal && !isMap) more.push({ label: '게임에서 빼기', onSelect: () => removal({ type: 'asset', id: character.name }, onLibrary) })
   const back = { label: backLabel, onClick: onLibrary }
   const tabs = effectKinds.length > 0 || isMap
     ? <ViewTabs tab={viewTab} onTab={setViewTab} effects={effectKinds.length > 0} room={isMap} /> : null

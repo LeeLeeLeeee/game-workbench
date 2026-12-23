@@ -29,6 +29,9 @@ import { IPC } from '../../shared/ipc'
 import motionNamesFile from '../../shared/motionNames.json?asset'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
+import { removeAsset, removedAssets, restoreAsset } from './assetRemoval'
+import { removalPlan } from './assetUses'
+import type { RemovalResult } from '../../shared/assetRemoval'
 import { diagnoseExportExclusions } from './exportExclusions'
 import { getPath, getSkillPathLink, listPaths, saveSkillPathLink } from './pathStore'
 
@@ -45,6 +48,16 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   })
   handle('cleanupList', (gameId) => scanCleanup(getGame(gameId).path, busyOf(gameId)))
   handle('cleanupTrash', (gameId, ids) => trashCleanup(getGame(gameId).path, ids, busyOf(gameId), (path) => shell.trashItem(path)))
+  handle('assetRemovalPlan', (gameId, target) => {
+    const { subject: _, ...plan } = removalPlan(getGame(gameId).path, target)
+    return plan
+  })
+  handle('assetRemove', (gameId, target, withSkills): RemovalResult => {
+    if (target.type === 'asset' && busyOf(gameId).make(target.id)) return { ok: false, message: '에이전트가 이 에셋을 작업하고 있습니다. 끝난 뒤 빼세요.' }
+    return removeAsset(getGame(gameId).path, target, withSkills)
+  })
+  handle('removedAssets', (gameId) => removedAssets(getGame(gameId).path))
+  handle('assetRestore', (gameId, id) => restoreAsset(getGame(gameId).path, id))
   handle('listCharacters', (gameId) => listCharacters(getGame(gameId).path))
   handle('assetThumb', (gameId, source, name) => {
     const game = getGame(gameId).path
