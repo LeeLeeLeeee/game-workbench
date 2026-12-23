@@ -201,7 +201,9 @@ async function importAll() {
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: `새로 ${doors.length}개 한꺼번에 가져오기` }).click()
-  await expect.poll(() => doors.every((d) => existsSync(join(game, 'assets/characters', door(d.side, d.height, d.state), 'prop.json')))).toBe(true)
+  // Each install flushes its files to the disk (fsync), about half a second for each of the 24 doors and more on a busy disk.
+  await expect.poll(() => doors.every((d) => existsSync(join(game, 'assets/characters', door(d.side, d.height, d.state), 'prop.json'))),
+    { timeout: 60_000 }).toBe(true)
 }
 
 test.beforeEach(() => {

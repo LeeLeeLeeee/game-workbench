@@ -1,10 +1,18 @@
 import { Button } from '../../ui'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { roomFrame, roomPreview, roomRenderPlacement, roomSprites, roomWallSprites, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { roomPictureOrder, type MapPicture } from '../../../shared/maker/map'
+import type { Point } from '../../../shared/maker/projection'
+import { roomFrame, roomPreview, roomRenderPlacement, roomSprites, roomWallSprites, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
+import type { RoomLight } from '../../../shared/maker/roomLight'
+import { useEffectClock } from '../effects/effectClock'
 import { ComparisonDivider } from './ComparisonDivider'
+import { RoomPictureBitmap } from './RoomPictures'
 
-/** The whole room as one picture, drawn from the registered tiles and pictures the editor has loaded. */
+const roomOrigin: Point = [0, 0]
+const noLights: readonly RoomLight[] = []
+
+/** The floor and what stands on it as one picture, drawn from the registered tiles and pictures the editor has loaded. */
 function roomPicture(room: RoomSnapshot, map: RoomPlacement) {
   const settings = { ...room.settings, size: map.size }
   const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
@@ -26,9 +34,27 @@ function Picture({ image, left, top, zoom }: { image: RoomImage; left: number; t
     style={{ left: left * zoom, top: top * zoom, width: image.width * zoom, height: image.height * zoom }} />
 }
 
+/** One side: the room pictures behind and in front of the floor and what stands on it, as the stage stacks them. */
+function Side({ room, map, pictures, drawn, left, top, width, zoom }: {
+  room: RoomSnapshot; map: RoomPlacement; pictures: Record<string, RoomPictureImage>; drawn: ReturnType<typeof roomPicture>
+  left: number; top: number; width: number; zoom: number
+}) {
+  const clock = useEffectClock()
+  const layer = (name: MapPicture['layer']) => <div className="room-compare-pictures" style={{ left: left * zoom, top: top * zoom }}>
+    {roomPictureOrder(map.pictures ?? []).filter((picture) => picture.layer === name).map((picture) => pictures[picture.id] &&
+      <RoomPictureBitmap key={picture.id} picture={picture} source={pictures[picture.id]} flow={picture.prop ? room.props[picture.prop] : undefined}
+        camera={roomOrigin} span={[-left, width - left]} lights={noLights} brightness={100} lighting={0} opacity={1} zoom={zoom} clock={clock} playing={false} />)}
+  </div>
+  return <>
+    {layer('back')}
+    <Picture image={drawn.image} left={left - drawn.geometry.origin[0]} top={top - drawn.geometry.origin[1]} zoom={zoom} />
+    {layer('front')}
+  </>
+}
+
 /** 「N판과 견주기」: the saved version on the left of the line, the room as it is now on the right. */
-export function RoomCompare({ room, before, after, beforeLabel, zoom }: {
-  room: RoomSnapshot; before: RoomPlacement; after: RoomPlacement; beforeLabel: string; zoom: number
+export function RoomCompare({ room, before, after, pictures, beforeLabel, zoom }: {
+  room: RoomSnapshot; before: RoomPlacement; after: RoomPlacement; pictures: Record<string, RoomPictureImage>; beforeLabel: string; zoom: number
 }) {
   const [split, setSplit] = useState(50)
   const [opacity, setOpacity] = useState(50)
@@ -37,6 +63,7 @@ export function RoomCompare({ room, before, after, beforeLabel, zoom }: {
   const overlapping = overlay && sameSize
   const old = useMemo(() => roomPicture(room, before), [room, before])
   const now = useMemo(() => roomPicture(room, after), [room, after])
+  const unread = (before.pictures ?? []).filter(({ id }) => !pictures[id]).length
   // Both pictures share the room's top-left corner, wherever tall sprites pushed their own edges.
   const left = Math.max(old.geometry.origin[0], now.geometry.origin[0])
   const top = Math.max(old.geometry.origin[1], now.geometry.origin[1])
@@ -56,12 +83,12 @@ export function RoomCompare({ room, before, after, beforeLabel, zoom }: {
     <div className="room-compare-scroll">
       <div className="room-compare-box" style={{ width: width * zoom, height: height * zoom }}>
         <div className="room-compare-layer" style={{ clipPath: overlapping ? undefined : `inset(0 ${100 - split}% 0 0)` }}>
-          <Picture image={old.image} left={left - old.geometry.origin[0]} top={top - old.geometry.origin[1]} zoom={zoom} />
+          <Side room={room} map={before} pictures={pictures} drawn={old} left={left} top={top} width={width} zoom={zoom} />
         </div>
         <div className="room-compare-layer" style={overlapping ? { opacity: opacity / 100 } : { clipPath: `inset(0 0 0 ${split}%)` }}>
-          <Picture image={now.image} left={left - now.geometry.origin[0]} top={top - now.geometry.origin[1]} zoom={zoom} />
+          <Side room={room} map={after} pictures={pictures} drawn={now} left={left} top={top} width={width} zoom={zoom} />
         </div>
-        <span className="room-stage-note room-compare-before">{beforeLabel}</span>
+        <span className="room-stage-note room-compare-before">{beforeLabel}{unread > 0 && ` · 방 그림 ${unread}장 읽기 실패`}</span>
         <span className="room-stage-note room-compare-after">지금</span>
         {!overlapping && <ComparisonDivider split={split} setSplit={setSplit} leftLabel={beforeLabel} />}
       </div>

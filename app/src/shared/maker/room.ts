@@ -214,6 +214,7 @@ export interface RoomSnapshot {
   actors: Record<string, RoomActorImage>
   items?: Record<string, RoomItemImage>
   wallSets: RoomWallSets
+  /** Those of the room as it is, and those only its newest saved version has. */
   pictures?: Record<string, RoomPictureImage>
   pictureAddonOutdated?: boolean
   outsideFloor?: boolean

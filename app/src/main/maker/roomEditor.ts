@@ -125,6 +125,13 @@ function roomPictures(game: string, map: RoomPlacement, locate: RoomFiles['sourc
   return pictures.length ? Object.fromEntries(pictures) : undefined
 }
 
+/** The pictures only the newest saved version still has, for 「N판과 견주기」. One that no longer reads is told there. */
+function withVersionPictures(game: string, files: RoomFiles, map: RoomPlacement, pictures: ReturnType<typeof roomPictures>, latest: RoomPlacement | undefined) {
+  const gone = latest?.pictures?.filter(({ id }) => !map.pictures?.some((picture) => picture.id === id))
+  if (!latest || !gone?.length) return pictures
+  return { ...roomPictures(game, { ...latest, pictures: gone }, files.sourcePicture, []), ...pictures }
+}
+
 /** Copy originals when an installed room is opened for editing for the first time. */
 function installedPictureSources(game: string, files: RoomFiles, map: RoomPlacement) {
   return (map.pictures ?? []).flatMap(({ file }) => {
@@ -493,7 +500,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
     tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
-    ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
+    pictures: withVersionPictures(game, files, placement, pictures, savedVersions.latest),
+    ...(placement.pictures?.length ? { pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), clearColor: gameClearColor(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, notices: resources.notices, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
@@ -1871,7 +1879,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     if (room.revision !== files.revision()) throw new Error(conflict)
     if (selectedResources) writeJsonAtomic(files.placement, keepLegacyShadowFields(selected, readJsonOptional(files.placement)))
     rmSync(path)
-    const pictures = selectedResources ? roomPictures(game, selected, files.sourcePicture, selectedResources.warnings) : room.pictures
+    const pictures = selectedResources ? withVersionPictures(game, files, selected, roomPictures(game, selected, files.sourcePicture, selectedResources.warnings), room.versions?.latest) : room.pictures
     const recoveredRoom: RoomSnapshot = {
       ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
@@ -1954,7 +1962,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   else if (recovered.size !== new Set(recoveredIDs).size) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
   const sameTerrain = equal(current.terrain, validated.terrain)
   const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(current.terrains, validated.terrains)
-  const pictures = roomPictures(game, validated, files.sourcePicture, resources.warnings)
+  const pictures = withVersionPictures(game, files, validated, roomPictures(game, validated, files.sourcePicture, resources.warnings), room.versions?.latest)
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game, validated.version),
