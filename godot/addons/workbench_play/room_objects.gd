@@ -30,6 +30,8 @@ var _links: RoomLinks
 var _label: Label
 var _info: Label
 var _text_units := 1
+## The physics frame in which a use press last opened a door: the same press of Z swings nothing (side_fight.gd).
+var used_at := -1
 var _notice := ""
 var _notice_left := 0.0
 var _up_was_down := true
@@ -40,6 +42,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 	_host = host
 	_room = room
 	_links = links
+	process_physics_priority = -1 # Before the fight reads the same press.
 	for entry: Dictionary in placed:
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
 			_pickups.append({"node": entry.node})
@@ -183,7 +186,10 @@ func _physics_process(delta: float) -> void:
 		_show()
 	if not used or _links == null:
 		return
+	var closed := _links.closed_count()
 	if _links.try_key_door():
+		if _links.closed_count() < closed:
+			used_at = Engine.get_physics_frames()
 		return
 	var rect := _player_rect(player)
 	var reach := float(_room.tile_size) / 2.0
@@ -192,6 +198,7 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(prop) or not rect.intersects(_rect(prop).grow_individual(reach, 0, reach, 0)):
 			continue
 		_switches.erase(entry)
+		used_at = Engine.get_physics_frames()
 		if _links.open_exit(entry.id):
 			prop.modulate = Color(1.6, 1.6, 1.6)
 			create_tween().tween_property(prop, "modulate", Color.WHITE, 0.3)

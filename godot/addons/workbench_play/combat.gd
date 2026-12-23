@@ -155,7 +155,18 @@ func execute_feedback(targets: Array, before_clocks: bool):
 
 func finish(cast: Dictionary):
 	cast.done = true
-	if not cast.hit: log_event(cast, "miss", "빗나감")
+	if not cast.hit and not is_roll(runtime.skill, runtime.delivery): log_event(cast, "miss", "빗나감")
+
+## A dash with no hit box only moves, so it has nobody to miss.
+static func is_roll(skill: Dictionary, delivery: Dictionary) -> bool:
+	return delivery.kind == "dash" and skill.get("hitboxes", [1] if skill.has("hitbox") else []).is_empty()
+
+## Whether an attack comes from the side this target looks to: a shot from where it flies in, the rest from the attacker.
+func from_front(cast: Dictionary, t: Dictionary) -> bool:
+	var shot = cast.shot
+	var from := vec(runtime.state) - vec(t)
+	if shot and shot.kind == "projectile": from = -Vector2(shot.vx, shot.vy)
+	return (from.x * t.facing.x if rules.view == "side" else from.dot(t.facing)) >= 0.0
 
 func hurt_shapes(t: Dictionary) -> Array:
 	var reaction = t.get("reactions", rules.get("reactions", {})).get(t.get("reaction", ""))
@@ -213,7 +224,7 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -
 				cast.contacts[key] = s.time
 				if cast.shot: cast.shot.hits[t.id] = prior + 1
 				var invincible = t.defense == "invincible" and s.time < t.invincibleMs
-				var block: bool = t.defense == "block"
+				var block: bool = t.defense == "block" and from_front(cast, t)
 				var hp: int = t.hp
 				var kind: String = "invincible" if invincible else "block" if block else "hit"
 				var rate: float = 1.0 - t.blockPercent / 100.0 if block else 1.0

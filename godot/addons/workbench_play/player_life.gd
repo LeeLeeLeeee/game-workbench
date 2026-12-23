@@ -7,9 +7,9 @@ extends Node
 
 const RoomLinks = preload("room_links.gd")
 const PixelScreen = preload("pixel_screen.gd")
+const CharacterSettings = preload("character_settings.gd")
 
-## The numbers in one place.
-const MAX_HP := 5
+## The numbers in one place; the usual health is in character_settings.gd.
 const SAFE_SECONDS := 1.0 # No damage this long after a hit, so one swing does not take several hearts.
 const BLINK_SECONDS := 0.08
 const RESTART_SECONDS := 2.5 # After falling, the room starts again by itself this long after (R does it at once).
@@ -19,8 +19,8 @@ const FELL_TEXT := "쓰러졌습니다 · R 키를 누르거나 잠시 기다리
 ## Sent once when hp reaches 0.
 signal fell
 
-var hp := MAX_HP
-var max_hp := MAX_HP
+var hp: int = CharacterSettings.HP.player
+var max_hp: int = CharacterSettings.HP.player
 ## True from the fall until the room starts again.
 var down := false
 var reaction_picture := false
@@ -196,6 +196,8 @@ class Hearts extends Control:
 	const SIZE := 14.0
 	const GAP := 4.0
 	const MARGIN := 8.0
+	const MOST := 12 # More health than this shows one heart and the number.
+	const TEXT := 11
 	var life
 	var pixel_screen := false # It enlarges the hearts with the room.
 	var _units := 1
@@ -207,13 +209,25 @@ class Hearts extends Control:
 
 	func _place() -> void:
 		_units = 1 if pixel_screen else PixelScreen.hud_units(get_viewport())
-		var width: float = life.max_hp * (SIZE + GAP) - GAP
+		var width: float = _count() * (SIZE + GAP) - GAP
+		if life.max_hp > MOST:
+			width += GAP + ThemeDB.fallback_font.get_string_size(_number(life.max_hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT).x
 		size = Vector2(width, SIZE) * _units
 		position = Vector2(get_viewport().get_visible_rect().size.x - (MARGIN + width) * _units, MARGIN * _units)
 		queue_redraw()
 
+	func _count() -> int:
+		return life.max_hp if life.max_hp <= MOST else 1
+
+	func _number(hp: int) -> String:
+		return "%d/%d" % [hp, life.max_hp]
+
 	func _draw() -> void:
-		for i in life.max_hp:
+		if life.max_hp > MOST:
+			var at := Vector2(SIZE + GAP, SIZE - 3.0) * _units
+			draw_string_outline(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units, 2 * _units, Color(0, 0, 0, 0.8))
+			draw_string(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units)
+		for i in _count():
 			var shape := _heart(Vector2(i * (SIZE + GAP), 0) * _units, SIZE * _units)
 			# Full: red. Lost: dark with the same light edge, so both read on dark and light rooms.
 			draw_colored_polygon(shape, Color("e8506a") if i < life.hp else Color(0, 0, 0, 0.5))

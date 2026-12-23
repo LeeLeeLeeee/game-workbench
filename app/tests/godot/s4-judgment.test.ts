@@ -70,5 +70,19 @@ it('G1 agrees on S4 motion, contact feedback and object age windows', async () =
       const spawn = events.find((event) => event.kind === 'spawn')!
       expect(events.filter((event) => event.kind === 'hit' && event.group !== 1).map((event) => [event.group, event.time - spawn.time, event.damage])).toEqual([[2, 100, 4], [3, 101, 3]])
     }
+    // W155: a block stops only what comes from where its target looks, and a roll that has no hit box misses nobody.
+    for (const kind of ['melee', 'projectile'] as const) for (const [facing, result] of [[-1, 'block'], [1, 'hit']] as const) {
+      const events = await run({ ...base, damage: 3, hitboxes: kind === 'melee' ? [{ id: 'one', group: 1, from: 1, to: 1, box }] : [],
+        combat: { ...DEFAULT_COMBAT, delivery: kind === 'melee' ? { kind } : { kind, speed: 200, lifetimeMs: 400, pierce: false, radius: 6 } }
+      }, { ...row, scene: { ...row.scene, targets: [{ ...target, hp: 9, facing: { x: facing, y: 0 }, defense: 'block', blockPercent: 100 }] },
+        expect: { targets: { A: { hpAfter: result === 'block' ? 9 : 6 } } } })
+      expect(events.filter((event) => ['hit', 'block'].includes(event.kind)).map((event) => event.kind)).toEqual([result])
+    }
+    const roll: SkillFile = { ...base, hitboxes: [], combat: { ...DEFAULT_COMBAT, dashDistance: 20, dashMs: 100, delivery: { kind: 'dash' } } }
+    expect((await run(roll, row)).map((event) => event.kind)).toEqual(['cast', 'ready'])
+    const usual = await runCombat({ id: 's4', name: 's4', path: game, godot }, repo,
+      { bundle: { skill: roll, effects: [] }, scene: DEFAULT_SCENE, target: row.targetAsset }, undefined, { scope: 'skill' })
+    // The other usual cases need a hit box, so only the empty floor has a result.
+    expect(usual.ok && usual.checks.filter((check) => check.parity !== undefined).map((check) => [check.name, check.expectedPassed, check.parity])).toEqual([['빈 바닥', true, true]])
   } finally { rmSync(game, { recursive: true, force: true }) }
 }, 20000)

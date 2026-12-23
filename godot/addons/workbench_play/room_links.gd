@@ -125,6 +125,9 @@ func open_exit(id: String) -> bool:
 	_room.set_exit_blocked(id, false)
 	return true
 
+func closed_count() -> int:
+	return _closed.size()
+
 func picked_key(key_id: String) -> bool:
 	return _picked_keys.has(key_id)
 

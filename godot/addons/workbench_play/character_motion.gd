@@ -10,6 +10,8 @@ const AIXEL_NAMES := {"hit": "맞기", "defeat": "쓰러지기"}
 ## In a side view, looked for before 「뛰기」 in the air and for one play on touching the ground.
 const JUMP_NAME := "점프"
 const LAND_NAME := "착지"
+## In a side view, looked for before 「뛰기」 while falling without having jumped (off a ledge).
+const FALL_NAME := "떨어지기"
 const PRIORITY := {"attack": 1, "hit": 2, "defeat": 3}
 
 var motion := ""
@@ -19,6 +21,8 @@ var _sprite: Sprite2D
 var _asset: Dictionary
 var _folder: String
 var _names: Dictionary
+## This character's own motion for a state (character_settings.gd), looked for before every other name.
+var _chosen: Dictionary
 var _base: Dictionary
 var _base_name: String
 var _idle_name: String
@@ -40,6 +44,7 @@ var _ms := 0.0
 ## The sprite shows its base picture when bound. Its offset places the feet at its origin.
 func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_names = DEFAULT_NAMES.duplicate()
+	_chosen = options.get("motions", {})
 	_sheets.clear()
 	_choices.clear()
 	_travel = "idle"
@@ -82,31 +87,57 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 				if _valid_name(trimmed):
 					_names[key] = trimmed
 
-## Whether the character has a picture of its own for moving, being hit or falling.
+## Whether the character has a picture of its own for moving, being hit or falling, or any motion a person chose for it.
 func has_reactions() -> bool:
-	var names: Array = [_names.move, _names.hit, _names.defeat]
-	if _side and _names.move == DEFAULT_NAMES.move:
-		names.append("뛰기")
-	for state: String in AIXEL_NAMES:
-		if _names[state] == DEFAULT_NAMES[state]:
-			names.append(AIXEL_NAMES[state])
-	if _legacy_fall and _names.defeat == DEFAULT_NAMES.defeat:
-		names.append_array(["die", "death"])
-	return names.any(func(name: String) -> bool: return not _pick(name, Vector2.ZERO).is_empty())
+	return (["move", "hit", "defeat"] + _chosen.keys()).any(func(state: String) -> bool:
+		return not _first(_names_for(state), Vector2.ZERO).is_empty())
+
+## The motions to look for in this state, first to last.
+func _names_for(state: String) -> Array:
+	var names := [_chosen.get(state, "")]
+	var usual: bool = _names.get(state) == DEFAULT_NAMES.get(state)
+	match state:
+		"idle":
+			names.append(_idle_name)
+		"jump", "fall":
+			if _side:
+				names.append_array([JUMP_NAME if state == "jump" else FALL_NAME, "뛰기"])
+			names.append_array([_chosen.get("move", ""), _names.move])
+		"land":
+			names.append(LAND_NAME)
+		"move":
+			names.append(_names.move)
+			if _side and usual:
+				names.insert(2 if _walks else 1, "뛰기")
+		_:
+			names.append(_names[state])
+			if state == "defeat" and _legacy_fall and usual:
+				names.append_array(["die", "death"])
+			if AIXEL_NAMES.has(state) and usual:
+				names.append(AIXEL_NAMES[state])
+	return names
+
+func _first(names: Array, way: Vector2, idle := false) -> Dictionary:
+	for name: String in names:
+		var sheet := _pick(name, way, idle) if name != "" else {}
+		if not sheet.is_empty():
+			return sheet
+	return {}
 
 ## How long the hit or defeat picture on show takes, in seconds.
 func event_seconds() -> float:
 	return _sheet.get("total", 0.0) / 1000.0
 
-## Report idle/move/jump each update and attack/hit/defeat once per event. A skill can also supply its own frame.
+## Report idle/move/jump/fall each update and attack/hit/defeat once per event. A skill can also supply its own frame.
 ## Returns whether the requested event has a picture, so the caller can keep its existing visual fallback.
 func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) -> bool:
 	if not is_instance_valid(_sprite):
 		return false
-	if state in ["idle", "move", "jump"]:
-		var lands := _side and _travel == "jump" and state != "jump"
+	if state in ["idle", "move", "jump", "fall"]:
+		var airborne := state in ["jump", "fall"]
+		var lands := _side and _travel in ["jump", "fall"] and not airborne
 		_travel = state
-		if state == "jump" and _event == "land":
+		if airborne and _event == "land":
 			_event = ""
 		if way != Vector2.ZERO and way != facing:
 			facing = way
@@ -116,7 +147,7 @@ func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) 
 				_sheet = _pick(_sheet.name, facing)
 				_place(_sheet.size, _sheet.flip, _sheet.ground)
 		if lands and _event.is_empty():
-			var landing := _pick(LAND_NAME, facing)
+			var landing := _first(_names_for("land"), facing)
 			if not landing.is_empty():
 				_event = "land"
 				_select(landing, true)
@@ -137,13 +168,7 @@ func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) 
 			return _event == "attack"
 	if PRIORITY.get(_event, 0) > PRIORITY[state]:
 		return false
-	var sheet := _pick(_names[state], direction)
-	if sheet.is_empty() and _legacy_fall and state == "defeat" and _names.defeat == DEFAULT_NAMES.defeat:
-		sheet = _pick("die", direction)
-		if sheet.is_empty():
-			sheet = _pick("death", direction)
-	if sheet.is_empty() and AIXEL_NAMES.has(state) and _names[state] == DEFAULT_NAMES[state]:
-		sheet = _pick(AIXEL_NAMES[state], direction)
+	var sheet := _first(_names_for(state), direction)
 	if sheet.is_empty() and state != "defeat":
 		return false
 	if state != "hit":
@@ -202,16 +227,7 @@ func _process(delta: float) -> void:
 	_timed_frame(false)
 
 func _show_travel(ms: float) -> void:
-	var sheet := _pick(JUMP_NAME, facing) if _side and _travel == "jump" else {}
-	var runs: bool = _side and (_travel == "jump" or (_travel == "move" and _names.move == DEFAULT_NAMES.move))
-	if sheet.is_empty() and runs and not (_walks and _travel == "move"):
-		sheet = _pick("뛰기", facing)
-	if sheet.is_empty() and _travel != "idle":
-		sheet = _pick(_names.move, facing)
-	if sheet.is_empty() and runs:
-		sheet = _pick("뛰기", facing)
-	if _travel == "idle" and _idle_name != "":
-		sheet = _pick(_idle_name, facing, true)
+	var sheet := _first(_names_for(_travel), facing, _travel == "idle")
 	if sheet.is_empty():
 		sheet = _pick(_base_name, facing) if not _side and facing != Vector2.ZERO else {}
 		_select(sheet)
