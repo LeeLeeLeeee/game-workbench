@@ -6,6 +6,7 @@ import { roomValuesProblem, valuesLoaderOldMessage } from '../../src/main/assets
 import { newPropChange } from '../../src/shared/maker/prop'
 import { readMapOutput, readMapPictures, roomActorNames, roomItemNames, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
 import { roomPropNames } from '../../src/main/maker/roomMaterialRevisions'
+import { roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { roomLit } from '../../src/shared/maker/roomLight'
 
 const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
@@ -100,4 +101,16 @@ it('W159: reads a door that blocks the way over it in side rooms only', () => {
   const exits = [{ id: 'gate', cell: [2, 2], opens: 'key', tall: true }]
   expect(room({ exits })).toMatchObject({ exits })
   expect(room({ exits: [{ ...exits[0], tall: false }] })).toBeNull()
+})
+
+it('W159: draws the hero over enemies in a side room and under a prop kept in front', () => {
+  const image = { width: 16, height: 16, data: new Uint8ClampedArray(16 * 16 * 4) }
+  const actors = { hero: { image, anchor: [8, 16] }, boss: { image, anchor: [8, 16] } } as unknown as RoomSnapshot['actors'] // Only what is drawn.
+  const props = { bush: { image, anchor: [8, 16], footprint: [1, 1] } } as unknown as RoomSnapshot['props'] // Only what is drawn.
+  const drawn = (view: MapSettings['view']) => roomSprites({ ...room({
+    props: [{ name: 'bush', x: 1, y: 1, order: 0, front: true }],
+    actors: [{ asset: 'hero', at: [20, 32], scale: 1, tag: 'player', order: 1 }, { asset: 'boss', at: [20, 32], scale: 1, tag: 'boss', order: 2 }]
+  }), view } as unknown as RoomPlacement, props, actors).map(({ kind, index }) => `${kind}${index}`) // The other views need no more here.
+  expect(drawn('side')).toEqual(['actor1', 'actor0', 'prop0'])
+  expect(drawn('top-down')).toEqual(['prop0', 'actor0', 'actor1'])
 })

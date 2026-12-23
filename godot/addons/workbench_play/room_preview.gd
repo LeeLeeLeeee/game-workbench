@@ -9,6 +9,7 @@ const TopFight = preload("top_fight.gd")
 const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const RoomSpawns = preload("room_spawns.gd")
+const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
 const CharacterSettings = preload("character_settings.gd")
@@ -220,7 +221,8 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary) -> Dictionary:
 		sprite.flip_h = true
 		sprite.offset.x = anchor.x - float(asset.size[0])
 	sprite.scale = Vector2.ONE * float(mark.scale)
-	var order := int(mark.order)
+	# In a side room the hero is drawn over the enemies, or a big one would hide them. What stands in front stays there.
+	var order := HERO_ORDER if room.view == "side" and mark.tag == "player" else int(mark.order)
 	var actor: Node2D = sprite
 	if heights:
 		# A room with heights: the root keeps the ground point, the picture is lifted (design.md 7-7).

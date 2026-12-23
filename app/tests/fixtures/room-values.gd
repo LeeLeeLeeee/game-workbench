@@ -171,3 +171,21 @@ func _spawn() -> Dictionary:
 		seen.back = scene.spawns.left()
 		result[view] = seen
 	return result
+
+## The props and characters from back to front, as Godot draws them where their feet are level.
+func _order() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		await _open("order-" + view)
+		await _frames(55)
+		var drawn: Array = scene.room.get_children().filter(func(node: Node) -> bool: return node.has_meta("map_order"))
+		var keys := {}
+		for node: Node2D in drawn:
+			keys[node] = node.z_index * 1000 + node.get_index()
+		drawn.sort_custom(func(a: Node, b: Node) -> bool: return keys[a] < keys[b])
+		result[view] = drawn.map(func(node: Node) -> String:
+			for asset: String in ["hero", "bat"]:
+				if String(node.name).contains(asset) or scene.fight.enemies.any(func(enemy: Dictionary) -> bool: return enemy.node == node and asset == "bat"):
+					return asset
+			return "bush")
+	return result

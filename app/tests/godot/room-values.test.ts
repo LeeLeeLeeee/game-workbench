@@ -156,3 +156,18 @@ it('W159 H2: brings enemies in one after another and keeps the door shut until t
     })
   }
 })
+
+it('W159: draws the hero of a side room over enemies, also ones that come in later, and under what stands in front', () => {
+  png('assets/bat/기준그림.png', 16, 16)
+  png('assets/bush/bush.png', 16, 16)
+  write('assets/bush/prop.json', JSON.stringify({ image: 'bush.png', tileSize: 16, footprint: [1, 1], anchor: [8, 16] }))
+  const extra = {
+    props: [{ name: 'bush', x: 2, y: 8, order: 0, front: true }, { name: 'bush', x: 4, y: 8, order: 1 }],
+    actors: [{ asset: 'hero', at: [40, 144], tag: 'player', scale: 1, order: 2 }, { asset: 'bat', at: [44, 144], tag: 'boss', scale: 3, order: 3 },
+      { asset: 'bat', at: [48, 144], tag: 'spawn', scale: 3, order: 4, spawn: { list: ['bat'], gapMs: 500 } }],
+    actorAssets: Object.fromEntries(['hero', 'bat'].map((name) => [name, { file: `res://assets/${name}/기준그림.png`, size: [16, 16], anchor: [8, 16] }]))
+  }
+  room('order-side', { view: 'side', ...extra })
+  room('order-top-down', { view: 'top-down', pass: Array<string>(10).fill('.'.repeat(20)), ...extra })
+  expect(run('order')).toEqual({ side: ['bush', 'bat', 'bat', 'hero', 'bush'], 'top-down': ['bush', 'bush', 'hero', 'bat', 'bat'] })
+})

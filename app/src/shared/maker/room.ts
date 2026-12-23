@@ -471,6 +471,9 @@ export function roomWallAddonMissing(installed: ReturnType<typeof wallAddonNeeds
   return subjects
 }
 
+/** In a side room the hero is drawn over the enemies, or a big one would hide them (room_preview.gd, map_geometry.py). */
+const HERO_ORDER = Number.MAX_SAFE_INTEGER
+
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   preview?: RoomExitPreview, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
@@ -491,7 +494,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const foot = roomActorFoot(map, entry.asset, actor.anchor)
     const left = entry.facing === 'left'
     placed.push({ ...sprite(left ? { image: mirroredRoomImage(actor.image) } : actor, entry.at,
-      left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)) })
+      left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, side && entry.tag === 'player' ? HERO_ORDER : entry.order, 0, 'actor', index, height?.at(entry.at)) })
   })
   map.items?.forEach(({ asset, at, order }, index) => {
     const item = Object.hasOwn(items, asset) ? items[asset] : undefined
