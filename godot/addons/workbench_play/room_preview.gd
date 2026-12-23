@@ -47,7 +47,11 @@ var controls := ""
 ## Z attack and enemies: side_fight.gd in side rooms (W59c), top_fight.gd in the other views (W62b).
 var fight: SideFight
 ## The hero's health, falling and starting the room again, in every view (player_life.gd, W62a).
+const ScreenLayout = preload("screen_layout.gd")
+const ScreenHud = preload("screen_hud.gd")
+
 var life: PlayerLife
+var screen_hud: ScreenHud
 ## Pickups and switches (room_objects.gd, W60f).
 var objects: RoomObjects
 ## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
@@ -288,6 +292,14 @@ func _ready() -> void:
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
 	game_canvas.add_child(fight)
 	fight.start(self, data, placed)
+	var screen_layout := ScreenLayout.read()
+	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss):
+		if life != null and screen_layout.has("health"):
+			life.hide_default_hearts()
+		screen_hud = ScreenHud.new()
+		screen_hud.name = "ScreenHud"
+		screen_hud.setup(screen_layout, room_links, life, pixel_screen != null, data)
+		hud.add_child(screen_hud)
 	if not fight.hint.is_empty():
 		controls += (" · " if not controls.is_empty() else "") + fight.hint
 	objects = RoomObjects.new()

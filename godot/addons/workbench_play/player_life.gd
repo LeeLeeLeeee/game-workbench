@@ -57,12 +57,20 @@ func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "", 
 	_hearts.pixel_screen = host.get("pixel_screen") != null
 	hud.add_child(_hearts)
 
+func hide_default_hearts() -> void:
+	_hearts.hide()
+
 ## One hit on the hero. Returns false (and nothing changes) while the hero is down or still safe from the last hit.
 func hit(damage: int) -> bool:
 	if down or damage <= 0 or _safe_left > 0.0:
 		return false
-	hp = maxi(0, hp - damage)
+	var taken := mini(hp, damage)
+	hp -= taken
 	_hearts.queue_redraw()
+	if is_instance_valid(_picture) and "screen_hud" in _host and _host.screen_hud != null:
+		var head := _picture.get_rect().get_center()
+		head.y = _picture.get_rect().position.y
+		_host.screen_hud.damaged(_picture.to_global(head), taken, true)
 	if hp > 0:
 		_safe_left = SAFE_SECONDS
 		reaction_picture = _state_motion != null and _state_motion.report_state("hit")
