@@ -6,7 +6,7 @@ import type { PathListing, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit,
 import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, StrongerRetry } from '../agents'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
-import type { CharacterGame, CharacterSettings } from '../characterSettings'
+import type { CharacterGame, CharacterRoom, CharacterSettings } from '../characterSettings'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
@@ -90,6 +90,8 @@ export interface AssetsApi {
   assetSetGameScale(gameId: string, name: string, scale: number): Promise<ActionResult>
   /** What one registered character plays with in the game (workbench-characters.json). */
   getCharacterGame(gameId: string, character: string): Promise<CharacterGame>
+  /** The room to stand the character in, for the look of it; null when the game has none. */
+  getCharacterRoom(gameId: string, character: string): Promise<CharacterRoom | null>
   /** Replaces one character's settings; a value left out goes back to what the game uses without it. */
   saveCharacterSettings(gameId: string, character: string, settings: CharacterSettings): Promise<ActionResult>
   gameCodeHandoff(gameId: string, room?: string, draft?: import('../maker/map').MapOutput): Promise<string>

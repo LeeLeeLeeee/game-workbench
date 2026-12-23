@@ -49,6 +49,7 @@ const assets: AssetsApi = {
   assetSharesName: invoke('assetSharesName'),
   assetSetGameScale: invoke('assetSetGameScale'),
   getCharacterGame: invoke('getCharacterGame'),
+  getCharacterRoom: invoke('getCharacterRoom'),
   saveCharacterSettings: invoke('saveCharacterSettings'),
   gameCodeHandoff: invoke('gameCodeHandoff'),
   getCharacter: invoke('getCharacter'),

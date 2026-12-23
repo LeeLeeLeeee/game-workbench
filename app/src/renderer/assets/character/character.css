@@ -21,7 +21,7 @@
 .cs-cell[data-now] { border-color: var(--white); }
 .cs-none { border-style: dashed !important; border-color: var(--slate) !important; }
 .cs-cell.cs-none canvas { opacity: 0.35; }
-.cs-gap { flex: none; align-self: center; padding: 0 4px; color: var(--fog); font-size: 12px; writing-mode: vertical-rl; }
+.cs-gap { flex: none; text-shadow: 0 0 4px #000, 0 0 4px #000; align-self: center; padding: 0 4px; color: var(--fog); font-size: 12px; writing-mode: vertical-rl; }
 .cs-faces { position: absolute; z-index: 7; right: 16px; top: 15px; max-height: calc(var(--floor) - 40px); display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; }
 .cs-face { flex: none; width: 46px; height: 46px; display: grid; place-items: center; padding: 2px; border: 1px solid var(--graphite); border-radius: 8px; background: var(--midnight); cursor: pointer; }
 .cs-face[aria-pressed='true'] { border-color: var(--white); }
@@ -61,7 +61,7 @@
 .cs-stage:not([data-hero]) .cs-speed { top: calc(var(--floor) + 100px); }
 .cs-stage:not([data-hero]) .cs-speed-text { top: calc(var(--floor) + 101px); left: calc(var(--x) - 96px); }
 .cs-band { position: absolute; z-index: 5; left: calc(var(--x) + min(var(--way) * var(--a), var(--way) * var(--b)) * var(--cell)); top: calc(var(--floor) + 3px); width: calc((var(--b) - var(--a)) * var(--cell)); height: 72px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-top: 5px solid var(--c); border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--c) 15%, transparent); }
-.cs-walk { container-type: inline-size; border-top-style: dashed; background: none; color: var(--fog); font-size: 12px; white-space: nowrap; }
+.cs-walk { text-shadow: 0 0 4px #000, 0 0 4px #000; container-type: inline-size; border-top-style: dashed; background: none; color: var(--fog); font-size: 12px; white-space: nowrap; }
 @container (max-width: 90px) { .cs-walk > span { display: none; } }
 .cs-edge { position: absolute; z-index: 6; left: clamp(4px, calc(var(--x) + var(--way) * var(--at) * var(--cell)), calc(var(--w) - 16px)); top: calc(var(--floor) - 14px); width: 26px; height: 92px; margin-left: -13px; padding: 0; border: 0; background: none; color: var(--c) !important; cursor: ew-resize; }
 .cs-edge::before { content: ''; position: absolute; left: 11px; top: 0; bottom: 0; border-left: 3px dashed currentColor; }
@@ -102,9 +102,10 @@
 .cs-pop button[aria-pressed='true'] { background: #1d382b; color: #a8d7b1; }
 .cs-pop .cs-pop-motion { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 92px; padding: 5px; overflow: hidden; font-size: 12px; }
 .cs-pop-text { padding: 0 8px; color: var(--fog); white-space: nowrap; }
-.cs-said { position: absolute; z-index: 30; left: 50%; bottom: 236px; margin: 0; padding: 6px 14px; border-radius: 99px; background: var(--white); color: #000; opacity: 0; transform: translateX(-50%); pointer-events: none; }
+.cs-said { position: absolute; z-index: 30; left: 50%; top: 122px; margin: 0; padding: 6px 14px; border-radius: 99px; background: var(--white); color: #000; opacity: 0; transform: translateX(-50%); pointer-events: none; }
 .cs-said[data-on] { opacity: 1; }
 
+.cs-stage[data-compact] .cs-said { top: 106px; }
 .cs-stage[data-compact] .cs-cell { width: 70px; }
 .cs-stage[data-compact] .cs-key { width: 42px; height: 42px; }
 .cs-stage[data-compact] .cs-key[data-key='Shift'] { width: 64px; }

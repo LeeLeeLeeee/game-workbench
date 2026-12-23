@@ -35,7 +35,10 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
   return { state, art: shown, frame: frameAt(shown.motion.loop === false ? Math.min(ms, length - 1) : ms % length, shown.ms), alpha: 1 }
 }
 
-export function drawGround(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }: StageLayout, cell: number, camera: number): void {
+/** A room of the game behind the stage. Its floor line meets the stage's under `home`; the fight does not know its walls. */
+export interface Backdrop { bitmap: ImageBitmap; at: [number, number] }
+
+export function drawGround(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }: StageLayout, cell: number, camera: number, room: Backdrop | null, home: number): void {
   ctx.fillStyle = '#0b0f15'
   ctx.fillRect(0, 0, width, height)
   const step = cell * zoom
@@ -47,6 +50,19 @@ export function drawGround(ctx: CanvasRenderingContext2D, { width, height, floor
   ctx.stroke()
   ctx.fillStyle = '#1a222c'
   ctx.fillRect(0, floor, width, height - floor)
+  if (room) {
+    const x = Math.round((home - room.at[0]) * zoom - camera), y = Math.round(floor - room.at[1] * zoom)
+    const w = room.bitmap.width * zoom, h = room.bitmap.height * zoom
+    ctx.fillStyle = '#0b0f15'
+    ctx.fillRect(x, y, w, h)
+    ctx.globalAlpha = 0.42
+    ctx.imageSmoothingEnabled = zoom < 1
+    ctx.drawImage(room.bitmap, x, y, w, h)
+    ctx.globalAlpha = 1
+    // The values below the floor stay readable.
+    ctx.fillStyle = 'rgba(16, 21, 28, 0.6)'
+    ctx.fillRect(0, floor, width, height - floor)
+  }
   ctx.fillStyle = '#2b3746'
   ctx.fillRect(0, floor, width, 2)
 }

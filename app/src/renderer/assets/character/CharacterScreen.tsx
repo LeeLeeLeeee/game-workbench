@@ -4,7 +4,7 @@ import { targetReactions, DEFAULT_SCENE, type CombatView, type SkillFile } from 
 import { CHARACTER_MOTION_DEFAULTS } from '../../../shared/characterMotions'
 import { FIGHTER_DEFAULTS, SKILL_KEYS, fighterStats, phaseHp, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from '../../../shared/characterSettings'
 import * as rules from '../../../shared/characterStage'
-import { JUMP_CELLS, castSkill, stageBody, stepStage, type StageFighter, type StageWorld } from '../../../shared/stageFight'
+import { castSkill, stageBody, stepStage, type StageFighter, type StageWorld } from '../../../shared/stageFight'
 import { DEFAULT_TILE_SIZE, isCharacter } from '../../../shared/maker/kinds'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
 import { errorText, isEditableTarget } from '../../input'
@@ -18,7 +18,7 @@ import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import { MotionThumb, basePicture, useCharacterArt, type Art, type CharacterArt } from './characterArt'
 import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
 import { drawAttacks, drawBody, drawGround, pictureOf, type PictureClock, type StageLayout, type StatePictures } from './stagePicture'
-import { useCharacterGame, useOpponent, useSkills } from './useCharacterGame'
+import { useCharacterGame, useOpponent, useRoom, useSkills } from './useCharacterGame'
 import './character.css'
 
 const STATE_LABEL: Record<CharacterState, string> = { idle: '서 있기', move: '걷기', jump: '점프', land: '착지', hit: '맞기', defeat: '쓰러지기' }
@@ -88,6 +88,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const opponent = useOpponent(gameId, characters, character, hero)
   const art = useCharacterArt(character)
   const otherArt = useCharacterArt(opponent?.view ?? null)
+  const room = useRoom(gameId, character.name)
   const [cell, setCell] = useState(DEFAULT_TILE_SIZE)
   const [draft, setDraft] = useState<CharacterSettings | null>(null)
   const [phase, setPhase] = useState(0)
@@ -150,12 +151,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (!art || size.width === 0) return 1
     const across = hero ? Infinity : (size.width - 220) / ((tag === 'boss' ? 14 : 8) * cell)
     const standing = Math.min((floor - (compact ? 132 : 146)) / art.tall, across)
-    // A jumping hero stays in sight too, as long as that does not shrink it.
-    const jumping = hero && side ? Math.max(1, (floor - 16) / (art.tall + JUMP_CELLS * cell)) : Infinity
-    const fit = Math.min(standing, jumping)
-    return fit >= 1 ? Math.min(5, Math.floor(fit)) : Math.max(0.2, fit)
-  }, [art, size.width, floor, compact, hero, side, tag, cell])
-  const layout: StageLayout = { width: size.width, height: size.height, floor, zoom }
+    return standing >= 1 ? Math.min(5, Math.floor(standing)) : Math.max(0.2, standing)
+  }, [art, size.width, floor, compact, hero, tag, cell])
 
   const pictures = useMemo(() => art && picturesOf(art, settings, names, tag, side), [art, settings, names, tag, side])
   const otherPictures = useMemo(() => otherArt && opponent && picturesOf(otherArt, opponent.settings, names, opponent.tag, side), [otherArt, opponent, names, side])
@@ -225,7 +222,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       ctx.canvas.height = Math.round(size.height * dpr)
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    drawGround(ctx, layout, cell, camera)
+    // The view goes up with a high jump, so the hero and its health stay in sight.
+    const rise = hero ? Math.max(0, Math.min(-mine.y * zoom, (compact ? 144 : 158) - (floor + (mine.y - art.tall) * zoom))) : 0
+    const layout: StageLayout = { width: size.width, height: size.height, floor: Math.round(floor + rise), zoom }
+    drawGround(ctx, layout, cell, camera, room, mine.home)
     drawBody(ctx, theirs, otherArt, pictureOf(theirs, otherArt, otherPictures, clock.now, clock.theirs, side), layout, camera)
     let shown = pictureOf(mine, art, pictures, clock.now, clock.mine, side)
     if (showing) {
@@ -238,6 +238,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     drawBody(ctx, mine, art, shown, layout, camera)
     drawAttacks(ctx, at, layout, camera)
     const px = (value: number): string => `${Math.round(value * 10) / 10}px`
+    node.style.setProperty('--floor', px(layout.floor))
     node.style.setProperty('--x', px(mine.x * zoom - camera))
     node.style.setProperty('--lift', px(mine.y * zoom))
     node.style.setProperty('--ox', px(theirs.x * zoom - camera))
@@ -521,7 +522,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     { label: '검사 장면에서 시험', onSelect: () => onGym((picks[0].motion ?? character.motions[0]).name) },
   ]
   const problem = save.problem || notice
-  const vars: Vars = { '--floor': `${floor}px`, '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px` }
+  const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px` }
   const bodyPress = (node: Element): void => openPop(node, title, <>
     {act('발밑 그림자', () => save.commit((current) => rules.setFlag(current, 'shadow', !current.shadow)), settings.shadow === true)}
     {!hero && side && act('날기', () => save.commit((current) => rules.setFlag(current, 'fly', !current.fly)), settings.fly === true)}

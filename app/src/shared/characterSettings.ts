@@ -42,6 +42,9 @@ export interface CharacterGame {
   startScene: string | null
 }
 
+/** The saved picture of a room of the game, and where in it a character's feet stand. */
+export interface CharacterRoom { image: string; at: [number, number] }
+
 const MAX_ATTACKS = 8
 const MAX_PHASES = 2
 const MAX_CELLS = 99

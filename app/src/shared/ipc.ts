@@ -21,6 +21,7 @@ export const IPC = {
   setGodotPath: 'wb:set-godot-path',
   pickGamePath: 'wb:pick-game-path',
   getCharacterGame: 'wb:get-character-game',
+  getCharacterRoom: 'wb:get-character-room',
   saveCharacterSettings: 'wb:save-character-settings',
   getSettings: 'wb:get-settings',
   alignPixelScreen: 'wb:align-pixel-screen',

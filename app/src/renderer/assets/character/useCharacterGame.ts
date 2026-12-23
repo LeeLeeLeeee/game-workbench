@@ -3,6 +3,8 @@ import { readCharacterSettings, type CharacterGame, type CharacterSettings, type
 import type { CharacterRow, CharacterView, PlayAssetList } from '../../../shared/types'
 import { isCharacter } from '../../../shared/maker/kinds'
 import { errorText } from '../../input'
+import { dataUrlToBlob } from '../sprite'
+import type { Backdrop } from './stagePicture'
 
 /** Whatever order the values were written in. */
 const same = (a: CharacterSettings, b: CharacterSettings): boolean => JSON.stringify(readCharacterSettings(a)) === JSON.stringify(readCharacterSettings(b))
@@ -112,4 +114,23 @@ export function useOpponent(gameId: string, rows: readonly CharacterRow[], chara
     return () => { alive = false }
   }, [gameId, others, character, hero])
   return opponent
+}
+
+/** The game's room to stand the character in, if it has one. */
+export function useRoom(gameId: string, character: string): Backdrop | null {
+  const [room, setRoom] = useState<Backdrop | null>(null)
+  useEffect(() => {
+    let shown = true
+    const load = async (): Promise<void> => {
+      const found = await window.wb.getCharacterRoom(gameId, character)
+      const bitmap = found && await createImageBitmap(dataUrlToBlob(found.image), { colorSpaceConversion: 'none' })
+      if (shown) setRoom(found && bitmap && { bitmap, at: found.at })
+    }
+    // Only the look of the stage: without a room it has its grid.
+    const read = (): void => void load().catch(() => { if (shown) setRoom(null) })
+    read()
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && ['assets', 'maker', 'settings'].includes(event.scope)) read() })
+    return () => { shown = false; off() }
+  }, [gameId, character])
+  return room
 }
