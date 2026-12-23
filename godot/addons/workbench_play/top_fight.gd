@@ -113,6 +113,7 @@ func _physics_process(delta: float) -> void:
 	_keep_apart(delta)
 	for enemy in enemies:
 		_show_travel(enemy, _walked(enemy, delta), enemy.way)
+	_protect()
 	queue_redraw()
 
 ## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left

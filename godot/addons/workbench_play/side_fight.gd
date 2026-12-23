@@ -233,6 +233,7 @@ static func used_skills() -> Dictionary:
 func start(host: Node, data: Dictionary, actors: Array) -> void:
 	room = host.room
 	_host = host
+	process_priority = -2 # _stop_at_walls comes before side_body.gd walks the hero on from there.
 	if not ResourceLoader.exists(PLAY):
 		problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
 		return
@@ -456,6 +457,7 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
+	_stop_at_walls()
 	_read_keys()
 	_settle_hero()
 	for enemy in enemies:
@@ -467,12 +469,78 @@ func _physics_process(delta: float) -> void:
 	_keep_apart(delta)
 	for enemy in enemies:
 		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
+	_protect()
+	for fighter: Dictionary in [player] + enemies:
+		fighter.mark_at = fighter.node.position # The skills move them next, as this node's children.
 	for enemy in _fallen:
 		var height: float = enemy.node.position.y
 		enemy.body.step(delta, 0, false)
 		if enemy.node.position.y < height:
 			enemy.node.hide() # Fell out of the room or onto a hazard: the body went back to its start.
 	queue_redraw()
+
+func _process(_delta: float) -> void:
+	if not player.is_empty() and is_instance_valid(player.node):
+		_stop_at_walls()
+
+## The skills of a side room know no walls (its floor would count as one), so whoever a dash or a push moved since the
+## last look stops in front of the first wall on the way.
+func _stop_at_walls() -> void:
+	for fighter: Dictionary in [player] + enemies:
+		if not fighter.has("mark_at"):
+			continue
+		var body: Object = _body() if is_same(fighter, player) else fighter.body
+		var at: Vector2 = fighter.mark_at
+		var to: Vector2 = fighter.node.position
+		fighter.erase("mark_at")
+		if body == null or at.x == to.x or body._hits_block(at):
+			continue
+		while at.x != to.x:
+			var next := Vector2(move_toward(at.x, to.x, 1.0), to.y)
+			if body._hits_block(next):
+				fighter.node.position.x = at.x
+				break
+			at = next
+
+## A skill's 「안 맞음」 and 「막기」 keep the one who casts it from every skill of the other side, each of which has its own
+## copy of who it can hit.
+func _protect() -> void:
+	var against: Array[Node2D] = []
+	for enemy in enemies:
+		for entry: Dictionary in enemy.plays:
+			against.append(entry.play)
+		_shield(enemy.id, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play), player_plays)
+	_shield("player", player_plays, against)
+
+func _shield(id: String, own: Array, against: Array[Node2D]) -> void:
+	var safe_ms := 0.0
+	var guard: Variant = null
+	for play: Node2D in own:
+		safe_ms = maxf(safe_ms, _part_left(play, "safe"))
+		if _part_left(play, "guard") > 0.0:
+			guard = play.state.facing if not play.get("_pending_fire") else play._pending_aim - Vector2(play.state.x, play.state.y)
+	for play in against:
+		for target: Dictionary in play.state.targets:
+			if target.id != id:
+				continue
+			target.defense = "invincible" if safe_ms > 0.0 else "block" if guard != null else "normal"
+			target.invincibleMs = play.state.time + ceili(safe_ms)
+			target.blockPercent = 100 if guard != null else 0
+			if guard != null:
+				target.facing = Vector2(signf(guard.x), 0) if room.view == "side" else guard.normalized()
+
+## How many ms of this part of a skill's motion (combat.safe, combat.guard) are left, 0 outside it. It ends with the motion.
+static func _part_left(play: Node2D, name: String) -> float:
+	var part: Variant = play.combat.get(name)
+	if not part is Dictionary:
+		return 0.0
+	var clock := 0
+	if not play.get("_pending_fire"): # Cast in this very frame.
+		if play.state.casts.is_empty():
+			return 0.0
+		clock = play.state.casts.back().clock
+	var length: float = play.durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
+	return maxf(0.0, minf(part.toMs, length) - clock) if clock >= part.fromMs else 0.0
 
 func _walked(enemy: Dictionary, delta: float) -> bool:
 	return enemy.node.position.distance_to(enemy.before) > minf(WALK_SHOWN, enemy.stats.patrol / 2.0) * delta
@@ -633,6 +701,8 @@ func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 	for enemy in enemies:
 		if enemy.node != target:
 			continue
+		if event.kind != "hit":
+			return # Its own 「안 맞음」 or 「막기」 took it.
 		enemy.hp = int(event.get("hpAfter", enemy.hp))
 		for other in player_plays:
 			if other != play:
