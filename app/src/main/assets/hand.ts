@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { ActionResult } from '../../shared/types'
 import { isMotionHand, type MotionHand } from '../../shared/weapon'
-import { readJsonOptional, sha256 } from '../infra/jsonStore'
+import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { makeDir } from '../productionFiles'
@@ -46,18 +45,5 @@ export function saveHand(game: string, character: string, motion: string, hand: 
     })
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
-  }
-}
-
-/** Register the exact bytes seen by review, if they are still present and valid. */
-export function reviewedHand(dir: string, digest: unknown, count: number, width: number, height: number): MotionHand | undefined {
-  if (typeof digest !== 'string') return undefined
-  try {
-    const bytes = readFileSync(resolveInside(dir, 'hand.json', { mustBeFile: true }))
-    if (sha256(bytes) !== digest) return undefined
-    const hand: unknown = JSON.parse(bytes.toString('utf8'))
-    return isMotionHand(hand, count, width, height) ? hand : undefined
-  } catch {
-    return undefined
   }
 }

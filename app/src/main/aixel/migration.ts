@@ -9,7 +9,7 @@ import { MIGRATION_DRAFT_MARKER, type MigrationBundle, type MigrationCheckResult
   type MigrationEntryRequest, type MigrationPlan, type MigrationPlannedCheck, type MigrationPlanView, type MigrationPrepared, type MigrationPrepareRequest,
   type MigrationRecheck, type MigrationStep, type MigrationSurveyResult } from '../../shared/migration'
 import { aixelAssetName, aixelEffectName, aixelMaker } from '../assets/aixelIdentity'
-import { REGISTRATION_MARKER, registrationHash, registrationJson } from '../assets/registrationOutput'
+import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { RegistrationConflict, reverseMigrationRegistration, withRegistrationLock, type RegistrationCheckpoint } from '../assets/registrationTransaction'
 import { isRecord, readSettings } from '../workbench'
 import { toolEnv } from '../agents/executable'

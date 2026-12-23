@@ -39,7 +39,7 @@ import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
 import { saveRegistrationSettings, withRegistrationLock } from '../assets/registrationTransaction'
-import { registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
+import { registeredAssetIds, registeredCharacterScales } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {

@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { aixelBundleLabel } from '../../shared/aixelImport'
-import { aixelCutIds, aixelEdition, aixelUuid, motionIds, type AixelBundle } from './aixelBundle'
+import { aixelCutIds, aixelEdition, motionIds, type AixelBundle } from './aixelBundle'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
 import {
   contractPathProblem, registrationHash, registrationJson, registrationPath, safeRegistrationPath
