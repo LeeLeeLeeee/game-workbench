@@ -83,8 +83,8 @@ const halfCell = (cells: number): number => Math.round(cells * 2) / 2
 
 /** The same as distances, to show faintly and to write down before the first change. */
 export function plainDistances(skills: readonly SkillFile[], tag: FighterTag, tile: number): CharacterAttack[] {
-  return plainAttacks(skills, tag).map((skill, index) => ({ skill: skill.id,
-    to: index > 0 ? FIGHTER_DEFAULTS.thrownSight : Math.max(0.5, Math.min(index === 0 && tag === 'boss' ? 11.5 : 99, halfCell(skillReach(skill, tile) / tile))) }))
+  return plainAttacks(skills, tag).map((skill, index, all) => ({ skill: skill.id,
+    to: index > 0 ? FIGHTER_DEFAULTS.thrownSight : Math.max(0.5, Math.min(all.length > 1 ? 11.5 : 99, halfCell(skillReach(skill, tile) / tile))) }))
 }
 
 export const plainKeys = (skills: readonly SkillFile[]): Partial<Record<SkillKey, string>> => {

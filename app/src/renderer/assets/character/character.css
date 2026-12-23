@@ -1,0 +1,112 @@
+/* The character stage. --x, --lift, --ox, --olift, --way and --left follow the running fight (CharacterScreen's loop). */
+.cs-screen { --pick: #58c478; }
+.cs-notice { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 20px; border-bottom: 1px solid var(--graphite); background: var(--charcoal); }
+.cs-roles { display: flex; gap: 2px; }
+.cs-roles button { height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--fog); cursor: pointer; white-space: nowrap; }
+.cs-roles button[aria-pressed='true'] { background: var(--graphite); color: var(--white); }
+.cs-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--midnight); user-select: none; }
+.cs-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cs-stage button { color: var(--white); font: inherit; }
+.cs-stage :is(.cs-handle, .cs-piece, .cs-cell, .cs-key, .cs-other) { touch-action: none; }
+.cs-stage [data-plain] { opacity: 0.62; }
+.cs-stage [data-plain]:is(:hover, :focus-visible) { opacity: 1; }
+
+.cs-film { position: absolute; z-index: 7; left: 16px; right: 76px; top: 12px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+.cs-cell { flex: none; width: 84px; padding: 4px 4px 5px; border: 1px solid var(--graphite); border-radius: 10px; background: #101010e6; text-align: center; cursor: grab; }
+.cs-cell canvas { display: block; margin: auto; }
+.cs-cell b, .cs-piece b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12px; line-height: 17px; }
+.cs-cell small { display: block; height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fog); font-size: 11px; line-height: 15px; }
+.cs-stage .cs-cell[data-plain] { opacity: 1; }
+.cs-cell[data-plain] :is(b, small) { color: var(--ash); }
+.cs-cell[data-now] { border-color: var(--white); }
+.cs-none { border-style: dashed !important; border-color: var(--slate) !important; }
+.cs-cell.cs-none canvas { opacity: 0.35; }
+.cs-gap { flex: none; align-self: center; padding: 0 4px; color: var(--fog); font-size: 12px; writing-mode: vertical-rl; }
+.cs-faces { position: absolute; z-index: 7; right: 16px; top: 15px; max-height: calc(var(--floor) - 40px); display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; }
+.cs-face { flex: none; width: 46px; height: 46px; display: grid; place-items: center; padding: 2px; border: 1px solid var(--graphite); border-radius: 8px; background: var(--midnight); cursor: pointer; }
+.cs-face[aria-pressed='true'] { border-color: var(--white); }
+
+.cs-other, .cs-body { position: absolute; z-index: 3; min-width: 28px; padding: 0; border: 0; background: none; transform: translate(-50%, -100%); cursor: grab; }
+.cs-other { left: var(--ox); top: calc(var(--floor) + var(--olift)); width: calc(var(--otall) * 0.7); height: calc(var(--otall) + 4px); }
+.cs-body { z-index: 4; left: var(--x); top: calc(var(--floor) + var(--lift)); width: calc(var(--tall) * 0.7); height: calc(var(--tall) + 4px); }
+.cs-stage :is(.cs-other, .cs-body):focus-visible { outline: 2px solid var(--pick); }
+.cs-auto { position: absolute; z-index: 6; left: var(--x); top: calc(var(--floor) - var(--tall) / 2); width: max(130px, calc(var(--tall) * 1.15)); height: max(130px, calc(var(--tall) * 1.15)); display: grid; place-items: end center; border: 3px dashed var(--pick); border-radius: 50%; transform: translate(-50%, -50%); }
+.cs-auto span { margin-bottom: -28px; padding: 1px 9px; border-radius: 99px; background: #000d; white-space: nowrap; font-weight: 600; }
+
+.cs-hp { position: absolute; z-index: 8; left: clamp(150px, var(--x), calc(var(--w) - 220px)); top: calc(var(--floor) - var(--tall) + var(--lift) - 14px); display: flex; align-items: center; transform: translate(-50%, -100%); }
+.cs-bar { position: relative; height: 14px; }
+.cs-lost { position: absolute; inset: 0; border-radius: 2px; background: #3a1c20; box-shadow: inset 0 0 0 1px #d94b4b88; }
+.cs-part { position: absolute; top: 0; height: 14px; padding: 0; border: 0; background: #d94b4b; border-radius: 2px; cursor: pointer; background-image: repeating-linear-gradient(90deg, #0000 0 calc(var(--point) - 2px), #0b0f15 calc(var(--point) - 2px) var(--point)); }
+.cs-bar[style*='--ticks: 0'] .cs-part, .cs-bar[style*='--ticks:0'] .cs-part { background-image: none; }
+.cs-part[data-part='1'] { background-color: #e08a3c; }
+.cs-part[data-part='2'] { background-color: #b06be0; }
+.cs-part[data-off] { opacity: 0.35; }
+.cs-bar::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: calc((1 - var(--left, 1)) * 100%); background: #0b0f15b8; pointer-events: none; }
+.cs-bar[data-hearts], .cs-bar[data-hearts] .cs-part { height: 18px; }
+.cs-bar[data-hearts] .cs-lost { display: none; }
+.cs-bar[data-hearts] .cs-part { cursor: default; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 18' preserveAspectRatio='none'%3E%3Cpath d='M10 17 1.5 8.5a5 5 0 0 1 7-7L10 3l1.5-1.5a5 5 0 0 1 7 7z' fill='%23e8506a' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 0 0 / var(--point) 18px repeat-x; }
+.cs-end, .cs-scissors { position: relative; flex: none; width: 26px; height: 26px; margin: -4px 0; padding: 0; border: 0; background: none; cursor: ew-resize; }
+.cs-end::before { content: ''; position: absolute; inset: 6px; border: 2px solid #000; border-radius: 4px; background: var(--white); }
+.cs-stage :is(.cs-end, .cs-cut):is(:hover, :focus-visible)::before { background: var(--pick); }
+.cs-scissors { margin-left: 4px; border-radius: 6px; background: #000b; font-size: 15px !important; line-height: 1; }
+.cs-cut { position: absolute; z-index: 2; top: -8px; width: 24px; height: 30px; margin-left: -12px; padding: 0; border: 0; background: none; cursor: ew-resize; }
+.cs-cut::before { content: ''; position: absolute; left: 10px; top: 2px; bottom: 2px; width: 4px; border-radius: 2px; background: var(--white); box-shadow: 0 0 0 2px #000; }
+.cs-num { height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: #000b; font-size: 12px !important; line-height: 22px; white-space: nowrap; cursor: text; }
+.cs-type { width: 56px; height: 22px; padding: 0 5px; border: 1px solid var(--pick); border-radius: 5px; background: #000; color: var(--white); text-align: center; }
+
+.cs-speed { position: absolute; z-index: 6; --wide: clamp(24px, var(--long), calc(var(--w) - 340px)); left: clamp(8px, calc(var(--x) - (1 - var(--way)) / 2 * var(--wide)), calc(var(--w) - 90px - var(--wide))); top: calc(var(--floor) + 4px); width: var(--wide); height: 24px; padding: 0; border: 0; background: none; transform: scaleX(var(--way)); cursor: ew-resize; }
+.cs-speed::before { content: ''; position: absolute; left: 0; right: 10px; top: 11px; height: 3px; background: #8fd0ff; }
+.cs-speed::after { content: ''; position: absolute; right: 0; top: 4px; border: 8px solid transparent; border-right: 0; border-left: 12px solid #8fd0ff; }
+.cs-speed-text { position: absolute; z-index: 6; left: clamp(60px, calc(var(--x) + 8px), calc(var(--w) - 160px)); top: calc(var(--floor) + 28px); }
+.cs-stage:not([data-hero]) .cs-speed { top: calc(var(--floor) + 100px); }
+.cs-stage:not([data-hero]) .cs-speed-text { top: calc(var(--floor) + 101px); left: calc(var(--x) - 96px); }
+.cs-band { position: absolute; z-index: 5; left: calc(var(--x) + min(var(--way) * var(--a), var(--way) * var(--b)) * var(--cell)); top: calc(var(--floor) + 3px); width: calc((var(--b) - var(--a)) * var(--cell)); height: 72px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-top: 5px solid var(--c); border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--c) 15%, transparent); }
+.cs-walk { container-type: inline-size; border-top-style: dashed; background: none; color: var(--fog); font-size: 12px; white-space: nowrap; }
+@container (max-width: 90px) { .cs-walk > span { display: none; } }
+.cs-edge { position: absolute; z-index: 6; left: clamp(4px, calc(var(--x) + var(--way) * var(--at) * var(--cell)), calc(var(--w) - 16px)); top: calc(var(--floor) - 14px); width: 26px; height: 92px; margin-left: -13px; padding: 0; border: 0; background: none; color: var(--c) !important; cursor: ew-resize; }
+.cs-edge::before { content: ''; position: absolute; left: 11px; top: 0; bottom: 0; border-left: 3px dashed currentColor; }
+.cs-edge::after { content: ''; position: absolute; left: 5px; top: 50%; width: 14px; height: 26px; margin-top: -13px; border: 2px solid #000; border-radius: 5px; background: currentColor; }
+.cs-edge-text { position: absolute; z-index: 6; left: clamp(30px, calc(var(--x) + var(--way) * var(--at) * var(--cell)), calc(var(--w) - 40px)); top: calc(var(--floor) + 78px); color: var(--c) !important; transform: translateX(-50%); }
+.cs-sight { top: calc(var(--floor) - 128px); height: 128px; }
+.cs-sight-text { top: calc(var(--floor) - 152px); left: clamp(60px, calc(var(--x) + var(--way) * var(--at) * var(--cell)), calc(var(--w) - 60px)); }
+
+.cs-keys { position: absolute; z-index: 7; left: 50%; bottom: 14px; display: flex; align-items: flex-end; gap: 22px; max-width: calc(100% - 130px); padding: 12px 16px; border: 1px solid var(--graphite); border-radius: 16px; background: #0c0c0cee; transform: translateX(-50%); }
+.cs-low { bottom: 8px; padding: 5px; gap: 6px; align-items: stretch; overflow-x: auto; scrollbar-width: none; }
+.cs-skills { min-width: 0; align-self: stretch; display: flex; flex-direction: column; gap: 6px; }
+.cs-skills > span { color: var(--fog); font-size: 12px; }
+.cs-skills > div { display: flex; flex-wrap: wrap; gap: 6px; max-height: 146px; overflow-y: auto; scrollbar-width: none; }
+.cs-piece { flex: none; width: 70px; padding: 2px 5px 3px; border: 1px solid var(--iron); border-radius: 8px; background: #0c0c0c; cursor: grab; text-align: center; }
+.cs-piece canvas { display: block; margin: auto; }
+.cs-piece i { display: block; height: 40px; font: 24px/40px var(--font-sans); }
+.cs-piece.cs-none { cursor: pointer; }
+.cs-board { flex: none; display: grid; gap: 5px; }
+.cs-board > div { display: flex; gap: 5px; }
+.cs-board:not(.cs-moves) > div:nth-child(1) { margin-left: 26px; }
+.cs-board:not(.cs-moves) > div:nth-child(2) { margin-left: 40px; }
+.cs-key { position: relative; flex: none; width: 50px; height: 50px; padding: 0; border: 1px solid var(--slate); border-bottom-width: 3px; border-radius: 8px; background: #1a1a1a; }
+.cs-key > span { position: absolute; z-index: 1; left: 5px; top: 1px; color: var(--fog); font-size: 11px; }
+.cs-key canvas { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); }
+.cs-key[data-key='Shift'] { width: 76px; }
+.cs-key[data-full] { background: #242424; cursor: grab; }
+.cs-moves > div { justify-content: center; }
+.cs-space { width: 170px; }
+.cs-steps { position: absolute; z-index: 7; right: 16px; bottom: 14px; display: flex; gap: 6px; padding: 5px; border-radius: 99px; background: #101010ee; }
+.cs-stage [data-picked] { border-color: var(--pick); opacity: 1; }
+
+.cs-stage[data-carry='motion'] [data-drop], .cs-stage[data-carry='skill'] :is([data-drop^='key'], [data-drop^='band']) { outline: 2px dashed var(--pick); outline-offset: -2px; opacity: 1; }
+.cs-stage [data-hot] { outline: 3px solid var(--pick) !important; background-color: #1d382b; }
+.cs-ghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 6px 12px #000); }
+.cs-pop { position: absolute; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 560px; max-height: 260px; overflow-y: auto; padding: 5px; border: 1px solid var(--iron); border-radius: 12px; background: #171717f5; box-shadow: 0 8px 30px #000a; }
+.cs-pop button { min-height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: none; white-space: nowrap; cursor: pointer; }
+.cs-pop button:hover { background: var(--graphite); }
+.cs-pop button[aria-pressed='true'] { background: #1d382b; color: #a8d7b1; }
+.cs-pop .cs-pop-motion { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 92px; padding: 5px; overflow: hidden; font-size: 12px; }
+.cs-pop-text { padding: 0 8px; color: var(--fog); white-space: nowrap; }
+.cs-said { position: absolute; z-index: 30; left: 50%; bottom: 236px; margin: 0; padding: 6px 14px; border-radius: 99px; background: var(--white); color: #000; opacity: 0; transform: translateX(-50%); pointer-events: none; }
+.cs-said[data-on] { opacity: 1; }
+
+.cs-stage[data-compact] .cs-cell { width: 70px; }
+.cs-stage[data-compact] .cs-key { width: 42px; height: 42px; }
+.cs-stage[data-compact] .cs-key[data-key='Shift'] { width: 64px; }
+.cs-stage[data-compact] .cs-space { width: 140px; }
+.cs-stage[data-compact] .cs-skills > div { max-height: 122px; }

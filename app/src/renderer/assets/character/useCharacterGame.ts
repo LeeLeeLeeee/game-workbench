@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { readCharacterSettings, type CharacterGame, type CharacterSettings, type FighterTag } from '../../../shared/characterSettings'
+import type { CharacterRow, CharacterView, PlayAssetList } from '../../../shared/types'
+import { isCharacter } from '../../../shared/maker/kinds'
+import { errorText } from '../../input'
+
+/** Whatever order the values were written in. */
+const same = (a: CharacterSettings, b: CharacterSettings): boolean => JSON.stringify(readCharacterSettings(a)) === JSON.stringify(readCharacterSettings(b))
+
+export interface CharacterSave {
+  game: CharacterGame | null
+  settings: CharacterSettings
+  problem: string
+  canUndo: boolean
+  canRedo: boolean
+  commit: (change: (current: CharacterSettings) => CharacterSettings) => void
+  undo: () => void
+  redo: () => void
+}
+
+/** One character's game settings: read, saved after every change in order, and stepped back and forth. */
+export function useCharacterGame(gameId: string, character: string): CharacterSave {
+  const [game, setGame] = useState<CharacterGame | null>(null)
+  const [problem, setProblem] = useState('')
+  const [steps, setSteps] = useState<{ past: CharacterSettings[]; future: CharacterSettings[] }>({ past: [], future: [] })
+  const settings = useRef<CharacterSettings>({})
+  const saving = useRef(Promise.resolve())
+  const pending = useRef(0)
+
+  const load = useCallback(async (): Promise<void> => {
+    if (pending.current) return
+    try {
+      const next = await window.wb.getCharacterGame(gameId, character)
+      if (pending.current) return
+      // Changed elsewhere: the steps kept here no longer lead anywhere.
+      if (!same(next.settings, settings.current)) setSteps({ past: [], future: [] })
+      settings.current = next.settings
+      setGame(next)
+    } catch (error) { setProblem(errorText(error)) }
+  }, [gameId, character])
+  useEffect(() => {
+    void load()
+    return window.wb.onChanged((event) => {
+      if (event.gameId === gameId && ['characterSettings', 'settings', 'assets'].includes(event.scope)) void load()
+    })
+  }, [gameId, load])
+
+  const store = (next: CharacterSettings): void => {
+    settings.current = next
+    setProblem('')
+    setGame((current) => current && { ...current, settings: next })
+    pending.current++
+    saving.current = saving.current.then(async () => {
+      const result = await window.wb.saveCharacterSettings(gameId, character, next).catch((error: unknown) => ({ ok: false as const, message: errorText(error) }))
+      pending.current--
+      if (result.ok) return
+      setProblem(`저장하지 못했습니다 · ${result.message ?? ''}`)
+      void load()
+    })
+  }
+  const locked = !game || game.problem !== null
+  const commit: CharacterSave['commit'] = (change) => {
+    if (locked) return
+    const before = settings.current, next = change(before)
+    if (same(before, next)) return
+    setSteps(({ past }) => ({ past: [...past.slice(-59), before], future: [] }))
+    store(next)
+  }
+  const step = (from: 'past' | 'future', to: 'past' | 'future'): void => {
+    const next = steps[from].at(-1)
+    if (!next || locked) return
+    const before = settings.current
+    setSteps((current) => ({ ...current, [from]: current[from].slice(0, -1), [to]: [...current[to], before] }))
+    store(next)
+  }
+  return { game, settings: game?.settings ?? {}, problem: game?.problem ?? problem, canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
+    commit, undo: () => step('past', 'future'), redo: () => step('future', 'past') }
+}
+
+export function useSkills(gameId: string): { plays: PlayAssetList | null; reload: () => Promise<void> } {
+  const [plays, setPlays] = useState<PlayAssetList | null>(null)
+  const reload = useCallback(async () => { setPlays(await window.wb.listPlayAssets(gameId).catch(() => ({ effects: [], skills: [] }))) }, [gameId])
+  useEffect(() => {
+    void reload()
+    return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'effects' || event.scope === 'settings')) void reload() })
+  }, [gameId, reload])
+  return { plays, reload }
+}
+
+export interface Opponent { view: CharacterView; tag: FighterTag; settings: CharacterSettings }
+
+/** Who stands on the other side: an enemy for a hero and the hero for an enemy, else any other character, else the same one. */
+export function useOpponent(gameId: string, rows: readonly CharacterRow[], character: CharacterView, hero: boolean): Opponent | null {
+  const [opponent, setOpponent] = useState<Opponent | null>(null)
+  const others = rows.filter((row) => isCharacter(row) && row.name !== character.name).map(({ name }) => name).join('/')
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const fits = (view: CharacterView): boolean => hero ? view.role === 'enemy' || view.role === 'boss' : view.role === 'player'
+      let found: CharacterView | null = null
+      for (const name of others.split('/').filter(Boolean)) {
+        const view = await window.wb.getCharacter(gameId, name).catch(() => null)
+        if (!alive) return
+        if (!view?.motions.length) continue
+        found ??= view
+        if (fits(view)) { found = view; break }
+      }
+      const view = found ?? character
+      const game = await window.wb.getCharacterGame(gameId, view.name).catch(() => null)
+      if (alive) setOpponent({ view, tag: !hero ? 'player' : view.role === 'boss' ? 'boss' : 'enemy', settings: game?.settings ?? {} })
+    })()
+    return () => { alive = false }
+  }, [gameId, others, character, hero])
+  return opponent
+}

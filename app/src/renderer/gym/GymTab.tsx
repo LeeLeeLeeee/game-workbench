@@ -27,7 +27,7 @@ export interface ExperimentPage { id: string; attempt: string | null; stage: Exp
  * (Workbench MCP's open_attempt, or an experiment set up in a lab), 자유 실험 (a registered motion's free trial, from
  * 에셋) and 스킬·피격 실험 (the full contact and map scene editor, from a skill sheet's Godot and map views).
  */
-export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onAsset, onRequestMotion, experimentFocus, onLogic, onOpenSettings }: {
+export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, character, onCharacter, onAsset, onRequestMotion, experimentFocus, onLogic, onOpenSettings }: {
   gameId: string
   initialMode: SkillsMode
   /** Effect or skill to open in 목록 (id null: a new one), or the skill 스킬·피격 실험 starts from. */
@@ -35,6 +35,9 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   /** A registered character motion opened in 자유 실험 from 에셋 (에셋으로 돌아가기). */
   assetLocation: AssetLocation | null
   onAsset: (location: AssetLocation) => void
+  /** The character whose stage opened the skill: closing it goes back there. */
+  character: string | null
+  onCharacter: (name: string) => void
   onRequestMotion: RequestMotion
   /** Workbench MCP asked to show an attempt: its experiment page with that replay. */
   experimentFocus: ExperimentFocus | null
@@ -70,7 +73,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
     }, (e: unknown) => setProblem(errorText(e)))
   }
   if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
-    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onOpenExperiment={(id, attempt) => { setPage({ id, attempt, stage: null }); setMode('experiments') }} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
+    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onCharacter={character !== null && library.play?.id === initialPlay?.id ? () => onCharacter(character) : undefined} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onOpenExperiment={(id, attempt) => { setPage({ id, attempt, stage: null }); setMode('experiments') }} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
     <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage} justSavedMap={page.justSavedMap}
       onLogic={onLogic} onRequestMotion={onRequestMotion} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>

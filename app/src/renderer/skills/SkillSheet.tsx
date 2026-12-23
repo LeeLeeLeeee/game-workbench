@@ -122,7 +122,7 @@ function useGodotReady(gameId: string): boolean | null {
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
-export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, focusGameName = false, title, onClose, onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
+export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, focusGameName = false, title, onClose, backLabel = '스킬·이펙트', onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
   gameId: string; entry: SkillEntry; plays: PlayAssetList; characters: CharacterRow[]
   layout?: 'page' | 'decision'
   focusGameName?: boolean
@@ -136,6 +136,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   onOpenExperiment?: (experiment: string, attempt: string | null) => void
   onRequestMotion?: RequestMotion
   onClose?: () => void
+  backLabel?: string
   onOpenSettings: () => void
   /** 할 일: open this skill's own sheet. */
   onOpenSkill?: () => void
@@ -548,7 +549,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     setGroups((open) => new Set([...open, 'basic']))
     setGameNameFocus((request) => request + 1)
   }
-  const head = <ScreenHeader back={onClose ? { label: '스킬·이펙트', onClick: onClose } : undefined} title={draft.name}
+  const head = <ScreenHeader back={onClose ? { label: backLabel, onClick: onClose } : undefined} title={draft.name}
     notice={<>{!decision && <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임에서 안 씀 · 이름 정하기'}</Button>}{addonNotice}</>}
     meta={`스킬 · ${attackStyle}`} status={status} more={more}
     actions={confirmState ? godotButton : undefined}

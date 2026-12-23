@@ -1,0 +1,94 @@
+import type { CharacterState } from '../../../shared/characterSettings'
+import { COMBAT_FLOOR } from '../../../shared/play/types'
+import { frameAt } from '../../../shared/play/combatPrimitives'
+import { deliveryOf } from '../../../shared/arena'
+import { swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
+import type { Art, CharacterArt } from './characterArt'
+
+export type StatePictures = Record<CharacterState, Art | null>
+export interface Picture { state: CharacterState | null; art: Art; frame: number; alpha: number }
+/** How long the picture on show has been up; it starts over when another takes its place. */
+export interface PictureClock { name: string; since: number }
+
+export interface StageLayout { width: number; height: number; floor: number; zoom: number }
+
+const lengthOf = (art: Art): number => art.ms.reduce((sum, ms) => sum + ms, 0)
+
+/** What the body shows now, in character_motion.gd's order: fallen, hurt, attacking, landing, then how it travels. */
+export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePictures, now: number, clock: PictureClock, side: boolean): Picture {
+  const held = (state: CharacterState, shown: Art, ms: number): Picture => ({ state, art: shown, frame: frameAt(Math.min(ms, lengthOf(shown) - 1), shown.ms), alpha: 1 })
+  const event = body.event
+  if (event?.kind === 'defeat') {
+    if (pictures.defeat) return held('defeat', pictures.defeat, event.ms)
+    return { state: 'defeat', art: pictures.idle ?? art.base, frame: 0, alpha: body.fighter.tag === 'player' ? 0.45 : Math.max(0, 1 - event.ms / 600) }
+  }
+  if (event?.kind === 'hit' && pictures.hit) return held('hit', pictures.hit, event.ms)
+  const swing = swingOf(body)
+  const attack = swing && art.all.get(swing.skill.motion)
+  if (swing && attack) return { state: null, art: attack, frame: Math.min(swing.frame, attack.ms.length - 1), alpha: 1 }
+  if (event?.kind === 'land' && pictures.land) return held('land', pictures.land, event.ms)
+  const airborne = side && body.y < 0 && body.fighter.tag === 'player'
+  const state: CharacterState = airborne ? 'jump' : body.moving ? 'move' : 'idle'
+  const shown = pictures[state] ?? pictures.idle ?? art.base
+  if (clock.name !== shown.motion.name) { clock.name = shown.motion.name; clock.since = now }
+  const ms = now - clock.since, length = lengthOf(shown)
+  return { state, art: shown, frame: frameAt(shown.motion.loop === false ? Math.min(ms, length - 1) : ms % length, shown.ms), alpha: 1 }
+}
+
+export function drawGround(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }: StageLayout, cell: number, camera: number): void {
+  ctx.fillStyle = '#0b0f15'
+  ctx.fillRect(0, 0, width, height)
+  const step = cell * zoom
+  ctx.strokeStyle = '#18212d'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  for (let x = -(((camera % step) + step) % step); x < width; x += step) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, floor) }
+  for (let y = floor - step; y > 0; y -= step) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(width, Math.round(y) + 0.5) }
+  ctx.stroke()
+  ctx.fillStyle = '#1a222c'
+  ctx.fillRect(0, floor, width, height - floor)
+  ctx.fillStyle = '#2b3746'
+  ctx.fillRect(0, floor, width, 2)
+}
+
+export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: CharacterArt, picture: Picture, { floor, zoom }: StageLayout, camera: number): void {
+  const x = Math.round(body.x * zoom - camera)
+  if (body.fighter.settings.shadow && picture.alpha > 0) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
+    ctx.beginPath()
+    ctx.ellipse(x, floor, art.shadow.rx * zoom, art.shadow.ry * zoom, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const { motion, bitmap, feet } = picture.art
+  const { frameWidth, frameHeight } = motion.sheet
+  const scale = zoom * art.scale
+  ctx.save()
+  ctx.translate(x, Math.round(floor + body.y * zoom))
+  ctx.scale(body.facing * scale, scale)
+  ctx.globalAlpha = picture.alpha
+  ctx.imageSmoothingEnabled = scale < 1
+  if (body.flashMs > 0) ctx.filter = 'brightness(1.3) sepia(1) saturate(6) hue-rotate(-40deg)'
+  ctx.drawImage(bitmap, picture.frame * frameWidth, 0, frameWidth, frameHeight, -Math.floor(frameWidth / 2), -feet, frameWidth, frameHeight)
+  ctx.restore()
+}
+
+/** Where attacks hit right now, and shots in the air. */
+export function drawAttacks(ctx: CanvasRenderingContext2D, world: StageWorld, { floor, zoom }: StageLayout, camera: number): void {
+  const px = (x: number): number => x * zoom - camera, py = (y: number): number => floor + (y - COMBAT_FLOOR) * zoom
+  ctx.fillStyle = 'rgba(255, 179, 92, 0.28)'
+  ctx.strokeStyle = 'rgba(255, 179, 92, 0.8)'
+  ctx.lineWidth = 1.5
+  const circle = (x: number, y: number, radius: number): void => { ctx.beginPath(); ctx.arc(px(x), py(y), radius * zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke() }
+  for (const { state, skill } of [...world.hero.casts, ...world.enemy.casts]) {
+    for (const shape of state.attackShapes ?? []) {
+      if (shape.kind === 'circle') continue
+      ctx.beginPath()
+      shape.corners.forEach((corner, index) => { if (index === 0) ctx.moveTo(px(corner.x), py(corner.y)); else ctx.lineTo(px(corner.x), py(corner.y)) })
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+    }
+    const radius = deliveryOf(skill)?.radius ?? 4
+    for (const shot of state.shots) circle(shot.x, shot.y, radius)
+  }
+}

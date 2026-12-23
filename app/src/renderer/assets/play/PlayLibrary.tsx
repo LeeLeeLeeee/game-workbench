@@ -37,8 +37,10 @@ function SkillImportNotices({ gameId, imports, working, onRequest }: {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill library, each opened as one sheet (스킬 한 장 · 이펙트 한 장, 2026-11-15). */
-export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
+export function PlayLibrary({ gameId, initial, onCharacter, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
   gameId: string; initial: PlayOpen | null
+  /** The first skill was opened from a character's stage: closing it goes back there. */
+  onCharacter?: () => void
   onOpenSettings: (tab?: 'assetFolder') => void
   onRequestMotion: RequestMotion
   /** 스킬·피격 실험 for this skill (the full scene editor). */
@@ -191,7 +193,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   if (effect) return <EffectSheet key={effect.id} gameId={gameId} entry={effect} characters={rows} onClose={back}
     onDeleted={() => { back(); void loadPlays() }} />
   // 이펙트 원본 보기 opens the effect in a panel on the skill sheet (2026-11-17); the list still opens it as a page.
-  if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={back}
+  if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={onCharacter && play.id === initial?.id ? onCharacter : back} backLabel={onCharacter && play.id === initial?.id ? '캐릭터 무대' : undefined}
     onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); void loadPlays() }} />
   return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>스킬·이펙트 목록</Button>
     <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} 파일 없음</p></main>
