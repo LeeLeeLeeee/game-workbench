@@ -20,7 +20,7 @@ import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootpri
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { OUTSIDE_API, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 import { mapHeight, roomHeightProblem, withoutMapHeight } from '../../src/shared/maker/roomHeight'
-import { paintRoomWalls, refreshRoomWalls, resolveRoomWalls, surroundRoom } from '../../src/shared/maker/roomWalls'
+import { paintRoomWalls, refreshRoomWalls, resolveRoomWalls, roomWallMaterials, surroundRoom, withoutWallSet } from '../../src/shared/maker/roomWalls'
 import { resizeRoom } from '../../src/shared/maker/roomResize'
 import { tileEntries } from '../../src/shared/maker/tileset'
 import wallRules from '../../src/shared/maker/wallRules.json'
@@ -1095,6 +1095,30 @@ it('blocks a pending wall set added to the room with the wall tool', () => {
   const room = openRoom(game, 'new_room')
   expect(room.materialBlockers).toContainEqual({ name: 'gray_wall', pending: true, message: '벽 세트 gray_wall이 아직 확정 전입니다.' })
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: false, message: expect.stringContaining('gray_wall이 아직 확정 전') })
+})
+
+it('lets go of a wall set nothing in the room uses, and asks for it again once it is painted (W184)', () => {
+  saveRoomWithWalls([[3, 3], [4, 3]])
+  const specFile = join(game, 'art/make/new_room/spec.json')
+  const spec = JSON.parse(readFileSync(specFile, 'utf8'))
+  writeJsonAtomic(specFile, { ...spec, map: { ...spec.map, wallSets: ['gray_wall'] } })
+  const painted = openRoom(game, 'new_room')
+  const chosen = painted.settings.wallSets ?? []
+  expect(roomWallMaterials(chosen, painted.placement)).toEqual([{ name: 'gray_wall', cells: 2, faces: false }])
+  const empty = resolveRoomWalls(paintRoomWalls(painted.placement, [[3, 3], [4, 3]], null, painted.wallSets), painted.wallSets, painted.placement)
+  expect(roomWallMaterials(chosen, empty)).toEqual([{ name: 'gray_wall', cells: 0, faces: false }])
+  const saved = saveRoom(game, 'new_room', randomUUID(), painted.revision, writeMapOutput(withoutWallSet(empty, 'gray_wall'), roomFootprints(painted.props)), false)
+  if (!saved.ok) throw new Error(saved.message)
+  const without = openRoom(game, 'new_room')
+  expect(without.placement).toMatchObject({ wallSets: [], unusedWallSets: ['gray_wall'] })
+  expect(roomWallMaterials(chosen, without.placement)).toEqual([])
+  // The set may leave the game now: the room no longer asks for it.
+  renameSync(registeredRoomPath(game, 'gray_wall'), join(game, 'gray_wall_away'))
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
+  expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))).not.toHaveProperty('unusedWallSets')
+  renameSync(join(game, 'gray_wall_away'), registeredRoomPath(game, 'gray_wall'))
+  const again = openRoom(game, 'new_room')
+  expect(roomWallMaterials(chosen, paintRoomWalls(again.placement, [[2, 2]], 'gray_wall', again.wallSets))).toEqual([{ name: 'gray_wall', cells: 1, faces: false }])
 })
 
 it('preserves independent legacy shadow fields when saving the layout and publishing the map', () => {

@@ -3,7 +3,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { sha256 } from '../../src/main/infra/jsonStore'
@@ -48,6 +48,19 @@ function installEffectSet(): { set: string; effect: string } {
   return { set: join(game, importAixelBundle(bundle, game).dir), effect: join(game, 'assets/effects', aixelEffectName(effect)) }
 }
 let effects: ReturnType<typeof installEffectSet>
+/** A sword the knight starts with, with its own weapon settings. */
+function installSword(): string {
+  const libraryId = randomUUID(), assetId = randomUUID()
+  const library = join(root, 'weapons')
+  mkdirSync(library)
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId, name: '무기 라이브러리' }))
+  const bundle = join(library, 'exports', assetId)
+  publishAixelBundle(bundle, libraryId, { assetId, kind: 'item', name: '은빛 검' }, {
+    'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'item', palette: { file: null, colors: ['#ffffff', '#000000'] } })),
+    'item.json': Buffer.from(JSON.stringify({ size: 16, grip: [2, 4] })), 'item.png': fixturePng(16, 16, (pixels) => { pixels.fill(255) }) })
+  return basename(importAixelBundle(bundle, game).dir)
+}
+let sword = ''
 
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-asset-removal-'))
@@ -59,6 +72,7 @@ test.beforeAll(async () => {
   mkdirSync(join(game, 'assets/skills/slash'), { recursive: true })
   writeFileSync(join(game, 'assets/skills/slash/skill.json'), JSON.stringify({ id: 'slash', name: '베기', character: 'knight' }))
   effects = installEffectSet()
+  sword = installSword()
   const userData = join(root, 'userData')
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'removal', path: game, name: 'Removal', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'removal', tab: 'assets', item: null } }
@@ -138,6 +152,31 @@ test('leads from an effect to the set it is in, and takes the set out with it', 
   await undo.getByRole('button', { name: '되돌리기' }).click()
   await expect(undo).toContainText('게임에 되돌림')
   expect([files(effects.set), files(effects.effect)]).toEqual(before)
+})
+
+test('takes a weapon out once nobody starts with it, and restores it with its settings', async () => {
+  const [characters, weapons] = ['workbench-characters.json', 'workbench-weapons.json'].map((name) => join(game, name))
+  writeFileSync(characters, JSON.stringify({ version: 1, characters: { knight: { weapon: sword } } }))
+  writeFileSync(weapons, JSON.stringify({ version: 1, weapons: { [sword]: { attack: 3 } } }))
+  await menu('에셋').click()
+  await card(sword).focus()
+  await page.keyboard.press('Delete')
+  await expect(dialog().getByRole('region', { name: '먼저 치울 곳' }).getByRole('button')).toContainText('시작 무기')
+  await shot('8-무기-쓰는-곳')
+  await dialog().getByRole('button', { name: '닫기' }).click()
+  writeFileSync(characters, JSON.stringify({ version: 1, characters: { knight: {} } }))
+  const folder = registeredRoomPath(game, sword)
+  const before = [files(folder), readFileSync(weapons, 'utf8')]
+  await card(sword).focus()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.removal-undo')).toContainText('「은빛 검」 게임에서 뺌')
+  expect(existsSync(folder)).toBe(false)
+  expect(JSON.parse(readFileSync(weapons, 'utf8')).weapons).toEqual({})
+  await menu('정리').click()
+  await page.getByRole('navigation', { name: '종류' }).getByRole('button', { name: /게임에서 뺀 것/ }).click()
+  await page.getByRole('article', { name: '은빛 검' }).getByRole('button', { name: '되살리기' }).click()
+  await expect(page.getByText('게임에서 뺀 것 없음')).toBeVisible()
+  expect([files(folder), readFileSync(weapons, 'utf8')]).toEqual(before)
 })
 
 test('asks about a character\'s skills, and stops at a file it cannot read', async () => {

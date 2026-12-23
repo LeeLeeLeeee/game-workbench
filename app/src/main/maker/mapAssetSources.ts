@@ -40,9 +40,11 @@ export function mapOutputMaterialBlockers(store: MapMaterialSources, name: strin
   if (!output || output.version === 1) return mapMaterialBlockers(store, settings)
   let placement: unknown
   try { placement = store.readJson(name, '05-map/placement.json') } catch { /* Registration validates the placement separately. */ }
-  const unused = isRecord(placement) && Array.isArray(placement.unusedTilesets)
-    ? placement.unusedTilesets.filter((value): value is string => typeof value === 'string') : []
-  return mapMaterialBlockers(store, roomMapMaterials(settings, { ...output, unusedTilesets: unused }))
+  const unused = (key: 'unusedTilesets' | 'unusedWallSets'): string[] => {
+    const names = isRecord(placement) ? placement[key] : undefined
+    return Array.isArray(names) ? names.filter((value): value is string => typeof value === 'string') : []
+  }
+  return mapMaterialBlockers(store, roomMapMaterials(settings, { ...output, unusedTilesets: unused('unusedTilesets'), unusedWallSets: unused('unusedWallSets') }))
 }
 
 export function requireMapOutputMaterials(store: MapMaterialSources, name: string): void {

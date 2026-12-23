@@ -156,7 +156,6 @@ export interface AssetsApi {
   effectBakeStatus(gameId: string, input: EffectBakeInput): Promise<EffectBakeStatus>
   bakeEffect(gameId: string, input: EffectBakeInput): Promise<EffectBakeResult>
   /** Refused while a skill references it. */
-  deleteEffect(gameId: string, id: string): Promise<PlaySaveResult>
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
   roomPlayerAttack(gameId: string, character: string): Promise<RoomPlayerAttackStatus>
   motionNameRules(): MotionNameRulesResult
