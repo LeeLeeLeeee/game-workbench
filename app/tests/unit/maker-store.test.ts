@@ -1,11 +1,10 @@
 // File MakeStore round trip in a temp game folder (architecture §4-1).
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { saveOptions, type MakeStore } from '../../src/main/maker/usecases'
+import { type MakeStore } from '../../src/main/maker/usecases'
 import { type CharacterSpecFile } from '../../src/shared/maker/files'
 
 const hook = vi.hoisted(() => ({ beforeRename: undefined as ((file: string) => void) | undefined }))
@@ -36,26 +35,6 @@ afterEach(() => {
 })
 
 describe('file MakeStore', () => {
-
-  it('refuses invalid, oversized or blank drawings and locks a started character', () => {
-    const spec = fixture<CharacterSpecFile>('spec.json')
-    store.writeSpec(CHAR, spec)
-    const asPng = (bytes: Buffer) => 'data:image/png;base64,' + bytes.toString('base64')
-    const wide = new PNG({ width: 513, height: 1 })
-    wide.data.fill(255)
-    for (const sketch of ['data:image/jpeg;base64,abcd', asPng(Buffer.from('bad png')), asPng(Buffer.alloc(1024 * 1024 + 1)),
-      asPng(PNG.sync.write(wide)), asPng(PNG.sync.write(new PNG({ width: 1, height: 1 })))]) {
-      expect(saveOptions(store, CHAR, { sketch }).ok).toBe(false)
-    }
-    expect(existsSync(join(dir(), '.sketch'))).toBe(false)
-    const item = { ...spec, kind: 'item' as const, item: { size: 16 as const, held: false } }
-    store.writeSpec(CHAR, item)
-    expect(saveOptions(store, CHAR, { sketch: null }).ok).toBe(false)
-    store.writeSpec(CHAR, spec)
-    copyFileSync(join(FIXTURE, 'status.01-pick.json'), join(dir(), 'status.json'))
-    expect(saveOptions(store, CHAR, { sketch: null }).ok).toBe(false)
-  })
-
   it('reads JSON only within the real character folder, including symlink checks', () => {
     mkdirSync(join(dir(), '05-joints'), { recursive: true })
     const fit = { pivots: { head: [12, 8] } }

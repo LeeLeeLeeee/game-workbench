@@ -104,24 +104,12 @@ export interface CharacterSpecFile extends SpecBase {
   sketchSha256?: string
 }
 
-/** The request options outside 기준 that the UI sets (spec.json top level); a field left out keeps its saved value. */
 export const WEAPON_MODES = ['none', 'part', 'item'] as const
 export type WeaponMode = typeof WEAPON_MODES[number]
 
+/** The request options outside 기준 that the UI sets (spec.json top level); a field left out keeps its saved value. */
 export interface SpecOptions {
-  weapon?: WeaponMode
-  /** Characters only. */
-  parts?: boolean
-  /** Characters only. Null uses the skeleton. */
-  legCount?: number | null
-  /** Characters only. */
-  agyCandidates?: boolean
-  /** Characters only. */
-  view?: CharacterCameraView
-  directions?: DirectionOptions | null
   styleRef?: string | null
-  /** Character drafts only. A PNG data URL; null clears it. */
-  sketch?: string | null
 }
 
 export interface ItemSettings {
@@ -368,7 +356,6 @@ export interface CandidatePreview {
 /** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
 export const STYLE_REF_FILE = 'style-ref.png'
 export const SKETCH_REF_FILE = 'sketch-ref.png'
-export const SKETCH_MAX_SIDE = 512
 export const SKETCH_MAX_BYTES = 1024 * 1024
 export const sketchPath = (sha256: string): string => `.sketch/${sha256}.png`
 export const isSketchHash = (v: unknown): v is string => isStr(v) && /^[0-9a-f]{64}$/.test(v)

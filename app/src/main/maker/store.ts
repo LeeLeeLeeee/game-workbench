@@ -3,7 +3,7 @@
 // The agent owns step results. The first design pick can refresh the status file's manifest hash before pixel work.
 import { PNG } from 'pngjs'
 import { createHash, randomBytes } from 'node:crypto'
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import {
   SKETCH_MAX_BYTES,
@@ -108,15 +108,6 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
     readSpec: (char) => readSpec(gamePath, char),
     writeSpec: (char, spec) => writeJsonAtomic(join(dir(char), 'spec.json'), spec),
     specSha256: (char) => createHash('sha256').update(readFileSync(join(dir(char), 'spec.json'))).digest('hex'),
-    writeSketch(char, sha256, png) {
-      if (!isSketchHash(sha256)) throw new Error('내 그림의 내용 지문이 올바르지 않습니다.')
-      const base = dir(char)
-      if (!realInside(base, gamePath)) throw new Error('캐릭터 폴더는 게임 폴더 안에 있어야 합니다.')
-      const folder = resolveInside(base, '.sketch', { label: '내 그림 폴더' })
-      mkdirSync(folder, { recursive: true })
-      const file = resolveInside(base, sketchPath(sha256), { label: '내 그림 파일' })
-      writeBytesAtomic(file, png)
-    },
     readSketch(char, draftHash) {
       if (draftHash !== undefined && !isSketchHash(draftHash)) return null
       try {
@@ -147,39 +138,12 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       store.writeDecisions(char, decisions)
       return null
     },
-    writeRequests(char, manifest, markdown, sketch) {
+    writeRequests(char, manifest, markdown) {
       const base = dir(char)
-      if (sketch !== undefined && !realInside(base, gamePath)) throw new Error('내 그림 폴더는 게임 폴더 안에 있어야 합니다.')
       const requests = join(base, 'requests')
-      const manifestFile = join(requests, 'manifest.json')
       mkdirSync(requests, { recursive: true })
       for (const [file, text] of Object.entries(markdown)) writeFileSync(join(base, file), text, 'utf8')
-      if (sketch === undefined) {
-        writeJsonAtomic(manifestFile, manifest)
-        return
-      }
-
-      const file = join(base, SKETCH_REF_FILE)
-      const previous = lstatSync(file, { throwIfNoEntry: false })
-      if (previous && !previous.isFile() && !previous.isSymbolicLink()) throw new Error('내 그림 첨부 경로가 파일이 아닙니다.')
-      const backup = previous ? `${file}.${randomBytes(12).toString('hex')}.tmp` : null
-      // Keep the old attachment until the manifest commits, so rollback also works when the disk is full.
-      if (backup !== null) renameSync(file, backup)
-      let attached = false
-      try {
-        if (sketch !== null) {
-          writeBytesAtomic(file, sketch)
-          attached = true
-        }
-        writeJsonAtomic(manifestFile, manifest)
-      } catch (error) {
-        if (backup !== null) renameSync(backup, file)
-        else if (attached) rmSync(file, { force: true })
-        throw error
-      }
-      if (backup !== null) {
-        try { rmSync(backup) } catch (error) { console.warn('이전 내 그림 첨부를 지우지 못했습니다.', error) }
-      }
+      writeJsonAtomic(join(requests, 'manifest.json'), manifest)
     },
     readMaterialTile(char, tileSize) {
       const image = store.readImage(char, 'tiles.png')

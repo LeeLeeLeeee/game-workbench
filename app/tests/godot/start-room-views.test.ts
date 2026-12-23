@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { PNG } from 'pngjs'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { setGameStartRoom } from '../../src/main/maker/roomMainScene'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -163,15 +163,7 @@ it.each([
   { pixelScreen: false, review: 'own-screen' }
 ])('starts rooms with pixel scaling $pixelScreen $review', ({ pixelScreen, review }) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-start-views-'))
-  const write = (path: string, content: string | Buffer) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
-  const png = (path: string, width: number, height: number) => {
-    const image = new PNG({ width, height, fill: true })
-    image.data.fill(255)
-    write(path, PNG.sync.write(image))
-  }
+  const { write, png } = projectFiles(root)
   try {
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })
     cpSync(join(repo, 'examples/sprite-lab/assets/characters/knight'), join(root, 'assets/characters/knight'), { recursive: true })

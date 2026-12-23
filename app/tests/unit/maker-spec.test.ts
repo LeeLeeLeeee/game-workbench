@@ -1,9 +1,9 @@
 // CharacterSpec rules: newSpec, setCriteria, sendProblems (architecture §1-4, §6-1).
-import { legacyCharacterSpec, legacyStaticSpec } from '../fixtures/maker'
+import { legacyCharacterSpec } from '../fixtures/maker'
 import { describe, expect, it } from 'vitest'
 import { parseSpec, type Criteria } from '../../src/shared/maker/files'
 import type { Result } from '../../src/shared/maker/result'
-import { mustKeepProblem, newSpec, sendProblems, setCriteria, type CharacterSpec } from '../../src/shared/maker/spec'
+import { newSpec, sendProblems, setCriteria, type CharacterSpec } from '../../src/shared/maker/spec'
 
 const AT = '2026-11-03T05:00:00.000Z'
 
@@ -16,7 +16,7 @@ const goblin = (): CharacterSpec => legacyCharacterSpec('goblin_sword', AT, 'sma
 const criteria = (patch: Partial<Criteria>): Criteria => ({ ...goblin().criteria, ...patch })
 
 describe('newSpec', () => {
-  it.each(['Goblin', 'g', '_presets', '1goblin', 'goblin-sword', 'a'.repeat(33)])('refuses the name %s', (name) => {
+  it.each(['', ' ', '한글', 'two words', 'Goblin', 'g', '_presets', '1goblin', 'goblin-sword', 'a'.repeat(33)])('refuses the name %s', (name) => {
     const r = newSpec(name, { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '방' } }, AT)
     expect(r.ok ? null : r.problems[0].field).toBe('char')
   })
@@ -66,16 +66,6 @@ describe('mustKeep with a colour', () => {
     const read = value(parseSpec(old))
     expect(read.criteria.mustKeep).toEqual([{ text: 'yellow eyes', color: null }, { text: 'tusk', color: '#e8c45a' }])
     expect(parseSpec({ ...old, criteria: { ...old.criteria, mustKeep: [{ text: 'eyes' }] } }).ok).toBe(false)
-  })
-
-  it('asks a character for at least one detail in a palette colour, and other kinds for none', () => {
-    const withKeep = (mustKeep: Criteria['mustKeep']): CharacterSpec => ({ ...goblin(), criteria: { ...goblin().criteria, palette, mustKeep } })
-    expect(mustKeepProblem(withKeep([]))?.field).toBe('criteria.mustKeep')
-    expect(mustKeepProblem(withKeep([{ text: 'eyes', color: null }]))?.field).toBe('criteria.mustKeep')
-    expect(mustKeepProblem(withKeep([{ text: 'eyes', color: '#ff0000' }]))?.field).toBe('criteria.mustKeep')
-    expect(mustKeepProblem(withKeep([{ text: 'tusk', color: null }, { text: 'eyes', color: '#e8c45a' }]))).toBeNull()
-    const item = value(legacyStaticSpec('red_gem', { kind: 'item', item: { size: 16, held: false } }, AT))
-    expect(mustKeepProblem(item)).toBeNull()
   })
 
   it('blocks sending a detail whose colour left the palette', () => {

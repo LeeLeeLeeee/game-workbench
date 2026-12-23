@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -38,10 +39,7 @@ const enemies = {
 // W190: the health bar and the damage numbers are over the body, and an enemy stands again when its attack's picture is over.
 it('puts the health bar and the damage numbers over the body and lets an enemy stand once its attack has been shown, in three views', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-enemy-feel-'))
-  const write = (path: string, content: string | Buffer) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
+  const { write } = projectFiles(root)
   const png = (path: string, width: number, height: number, top = 0) => {
     const image = new PNG({ width, height })
     image.data.fill(255, top * width * 4)

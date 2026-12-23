@@ -38,7 +38,7 @@ def prop(assets, name, image, anchor, *, exit_frame=False):
 def write_b8_wall(folder):
     import numpy as np
 
-    from wall_geometry import RULES, block, low_piece
+    from wall_pieces import RULES, block, low_piece
 
     settings = {"view": "quarter", "tileSize": 32, "height": 2, "layout": 6}
     size, count, high_height = 32, settings["layout"], settings["height"] * 32

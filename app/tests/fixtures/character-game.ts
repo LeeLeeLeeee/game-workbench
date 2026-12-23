@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { PNG } from 'pngjs'
+import { join } from 'node:path'
 import { expect } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import type { CharacterSettings, FighterValues } from '../../src/shared/characterSettings'
+import { projectFiles } from './project-files'
 
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
 
@@ -47,15 +47,7 @@ export const testSkill = (id: string, character: string, changes: { kind?: strin
 /** Builds the game in a temporary folder, runs tests/fixtures/<script> in it, and expects `<ok>` and no FAILED line. */
 export async function playTestGame(godot: string, game: TestGame, script: string, ok: string): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'wb-character-game-'))
-  const write = (path: string, content: string | Buffer): void => {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
-  const png = (path: string, width: number, height: number): void => {
-    const image = new PNG({ width, height, fill: true })
-    image.data.fill(255)
-    write(path, PNG.sync.write(image))
-  }
+  const { write, png } = projectFiles(root)
   try {
     write('project.godot', '[application]\nconfig/name="Character game test"\n')
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })

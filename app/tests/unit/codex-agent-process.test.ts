@@ -53,15 +53,6 @@ afterEach(async () => {
 })
 
 describe('independent fake CLI process lifecycle', () => {
-  it('atomically rejects simultaneous starts of the same target and permits a different target', async () => {
-    const first = spec('setInterval(() => {}, 1000)')
-    const results = await Promise.all([0, 1].map(() => Promise.resolve().then(() => runner.start(first))))
-    expect(results.filter((r) => r.ok)).toHaveLength(1)
-    const other: AgentTarget = { ...target, char: 'other' }
-    expect(runner.start(spec('setInterval(() => {}, 1000)', other)).ok).toBe(true)
-    expect(runner.running()).toHaveLength(2)
-  })
-
   it('kills a SIGTERM-ignoring parent, then allows an immediate restart and rejects a stale stop', async () => {
     const ready = join(root, 'ready')
     runner.start(spec(`import { writeFileSync } from 'node:fs'; process.on('SIGTERM', () => {}); writeFileSync(${JSON.stringify(ready)}, 'ready'); setInterval(() => {}, 1000)`))

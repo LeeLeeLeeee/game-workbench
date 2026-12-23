@@ -11,8 +11,8 @@ export interface MakeAssetRepo {
   /** sha256 of spec.json as written (manifest specSha256; the agent compares it before it starts). */
   specSha256(char: string): string
   readManifest(char: string): ManifestFile | null
-  /** Write the manifest after the request text and sketch. A null sketch clears the attachment. */
-  writeRequests(char: string, manifest: ManifestFile, markdown: Record<string, string>, sketch?: Buffer | null): void
+  /** Write the manifest after the request text. */
+  writeRequests(char: string, manifest: ManifestFile, markdown: Record<string, string>): void
   readStatus(char: string): StatusFile | null
   /** Empty when missing. */
   readDecisions(char: string): DecisionsFile
@@ -26,8 +26,6 @@ export interface MakeAssetRepo {
 }
 
 export interface MakeMediaPort {
-  /** The content-addressed drawing is published before spec.json can name it. */
-  writeSketch(char: string, sha256: string, png: Buffer): void
   /** Reads the saved request attachment when no draft hash is supplied. */
   readSketch(char: string, draftHash?: string): Buffer | null
   readMaterialTile(char: string, tileSize: number): string | null

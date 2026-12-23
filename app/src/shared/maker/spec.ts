@@ -1,26 +1,24 @@
-import { isWallSettings, wallCanvas, WALL_SETTINGS_MESSAGE, type WallSettings } from './wall'
-// CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
-// replaceSkeleton; the side view the agent gets is computed from it (sideOf).
+import { type WallSettings } from './wall'
+// spec.json rules (architecture §1-4). Only rooms are made and changed here; the other kinds are read from old make folders.
+// An old character keeps its 3D skeleton, and its side view is computed from it (sideOf).
 import { ASSET_NAME, HEX_COLOR } from '../validators'
-import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isLegCount, isStyleRef, type CharacterSpecFile, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
+import { forSpec, type CharacterSpecFile, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type SpecByKind, type SpecFile } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
-import { isTilesetSettings, tilesetSampleCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
-import { isMaterialSettings, type MaterialSettings } from './material'
-import { isPropSettings, propCanvas, type PropSettings } from './prop'
-import { ITEM_SIZES, KIND_POLICY, kindOf, type ReadyAssetKind } from './kinds'
+import { tilesetSampleCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
+import { type MaterialSettings } from './material'
+import { propCanvas, type PropSettings } from './prop'
+import { KIND_POLICY, kindOf, type ReadyAssetKind } from './kinds'
 import { projectSide, type SideSkeleton } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
-import { attachWeapon, detachWeapon, validateSkeleton, type Skeleton } from './skeleton3d'
-import { wantsParts } from './steps'
+import { validateSkeleton, type Skeleton } from './skeleton3d'
 import type { TemplateId } from './templates'
 
-export function canSwapWeapon(skeleton: Skeleton): boolean {
+function canSwapWeapon(skeleton: Skeleton): boolean {
   return skeleton.body === 'biped' && skeleton.bones.some((bone) => bone.group === 'arm' && bone.side === 'near')
 }
 
 const WEAPON_BODY_PROBLEM: Problem = { field: 'weapon', message: '바꿔 끼우는 무기는 가까운 쪽 팔이 있는 두 발 뼈대에서 고를 수 있습니다.' }
 const WEAPON_BONE_PROBLEM: Problem = { field: 'weapon', message: '바꿔 끼우는 무기를 쓰려면 뼈대에서 무기를 떼세요.' }
-const MADE_FOR_PROBLEM: Problem = { field: 'item.madeFor', message: '무기를 들 캐릭터를 고르고 손에 드는 물건으로 정하세요.' }
 
 export type CharacterSpec = CharacterSpecFile
 export type ItemSpec = ItemSpecFile
@@ -52,16 +50,7 @@ export interface StartByKind {
 }
 /** Includes older start shapes so the IPC boundary can reject them explicitly. */
 export type SpecStart = StartByKind[ReadyAssetKind] | CharacterStart
-export interface SetupByKind {
-  character: { kind: 'character'; skeleton: Skeleton }
-  item: { kind: 'item'; item: ItemSettings }
-  prop: PropStart
-  material: MaterialStart
-  tileset: TilesetStart
-  wall: WallStart
-  map: MapStart
-}
-export type AssetSetup = SetupByKind[ReadyAssetKind]
+export type AssetSetup = MapStart
 
 const NAME_PROBLEM: Problem = { field: 'char', message: '이름은 영어 소문자로 시작하고 소문자·숫자·밑줄(_)만 써서 2–32자로 짓습니다.' }
 
@@ -86,71 +75,10 @@ export function newSpec(char: string, { map }: MapStart, createdAt: string): Res
   })
 }
 
-export function replaceItem(spec: ItemSpec, item: ItemSettings): Result<ItemSpec> {
-  if (!ITEM_SIZES.includes(item.size)) return fail([{ field: 'item.size', message: `크기는 ${ITEM_SIZES.join(', ')} 중에서 고르세요.` }])
-  if (typeof item.held !== 'boolean') return fail([{ field: 'item.held', message: '손에 드는 물건인지 고르세요.' }])
-  if (item.madeFor !== undefined && (!item.held || !isStyleRef(item.madeFor))) return fail([MADE_FOR_PROBLEM])
-  const followsSize = spec.criteria.grid.cols === spec.item.size && spec.criteria.grid.rows === spec.item.size
-  return ok({ ...spec, item, criteria: followsSize ? { ...spec.criteria, grid: { cols: item.size, rows: item.size } } : spec.criteria })
-}
-
-export function replaceProp(spec: PropSpec, prop: PropSettings): Result<PropSpec> {
-  if (!isPropSettings(prop)) return fail([{ field: 'prop', message: '차지하는 칸과 위쪽 여유를 정하세요.' }])
-  // The creation-time camera, including its absence in old files, fixes the canvas formula.
-  const snapshot = { ...prop }
-  delete snapshot.view
-  if (spec.prop.view !== undefined) snapshot.view = spec.prop.view
-  const [cols, rows] = propCanvas(snapshot)
-  return ok({ ...spec, prop: snapshot, criteria: { ...spec.criteria, grid: { cols, rows } } })
-}
-
-export function replaceMaterial(spec: MaterialSpec, material: MaterialSettings): Result<MaterialSpec> {
-  if (!isMaterialSettings(material)) return fail([{ field: 'material', message: '반복 방향과 변형 수를 정하세요.' }])
-  // Tile size and camera belong to the creation-time game settings.
-  return ok({ ...spec, material: { ...spec.material, repeat: material.repeat, variants: material.variants } })
-}
-
-export function replaceTileset(spec: TilesetSpec, settings: TilesetSettings): Result<TilesetSpec> {
-  if (!isTilesetSettings(settings)) return fail([{ field: 'tileset', message: tilesetSizeProblem(settings) ?? '두 재질과 경계 구성을 정하세요.' }])
-  const sizeProblem = tilesetSizeProblem(spec.tileset)
-  if (sizeProblem) return fail([{ field: 'tileset', message: sizeProblem }])
-  const problem = tilesetMaterialProblem(settings)
-  if (problem) return fail([{ field: 'tileset', message: problem }])
-  const { layout, upper, lower } = settings
-  const tileset: TilesetSettings = { layout, upper, lower, tileSize: spec.tileset.tileSize, view: spec.tileset.view }
-  if (layout === 47 && (spec.tileset.layout !== layout || spec.tileset.variantPatch)) tileset.variantPatch = true
-  const [cols, rows] = tilesetSampleCanvas(tileset)
-  return ok({ ...spec, tileset, criteria: { ...spec.criteria, grid: { cols, rows } } })
-}
-
-export function replaceWall(spec: WallSpec, settings: WallSettings): Result<WallSpec> {
-  if (!isWallSettings(settings)) return fail([{ field: 'wall', message: WALL_SETTINGS_MESSAGE }])
-  const wall = { ...settings, tileSize: spec.wall.tileSize }
-  const [cols, rows] = wallCanvas(wall)
-  return ok({ ...spec, wall, criteria: { ...spec.criteria, grid: { cols, rows } } })
-}
-
 export function replaceMap(spec: MapSpec, settings: MapSettings): Result<MapSpec> {
   if (!isMapSettings(settings)) return fail([{ field: 'map', message: mapSizeProblem(settings) ?? '맵 크기는 가로·세로 8–128칸으로 정하세요.' }])
   const map = { ...settings, tileSize: spec.map.tileSize, view: spec.map.view }
   return ok({ ...spec, map, criteria: { ...spec.criteria, grid: { cols: map.size[0], rows: map.size[1] }, description: map.description.trim() } })
-}
-
-/** A new 3D skeleton. A grid still at the old canvas (the default) follows the new canvas. */
-export function replaceSkeleton(spec: CharacterSpec, skeleton: Skeleton): Result<CharacterSpec> {
-  if (spec.weapon === 'item' && !canSwapWeapon(skeleton)) return fail([WEAPON_BODY_PROBLEM])
-  if (spec.weapon === 'item' && skeleton.bones.some((bone) => bone.group === 'weapon')) return fail([WEAPON_BONE_PROBLEM])
-  const { broken } = validateSkeleton(skeleton)
-  if (broken.length > 0) return fail(broken)
-  const before = sideOf(spec).canvas
-  const after = projectSide(skeleton).canvas
-  const { grid } = spec.criteria
-  const followsCanvas = grid.cols === before[0] && grid.rows === before[1]
-  return ok({
-    ...spec,
-    skeleton,
-    criteria: followsCanvas ? { ...spec.criteria, grid: { cols: after[0], rows: after[1] } } : spec.criteria
-  })
 }
 
 const lines = (xs: string[]): string[] => xs.map((x) => x.trim()).filter((x) => x !== '')
@@ -158,84 +86,6 @@ const lines = (xs: string[]): string[] => xs.map((x) => x.trim()).filter((x) => 
 /** 꼭 남길 디테일 as saved: trimmed text, empty ones dropped, the colour lowercase. */
 const keepItems = (xs: MustKeep[]): MustKeep[] =>
   xs.map((x) => ({ text: x.text.trim(), color: x.color === null ? null : x.color.trim().toLowerCase() })).filter((x) => x.text !== '')
-
-/**
- * Saving a character's 꼭 남길 디테일: at least one of them names a colour from the request palette (the eyes, a gem …), so
- * the request asks for it and 02–04 can check it survived. null = fine.
- */
-export function mustKeepProblem(spec: SpecFile): Problem | null {
-  if (kindOf(spec) !== 'character') return null
-  const { mustKeep, palette } = spec.criteria
-  if (mustKeep.some((m) => m.color !== null && palette.colors.includes(m.color))) return null
-  return { field: 'criteria.mustKeep', message: '캐릭터는 꼭 남길 디테일 하나 이상에 팔레트 색을 고릅니다 (예: 노란 눈 → 그 노란색).' }
-}
-
-/**
- * 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고: a field given replaces the saved one, a field left out keeps it. Whether styleRef
- * names a registered asset of this game is the caller's to check (the game's files are not here).
- */
-export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): Result<T> {
-  const problems: Problem[] = []
-  if (options.parts !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'parts', message: '부위로 움직일지는 캐릭터만 고릅니다.' })
-  else if (options.parts !== undefined && typeof options.parts !== 'boolean') problems.push({ field: 'parts', message: '부위로 움직일지 고르세요.' })
-  if (options.legCount !== undefined && (!('skeleton' in spec) || (options.legCount !== null && !isLegCount(options.legCount)))) {
-    problems.push({ field: 'legCount', message: '캐릭터의 다리 수를 0 이상의 정수로 적으세요.' })
-  }
-  if (options.agyCandidates !== undefined && (!('skeleton' in spec) || typeof options.agyCandidates !== 'boolean')) {
-    problems.push({ field: 'agyCandidates', message: 'agy 후보는 캐릭터에서만 고릅니다.' })
-  }
-  if (options.directions !== undefined && (!('skeleton' in spec) ||
-    (options.directions !== null && options.directions.set !== 'top-down' && options.directions.set !== 'quarter'))) {
-    problems.push({ field: 'directions', message: '방향 세트는 위에서 보는 게임과 쿼터뷰 게임의 캐릭터에서 고릅니다.' })
-  }
-  if (options.view !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'view', message: '보는 방향은 캐릭터만 고릅니다.' })
-  else if (options.view !== undefined && !CHARACTER_VIEWS.includes(options.view)) problems.push({ field: 'view', message: '보는 방향은 옆모습이나 3/4에서 고르세요.' })
-  if (options.styleRef !== undefined && options.styleRef !== null && !isStyleRef(options.styleRef)) problems.push({ field: 'styleRef', message: '그림체 참고는 이 게임에 등록한 에셋에서 고르세요.' })
-  if (options.styleRef != null && spec.kind === 'wall') problems.push({ field: 'styleRef', message: '벽 세트는 회색 조각 틀과 조립 그림을 참고합니다.' })
-  if (options.weapon !== undefined && (!('skeleton' in spec) || !WEAPON_MODES.includes(options.weapon))) problems.push({ field: 'weapon', message: '무기 방식은 캐릭터에서 고릅니다.' })
-  if (options.weapon === 'item' && 'skeleton' in spec && !canSwapWeapon(spec.skeleton)) problems.push(WEAPON_BODY_PROBLEM)
-  if (viewLocked(spec, options)) problems.push({ field: 'view', message: '부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.' })
-  if (problems.length > 0) return fail(problems)
-  let next = spec
-  if (options.weapon === 'item' && 'skeleton' in spec && spec.skeleton.bones.some((bone) => bone.group === 'weapon')) {
-    const detached = detachWeapon(spec.skeleton)
-    if (!detached.ok) return fail(detached.problems)
-    const reshaped = replaceSkeleton(spec, detached.value)
-    if (!reshaped.ok) return fail(reshaped.problems)
-    next = { ...spec, ...reshaped.value }
-  }
-  if (options.weapon === 'part' && 'skeleton' in spec && !spec.skeleton.bones.some((bone) => bone.group === 'weapon')) {
-    const attached = attachWeapon(spec.skeleton)
-    if (!attached.ok) {
-      const reason = attached.problems.map(({ message }) => message).join(' ')
-      return fail([{ field: 'weapon', message: `무기 뼈를 붙이지 못했습니다. ${reason}` }])
-    }
-    const reshaped = replaceSkeleton({ ...spec, weapon: 'part' }, attached.value)
-    if (!reshaped.ok) return fail(reshaped.problems)
-    next = { ...spec, ...reshaped.value }
-  }
-  if (options.directions === null) {
-    const cleared = { ...next }
-    if ('skeleton' in cleared) delete cleared.directions
-    next = cleared
-  }
-  return ok({
-    ...next,
-    ...(options.directions ? { directions: options.directions } : {}),
-    ...(options.weapon === undefined ? {} : { weapon: options.weapon }),
-    ...(options.parts === undefined ? {} : { parts: options.parts }),
-    ...(options.legCount === undefined ? {} : { legCount: options.legCount }),
-    ...(options.agyCandidates === undefined ? {} : { agyCandidates: options.agyCandidates }),
-    ...(options.view === undefined ? {} : { view: options.view }),
-    ...(options.styleRef === undefined ? {} : { styleRef: options.styleRef })
-  })
-}
-
-/** The side skeleton for a character with parts requires a side view. */
-function viewLocked(spec: SpecFile, options: SpecOptions): boolean {
-  if (!('skeleton' in spec)) return false
-  return (options.view ?? spec.view ?? 'side') !== 'side' && wantsParts({ parts: options.parts ?? spec.parts })
-}
 
 export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Result<T> {
   // Each colour once: two unchanged grey swatches are one colour, and the 2–64 rule counts distinct colours.

@@ -511,11 +511,6 @@ def blob_mask(terrain, x, y, neighbors=None):
     return normalize_blob(sum(b["bit"] for b, other in zip(RULES["neighbors"], neighbors) if other == own))
 
 
-def corner_mask(terrain, x, y, upper):
-    # P6 corners are NW=1 NE=2 SE=4 SW=8, around the corner at x,y.
-    return sum(bit for dx, dy, bit in ((-1, -1, 1), (0, -1, 2), (0, 0, 4), (-1, 0, 8)) if cell(terrain, x + dx, y + dy) == upper)
-
-
 def pass_rows(layout, footprints):
     cols, rows = layout["size"]
     marks = {"walk": ".", "block": "#", "platform": "=", "hazard": "!"}

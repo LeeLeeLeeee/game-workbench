@@ -1,4 +1,4 @@
-"""Shared mask table, ascending atlas order and sample-island geometry (no file mutations)."""
+"""Shared mask table and ascending atlas order of the tilesets a room uses (no file mutations)."""
 import json
 import math
 import re
@@ -23,29 +23,6 @@ def valid_settings(s):
     return (type(s.get("layout")) is int and s["layout"] in (16, 47) and s.get("view") in ("side", "top-down", "quarter")
             and ("variantPatch" not in s or s["layout"] == 47 and s["variantPatch"] is True)
             and material(s.get("upper")) and material(s.get("lower")))
-
-
-def valid_fix(s, edits):
-    tiles = edits.get("tiles") if isinstance(edits, dict) else None
-    lowest = -1 if s["layout"] == 47 else 0
-    if not (isinstance(tiles, list) and 0 < len(tiles) <= s["layout"] - lowest
-            and all(type(i) is int and lowest <= i < s["layout"] for i in tiles) and len(set(tiles)) == len(tiles)):
-        return False
-    if set(edits) == {"tiles"}:
-        return True
-    hashes = {"atlasSha256", "lowerSha256"} if s["layout"] == 47 else {"atlasSha256"}
-    if set(edits) != {"tiles", "transforms"} | hashes or not all(
-            isinstance(edits[key], str) and re.fullmatch("[a-f0-9]{64}", edits[key]) for key in hashes):
-        return False
-    transforms = edits["transforms"]
-    if not isinstance(transforms, list) or len(transforms) != 1 or len(tiles) != 1:
-        return False
-    t = transforms[0]
-    return (isinstance(t, dict) and set(t) == {"tile", "rotate", "flipX", "flipY"}
-            and type(t["tile"]) is int and t["tile"] == tiles[0] and type(t["rotate"]) is int
-            and t["rotate"] in ((0,) if s["view"] == "quarter" else (0, 90, 180, 270))
-            and type(t["flipX"]) is bool and type(t["flipY"]) is bool
-            and bool(t["rotate"] or t["flipX"] or t["flipY"]))
 
 
 def valid_variant_weights(weights, count):
@@ -111,27 +88,6 @@ def tile_size(s):
     return s["tileSize"], math.ceil(s["tileSize"] / 2) if s["view"] == "quarter" else s["tileSize"]
 
 
-def canvas(s):
-    cols, rows = island_size(s)
-    w, h = tile_size(s)
-    return (math.ceil((cols + rows) * w / 2), math.ceil((cols + rows) * h / 2)) if s["view"] == "quarter" else (cols * w, rows * h)
-
-
-def position(s, x, y):
-    _, rows = island_size(s)
-    w, h = tile_size(s)
-    return (math.floor((x - y + rows - 1) * w / 2 + .5), math.floor((x + y) * h / 2 + .5)) if s["view"] == "quarter" else (x * w, y * h)
-
-
-def sample_canvas(s):
-    width, height = canvas(s)
-    if not s.get("variantPatch"):
-        return width, height
-    w, h = tile_size(s)
-    size = RULES["variants"]["patchSize"]
-    return width + (size + 1) * w, max(height, size * h)
-
-
 def tile_mask(s):
     import numpy as np
     w, h = tile_size(s)
@@ -149,8 +105,3 @@ def entries(s):
             sources.setdefault(mask_at(s["layout"], x, y), [x, y])
     return [{"index": i, "bitmask": mask, "atlas": [i % 8, i // 8], "source": sources[mask]}
             for i, mask in enumerate(RULES["layouts"][str(s["layout"])])]
-
-
-def fits_check(img, s):
-    w, h = sample_canvas(s)
-    return {"id": "fits", "ok": img.shape[:2] == (h, w), "detail": f"견본 {w}×{h}px"}

@@ -31,7 +31,6 @@ import type {
   GymListRow,
   GymResultView,
   GymRunningView,
-  GymStatusKind,
   GymStatusLineView,
   PlaySessionView,
   ReproState,
@@ -43,7 +42,6 @@ import type {
 } from '../../shared/types'
 import { loadItem, placementValueNames, projectHasGymState, type ItemDef } from './item'
 import {
-  listItemNames,
   listRunMetas,
   listSavedInputs,
   failedRunFacts,
@@ -224,16 +222,6 @@ export async function gymListRow(gamePath: string, name: string, live: ItemLive)
     return { name: input ?? '입력 없음', runId: run?.runId ?? null, badge: run ? runBadge(run.outcome) : null, durationMs: run?.durationMs ?? null }
   })
   return { name, displayName: data.def.displayName ?? name, kind: status.kind, badge: status.badge, sub: status.sub, inputs, judged: data.def.hasJudge, autoCheck: runEnabled(data.def, data.inputs.length) }
-}
-
-/** List kinds of every gym item of a game. */
-export async function gymListKinds(gamePath: string): Promise<GymStatusKind[]> {
-  const kinds: GymStatusKind[] = []
-  for (const name of await listItemNames(gamePath)) {
-    const row = await gymListRow(gamePath, name, IDLE)
-    if (row) kinds.push(row.kind)
-  }
-  return kinds
 }
 
 // ───────────── Item page ─────────────

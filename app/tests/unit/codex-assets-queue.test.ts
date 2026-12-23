@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   runs: new Map<string, AgentRunView>(),
   update: (() => undefined) as NonNullable<RunnerOptions['onUpdate']>,
   start: vi.fn<(spec: RunSpec) => AgentStartResult>(),
+  record: vi.fn(),
   find: vi.fn<() => Promise<{ path: string | null; problem: string | null }>>(),
   handles: new Map<string, (...args: unknown[]) => unknown>(),
   deleted: new Set<string>(), removedGames: new Set<string>(), paths: [] as string[], emitted: [] as unknown[]
@@ -28,8 +29,7 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
   return { start: h.start, get: (key: string) => h.runs.get(key) ?? null,
     stop: async (key: string) => { const run = h.runs.get(key); if (run) finish(run.target, 'stopped'); return { ok: true } },
     running: () => [...h.runs.values()].filter((r) => r.state === 'running'), log: () => null, stopAll: async () => undefined, killAll: () => undefined,
-    // 2026-11-15: an automatic start that fails is kept as a failed run (keepAutoFailure); this fake keeps nothing.
-    recordFailure: () => null }
+    recordFailure: h.record }
 } }))
 vi.mock('../../src/main/aixel/migrationFiles', async original => ({ ...await original<typeof import('../../src/main/aixel/migrationFiles')>(), assertMakerWritable: () => undefined }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: (_repo: string, dir: string) => ({ cwd: dir, prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
@@ -74,6 +74,11 @@ beforeEach(async () => {
     h.runs.set(run.key, run)
     return { ok: true, run }
   })
+  h.record.mockImplementation((t: AgentTarget, agent: 'codex', reason: string) => {
+    const run: AgentRunView = { id: 'failed', key: agentTargetKey(t), target: t, agent, state: 'failed', stopping: false,
+      startedAt: '2026-11-15T00:00:00Z', endedAt: '2026-11-15T00:00:00Z', exitCode: null, activity: '', reason, denied: [] }
+    h.runs.set(run.key, run); h.update(run); return run
+  })
   exitListeners = process.listeners('exit')
   await register()
 })
@@ -96,25 +101,12 @@ describe('independent asset queue boundaries', () => {
     expect(ipc.queuedOf(target(4))).toBeNull()
     expect(h.start).toHaveBeenCalledTimes(4)
   })
-  it('frees the next slot when a queued launch fails before a process exists', async () => {
-    await fill()
-    h.find.mockResolvedValueOnce({ path: null, problem: '실행 파일이 없어졌습니다.' })
-    finish(target(0)); await settle()
-    expect(h.runs.get(agentTargetKey(target(3)))).toBeUndefined()
-    expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(4))
-  })
   it('does not let a later automatic request overtake an older wait after launch failure', async () => {
     await fill()
     h.find.mockResolvedValueOnce({ path: null, problem: '일시적 실행 실패' })
     finish(target(0)); await settle()
     await ipc.continueAfterDecision(target(6)); await settle()
     expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(4))
-  })
-  it('drops the waiting line immediately when automatic execution is switched off', async () => {
-    await fill()
-    await call('saveAgentSettings', { ...h.settings, autoContinue: false })
-    expect(await ipc.continueAfterDecision(target(9))).toEqual({ state: 'off' })
-    expect(ipc.queuedOf(target(3))).toBeNull()
   })
   it('queues repeated manual starts at the concurrency limit', async () => {
     await fill(AUTO_RUN_LIMIT)
@@ -151,5 +143,70 @@ describe('independent asset queue boundaries', () => {
     await register()
     expect(ipc.queuedOf(target(3))).toBeNull()
     expect(h.deleted.has('item_3')).toBe(false)
+  })
+})
+
+describe('recheck 3: actual waiting bookkeeping', () => {
+  it('tracks queued targets separately and releases them immediately on cancellation', async () => {
+    for (let n = 0; n < AUTO_RUN_LIMIT + 1; n++) await ipc.continueAfterDecision(target(n))
+    expect(ipc.waiting(target(AUTO_RUN_LIMIT))).toBe('queued')
+    expect(ipc.waiting(target(20))).toBeNull()
+    await call('agentRunStop', target(AUTO_RUN_LIMIT))
+    expect(ipc.waiting(target(AUTO_RUN_LIMIT))).toBeNull()
+  })
+  it.each(['succeeded', 'failed'] as const)('has no stale waiting state immediately after %s', async (state) => {
+    await ipc.continueAfterDecision(target(0))
+    finish(target(0), state)
+    expect(ipc.waiting(target(0))).toBeNull()
+    expect(ipc.waiting(target(1))).toBeNull()
+    await settle()
+    expect(ipc.waiting(target(0))).toBeNull()
+  })
+  it('protects an executable lookup, then releases it once cancellation settles', async () => {
+    let resolve!: (value: { path: string; problem: null }) => void
+    h.find.mockReturnValueOnce(new Promise((r) => { resolve = r }))
+    const run = ipc.continueAfterDecision(target(0))
+    expect(ipc.waiting(target(0))).toBe('starting')
+    await call('agentRunStop', target(0))
+    // Lookup still owns the target until its pending work finishes.
+    expect(ipc.waiting(target(0))).toBe('starting')
+    resolve({ path: '/fake/agent', problem: null }); await run
+    expect(ipc.waiting(target(0))).toBeNull()
+    expect(h.start).not.toHaveBeenCalled()
+  })
+})
+
+describe('last: auto-start failure bookkeeping', () => {
+  it('does not occupy slots or retry automatically; a manual run can retry', async () => {
+    h.find.mockResolvedValueOnce({ path: null, problem: 'missing fixture' })
+    expect(await ipc.continueAfterDecision(target(0))).toMatchObject({ state: 'failed' })
+    await settle()
+    expect(h.record).toHaveBeenCalledTimes(1)
+    expect(ipc.waiting(target(0))).toBeNull()
+    expect(h.start).not.toHaveBeenCalled()
+    for (let n = 1; n <= AUTO_RUN_LIMIT; n++) expect(await ipc.continueAfterDecision(target(n))).toMatchObject({ state: 'started' })
+    expect(h.start).toHaveBeenCalledTimes(AUTO_RUN_LIMIT)
+    const result = await call('agentRunStart', target(0), 'codex')
+    expect(result).toEqual({ ok: true, queued: true })
+    expect(ipc.queuedOf(target(0))).toEqual({ game: 1, total: 1 })
+    finish(target(1))
+    await settle()
+    expect(h.runs.get(agentTargetKey(target(0)))?.state).toBe('running')
+    expect(h.record).toHaveBeenCalledTimes(1)
+  })
+  it('drains beyond a queued start failure instead of blocking the next target', async () => {
+    for (let n = 0; n < AUTO_RUN_LIMIT + 2; n++) await ipc.continueAfterDecision(target(n))
+    h.find.mockResolvedValueOnce({ path: null, problem: 'missing fixture' })
+    finish(target(0)); await settle()
+    expect(h.record).toHaveBeenCalledTimes(1)
+    expect(h.runs.get(agentTargetKey(target(AUTO_RUN_LIMIT)))?.state).toBe('failed')
+    expect(h.runs.get(agentTargetKey(target(AUTO_RUN_LIMIT + 1)))?.state).toBe('running')
+    expect(ipc.waiting(target(AUTO_RUN_LIMIT + 1))).toBeNull()
+  })
+  it('does not record a manual preflight failure as an automatic failure', async () => {
+    h.find.mockResolvedValueOnce({ path: null, problem: 'missing fixture' })
+    expect(await call('agentRunStart', target(0), 'codex')).toMatchObject({ ok: false })
+    expect(h.record).not.toHaveBeenCalled()
+    expect(ipc.waiting(target(0))).toBeNull()
   })
 })

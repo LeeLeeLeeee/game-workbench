@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -23,15 +24,7 @@ const skill = (id: string, character: string) => ({
 // room seen from above with a hazard cell and an exit that leads into another installed room.
 it('sends the player back from hazards, blocks tall doors, drops enemies and links rooms seen from above', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-hazards-'))
-  const write = (path: string, content: string | Buffer) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
-  const png = (path: string, width: number, height: number) => {
-    const image = new PNG({ width, height, fill: true })
-    image.data.fill(255)
-    write(path, PNG.sync.write(image))
-  }
+  const { write, png } = projectFiles(root)
   const scene = (script: string, extra: string[] = []) => [
     '[gd_scene load_steps=2 format=3]', '', `[ext_resource type="Script" path="${script}" id="1"]`,
     '', '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', ...extra, ''

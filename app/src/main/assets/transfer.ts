@@ -27,7 +27,7 @@ export { registeredDirectory } from './registeredDirectory'
 import { directoryExists, realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
-import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
+import { changedPngPixels, hasV2Registration, registrationBytes, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
 import { verifyReinstallationSearch } from './registrationSearch'
 import { planStaticRegistration, readMapRegistrationVersions, materialPngGuidance, unexpectedMaterialPng } from './staticRegistration'
@@ -108,38 +108,6 @@ function registeredRecord(maker: string): { files?: Record<string, string> } | n
     return typeof record === 'object' && record !== null ? record as { files?: Record<string, string> } : null
   } catch {
     return null
-  }
-}
-
-/**
- * Whether the maker's final step is unchanged since registration. Rebuilt parts need to be put in the game again.
- * For older registrations without hashes, compare with the game's copy if it has that folder.
- */
-export function registeredCurrent(gamePath: string, char: string, finalStep: string): boolean {
-  try {
-    const maker = join(makeDir(gamePath), char)
-    const makerRel = relative(gamePath, maker)
-    const configured = relative(gamePath, registeredDirectory(gamePath, char))
-    if (isStaticRegistrationStep(finalStep) || finalStep === '04-touch' || finalStep === '06-parts') return registrationPreview(gamePath, char)?.state === 'current'
-    const state = readRegistration(gamePath, makerRel, char, configured)
-    if (state.state === 'v2') {
-      const view = getMake(createMakeStore(gamePath), char, new Date().toISOString())
-      const final = view?.job.steps.at(-1)
-      if (!final || final.id !== finalStep || view?.job.kind !== state.record.kind) return false
-      const contract = outputContract(gamePath, makerRel, char, state.record.kind, final)
-      const hashes = Object.fromEntries(Object.entries(state.record.files).map(([file, owned]) => [file, owned.sha256]))
-      return compareRegistration(gamePath, state.record.dir, contract, hashes).todo === 'current'
-    }
-    if (state.state !== 'v1' && state.state !== 'none') return false
-    const made = join(maker, finalStep)
-    const recorded = registeredRecord(maker)?.files
-    if (recorded) {
-      return sameTree(treeHashes(gamePath, made) ?? new Map(), new Map(Object.entries(recorded)))
-    }
-    const there = treeHashes(gamePath, join(registeredDirectory(gamePath, char), finalStep))
-    return there === null || sameTree(treeHashes(gamePath, made), there)
-  } catch {
-    return true
   }
 }
 

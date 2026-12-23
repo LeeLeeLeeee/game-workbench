@@ -1,18 +1,10 @@
-// Skeleton aggregate = the stored 3D bone tree + its reference pose (architecture §1-4, §3). Every edit is
-// (skeleton, …) → Result<Skeleton>: a refusal leaves the skeleton as it was. Edits round coordinates (round2) and
-// rotations (roundQuat) and keep the pose in bone order, so the same edits always give the same JSON.
-import { groundGap, posedBones, projectSide, worldTurns } from './projection'
-import { fail, ok, type Problem, type Result } from './result'
+// The stored 3D bone tree and its reference pose in an old character's spec.json (architecture §1-4, §3): read and checked, not changed.
+import { posedBones, projectSide } from './projection'
+import { type Problem } from './result'
 import type { TemplateId } from './templates'
 import {
-  add,
   length,
-  quatConj,
-  quatFromAxisAngle,
-  quatMul,
-  round2,
   roundHalfUp,
-  roundQuat,
   sub,
   type Quat,
   type Vec3
@@ -101,17 +93,6 @@ const SAME = 1e-6
 const samePoint = (a: Vec3, b: Vec3): boolean => Math.abs(a[0] - b[0]) < SAME && Math.abs(a[1] - b[1]) < SAME && Math.abs(a[2] - b[2]) < SAME
 const boneLength = (b: Bone): number => length(sub(b.tail, b.head))
 const px2 = (x: number): number => Math.round(x * 100) / 100
-const isIdentity = (q: Quat): boolean => q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 1
-
-/** The bone and every bone under it, in stored order. */
-function subtree(bones: readonly Bone[], name: string): Bone[] {
-  const inside = new Set([name])
-  return bones.filter((b) => {
-    if (b.name !== name && (b.parent === null || !inside.has(b.parent))) return false
-    inside.add(b.name)
-    return true
-  })
-}
 
 /** Top posed joint above the ground, px. */
 const heightOf = (sk: Skeleton): number => Math.max(...posedBones(sk).flatMap((b) => [b.head[1], b.tail[1]]))
@@ -140,94 +121,6 @@ export function withBoneDefaults(sk: StoredSkeleton): Skeleton {
   if (sk.bones.every((b) => b.radius !== undefined)) return { ...sk, bones }
   const height = heightOf({ ...sk, bones })
   return { ...sk, bones: bones.map((b, i) => (sk.bones[i].radius !== undefined ? b : { ...b, radius: defaultRadius(b.group, height, boneLength(b)) })) }
-}
-
-/** Rounded, keys in a fixed order, pose in bone order without no-turns, then the invariants. */
-function settle(sk: Skeleton, bones: readonly Bone[], pose: Pose): Result<Skeleton> {
-  const next: Skeleton = {
-    body: sk.body,
-    from: sk.from,
-    bones: bones.map((b) => ({
-      name: b.name,
-      parent: b.parent,
-      head: round2(b.head),
-      tail: round2(b.tail),
-      connected: b.connected,
-      side: b.side,
-      group: b.group,
-      radius: px2(b.radius),
-      partOf: b.partOf
-    })),
-    pose: Object.fromEntries(
-      bones.flatMap((b) => {
-        const q = pose[b.name]
-        if (q === undefined) return []
-        const r = roundQuat(q)
-        return isIdentity(r) ? [] : [[b.name, r]]
-      })
-    )
-  }
-  const broken = brokenProblems(next)
-  return broken.length > 0 ? fail(broken) : ok(next)
-}
-
-/** The whole structure up or down so the posed feet (or the lowest joint without feet) stand on the ground. */
-function grounded(sk: Skeleton, pose: Pose): Bone[] {
-  const up: Vec3 = [0, -groundGap(posedBones({ ...sk, pose })), 0]
-  return sk.bones.map((b) => ({ ...b, head: add(b.head, up), tail: add(b.tail, up) }))
-}
-
-/** Every pose edit ends here: a dragged ankle or a turned pelvis never leaves the feet under or above the ground. */
-const settlePose = (sk: Skeleton, pose: Pose): Result<Skeleton> => settle(sk, grounded(sk, pose), pose)
-
-const WEAPON_DEG = -30
-
-// ───────────────────────── Weapon ─────────────────────────
-
-/** The near arm's last bone: the first near arm bone, in bone order, with no arm bone anywhere under it (a wrist in between too). */
-function nearHand(sk: Skeleton): Bone | undefined {
-  return sk.bones.find((b) => b.group === 'arm' && b.side === 'near' && !subtree(sk.bones, b.name).some((c) => c !== b && c.group === 'arm'))
-}
-
-/**
- * 무기 붙이기: a `weapon` bone on the near hand, 0.1 × the height forward (at least 4px) and 2px out, pointing WEAPON_DEG in the world
- * whatever the arm's pose. It goes right after the hand's bones, where the biped templates used to put it.
- */
-export function attachWeapon(sk: Skeleton): Result<Skeleton> {
-  const problem = (message: string): Result<Skeleton> => fail([{ field: 'bones.weapon', message }])
-  if (sk.bones.some((b) => b.group === 'weapon')) return problem('무기가 이미 있습니다.')
-  const hand = nearHand(sk)
-  if (hand === undefined) return problem('무기를 쥘 가까운 쪽 팔이 없습니다.')
-  if (sk.bones.some((b) => b.name === 'weapon')) return problem('weapon이라는 이름의 뼈가 이미 있습니다.')
-  if (sk.bones.length >= MAX_BONES) return problem(`뼈는 ${MAX_BONES}개까지입니다.`)
-  // The structure's own height (top joint − lowest joint, no pose): the height the template numbers were made from.
-  const ys = sk.bones.flatMap((b) => [b.head[1], b.tail[1]])
-  const height = Math.max(...ys) - Math.min(...ys)
-  const weapon: Bone = {
-    name: 'weapon',
-    parent: hand.name,
-    head: hand.tail,
-    // A flat custom skeleton (no height) still gets a weapon the side view can see.
-    tail: add(hand.tail, [Math.max(4, 0.1 * height), 0, 2]),
-    connected: true,
-    side: 'near',
-    group: 'weapon',
-    radius: 0,
-    partOf: null
-  }
-  const at = sk.bones.indexOf(subtree(sk.bones, hand.name).at(-1) as Bone) + 1
-  const own = quatMul(quatConj(worldTurns(sk).get(hand.name) as Quat), quatFromAxisAngle([0, 0, 1], WEAPON_DEG))
-  return settlePose({ ...sk, bones: [...sk.bones.slice(0, at), weapon, ...sk.bones.slice(at)] }, { ...sk.pose, weapon: own })
-}
-
-/** 무기 떼기: every weapon bone with everything under it; bones that joined their parts get their own. */
-export function detachWeapon(sk: Skeleton): Result<Skeleton> {
-  const weapons = sk.bones.filter((b) => b.group === 'weapon')
-  if (weapons.length === 0) return fail([{ field: 'bones.weapon', message: '무기가 없습니다.' }])
-  const gone = new Set(weapons.flatMap((w) => subtree(sk.bones, w.name).map((b) => b.name)))
-  const bones = sk.bones.filter((b) => !gone.has(b.name)).map((b) => (b.partOf !== null && gone.has(b.partOf) ? { ...b, partOf: null } : b))
-  const pose: Pose = Object.fromEntries(Object.entries(sk.pose).filter(([k]) => !gone.has(k)))
-  return settlePose({ ...sk, bones }, pose)
 }
 
 // ───────────────────────── Checks ─────────────────────────

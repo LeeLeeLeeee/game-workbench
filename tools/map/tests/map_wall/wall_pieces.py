@@ -1,31 +1,11 @@
-"""Quarter-view wall sheet geometry shared with the app's reference."""
+"""Plain quarter-view wall pieces for the map_wall fixture, in the app's piece order."""
 import json
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/wallRules.json").read_text())
-
-
-def valid_settings(value):
-    if not isinstance(value, dict) or value.get("view") != "quarter":
-        return False
-    size, height, layout = (value.get(key) for key in ("tileSize", "height", "layout"))
-    return (type(size) is int and 8 <= size <= 64 and size % 2 == 0
-            and type(height) is int and 1 <= height <= 4
-            and type(layout) is int and layout in (6, 10))
-
-
-def slots(settings):
-    size, height, count = (settings[key] for key in ("tileSize", "height", "layout"))
-    cols = count // 2
-    width = (cols * 5 + 1) * size // 2
-    piece_height = height * size + size // 2
-    top = size * 7 // 8
-    stride = piece_height + (3 * size - 2 * top)
-    boxes = [(size + i % cols * (5 * size // 2), top + i // cols * stride) for i in range(count)]
-    return (width, 2 * piece_height + 3 * size), boxes
+RULES = json.loads((Path(__file__).resolve().parents[4] / "app/src/shared/maker/wallRules.json").read_text())
 
 
 def faces(size, height):

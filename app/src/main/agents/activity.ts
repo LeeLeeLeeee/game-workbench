@@ -133,8 +133,7 @@ function commandEvent(raw: string): LineEvent {
   if (clipActivity) return { activity: clipActivity, log }
   const tool = /^(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?(?:python3?|bash|sh)\s+)?tools\/(?:map|make|animate)\/([\w.-]+)(?=\s|$)/.exec(command)
   let activity = '명령 실행 중'
-  if (tool?.[1] === 'human_check.py') activity = '사람이 볼 것 정리하는 중'
-  else if (tool && /(?:^|\s)--look(?=\s|=|$)/.test(command)) activity = '다른 모델에게 그림 보이는 중'
+  if (tool && /(?:^|\s)--look(?=\s|=|$)/.test(command)) activity = '다른 모델에게 그림 보이는 중'
   else if (tool && /(?:^|\s)--outline(?=\s|=|$)/.test(command)) activity = '외곽선 다듬는 중'
   else if (tool?.[1] === 'gen.sh') activity = '그림 AI에 요청하는 중'
   else if (tool?.[1] === 'pixel.py') activity = '그림을 칸에 맞추는 중'

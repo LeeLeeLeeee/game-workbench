@@ -6,7 +6,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
 import { readV2 } from '../../src/main/assets/registrationState'
-import { recoverAssetRegistrations, registeredCurrent, registerMake, registrationChoiceImages, registrationPreview } from '../../src/main/assets/transfer'
+import { recoverAssetRegistrations, registerMake, registrationChoiceImages, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { openRoom, publishRoom } from '../../src/main/maker/roomEditor'
@@ -98,12 +98,11 @@ it('publishes the three wall roots and puts changes in Todo until reapplied', ()
 
   const revised = reviseLowWall()
   expect(preview()?.state).toBe('update')
-  expect(registeredCurrent(game, asset, '05-wall')).toBe(false)
   expect(register()).toEqual({ ok: true })
   expect(snapshot()).toEqual({ ...before, 'walls-low.png': revised })
   expect(record()).toMatchObject({ registrationId: first?.registrationId, revision: 2,
     files: { 'walls-low.png': { sha256: sha256(revised) } } })
-  expect(registeredCurrent(game, asset, '05-wall')).toBe(true)
+  expect(preview()?.state).toBe('current')
 })
 
 it.each(['new', 'update'] as const)('recovers an interrupted wall %s and lets the user retry', state => {

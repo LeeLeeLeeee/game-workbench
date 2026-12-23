@@ -95,8 +95,7 @@ it('catches up on a tile size changed while the game was not open, once watching
   writeFileSync(join(game.path, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 32 }))
   try {
     watchGame(game)
-    await new Promise(resolve => setTimeout(resolve, 2600))
-    expect(tileOf()).toBe(32)
+    await vi.waitFor(() => expect(tileOf()).toBe(32), { timeout: 10_000 })
   } finally {
     watchGame(null)
   }
