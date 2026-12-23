@@ -2859,7 +2859,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const pickedActor = tool === 'place' && item?.kind === 'actor' ? visual.actors[item.index] : undefined
   const fighterPlain = useFighterPlain(gameId, pickedActor && isFighter(pickedActor.tag) ? pickedActor.asset : undefined, pickedActor?.tag ?? '', map.tileSize)
   const pickAnchor = ((): StageBox | null => {
-    if (moving || asset || comparing || inspectingDoodle || showOriginal) return null
+    if (moving || asset || comparing || inspectingDoodle || showOriginal || (tool === 'exit' && exitMode === 'move')) return null
     // A pick whose picture is not on the stage (a hidden layer, a place outside the room) keeps its bar at the top.
     const nowhere = { x: stageView.width / 2, y: 0, width: 0, height: 0 }
     if (tool === 'place' && item) {
@@ -3393,17 +3393,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 </p>)}
               </>
             }
-            const named = []
-            const unnamed = []
-            for (const [i, entry] of map.terrains.entries()) {
-              const row = <div className="room-terrain" key={entry.id}>{terrainRow(entry, i)}</div>
-              if (entry.id.startsWith('color:') && !entry.label && entry.id !== terrain && entry.id !== footing?.id &&
-                !map.tilesets.some(({ upper, lower }) => entry.id === upper || entry.id === lower)) unnamed.push(row)
-              else named.push(row)
-            }
-            return <>{named}{unnamed.length > 0 && <details className="room-unnamed-terrain">
-              <summary>이름 없는 색 {unnamed.length}개</summary>{unnamed}
-            </details>}</>
+            // The cards under the room are the list; here only what moves is said.
+            return <>{map.terrains.map((entry, i) => motionTerrains.has(entry.id) && <div className="room-terrain" key={entry.id}>{terrainRow(entry, i)}</div>)}</>
           })()}
           {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} focus={linkFocus} unlinked={unlinked.current} onLink={(name, link) => {
             remember()

@@ -355,7 +355,7 @@ export function RoomExitFields({ exit, label, view, choices, props, condition, p
     <fieldset className="room-exit-pictures">
       <legend>문 그림</legend>
       {doorPictures.map(([key, state, label]) => {
-        if (key === 'lockedFrame' && exit.opens !== 'key') return <div key={key} />
+        if (key === 'lockedFrame' && exit.opens !== 'key') return null
         const selected = exit[key] ?? ''
         const missing = selected && !choices.frames.includes(selected) && !choices.props.includes(selected)
         const active = preview?.picture === key

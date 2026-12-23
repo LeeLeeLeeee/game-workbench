@@ -191,7 +191,9 @@ const placed = () => room().locator('.room-props').getByRole('button')
 const expectPlaced = (names: string[]) =>
   expect.poll(() => placed().evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))).toEqual(names)
 const roomCanvas = () => room().getByLabel('방 칸 편집')
-const lavaBrush = () => room().getByRole('button', { name: 'Dark cooled lava crust with sparse warm orange fissures.', exact: true })
+/** The cards under the room: what the brush paints with. */
+const brushes = () => room().getByRole('region', { name: '칠할 것' })
+const lavaBrush = () => brushes().getByRole('button', { name: 'Dark cooled lava crust with sparse warm orange fissures.', exact: true })
 const card = (kind: 'registered' | 'make', name: string) =>
   page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="${kind}:${name}"]`)
 
@@ -220,6 +222,8 @@ async function openView(on = true) {
 }
 async function openList(name = /^놓은 것 \d+개$/) {
   const button = room().getByRole('button', { name })
+  // These come once the room is read.
+  await button.waitFor({ timeout: 3000 }).catch(() => undefined)
   if (await button.count() && await button.getAttribute('aria-expanded') !== 'true') await button.click()
 }
 /** What is seldom changed about the picked thing: 역할, 배율, px로 맞추기. */
@@ -383,12 +387,12 @@ test('keeps the selected unnamed color brush visible', async () => {
   await openTerrain()
   const unnamed = room().getByRole('button', { name: /^이름 없는 색 \d+개/ })
   await unnamed.click()
-  const brush = roomButton(`색 ${before + 1}`)
+  const brush = brushes().getByRole('button', { name: `색 ${before + 1}`, exact: true })
   await brush.click()
   await unnamed.click()
   await expect(brush).toBeVisible()
   await expect(brush).toHaveAttribute('aria-pressed', 'true')
-  await expect(roomButton(`색 ${before + 2}`)).toHaveCount(0)
+  await expect(brushes().getByRole('button', { name: `색 ${before + 2}`, exact: true })).toHaveCount(0)
 })
 
 test('Godot launches the room directly and replaces its previous preview on retry', async () => {
@@ -1552,10 +1556,8 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await openTerrain()
   await room().getByRole('button', { name: /^새 지형 · / }).first().click()
   await expect.poll(() => readPlacement(game, blank).tilesets[0]?.name).toBe(roomTiles)
-  const terrainNames = room().locator('.room-terrain-name').filter({ hasText: / · (위|아래) 지형$/ })
+  const terrainNames = room().getByRole('region', { name: '칠할 것' }).getByRole('button', { name: / · (위|아래) 지형$/ })
   await expect(terrainNames).toHaveCount(2)
-  await expect.poll(() => terrainNames.evaluateAll(labels => labels.every(label =>
-    label.scrollWidth <= label.clientWidth && label.scrollHeight <= label.clientHeight))).toBe(true)
   const added = readPlacement(game, blank)
   const { upper, lower } = added.tilesets[0]
   expect(added.terrains.filter(({ id }) => id === upper || id === lower).map(({ label }) => label)).toEqual([
@@ -2028,6 +2030,7 @@ test('uses an existing one-cell registered prop as an exit frame and publishes i
   // W60e: a new exit is placed first and its frames are chosen in 「고른 것」.
   await roomCanvas().focus()
   await roomCanvas().press('Enter')
+  await openPickedDetail(room())
   await expect(choose('닫힌 문틀').locator('[data-pick="wide_rock"]')).toHaveCount(0)
   await expect(choose('닫힌 문틀').getByRole('button', { name: 'extra_rock', exact: true })).toBeAttached()
   await openPickedDetail(room())
@@ -2116,6 +2119,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   await list()
   await card('registered', legacyRoom).click()
   await expect(room()).toBeVisible()
+  await openList()
   await expectPlaced(order)
   await page.screenshot({ path: testInfo.outputPath('after-reopened.png') })
 

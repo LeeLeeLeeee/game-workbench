@@ -3,6 +3,8 @@ import type { Locator } from '@playwright/test'
 /** 「자세히」 of the bar beside the picked thing holds what is seldom changed. */
 export async function openPickedDetail(room: Locator) {
   const more = room.getByRole('region', { name: '고른 것', exact: true }).getByRole('button', { name: '자세히', exact: true })
+  // The bar comes up a moment after the thing is put down; a doodle exit has none.
+  await more.waitFor({ timeout: 3000 }).catch(() => undefined)
   if (await more.count() && await more.getAttribute('aria-expanded') === 'false') await more.click()
 }
 
