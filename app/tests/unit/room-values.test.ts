@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { roomValuesProblem, valuesLoaderOldMessage } from '../../src/main/assets/mapPictures'
 import { newPropChange } from '../../src/shared/maker/prop'
-import { readMapOutput, readMapPictures, roomItemNames, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
+import { readMapOutput, readMapPictures, roomActorNames, roomItemNames, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
 import { roomPropNames } from '../../src/main/maker/roomMaterialRevisions'
 import { roomLit } from '../../src/shared/maker/roomLight'
 
@@ -61,6 +61,16 @@ it('W159 H1: reads what makes a prop change and what it leaves, and refuses othe
   expect([...roomItemNames({ props: [{ name: 'chest', x: 0, y: 0, change: { to: 'open', drop: { asset: 'gem' } } }] })]).toEqual(['gem'])
 })
 
+it('W159 H2: reads which enemies come in and how often, only at a spot for it', () => {
+  const at = (spawn: unknown, tag = 'spawn') => room({ actors: [{ asset: 'bat', at: [10, 20], scale: 1, tag, order: 0, spawn }] })
+  const spawn = { list: ['bat', 'bat', 'spear'], gapMs: 2000 }
+  expect(at(spawn)).toMatchObject({ actors: [{ spawn }] })
+  expect(at(spawn, 'enemy')).toBeNull()
+  for (const wrong of [{}, { list: [], gapMs: 500 }, { list: Array(31).fill('bat'), gapMs: 500 }, { list: ['../bat'], gapMs: 500 }, { list: ['bat'] },
+    { list: ['bat'], gapMs: 0 }, { list: ['bat'], gapMs: 750 }, { list: ['bat'], gapMs: 8500 }]) expect(at(wrong), JSON.stringify(wrong)).toBeNull()
+  expect([...roomActorNames(at(spawn) as EditableMap)]).toEqual(['bat', 'spear'])
+})
+
 it('W159: asks for the app add-on only when a room holds a new value', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-values-'))
   try {
@@ -71,6 +81,9 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     expect(roomValuesProblem(game, map({ pictures: [picture], brightness: 50 }))).toBeUndefined()
     expect(roomValuesProblem(game, map({ pictures: [{ ...picture, lit: true }] }))).toBe(valuesLoaderOldMessage)
     expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBe(valuesLoaderOldMessage)
+    const spot = { asset: 'bat', at: [10, 20], scale: 1, tag: 'spawn', order: 0 }
+    expect(roomValuesProblem(game, map({ actors: [spot] }))).toBeUndefined()
+    expect(roomValuesProblem(game, map({ actors: [{ ...spot, spawn: { list: ['bat'], gapMs: 500 } }] }))).toBe(valuesLoaderOldMessage)
     expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1 }] }))).toBeUndefined()
     expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1, change: { to: 'open' } }] }))).toBe(valuesLoaderOldMessage)
     for (const extra of [{ repeat: 'x' }, { crop: [0, 0, 4, 4] }, { prop: 'mist' }, { layer: 'front', parallax: 1.3 }]) {

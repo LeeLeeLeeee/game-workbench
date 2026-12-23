@@ -183,6 +183,8 @@ export interface RoomSnapshot {
   materials?: Record<string, RoomImage>
   unlinked: string[]
   tilesetReviews: string[]
+  /** What the person should know of the room. Unlike `warnings`, it can still go into the game. */
+  notices?: string[]
   props: Record<string, RoomPropImage>
   /** The game's props this room cannot use, and why in words for the screen. Door frames are left out. */
   unusableProps?: Record<string, { displayName?: string; why: string; image: RoomImage }>

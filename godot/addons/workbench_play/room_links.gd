@@ -448,6 +448,8 @@ func _process(delta: float) -> void:
 	_fit_key_notice()
 	_open_notice_left = maxf(0.0, _open_notice_left - delta)
 	var enemies := get_tree().get_node_count_in_group(ENEMY)
+	if "spawns" in _host:
+		enemies += _host.spawns.left()
 	if enemies > 0:
 		_had_enemies = true
 	else:

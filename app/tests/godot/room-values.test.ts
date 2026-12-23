@@ -133,3 +133,26 @@ it('W159 H1: a jar broken at a cliff leaves the same ways as a room that never h
   expect(seen.after).toEqual(seen.without)
   expect(seen.gate).toBe('block')
 })
+
+it('W159 H2: brings enemies in one after another and keeps the door shut until the last one fell', () => {
+  png('assets/bat/기준그림.png', 16, 16)
+  const spot = { asset: 'bat', at: [200, 144], tag: 'spawn', scale: 2, order: 1, override: { hp: 7 }, spawn: { list: ['bat', 'gone', 'bat'], gapMs: 500 } }
+  const extra = {
+    actors: [{ asset: 'hero', at: [40, 144], tag: 'player', scale: 1, order: 0 }, spot],
+    actorAssets: Object.fromEntries(['hero', 'bat'].map((name) => [name, { file: `res://assets/${name}/기준그림.png`, size: [16, 16], anchor: [8, 16] }])),
+    exits: [{ id: 'gate', cell: [19, 8], opens: 'enemy-clear' }]
+  }
+  for (const view of ['side', 'top-down']) {
+    const pass = view === 'side' ? {} : { pass: Array<string>(10).fill('.'.repeat(20)) }
+    room(`spawn-${view}`, { view, ...pass, ...extra })
+    room(`spawn-fire-${view}`, { view, ...pass, ...extra, rest: [80, 144] })
+  }
+  const seen = run('spawn')
+  for (const view of ['side', 'top-down']) {
+    expect.soft(seen[view], view).toEqual({
+      start: { here: 0, left: 2, drawn: false, gate: 'block' }, first: { here: 1, left: 1, gate: 'block' }, scale: 2, hp: 7, role: 'enemy',
+      felled: { here: 0, left: 1, gate: 'block' }, second: { here: 1, left: 0, gate: 'block' }, clear: { here: 0, left: 0, gate: 'walk' },
+      again: 2, fire: ['#1'], back: 1
+    })
+  }
+})
