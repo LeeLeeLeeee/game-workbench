@@ -214,6 +214,8 @@ export function createAgentOrchestrator(deps: {
   }
 
   /** All waiting starts, with confirmed work ahead of new requests. */
+  /** The runs stopping now must not make room for the next ones. */
+  let quitting = false
   let queue: QueueEntry[] = []
   const busy = (): number => runner.running().length + starting.size
 
@@ -258,6 +260,7 @@ export function createAgentOrchestrator(deps: {
   }
 
   function drainQueue(): void {
+    if (quitting) return
     const settings = agentSettings()
     if (!settings.autoContinue) dropAutomaticQueue()
     while (queue.length > 0 && busy() < AUTO_RUN_LIMIT) {
@@ -282,7 +285,7 @@ export function createAgentOrchestrator(deps: {
    */
   async function continueAfterDecision(target: AgentTarget, priority = false): Promise<AutoRun> {
     const settings = agentSettings()
-    if (!settings.autoContinue) return { state: 'off' }
+    if (quitting || !settings.autoContinue) return { state: 'off' }
     const key = agentTargetKey(target)
     if (runner.get(key)?.state === 'running' || starting.has(key)) {
       continueAfterRun.set(key, priority || continueAfterRun.get(key) === true)
@@ -490,6 +493,7 @@ export function createAgentOrchestrator(deps: {
     },
     running: () => runner.running().length,
     shutdown: () => {
+      quitting = true
       for (const start of starting.values()) start.cancelled = true
       return runner.stopAll('앱을 종료하며 멈췄습니다.')
     },

@@ -339,7 +339,7 @@ export function outputContract(
         if (file !== 'map-ground.png' || mapGround) add(file)
       }
       const map = registrationJson(game, maker + '/map.json')
-      // M41: the water blocks travel only with the map that places them.
+      // The water blocks travel only with the map that places them.
       if (isRecord(map) && isRecord(map.ground) && map.ground.motion !== undefined) add(MAP_GROUND_MOTION)
       if (isRecord(map) && (map.version === 2 || map.version === 3)) {
         const pictures = readMapPictures(map.pictures)

@@ -25,7 +25,7 @@ enum CameraMode { FIXED, FOLLOW_1X, FOLLOW_2X, AUTO }
 @export_enum("Fixed", "Follow 1×", "Follow 2×", "Auto") var camera_mode: int = CameraMode.AUTO
 ## Optional scene for world nodes, instantiated inside the room's game viewport.
 @export var game_content: PackedScene
-## The old outside floor (darker copies of the whole room), for a game whose installed map.gd has no OUTSIDE_API (W11-M1).
+## The old outside floor (darker copies of the whole room), for a game whose installed map.gd has no OUTSIDE_API.
 @export var outside_floor_copies := false
 
 ## Published scenes keep their map data in the scene and use registered textures.
@@ -45,37 +45,37 @@ var _hud_rows: VBoxContainer
 var _info_spacer: Control
 var pixel_screen: PixelScreen
 var heights := false
-## Side rooms (W59a): the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
+## Side rooms: the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
 var side_body: SideBody
 var side_camera: Camera2D
 var side_camera_bounds: Rect2
 var controls := ""
-## Z attack and enemies: side_fight.gd in side rooms (W59c), top_fight.gd in the other views (W62b).
+## Z attack and enemies: side_fight.gd in side rooms, top_fight.gd in the other views.
 var fight: SideFight
-## The hero's health, falling and starting the room again, in every view (player_life.gd, W62a).
+## The hero's health, falling and starting the room again, in every view (player_life.gd).
 const ScreenLayout = preload("screen_layout.gd")
 const ScreenHud = preload("screen_hud.gd")
 const Weapons = preload("weapons.gd")
 
 var life: PlayerLife
 var screen_hud: ScreenHud
-## Pickups and switches (room_objects.gd, W60f).
+## Pickups and switches (room_objects.gd).
 var objects: RoomObjects
-## Enemies that come in one after another (room_spawns.gd, W159).
+## Enemies that come in one after another (room_spawns.gd).
 var spawns: RoomSpawns
-## The hero's weapon and its shots (weapons.gd, W168).
+## The hero's weapon and its shots (weapons.gd).
 var weapons: Weapons
-## Talking to the characters of the room (room_talk.gd, W159).
+## Talking to the characters of the room (room_talk.gd).
 var talk: RoomTalk
-## The end of the game (room_end.gd, W183).
+## The end of the game (room_end.gd).
 var ending: RoomEnd
-## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
+## Exits that lead to other rooms, in every view (room_links.gd).
 var links: RoomLinks
 ## Rooms seen from above: where touching a hazard cell puts the player back (side rooms keep side_body.start).
 var walk_start := Vector2.ZERO
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
-## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
+## Long info lines wrap inside the screen, with the label's 8px margin on both sides.
 func _fit_info() -> void:
 	if pixel_screen != null:
 		var unit := pixel_screen.units()
@@ -599,7 +599,7 @@ func _process(delta: float) -> void:
 	var before := player.position
 	var remaining := direction.normalized() * walk_speed * fight.hero_rate() * delta
 	var stopped := ""
-	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too (W68a review):
+	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too:
 	# the last step is the remainder itself, so this ends at exactly zero.
 	while remaining != Vector2.ZERO:
 		var step := remaining.limit_length(1.0)
@@ -623,7 +623,7 @@ func _process(delta: float) -> void:
 		if not stopped.is_empty():
 			lines[0] += " · 막힘: " + BLOCKED[stopped]
 		if not controls.is_empty():
-			lines.push_front(controls) # The keys stay the first line (W62b: Z 공격 in rooms with heights too).
+			lines.push_front(controls) # The keys stay the first line (Z 공격 in rooms with heights too).
 		lines.append_array(room.problems)
 		info_label.text = "\n".join(lines)
 

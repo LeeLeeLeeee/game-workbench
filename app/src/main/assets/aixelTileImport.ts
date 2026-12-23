@@ -108,7 +108,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     (shade.game !== shade.base || previous?.oldBundle && !previous.oldBundle.has(wallShade) &&
       (metaState === 'bundle-changed' || metaState === 'both-changed'))
   const changedInGame = (row: AixelFileCompare) => row.state === 'game-changed' || row.state === 'both-changed'
-  // M41: first cuts and motion/ strips of a moving tileset are never mixed across versions.
+  // First cuts and motion/ strips of a moving tileset are never mixed across versions.
   const motionTileset = kind === 'tileset' && [...rows.keys()].some(isTilesetMotionPath)
   const editedRows = motionTileset && previous ? [...rows.values()].filter(row => row.game !== row.base) : []
   const meta = rows.get(metadata)

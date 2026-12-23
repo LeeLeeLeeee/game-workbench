@@ -1,5 +1,5 @@
 extends Node
-## The weapon in the hero's hand and its ammunition (W168). res://workbench-weapons.json says which skill each weapon
+## The weapon in the hero's hand and its ammunition. res://workbench-weapons.json says which skill each weapon
 ## puts on Z and how many shots it holds; the app writes it with src/shared/weapons.ts, whose reading this file repeats.
 ## What the hero holds now belongs to the run (room_links.gd run.weapon) and never goes back to the settings.
 

@@ -1,5 +1,5 @@
 extends Node
-## The end of the game (W183): a door (map.json exits[].end) or one placed enemy (actors[].end) calls win(). The screen
+## The end of the game: a door (map.json exits[].end) or one placed enemy (actors[].end) calls win(). The screen
 ## goes dark with one large line and 「처음부터 다시」, and the game stands still. The line is workbench-screen.json end.text.
 ## A game with its own end screen listens to ended, hides `screen` and calls start_over(). Its nodes need
 ## PROCESS_MODE_ALWAYS, as the tree is paused.

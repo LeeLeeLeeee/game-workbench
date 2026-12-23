@@ -84,6 +84,13 @@ export async function runGodotHeadless(opts: HeadlessGodotOptions): Promise<Head
   }
 }
 
+const headless = new Set<ChildProcess>()
+
+/** The app quits. The editor and the game windows the user opened stay. */
+export function killHeadlessGodot(): void {
+  for (const child of headless) child.kill('SIGKILL')
+}
+
 function spawnHeadless(opts: HeadlessGodotOptions, started: number, timeoutMs: number): Promise<HeadlessGodotResult> {
   const limit = opts.captureLimitBytes ?? 30_000
   return new Promise((resolve) => {
@@ -91,6 +98,7 @@ function spawnHeadless(opts: HeadlessGodotOptions, started: number, timeoutMs: n
       cwd: opts.cwd, signal: opts.signal, killSignal: opts.killSignal, stdio: ['ignore', 'pipe', 'pipe']
     })
     let stdout = '', stderr = '', combinedTail = ''
+    headless.add(child)
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => { stdout = (stdout + chunk).slice(-limit); combinedTail = (combinedTail + chunk).slice(-limit) })
@@ -100,6 +108,7 @@ function spawnHeadless(opts: HeadlessGodotOptions, started: number, timeoutMs: n
     let spawnError: Error | null = null
     child.once('error', (error) => { spawnError = error })
     child.once('close', (code) => {
+      headless.delete(child)
       clearTimeout(timer)
       resolve({ code, timedOut, aborted: opts.signal?.aborted ?? false, spawnError, stdout, stderr, combinedTail, durationMs: Math.round(performance.now() - started) })
     })

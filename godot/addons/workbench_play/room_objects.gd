@@ -1,15 +1,15 @@
 extends Node
-## Play-test pickups and switches (W60f). room_preview.gd makes one, calls setup() with the placed characters and, once
+## Play-test pickups and switches. room_preview.gd makes one, calls setup() with the placed characters and, once
 ## the exits are set up, attach(); everything else runs here.
 ## Pickups: characters whose role (tag) is "item" or "treasure", and pictures placed from the room editor's 아이템 tab
 ## (map.json "items" with "itemAssets"), vanish when the player approaches their placement point. A line under the info lines counts them.
 ## Switches: an exit whose "opens" is "switch" stays closed (room_links.gd) until the player stands at its prop
 ## ("switch" is the prop's order, as map.gd numbers props) and presses ↑ or Z.
-## Changing props (W159): one with "change" turns into its other state for good when the hero uses or hits it, leaves its
+## Changing props: one with "change" turns into its other state for good when the hero uses or hits it, leaves its
 ## item and opens the exits it is the switch of.
-## Weapons (W168, weapons.gd): an empty hand takes one by touch. With a weapon in the hand ↑ swaps it for the one on the
+## Weapons (weapons.gd): an empty hand takes one by touch. With a weapon in the hand ↑ swaps it for the one on the
 ## floor, and the old one lies there with its shots until the hero leaves the room.
-## Fallen enemies (W171) leave what workbench-characters.json says ("drops").
+## Fallen enemies leave what workbench-characters.json says ("drops").
 
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")

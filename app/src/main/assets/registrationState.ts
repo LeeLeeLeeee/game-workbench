@@ -23,7 +23,6 @@ export const registrationWorkPath = (id: string, transaction: string) => `${REGI
 export const registrationRecordPath = (maker: string) => maker + '/registered-v2.json'
 export const registrationId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(value)
 export const validHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
-// The same UTC millisecond format is checked by tools/animate/clip_pkg/request.py.
 const isoTimestamp = /(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z/
 function timestamp(value: unknown) {
   if (typeof value !== 'string' || isoTimestamp.exec(value)?.[0] !== value) return false
@@ -44,7 +43,6 @@ const choiceOutputs = (kind: unknown, asset: string) => kind === 'character'
 const characterPartOutput = (kind: unknown, path: string) => kind === 'character' && safeRegistrationPath(path) &&
   /^06-parts\/(?:parts\/[^/]+\.json|layers\/[^/]+\.png)$/.test(path)
 
-// Keep this path/role policy in sync with tools/animate/clip_pkg/request.py.
 export function registrationChoicePath(kind: unknown, asset: string, path: string, role: unknown) {
   if (role === 'editor') return choiceOutputs(kind, asset).includes(path) && path.endsWith('.aseprite')
   if (role === 'part' || role === 'layer') {

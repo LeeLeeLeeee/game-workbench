@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeGymProject } from '../gym/projectFile'
 import { writeJsonAtomic } from '../infra/jsonStore'
+import { projectValue } from '../infra/projectGodot'
 import type { RoomStartState } from '../../shared/maker/roomVersions'
 import { isRecord } from '../../shared/validators'
 
@@ -12,7 +13,7 @@ const mainScene = /^[ \t]*run\/main_scene[ \t]*=[ \t]*([^\r\n]*?)[ \t]*$/m
 
 /** The raw `run/main_scene` value of `[application]`, quotes included, or null without one. */
 export function projectMainScene(text: string): string | null {
-  return mainScene.exec(application.exec(text)?.[2] ?? '')?.[1] ?? null
+  return projectValue(text, 'application', 'run/main_scene')
 }
 
 /** project.godot with `run/main_scene` set to `scene` in `[application]`, other lines kept. */

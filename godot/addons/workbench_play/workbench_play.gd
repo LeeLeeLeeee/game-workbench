@@ -16,7 +16,7 @@ const StatusLook = preload("status_look.gd")
 const PROJECTILE_PICTURE_API := 1
 const TARGET_BODY_API := 1 # add_target reads options.body.
 const STATUS_API := 1 # A skill can put a status on whom it hits (combat.status, status.gd).
-# M38: baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
+# baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
 ## 잔상: one copy of the character this often, each gone after this long (combat.trail).
 const TRAIL_EVERY_MS := 45
@@ -28,7 +28,7 @@ const IDLE_NAMES := Directions.IDLE_NAMES
 @export_enum("side", "top") var view := "side"
 @export_flags_2d_physics var terrain_mask := 1
 ## With terrain_mask 0: an optional (x, y, radius) -> bool test that ends a flying shot, such as a side room's block
-## cells (side_fight.gd, W60g). Pushes and dashes stay free.
+## cells (side_fight.gd). Pushes and dashes stay free.
 var shot_test: Callable
 @export var draw_judgment := false
 var skill: Dictionary

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from '../../src/main/gameExport'
+import { cancelGameExport, exportMacGame, getGameExportState, runningGameExports, startGameExport, stopGameExports } from '../../src/main/gameExport'
 import { onRoomRuntimeBackup, roomRuntimeBackupDetail } from '../../src/main/maker/roomRuntime'
 import { runGodotHeadless, type HeadlessGodotResult } from '../../src/main/infra/godotRunner'
 
@@ -317,4 +317,42 @@ it('cancels a process that ignores SIGTERM without waiting for the timeout', asy
     controller.abort()
   }
   expect(await work).toMatchObject({ aborted: true, timedOut: false, code: null })
+})
+
+it('stops every export when the app quits and waits until their incomplete apps are gone', async () => {
+  installFakeTemplate()
+  run.mockResolvedValueOnce(processResult({ stdout: version })).mockImplementationOnce(({ args, signal }) => {
+    mkdirSync(args.at(-1)!)
+    return new Promise((resolve) => signal!.addEventListener('abort', () => setTimeout(() => resolve(processResult({ code: null, aborted: true })), 50)))
+  })
+  expect(runningGameExports()).toBe(0)
+  const work = startGameExport('quitting', (progress, signal) => exportMacGame(game, undefined, async () => output, progress, signal), vi.fn())
+  await vi.waitFor(() => expect(getGameExportState('quitting')).toEqual({ kind: 'running', phase: 'exporting' }))
+  expect(runningGameExports()).toBe(1)
+  await stopGameExports()
+  expect(readdirSync(root).some((entry) => entry.startsWith('.workbench-export-'))).toBe(false)
+  expect(runningGameExports()).toBe(0)
+  expect(await work).toEqual({ kind: 'stopped' })
+})
+
+it('does not wait for an export whose save dialog is still open', async () => {
+  installFakeTemplate()
+  let close: (() => void) | undefined
+  const work = startGameExport('choosing', (progress, signal) =>
+    exportMacGame(game, undefined, () => new Promise((resolve) => { close = () => resolve(undefined) }), progress, signal), vi.fn())
+  await vi.waitFor(() => expect(close).toBeDefined())
+  expect(runningGameExports()).toBe(0)
+  await stopGameExports()
+  close!()
+  expect(await work).toEqual({ kind: 'stopped' })
+})
+
+it('ends the Godot processes it started without a window', async () => {
+  const runner = await vi.importActual<typeof import('../../src/main/infra/godotRunner')>('../../src/main/infra/godotRunner')
+  const started = join(root, 'child-started')
+  const work = runner.runGodotHeadless({ executable: process.execPath, timeoutMs: 20_000,
+    args: ['-e', 'process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(process.argv[1], ""); setInterval(() => {}, 1000)', started] })
+  await vi.waitFor(() => expect(existsSync(started)).toBe(true))
+  runner.killHeadlessGodot()
+  expect(await work).toMatchObject({ code: null, timedOut: false })
 })

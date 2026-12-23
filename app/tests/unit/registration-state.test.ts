@@ -61,7 +61,7 @@ it('adds ignore files at startup only to existing registration work folders', ()
   const locks = '.workbench/registration-locks'
   const journal = `${journals}/registration1/test2/journal`
   const custom = '# Existing game rules\n'
-  const busy = { animation: () => false, make: () => false }
+  const busy = { make: () => false }
   mkdirSync(missing)
   put(journal, { maker, dir: dest, state: 'prepared' })
   mkdirSync(join(game, locks))

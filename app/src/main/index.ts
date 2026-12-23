@@ -24,6 +24,8 @@ import { startWorkbenchMcp } from './mcp'
 import { registerAixelIpc } from './aixel/ipc'
 import { quietWindow } from './quietWindow'
 import { quietGodotEnv } from './infra/quietGodot'
+import { killHeadlessGodot } from './infra/godotRunner'
+import { runningGameExports, stopGameExports } from './gameExport'
 
 // Tests point userData at a temp folder so they never touch the real config.
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
@@ -35,7 +37,7 @@ const ownsWindow = app.requestSingleInstanceLock(pendingOpen ? { open: pendingOp
 if (handoff) process.exit(ownsWindow ? 3 : 0)
 if (!ownsWindow) process.exit(0)
 
-// W57a: a quiet start (window checks) stays out of the Dock and never comes to the front.
+// A quiet start (window checks) stays out of the Dock and never comes to the front.
 const quiet = quietWindow(process.env)
 if (quiet.activationPolicy && process.platform === 'darwin') app.setActivationPolicy(quiet.activationPolicy)
 // W57a2: and every Godot it starts stays behind too.
@@ -141,9 +143,11 @@ app.whenReady().then(() => {
     if (quitState === 'flushing') return
     const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
     const running = agents.running()
-    if (running > 0) {
+    const exporting = runningGameExports()
+    if (running + exporting > 0) {
+      const work = [running > 0 && `에이전트 작업 ${running}건`, exporting > 0 && `게임 내보내기 ${exporting}건`].filter(Boolean).join('과 ')
       const options: MessageBoxSyncOptions = {
-        type: 'warning', title: '앱 닫기', message: `앱을 닫으면 에이전트 작업 ${running}건이 멈춥니다.`,
+        type: 'warning', title: '앱 닫기', message: `앱을 닫으면 ${work}이 멈춥니다.`,
         buttons: ['계속 작업', '앱 닫기'], defaultId: 0, cancelId: 0, noLink: true
       }
       const response = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options)
@@ -151,7 +155,7 @@ app.whenReady().then(() => {
     }
     quitState = 'flushing'
     const stop = async (): Promise<void> => {
-      try { await agents.shutdown() } finally {
+      try { await Promise.all([agents.shutdown(), stopGameExports()]) } finally {
         quitState = 'ready'
         app.quit()
       }
@@ -159,7 +163,7 @@ app.whenReady().then(() => {
     if (win && !savesFlushed) void flushThen(win, () => void stop())
     else void stop()
   })
-  process.on('exit', () => agents.killAll())
+  process.on('exit', () => { agents.killAll(); killHeadlessGodot() })
   onRoomRuntimeBackup((directory, files, game) => {
     const options: MessageBoxOptions = {
       type: 'info',

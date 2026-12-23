@@ -1,6 +1,6 @@
 import { readImportedEffectSets } from './aixelEffectSetStore'
-import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import type { CombatView } from '../../shared/play/types'
@@ -110,7 +110,7 @@ function effectSheets(effect: EffectFile) {
   return sheets
 }
 
-/** M36a 「aixel에서 열기」: the aixel ID of an aixel-managed effect, else null. */
+/** 「aixel에서 열기」: the aixel ID of an aixel-managed effect, else null. */
 export function effectAixelId(game: string, id: string): string | null {
   return readAixelManagement(game, entryDir(game, 'effects', id))?.assetId ?? null
 }
@@ -235,8 +235,9 @@ function claim(game: string, kind: PlayKind, prefix: string): { id: string; dir:
     try {
       mkdirSync(dir)
       return { id, dir }
-    } catch {
+    } catch (error) {
       // taken meanwhile: try the next number
+      if (!isRecord(error) || error.code !== 'EEXIST') throw error
     }
   }
   throw new Error('새 ID를 만들 수 없습니다.')
@@ -266,24 +267,6 @@ export function createEffect(game: string, draft: EffectFile): PlaySaveResult {
       rmSync(dir, { recursive: true })
       throw error
     }
-    return { ok: true, id }
-  } catch (error) { return fail(error) }
-}
-
-/** Publish the complete sheet as one directory so observers never see a definition without its pixels. */
-export function publishPathEffect(game: string, draft: EffectFile, png: Buffer): PlaySaveResult {
-  try {
-    const id = 'slash-' + randomUUID()
-    const parsed = parseEffect({ ...effectDefinition(draft), id })
-    if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
-    const root = playRoot(game, 'effects', true)!
-    const temp = mkdtempSync(join(root, '.path-effect-'))
-    try {
-      writeFileSync(join(temp, 'sheet.png'), png)
-      writeJsonAtomic(join(temp, FILE.effects), effectDefinition(parsed.value))
-      chmodSync(temp, 0o777 & ~process.umask())
-      renameSync(temp, join(root, id))
-    } finally { rmSync(temp, { recursive: true, force: true }) }
     return { ok: true, id }
   } catch (error) { return fail(error) }
 }

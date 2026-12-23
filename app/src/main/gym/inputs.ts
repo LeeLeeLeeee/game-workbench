@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
+import { projectSection } from '../infra/projectGodot'
 import type { GymForkResult, GymInputResult } from '../../shared/gymInput'
 import type { InputPress, InputTrack } from '../../shared/types'
 import { loadItem } from './item'
@@ -98,7 +99,7 @@ export async function saveAgentInput(game: string, args: {
     return actor.name !== placed.name || actor.scene !== placed.scene || actor.marker !== placed.marker
   }))) throw new Error('현재 장면의 배치와 다릅니다. 장면을 다시 읽으세요.')
   const project = await readFile(join(game, 'project.godot'), 'utf8')
-  const inputSection = project.split(/^\s*\[input\][ \t]*$/m)[1]?.split(/^\s*\[/m)[0] ?? ''
+  const inputSection = projectSection(project, 'input').join('\n')
   const actions = [...inputSection.matchAll(/^[ \t]*(?:"([^"]+)"|([^=\s;]+))[ \t]*=/gm)]
     .map((match) => match[1] ?? match[2]).filter((action) => !action.startsWith('ui_'))
   const source = baseInput ? await getInput(game, item, baseInput.name) : null

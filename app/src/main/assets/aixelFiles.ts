@@ -34,7 +34,7 @@ export function picture(bytes: Buffer | null | undefined, path: string, count: n
 }
 
 /** Rows from the first opaque pixel to the last one in the first frame (as the 방에서의 크기 stage measures it); null when nothing is drawn. */
-/** W75 size: the opaque body's long side in the first frame (a lying body's length), or null when it is blank. */
+/** The opaque body's long side in the first frame (a lying body's length), or null when it is blank. */
 export function opaqueLongSide(found: ReturnType<typeof picture>): number | null {
   if (!found) return null
   const { png, ref } = found

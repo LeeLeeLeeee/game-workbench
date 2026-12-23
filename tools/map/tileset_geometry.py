@@ -2,7 +2,6 @@
 import json
 import math
 import re
-from functools import lru_cache
 from pathlib import Path
 
 RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/tilesetRules.json").read_text())
@@ -133,18 +132,6 @@ def sample_canvas(s):
     return width + (size + 1) * w, max(height, size * h)
 
 
-def patch_positions(s):
-    if not s.get("variantPatch"):
-        return
-    width, _ = canvas(s)
-    w, h = tile_size(s)
-    size = RULES["variants"]["patchSize"]
-    for y in range(size):
-        for x in range(size):
-            px, py = ((x - y + size - 1) * w / 2, (x + y) * h / 2) if s["view"] == "quarter" else (x * w, y * h)
-            yield width + w + math.floor(px + .5), math.floor(py + .5)
-
-
 def tile_mask(s):
     import numpy as np
     w, h = tile_size(s)
@@ -152,22 +139,6 @@ def tile_mask(s):
         return np.ones((h, w), dtype=bool)
     y, x = np.mgrid[:h, :w]
     return np.abs((x + .5) * 2 / w - 1) + np.abs((y + .5) * 2 / h - 1) <= 1
-
-
-def sample_mask(s):
-    import numpy as np
-    w, h = sample_canvas(s)
-    tw, th = tile_size(s)
-    cols, rows = island_size(s)
-    result = np.zeros((h, w), dtype=bool)
-    tile = tile_mask(s)
-    for y in range(rows):
-        for x in range(cols):
-            px, py = position(s, x, y)
-            result[py:py + th, px:px + tw] |= tile
-    for px, py in patch_positions(s):
-        result[py:py + th, px:px + tw] |= tile
-    return result
 
 
 def entries(s):
@@ -183,83 +154,3 @@ def entries(s):
 def fits_check(img, s):
     w, h = sample_canvas(s)
     return {"id": "fits", "ok": img.shape[:2] == (h, w), "detail": f"견본 {w}×{h}px"}
-
-
-def permits_transparent_sky(s):
-    lower = s["lower"]
-    return (s["view"] == "side" and lower["source"] == "words"
-            and re.search(r"하늘|빈\s*곳|\b(?:sky|empty|transparent)\b", lower["description"], re.IGNORECASE) is not None)
-
-
-def sample_has_transparent_sky(alpha, s):
-    if not permits_transparent_sky(s):
-        return False
-    width, height = sample_canvas(s)
-    source_h, source_w = alpha.shape
-    if source_w < width or source_h < height:
-        return False
-    w, h = tile_size(s)
-    cols, rows = island_size(s)
-    lower_only = 0 if s["layout"] == 16 else None
-    # Use the same pixel centers as pixel.block_index when the sample is scaled.
-    xs = [math.ceil(x * w * source_w / width - .5) for x in range(cols + 1)]
-    ys = [math.ceil(y * h * source_h / height - .5) for y in range(rows + 1)]
-    return all((alpha[ys[y]:ys[y + 1], xs[x]:xs[x + 1]] == 0).all()
-               for y in range(rows) for x in range(cols) if mask_at(s["layout"], x, y) == lower_only)
-
-
-def sky_cell_alpha(alpha, mask, s):
-    lower_only = 0 if s["layout"] == 16 else None
-    if mask == lower_only:
-        return (alpha == 0).all()
-    if mask == RULES["layouts"][str(s["layout"])][-1]:
-        return (alpha == 255).all()
-    return ((alpha == 0) | (alpha == 255)).all()
-
-
-def alpha_check(img, s):
-    expected = sample_mask(s)
-    detail = "면은 불투명, 마름모 밖은 투명" if s["view"] == "quarter" else "면은 불투명, 바깥은 투명"
-    if img.shape[:2] != expected.shape:
-        return {"id": "alpha", "ok": False, "detail": detail}
-    alpha = img[..., 3]
-    if (alpha[expected] == 255).all() and (alpha[~expected] == 0).all():
-        return {"id": "alpha", "ok": True, "detail": detail}
-    ok = False
-    if sample_has_transparent_sky(alpha, s):
-        w, h = tile_size(s)
-        cols, rows = island_size(s)
-        def cell(x, y):
-            px, py = position(s, x, y)
-            return sky_cell_alpha(alpha[py:py + h, px:px + w], mask_at(s["layout"], x, y), s)
-        ok = ((alpha[~expected] == 0).all() and all(cell(x, y) for y in range(rows) for x in range(cols))
-              and all((alpha[y:y + h, x:x + w] == 255).all() for x, y in patch_positions(s)))
-        if ok:
-            detail = "아래 하늘은 투명, 위 재질은 불투명"
-    return {"id": "alpha", "ok": bool(ok), "detail": detail}
-
-
-@lru_cache(maxsize=4)
-def neighbour_pairs(layout, direction):
-    """All realizable adjacencies, by enumerating the union of the two tiles' input cells.
-
-    Gated diagonals cannot be compared as raw bits: an absent diagonal bit can be either material.
-    A lower-only cell in the 47 layout has index -1 and is stored separately from the 47 upper tiles.
-    """
-    dx, dy = (1, 0) if direction == "right" else (0, 1)
-    bits = RULES["corners" if layout == 16 else "neighbors"]
-    coordinates = {(bit["dx"] + ox, bit["dy"] + oy) for ox, oy in ((0, 0), (dx, dy)) for bit in bits}
-    if layout == 47:
-        coordinates.update(((0, 0), (dx, dy)))
-    coordinates = sorted(coordinates)
-    lookup = {mask: i for i, mask in enumerate(RULES["layouts"][str(layout)])}
-    def tile_index(filled, ox, oy):
-        if layout == 47 and (ox, oy) not in filled:
-            return -1
-        mask = sum(bit["bit"] for bit in bits if (bit["dx"] + ox, bit["dy"] + oy) in filled)
-        return lookup[normalize_blob(mask) if layout == 47 else mask]
-    pairs = set()
-    for value in range(1 << len(coordinates)):
-        filled = {point for i, point in enumerate(coordinates) if value & (1 << i)}
-        pairs.add((tile_index(filled, 0, 0), tile_index(filled, dx, dy)))
-    return sorted(pairs)

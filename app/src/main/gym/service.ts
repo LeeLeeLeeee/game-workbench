@@ -262,6 +262,9 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
           if (!attempts) lastPlayEmpty.add(k)
           ctx.emit('wb:gym-play-ended', { gameId: game.id, item, session, attempts })
           changed(game.id, true)
+        }).catch((error: unknown) => {
+          console.warn('해 보기의 기록을 읽지 못했습니다.', error)
+          changed(game.id, true)
         })
         return { ok: true }
       } catch (error) {

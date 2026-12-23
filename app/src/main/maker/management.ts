@@ -8,6 +8,7 @@ import { realInside } from '../infra/pathGuard'
 import { pendingRegistration, readRegistration } from '../assets/registrationState'
 import { registrationJson, registrationPath } from '../assets/registrationOutput'
 import { withRegistrationLock } from '../assets/registrationTransaction'
+import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { registeredAsset } from '../assets/scan'
 import { isAssetRole, type AssetRole } from '../../shared/contracts/assets'
 
@@ -99,6 +100,7 @@ export function renameMake(gamePath: string, char: string, name: string): MakerA
     const maker = relative(gamePath, dir)
     const registered = linkedRegistered(gamePath, char, maker)
     withRegistrationLock(gamePath, maker, registered ?? undefined, () => {
+      if (migrationReservation(gamePath, { maker, dir: registered ?? undefined })) throw new Error(migrationBusyText)
       if (registered) writeRegisteredName(gamePath, registered, trimmed)
       writeNameFile(dir, trimmed)
     })
@@ -119,6 +121,7 @@ export function renameRegisteredAsset(gamePath: string, name: string, displayNam
     const maker = makeFolder ? relative(gamePath, makeFolder) : undefined
     const linked = maker !== undefined && linkedRegistered(gamePath, name, maker) === dir
     withRegistrationLock(gamePath, linked ? maker : undefined, dir, () => {
+      if (migrationReservation(gamePath, { maker: linked ? maker : undefined, dir })) throw new Error(migrationBusyText)
       const file = dir + '/asset.json'
       if (registrationJson(gamePath, file) === undefined) {
         writeJsonAtomic(registrationPath(gamePath, file).path, { version: 1, kind: asset.kind, displayName: trimmed, motions: {} }, false)
@@ -150,9 +153,12 @@ export function readCharacterCopy(gamePath: string, char: string): CharacterCopy
 export async function deleteMake(gamePath: string, char: string, trash: (path: string) => Promise<void>): Promise<MakerActionResult> {
   try {
     const dir = assetDirectory(gamePath, char)
-    const pending = pendingRegistration(gamePath, relative(gamePath, dir))
-    if (pending) throw new Error(`중단된 등록을 먼저 복원하세요: ${pending}`)
-    await trash(dir)
+    const maker = relative(gamePath, dir)
+    await withRegistrationLock(gamePath, maker, linkedRegistered(gamePath, char, maker) ?? undefined, () => {
+      const pending = pendingRegistration(gamePath, maker)
+      if (pending) throw new Error(`중단된 등록을 먼저 복원하세요: ${pending}`)
+      return trash(dir)
+    })
     return { ok: true }
   } catch (e) {
     return failure(e)

@@ -1,5 +1,5 @@
 extends RefCounted
-## Where what a fallen enemy leaves comes to lie (W171): on the floor under it, a platform included. Over a pit, on a
+## Where what a fallen enemy leaves comes to lie: on the floor under it, a platform included. Over a pit, on a
 ## hazard or in a wall it goes to the nearest floor the hero can walk or jump to instead.
 
 const MapLoader = preload("map.gd")

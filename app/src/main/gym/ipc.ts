@@ -2,6 +2,7 @@ import { fixedBugScenes, listBugMemos, requestBugFix, saveBugMemo } from './bugM
 import { EVENTS } from '../../shared/ipc'
 import type { GymPlayConnectionResult, PlayAddonUpdateResult } from '../../shared/gymPlayConnection'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
+import { playAddonDir } from './addonFiles'
 import { playArena } from './arena'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
@@ -33,10 +34,6 @@ function resolveGame(gameId: string): GymGame {
   return { id: entry.id, path: entry.path, name: entry.name, godot: godotPathFor(entry), view: readSettings(entry.path).view }
 }
 
-/**
- * Gym tab methods: listGymItems, getGymItem, gymPlay, gymSaveAttempt, gymRun, gymRunAll, gymCancelRunAll,
- * gymReplay, gymDeleteInput, setGymJudgment, gymNewItem, gymLog. Emits EVENTS.gymProgress / EVENTS.gymPlayEnded.
- */
 export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): void {
   const gym = gymServiceFor(ctx)
   handle('listGymItems', (gameId) => gym.listGymItems(resolveGame(gameId)))
@@ -125,7 +122,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('gymPlayConnect', async (gameId, action): Promise<GymPlayConnectionResult> => {
     const entry = resolveGame(gameId)
     if (action === 'open-guide') {
-      const message = await shell.openPath(join(repo, 'godot/addons/workbench_play/README.md'))
+      const message = await shell.openPath(join(playAddonDir(repo), 'README.md'))
       return message ? { ok: false, message } : { ok: true, connection: readPlayConnection(entry, gymSource) }
     }
     let chosen: string | undefined
@@ -140,14 +137,14 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     if (result.ok && (action !== 'pick-scene' || chosen)) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
-  const addon = join(repo, 'godot/addons/workbench_play')
+  const addon = playAddonDir(repo)
   handle('playAddon', (gameId) => readPlayAddon(resolveGame(gameId).path, addon))
   handle('playAddonUpdate', async (gameId, token): Promise<PlayAddonUpdateResult> => {
     const entry = resolveGame(gameId)
     const result = updatePlayAddon(entry.path, addon, token)
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     if (!result.ok) return result
-    // B4: the rooms' own copies too, so a game run from Godot plays the new code without putting its rooms in again.
+    // The rooms' own copies too, so a game run from Godot plays the new code without putting its rooms in again.
     let rooms: string | undefined
     try { refreshInstalledRoomRuntime(entry.path, addon) } catch (error) { rooms = error instanceof Error ? error.message : String(error) }
     const imported = await importAddon(entry, 'workbench_play')

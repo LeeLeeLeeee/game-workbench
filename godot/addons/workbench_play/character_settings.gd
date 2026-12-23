@@ -1,5 +1,5 @@
 extends RefCounted
-## What a person set for each character of the game (W155), from res://workbench-characters.json. The app writes it with
+## What a person set for each character of the game, from res://workbench-characters.json. The app writes it with
 ## src/shared/characterSettings.ts, whose reading and numbers this file repeats (tests/godot/character-settings.test.ts).
 ## Every value is optional: a missing or wrong one plays as before.
 
@@ -139,7 +139,7 @@ static func _attacks(raw: Variant) -> Variant:
 		result.append({"skill": item.skill, "to": float(item.to)})
 	return result
 
-## What it may leave when it falls, each by its own chance in percent (W171).
+## What it may leave when it falls, each by its own chance in percent.
 static func _drops(raw: Variant) -> Variant:
 	if not raw is Array or raw.is_empty() or raw.size() > MAX_DROPS:
 		return null
