@@ -2,6 +2,7 @@
 // same rule in play; room-objects.test.ts checks that side with the same cases (exit_1 → 「문」, back → 「「back」 문」).
 import { describe, expect, it } from 'vitest'
 import { isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitMention, roomExitNameReserved, roomExitNames, roomExitRoomMissing, roomLinkedExitIds, type RoomLinkRoom } from '../../src/shared/maker/room'
+import { picksIn } from '../fixtures/room-picks'
 
 describe('exit names', () => {
   it('tells a name the editor gave from one the user typed', () => {
@@ -70,7 +71,7 @@ describe('link fields (W99 g1 review 5)', () => {
       exit: { id: 'exit_1', cell: [0, 0], link: { room: 'gone', exit: 'exit_2', roomTitle: '지운 방' } },
       rooms: [{ name: 'q', title: '아래 방', exits: ['exit_4'], exitNames: ['오른쪽 문'] }], disabled: false, change: () => undefined
     }))
-    expect(html).toContain('<option value="gone" selected="">지운 방 · 목록에 없음</option>')
+    expect(picksIn(html, '이어지는 방').filter(({ picked }) => picked).map(({ label }) => label)).toEqual(['지운 방 · 목록에 없음'])
     expect(html).toContain('그 방을 읽을 수 없음 · 연결은 저장된 그대로')
   })
 })

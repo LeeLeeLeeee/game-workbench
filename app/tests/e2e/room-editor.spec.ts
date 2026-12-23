@@ -1945,7 +1945,8 @@ test('keeps a game map and replaces its finished ground picture from Todo', asyn
   writeFileSync(join(game, 'art/make', name, 'map-ground.png'), newGround)
 
   await restart()
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '할 일', exact: true }).click()
+  // Its name ends in how many things wait, once they are counted.
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('region', { name: '내가 확인할 것', exact: true }).getByRole('button', { name: /제작본이 게임보다 새로움/ }).click()
   const preview = page.getByRole('region', { name: '등록 미리보기' })
   await expect(preview).toContainText('assets/characters/' + name)

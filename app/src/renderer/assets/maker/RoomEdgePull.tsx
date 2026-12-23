@@ -7,7 +7,7 @@ import type { RoomWallSets } from '../../../shared/maker/roomWalls'
 import { Button } from '../../ui'
 import type { StageBounds, StageBox } from '../../ui/StageOverlay'
 import { RoomPopup, StageGrip } from './RoomStageParts'
-import type { KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
 
 const SIDES: readonly RoomSide[] = ['left', 'right', 'top', 'bottom']
 const sideNames: Record<RoomSide, string> = { left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' }
@@ -106,9 +106,12 @@ export function RoomEdges({ map, zoom, pull, pulled, disabled, onKeyDown, onDrag
       // Just outside the edge, so that the cells along it can still be clicked.
       const normal = [(b[1] - a[1]) / length, (a[0] - b[0]) / length]
       const out = (a[0] - center[0] * zoom) * normal[0] + (a[1] - center[1] * zoom) * normal[1] > 0 ? 1 : -1
+      // Only the middle takes the press: a tall prop standing at the edge reaches over it and is picked there.
+      const held = Math.min(72, length * 0.4), start = (length - held) / 2
+      const along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
       return <StageGrip key={side} className="room-edge" label={`방 ${sideName(map.view, side)} 끝 · 끌어서 크기 바꾸기`} disabled={disabled}
-        style={{ left: a[0] + normal[0] * out * 8, top: a[1] + normal[1] * out * 8, width: length,
-          rotate: `${Math.atan2(b[1] - a[1], b[0] - a[0])}rad`, cursor: map.view === 'quarter' ? across(side) ? 'nesw-resize' : 'nwse-resize' : across(side) ? 'ns-resize' : 'ew-resize' }}
+        style={{ left: a[0] + along[0] * start + normal[0] * out * 8, top: a[1] + along[1] * start + normal[1] * out * 8, width: held, '--edge': `${length}px`,
+          rotate: `${Math.atan2(b[1] - a[1], b[0] - a[0])}rad`, cursor: map.view === 'quarter' ? across(side) ? 'nesw-resize' : 'nwse-resize' : across(side) ? 'ns-resize' : 'ew-resize' } as CSSProperties}
         onDrag={(dx, dy) => onDrag(side, dx, dy)} onDrop={(dx, dy) => onDrop(side, dx, dy)} onCancel={onCancel}
         onStep={(dx, dy) => onStep(side, outward(side) * (map.view === 'quarter' ? across(side) ? dy - dx : dx + dy : across(side) ? dy : dx))} />
     })}
