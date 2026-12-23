@@ -20,6 +20,9 @@ import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATER
 import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 import { boxWallSetFiles } from '../fixtures/box-wall'
 import { quarterBoxGeometry } from '../../src/shared/maker/quarterBoxWalls'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+requirePrereqs('python')
 
 let root: string
 let game: string
