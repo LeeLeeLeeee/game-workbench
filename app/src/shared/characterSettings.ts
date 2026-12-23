@@ -15,6 +15,8 @@ export type SkillKey = typeof SKILL_KEYS[number]
 export interface CharacterAttack { skill: string; to: number }
 /** What an enemy may leave when it falls. `chance` in percent, each rolled by itself; missing: always. */
 export interface CharacterDrop { item: string; chance?: number }
+/** A hand on a boss's body. `at`: from the body's feet to the hand's, in px of the body's picture as registered. */
+export interface CharacterPart { character: string; at: [number, number]; facing?: 'left' }
 export interface CharacterPhase { belowPercent: number; attacks: CharacterAttack[] }
 /** hp, speed in px/s, and how near the hero must be to be noticed, in cells. */
 export interface FighterValues { hp?: number; speed?: number; sight?: number }
@@ -27,6 +29,8 @@ export interface CharacterSettings extends FighterValues {
   attacks?: CharacterAttack[]
   /** A boss's second and third phase. */
   phases?: CharacterPhase[]
+  /** The hands that stand and fall with this enemy or boss, the last one in front. */
+  parts?: CharacterPart[]
   shadow?: true
   fly?: true
   /** The registered item in its hand when the game starts. Missing: none. One picked up in a game is never written here. */
@@ -54,6 +58,8 @@ export interface CharacterRoom { image: string; at: [number, number] }
 const MAX_ATTACKS = 8
 const MAX_PHASES = 2
 export const MAX_DROPS = 8
+const MAX_PARTS = 4
+const MAX_PART_AT = 2000
 const MAX_CELLS = 99
 const HALF_CELLS = `0.5–${MAX_CELLS} 사이에서 0.5씩이어야 합니다`
 
@@ -118,6 +124,22 @@ function readDrops(raw: unknown, problems: string[]): CharacterDrop[] | undefine
   return problems.length > count ? undefined : drops
 }
 
+function readParts(raw: unknown, problems: string[]): CharacterPart[] | undefined {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_PARTS) { problems.push(`parts: 1–${MAX_PARTS}개 목록이어야 합니다`); return undefined }
+  const count = problems.length
+  const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= MAX_PART_AT
+  const parts = raw.flatMap((item: unknown, index): CharacterPart[] => {
+    const at: unknown[] = isRecord(item) && Array.isArray(item.at) ? item.at : []
+    const [x, y] = at
+    if (!isRecord(item) || !motionName(item.character) || at.length !== 2 || !whole(x) || !whole(y) || (item.facing !== undefined && item.facing !== 'left')) {
+      problems.push(`parts[${index}]: 손의 이름이나 자리가 올바르지 않습니다`)
+      return []
+    }
+    return [{ character: item.character, at: [x, y], ...(item.facing === 'left' && { facing: 'left' as const }) }]
+  })
+  return problems.length > count ? undefined : parts
+}
+
 /** hp, speed and sight of a character or of one placed enemy. A wrong value is reported and left out. */
 export function readFighterValues(raw: unknown, problems: string[] = []): FighterValues {
   if (!isRecord(raw)) { problems.push('객체여야 합니다'); return {} }
@@ -151,6 +173,8 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (attacks) result.attacks = attacks
   const phases = raw.phases === undefined ? undefined : readPhases(raw.phases, problems)
   if (phases) result.phases = phases
+  const parts = raw.parts === undefined ? undefined : readParts(raw.parts, problems)
+  if (parts) result.parts = parts
   for (const key of ['shadow', 'fly'] as const) {
     if (raw[key] === true) result[key] = true
     else if (raw[key] !== undefined) problems.push(`${key}: 켤 때만 true로 적습니다`)
@@ -173,7 +197,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'shadow', 'fly', 'weapon', 'drops'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'weapon', 'drops'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this
