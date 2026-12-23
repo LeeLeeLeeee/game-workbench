@@ -1,7 +1,7 @@
 import { isRecord } from './validators'
 
 export const GAME_SCREEN_FILE = 'workbench-screen.json'
-export const SCREEN_PIECES = ['health', 'boss', 'coin', 'key', 'minimap', 'damageNumbers'] as const
+export const SCREEN_PIECES = ['health', 'boss', 'coin', 'key', 'ammo', 'minimap', 'damageNumbers'] as const
 export type ScreenPiece = typeof SCREEN_PIECES[number]
 export type ScreenAnchor = Partial<Record<'left' | 'right' | 'center' | 'top' | 'bottom', number>>
 type Placed = { at: ScreenAnchor }
@@ -11,6 +11,8 @@ export type GameScreen = {
   boss?: Placed & { width: number }
   coin?: Placed & { image?: string }
   key?: Placed & { image?: string }
+  /** Shows by itself while a weapon that counts shots is held. Kept only once it is moved or given a picture: an older app refuses the whole file. */
+  ammo?: Placed & { image?: string }
   minimap?: Placed & { width: number }
   damageNumbers?: true
 }
@@ -40,7 +42,7 @@ export function readGameScreen(raw: unknown): GameScreen | null {
     if (!isRecord(piece) || !isAnchor(piece.at)) return null
     if (key === 'boss' || key === 'minimap') {
       if (!whole(piece.width, 1) || Object.keys(piece).some(field => !['at', 'width'].includes(field))) return null
-    } else if (key === 'health' || key === 'coin' || key === 'key') {
+    } else if (key === 'health' || key === 'coin' || key === 'key' || key === 'ammo') {
       const fields = key === 'health' ? ['at', 'style', 'width', 'image'] : ['at', 'image']
       if (Object.keys(piece).some(field => !fields.includes(field))) return null
       if (Object.hasOwn(piece, 'image') && !isScreenImage(piece.image)) return null

@@ -13,7 +13,7 @@ const KEY_RUN := "key_run"
 ## which way a door with several went {room: {door: {room, exit}}}; rewards, doors whose reward was taken
 ## {room: {door: true}}; chests, props that changed and drops taken from them {room: {placement: true}}; counts {asset: n}.
 ## Only with a campfire in the game: felled and picked {room: {placement: true}}; dropped, what fallen enemies left lying
-## {room: {placement: [{item, at}]}}.
+## {room: {placement: [{item, at}]}}. weapon is what the hero holds: {item, loaded, reserve, reloading} (weapons.gd).
 const RUN := "run"
 const REST_RADIUS_TILES := 1.0
 const REST_NOTICE := "쓰러지면 여기서 다시 시작합니다"
@@ -197,10 +197,16 @@ func rest_arrival() -> Dictionary:
 	_run.erase("hp")
 	_run.erase("felled")
 	_run.erase("dropped") # The enemies are back and drop it again.
+	if _run.has("weapon"):
+		_run.weapon = {"item": _run.weapon.item} # Kept, and full again (weapons.gd).
 	var arrival := {"path": rest.get("path", _run.get("start", "")), "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run}
 	if rest.has("at"):
 		arrival.at = rest.at
 	return arrival
+
+## What the hero holds in this run and the shots left in it, for weapons.gd to keep. start: what a new run begins with.
+func weapon(start: String) -> Dictionary:
+	return _run.get_or_add("weapon", {"item": start})
 
 func rest_passed() -> bool:
 	return _run.has("rest")

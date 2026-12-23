@@ -231,6 +231,12 @@ func _physics_process(delta: float):
 	_show_warning()
 	_fade_ghosts()
 
+## The weapon now in the hand (its item.json, "" for none) changes what every hit does from here on.
+func hold_item(path: String) -> void:
+	_core.rules.erase("itemDamage")
+	var damage := _item_damage(path)
+	if not damage.is_empty(): _core.rules.itemDamage = damage
+
 ## Scene checks compare saved expectations at the skill's base damage.
 func use_bare_hands_for_check():
 	_core.rules.erase("itemDamage")

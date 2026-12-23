@@ -1,0 +1,26 @@
+/* A weapon's picture with its Z skill and shots under it (WeaponStage.tsx). Pieces and numbers look as on the character stage. */
+.wa-stage { display: flex; flex-direction: column; gap: 10px; background: none; --pick: #58c478; }
+.wa-picture { position: relative; flex: 1 1 0; min-height: 0; display: flex; border-radius: var(--radius-stage); }
+.wa-picture[data-carry] { outline: 2px dashed var(--pick); outline-offset: -2px; }
+.wa-drop { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 2px 10px; border-radius: 99px; background: #000d; font-weight: 600; white-space: nowrap; }
+.wa-problem { flex: none; margin: 0; color: var(--amber, #f2c94c); }
+.wa-board { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding: 10px 14px; border: 1px solid var(--graphite); border-radius: 14px; background: #0c0c0c; }
+.wa-link, .wa-shots, .wa-steps { display: flex; align-items: center; gap: 8px; }
+.wa-link { min-height: 64px; }
+.wa-link > span { display: flex; }
+.wa-link .cs-key > span { font-size: 13px; }
+.wa-link .wa-hint, .wa-skills .wa-hint { color: var(--fog); }
+.wa-stage button.wa-off { height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 6px; background: none; color: var(--fog); font-size: 12px; cursor: pointer; }
+.wa-ammo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+.wa-row { display: flex; height: 22px; }
+.wa-row i { flex: none; box-sizing: border-box; width: var(--wide); height: 22px; border-right: 2px solid transparent; background: linear-gradient(#f3e2b8 0 6px, #d9a04a 6px) padding-box; border-radius: 5px 7px 2px 2px; }
+.wa-row .wa-none { background: none; border: 1px dashed var(--slate); }
+.wa-end { width: 20px; height: 32px; margin-left: -4px; padding: 0; border: 0; background: none; cursor: ew-resize; touch-action: none; }
+.wa-end::before { content: ''; display: block; width: 6px; height: 26px; margin: auto; border: 2px solid #000; border-radius: 6px; background: var(--white); }
+.wa-pile { position: relative; width: 38px; height: 34px; padding: 0; border: 1px solid var(--iron); border-radius: 7px; background: #171717; cursor: move; touch-action: none; }
+.wa-pile i { position: absolute; bottom: 5px; left: 7px; width: 6px; height: 16px; border-radius: 4px 4px 1px 1px; background: linear-gradient(#f3e2b8 0 5px, #d9a04a 5px); }
+.wa-pile i:nth-child(2) { left: 16px; }
+.wa-pile i:nth-child(3) { left: 25px; }
+.wa-reload { height: 8px; border-radius: 2px; background: #8fd0ff; }
+.wa-skills { flex: 1 1 100%; box-sizing: border-box; min-height: 64px; padding-right: 84px; display: flex; flex-wrap: wrap; gap: 6px; max-height: 134px; overflow-y: auto; }
+.wa-steps { position: absolute; right: 14px; bottom: 12px; }

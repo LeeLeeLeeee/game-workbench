@@ -38,8 +38,7 @@ export function saveHand(game: string, character: string, motion: string, hand: 
       if (!isRecord(entry) || !isMotionHand(hand, frameCount, frameWidth, frameHeight)) {
         throw new Error('손 정보의 프레임 수, 좌표, 자세를 확인해 주세요.')
       }
-      const frames = hand.frames.map((frame) => frame && { at: frame.at, pose: frame.pose, layer: frame.layer })
-      raw.motions[motion] = { ...entry, hand: { version: 1, source: 'marked', frames } }
+      raw.motions[motion] = { ...entry, hand }
       writeJsonAtomic(file, raw)
       return { ok: true }
     })

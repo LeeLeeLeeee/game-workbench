@@ -23,6 +23,8 @@ export const IPC = {
   getCharacterGame: 'wb:get-character-game',
   getCharacterRoom: 'wb:get-character-room',
   saveCharacterSettings: 'wb:save-character-settings',
+  weaponArms: 'wb:weapon-arms',
+  saveWeaponArms: 'wb:save-weapon-arms',
   getSettings: 'wb:get-settings',
   alignPixelScreen: 'wb:align-pixel-screen',
   setGameScreen: 'wb:set-game-screen',

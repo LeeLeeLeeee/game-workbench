@@ -119,7 +119,9 @@ func _read_keys() -> void:
 	if not pressed:
 		return
 	if _talk.is_empty():
-		_start()
+		# ↑ over a weapon on the floor is for that (room_objects.gd); Z always talks.
+		if Input.is_physical_key_pressed(KEY_Z) or not _host.objects.takes_up():
+			_start()
 	elif _label.lines_skipped + _label.max_lines_visible < _label.get_line_count():
 		_label.lines_skipped += _label.max_lines_visible
 	elif _index + 1 < _talk.lines.size():

@@ -52,6 +52,8 @@ const assets: AssetsApi = {
   getCharacterGame: invoke('getCharacterGame'),
   getCharacterRoom: invoke('getCharacterRoom'),
   saveCharacterSettings: invoke('saveCharacterSettings'),
+  weaponArms: invoke('weaponArms'),
+  saveWeaponArms: invoke('saveWeaponArms'),
   gameCodeHandoff: invoke('gameCodeHandoff'),
   getCharacter: invoke('getCharacter'),
   setFps: invoke('setFps'),

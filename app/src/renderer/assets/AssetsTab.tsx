@@ -21,6 +21,7 @@ import { PaletteCard } from './player/PaletteCard'
 import { PlayerReadBar, PlayerViewBar, SpriteStage, characterMotionLabel, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { EquipmentPanel, useEquipment } from './equipment/EquipmentPanel'
 import { ItemCombatCard } from './equipment/ItemCombatCard'
+import { WeaponStage } from './equipment/WeaponStage'
 import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
 import { selectShaderEffects } from '../../shared/effectShader'
 import { EffectClockRead, EffectReadout, EffectSpriteStage, EffectStaticStage, EffectViewControls, ViewTabs } from './effects/EffectStage'
@@ -574,7 +575,9 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const staticView: StaticView | null = isCharacter ? null : { ...staticState, kind, motion, presentation: character.presentation }
   const view = staticView ? <>{tabs}<StaticViewBar view={staticView} /></>
     : <>{tabs}<PlayerViewBar compares={compares} compare={shownCompare} onCompare={setCompare} scales={scales} scale={shownScale} onScale={setScale} /></>
-  const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
+  const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
+  const stage = staticView ? combatItem ? <WeaponStage key={combatItem.name} gameId={gameId} item={combatItem}><StaticStage view={staticView} pixels={pixels} /></WeaponStage>
+    : <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
       pad={equipment.pad} held={equipment.held}
       handPoint={sideTab === 'equipment' && (equipment.editing || receivedHand) ? equipment.hand?.at : undefined}
@@ -584,7 +587,6 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const read = staticView ? <StaticReadBar view={staticView} pixels={pixels} />
     : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
-  const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
