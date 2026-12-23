@@ -182,8 +182,8 @@
 .room-publish-rows dd { margin: 0; overflow-wrap: anywhere; }
 .room-version-actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .room-version-action { display: grid; }
-.room-bottom-bar .room-version-action { position: relative; }
-.room-bottom-bar .room-version-reason { position: absolute; inset: 100% 0 auto; min-height: 0; white-space: nowrap; }
+.room-bottom-bar .room-version-actions { align-items: flex-start; }
+.room-bottom-bar .room-version-actions > [role="status"] { line-height: 28px; }
 .room-version-actions button { min-width: 100px; justify-content: center; }
 .room-version-actions [role="status"] { min-width: 16ch; text-align: right; }
 .room-version-reason { min-height: 1lh; color: var(--fog); font-size: 11px; line-height: 15px; text-align: center; }
@@ -218,7 +218,7 @@
 .room-actor-body { position: absolute; visibility: hidden; }
 .room-corner-buttons { display: flex; gap: 6px; }
 .room-corner-buttons button { background: var(--charcoal); }
-.room-stage-alerts { position: absolute; z-index: 7; top: 44px; left: 12px; width: 300px; box-sizing: border-box; border: 1px solid var(--room-warn); }
+.room-stage-alerts { position: absolute; z-index: 7; top: 44px; left: 12px; width: 300px; max-height: calc(100% - 56px); overflow: auto; box-sizing: border-box; border: 1px solid var(--room-warn); }
 
 /* 고른 방 그림의 틀과 손잡이 (W163) */
 .room-picture-frame { position: absolute; box-sizing: border-box; border: 2px solid #c9a7ff; pointer-events: none; }
@@ -263,3 +263,12 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-fighter-speed::before { content: ''; position: absolute; left: 0; right: 10px; top: 8px; height: 3px; background: var(--fighter, #8fd0ff); }
 .room-fighter-speed::after { content: ''; position: absolute; right: 0; top: 2px; border: 8px solid transparent; border-right: 0; border-left: 12px solid var(--fighter, #8fd0ff); }
 .room-own-mark { position: absolute; width: 9px; height: 9px; margin: -14px 0 0 -4px; border: 1px solid #000; border-radius: 50%; background: var(--room-own); pointer-events: none; }
+
+/* 상자와 항아리 안에 든 아이템 (W163 H1) */
+.room-holder { position: absolute; pointer-events: none; }
+.room-holder[data-over] { outline: 2px solid var(--room-accent); outline-offset: 2px; }
+.room-held-mark, .room-holder-note { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 2px; border: 1px solid var(--iron); border-radius: 6px; background: rgb(0 0 0 / 0.78); white-space: nowrap; font-size: 11px; }
+.room-holder-note { padding: 2px 6px; border-color: var(--room-accent); }
+.room-held { display: inline-flex; align-items: center; gap: 6px; }
+.room-palette-card:has(.room-palette-why) { width: 168px; }
+.room-screen .room-palette-text .room-palette-why { white-space: normal; }

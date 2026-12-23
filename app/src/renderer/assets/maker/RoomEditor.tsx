@@ -3,7 +3,7 @@ import { type CSSProperties, createContext, useCallback, useContext, useEffect, 
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapExit, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -17,12 +17,12 @@ import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shar
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom, usedWallNames, wallReloadProblem } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomBackdrop, roomLights, roomLit, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
-import { propLightSummary } from '../../../shared/maker/prop'
+import { newPropChange, propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, Icon, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
-import { RoomExitConditionFields, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
+import { RoomExitConditionFields, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, RoomThumb, type RoomAsset } from './RoomPlacementPanel'
 import { RoomPlayerAttack } from './RoomPlayerAttack'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
@@ -37,6 +37,8 @@ import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomRes
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, roomPictureDrag, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
 import { dropPicture } from './pictureEdit'
+import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
+import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomPopup, StageValue } from './RoomStageParts'
 import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/RegistrationControls'
@@ -609,6 +611,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [exitMode, setExitMode] = useState<'select' | 'move' | 'new'>('new')
   const [exitIndex, setExitIndex] = useState<number | null>(null)
   const [exitDraft, setExitDraft] = useState({ id: '', frame: '', openFrame: '' })
+  const [exitDrag, setExitDrag] = useState<{ index: number; cell: Point } | null>(null)
   const [exitPreview, setExitPreview] = useState<RoomExitPreview>()
   const [moreOpen, setMoreOpen] = useState(false)
   const [grid, setGrid] = useState(true)
@@ -1358,8 +1361,30 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return { cell, ground: at }
   }
 
-  function placeInCell(at: Point, cell: Point) {
+  /** The chest or jar an item let go here goes into (W163 H1). */
+  function holderAt(at: Point): number | null {
+    const hit = placementAt(at, 'prop')
+    return hit && initial.props[latest.current.props[hit.index]?.name]?.states?.length ? hit.index : null
+  }
+  function putInHolder(index: number, held: { asset: string; role?: 'key' }, taken?: number) {
+    const current = latest.current
+    const next = putInto(current, index, initial.props[current.props[index].name]?.states, held)
+    if (!next) return false
+    const { items, ...rest } = next
+    const left = taken === undefined ? items : items?.filter((_, at) => at !== taken)
+    if (!updatePlacement(left?.length ? { ...rest, items: left } : rest)) return false
+    setItem({ kind: 'prop', index })
+    setSelectedCell(null)
+    setTarget(null)
+    return true
+  }
+  function placeInCell(at: Point, cell: Point, shown?: Point) {
     if (!asset || (asset.kind === 'prop' && map.props.length >= 1024)) return
+    const holder = asset.kind === 'item' && shown ? holderAt(shown) : null
+    if (holder !== null) {
+      if (putInHolder(holder, { asset: asset.name })) setAsset(null)
+      return
+    }
     const { selected, next } = added(latest.current, asset, at, cell)
     if (!updatePlacement(next)) return
     setItem(selected)
@@ -1402,6 +1427,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell: Point) {
     const order = roomNextOrder(current)
+    // Only a prop placed from now on opens or breaks by itself; those already in rooms stay as they were (W159 H1).
+    const change = asset.kind === 'prop' ? newPropChange(initial.props[asset.name]?.states) : undefined
     if (asset.kind === 'item') {
       const items = current.items ?? []
       const selected = { kind: asset.kind, index: items.length }
@@ -1411,7 +1438,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
     const next: RoomPlacement = asset.kind === 'actor'
       ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: initial.actors[asset.name]?.gameScale ?? 1, tag: initial.actors[asset.name]?.role ?? '', order }] }
-      : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order, }] }
+      : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
+        ...(change && { change }) }] }
     if (asset.kind === 'prop' && current.version === 3 && !snap) {
       const footprint: Point = footprints[asset.name] ?? [1, 1]
       const [fx, fy] = roomPropFoot(current, cell, footprint)
@@ -1429,16 +1457,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function dropAsset(at: Point) {
     const hit = stageHit(at)
-    if (hit) placeInCell(hit.ground, hit.cell)
+    if (hit) placeInCell(hit.ground, hit.cell, at)
   }
 
-  function placementAt(at: Point): RoomItem | null {
+  function placementAt(at: Point, only?: RoomItem['kind']): RoomItem | null {
     const ordered = stageMap.version === 3 ? frame.sprites : sprites
     for (let i = ordered.length - 1; i >= 0; i--) {
       const sprite = ordered[i]
       const { kind } = sprite
       const movable = kind === 'actor' || kind === 'prop' || kind === 'item'
-      if (!layerOpacity(kind) || (!movable && stageMap.version !== 3)) continue
+      if (!layerOpacity(kind) || (!movable && stageMap.version !== 3) || (only && kind !== only)) continue
       const layered = showMotion && kind === 'prop' && !!sprite.prop.layers
       const box = placementBox(sprite, layered ? layeredBounds : undefined)
       const dx = Math.floor(at[0] - box.x), dy = Math.floor(at[1] - box.y)
@@ -1540,6 +1568,40 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </>
   }
 
+  /** A placed door follows the pointer to another cell. */
+  function dragExit(event: PointerEvent<HTMLElement>, index: number) {
+    setExitIndex(index)
+    setExitMode('select')
+    const { pointerId } = event
+    const from = latest.current.exits[index].cell
+    let to: Point | null = null
+    const free = (cell: Point) => !latest.current.exits.some((entry, at) => at !== index && entry.cell.join() === cell.join())
+    const move = (next: globalThis.PointerEvent) => {
+      if (next.pointerId !== pointerId) return
+      const cell = stageHit(mapPoint(next))?.cell
+      to = cell && cell.join() !== from.join() && free(cell) ? cell : null
+      setExitDrag(to && { index, cell: to })
+    }
+    const stop = (next: Event) => {
+      if (next instanceof globalThis.PointerEvent && next.pointerId !== pointerId) return
+      if (next instanceof KeyboardEvent && next.key !== 'Escape') return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('keydown', stop, true)
+      setExitDrag(null)
+      if (next.type !== 'pointerup' || !to) return
+      const cell = to, current = latest.current
+      if (!updatePlacement({ ...current, exits: current.exits.map((entry, at) => at === index ? { ...entry, cell } : entry) })) return
+      const note = exitFrameNote(index)
+      if (note) setNotice(note)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+    window.addEventListener('keydown', stop, true)
+  }
+
   async function putExit(cell: Point, fromDoodle = false) {
     if (doodleExit && !fromDoodle) return
     const current = latest.current
@@ -1573,9 +1635,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setNotice(`「${exitID}」 · 지운 출입구나 다른 방 연결이 쓰는 이름 · 다른 이름 쓰기`)
       return
     }
-    const next: RoomPlacement = { ...current, exits: [...current.exits, { id: exitID, cell,
-      ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}),
-      ...(current.view === 'top-down' ? { framePosition: 'cell' } : {}), ...(current.view === 'side' ? { tall: true } : {}) }] }
+    const door: MapExit = { id: exitID, cell, ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}),
+      ...(current.view === 'top-down' ? { framePosition: 'cell' } : {}), ...(current.view === 'side' ? { tall: true } : {}) }
+    // The closed door picked under the room brings the open and locked pictures of its set.
+    const next: RoomPlacement = { ...current, exits: [...current.exits, frame && !fromDoodle ? pickClosedFrame(current, door, initial.props) : door] }
     if (fromDoodle && doodleSource) {
       if (!id) {
         setNotice('출입구 이름 없음')
@@ -1635,7 +1698,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const at = mapPoint(event)
     const cell = stageHit(at)?.cell
     if (tool === 'exit') {
-      if (cell) putExit(cell)
+      const placed = cell && !doodleExit && exitMode !== 'move' ? map.exits.findIndex((entry) => entry.cell.join() === cell.join()) : -1
+      if (placed >= 0) dragExit(event, placed)
+      else if (cell) putExit(cell)
       return
     }
     if (tool === 'place') {
@@ -1791,6 +1856,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setTarget(null)
       const at = mapPoint(event)
       const movedEnough = Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) * zoom >= 3
+      const pickup = movedEnough && drag.item.kind === 'item' ? latest.current.items?.[drag.item.index] : undefined
+      const holder = pickup ? holderAt(at) : null
+      if (pickup && holder !== null && putInHolder(holder, pickup, drag.item.index)) return
       if (movedEnough && (stageMap.version === 3 || stageHit(at)) && updatePlacement(dragged(latest.current, at, drag))) return
     }
     refreshPlacementHover()
@@ -1906,7 +1974,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (tool === 'exit') {
         if (exitMode !== 'move') setExitIndex(null)
         setExitMode('select')
-        setExitDraft({ id: '', frame: '', openFrame: '' })
+        setExitDraft({ id: '', ...NO_DOOR })
       }
       if (tool === 'picture') setActivePicture(null)
       if (tool === 'place' && asset) {
@@ -2228,7 +2296,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         return wallBrush === 'erase' ? '벽 지우기 · 칸을 누르거나 끌기' : '벽 칠하기 · 칸을 누르거나 끌기'
       case 'exit':
         if (exitMode === 'move') return '출입구 옮기기 · 빈 칸 고르기 · Esc 취소'
-        if (exitMode === 'new') return '새 출입구 · 칸 고르기'
+        if (exitMode === 'new') return '벽이나 길의 칸을 누르면 문이 놓임'
         if (map.view === 'top-down' && frameSetCount > 1 && exit && !exit.frame && !exit.openFrame && !exit.lockedFrame)
           return '문틀 벌 직접 고르기'
         if (exit) return frameChoices.frames.length || frameChoices.props.length || exit.frame || exit.openFrame || exit.lockedFrame
@@ -2248,9 +2316,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const hit = stageHit(target)
     return hit ? added(map, asset, hit.ground, hit.cell) : null
   }, [asset, target, map, stageMap, heightTiles, settings, footprints, initial.actors, snap])
-  const transient = useMemo(() => ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map),
-    [ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
+  const doorCell = tool === 'exit' && exitMode === 'new' && exitDraft.frame && !doodleExit && hover && !map.exits.some(({ cell }) => cell.join() === hover.join()) ? hover : null
+  const doorKey = exitDrag ? `${exitDrag.index}:${exitDrag.cell.join()}` : doorCell ? `new:${doorCell.join()}:${exitDraft.frame}` : ''
+  const withDoor = useMemo(() => {
+    if (exitDrag) return { ...map, exits: map.exits.map((entry, index) => index === exitDrag.index ? { ...entry, cell: exitDrag.cell } : entry) }
+    return doorCell && { ...map, exits: [...map.exits, { id: 'door', cell: doorCell, frame: exitDraft.frame, ...(map.view === 'top-down' && { framePosition: 'cell' as const }) }] }
+  }, [doorKey, map])
+  const transient = useMemo(() => withDoor || (ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map)),
+    [withDoor, ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
+  const heldOver = target && (asset?.kind === 'item' || draggedItem?.kind === 'item') ? holderAt(target) : null
   const draggedProp = draggedItem?.kind === 'prop' ? transient.props[draggedItem.index] : undefined
   const draggedActor = draggedItem?.kind === 'actor' ? transient.actors[draggedItem.index] : undefined
   const draggedPickup = draggedItem?.kind === 'item' ? transient.items?.[draggedItem.index] : undefined
@@ -2745,8 +2820,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (tool === 'place' && item) {
       const box = selectedSprite && layerOpacity(selectedSprite.kind) > 0 && placementStageBox(selectedSprite)
       if (!box) return nowhere
-      // The name over a character stays readable, and so do an enemy's handles.
-      const above = fighterPlain ? FIGHTER_SPACE.above : item.kind === 'actor' && nameTags ? 22 : 0
+      // The name over a character stays readable, and so do an enemy's handles and what a chest holds.
+      const above = fighterPlain ? FIGHTER_SPACE.above : item.kind === 'prop' && map.props[item.index]?.change?.drop ? 30 : item.kind === 'actor' && nameTags ? 22 : 0
       return { ...box, y: box.y - above, height: box.height + above + (fighterPlain ? FIGHTER_SPACE.below : 0) }
     }
     if (pickedExit) {
@@ -2757,7 +2832,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return pickedCell?.box ?? null
   })()
   // Placing and pictures are done on the room itself; the tools that paint keep their settings beside it.
-  const toolPanel = (tool !== 'place' && tool !== 'picture') || (showDoodle && !!doodleImport)
+  const toolPanel = (tool !== 'place' && tool !== 'picture' && (tool !== 'exit' || !!doodleExit)) || (showDoodle && !!doodleImport)
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
   const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
@@ -3055,18 +3130,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             return next
           })} onApply={applyDoodlePass} onAction={chooseDoodleAction} />}
         {tool === 'exit' ? <>
-            <h2>출입구</h2>
-            <Button disabled={locked} aria-pressed={exitMode === 'new'} onClick={() => {
-              setDoodleExit(null); setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', frame: '', openFrame: '' })
-            }}>새 출입구</Button>
-            {map.exits.map((entry, index) => <Button key={entry.id} disabled={locked} aria-pressed={exitIndex === index}
-              onClick={() => { setExitIndex(index); setExitMode('select') }}>{roomExitLabel(entry.id, index)} · 칸 {cellLabel(entry.cell)}</Button>)}
+            <h2>낙서 출입구</h2>
             {/* Only a doodle entrance names its exit before it is placed; a placed exit is edited in 「고른 것」 (W60e). */}
             {!exit && doodleExit && <RoomExitFields exit={exitDraft} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}
               onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
               onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />}
-            {!exit && !doodleExit && onNewRoomAsset && <Button variant="text" disabled={locked}
-              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize }))}>문틀 소품 가져오기</Button>}
             {doodleExit && <>
               <p className="room-tool-hint">낙서 출입구 {cellLabel(doodleExit)} · 이름 확인</p>
               <Button disabled={locked} onClick={() => putExit(doodleExit, true)}>출입구 놓기</Button>
@@ -3421,8 +3489,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
               <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom, background: initial.clearColor }}>
                 {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop], stageSpan)}
-                <span className="room-dimensions">{roomDimensionLabel(map)}{(turnable || strokeTurn !== null) && <span role="status" aria-label="방향"> · {roomTurnLabel(r, turn,
-                  strokeTurn !== null || turnTool ? null : tool === 'picture' ? '방 그림' : tool === 'height' ? '높이' : '낙서')}</span>}</span>
+                {(turnable || strokeTurn !== null) && <span className="room-dimensions"><span role="status" aria-label="방향">{roomTurnLabel(r, turn,
+                  strokeTurn !== null || turnTool ? null : tool === 'picture' ? '방 그림' : tool === 'height' ? '높이' : '낙서')}</span></span>}
                 {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
                   if (kind === 'wall') return null
                   const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
@@ -3549,6 +3617,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <path d="M50 3 97 50 50 97 3 50Z" vectorEffect="non-scaling-stroke" />
               </svg>
             }))}
+            {marksShown && layerOpacity('prop') > 0 && displayed.map((sprite) => {
+              if (sprite.kind !== 'prop') return null
+              const drop = visual.props[sprite.index]?.change?.drop, held = drop && initial.items?.[drop.asset]?.image
+              if (!held && heldOver !== sprite.index) return null
+              const box = placementStageBox(sprite)
+              return box && visibleBox(box) && <span key={`held:${sprite.index}`} className="room-holder" data-over={heldOver === sprite.index || undefined}
+                style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
+                {heldOver === sprite.index ? <span className="room-holder-note">안에 넣기</span>
+                  : held && <span className="room-held-mark" title={`안에 든 것 · ${roomAssetName(initial, { kind: 'item', name: drop.asset })}`}><RoomThumb image={held} size={20} /></span>}
+              </span>
+            })}
             {fighterPlain && pickAnchor && pickedActor && item && selectedSprite && (() => {
               const box = placementStageBox(selectedSprite), foot = stageBox(selectedSprite.screenAt[0], selectedSprite.screenAt[1], 0, 0)
               const [zero, across, down] = [[0, 0], [1, 0], [0, 1]].map(([x, y]) => mapCellPosition(stageMap, x, y))
@@ -3840,6 +3919,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           setHoverItem(null)
           setTarget(null)
         }} onDragEnd={() => setTarget(null)} /></div>}
+        {tool === 'exit' && <div className="room-dock" onKeyDown={shortcuts}>
+          <RoomDoorDock map={map} choices={frameChoices} props={initial.props} placing={exitMode === 'new'} door={exitDraft} picked={exitIndex} disabled={locked}
+            onDoor={(door) => { setDoodleExit(null); setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', ...door }) }}
+            onPick={(index) => { setExitIndex(index); setExitMode('select') }}>
+            {onNewRoomAsset && <Button variant="text" disabled={locked}
+              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize }))}>문틀 소품 가져오기</Button>}
+          </RoomDoorDock>
+        </div>}
         {tool === 'picture' && <div className="room-dock" onKeyDown={shortcuts}>
           <RoomPictureDock cards={pictureCards} room={initial} pictures={map.pictures ?? []} sources={pictureSources} name={pictureName} active={activePicture}
             disabled={locked} busy={pictureImporting} problem={pictureError} onPick={(id) => { setCameraPreview(false); setActivePicture(id) }}

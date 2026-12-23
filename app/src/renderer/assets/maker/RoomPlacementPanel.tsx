@@ -1,4 +1,7 @@
 import { isFighter } from './RoomFighterControls'
+import { StageValue } from './RoomStageParts'
+import { changeBy, changedBy, changeTo, withHits, withPropChange } from './propChangeEdit'
+import { PROP_STATE_NAMES, propSizeLabel, type PropChange, type PropState } from '../../../shared/maker/prop'
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MapExit, MapFacing, MapPass } from '../../../shared/maker/map'
@@ -7,7 +10,6 @@ import type { Point } from '../../../shared/maker/projection'
 import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
-import { propSizeLabel } from '../../../shared/maker/prop'
 import { exitPictureFits, exitPicturesNote } from '../../../shared/maker/roomWalls'
 import type { CameraView } from '../../../shared/maker/kinds'
 
@@ -61,7 +63,7 @@ export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterRe
 
 /** 「놓을 것」: what the game has registered, one kind at a time. */
 export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, onSelect, onDragEnd }: {
-  room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight'>
+  room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight' | 'unusableProps'>
   map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
@@ -107,8 +109,41 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
           </span>
         </button>
       })}
+      {kind === 'prop' && Object.entries(room.unusableProps ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([name, { displayName, why, image }]) =>
+        <button key={`unusable:${name}`} type="button" className="room-palette-card" disabled aria-label={`${displayName ?? name} · ${why}`} title={why}>
+          <RoomThumb image={image} size={48} />
+          <span className="room-palette-text"><strong>{displayName ?? name}</strong><span className="room-palette-why">{why}</span></span>
+        </button>)}
     </div>
   </section>
+}
+
+/** W163 H1: what a chest or a jar turns into, by what, and what comes out of it. */
+function PropChangeFields({ prop, states, room, disabled, change }: {
+  prop: RoomPlacement['props'][number]; states: readonly PropState[]; room: RoomSnapshot; disabled: boolean; change: (next: PropChange | undefined) => void
+}) {
+  const now = prop.change, drop = now?.drop
+  const held = drop && room.items?.[drop.asset]
+  return <>
+    <span className="room-seg" role="group" aria-label="바뀌는 모습">
+      <button type="button" disabled={disabled} aria-pressed={!now} onClick={() => change(undefined)}>그대로</button>
+      {states.map((state) => <button key={state} type="button" disabled={disabled} aria-pressed={now?.to === state}
+        onClick={() => { if (now?.to !== state) change(changeTo(now, state)) }}>{PROP_STATE_NAMES[state]}</button>)}
+    </span>
+    {now && <span className="room-seg" role="group" aria-label="바뀌는 때">
+      {(['use', 'hit'] as const).map((by) => <button key={by} type="button" disabled={disabled} aria-pressed={changeBy(now) === by}
+        onClick={() => { if (changeBy(now) !== by) change(changedBy(now, by)) }}>{by === 'use' ? '앞에서 ↑나 Z' : '때리면'}</button>)}
+    </span>}
+    {now && changeBy(now) === 'hit' && <StageValue label="맞는 횟수" value={now.hp ?? 1} text={`${now.hp ?? 1}번 맞으면`} disabled={disabled}
+      onChange={(value) => change(withHits(now, value))} />}
+    {now && (drop ? <span className="room-held" role="group" aria-label="안에 든 것">
+      {held?.image && <RoomThumb image={held.image} size={22} />}
+      <span>{roomAssetName(room, { kind: 'item', name: drop.asset })}</span>
+      <Button aria-pressed={drop.role === 'key'} disabled={disabled}
+        onClick={() => change({ ...now, drop: { asset: drop.asset, ...(drop.role !== 'key' && { role: 'key' as const }) } })}>열쇠</Button>
+      <Button disabled={disabled} onClick={() => { const { drop: _, ...rest } = now; change(rest) }}>꺼내기</Button>
+    </span> : <span className="room-reason">아이템을 위에 놓으면 안에 듦</span>)}
+  </>
 }
 
 /** One step along the room's own axes: in a quarter view the arrows follow the diamond's edges. */
@@ -146,6 +181,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   })
   if (!prop && !actor && !pickup) return null
   const name = prop?.name ?? actor?.asset ?? pickup?.asset ?? ''
+  const states = prop && room.props[prop.name]?.states
   const height = actor ? roomActorHeight(room, actor.asset, actor.scale) : null
   const left = (actor ?? prop)?.facing === 'left'
   // Only 「왼쪽」 is written; without a value a character or a prop looks as drawn (W60e).
@@ -183,6 +219,10 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
       {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
     </div>
+    {prop && !!states?.length && <div className="room-popup-row">
+      <PropChangeFields prop={prop} states={states} room={room} disabled={disabled}
+        change={(next) => change(withPropChange(map, item.index, next))} />
+    </div>}
     {detail && <div className="room-picked-body">
       <dl className="room-picked-rows">
         <dt>어디</dt>

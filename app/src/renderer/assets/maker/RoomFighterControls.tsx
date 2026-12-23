@@ -89,7 +89,7 @@ export function RoomFighterControls({ override, plain, box, foot, left, bounds, 
         '--fighter': isOwn('sight') ? 'var(--room-own)' : undefined } as CSSProperties}
       {...grab('sight', (dx) => grip.way * dx / reach, grip.way * 0.5)} />)}
     <StageValue label="알아채는 거리" value={shown.sight} text={`알아챔 ${shown.sight}칸`} disabled={disabled} own={isOwn('sight')}
-      style={{ left: Math.max(4, Math.min(wide.at - 38, bounds.width - 90)), top: side ? Math.max(4, lineTop - 20) : Math.max(4, foot.y - 36) }} onChange={type('sight')} />
+      style={{ left: Math.max(4, Math.min(wide.at + (wide.way > 0 ? 8 : -84), bounds.width - 90)), top: side ? Math.max(4, (lineTop + lineBottom) / 2 - 10) : Math.max(4, foot.y - 36) }} onChange={type('sight')} />
     <span className="room-fighter-hp" aria-hidden="true" data-own={isOwn('hp')} style={{ left: hpLeft, top: hpTop, width: hpWidth,
       '--point': `${point}px` } as CSSProperties} data-ticks={point >= 5 || undefined} />
     <StageGrip className="room-fighter-end" label={`체력 · ${shown.hp}`} style={{ left: hpLeft + hpWidth, top: hpTop,
