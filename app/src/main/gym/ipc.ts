@@ -20,6 +20,7 @@ import { skillBoxParts, proposeSkillBoxes } from './skillBoxProposal'
 import { checkSkillLook, readSkillLook } from './skillLook'
 import { validItemName } from './inputs'
 import { loadItem } from './item'
+import { refreshInstalledRoomRuntime } from '../maker/roomRuntime'
 import { readSettings } from '../workbench'
 import { connectPlay, enableGym, importAddon, readPlayConnection, recordPlayVerified, validatePlayConnection } from './playConnection'
 import { checkWiring, requestWiring } from './wiring'
@@ -146,8 +147,12 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     const result = updatePlayAddon(entry.path, addon, token)
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     if (!result.ok) return result
+    // B4: the rooms' own copies too, so a game run from Godot plays the new code without putting its rooms in again.
+    let rooms: string | undefined
+    try { refreshInstalledRoomRuntime(entry.path, addon) } catch (error) { rooms = error instanceof Error ? error.message : String(error) }
     const imported = await importAddon(entry, 'workbench_play')
-    return { ...result, warning: imported.problem ? [imported.problem, imported.log, 'Godot 편집기에서 이 게임을 열어 가져오기를 마치세요.'].filter(Boolean).join('\n') : imported.warning }
+    const warning = imported.problem ? [imported.problem, imported.log, 'Godot 편집기에서 이 게임을 열어 가져오기를 마치세요.'].filter(Boolean).join('\n') : imported.warning
+    return { ...result, warning: [rooms, warning].filter(Boolean).join('\n') || undefined }
   })
   handle('playAddonRestore', (gameId, name = 'workbench_play'): PlayAddonUpdateResult => {
     if (name !== 'gym' && name !== 'workbench_play') throw new Error('알 수 없는 애드온입니다.')
