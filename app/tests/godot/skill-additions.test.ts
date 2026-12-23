@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -32,8 +32,8 @@ const target = (id: string, x: number, y: number) => ({ ...DEFAULT_ARENA.targets
 const scene = (targets: ArenaScene['targets'], aim = { x: 200, y: 146 }, durationMs = 2200): ArenaScene =>
   ({ attacker, aim, targets, obstacles: [], durationMs, inputs: singleCast(aim) })
 
-const run = async (skill: SkillFile, view: 'side' | 'top', at: ArenaScene): Promise<CombatEvent[]> => {
-  const row: SkillCase = { id: 'one', name: 'one', targetAsset: 'slime_lava', view, scene: at, expect: {} }
+const run = async (skill: SkillFile, view: 'side' | 'top', at: ArenaScene, targetAsset = 'slime_lava'): Promise<CombatEvent[]> => {
+  const row: SkillCase = { id: 'one', name: 'one', targetAsset, view, scene: at, expect: {} }
   const result = await runCombat({ id: 'additions', name: 'additions', path: game, godot, view }, repo,
     { bundle: { skill, effects: [] }, scene: DEFAULT_SCENE, target: row.targetAsset }, undefined, { scope: 'skill', checks: { version: 1, cases: [row] } })
   if (!result.ok) throw new Error(result.message)
@@ -92,4 +92,23 @@ it.each(['side', 'top'] as const)('a shot that leaves farther ahead than the poi
   const far: SkillFile = { ...thrown({}), anchors: { muzzle: [{ frame: 0, x: 45, y: -14 }] } }
   // The hero without a mouse aims 16px ahead (side_fight.gd `_aim`).
   expect(only(await run(far, view, scene([target('A', 200, view === 'top' ? 132 : 146)], { x: 126, y: 146 })), 'hit').length).toBeGreaterThan(0)
+})
+
+it('from above a hurt box with `turn: false` stays as it lies on the screen, and one without it turns (W176)', async () => {
+  const file = (name: string) => join(game, 'assets/characters', name, 'asset.json')
+  // A giant: 160px wide, 80px deep, its front at its feet.
+  const box = { x: -80, y: -72, width: 160, height: 80 }
+  for (const [name, more] of [['stays', { turn: false }], ['turns', {}]] as const) {
+    cpSync(join(game, 'assets/characters/slime_lava'), join(game, 'assets/characters', name), { recursive: true })
+    const asset = JSON.parse(readFileSync(file(name), 'utf8')) as { motions: Record<string, { frameCount: number; hurtboxes?: unknown }> }
+    for (const motion of Object.values(asset.motions)) motion.hurtboxes = [{ id: 'body', from: 0, to: motion.frameCount - 1, box: { ...box, ...more } }]
+    writeFileSync(file(name), JSON.stringify(asset))
+  }
+  // It looks down at a hero on the left whose shots fly right: `up` px above its feet.
+  const hits = async (name: string, up: number) => {
+    const giant = { ...target('A', 260, 146 + up), facing: { x: 0, y: 1 } }
+    return only(await run(thrown({ shots: undefined }, 1500), 'top', scene([giant], { x: 400, y: 146 }), name), 'hit').length > 0
+  }
+  expect([await hits('stays', 40), await hits('stays', 100), await hits('stays', -40)]).toEqual([true, false, false])
+  expect([await hits('turns', 40), await hits('turns', 100), await hits('turns', -40)]).toEqual([true, false, true])
 })

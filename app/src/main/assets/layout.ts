@@ -87,12 +87,12 @@ function hurtboxes(value: unknown, count: number, path: string): Pick<SheetLayou
         typeof entry.from !== 'number' || !Number.isSafeInteger(entry.from) || entry.from < 0 ||
         typeof entry.to !== 'number' || !Number.isSafeInteger(entry.to) || entry.to < entry.from || entry.to >= count ||
         !isRecord(entry.box)) return { hurtboxProblem: `${path}[${index}]: ID, 프레임 범위 또는 상자를 확인하세요.` }
-    const { x, y, width, height, groundY } = entry.box
+    const { x, y, width, height, groundY, turn } = entry.box
     if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y) ||
         typeof width !== 'number' || !Number.isFinite(width) || width <= 0 ||
         typeof height !== 'number' || !Number.isFinite(height) || height <= 0) return { hurtboxProblem: `${path}[${index}].box: 좌표와 양수 크기가 필요합니다.` }
     ids.add(entry.id)
-    result.push({ id: entry.id, from: entry.from, to: entry.to, box: { x, y, width, height, ...(typeof groundY === 'number' && Number.isSafeInteger(groundY) ? { groundY } : {}) } })
+    result.push({ id: entry.id, from: entry.from, to: entry.to, box: { x, y, width, height, ...(typeof groundY === 'number' && Number.isSafeInteger(groundY) ? { groundY } : {}), ...(turn === false ? { turn } : {}) } })
   }
   return { hurtboxes: result }
 }

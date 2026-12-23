@@ -35,8 +35,14 @@ describe('맞는 범위 (W176)', () => {
   })
   it('is the body itself for an enemy, and smaller around the same middle for a hero', () => {
     const boxes = measure(sheet([body]))
-    expect(fitBodyBoxes(boxes, 'boss', 1.5)[0].box).toEqual({ x: -12, y: -60, width: 24, height: 60, groundY: 60 })
-    expect(fitBodyBoxes(boxes, 'player', 1.5)[0].box).toEqual({ x: -9, y: -48, width: 19, height: 48, groundY: 60 })
+    expect(fitBodyBoxes(boxes, 'boss', 1.5, 'side')[0].box).toEqual({ x: -12, y: -60, width: 24, height: 60, groundY: 60 })
+    expect(fitBodyBoxes(boxes, 'player', 1.5, 'side')[0].box).toEqual({ x: -9, y: -48, width: 19, height: 48, groundY: 60 })
+  })
+  it('is the floor under the body from above, half as deep as wide and never under 16px, and does not turn', () => {
+    const boxes = measure(sheet([body], [[40, 36, 22, 24]]), false, sheet([body])), wide = boxes[0].box.width
+    expect(boxes).toHaveLength(2)
+    expect(fitBodyBoxes(boxes, 'boss', 10, 'top')).toEqual([{ id: 'body', from: 0, to: 1, box: { x: -wide * 5, y: 8 - wide * 5, width: wide * 10, height: wide * 5, groundY: 60, turn: false } }])
+    expect(fitBodyBoxes(boxes, 'player', 0.5, 'top')[0].box).toMatchObject({ x: -8, y: -8, width: 16, height: 16, turn: false })
   })
   it('stays on its cuts on a new sheet and leaves no cut without a box', () => {
     const boxes = measure(sheet([body], [body], [[40, 36, 22, 24]], [[20, 52, 44, 8]]), false, sheet([body]))

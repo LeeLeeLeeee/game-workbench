@@ -12,9 +12,9 @@ export function place(origin: ArenaPoint, local: ArenaPoint, facing: ArenaPoint,
 }
 
 export function rectangle(box: CombatBox, origin: ArenaPoint, facing: ArenaPoint, view: CombatView): Extract<ArenaShape, { kind: 'rect' }> {
-  const { x, y, width, height } = box
+  const { x, y, width, height } = box, way = view === 'top' && box.turn === false ? { x: 1, y: 0 } : facing
   return { kind: 'rect', corners: [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }]
-    .map((p) => place(origin, p, facing, view)) }
+    .map((p) => place(origin, p, way, view)) }
 }
 
 const dot = (a: ArenaPoint, b: ArenaPoint): number => a.x * b.x + a.y * b.y

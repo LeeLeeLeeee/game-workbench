@@ -45,6 +45,8 @@ func rect(box: Dictionary, origin: Vector2, facing: Vector2, center_y = false) -
 	var x: float = box.x
 	var y: float = -box.height / 2.0 if center_y else box.y
 	var corners: Array = []
+	# From above a box with `turn: false` lies as it is on the screen, whichever way its owner looks.
+	if rules.view != "side" and box.get("turn") == false: facing = Vector2.RIGHT
 	for offset in [Vector2(x,y), Vector2(x+box.width,y), Vector2(x+box.width,y+box.height), Vector2(x,y+box.height)]:
 		corners.append(point(placed(origin, offset, facing)))
 	return {"kind":"rect","corners":corners}

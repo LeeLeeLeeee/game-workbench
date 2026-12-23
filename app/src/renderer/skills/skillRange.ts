@@ -24,6 +24,7 @@ export const defaultHurtbox = (view: CombatView = 'side'): CombatBox => ({ ...(v
  * From the side only x turns round; from above the box turns half a circle, so y turns round too (as the game places it).
  */
 export function facingBack(box: CombatBox, distance: number, view: CombatView = 'side'): CombatBox {
+  if (view === 'top' && box.turn === false) return { ...box, x: distance + box.x }
   return { x: distance - box.x - box.width, y: view === 'top' ? -box.y - box.height : box.y, width: box.width, height: box.height }
 }
 

@@ -63,7 +63,7 @@ function saveHurtboxFile(gamePath: string, character: string, motion: string, fi
     ids.add(box.id)
   }
   const clean = hurtboxes.map(({ id, from, to, box }) => ({ id, from, to, box: {
-    x: box.x, y: box.y, width: box.width, height: box.height, ...(box.groundY === undefined ? {} : { groundY: box.groundY })
+    x: box.x, y: box.y, width: box.width, height: box.height, ...(box.groundY === undefined ? {} : { groundY: box.groundY }), ...(box.turn === false ? { turn: false } : {})
   } }))
   try {
     writeJsonAtomic(file, { ...raw, motions: { ...raw.motions, [motion]: { ...entry, hurtboxes: clean } } })

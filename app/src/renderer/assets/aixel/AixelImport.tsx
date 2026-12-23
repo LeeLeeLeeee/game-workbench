@@ -1253,6 +1253,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   }
 
   const standsAs = findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')
+  const standBody = plan?.bodyBoxes?.[standsAs?.name ?? '기준그림']
   return <div className="ai-screen">{crumbs}
     {openNotice && <p role="status" className="ai-sub">{openNotice}</p>}
     <div className="ai-body">
@@ -1413,7 +1414,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
-            <SizeStage body={beforeInstall ? fitBodyBoxes(plan.bodyBoxes?.[standsAs?.name ?? '기준그림']?.slice(0, 1) ?? [], values.role, values.gameScale)[0]?.box : undefined} gameId={gameId} view={view} picture={summary?.base ?? null}
+            <SizeStage body={beforeInstall && standBody ? fitBodyBoxes(standBody.slice(0, 1), values.role, values.gameScale, plan.bodyView ?? 'side')[0].box : undefined} gameId={gameId} view={view} picture={summary?.base ?? null}
               pose={standsAs?.sheet} measure={plan.bundleSummary.measure}
               bodyHeight={plan.bundleSummary.bodyHeight} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}

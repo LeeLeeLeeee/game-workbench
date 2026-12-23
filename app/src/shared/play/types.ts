@@ -46,6 +46,8 @@ export interface CombatBox {
   x: number; y: number; width: number; height: number
   /** Unscaled sheet row used as y=0 when the box was proposed. */
   groundY?: number
+  /** From above a box turns with where its owner looks. `false` keeps it as it lies on the screen, like the picture above it. */
+  turn?: false
 }
 export type CombatView = 'side' | 'top'
 export interface FrameBox { id: string; from: number; to: number; box: CombatBox }

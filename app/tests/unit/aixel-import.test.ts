@@ -1066,6 +1066,14 @@ it('fills where the body can be hit on the first import only, and keeps what was
   expect(gameAttack().hurtboxes).toBeUndefined()
 })
 
+it.each(['top-down', 'quarter'] as const)('fills the floor under the body, which does not turn, in a %s game (W176)', (view) => {
+  expect(saveGameMake(productionSettings(game), view, 16, 2)).toEqual({ ok: true })
+  writeCutEdition(1, ['a', 'b'])
+  expect(planAixelImport(bundle, game).bodyView).toBe('top')
+  importAixelBundle(bundle, game)
+  expect(gameAttack().hurtboxes).toMatchObject([{ id: 'body', from: 0, to: 1, box: { x: -8, y: -8, width: 16, height: 16, turn: false } }])
+})
+
 it('moves all three game hand tracks on deleted cuts across two bundle updates', () => {
   writeCutEdition(1, ['a', 'b', 'c', 'd'])
   importAixelBundle(bundle, game)
