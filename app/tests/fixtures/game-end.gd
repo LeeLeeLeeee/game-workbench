@@ -16,6 +16,18 @@ func _press(key: Key, pressed: bool) -> void:
 	event.pressed = pressed
 	Input.parse_input_event(event)
 
+func _mouse(at: Vector2, pressed: bool) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	Input.parse_input_event(motion)
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = at
+	event.global_position = at
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
 func _next(old: Node, limit := 60) -> Node:
 	for i in limit:
 		await process_frame
@@ -149,5 +161,19 @@ func _run() -> void:
 	var steps := await _wait_end(e)
 	result.falls_first = steps >= 80 and steps <= 95
 	result.steps = steps
+	# The mouse: a press beside 「처음부터 다시」 does nothing, one on it starts over once it is let go.
+	await _frames(45)
+	var button: Vector2 = e.ending._canvas.get_global_transform_with_canvas() * e.ending._button.get_center()
+	_mouse(Vector2(4, 4), true)
+	await _frames(5)
+	_mouse(Vector2(4, 4), false)
+	await _frames(5)
+	result.mouse = [current_scene == e]
+	_mouse(button, true)
+	await _frames(5)
+	result.mouse.append(current_scene == e)
+	_mouse(button, false)
+	var again := await _next(e)
+	result.mouse.append(again != null and again.links._room_id == "e" and not paused)
 	print("GAME_END " + JSON.stringify(result))
 	quit()

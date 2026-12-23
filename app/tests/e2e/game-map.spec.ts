@@ -619,3 +619,54 @@ test('W183: the game ends at a door or with a boss, and the map, the room and on
   await expect.poll(() => saved().end).toBeUndefined()
   await expect(words).toHaveValue('끝까지 왔습니다')
 })
+
+test('W183: a door with a reward becomes the end, and undo and redo move its room and the one behind it together', async () => {
+  await launch()
+  await blankRoom()
+  await blankRoom()
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await dragTo(await middle('door-room-exit_1'), await middle('door-room_2-exit_1'))
+  await expect.poll(() => placement('room_2').exits[0].link?.room).toBe('room')
+  await part('door-room_2-exit_1').click()
+  await menu().getByRole('button', { name: '문 보상 열쇠' }).click()
+  await expect.poll(() => placement('room_2').exits[0].reward).toEqual({ asset: 'gold_key' })
+  const doors = () => [placement('room').exits, placement('room_2').exits]
+  const before = doors()
+  const ended = [[{ id: 'exit_1', cell: before[0][0].cell, tall: true }], [{ id: 'exit_1', cell: before[1][0].cell, tall: true, end: true }]]
+
+  // On the map.
+  await page.keyboard.press('Escape')
+  await part('door-room_2-exit_1').click()
+  await menu().getByRole('button', { name: '여기서 게임 끝' }).click()
+  await expect(menu()).toContainText('지워지는 것: 「새 방」 방과 오가는 길, 문 보상 열쇠')
+  await menu().getByRole('button', { name: '지우고 끝으로 정하기' }).click()
+  await expect.poll(doors).toEqual(ended)
+  await stage().getByRole('button', { name: '되돌리기' }).click()
+  await expect.poll(doors).toEqual(before)
+  await stage().getByRole('button', { name: '다시 하기' }).click()
+  await expect.poll(doors).toEqual(ended)
+  await stage().getByRole('button', { name: '되돌리기' }).click()
+  await expect.poll(doors).toEqual(before)
+
+  // In the room, twice around.
+  await part('room-room_2').dblclick()
+  const editor = page.getByRole('region', { name: '방 편집', exact: true })
+  const canvas = editor.getByLabel('방 칸 편집')
+  await expect(canvas).toBeVisible()
+  await editor.getByRole('group', { name: '방 편집 도구' }).getByRole('button', { name: '출입구', exact: true }).click()
+  const [col, row] = before[1][0].cell
+  const box = (await canvas.boundingBox())!
+  await page.mouse.click(box.x + (col + 0.5) * box.width / 30, box.y + (row + 0.5) * box.height / 17)
+  await editor.getByRole('button', { name: '여기서 게임 끝' }).click()
+  await expect(editor.getByText('지워지는 것: 「새 방」 방과 오가는 길, 문 보상 열쇠')).toBeVisible()
+  await editor.getByRole('button', { name: '지우고 끝으로 정하기' }).click()
+  await expect.poll(doors).toEqual(ended)
+  for (let round = 0; round < 2; round++) {
+    await editor.getByRole('button', { name: '되돌리기', exact: true }).click()
+    await expect.poll(doors).toEqual(before)
+    await expect(editor.getByText('다른 방 1개의 돌아오는 길도 되돌렸습니다.')).toBeVisible()
+    await editor.getByRole('button', { name: '다시 하기', exact: true }).click()
+    await expect.poll(doors).toEqual(ended)
+    await expect(editor.getByText('다른 방 1개의 돌아오는 길도 뗐습니다.')).toBeVisible()
+  }
+})
