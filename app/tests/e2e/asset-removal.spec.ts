@@ -149,10 +149,14 @@ test('asks about a character\'s skills, and stops at a file it cannot read', asy
   await dialog().getByRole('button', { name: /스킬 1개도 함께 빼기/ }).click()
   await expect(go).toBeEnabled()
   await shot('5-스킬도-함께')
-  await dialog().getByRole('button', { name: '취소' }).click()
   writeFileSync(join(registeredRoomPath(game, legacyRoom), 'map.json'), '{ broken')
-  await card('extra_rock').focus()
-  await page.keyboard.press('Delete')
+  // Before the closed window's `close` event, which comes a task later: it must not take the next one with it.
+  await dialog().getByRole('button', { name: '취소' }).evaluate((cancel: HTMLElement) => {
+    cancel.click()
+    const next = document.querySelector<HTMLElement>('[data-card="registered:extra_rock"]')!
+    next.focus()
+    next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+  })
   await expect(dialog().getByRole('region', { name: '읽지 못한 것' })).toContainText(legacyRoom)
   await expect(go).toHaveCount(0)
   await shot('6-읽지-못함')

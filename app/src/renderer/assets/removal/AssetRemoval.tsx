@@ -17,7 +17,10 @@ export const useAssetRemoval = (): Remove | null => useContext(RemovalContext)
  * nothing uses goes at once; one in use shows where, and each place opens where it is cleared.
  */
 export function AssetRemovalProvider({ gameId, onOpen, children }: { gameId: string; onOpen: (place: RemovalPlace) => void; children: ReactNode }) {
-  const [asked, setAsked] = useState<{ target: RemovalTarget; onRemoved: () => void } | null>(null)
+  const [asked, setAsked] = useState<{ id: number; target: RemovalTarget; onRemoved: () => void } | null>(null)
+  const asks = useRef(0)
+  // A window's `close` event comes after the next one may have been asked for: it clears only its own.
+  const close = (id: number): void => setAsked((now) => now?.id === id ? null : now)
   const [last, setLast] = useState<{ id: string; title: string } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -38,11 +41,11 @@ export function AssetRemovalProvider({ gameId, onOpen, children }: { gameId: str
       setNotice(result.ok ? `「${last.title}」 게임에 되돌림` : result.message)
     } catch (error) { setNotice(errorText(error)) } finally { setBusy(false) }
   }
-  return <RemovalContext.Provider value={(target, onRemoved) => setAsked({ target, onRemoved })}>
+  return <RemovalContext.Provider value={(target, onRemoved) => setAsked({ id: ++asks.current, target, onRemoved })}>
     {children}
-    {asked && <RemovalDialog gameId={gameId} target={asked.target} onClose={() => setAsked(null)}
-      onSwitch={(target) => setAsked({ ...asked, target })} onOpen={(place) => { setAsked(null); onOpen(place) }}
-      onDone={(removed) => { setAsked(null); setLast(removed); setNotice(null); asked.onRemoved() }} />}
+    {asked && <RemovalDialog key={asked.id} gameId={gameId} target={asked.target} onClose={() => close(asked.id)}
+      onSwitch={(target) => setAsked({ ...asked, target })} onOpen={(place) => { close(asked.id); onOpen(place) }}
+      onDone={(removed) => { close(asked.id); setLast(removed); setNotice(null); asked.onRemoved() }} />}
     {(last || notice) && <div role="status" className="removal-undo">
       <span>{notice ?? `「${last?.title}」 게임에서 뺌`}</span>
       {last && <Button disabled={busy} onClick={() => void undo()}>되돌리기</Button>}
