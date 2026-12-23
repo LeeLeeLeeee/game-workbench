@@ -50,6 +50,12 @@ func _run() -> void:
 	var c := [_skill("c-9", "c", "projectile"), _skill("c-3", "c")]
 	var picks := [SideFight.pick(b, {}, "b").main, SideFight.pick(b, {"b-10": true}, "b").main, SideFight.pick(b, {}, "z").main,
 		SideFight.pick(c, {}, "c").main, SideFight.pick(c, {}, "c").ranged]
+	# A dash with no box to hit with is a roll, not an attack: never picked, not even when the game names it.
+	var roll := _skill("d-1", "d", "dash")
+	roll.hitboxes = []
+	var lunge := _skill("d-2", "d", "dash")
+	lunge.hitboxes = [{"id": "front"}]
+	picks.append_array([SideFight.pick([roll, lunge], {"d-1": true}, "d").main, SideFight.pick([roll], {}, "d").main])
 	print("PICK " + JSON.stringify(picks))
 
 	# Z next to an enemy: its health drops, and at 0 it leaves the group and the room.

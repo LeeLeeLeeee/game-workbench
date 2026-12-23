@@ -50,12 +50,16 @@ var _z_down := false
 static func _ranked_skills(skills: Array, used: Dictionary, character: String) -> Array:
 	var own := skills.filter(func(skill) -> bool:
 		return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
-			and _kind(skill) in KINDS)
+			and _kind(skill) in KINDS and not _is_roll(skill))
 	own.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if used.has(a.id) != used.has(b.id):
 			return used.has(a.id)
 		return String(a.id).naturalnocasecmp_to(b.id) < 0)
 	return own
+
+## A dash with no hit box only moves the body (구르기), so nobody picks it as an attack by itself.
+static func _is_roll(skill: Dictionary) -> bool:
+	return _kind(skill) == "dash" and skill.get("hitboxes") is Array and skill.hitboxes.is_empty()
 
 static func pick(skills: Array, used: Dictionary, character: String) -> Dictionary:
 	var own := _ranked_skills(skills, used, character)

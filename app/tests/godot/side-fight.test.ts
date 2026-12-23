@@ -76,7 +76,7 @@ it('lets the hero strike with Z and enemies patrol and fight back in a side room
     const output = run.stdout + run.stderr
     expect(run.status, output).toBe(0)
     expect(run.stderr, output).not.toContain('SCRIPT ERROR')
-    expect(output).toContain('PICK ["b-2","b-10","","c-3","c-9"]')
+    expect(output).toContain('PICK ["b-2","b-10","","c-3","c-9","d-2",""]')
     expect(output).toContain('HINT true')
     expect(output).toContain('ENEMY_GROUND -58 -58')
     expect(output).toContain('ENEMY_ROOM_FEET -61')
