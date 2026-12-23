@@ -200,7 +200,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const [memory] = useState(() => ({ created: new Set<string>() }))
   /** 요청문 보기: the saved draft's requests (RequestPreview) are shown in a panel over the form. */
   const [preview, setPreview] = useState(false)
-  /** W66 A4-4: what 요청문 보기 changed when it saved the room as a draft (파일 ID locked). */
+  /** What 요청문 보기 changed when it saved the room as a draft (파일 ID locked). */
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
   /**
    * Which simple choices go over the asset: all of them until a draft is read from disk (adopt); after that only the ones
@@ -346,13 +346,13 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const stages = KIND_USER_STAGES.map.filter((stage) => stage.id !== 'complete')
   const usedIds = new Set([...(assetIds?.drafts ?? []), ...(assetIds?.registered.map((asset) => asset.name) ?? [])].map((name) => name.toLowerCase()))
   const takenId = (name: string): boolean => assetIds !== null && assetIdTaken(assetIds, name, alternative ? undefined : 'map')
-  // W65d: a file ID made from the name moves on to a free one (forest_room_2) instead of stopping the form; one typed stays.
-  // Any ID in use counts, a registered room's too (review 3): only a typed ID may reuse a registered room's on purpose.
+  // A file ID made from the name moves on to a free one (forest_room_2) instead of stopping the form; one typed stays.
+  // Any ID in use counts, a registered room's too: only a typed ID may reuse a registered room's on purpose.
   const autoTaken = typedId === null && usedIds.has(autoId.toLowerCase()) && made?.char !== autoId && !memory.created.has(autoId)
-  // A saved draft keeps its file ID: renaming the room afterwards must not point 만들기 시작 at a new ID (W66e review 1).
+  // A saved draft keeps its file ID: renaming the room afterwards must not point 만들기 시작 at a new ID.
   const char = made?.char ?? typedId ?? (autoTaken ? suggestId(autoId, usedIds) : autoId)
   const singleTaken = takenId(char) && made?.char !== char && !memory.created.has(char)
-  // W65d: a listed room of the same name (the list would show two), with 「<이름> 2」 offered as in the quick form.
+  // A listed room of the same name (the list would show two), with 「<이름> 2」 offered as in the quick form.
   const sameName = !batch && roomList ? roomNameSuggestion(title, roomList, made?.char ?? (memory.created.has(char) ? char : undefined)) : null
   const singleSuggestion = singleTaken ? suggestId(char, usedIds) : null
   const entries = (() => {
@@ -647,7 +647,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
       const first = made === null
       const prepared = await makeOne({ char, title: title.trim(), description: description.trim() }, made)
       if (prepared.view !== null) setMade(prepared.view)
-      // W66 A4-4: the button said it saves; once saved, say what that changed.
+      // The button said it saves; once saved, say what that changed.
       if (first && prepared.view !== null) setSavedNotice('초안 저장됨 · 파일 ID 고정')
       if (prepared.problems.length > 0) { setProblems(prepared.problems); return }
       const view = await window.wb.makerPreviewRequests(gameId, char)
@@ -897,7 +897,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
       </section>
       {savedNotice && <p role="status" className="caption">{savedNotice}</p>}
       {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
-      {/* One line per asset is in the form under its input (one scrolling place, U2 review); here only how many. */}
+      {/* One line per asset is in the form under its input (one scrolling place); here only how many. */}
       {outcomes.length > 0 && <p role="status" className="review-row"><span>한꺼번에 만든 결과</span><b>저장 {outcomes.filter((o) => o.ok).length} · 실패 {outcomes.filter((o) => !o.ok).length}</b></p>}
     </SidePanel>
     </div>

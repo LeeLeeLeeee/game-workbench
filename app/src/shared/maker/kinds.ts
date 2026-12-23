@@ -74,9 +74,6 @@ export const KIND_POLICY: Readonly<Record<ReadyAssetKind, KindPolicy>> = {
   map: { usesGameTileSize: true, noOutline: '맵은 외곽선 없이 그립니다.', usesEquipment: false, descriptionLimit: { max: 2000, message: '맵 설명은 2000자 안으로 적으세요.' }, gridRule: '격자는 맵의 가로·세로 칸 수로 정합니다.', finishStepId: '05-map' }
 }
 
-/** The kinds made on the game's tile size (자세히 정하기's 한 칸 크기). */
-export const usesGameTileSize = (kind: ReadyAssetKind): boolean => KIND_POLICY[kind].usesGameTileSize
-
 /** One view per game: its assets are drawn from the same camera. */
 export type CameraView = 'side' | 'top-down' | 'quarter'
 

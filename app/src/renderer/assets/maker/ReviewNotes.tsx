@@ -18,7 +18,7 @@ export function CandidateNote({ preview, oneLine = false, kind, sharedWarnings }
   /** Names the checks as 자세히 does for this kind (a tileset's alpha is 투명 칸; U2 review P3-2). */
   kind?: ReadyAssetKind
   /** Under a candidate on the review screen: the summary on one line (the rest of it in its title), so three fit side by
-   *  side; the warnings below it in full (U1 review: a cut warning cannot be read). */
+   *  side; the warnings below it in full (a cut warning cannot be read). */
   oneLine?: boolean }) {
   const summary = previewSummary(preview)
   if (summary === null) return null

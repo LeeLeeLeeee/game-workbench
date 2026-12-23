@@ -12,7 +12,6 @@
 .ai-top-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-small { min-height: 36px; padding: 0 10px; border: 1px solid var(--iron); border-radius: 6px; background: transparent; font-size: 12px; font-weight: 600; }
 .ai-chip { display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--white); color: var(--obsidian); font-size: 11px; font-weight: 700; vertical-align: 1px; }
-.ai-chip-warn { background: #e9c277; color: #1f1606; margin-left: 0; }
 .ai-go { flex: none; min-width: 176px; height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #58c478; color: var(--obsidian) !important; font-size: 14px; font-weight: 700; }
 .ai-go.ai-confirm:not(:disabled) { background: #e9a35f; }
 .ai-go:disabled { background: var(--graphite); color: var(--ash) !important; }
@@ -51,7 +50,6 @@
 .ai-card { background: var(--charcoal); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .ai-card > header { display: flex; align-items: center; gap: 8px; }
 .ai-card > header b { font-size: 14px; }
-.ai-num { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--white); color: var(--obsidian); font-size: 11px; font-weight: 700; }
 .ai-state { margin-left: auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .ai-state.ai-warn { color: #e9c277; }
 .ai-file { display: grid; grid-template-columns: 304px 1fr 320px; gap: 16px; }
@@ -94,7 +92,6 @@
 .ai-roles button:disabled { opacity: 0.45; cursor: not-allowed; }
 .ai-recovered { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: var(--midnight); font-size: 12px; }
 .ai-recovered-items { display: flex; flex-direction: column; gap: 2px; }
-.ai-cut-tag { position: absolute; top: -20px; white-space: nowrap; padding: 0 6px; border-radius: 4px; background: #58c478; color: var(--obsidian); font-size: 11px; font-weight: 700; }
 .ai-narrow .ai-option { padding: 7px 12px; }
 .ai-foot { margin: 0; font-size: 12px; color: var(--fog); }
 .ai-ask { display: grid; grid-template-columns: 96px 1fr 168px 168px; gap: 12px; align-items: center; font-size: 12px; color: var(--pearl); }
@@ -108,7 +105,7 @@
 .ai-values > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .ai-values > header b { font-size: 15px; }
 .ai-note { margin-left: auto; font-size: 12px; font-weight: 700; }
-/* W96 clip: a card is never narrower than the four role words on one line; a narrow window puts the third card under the first. */
+/* A card is never narrower than the four role words on one line; a narrow window puts the third card under the first. */
 .ai-values-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(264px, 1fr)); gap: 12px; }
 .ai-value { display: flex; flex-direction: column; gap: 8px; padding: 14px 12px; background: var(--charcoal); border-radius: 10px; }
 .ai-value input { height: 32px; padding: 0 12px; border: 1px solid var(--iron); border-radius: 6px; background: var(--obsidian); color: var(--white); font: inherit; }
@@ -150,7 +147,7 @@
 .ai-others summary { cursor: pointer; }
 .ai-others ul { gap: 2px; margin-top: 4px; }
 .ai-others li .aixel-open { display: flex; margin: 2px 0 6px; }
-/* M53: the bundle's motions played before install; the stage and the lines keep their size while playing. */
+/* The bundle's motions played before install; the stage and the lines keep their size while playing. */
 .ai-effect-thumb { background: var(--midnight); }
 .ai-play-body { display: flex; gap: 16px; align-items: flex-start; }
 .ai-play-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }

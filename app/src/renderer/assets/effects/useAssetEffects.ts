@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { targetList, type AssetEffect } from '../../../shared/assetEffects'
 import { errorText } from '../../input'
+import { useNewest } from '../../wb/useNewest'
 import { assetEffectQueue, type SaveProgress } from './effectSaveQueue'
 
 /** What the 더하기 줄 says at its right end; a failure goes to the 상태 한 줄 and the 알림 칸 too. */
@@ -60,7 +61,7 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
   /** Each target as the screen opened it, and the list a revert replaced (for 되돌리기 전으로). */
   const [opened, setOpened] = useState<Map<string, AssetEffect[]> | null>(null)
   const [undo, setUndo] = useState<Map<string, AssetEffect[]>>(() => new Map())
-  /** The asset folder (real path) the file was read from: edits are saved there only (F1 re-review 2 P2-1). */
+  /** The asset folder (real path) the file was read from: edits are saved there only. */
   const [folder, setFolder] = useState<string | null>(null)
   // The app keeps one queue per asset and folder: saves started here go on after leaving, and opening again shows
   // what did not save; an asset opened from a folder the game moved to gets its own.
@@ -69,13 +70,17 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
   queueRef.current = queue
   useEffect(() => queue?.subscribe(setProgress), [queue])
 
-  const read = useCallback(async () => {
+  const started = useNewest()
+  const read = useCallback(async (): Promise<void> => {
+    const newest = started(), before = queueRef.current?.edits
     try {
       const got = await window.wb.assetEffectsGet(gameId, asset)
+      if (!newest()) return
       const was = queueRef.current
       const now = got.folder === null ? null : assetEffectQueue(gameId, asset, got.folder)
       // A change made while reading is newer than what was read (the queue reads again once it is saved).
       if (was !== null && was === now && !was.heardChange()) return
+      if (was !== null && was === now && was.edits !== before) return read()
       // What the file has, with the lists still to save (or that failed) over it: never the file's older list in silence.
       const map = toMap(got.file.targets)
       for (const [target, list] of now?.unsaved() ?? []) map.set(target, list)
@@ -85,12 +90,13 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
       if (was !== now) { setOpened(map); setUndo(new Map()) }
       setFolder(got.folder)
     } catch (e) {
+      if (!newest()) return
       setProblem(errorText(e))
       setOpened((was) => was ?? new Map())
     } finally {
       setLoaded(true)
     }
-  }, [gameId, asset])
+  }, [gameId, asset, started])
 
   useEffect(() => { void read() }, [read])
   // Changed by someone else (an agent, an editor), or the game's asset folder moved: read again; a change heard while

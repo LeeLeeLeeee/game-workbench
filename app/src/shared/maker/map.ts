@@ -35,7 +35,7 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
     props: assets.props.filter((asset) => asset.view === null ? asset.tileSize === map.tileSize : fitsMap({ ...asset, view: asset.view }, map))
   }
 }
-/** 'hazard' (W60g): walkable ground that sends the player back in play, painted with the room editor's pass brush. */
+/** 'hazard': walkable ground that sends the player back in play, painted with the room editor's pass brush. */
 export type MapPass = 'walk' | 'block' | 'platform' | 'hazard'
 export type MapFacing = 'left' | 'right'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
@@ -64,7 +64,7 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
   return { styles, links }
 }
 
-/** facing 'left' (W60e): the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
+/** facing 'left': the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
@@ -103,7 +103,7 @@ interface MapLayout {
   missingTilesets: { a: string; b: string }[]; junctions: number
   preview: { size: Point; origin: Point }
 }
-/** exit is missing while the room is chosen but has no exit to arrive at yet; the first exit placed there takes it (W60e). */
+/** exit is missing while the room is chosen but has no exit to arrive at yet; the first exit placed there takes it. */
 export interface RoomExitLink { room: string; exit?: string; roomTitle?: string }
 export interface MapExit {
   id: string
@@ -113,12 +113,12 @@ export interface MapExit {
   lockedFrame?: string
   /** Top-down only. Omit to keep the original cell-centre placement. */
   framePosition?: 'cell'
-  /** W93: draw the exit's frames (closed, open, locked) mirrored about their anchor x, any view. Missing: as drawn. */
+  /** Draw the exit's frames (closed, open, locked) mirrored about their anchor x, any view. Missing: as drawn. */
   frameFlip?: true
   link?: RoomExitLink
-  /** More rooms this door may lead to besides `link` (W156 J1): a run keeps one of them all. */
+  /** More rooms this door may lead to besides `link`: a run keeps one of them all. */
   moreLinks?: { room: string; exit: string; roomTitle?: string }[]
-  /** What going through this door gives, once a run (W156 J1). */
+  /** What going through this door gives, once a run. */
   reward?: { asset: string; role?: 'key' }
   /** When a closed exit opens in play: all enemies down, a placed prop used, or a key spent. */
   opens?: 'enemy-clear' | 'switch' | 'key'
@@ -126,7 +126,7 @@ export interface MapExit {
   switch?: number
   /** Side rooms: while closed it blocks the way over it too, up to the first blocked cell. Missing: only its own cell. */
   tall?: true
-  /** W183: going through this door ends the game. Not with a link or a reward: a door that has both follows its link (`endsGame`). */
+  /** Going through this door ends the game. Not with a link or a reward: a door that has both follows its link (`endsGame`). */
   end?: true
 }
 
@@ -174,7 +174,7 @@ export interface MapV2 extends MapLayout {
    * `override`: this enemy's own values. Missing ones come from the character's settings.
    * `spawn`, only with the tag 'spawn': enemies come in here one after another; `asset` is then the first of them.
    * `talk`, not for the hero, enemies and bosses: what this character says.
-   * `end`, only for an enemy or a boss: the game is won when this one falls (W183).
+   * `end`, only for an enemy or a boss: the game is won when this one falls.
    */
   actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
   items?: { asset: string; at: Point; order: number; role?: 'key' }[]
@@ -191,7 +191,7 @@ export interface MapV2 extends MapLayout {
   rest?: Point
   pictures?: MapPicture[]
 }
-/** M41: baked water blocks drawn over map-ground.png. One row per block, one column per cut. */
+/** Baked water blocks drawn over map-ground.png. One row per block, one column per cut. */
 export const MAP_GROUND_MOTION = 'map-ground-motion.png'
 export interface MapGroundMotion {
   version: 1
@@ -299,13 +299,13 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
 }
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
 export const isRoomSize = (value: unknown): value is Point => point(value) && value.every((n) => n >= 8 && n <= 128)
-/** W60d: a new room starts one game screen big, in whole cells (side 384×216 at 16px → 24×14). Quarter rooms keep their own default. */
+/** A new room starts one game screen big, in whole cells (side 384×216 at 16px → 24×14). Quarter rooms keep their own default. */
 export function screenRoomSize(view: CameraView, tileSize: number, screen: readonly [number, number]): Point | undefined {
   if (view === 'quarter' || !(tileSize > 0)) return undefined
   const cells = screen.map((pixels) => Math.min(128, Math.max(8, Math.ceil(pixels / tileSize))))
   return [cells[0], cells[1]]
 }
-/** Views with wall sets (W93: top-down too; side view has none). */
+/** Views with wall sets (top-down too; side view has none). */
 export const wallView = (view: unknown): boolean => view === 'quarter' || view === 'top-down'
 export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && isRoomSize(v.size) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (wallView(v.view) || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
@@ -329,7 +329,7 @@ export function roomDimensionLabel(map: Parameters<typeof mapCanvas>[0]): string
 /** Top-left of the tile's bounding box; quarter view uses the same diamond as tilesets. */
 export const mapCellPosition = (s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, x: number, y: number): Point => s.view === 'quarter' ? [Math.round((x - y + s.size[1] - 1) * s.tileSize / 2), Math.round((x + y) * mapTileHeight(s) / 2)] : [x * s.tileSize, y * s.tileSize]
 
-/** W96: wall and frame share a top-left. Round the floor first, even when T/4 is a half pixel. */
+/** Wall and frame share a top-left. Round the floor first, even when T/4 is a half pixel. */
 export function quarterBoxPositions(s: Pick<MapSettings, 'size' | 'tileSize'>, u: number, v: number) {
   const floor = mapCellPosition({ ...s, view: 'quarter' }, u, v)
   const wall: Point = [floor[0], floor[1] - quarterBoxGeometry(s.tileSize).highHeight]

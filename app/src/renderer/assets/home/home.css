@@ -1,4 +1,4 @@
-/* 에셋 목록 · 새 에셋 · 에셋 한 장 (Assets.dc.html, NewAsset.dc.html, AssetRunning.dc.html): spacing and type tokens only. */
+/* 에셋 목록 · 새 에셋 · 에셋 한 장: spacing and type tokens only. */
 .assets-home, .new-asset { flex: 1; min-width: 0; height: calc(100vh - 44px); overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
 /* 에셋 목록 (ux-redesign U0): 화면 머리 stays; only the list below it scrolls. */
 .assets-home:not(.placeholder) { padding: 0; gap: 0; overflow: hidden; }
@@ -30,21 +30,16 @@
 .ah-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ah-meta { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-width: 0; }
 .ah-meta .caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* W96 clip: one line each, so cards keep their height; the task line starts with the next step (AssetsHome nextFirst). */
+/* One line each, so cards keep their height; the task line starts with the next step (AssetsHome nextFirst). */
 .ah-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ah-empty { padding: 60px 16px; color: var(--fog); text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
-
 
 /* 에셋 한 장: a message in place of the review screen (loading, unreadable spec). */
 .ap-message { padding: var(--space-5) var(--space-6); }
 .ap-notice { margin: 0; }
 
 /* 새 에셋 */
-.na-kinds { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.na-kinds button, .na-choice { border: 1px solid var(--graphite); border-radius: var(--radius-pill); background: transparent; color: var(--white); padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer; }
-.na-kinds button:disabled { opacity: 0.55; cursor: default; }
-.na-kinds button small { display: block; color: var(--fog); }
-.na-kinds button[aria-pressed='true'] { background: var(--graphite); border-color: var(--graphite); color: var(--white); }
+.na-choice { border: 1px solid var(--graphite); border-radius: var(--radius-pill); background: transparent; color: var(--white); padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer; }
 /* 새 에셋 (Asset-New.dc.html): 화면 머리, then two columns of fields on one screen and 진행 순서 in the side panel. */
 .new-asset.review-screen { padding: 0; gap: 0; overflow: hidden; }
 .na-form { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: var(--space-5); padding: var(--space-5) var(--space-6); }
@@ -56,12 +51,6 @@
 .na-summary > button + button::before { content: '·'; display: inline-block; margin-right: var(--space-2); color: var(--fog); }
 .na-column { min-width: 0; display: flex; flex-direction: column; gap: var(--space-5); }
 .na-links { display: flex; gap: var(--space-5); align-items: center; flex-wrap: wrap; }
-.na-order ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); counter-reset: step; }
-.na-order li { display: grid; gap: 2px; counter-increment: step; padding-left: 22px; position: relative; }
-.na-order li::before { content: counter(step); position: absolute; left: 0; top: 0; color: var(--fog); }
-.na-who { display: flex; justify-content: space-between; gap: var(--space-2); color: var(--pearl); font-weight: 400; }
-b.na-who { color: var(--white); }
-.na-who > span { flex: none; color: var(--fog); font-size: var(--text-sm); }
 @media (max-width: 1279px) { .na-form { gap: var(--space-5) var(--space-5); padding: var(--space-4); } }
 .na-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .na-field > .na-label { font-weight: 600; }
@@ -70,33 +59,15 @@ b.na-who { color: var(--white); }
 .na-batch-head > .na-batch-lock { margin: 0; }
 .na-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 .na-row > .na-field { flex: 1 1 200px; min-width: 0; }
-.na-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
-.na-cards button { border: 1px solid var(--graphite); border-radius: var(--radius-card); background: transparent; color: var(--pearl); padding: var(--space-2); font: inherit; cursor: pointer; text-align: center; }
-.na-cards button[aria-pressed='true'] { border-color: var(--graphite); background: var(--graphite); color: var(--white); }
-.na-facts { display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--fog); }
-.na-skeleton { display: flex; gap: var(--space-4); align-items: flex-start; flex-wrap: wrap; }
-.na-skeleton-pick { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.na-skeleton-edit { align-self: flex-start; }
-.na-height-comparison { margin: 0; max-width: 256px; }
-.na-height-figures { position: relative; display: flex; align-items: flex-end; justify-content: space-evenly; gap: var(--space-2); background: white; border-bottom: 1px solid var(--fog); overflow: hidden; }
-.na-height-tile { display: block; height: 6px; border: 1px solid currentColor; border-top: 0; }
-.na-height-figures > img { image-rendering: pixelated; object-fit: fill; }
-.na-height-comparison figcaption { display: grid; margin-top: var(--space-1); }
 .na-field .caption[data-bad='true'] { color: var(--white); }
-.na-weapon-reason { min-height: 1lh; }
 .na-style { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .na-style button[aria-expanded='true'] { border-color: var(--white); }
 .na-style-edit { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; padding: var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); }
 .na-options { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .na-options label { display: flex; gap: var(--space-1); align-items: center; }
-.na-check { display: flex; gap: var(--space-2); align-items: center; font-weight: 600; cursor: pointer; }
 .na-link { align-self: flex-start; border: 0; background: transparent; color: var(--white); text-decoration: underline; padding: var(--space-1) 0; font: inherit; cursor: pointer; }
 .na-problems { margin: 0; padding: var(--space-3); border: 1px solid var(--pearl); border-radius: var(--radius-card); display: grid; gap: var(--space-1); }
 .na-problems p { margin: 0; }
-.na-blocked { display: grid; gap: var(--space-1); }
-.na-blocked strong { color: var(--white); }
-.na-blocked p { margin: 0; }
-.na-blocked .na-link { padding: 0; }
 
 .na-batch { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .na-batch th, .na-batch td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--charcoal); vertical-align: top; }
@@ -118,19 +89,3 @@ b.na-who { color: var(--white); }
 .na-warn { color: var(--pearl); }
 /* 자세히 정하기 in the side panel (2026-11-25): its title and 닫기, then the editors. */
 .na-detail-panel { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-
-.na-sketch[hidden] { display: none; }
-.na-sketch > summary { cursor: pointer; }
-.na-sketch-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.na-sketch-tools label { display: flex; align-items: center; gap: 4px; }
-.na-sketch-tools [aria-pressed="true"] { outline: 1px solid currentColor; }
-.na-sketch-canvas {
-  display: block;
-  width: min(100%, 320px);
-  height: auto;
-  touch-action: none;
-  cursor: crosshair;
-  outline: 1px solid #8888;
-  background: repeating-conic-gradient(#d8d8d8 0% 25%, #eee 0% 50%) 0 0 / 20px 20px;
-}
-.na-sketch-save { margin-top: 8px; }

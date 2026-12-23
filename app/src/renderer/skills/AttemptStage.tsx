@@ -1,5 +1,6 @@
 import { effectImageSources } from '../gym/playDraw'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { errorText } from '../input'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { findSkillMotion, AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
@@ -144,7 +145,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const firstSide = focus ? (focus.show === 'result' ? 'mine' : 'other') : mine ? 'mine' : 'other'
   const [compare, setCompare] = useState<string>(firstCompare)
   const [side, setSide] = useState<'mine' | 'other'>(firstSide)
-  // A new result (or a replay Workbench MCP asked for) starts the stage over (V3 re-review P2): in a frame only the stage
+  // A new result (or a replay Workbench MCP asked for) starts the stage over: in a frame only the stage
   // is keyed by it, so the side panel and the foot keep what is being written.
   const stageKey = `${attempt.record.id}:${attempt.result?.savedAt ?? 'waiting'}:${focus?.nonce ?? 0}`
   const seen = useRef(stageKey)
@@ -155,6 +156,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
     setSide(firstSide)
     setUnderTab('play')
   }, [stageKey, firstCompare, firstSide])
+  const [sheetProblem, setSheetProblem] = useState('')
   const [sheets, setSheets] = useState<ReadonlyMap<string, string>>(new Map())
   const [soundOn, setSoundOn] = useState(false)
   const [attachedOn, setAttachedOn] = useState(false)
@@ -168,7 +170,8 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const views = useCharacters(gameId, assetNames)
   useEffect(() => {
     let alive = true
-    void window.wb.listPlayAssets(gameId).then((list) => { if (alive) setSheets(new Map(list.effects.flatMap(effectImageSources))) })
+    window.wb.listPlayAssets(gameId).then((list) => { if (alive) { setSheets(new Map(list.effects.flatMap(effectImageSources))); setSheetProblem('') } },
+      (error: unknown) => { if (alive) setSheetProblem(errorText(error)) })
     return () => { alive = false }
   }, [gameId])
   const play: StagePlay | null = useMemo(() => bundle ? { skill: bundle.skill, effects: new Map(bundle.effects.map((effect) => [effect.id, effect])), sheets } : null, [bundle, sheets])
@@ -177,6 +180,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   if (conditions.combat && assetNames.some((name) => name && !(name in views))) return alone(<p className="caption" role="status">전투 장면 에셋 읽는 중</p>)
   const aView = bundle ? views[bundle.skill.character] ?? null : null
   const tView = views[conditions.target.name] ?? null
+  const sheetNote = sheetProblem && <span className="caption fx-problem" role="alert">이펙트 그림을 읽지 못했습니다. {sheetProblem}</span>
   const weaponLabel = conditions.combat && item
     ? <span className="caption">{aView?.displayName ?? bundle?.skill.character} · 들고 있는 무기: {item.displayName ?? item.name}</span>
     : null
@@ -197,6 +201,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
         {others.map((item) => <option key={item.record.id} value={item.record.id}>결과 {item.record.n}</option>)}
       </select>
       <span className="view-gap" />
+      {sheetNote}
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(event) => { if (event.target.checked) sound.unlock(); setSoundOn(event.target.checked) }} />합성 타격음</label>}
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(event) => { if (event.target.checked) attachedAudio.unlock(); setAttachedOn(event.target.checked) }} />붙인 소리 듣기</label>}
     </>
@@ -244,6 +249,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
     </div>
     {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀜 · {attempt.changedFiles.join(', ')} · 다시 요청</p>}
     {!mine && <p className="caption">결과 없음 · 요청하기 전 값</p>}
+    {sheetNote}
     {weaponLabel}
     {conditions.combat && bundle ? <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} item={item} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
       control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead}

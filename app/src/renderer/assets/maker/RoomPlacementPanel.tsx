@@ -3,13 +3,13 @@ import { StageValue } from './RoomStageParts'
 import { RoomPicks, type RoomPick } from './RoomPicks'
 import { RoomTalk } from './RoomTalk'
 import { RoomSpawnLine } from './RoomSpawnLine'
+import { roomAssetName, RoomThumb, type RoomAsset } from './RoomThumb'
 import { newSpawn, withActorTag, withSpawn } from './spawnEdit'
 import { changeBy, changedBy, changeTo, withHits, withPropChange } from './propChangeEdit'
 import { PROP_STATE_NAMES, propSizeLabel, type PropChange, type PropState } from '../../../shared/maker/prop'
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { actorEndsGame, canEndGame, canTalk, endsGame, exitLinks, type MapExit, type MapFacing, type MapPass, type RoomExitLink } from '../../../shared/maker/map'
-import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
 import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
@@ -17,28 +17,10 @@ import { formatGameScale } from '../assetScale'
 import { exitPictureFits, exitPicturesNote } from '../../../shared/maker/roomWalls'
 import type { CameraView } from '../../../shared/maker/kinds'
 
-export type RoomAsset = { kind: RoomItem['kind']; name: string }
-export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'actors'>, { kind, name }: RoomAsset): string {
-  return (kind === 'prop' ? room.props[name] : kind === 'item' ? room.items?.[name] : room.actors[name])?.displayName || name
-}
-
 export const roomAssetDrag = 'application/x-workbench-room-asset'
 
 const passes: Record<MapPass, string> = { walk: '다닐 수 있음', block: '막힘', platform: '발판', hazard: '위험' }
 const kindNames = { actor: '캐릭터', prop: '소품', item: '아이템' } as const
-
-/** A registered picture drawn whole inside a fixed square, in whole pixels where it fits. */
-export function RoomThumb({ image, size, mirrored }: { image: RoomImage; size: number; mirrored?: boolean }) {
-  const fit = Math.min(size / image.width, size / image.height)
-  const scale = fit >= 1 ? Math.floor(fit) : fit
-  return <span className="room-thumb" style={{ width: size, height: size }}>
-    <canvas aria-hidden="true" width={image.width} height={image.height}
-      style={{ width: image.width * scale, height: image.height * scale, transform: mirrored ? 'scaleX(-1)' : undefined }}
-      ref={(canvas) => {
-        canvas?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
-      }} />
-  </span>
-}
 
 /** 「키 52px · 기준의 1.18배」 for a character at a scale, or nothing when its drawn height is unknown. */
 export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterReferenceHeight'>, asset: string, scale: number): { height: number; label: string } | null {
@@ -107,7 +89,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
   </section>
 }
 
-/** W163 H1: what a chest or a jar turns into, by what, and what comes out of it. */
+/** What a chest or a jar turns into, by what, and what comes out of it. */
 /** What a chest or a jar changes to, and what is in it: the part changed often, in the bar. */
 function PropChangeBar({ now, states, room, disabled, change }: {
   now: PropChange | undefined; states: readonly PropState[]; room: RoomSnapshot; disabled: boolean; change: (next: PropChange | undefined) => void
@@ -161,7 +143,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   change: (next: RoomPlacement) => void; front: (next: boolean) => void; duplicate: () => void; remove: () => void
   /** What is seldom changed, unfolded under the bar. */
   detail: boolean; onDetail: (open: boolean) => void
-  /** Said once, right after placing a character or item (W65d). */
+  /** Said once, right after placing a character or item. */
   placedNote?: string
   /** 나는 적: it stays at the height it is placed at. */
   flies?: boolean
@@ -188,7 +170,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   const states = prop && room.props[prop.name]?.states
   const height = actor ? roomActorHeight(room, actor.asset, actor.scale) : null
   const left = (actor ?? prop)?.facing === 'left'
-  // Only 「왼쪽」 is written; without a value a character or a prop looks as drawn (W60e).
+  // Only 「왼쪽」 is written; without a value a character or a prop looks as drawn.
   const look = (side: 'left' | 'right') => {
     const turned = <T extends { facing?: MapFacing }>({ facing: _facing, ...rest }: T) => side === 'left' ? { ...rest, facing: 'left' as const } : rest
     if (actor) change({ ...map, actors: map.actors.map((value, index) => index === item.index ? turned(value) : value) })
@@ -342,15 +324,15 @@ const doorPictures = [
 ] as const
 
 export function RoomExitFields({ exit, label, view, choices, props, condition, preview, disabled, position, flip, onId, onFrame, onNewProp }: {
-  /** label: what the editor shows for this exit (「출구 1」), the placeholder while it keeps the name the editor gave (W65d). */
+  /** label: what the editor shows for this exit (「출구 1」), the placeholder while it keeps the name the editor gave. */
   exit: Pick<MapExit, 'id' | 'frame' | 'openFrame' | 'lockedFrame' | 'opens'>; label?: string; disabled: boolean
-  /** B21 (W99): the room's view, to put the frames that fit first and say when a picked one does not. */
+  /** The room's view, to put the frames that fit first and say when a picked one does not. */
   view?: CameraView
   choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
   condition?: ReactNode
   preview?: { picture: RoomExitPicture; change: (picture: RoomExitPicture) => void }
   position?: { value: MapExit['framePosition']; change: (value: MapExit['framePosition']) => void }
-  /** W93 review 4: mirrors every door picture (`frameFlip`), for a wall the editor cannot read. */
+  /** Mirrors every door picture (`frameFlip`), for a wall the editor cannot read. */
   flip?: { value: boolean; change: (value: boolean) => void }
   onId: (id: string) => void; onFrame: (key: RoomExitPicture, name: string) => void; onNewProp?: () => void
 }) {
@@ -386,7 +368,7 @@ export function RoomExitFields({ exit, label, view, choices, props, condition, p
         </div>
       })}
     </fieldset>
-    {/* B21 (W99): the note keeps its place, two lines high, while pictures are picked (review 12, 13: also with only plain props). */}
+    {/* The note keeps its place, two lines high, while pictures are picked (also with only plain props). */}
     {view && hasChoices && <p className="room-reason" role="status" style={{ minHeight: '2lh' }}>{pictureNote}</p>}
     {(position || flip) && <dl className="room-picked-rows">
       {position && <>
@@ -415,12 +397,12 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: 
   exit: MapExit; rooms: RoomLinkRoom[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
   openRoom?: (room: RoomLinkRoom) => void
 }) {
-  // Choosing only the room saves too (W60e): the arrival exit can come later, even from an exit placed there afterwards.
+  // Choosing only the room saves too: the arrival exit can come later, even from an exit placed there afterwards.
   const destination = roomExitDestination(rooms, exit.link)
-  // B22 (W99): the arrival exit was removed there. The link stays as saved and leads nowhere until an exit is picked.
+  // The arrival exit was removed there. The link stays as saved and leads nowhere until an exit is picked.
   const gone = roomExitArrivalGone(rooms, exit.link)
   const room = destination ?? gone
-  // W99 g1 review 5: the linked room is not in the list (removed, old format). The link stays as saved and is shown as such.
+  // The linked room is not in the list (removed, old format). The link stays as saved and is shown as such.
   const missing = roomExitRoomMissing(rooms, exit.link) ? exit.link : undefined
   const missingTitle = missing && (missing.roomTitle ?? missing.room)
 
@@ -448,7 +430,7 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: 
   </div>
 }
 
-/** 「여기서 게임 끝」 (W183). A door that leads somewhere or gives something first shows what choosing it takes away. */
+/** 「여기서 게임 끝」. A door that leads somewhere or gives something first shows what choosing it takes away. */
 export function RoomExitEnd({ exit, rooms, items, disabled, change }: {
   exit: MapExit; rooms: RoomLinkRoom[]; items: RoomSnapshot['items']; disabled: boolean; change: (end: boolean) => void
 }) {

@@ -172,7 +172,7 @@ const RUN_BADGES: Record<RunOutcome, BadgeView> = {
 }
 
 /**
- * Result badge: pass → 통과 (done), fail → 실패 (attention), not_triggered → 조건 미발생 (review),
+ * Result badge: pass → 통과 (done), fail → 실패 (attention), not_triggered → 조건 미발생,
  * error → 오류 (attention), no_judge → 미확인 (notyet).
  */
 export function runBadge(outcome: RunOutcome): BadgeView {
@@ -347,7 +347,7 @@ function uncheckedSub(item: GymItemFacts): RichText {
 
 /**
  * Gym list status (badge + sub-line):
- * ① any saved input mapChanged → 맵 바뀜 (review), sub `저장한 뒤 맵이 바뀌었습니다`;
+ * ① any saved input mapChanged → 맵 바뀜, sub `저장한 뒤 맵이 바뀌었습니다`;
  *    any not_reproduced → 재현 안 됨 (attention), sub from its latest run (reasonShort).
  * ② the most recent of {latest automatic result, latest human verdict}:
  *    automatic = worst over saved inputs' latest runs (error > fail > not_triggered > pass), or noInputRun;

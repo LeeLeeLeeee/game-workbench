@@ -60,7 +60,7 @@ export interface EffectPreviewParts { view: ReactNode; stage: ReactNode; read: R
 
 type PreviewMode = 'original' | 'actors' | 'map'
 
-/** Sentences the preview used to show, for "?". */
+/** The sentences the preview shows in "?". */
 export const EFFECT_PREVIEW_HELP = [
   '원본 크기의 십자 표시는 이펙트가 붙는 위치입니다. 시간 막대를 끌면 그 순간에 멈춥니다.',
   '‘거미와 기사’는 이 이펙트를 쓰는 스킬이 있을 때, ‘게임 바닥’은 등록한 맵이 있을 때 켜집니다.',
@@ -74,7 +74,7 @@ export function EffectPreview(props: EffectPreviewProps) {
     <div className="fx-stage-bar fx-effect-choices">{view}</div>
     {stage}
     {canvas && <div className="fx-transport pa-transport fx-effect-transport">{read}</div>}
-    {/* This panel has no "?" of its own (V2 review P3-8): the cross is named beside the preview, as before. */}
+    {/* This panel has no "?" of its own: the cross is named beside the preview, as before. */}
     {canvas && <p className="caption">십자 표시가 이펙트가 붙는 위치</p>}
     {under}
   </div>

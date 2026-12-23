@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
+import { openAssetPictures } from '../fixtures/asset-pictures'
 import { MANUAL_AGENTS } from './agents-off'
 
 // W196: closing the app or a screen never drops an edit in silence.
@@ -62,6 +63,26 @@ test('quitting right after a skill edit saves it', async () => {
   expect(status()).toBeUndefined()
   await app.close()
   expect(status()).toMatchObject({ kind: 'ice' })
+})
+
+test('quitting while a typed number is still in its pause saves it', async () => {
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await openAssetPictures(page, 'hunter')
+  const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  await screen.getByRole('tab', { name: '효과' }).click()
+  const side = screen.getByRole('complementary', { name: '옆 패널' })
+  await side.getByRole('button', { name: '떨기', exact: true }).click()
+  const file = join(game, 'assets/characters/hunter/asset-effects.json')
+  const saved = (): string => { try { return readFileSync(file, 'utf8') } catch { return '' } }
+  await expect.poll(saved).toContain('shake')
+  const number = side.getByRole('spinbutton').first()
+  const next = Number(await number.inputValue()) + 1
+  const before = saved()
+  await number.fill(String(next))
+  expect(saved()).toBe(before)
+  await app.close()
+  const values = Object.values((JSON.parse(saved()) as { targets: Record<string, { values: Record<string, unknown> }[]> }).targets['공격'][0].values)
+  expect(values).toContain(next)
 })
 
 test('quitting right after a settings edit saves it', async () => {

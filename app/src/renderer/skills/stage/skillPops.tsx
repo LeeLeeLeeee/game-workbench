@@ -107,7 +107,7 @@ const WINDOW_SAID: Record<edit.WindowKey, string> = { warn: '맞는 자리를 �
 
 export function TimelinePop({ what, context }: { what: TimelinePick; context: PopContext }) {
   const { skill, change, close, result, durations, hitAt, plays, effects, item, targetName, onPick, notes } = context
-  const pieces = skill.feedbacks ?? [], events = skill.motionEvents ?? []
+  const pieces = skill.feedbacks ?? []
   const sounds = (plays.sounds ?? []).filter(({ sound, problem }) => sound && !problem)
   const drop = (run: (now: SkillFile) => SkillFile): ReactNode => word('빼기', () => { close(); change(run) })
   const unavailable = (kind: FeedbackKind): string | null => kind === 'effect' && !effects.size ? '이펙트 없음' : kind === 'sound' && !sounds.length ? '소리 없음' : null
@@ -164,7 +164,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
     }
     case 'piece': case 'event': {
       const setPieces = (feedbacks: Feedback[]): void => change((now) => ({ ...now, feedbacks }))
-      return <Detail skill={skill} pick={what} editable lockedReason="" result={result} unavailable={unavailable} damageOf={(group) => damageForGroup(skill, group)} addPiece={addPiece}
+      return <Detail skill={skill} pick={what} editable lockedReason="" unavailable={unavailable} damageOf={(group) => damageForGroup(skill, group)} addPiece={addPiece}
         options={{ effects: [...effects.values()].map(({ id, name }) => ({ id, name })), sounds: sounds.map(({ id, sound }) => ({ id, name: sound?.name ?? id })), targetName, item }}
         setPiece={(index, patch) => setPieces(pieces.map((one, at) => at === index ? { ...one, ...patch } as Feedback : one))} setPieces={setPieces}
         setEvents={(motionEvents: MotionEvent[]) => change((now) => ({ ...now, motionEvents }))} onChange={(patch) => change((now) => ({ ...now, ...patch }))}

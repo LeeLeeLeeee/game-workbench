@@ -10,7 +10,7 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   onReclassify?: (tileset: string) => void
 }) {
   const [assets, setAssets] = useState<MapAssets | null>(null)
-  // W60d: the room's own tileset, linked when the colour table opened, starts chosen.
+  // The room's own tileset, linked when the colour table opened, starts chosen.
   const [kit, setKit] = useState(() => (draft.links.find(({ name }) => map.tilesets.includes(name)) ?? draft.links[0])?.name ?? '')
   /** A linked tileset shows one line until 「연결 바꾸기」 opens its pickers. */
   const [changing, setChanging] = useState(false)

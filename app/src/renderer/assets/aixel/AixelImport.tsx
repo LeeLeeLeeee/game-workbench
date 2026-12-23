@@ -10,6 +10,7 @@ import { aixelBundleLabel, usesAixelRoomFormat } from '../../../shared/aixelImpo
 import { fitBodyBoxes } from '../../../shared/bodyBox'
 import type { FrameBox } from '../../../shared/combat'
 import { errorText } from '../../input'
+import { playerCuts } from './playerClock'
 import { answerAllowed, carryAnswers } from './carry'
 import { AixelOpenButton, AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
@@ -75,7 +76,7 @@ export function listOrder(rows: AixelLibraryEntry[]): { row: AixelLibraryEntry |
   return out
 }
 
-/** B08 (W99): how many cells of a 문틀 벌 the game has, of those the library holds, and the new ones still to bring in. */
+/** How many cells of a 문틀 벌 the game has, of those the library holds, and the new ones still to bring in. */
 export function doorSetCount(entries: AixelLibraryEntry[], set: string): { installed: number; total: number; missing: AixelLibraryEntry[] } {
   const cells = entries.filter((row) => row.doorSet?.assetId === set)
   return { installed: cells.filter((row) => row.installed).length, total: cells.length, missing: cells.filter((row) => row.status === 'new') }
@@ -118,7 +119,7 @@ export function pickInFilter(entries: AixelLibraryEntry[], filter: ImportFilter,
   return rows[0]?.source.assetId ?? null
 }
 
-/** s2-F15 (W99): when every bundle was made with another game's profile, the games they were sent for. */
+/** s2-F15: when every bundle was made with another game's profile, the games they were sent for. */
 export function otherProfilesLine(others: Extract<AixelLibraryScreen, { state: 'ready' }>['otherProfiles']): string {
   const counts = new Map<string, number>()
   for (const { profile } of others) counts.set(profile, (counts.get(profile) ?? 0) + 1)
@@ -126,7 +127,7 @@ export function otherProfilesLine(others: Extract<AixelLibraryScreen, { state: '
 }
 
 /**
- * 구성안 4 (W99): one warning stays open; two or more fold under their count. A bundle not brought in (blocked, failed,
+ * 구성안 4: one warning stays open; two or more fold under their count. A bundle not brought in (blocked, failed,
  * a version to pick) is never a `warning` and stays open (review b2).
  */
 export function warningsFold(problems: Pick<BatchProblem, 'text' | 'warning'>[]): { open: string[]; folded: string[] } {
@@ -191,7 +192,7 @@ function useImage(gameId: string, ref: AixelImageRef | null, thumb = false, stam
     window.wb.aixelImage(gameId, ref, thumb).then((sheet) => { if (live) setLoaded({ key, sheet }) },
       () => { if (live) setLoaded(null) })
     return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key covers the image request
+    // The key covers the image request
   }, [key])
   return loaded?.key === key ? loaded.sheet : null
 }
@@ -216,7 +217,7 @@ function Thumb({ gameId, entry, stamp }: { gameId: string; entry: AixelLibraryEn
 
 /**
  * Effect thumbnails read their sheets one row at a time, so an import plan asked meanwhile waits behind one row at
- * most (M53 review: 24 big 스킬 그림 묶음 held a plan back for seconds).
+ * most (24 big 스킬 그림 묶음 held a plan back for seconds).
  */
 let thumbTurn: Promise<unknown> = Promise.resolve()
 /** An import plan being read, and a moment after it to draw it: thumbnail turns wait for it. */
@@ -250,7 +251,7 @@ function useSeen(ref: RefObject<Element | null>): boolean {
 }
 
 /**
- * M53: a value effect or a 스킬 그림 묶음 drawn like the asset list draws effects, in the same 64px box. Its sheets are
+ * A value effect or a 스킬 그림 묶음 drawn like the asset list draws effects, in the same 64px box. Its sheets are
  * read only once the row is in view, in turn with the other rows.
  */
 function EffectRowThumb({ gameId, effect, stamp }: { gameId: string; effect: NonNullable<AixelLibraryEntry['effect']>; stamp: string }) {
@@ -271,7 +272,7 @@ function EffectRowThumb({ gameId, effect, stamp }: { gameId: string; effect: Non
       setImages({ sheet: loaded.find(([file]) => file === 'sheet.png')?.[1] ?? null, layers })
     })
     return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key covers the sheet paths
+    // The key covers the sheet paths
   }, [gameId, key, stamp, seen])
   return <span ref={box} className="ai-frame ai-effect-thumb" style={{ width: 64, height: 64 }}>
     {images && <EffectThumb effect={effect.file} sheet={images.sheet} layerImages={images.layers} size={58} transparent />}
@@ -286,7 +287,7 @@ function motionLabel(name: string | null): string {
   return use ? MOTION_USE_LABEL[use] : name ?? ''
 }
 
-/** A choice's title also names the motion as the bundle does when the two differ: `idle` and `대기` can both be in one bundle (W77 GG review). */
+/** A choice's title also names the motion as the bundle does when the two differ: `idle` and `대기` can both be in one bundle. */
 function choiceMotionLabel(name: string | null): string {
   const label = motionLabel(name)
   return name && name !== label ? `${label} · ${name}` : label
@@ -309,24 +310,26 @@ function MotionPlayer({ gameId, plan, compare }: {
   const gameRef = motion?.file?.images?.game ?? null
   const game = useImage(gameId, gameRef, false, motion?.file?.game ?? null)
   const reserveCompare = playable.some((entry) => entry.file?.images?.game)
-  const [frame, setFrame] = useState(0)
+  const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(true)
   const frames = motion?.frames ?? 0
   const canPlay = Math.max(frames, gameRef?.frameCount ?? 0) > 1
-  const index = frames > 0 ? frame % frames : 0
-  const ms = motion?.durations?.[index] ?? DEFAULT_FRAME_MS
+  const durations = Array.from({ length: Math.max(1, frames) }, (_, i) => motion?.durations?.[i] ?? DEFAULT_FRAME_MS)
+  const gameDurations = plan.motions.find((pair) => pair.bundleName === motion?.name)?.gameDurations ?? null
+  const { bundle: index, game: gameIndex, next } = playerCuts(time, durations, gameDurations, gameRef?.frameCount ?? 1)
+  const ms = durations[index]
   useEffect(() => {
     if (!playing || !canPlay) return
-    const timer = setTimeout(() => setFrame((at) => at + 1), ms)
+    const timer = setTimeout(() => setTime(next), next - time)
     return () => clearTimeout(timer)
-  }, [playing, canPlay, ms, frame, motion?.name])
+  }, [playing, canPlay, time, next, motion?.name])
   if (!motion) return null
-  const pick = (name: string): void => { setPicked(name); setFrame(0) }
+  const pick = (name: string): void => { setPicked(name); setTime(0) }
   return <section className="ai-card ai-play" aria-label="동작 재생">
     <header><b>동작 재생</b>{!gameRef && <span className="ai-sub">aixel {aixelBundleLabel(plan.source.exportVersion)}</span>}</header>
     <div className="ai-play-body">
       {reserveCompare ? <PictureComparison game={game} bundle={sheet} canCompare={!!gameRef} box={144}
-        gameIndex={game ? frame % game.frameCount : 0} bundleIndex={index} /> : <Frame sheet={sheet} index={index} box={144} />}
+        gameIndex={gameIndex} bundleIndex={index} /> : <Frame sheet={sheet} index={index} box={144} />}
       <div className="ai-play-side">
         <div className="ai-play-motions" role="group" aria-label="재생할 동작">
           {playable.map((m) => <button key={m.name} type="button" aria-pressed={m.name === motion.name} onClick={() => pick(m.name)}>{motionLabel(m.name)} {m.frames}컷<Picked on={m.name === motion.name} /></button>)}
@@ -776,7 +779,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const filterRef = useRef<Filter>('all')
   filterRef.current = filter
   const [selected, setSelected] = useState<string | null>(focus ?? null)
-  /** s2-F09 (W99): the asset last picked on purpose (not by a filter), shown again when a filter lists it. */
+  /** s2-F09: the asset last picked on purpose (not by a filter), shown again when a filter lists it. */
   const lastPicked = useRef<string | null>(focus ?? null)
   const requested = useRef(focus && requestedVersion ? { assetId: focus, version: requestedVersion, retry: true } : null)
   const [openNotice, setOpenNotice] = useState<string | null>(null)
@@ -787,7 +790,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     lastPicked.current = id
     setSelected(id)
   }
-  /** s2-F08 (W99): the list is brought to the shown row when the screen opens and when a filter shows it again. */
+  /** s2-F08: the list is brought to the shown row when the screen opens and when a filter shows it again. */
   const listRef = useRef<HTMLUListElement>(null)
   const listScrolled = useRef(false)
   const [plan, setPlan] = useState<AixelImportPlan | null>(null)
@@ -946,7 +949,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     const previous = last.current.plan
     if (previous && (!entry || !sameSource(previous.source, entry.source))) { setPlan(null); setAnswers({}) }
     if (entry) void loadPlan(entry)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the picked bundle or its version changes
+    // Reload when the picked bundle or its version changes
   }, [entry?.bundle, entry?.source.exportVersion, gameId, loadPlan, reread, selectedSource])
 
   const planFits = planForEdition(plan, entry)
@@ -991,9 +994,11 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   }, [selected, view, filter])
 
   const pickLibrary = async (): Promise<void> => {
-    const picked = await window.wb.aixelPickLibrary(gameId)
-    if (picked && 'problem' in picked) setLibraryProblem(picked.problem)
-    else if (picked) await read()
+    try {
+      const picked = await window.wb.aixelPickLibrary(gameId)
+      if (picked && 'problem' in picked) setLibraryProblem(picked.problem)
+      else if (picked) await read()
+    } catch (e) { setLibraryProblem(errorText(e)) }
   }
 
   const locateRooms = async (materials: AixelRoomMaterial[]): Promise<void> => {
@@ -1101,7 +1106,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     const target = plan.source.assetId
     const folder = entry.bundle
     setBusy(target)
-    // B19 (W99): the count of an earlier 한꺼번에 가져오기 is not this install's result.
+    // The count of an earlier 한꺼번에 가져오기 is not this install's result.
     setBatchNote('')
     try {
       const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, answers, roomApproval, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
@@ -1259,7 +1264,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     <div className="ai-body">
       <aside className="ai-list">
         <AixelRecoveryNotice recovered={recovery.done} rolledBack={recovery.undone} />
-        {/* 구성안 4 (W99): the counts are on the filter buttons below, not in a second line here. */}
+        {/* 구성안 4: the counts are on the filter buttons below, not in a second line here. */}
         <h3>가져올 수 있는 에셋</h3>
         {/* 7: the count is what one press takes (characters are checked one by one); once that is 0 a line keeps its place. */}
         {batch.ordered.length > 0 ? <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval} onClick={() => void installBatch()}>
@@ -1378,7 +1383,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
 
           {!imported && plan.shadowChange && <p className="ai-warn">{plan.shadowChange}</p>}
           {!imported && plan.notes?.map(note => <p className="ai-sub" key={note}>{note}</p>)}
-          {/* M38: a layer effect plays add blending and timed loops only with the new add-on. */}
+          {/* A layer effect plays add blending and timed loops only with the new add-on. */}
           {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" />}
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}

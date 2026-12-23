@@ -12,7 +12,7 @@ export function isPropLayerPath(path: string): boolean {
   return path === PROP_LAYER_MANIFEST || /^layers\/[a-z0-9-]{1,32}\.png$/.exec(path)?.[0] === path
 }
 
-/** The other looks a prop can change to in play (W159): opened, broken, turned over. One picture each. */
+/** The other looks a prop can change to in play: opened, broken, turned over. One picture each. */
 export const PROP_STATES = ['open', 'broken', 'flipped'] as const
 export type PropState = typeof PROP_STATES[number]
 /** 「…에 열린 그림이 없습니다」. */
@@ -28,7 +28,7 @@ export function readPropStates(raw: Record<string, unknown>): PropState[] | null
     object(value) && Object.keys(value).length === 1 && value.file === `states/${state}.png`)
     ? PROP_STATES.filter((state) => Object.hasOwn(raw.states as object, state)) : null
 }
-/** What makes a placed prop change in play, and what comes of it (map.json `props[].change`, W159). It never changes back. */
+/** What makes a placed prop change in play, and what comes of it (map.json `props[].change`). It never changes back. */
 export interface PropChange {
   to: PropState
   /** 'use': ↑ or Z in front of it. 'hit': an attack. Missing: 'hit' to break it, else 'use'. */
@@ -94,7 +94,7 @@ const isPropGlowSettings = (v: unknown): v is PropGlowSettings => object(v) && O
 const isPropLightSettings = (v: unknown): v is PropLightSettings => isPropGlowSettings(v) && isPresetRange(v.range)
 export const isPropLight = (v: unknown): v is PropLight => object(v) && typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color) &&
   isPropLightRadius(v.radius) && propPoint(v.at)
-/** 「바닥 1×1칸 · 그림 16×48px」: the floor cells a prop stands on and the size of its picture (W60e). */
+/** 「바닥 1×1칸 · 그림 16×48px」: the floor cells a prop stands on and the size of its picture. */
 export const propSizeLabel = ([cols, rows]: Point, [width, height]: Point): string => `바닥 ${cols}×${rows}칸 · 그림 ${width}×${height}px`
 export const isPropSettings = (v: unknown): v is PropSettings => object(v) && (v.light === undefined || isPropLightSettings(v.light)) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.exitFrame === undefined || (v.exitFrame === true && v.footprint.every((n) => n === 1))) && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
 export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision' || k === 'light' || k === 'glow') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.light === undefined || propPoint(v.light)) && (v.glow === undefined || v.glow === null || isPropGlowSettings(v.glow))
@@ -153,7 +153,7 @@ export function finishedPropSettings(prop: PropSettings, output: unknown): Finis
 
 /** W93 door frame fields of a `prop.json` with `exitFrame: true` (export-bundle-spec.md 「문틀 소품」). */
 export type ExitFrameState = 'closed' | 'open' | 'locked'
-/** `exitWallHeight` (W96): the frame of a quarter box wall at its full height or with the front walls low. */
+/** `exitWallHeight`: the frame of a quarter box wall at its full height or with the front walls low. */
 export type ExitWallHeight = 'high' | 'low'
 export interface ExitFrameFields { exitSide: ExitSide; exitState: ExitFrameState; exitSet: string; exitWallHeight?: ExitWallHeight }
 const EXIT_SIDES: readonly unknown[] = EXIT_SIDE_VALUES

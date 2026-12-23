@@ -51,7 +51,7 @@ interface SkillTrial { id: string; A: EffectProfile; B: EffectProfile; saved: st
 
 /**
  * 자유 실험 (FX-Lab.dc.html): the same frame as 스킬 한 장. The scene, the A/B side and 번갈아 보기 in the 보기 줄, the
- * stage with its play line and timeline, and the side panel's tabs 장면 (what used to be the left column), 연출 값, A/B and
+ * stage with its play line and timeline, and the side panel's tabs 장면, 연출 값, A/B and
  * 저장. `frame` gives the way back (스킬·이펙트), where it was opened from, and what setting up an experiment said.
  */
 export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPlayAsset, onExperiment, onRequestMotion, frame }: {
@@ -102,7 +102,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const [skillNotice, setSkillNotice] = useState('')
   /** What the 화면 머리's actions (저장, 에이전트와 다듬기) said, at the side panel's top over any tab and the help (rule 4). */
   const [headNotice, setHeadNotice] = useState('')
-  /** 값 저장's result at the top: what the 저장 tab does next (typing a name, 불러오기, 지우기) replaces it (V2 re-review P3-4). */
+  /** 값 저장's result at the top: what the 저장 tab does next (typing a name, 불러오기, 지우기) replaces it. */
   const [saveNotice, setSaveNotice] = useState('')
   const [storeFailed, setStoreFailed] = useState(false)
   useScreenHelp(LAB_HELP)
@@ -364,7 +364,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     return asNew === null ? `${slot} 값을 스킬 “${skill.name}”에 저장함 · 이펙트 에셋은 그대로` : `새 스킬 ${result.id}로 저장함`
   }
 
-  // Enter = the 주 버튼 (저장 is a decision, V2 review P2-4): not while typing, on a focused control, in an open menu,
+  // Enter = the 주 버튼 (저장 is a decision): not while typing, on a focused control, in an open menu,
   // with the help or a dialog open. Set before the screen's early returns; the 주 버튼 is assigned below.
   const enterRef = useRef<() => void>(() => undefined)
   useEffect(() => {
@@ -401,7 +401,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const switchSlot = (): void => setSlot((current) => current === 'A' ? 'B' : 'A')
 
   // FX-Lab.dc.html: the 주 버튼 saves (the values here, or B into the skill). It shows the 저장 tab, closing the help
-  // that would hide it (V2 review P2-3); its result is also at the side panel's top.
+  // that would hide it; its result is also at the side panel's top.
   const saveHere = (): void => {
     closeHelp?.()
     setSideTab('save')
@@ -593,7 +593,7 @@ export interface SaveForm { name: string; memo: string; pick: Slot | null; probl
 type LabTab = 'scene' | 'values' | 'ab' | 'save'
 const LAB_TABS: readonly { id: LabTab; label: string }[] = [{ id: 'scene', label: '장면' }, { id: 'values', label: '연출 값' }, { id: 'ab', label: 'A/B' }, { id: 'save', label: '저장' }]
 
-/** The sentences 자유 실험 used to show, moved into "?" (FX-Lab.dc.html). */
+/** The sentences 자유 실험 shows in "?" (FX-Lab.dc.html). */
 export const LAB_HELP: ScreenHelp = { topic: 'skill', items: [
   '앱 미리보기 · 실제 충돌 계산 없이 맞음이나 빗나감으로 보여 줌 · 빗나감은 닿기 전에 멈춤',
   'A와 B는 연출 값만 다름 · X로 고칠 쪽 바꾸기',

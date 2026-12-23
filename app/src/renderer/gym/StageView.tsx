@@ -12,9 +12,10 @@ import { ignoreKey } from './keys'
 import { controlTarget } from '../ui/decisionKeys'
 import {
   activeEvents, baseAt, buildTimeline, effectWindows, frameAt, frozenAt, keepTime,
-  layoutStage, motionDurations, phaseOf, resumeFrom, sceneAt, shapeAtScale, unionBox,
+  layoutStage, phaseOf, resumeFrom, sceneAt, shapeAtScale, unionBox,
   type EffectProfile, type Scene, type SceneInput, type StageLayout, type Timeline
 } from './effects'
+import { motionDurations } from '../../shared/motionUse'
 import type { PreviewResult } from '../../shared/skillFeedback'
 import { feedbackProfile, feedbackSounds, feedbackWindows } from '../skills/feedbackPlay'
 import type { Playhead } from './playback'
@@ -191,7 +192,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const tBitmap = useSheetBitmap(tMotion?.sheet.image ?? null)
   const reactionBitmap = useSheetBitmap(reaction?.motion?.sheet.image ?? null)
   const reactionMotion = reaction?.motion
-  const reactionDurations = useMemo(() => reactionMotion ? motionDurations({ ...reactionMotion, frameCount: reactionMotion.sheet.frameCount }) : null, [reactionMotion])
+  const reactionDurations = useMemo(() => reactionMotion ? motionDurations(reactionMotion) : null, [reactionMotion])
   const aInfo = useSheetInfo(aBitmap, aMotion)
   const tInfo = useSheetInfo(tBitmap, tMotion)
   const bitmaps = useOwnedBitmaps(play?.sheets ?? EMPTY_SHEETS)
@@ -200,8 +201,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const aScale = attacker?.scale ?? 1
   const tScale = target?.scale ?? 1
 
-  const durations = useMemo(() => aMotion ? motionDurations({ durations: aMotion.durations, fps: aMotion.fps, frameCount: aMotion.sheet.frameCount }) : null, [aMotion])
-  const targetDurations = useMemo(() => tMotion ? motionDurations({ durations: tMotion.durations, fps: tMotion.fps, frameCount: tMotion.sheet.frameCount }) : null, [tMotion])
+  const durations = useMemo(() => aMotion ? motionDurations(aMotion) : null, [aMotion])
+  const targetDurations = useMemo(() => tMotion ? motionDurations(tMotion) : null, [tMotion])
   const skill = play?.skill
   const radius = useMemo(() => skill && durations && tMotion && view
     ? radiusPreview(skill, durations, targetGap, view, tMotion, tMotion.hurtboxes) : null,
@@ -350,7 +351,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     const owner = target?.closest('[data-stage]')?.getAttribute('data-stage') ?? null
     if (owner !== null ? owner !== stageId : openStages.at(-1) !== stageId) return
     if (event.key === ' ') {
-      // A focused control keeps Space (V2 review P2-5: 모든 값's summary; a timeline frame moves there), except the play
+      // A focused control keeps Space (모든 값's summary; a timeline frame moves there), except the play
       // button, where Space plays and pauses.
       if (controlTarget(target) && target?.closest('.fx-play') === null) return
       event.preventDefault()
@@ -387,7 +388,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{aMotion && scaleNote(aScale)}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.displayName ?? attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}{tMotion && scaleNote(tScale)}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
-        {/* W77 review: the warning stays on every stage, 스킬 화면's too, so a chosen 맞음 is not read as a real hit. */}
+        {/* The warning stays on every stage, 스킬 화면's too, so a chosen 맞음 is not read as a real hit. */}
         <span className="fx-tag">앱 미리보기 · 실제 충돌 계산 아님</span>
         {layout && <span>화면 {formatGameScale(scale)}</span>}
       </div>

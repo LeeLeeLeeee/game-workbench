@@ -7,7 +7,7 @@ function starts(text: string): Set<number> {
 }
 
 /**
- * W96 clip: a long name is cut in the middle, so its last word (「2편」, 「대기」) and the detail after it stay readable.
+ * A long name is cut in the middle, so its last word (「2편」, 「대기」) and the detail after it stay readable.
  * The last word is the one after the last space when it has at most 8 letters (emoji count as one); without one, a
  * number at the end with up to two letters after it (「이야기2편」).
  */

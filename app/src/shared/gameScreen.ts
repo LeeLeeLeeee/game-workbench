@@ -15,7 +15,7 @@ export type GameScreen = {
   ammo?: Placed & { image?: string }
   minimap?: Placed & { width: number }
   damageNumbers?: true
-  /** What the end of the game says (W183). Kept only when it differs from DEFAULT_END_TEXT: an older app refuses the whole file. */
+  /** What the end of the game says. Kept only when it differs from DEFAULT_END_TEXT: an older app refuses the whole file. */
   end?: { text: string }
 }
 

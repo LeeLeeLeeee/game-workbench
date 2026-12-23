@@ -119,7 +119,7 @@ export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomI
 export interface RoomLight { x: number; y: number; color: [number, number, number]; radius: number; flatten: number }
 type LitSprite = { kind: string; x: number; y: number; width: number; prop: { image: RoomImage; light?: PropLight } }
 
-/** map.gd darkens and lights quarter and side rooms, and top-down rooms that have a backdrop (W159). */
+/** map.gd darkens and lights quarter and side rooms, and top-down rooms that have a backdrop. */
 export function roomLit({ view, backdrop }: { view: string; backdrop?: string }): boolean {
   return view === 'quarter' || view === 'side' || !!backdrop
 }

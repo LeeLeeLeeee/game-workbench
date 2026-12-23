@@ -1,4 +1,4 @@
-/* 게임에서 빼기 (W184): where an asset is used, one picture card per place. */
+/* 게임에서 빼기: where an asset is used, one picture card per place. */
 .removal-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 20px; border: 1px solid var(--iron); border-radius: var(--radius-stage); background: var(--charcoal); color: var(--white); }
 .removal-dialog[open] { display: flex; flex-direction: column; gap: 12px; }
 .removal-dialog::backdrop { background: rgb(0 0 0 / 72%); }

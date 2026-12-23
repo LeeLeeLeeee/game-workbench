@@ -84,9 +84,9 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
   pickMotion: (character: string, view: CharacterView | null | undefined, motion: string) => void
   onRequestMotion?: RequestMotion
   gameNames?: ReactNode
-  /** The game's combat view: a top view's first attack box sits at the feet (W8-H0). */
+  /** The game's combat view: a top view's first attack box sits at the feet. */
   view?: CombatView
-  /** Changes the way of attacking for the sheet, which keeps the attack boxes a projectile drops (W8-H1 close check P1-2). */
+  /** Changes the way of attacking for the sheet, which keeps the attack boxes a projectile drops. */
   onWay?: (kind: Delivery['kind']) => void
 }) {
   const delivery = deliveryOf(draft)

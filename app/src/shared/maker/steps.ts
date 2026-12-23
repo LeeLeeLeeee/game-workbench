@@ -46,8 +46,6 @@ export interface StepDef {
   reviewTaskChecks?: readonly string[]
 }
 
-export const PROP_LIGHT_FIX_LABEL = '이 위치, 영역, 빛으로 다시 요청'
-
 const FIX_TEXT: Record<FixType, { fixLabel: string | null; unsentMessage: string | null }> = {
   joints: { fixLabel: '옮긴 관절 위치로 다시 요청', unsentMessage: '바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   cells: { fixLabel: null, unsentMessage: null },
@@ -191,8 +189,6 @@ export const OLD_REQUEST = '예전 방식으로 만든 요청이라 이어서 �
 /** A character spec without `parts` (made before it existed) keeps its joints and parts. */
 export const wantsParts = (spec: Pick<CharacterSpecFile, 'parts'>): boolean => spec.parts !== false
 
-export const QUARTER_PARTS_MESSAGE = '쿼터뷰 캐릭터는 그림까지만 만들 수 있습니다. 관절·부위 만들기를 끄세요.'
-
 /** The steps a new request for this spec lists in its manifest. */
 export function requestSteps(spec: SpecFile): readonly StepDef[] {
   if ('skeleton' in spec) {
@@ -206,8 +202,6 @@ export function requestSteps(spec: SpecFile): readonly StepDef[] {
 const definitions = SUPPORTED_STEP_ORDERS.flat()
 export const ALL_STEPS: readonly StepDef[] = definitions.filter((s, i) => definitions.findIndex((def) => def.id === s.id) === i)
 export const ALL_STEP_IDS: readonly StepId[] = ALL_STEPS.map((s) => s.id)
-
-export const STEP_IDS: readonly StepId[] = STEPS.map((s) => s.id)
 
 export const STEP_STATES: readonly StepState[] = ['pending', 'running', 'needs_review', 'done', 'failed']
 

@@ -17,13 +17,7 @@
 .as-row-meta { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--fog); font-size: 12px; white-space: nowrap; }
 .as-list-gap { flex: 1; }
 .as-list-keys { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 10px; }
-.as-direction-batch { flex: none; }
-.as-direction-batch > div { height: 34px; }
-.as-direction-batch > p { height: 1lh; margin: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-direction-batch dialog :is(h2, p, ul) { margin: 0; }
-.as-run-batch { flex: none; padding: 0 6px; }
-.as-run-batch .as-list-head { padding: 0; }
-.as-run-batch .btn-text { font-size: 12px; }
 
 /* ── 무대: the pictures side by side, captions under them ── */
 .as-stage { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 40px; overflow: hidden; border-radius: var(--radius-stage);
@@ -48,7 +42,7 @@
 .as-frame[aria-pressed='true'] .as-frame-intent { color: var(--pearl); }
 /* Past 8 frames the row keeps its height and scrolls sideways by itself (the band follows the cells' widths). */
 /* Every row keeps 8px for a thin sideways scrollbar. A row of 9+ frames always shows that track (scroll, not auto), so it is
-   as high as the others whether its frames fit or not (V1 review P2-10, re-review P2-4). */
+   as high as the others whether its frames fit or not. */
 .as-strip[data-many] { overflow-x: scroll; }
 .as-strip { padding-bottom: 8px; }
 .as-strip[data-many] { padding-bottom: 0; }
@@ -56,7 +50,7 @@
 .as-strip[data-many]::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--iron); }
 .as-strip[data-many] .as-frames, .as-strip[data-many] .as-strip-band { width: max-content; }
 .as-strip[data-many] .as-frame { flex: none; width: 88px; }
-/* There the band's pieces take the cells' width and gap, one piece over each cell (V1 review P2-9: empty pieces had none). */
+/* There the band's pieces take the cells' width and gap, one piece over each cell (empty pieces had none). */
 .as-strip[data-many] .as-strip-band { gap: 6px; }
 .as-strip[data-many] .as-strip-band span { flex: none; width: 88px; }
 
@@ -99,41 +93,8 @@
 .as-fact span { color: var(--fog); }
 
 /* ── 새 동작 요청 (Asset-AnimNew): the form in the side panel ── */
-.as-request { display: flex; flex-direction: column; gap: 14px; }
-.as-request-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.as-request-title { margin: 0; font-size: 13px; font-weight: 600; }
 .as-field { display: flex; flex-direction: column; gap: 6px; color: var(--fog); font-size: 12px; }
-.as-field-head { display: flex; justify-content: space-between; gap: 8px; color: var(--fog); font-size: 12px; }
-.as-field .input, .as-field-row .input { color: var(--white); font-size: 13px; }
-.as-direction-note { margin: 0; line-height: 1.5; height: 4lh; overflow: auto; }
-.as-source { display: flex; align-items: center; gap: 12px; color: var(--white); font-size: 13px; }
-.as-source canvas { flex: none; border-radius: 6px; background: var(--midnight); image-rendering: pixelated; }
-.as-source p { margin: 2px 0 0; }
-.as-draft-pick { display: flex; flex-direction: column; gap: 4px; }
-.as-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.as-chips .btn-segment { height: 26px; padding: 0 10px; font-size: 13px; }
-.as-style-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, 32px); gap: 6px; }
-.as-style-choices .animation-style { justify-content: center; height: 100%; padding: 0 4px; white-space: normal; }
-.as-style-choices > .caption { grid-column: 1 / -1; align-self: center; }
-.as-style-detail { height: 72px; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--radius-card); background: var(--charcoal); }
-.as-style-detail p { margin: 0; line-height: 1.5; }
-.as-style-detail textarea { height: 100%; min-height: 0; resize: none; }
-.as-request-timing { display: flex; align-items: flex-end; gap: 10px; height: 54px; }
-.as-request-timing > label { display: grid; gap: 6px; font-size: 12px; color: var(--fog); }
-.as-request-timing > label:first-child { width: 64px; }
-.as-request-timing > label:nth-child(2) { width: 92px; }
-.as-request-timing .animation-check { align-self: flex-end; height: 34px; white-space: nowrap; }
-.as-request-timing .as-field { min-width: 0; width: 100%; }
-.as-timing-readout { display: flex; align-items: center; height: 34px; margin: 0; white-space: nowrap; }
-.as-fixed-pose { height: 74px; overflow: auto; }
-.as-fixed-pose p { margin: 0; }
-.as-path-warning { height: 2lh; overflow: auto; margin: 0; }
-.as-field-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 92px; gap: 10px; }
-.as-field-row label { display: flex; flex-direction: column; gap: 6px; color: var(--fog); font-size: 12px; white-space: nowrap; }
-.as-unit { display: flex; align-items: center; gap: 4px; }
-.as-unit .input { min-width: 0; }
-.as-request .animation-check { display: flex; align-items: center; gap: 6px; }
-.as-request textarea { resize: none; }
+.as-field .input { color: var(--white); font-size: 13px; }
 
 /* ── 소리 한 장 (Sound-Sheet) ── */
 .sound-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 24px; border-radius: var(--radius-stage); background: var(--midnight); }

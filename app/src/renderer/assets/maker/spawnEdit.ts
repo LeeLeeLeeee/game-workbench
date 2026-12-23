@@ -4,7 +4,7 @@ import type { RoomPlacement } from '../../../shared/maker/room'
 type Actor = RoomPlacement['actors'][number]
 type Placement = Pick<RoomPlacement, 'actors'>
 
-/** The enemies of a 등장 위치 (W163 H2). Its picture is the first of them, as the game reads it. */
+/** The enemies of a 등장 위치. Its picture is the first of them, as the game reads it. */
 export const withSpawn = ({ end: _, ...actor }: Actor, spawn: MapSpawn): Actor => ({ ...actor, asset: spawn.list[0], spawn })
 
 export const newSpawn = (asset: string): MapSpawn => ({ list: [asset], gapMs: 2000 })

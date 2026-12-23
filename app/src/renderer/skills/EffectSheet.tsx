@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../input'
 import { canonical, effectLayers, STYLE_LABEL, type EffectLayer } from '../../shared/playAssets'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EFFECT_PREVIEW_HELP, EffectPreview, useEffectPreview } from '../assets/play/EffectFields'
@@ -13,7 +14,7 @@ import './skills.css'
 type EffectTab = 'layers' | 'bake'
 const EFFECT_TABS: readonly { id: EffectTab; label: string }[] = [{ id: 'layers', label: '레이어' }, { id: 'bake', label: '굽기' }]
 
-/** Effects are made and changed in aixel (M33, M35c); this sheet plays one, shows its bake record and says where to change it. */
+/** Effects are made and changed in aixel; this sheet plays one, shows its bake record and says where to change it. */
 const AIXEL_MANAGED = 'aixel에서 고치기 → 게임에 보내기'
 const OLD_EFFECT = '옛 이펙트 · aixel에서 새로 만들어 스킬에서 바꿔 끼우기'
 
@@ -48,6 +49,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const effect = entry.effect
   const removal = useAssetRemoval()
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
+  const [readProblem, setReadProblem] = useState('')
   const [gameColors, setGameColors] = useState<string[]>([])
   const [skillId, setSkillId] = useState(entry.usedBy[0]?.id ?? '')
   const skill = plays?.skills.find((item) => item.id === skillId)?.skill ?? null
@@ -62,13 +64,15 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const palettes = { game: gameColors, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
   useEffect(() => {
     let active = true
-    void window.wb.listPlayAssets(gameId).then((next) => { if (active) setPlays(next) })
-    void window.wb.getSettings(gameId).then((next) => { if (active) setGameColors(next.paletteSwatches ?? []) })
+    const failed = (error: unknown): void => { if (active) setReadProblem(errorText(error)) }
+    setReadProblem('')
+    window.wb.listPlayAssets(gameId).then((next) => { if (active) setPlays(next) }, failed)
+    window.wb.getSettings(gameId).then((next) => { if (active) setGameColors(next.paletteSwatches ?? []) }, failed)
     return () => { active = false }
   }, [gameId, entry.id])
 
   const bakeRevision = `${effect ? canonical(effect) : ''}|${gameColors.join(',')}|${canonical(entry.layerImageHashes ?? {})}`
-  // The page's 굽기 is the 굽기 tab; the panel over a skill sheet keeps its own card. Bakes are automatic (M35a); the record
+  // The page's 굽기 is the 굽기 tab; the panel over a skill sheet keeps its own card. Bakes are automatic; the record
   // is compared with the imported seed.
   const bake = useEffectBake({ gameId, effectId: entry.id, dirty: false, revision: bakeRevision, seed: effect?.seed, attacker: palettes.attacker })
   const [tab, setTab] = useState<EffectTab>('layers')
@@ -112,9 +116,9 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     <p className="caption">{entry.aixelManaged ? AIXEL_MANAGED : OLD_EFFECT}</p>
     {entry.aixelManaged && <div><AixelOpenButton gameId={gameId} target={{ screen: 'effect', effectId: entry.id }} /></div>}
   </>
-  const problemLine = entry.problem && <p className="sk-problem">{entry.problem}</p>
+  const problemLine = <>{entry.problem && <p className="sk-problem">{entry.problem}</p>}{readProblem && <p role="alert" className="sk-problem">{readProblem}</p>}</>
 
-  // M38: a layer effect (layers/ sheets) asks for the add-on that plays add blending and timed loops.
+  // A layer effect (layers/ sheets) asks for the add-on that plays add blending and timed loops.
   const addonNotice = <PlayAddonUpdate gameId={gameId} feature={layered ? 'effectLayers' : 'effects'} inline />
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
     <header className="sk-head"><div className="screen-head-main"><p className="sk-sub">{meta}</p><div className="screen-head-notice">{addonNotice}</div></div></header>

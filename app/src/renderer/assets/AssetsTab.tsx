@@ -5,6 +5,7 @@ import { isAssetFps } from '../../shared/assetsStatus'
 import { DIRECTION_LABELS, characterMotionSummary, directionReference, isBasePicture, missingMotionDirectionsNotice } from '../../shared/animation'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
+import { useNewest } from '../wb/useNewest'
 import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from './aixel/entry'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget } from '../ui/decisionKeys'
@@ -39,7 +40,7 @@ function playerControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('.as-frame, .as-play') !== null
 }
 
-/** `side`: the 검사·장비 tab beside the picture (W99 g3: kept over 「aixel에서 가져오기」). */
+/** `side`: the 검사·장비 tab beside the picture (kept over 「aixel에서 가져오기」). */
 export interface AssetLocation { name: string; motion: string; frame: number; side?: 'checks' | 'equipment' }
 export type RequestMotion = (character: string, motionName: string) => void
 
@@ -60,12 +61,12 @@ interface AssetsTabProps {
   onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   /** aixel에서 가져오기 at one aixel asset (새 묶음 알림). */
   onMigration?: () => void
-  /** `at`: the motion, cut and side tab shown, to come back to (W99 g3). */
+  /** `at`: the motion, cut and side tab shown, to come back to. */
   onAixelImport?: (assetId: string | null, at?: AssetLocation) => void
   onShowCharacter?: (name: string) => void
   onOpenSkill?: (id: string, character: string) => void
   onRequestMotion?: RequestMotion
-  /** W60d: the asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
+  /** The asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
   onRoomShown?: () => void
 }
 
@@ -96,16 +97,19 @@ export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, 
   /** 「그림 살피기」 of a character, on this motion: its frames, checks and colours. Null: its stage. */
   const [inspected, setInspected] = useState<AssetLocation | null>(initialLocation ?? null)
 
+  const started = useNewest()
   const loadList = useCallback(async () => {
+    const newest = started()
     try {
       const next = await window.wb.listCharacters(gameId)
+      if (!newest()) return
       setList(next)
       setError(null)
       setSelected((current) => pickCharacter(next, current ?? initial))
     } catch (e) {
-      setError(errorText(e))
+      if (newest()) setError(errorText(e))
     }
-  }, [gameId, initial])
+  }, [gameId, initial, started])
 
   useEffect(() => {
     void loadList()
@@ -215,6 +219,9 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const [sideTab, setSideTab] = useState<'checks' | 'equipment'>(initialLocation?.name === character.name ? initialLocation.side ?? 'checks' : 'checks')
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
+  const [fpsProblem, setFpsProblem] = useState('')
+  /** The newest speed on its way to the file, with the one the file has: shown again when it does not save. */
+  const unsavedFps = useRef<{ name: string; saved: number } | null>(null)
   const staticState = useStaticState()
   const [viewTab, setViewTab] = useState<'picture' | 'effects' | 'room'>(() => character.hasRoomWork || initialRoomTool ? 'room' : 'picture')
   const [creatingRoom, setCreatingRoom] = useState(false)
@@ -249,7 +256,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const motionKeys = new Set(motions.map((m) => effectTargetKey(kind, m.name)))
   /** Targets with effects whose picture is not there (lead decision 1): listed apart, never moved to another picture. */
   const missingTargets = effectKinds.length > 0 ? effects.keys.filter((key) => !motionKeys.has(key)).sort((a, b) => a.localeCompare(b)) : []
-  // With no picture left at all, the effects tab opens on the first target whose picture is gone (F1 review P2-4).
+  // With no picture left at all, the effects tab opens on the first target whose picture is gone.
   const missing = !effectsTab ? null : missingKey !== null && missingTargets.includes(missingKey) ? missingKey : motions.length === 0 ? missingTargets[0] ?? null : null
   const effectTarget = missing ?? (motion ? effectTargetKey(kind, motion.name) : null)
   const effectCount = (name: string): number => effects.list(effectTargetKey(kind, name)).length
@@ -334,9 +341,21 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     setFpsDraft(text)
     const n = positiveInt(text)
     if (!motion || !isAssetFps(n)) return
-    const name = motion.name
-    void window.wb.setFps(gameId, character.name, name, n)
+    const { name } = motion
+    const { saved } = unsavedFps.current?.name === name ? unsavedFps.current : { saved: motion.fps }
+    const mine = unsavedFps.current = { name, saved }
     onCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: n })))
+    window.wb.setFps(gameId, character.name, name, n).then(() => {
+      setFpsProblem('')
+      if (unsavedFps.current === mine) unsavedFps.current = null
+      else if (unsavedFps.current?.name === name) unsavedFps.current.saved = n
+    }, (e: unknown) => {
+      setFpsProblem(`재생 속도를 저장하지 못했습니다. ${errorText(e)}`)
+      // A newer one on its way decides.
+      if (unsavedFps.current !== mine) return
+      unsavedFps.current = null
+      onCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: mine.saved })))
+    })
   }
   // Keyboard per plan-v1 §3; never while typing in a field or using the request form. On a request's review only ↑↓
   // (its own Enter and R decide). Registered once per mount; the handler reads this render's state through the ref.
@@ -528,7 +547,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       saveFailed: materialTarget !== null && effects.saveFailures.has(materialTarget), view: material.view })
     const makeMaterial = <Button variant="primary" disabled={materialTarget === null || !fxMaterial.canMake}
       onClick={material.make}>이펙트 재질 만들기</Button>
-    // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why (F1 review P2-1).
+    // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why.
     const failed = [...effects.saveFailures]
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
       : failed.length > 0 ? { word: '효과 저장 실패', rest: failed.map(([target]) => target).join(', ') }
@@ -546,7 +565,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
         durations={durations} onFrame={showFrame} />
       : <EffectStaticStage label={kindLabel} motion={shownMotion} bitmap={bitmap} compare={compareOn} actual={effectActual} effects={list} probeId={probeId}
         clock={clock} onScale={setEffectScale} />
-    // The FPS is read only here: the effects tab writes asset-effects.json and nothing else (F1 review P3-6).
+    // The FPS is read only here: the effects tab writes asset-effects.json and nothing else.
     const fxRead = shownMotion === null ? undefined : <>
       {isCharacter ? <PlayerReadBar motion={shownMotion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: String(fps), onChange: null }}
         onPlaying={(play) => { if (play && shownMotion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} intents={false} />
@@ -588,14 +607,14 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={showFrame}
       overlay={{ stageOutline: frameOutline, highlight, pixels }} />
   const read = staticView ? <StaticReadBar view={staticView} pixels={pixels} />
-    : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
-      onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
+    : <>{fpsProblem && <p role="alert" className="sk-problem">{fpsProblem}</p>}<PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
+      onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} /></>
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : staticFileLabel(kind, motion.name)} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
-    {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}
+    {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request. */}
   </div>
   const activeSide = sideTab === 'equipment' && hasEquipment ? 'equipment' : 'checks'
   const side = activeSide === 'equipment'

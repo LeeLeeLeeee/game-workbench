@@ -30,7 +30,7 @@ const HP_WIDTH = 140
 /** Space the handles take over and under the character, so the bar beside it stays clear of them. */
 export const FIGHTER_SPACE = { above: 30, below: 40 } as const
 
-/** W163 E4: the character screen's handles on one enemy in the room. What is its own is orange. */
+/** The character screen's handles on one enemy in the room. What is its own is orange. */
 export function RoomFighterControls({ override, plain, box, foot, left, bounds, zoom, axes, side, disabled, onChange }: {
   override: FighterValues | undefined; plain: FighterPlain; box: StageBox; foot: StageBox
   /** Drawn looking left: the arrow points there. */

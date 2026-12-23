@@ -33,7 +33,7 @@ export function findNamedMotion<T extends NamedMotion>(motions: readonly T[], na
   return motions.find(({ name }) => matches(name, names)) ?? motions.find(({ of }) => matches(of, names))
 }
 
-/** W134: the registered motion a hit or a death plays. The names count in the list's order, so `hurt` and `die` stay first. */
+/** The registered motion a hit or a death plays. The names count in the list's order, so `hurt` and `die` stay first. */
 export function reactionMotion(motions: readonly { name: string }[], kind: 'hurt' | 'die'): string | null {
   for (const wanted of motionNames[kind]) {
     const found = motions.find(({ name }) => normalizeMotionName(name) === wanted)
@@ -115,4 +115,10 @@ export function gameConnection(
 /** 「대기 있음, 걷기 없음, 공격 있음」 for the asset screen's 「게임이 쓰는 동작」 line. */
 export function combatMotionLine(motions: readonly NamedMotion[], rules: MotionNameRules): string {
   return MOTION_USES.map((use) => `${MOTION_USE_LABEL[use]} ${findMotionFor(motions, use, rules) ? '있음' : '없음'}`).join(', ')
+}
+
+/** The motion's own per-frame times (asset.json durations), else its FPS. */
+export function motionDurations({ durations, fps, sheet: { frameCount } }: { durations?: number[]; fps: number; sheet: { frameCount: number } }): number[] {
+  if (durations && durations.length === frameCount && durations.every((ms) => Number.isFinite(ms) && ms > 0)) return durations
+  return Array.from({ length: Math.max(1, frameCount) }, () => Math.round(1000 / Math.max(1, fps)))
 }

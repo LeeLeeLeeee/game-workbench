@@ -1,5 +1,5 @@
 import type { RoomImage } from '../../../shared/maker/roomGround'
-import { RoomThumb } from './RoomPlacementPanel'
+import { RoomThumb } from './RoomThumb'
 
 export interface RoomPick { value: string; label: string; image?: RoomImage; color?: string; disabled?: boolean; title?: string }
 

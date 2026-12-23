@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { SPAWN_GAP, type MapSpawn } from '../../../shared/maker/map'
 import type { RoomSnapshot } from '../../../shared/maker/room'
-import { roomAssetName, RoomThumb } from './RoomPlacementPanel'
+import { roomAssetName, RoomThumb } from './RoomThumb'
 import { StageGrip, StageValue } from './RoomStageParts'
 import { spawnCount, spawnGap } from './spawnEdit'
 
@@ -10,7 +10,7 @@ const THUMB = 26
 const HALF = 5
 const same = (a: MapSpawn, b: MapSpawn) => a.gapMs === b.gapMs && a.list.length === b.list.length && a.list.every((name, at) => name === b.list[at])
 
-/** W163 H2: the enemies of a 등장 위치 in the order they come. The line's end sets how many, the space between two how long apart. */
+/** The enemies of a 등장 위치 in the order they come. The line's end sets how many, the space between two how long apart. */
 export function RoomSpawnLine({ spawn, room, disabled, change }: {
   spawn: MapSpawn; room: RoomSnapshot; disabled: boolean; change: (next: MapSpawn) => void
 }) {

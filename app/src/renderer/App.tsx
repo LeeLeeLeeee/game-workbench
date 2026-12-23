@@ -59,7 +59,7 @@ export function App() {
   const [savedTab, setTab] = useState<TabId | null>(null)
   /** 에셋 (2026-11-14): which of the new asset screens is open; `key` remounts it. */
   const [assetsRoute, setAssetsRoute] = useState<{ key: number; route: AssetsRoute }>({ key: 0, route: { view: 'home' } })
-  /** W60d: the asset the app reopened on is a room, so it opens as part of 「방」. */
+  /** The asset the app reopened on is a room, so it opens as part of 「방」. */
   const [launchRoom, setLaunchRoom] = useState(false)
   const showLaunchRoom = useCallback(() => setLaunchRoom(true), [])
   /** What screens keep across their remounts while the app is open. */
@@ -212,7 +212,7 @@ export function App() {
     setAssetsRoute((r) => ({ key: r.key + 1, route }))
     setTab('assets')
   }
-  // M36a: 「… 동작 만드는 곳 보기」 opens the character's motions in aixel; a character without an aixel ID goes to its
+  // 「… 동작 만드는 곳 보기」 opens the character's motions in aixel; a character without an aixel ID goes to its
   // asset screen, which says to move it to aixel first.
   const [aixelNotice, setAixelNotice] = useState<{ text: string; problem: boolean } | null>(null)
   const [godotImportProblems, setGodotImportProblems] = useState<Record<string, string | null>>({})
@@ -266,7 +266,7 @@ export function App() {
     setTab('logic')
   }
 
-  // A new game opens its settings right away (Start.dc.html → Settings.dc.html): only the folder is required.
+  // A new game opens its settings right away (Settings.dc.html): only the folder is required.
   const addGame = async (): Promise<void> => {
     setAddProblem(null)
     let added: AddGameResult
@@ -332,7 +332,7 @@ export function App() {
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
   const openGuide = useCallback((topic: GuideTopic) => setGuideOpen({ topic }), [])
   const shownRoute = launchRoute ?? assetsRoute.route
-  /** A top menu, or 방 (the asset tab's room list); the guide's 「… 열기」 buttons open them the same way (W77 GG). */
+  /** A top menu, or 방 (the asset tab's room list); the guide's 「… 열기」 buttons open them the same way. */
   const openMenu = (next: MenuTarget): void => {
     if (!game || (next === 'rooms' && tab === 'assets' && shownRoute.view === 'rooms')) return
     leaveNewAsset(() => {
@@ -393,7 +393,7 @@ export function App() {
           <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />}
             // Pressed with Enter or Space (no pointer): the focus goes into the help.
             onClick={(e) => help.toggle(e.detail === 0)}
-            // Opened from the keyboard the focus stays here: Esc closes it from here too (U0 review).
+            // Opened from the keyboard the focus stays here: Esc closes it from here too.
             onKeyDown={(e) => { if (e.key === 'Escape' && help.open) { e.stopPropagation(); help.close() } }} />
           <Button
             variant="icon"

@@ -71,7 +71,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
     } catch (error) { setNotice(errorText(error)) } finally { setSaving(false) }
   }
   // A reload (the file changed, or saved here) stops the sound at once and decodes it again. From its start the play mark
-  // is off and play waits for the new sound; the old one is never played again (V1 re-review P2-2).
+  // is off and play waits for the new sound; the old one is never played again.
   const openEditor = async (): Promise<void> => {
     setNotice('')
     try {
@@ -112,7 +112,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
         {item?.problem && <p role="alert">{item.problem}</p>}
         {analysis && <>
           {wave}
-          {/* No "?" in this panel over a skill sheet: the dBFS reading keeps its note here (V1 review P3-3). */}
+          {/* No "?" in this panel over a skill sheet: the dBFS reading keeps its note here. */}
           <dl className="sound-facts">{facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}{term === '최대 크기' && analysis.peakDb !== null ? ' (0에 가까울수록 큼)' : ''}</dd></div>)}</dl>
           <div className="sound-notices">{warnings.length ? warnings.map((text) => <Badge key={text} tier="attention" text={text} />) : <Badge tier="done" text="문제 없음" />}</div>
         </>}
@@ -176,7 +176,7 @@ function soundSheet({ title, meta, onBack, state, changed, notice, godotImportRe
 
 /**
  * The sound screen's "?" sentences and keys; renders nothing. Space plays, or stops what is really sounding (V1 review
- * P2-4); Enter is 저장 when it is on (V1 review P2-8). A focused control keeps both keys for itself.
+ * P2-4); Enter is 저장 when it is on. A focused control keeps both keys for itself.
  */
 function SoundSheetKeys({ play, save }: { play: { canPlay: boolean; isPlaying: () => boolean; onPlay: () => void; onStop: () => void }; save: { disabled: boolean; run: () => void } }) {
   useScreenHelp(HELP)

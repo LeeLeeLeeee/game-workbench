@@ -7,7 +7,7 @@ import { playArena } from './arena'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
 import { dirname, join, relative } from 'node:path'
-import { addFeedback, applyAttempt, adoptAttempt, createExperiment, deleteExperimentAttempt, duplicateExperiment, getExperiment, listExperiments, saveRequest, setVerdict, updateExperiment } from './experiments'
+import { addFeedback, applyAttempt, adoptAttempt, createExperiment, deleteExperimentAttempt, getExperiment, listExperiments, saveRequest, setVerdict } from './experiments'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { getGame, godotPathFor } from '../config'
 import type { MainContext } from '../context'
@@ -236,8 +236,6 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
-  handle('updateExperiment', (gameId, id, patch) => updateExperiment(game(gameId), id, patch))
-  handle('duplicateExperiment', (gameId, id) => duplicateExperiment(game(gameId), id))
   handle('applyExperimentAttempt', (gameId, id, attempt, mode, name) => applyAttempt(game(gameId), repo, id, attempt, mode, name))
   handle('adoptExperimentAttempt', (gameId, id, attempt, apply) => {
     const result = adoptAttempt(game(gameId), repo, id, attempt, apply)

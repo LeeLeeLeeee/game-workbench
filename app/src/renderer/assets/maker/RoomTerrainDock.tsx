@@ -2,11 +2,11 @@ import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { mapTerrainName, type MapPass, type MapSettings } from '../../../shared/maker/map'
 import type { RoomPlacement, RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround } from '../../../shared/maker/roomGround'
-import { RoomThumb } from './RoomPlacementPanel'
+import { RoomThumb } from './RoomThumb'
 
 const passNotes: Record<MapPass, string> = { walk: '다닐 수 있음', block: '막힘', platform: '발판', hazard: '구덩이' }
 
-/** W163 E2: the floors to paint with, as they look in this room. */
+/** The floors to paint with, as they look in this room. */
 export function RoomTerrainDock({ map, settings, sets, materials, tiles, picked, disabled, onPick, onAdd }: {
   map: RoomPlacement; settings: MapSettings; sets: Parameters<typeof renderRoomGround>[2]; materials: RoomSnapshot['materials']
   tiles: RoomSnapshot['tiles']; picked: string; disabled: boolean; onPick: (id: string) => void

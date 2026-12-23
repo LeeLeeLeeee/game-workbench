@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { importRoomBackground } from '../../src/main/maker/roomBackground'
-import { createBlankRoom, importRoomPicture, makeRoomScene, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { createBlankRoom, importRoomPicture, makeRoomScene, openRoom, saveRoom, saveRoomVersion } from '../../src/main/maker/roomEditor'
 import type { MapPicture } from '../../src/shared/maker/map'
 import type { AppConfig } from '../../src/shared/types'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
@@ -54,6 +54,20 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
+async function openApp(): Promise<Page> {
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: GAME, path: game, name: 'Pictures', godotPath: null, aixelLibrary: library }], godotPath: null,
+    agents: MANUAL_AGENTS, last: { gameId: GAME, tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '--force-color-profile=srgb', '.'], cwd: APP_DIR,
+    env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined)), WB_USER_DATA: userData } })
+  const page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))
+  return page
+}
+
 test('W159: aixel에서 보낸 배경을 방에 놓고 이어 그리면 편집 화면과 게임이 같다', async () => {
   test.setTimeout(120_000)
   const asset = sendBackground()
@@ -96,16 +110,7 @@ test('W159: aixel에서 보낸 배경을 방에 놓고 이어 그리면 편집 �
     '--script', 'res://room-pictures.gd', '--', `res://${scene.scene.path}`, join(root, 'at-'), '0,500'], { timeout: 60_000 })
   expect(stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
 
-  const userData = join(root, 'userData')
-  mkdirSync(userData)
-  const config: AppConfig = { games: [{ id: GAME, path: game, name: 'Pictures', godotPath: null, aixelLibrary: library }], godotPath: null,
-    agents: MANUAL_AGENTS, last: { gameId: GAME, tab: 'assets', item: null } }
-  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '--force-color-profile=srgb', '.'], cwd: APP_DIR,
-    env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined)), WB_USER_DATA: userData } })
-  const page = await app.firstWindow()
-  await page.waitForLoadState('domcontentloaded')
-  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))
+  const page = await openApp()
   expect(await page.evaluate((id) => window.wb.makerRoomBackgrounds(id), GAME)).toMatchObject([{ assetId: asset, name: '배경 1' }])
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
   const room = page.getByRole('region', { name: '방 편집', exact: true })
@@ -167,4 +172,46 @@ test('W175: 도트로 그린 1280×360 배경은 640×360 방에서도 줄지 �
     if (pixel) expect(same / 64_000).toBeGreaterThan(0.99)
     else if (!process.env.W175_PICTURE) expect(same / 64_000).toBeLessThan(0.5)
   }
+})
+
+test('W199: 「1판과 견주기」에 방 그림이 나오고, 옛 판에만 있는 그림도 보인다', async () => {
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [40, 24] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  const name = made.room
+  const flat = (width: number, height: number, color: number[]) => ({ bytes: png(width, height, () => color) })
+  const place = (source: { bytes: Buffer }, look: Partial<MapPicture>): MapPicture => {
+    const made = importRoomPicture(game, name, source)
+    if (!made.ok) throw new Error(made.message)
+    const { display: _, resolution: __, ...picture } = made.picture
+    return { ...picture, ...look }
+  }
+  const sky = place(flat(640, 384, [200, 90, 60, 255]), {})
+  const gone = place(flat(100, 100, [20, 160, 40, 255]), { at: [40, 60], layer: 'front' })
+  const added = place(flat(100, 100, [40, 60, 200, 255]), { at: [500, 60], layer: 'front' })
+  const save = (pictures: MapPicture[]) => {
+    const opened = openRoom(game, name)
+    const saved = saveRoom(game, name, randomUUID(), opened.revision, { ...opened.placement, pictures }, false)
+    if (!saved.ok) throw new Error(saved.message)
+    return saved.revision
+  }
+  expect(saveRoomVersion(game, name, save([sky, gone]))).toMatchObject({ ok: true })
+  save([sky, added])
+
+  const page = await openApp()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
+  const room = page.getByRole('region', { name: '방 편집', exact: true })
+  await room.getByRole('button', { name: '1판과 견주기', exact: true }).click()
+  const view = room.getByRole('group', { name: '1판과 지금 방 견주기' })
+  const colors = async () => {
+    const shot = PNG.sync.read(await view.locator('.room-compare-box').screenshot({ scale: 'css' }))
+    return [[90, 110], [200, 110], [440, 110], [550, 110]].map(([x, y]) => [...shot.data.subarray((y * shot.width + x) * 4, (y * shot.width + x) * 4 + 3)])
+  }
+  // The left half is version 1, the right half the room as it is now.
+  expect(await colors()).toEqual([[20, 160, 40], [200, 90, 60], [200, 90, 60], [40, 60, 200]])
+  await view.getByRole('button', { name: '겹쳐 보기' }).click()
+  const opacity = view.getByRole('slider', { name: '지금 방 불투명도' })
+  await opacity.press('Home')
+  expect(await colors()).toEqual([[20, 160, 40], [200, 90, 60], [200, 90, 60], [200, 90, 60]])
+  await opacity.press('End')
+  expect(await colors()).toEqual([[200, 90, 60], [200, 90, 60], [200, 90, 60], [40, 60, 200]])
 })

@@ -42,6 +42,10 @@ import {
 const settingsPath = '.workbench/settings.json'
 const basePng = '기준그림.png'
 const directionName = (direction: DirectionId) => '기준그림-' + direction
+function cutTimes(value: unknown, count: number | null): number[] | undefined {
+  return Array.isArray(value) && value.length === count && value.every((ms): ms is number => typeof ms === 'number' && Number.isFinite(ms) && ms > 0) ? value : undefined
+}
+
 const frameCount = (motion: Record<string, unknown> | undefined) =>
   typeof motion?.frameCount === 'number' && Number.isSafeInteger(motion.frameCount) && motion.frameCount > 0 ? motion.frameCount : null
 const handFrameId = (motionId: string, frame: number) => 'hand-frame:' + motionId + ':' + frame
@@ -217,6 +221,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
       const count = frameCount(local)
       const after = next.motion.frameCount
+      const gameDurations = cutTimes(local?.durations, count)
       // The single basis picture keeps its game references even if its document was recreated.
       const singleBasis = name === '기준그림' && count === 1 && after === 1
       const oldCutIds = oldName && !singleBasis ? previous?.oldCutIds?.get(oldName) : undefined
@@ -225,6 +230,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const row = file(next.path, oldPath, oldName ?? name, count, after, frameCount(isRecord(before) ? before : undefined) ?? count)
       motions.push({
         motionId: next.id, gameName: oldName ?? null, bundleName: name, gameFrames: count, bundleFrames: after,
+        ...(gameDurations && { gameDurations }),
         state: oldName === undefined ? 'new' : oldName !== name ? 'renamed' :
           row.state === 'unchanged' && JSON.stringify(local?.durations) === JSON.stringify(next.motion.durations) &&
             local?.loop === next.motion.loop ? 'same' : 'changed',

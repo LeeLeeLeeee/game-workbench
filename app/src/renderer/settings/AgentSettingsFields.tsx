@@ -117,7 +117,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
           onChange={(e) => setPaths((p) => ({ ...p, [agent]: e.target.value }))}
           onBlur={() => { if ((paths[agent].trim() || null) !== view.settings[pathKey(agent)]) void save({ [pathKey(agent)]: paths[agent].trim() || null }) }}
         />
-        {/* One line each, the whole sentence in its title (V4b review P3: both warnings fit without a scroll). */}
+        {/* One line each, the whole sentence in its title (both warnings fit without a scroll). */}
         <p id={`${id}-${agent}-help`} className="field-help settings-line" title={found.path ? `사용: ${found.path}` : found.problem ?? undefined}>{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
       </div>
     )

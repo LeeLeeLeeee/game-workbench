@@ -1,4 +1,4 @@
-// Room requests (M35c): one markdown per step, written to requests/ when the user presses 요청 저장. Rooms are the only
+// Room requests: one markdown per step, written to requests/ when the user presses 요청 저장. Rooms are the only
 // assets made here; characters, items, props, materials, tilesets and walls are made in aixel.
 import type { RoomDoodleAttachment, RoomDoodleLegend } from './roomDoodle'
 import { artStylePrompt } from './artStyles'

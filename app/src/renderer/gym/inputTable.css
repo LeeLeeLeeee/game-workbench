@@ -78,7 +78,7 @@
   background: var(--pearl);
 }
 
-/* W77 review: a pressed cell says so in a letter (the button's first letter), not only in a filled square. */
+/* A pressed cell says so in a letter (the button's first letter), not only in a filled square. */
 .gym-input-grid button[data-action][aria-pressed="true"]::before {
   display: none;
 }

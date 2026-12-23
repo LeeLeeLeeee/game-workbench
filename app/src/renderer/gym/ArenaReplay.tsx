@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { idleMotion } from '../../shared/motionUse'
+import { idleMotion, motionDurations } from '../../shared/motionUse'
 import type { CharacterView, MotionView, StageTarget, WeaponItem } from '../../shared/types'
 import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, legacyArenaDelivery, simulateArena, stepArena, type ArenaInput, type ArenaScene, type ArenaState, type CombatEvent } from '../../shared/arena'
 import { activeHurtboxes, arenaRules, warnShapes } from '../../shared/arenaCombat'
@@ -23,7 +23,7 @@ import { drawStatus } from '../skills/stage/drawStatus'
 import { statusArt } from '../skills/stage/skillPicture'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { attachedEffectEvents, combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
-import { useSkillStatus } from './useSkillStatus'
+import { useSkillStatus, type NamedStatuses } from './useSkillStatus'
 
 /**
  * A replay's parts for a review frame (스킬·피격 실험, V4): the view toggles (보기 줄), the picture (stage), play (읽는 줄)
@@ -35,6 +35,8 @@ export interface ArenaReplayProps {
   layout?: (parts: ReplayParts) => ReactNode
   gameId?: string; bundle: PlayBundle; scene: CombatScene; attacker: CharacterView | null; target: CharacterView | null
   item?: WeaponItem | null
+  /** useSkillStatus: the named statuses as edited on this screen. */
+  named?: NamedStatuses
   map?: CharacterView | null; prop?: CharacterView | null; playhead: Playhead
   effectSheets?: ReadonlyMap<string, string>; control?: StageTarget | null
   /** 스킬 화면: the event lines keep no guide sentences (they are in its "?" help). */
@@ -45,20 +47,19 @@ export interface ArenaReplayProps {
   effectRows?: boolean
   onRecord?: (arena: ArenaScene) => void; onCell?: (x: number, y: number) => void
 }
-const durationsOf = (m: MotionView): number[] => m.durations ?? Array.from({ length: m.sheet.frameCount }, () => Math.round(1000 / (m.fps || 10)))
 const EMPTY = new Map<string, string>()
 type ArenaPose = Pick<ArenaState, 'time' | 'x' | 'y' | 'aimX' | 'clock' | 'castAt'> & {
   facing?: Pick<NonNullable<ArenaState['facing']>, 'x'>
   targets: Pick<ArenaState['targets'][number], 'id' | 'x' | 'y'>[]
   shots: Pick<ArenaState['shots'][number], 'id' | 'x' | 'y'>[]
 }
-export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout, effectRows }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
+export function ArenaReplay({ gameId, named, bundle, scene, attacker, target, item, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout, effectRows }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
   const arena = scene.arena, skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, d = legacyArenaDelivery(skill)
   const gameView = useCombatView(gameId)
   const view = caseView ?? gameView
   const exact = !!inspect && !!deliveryOf(skill)
   const damage = item?.combat?.damage
-  const status = useSkillStatus(gameId, skill)
+  const status = useSkillStatus(gameId, skill, named)
   const rules = useMemo(() => ({ ...arenaRules(view, scene, target, damage), ...(status && { status }) }), [view, scene, target, damage, status])
   const weapon = useHeldWeapon(gameId, item)
   const attack = findSkillMotion(attacker?.motions, skill.motion) ?? null
@@ -68,7 +69,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   const targetImage = useSheetBitmap(victim?.sheet.image ?? null), propImage = useSheetBitmap(prop?.motions[0]?.sheet.image ?? null)
   const targetSheets = useMemo(() => new Map(target?.motions.map((motion) => [motion.name, motion.sheet.image])), [target])
   const targetImages = useBitmaps(targetSheets)
-  const durations = useMemo(() => attack ? durationsOf(attack) : [100], [attack])
+  const durations = useMemo(() => attack ? motionDurations(attack) : [100], [attack])
   const replay = useMemo(() => {
     if (!placementOnly) return simulateArena(skill, c, arena, durations, rules, false, exact)
     const placement = createArena(arena)
@@ -231,14 +232,14 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       const feet = m.groundY ?? m.sheet.frameHeight, art = held && statusArt({ bitmap: image, motion: m, feet })
       if (held && art) {
         ctx.save(); ctx.globalAlpha = alpha
-        drawStatus(ctx, { art, frame: frameAt(clock, durationsOf(m)), x: px, y: py - (m.sheet.frameHeight - feet) / 2, flip, scale: 0.5, status: held.look, age: state.time - held.at,
+        drawStatus(ctx, { art, frame: frameAt(clock, motionDurations(m)), x: px, y: py - (m.sheet.frameHeight - feet) / 2, flip, scale: 0.5, status: held.look, age: state.time - held.at,
           standing: (targetImage && victim && statusArt({ bitmap: targetImage, motion: victim, feet: victim.groundY ?? victim.sheet.frameHeight })) || undefined,
           flash: { strength: flash.strength, color: flashRgb(flash.color) }, ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
         ctx.restore()
         return
       }
       ctx.save(); ctx.translate(px, py); ctx.scale(0.5, 0.5)
-      sprite(ctx, actorSprite(image, m, equipped ? weapon : undefined), frame ?? frameAt(clock, durationsOf(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash.strength, alpha, flashRgb(flash.color))
+      sprite(ctx, actorSprite(image, m, equipped ? weapon : undefined), frame ?? frameAt(clock, motionDurations(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash.strength, alpha, flashRgb(flash.color))
       ctx.restore()
     }
     const palettes = { game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
@@ -255,7 +256,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
     }
     const endOfCast = (start: number, fallback: number) => motionEnds.get(start) ?? fallback
     const weaponEndAt = (event: CombatEvent) => endOfCast(castLog.find((fact) => fact.kind === 'cast' && fact.castId === event.castId)?.time ?? poseAt(event.time).castAt, event.time)
-    const idleDurations = idle ? durationsOf(idle) : [100]
+    const idleDurations = idle ? motionDurations(idle) : [100]
     const idleDuration = idleDurations.reduce((a, b) => a + b, 0)
     const trail = (at: number) => {
       const pose = poseAt(at)
@@ -370,7 +371,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       const anchor = selected?.targetId === t.id ? selected.anchors.target : null
       const { x, y } = anchor ?? t
       const motion = target?.motions.find((m) => m.name === (t.reaction && scene.reactions[t.reaction])) ?? victim
-      const cycle = motion ? durationsOf(motion).reduce((a, b) => a + b, 0) : 100
+      const cycle = motion ? motionDurations(motion).reduce((a, b) => a + b, 0) : 100
       const clock = motion !== victim ? t.age ?? 0 : (t.clock ?? state.time) % cycle
       const hp = (selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, at)
       const flash = log ? feedbackFlash(log, state.time, t.id, skill.staging.flash, c.flashStrength / 100, c.flashColor) :

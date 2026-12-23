@@ -16,7 +16,7 @@ export const DELIVERY_KINDS = Object.keys(DELIVERY_WORDS) as Delivery['kind'][]
 
 /** Default side-view hurt box (the contract's compatibility value) when the target motion has none. */
 export const DEFAULT_HURTBOX: CombatBox = { x: -12, y: -30, width: 24, height: 30 }
-/** The hurt box the game uses when a motion has none: body height from the side, a footprint at the feet from above (W8-H0). */
+/** The hurt box the game uses when a motion has none: body height from the side, a footprint at the feet from above. */
 export const defaultHurtbox = (view: CombatView = 'side'): CombatBox => ({ ...(view === 'top' ? TOP_HURTBOX : DEFAULT_HURTBOX) })
 
 /**

@@ -67,7 +67,7 @@ interface ProgressProps {
   layout: 'decision' | 'page'
   /** The asset was put in the game; 할 일 moves to the next item. */
   onDecided?: () => void
-  /** A pick, a confirm the asset goes on from, 다시 요청 or 수정 요청 was saved (G-103, W29): 할 일 stays on this asset. */
+  /** A pick, a confirm the asset goes on from, 다시 요청 or 수정 요청 was saved (G-103): 할 일 stays on this asset. */
   onRequested?: () => void
   /** 방 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
@@ -182,7 +182,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           : registration.replacesPreserved ? '게임 파일 보관하고 새 파일로 바꾸기'
             : registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
         : '게임에 넣기'
-  /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
+  /** 에셋 한 장: the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
   // 할 일 shows one asset after another: its confirm button and candidates name the asset (Wave 27 D2).
   const inTodo = layout === 'decision'
@@ -548,7 +548,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
 
   const fixInRequest = step.canFix
-  // The cursor goes in 고칠 점 also where a fix goes with it (관절): the reason is still typed there (U1 review).
+  // The cursor goes in 고칠 점 also where a fix goes with it (관절): the reason is still typed there.
   const focusReason = (): void => {
     setFocusTarget({ field: 'reason' })
   }
@@ -576,7 +576,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setMigrationPrompt(undefined)
     setAddonRetry(undefined)
     // 할 일 holds this asset from the start: main saves the decision and readies the agent before it answers, and the list
-    // can change meanwhile (W30-3 review). Only a registration moves on, once it has answered.
+    // can change meanwhile. Only a registration moves on, once it has answered.
     onRequested?.()
     try {
       const result = await call()
@@ -771,7 +771,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const narrow = useNarrow()
 
   const meta = frame?.meta ?? '방'
-  // Picking for the first time says so; picking again after a failed 픽셀 그림 keeps 멈춤 and its reason first (U1 review).
+  // Picking for the first time says so; picking again after a failed 픽셀 그림 keeps 멈춤 and its reason first.
   const offered = picking && pickStep.canPick && pickStep.waiting === null
   const choosing = offered && stage.id === active.id && !repick
   const outcome = needsRun && !waiting && !finishing && !needsPlacementRecovery && !terrainView && !offered

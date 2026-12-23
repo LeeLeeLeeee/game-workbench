@@ -25,13 +25,13 @@ export type RoomPlacement = EditableMap & {
   resizeChanges?: RoomResizeChange[]
   doodleApplied?: RoomDoodleApplied
   unusedTilesets?: string[]
-  /** Wall sets of the room's settings taken out of its materials (W184); one the room uses counts all the same. */
+  /** Wall sets of the room's settings taken out of its materials; one the room uses counts all the same. */
   unusedWallSets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]; propPassageMigrated?: true
 }
 
-/** `exitSide`, `exitState`, `exitSet`: a door frame of a set (W93), chosen by the wall an exit stands in. */
+/** `exitSide`, `exitState`, `exitSet`: a door frame of a set, chosen by the wall an exit stands in. */
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
-  /** The looks it can change to in play whose pictures are there (W159). */
+  /** The looks it can change to in play whose pictures are there. */
   states?: PropState[]
   exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor'
   exitWallHeight?: ExitFrameFields['exitWallHeight']; doorSetLockRemoved?: boolean }
@@ -88,17 +88,17 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 /** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
-/** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
+/** `registered`: the room has no production request, so it opens in the registered room's editor. */
 /** `exitNames`: what the app calls each of `exits`. */
 export interface RoomLinkRoom { name: string; title: string; exits: string[]; exitNames: string[]; registered?: boolean }
 
 /**
- * B22 (W99): another room's exit (`exit`) whose link names an exit of the room open now (`to`), from any copy of that room,
+ * Another room's exit (`exit`) whose link names an exit of the room open now (`to`), from any copy of that room,
  * even an exit removed here since, and even when that room is not in the link list (old format, unreadable work copy).
  */
 export interface RoomLinkHere { room: string; title: string; exit: string; to: string }
 
-/** 「큰 종 아래 2」 (W65d): the name, without a number it already ends in, with the first number from 2 not taken. The
+/** 「큰 종 아래 2」: the name, without a number it already ends in, with the first number from 2 not taken. The
  * rule 「이 방으로 새 방」 names a copy by, and the one both new-room forms suggest. Display names are at most 80 letters. */
 export function numberedRoomName(original: string, taken: ReadonlySet<string>): string {
   const base = original.replace(/(?: \d+)+$/, '') || original
@@ -117,7 +117,7 @@ const EXIT_SIDES = { left: '왼쪽', right: '오른쪽', top: '위쪽', bottom: 
 const QUARTER_EXIT_SIDES = { left: '왼쪽 위', right: '오른쪽 아래', top: '오른쪽 위', bottom: '왼쪽 아래', middle: '가운데' } as const
 
 /** What the app calls each exit of a room, in order: a name the user typed, or 「오른쪽 문」 by where it is for a name the editor
- * gave (exit_2), numbered when that side has more (W181). The saved name stays. */
+ * gave (exit_2), numbered when that side has more. The saved name stays. */
 export function roomExitNames({ exits, size, view }: Pick<RoomPlacement, 'exits' | 'size' | 'view'>): string[] {
   const names = exits.map(({ id, cell }) => {
     if (!isEditorExitName(id)) return id
@@ -132,24 +132,24 @@ export function roomExitNames({ exits, size, view }: Pick<RoomPlacement, 'exits'
     : `${name} ${names.slice(0, index + 1).filter((other) => other === name).length}`)
 }
 
-/** An exit of another room in a saved-link notice (W60e review 8): 「출입구 「west」」 for a typed name, 「오른쪽 문」 for one the
+/** An exit of another room in a saved-link notice: 「출입구 「west」」 for a typed name, 「오른쪽 문」 for one the
  * editor gave, plain 「출입구」 when it is no longer there. `names` go with `ids`. */
 export function roomExitMention(id: string, ids: string[], names: string[]): string {
   if (!isEditorExitName(id)) return `출입구 「${id}」`
   return names[ids.indexOf(id)] ?? '출입구'
 }
 
-/** B22 (W99): the exit names of this room other rooms' links name. A new exit does not take one, or that link would lead to it. */
+/** The exit names of this room other rooms' links name. A new exit does not take one, or that link would lead to it. */
 export function roomLinkedExitIds(links: RoomLinkHere[]): Set<string> {
   return new Set(links.map(({ to }) => to))
 }
 
-/** W99 g1 review 1: a typed exit name is refused when it is reserved (a removed exit's, another room's link's), unless this exit held it. */
+/** A typed exit name is refused when it is reserved (a removed exit's, another room's link's), unless this exit held it. */
 export function roomExitNameReserved(id: string, reserved: ReadonlySet<string>, held: ReadonlySet<string>): boolean {
   return reserved.has(id) && !held.has(id)
 }
 
-/** W99 g1 review 5: the link names a room the list does not have (removed, old format): a broken link, not 「잇지 않음」. */
+/** The link names a room the list does not have (removed, old format): a broken link, not 「잇지 않음」. */
 export function roomExitRoomMissing(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): boolean {
   return link !== undefined && !rooms.some(({ name }) => name === link.room)
 }
@@ -161,7 +161,7 @@ export function nextRoomExitId(taken: ReadonlySet<string>): string {
   return `exit_${ordinal}`
 }
 
-/** B22 (W99): the linked room when the link names an arrival exit that room no longer has (「도착 문 사라짐」). */
+/** The linked room when the link names an arrival exit that room no longer has (「도착 문 사라짐」). */
 export function roomExitArrivalGone(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {
   if (link?.exit === undefined) return undefined
   const room = rooms.find(({ name }) => name === link.room)
@@ -191,12 +191,12 @@ export interface RoomSnapshot {
   inGame: boolean
   /** The terrain layer order and links before numbering. Format 1 has no layer order and its links are unknown. */
   unnumberedInstalledTerrain?: Partial<Pick<RoomPlacement, 'terrainOrder' | 'tilesets'>>
-  /** W60d: the game holds the layout draft exactly as 배치 초안 made it (nothing placed in the room editor yet), with
-   * its props, so moving or removing one opens the publish dialog again (W60d review 2). */
+  /** The game holds the layout draft exactly as 배치 초안 made it (nothing placed in the room editor yet), with
+   * its props, so moving or removing one opens the publish dialog again. */
   inGameDraft?: { props: MapProp[] }
   legacyGameDifference?: string
   /**
-   * M54: `aixelMaterials` are the aixel material ids the sides are made from, even when `upper`/`lower` keep an older
+   * `aixelMaterials` are the aixel material ids the sides are made from, even when `upper`/`lower` keep an older
    * terrain pair; `materialNames` are their names, for the terrains made from them.
    */
   tiles: Record<string, RoomTiles & {
@@ -214,6 +214,7 @@ export interface RoomSnapshot {
   actors: Record<string, RoomActorImage>
   items?: Record<string, RoomItemImage>
   wallSets: RoomWallSets
+  /** Those of the room as it is, and those only its newest saved version has. */
   pictures?: Record<string, RoomPictureImage>
   pictureAddonOutdated?: boolean
   outsideFloor?: boolean
@@ -249,18 +250,18 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
-/** An exit of another room whose link followed an exit renamed in this save (W65d). `inGame`: that room is in the game,
+/** An exit of another room whose link followed an exit renamed in this save. `inGame`: that room is in the game,
  * so both rooms need putting in the game again for the pair to match there. */
 export interface RoomRenamedLink { room: string; exit: string; inGame: boolean }
 
-/** An exit renamed in the editor (W65d review 4): said with the save, so removing an exit and placing another on its cell
+/** An exit renamed in the editor: said with the save, so removing an exit and placing another on its cell
  * is never taken for a rename. */
 export interface RoomExitRename { from: string; to: string }
 
 /** A room made on the game map: its folder name. */
 export type RoomCreated = { ok: true; room: string } | { ok: false; message: string }
 
-/** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
+/** pairedLinks: exits placed in this save that took up a link another room left waiting, with the link back. */
 export type RoomSave = { ok: true; revision: string; disconnected?: string[]; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
   pairedLinks?: { exit: string; link: RoomExitLink }[]; renamedLinks?: RoomRenamedLink[] } | { ok: false; message: string; draft: string }
 

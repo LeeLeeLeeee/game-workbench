@@ -1,4 +1,5 @@
 import type { PaintPixel } from './effectPixels'
+import { HEX_COLOR, isRecord } from './validators'
 import { PATH_MAX_MS, PATH_MAX_POINTS, pathPixelColumn, pathPointAt, type PathPoint, type TimedPoint } from './paths'
 
 const PATH_ID = /^[a-z][a-z0-9-]{0,47}$/
@@ -28,8 +29,6 @@ export interface StrokeBody {
   params: StrokeParams
 }
 
-const HEX = /^#[0-9a-f]{6}$/
-
 export const STROKE_LIMITS = {
   lifeMs: { min: 20, max: 20_000 },
   drawMs: { min: 20, max: PATH_MAX_MS },
@@ -37,9 +36,6 @@ export const STROKE_LIMITS = {
   tailMs: { min: 0, max: 2000 }
 } as const
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 const isInt = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 const isPixel = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 4096
@@ -80,7 +76,7 @@ export function readStroke(source: Record<string, unknown>, out: string[]): Stro
     problems.push(`params.${key}: ${min}–${max} 정수여야 합니다`)
     return min
   }
-  const color = typeof raw.color === 'string' && HEX.test(raw.color) ? raw.color : (problems.push('params.color: #rrggbb 색이어야 합니다'), '#ffffff')
+  const color = typeof raw.color === 'string' && HEX_COLOR.test(raw.color) ? raw.color : (problems.push('params.color: #rrggbb 색이어야 합니다'), '#ffffff')
   const params: StrokeParams = { color, lifeMs: int('lifeMs'), drawMs: int('drawMs'), width: int('width'), tailMs: int('tailMs') }
   if (params.drawMs > params.lifeMs) problems.push('params: 그려 나가는 시간은 전체 시간보다 길 수 없습니다')
   if (trace.kind === 'timed' && trace.points.length && params.drawMs !== trace.points.at(-1)!.tMs)

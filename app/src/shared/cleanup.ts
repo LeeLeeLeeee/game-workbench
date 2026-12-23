@@ -23,7 +23,7 @@ export interface CleanupItem {
 
 export interface CleanupView { items: CleanupItem[] }
 
-/** What the page sends to the trash: an item and the kind it was listed in when ticked (T7 re-review P2-1). */
+/** What the page sends to the trash: an item and the kind it was listed in when ticked. */
 export interface CleanupPick { id: string; group: CleanupGroup }
 
 export type CleanupResult = { ok: true; trashed: number; bytes: number; skipped: number } | { ok: false; message: string }

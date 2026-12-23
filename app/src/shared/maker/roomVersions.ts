@@ -103,7 +103,7 @@ function gridChanges(a: readonly (readonly unknown[])[] | readonly string[], b: 
 }
 
 /** How many entries of a list changed: entries of one side with no equal entry left on the other, the larger side counted,
- * so a removal, an addition or an edit is one each wherever in the list it is (W65d review 8). */
+ * so a removal, an addition or an edit is one each wherever in the list it is. */
 function entryChanges(a: readonly unknown[], b: readonly unknown[]): number {
   const left = new Map<string, number>()
   for (const entry of a) {
@@ -137,7 +137,7 @@ export function roomLayerChange(before: LayerOrder, after: LayerOrder): string |
   return kept(before.terrainOrder) !== kept(after.terrainOrder) ? '층 순서 바뀜' : undefined
 }
 
-/** 판 뒤로 고친 곳을 종류별로 (W65d): 놓은 것 하나, 칸 하나를 한 건으로, 방 설정이 바뀌었으면 한 건을 따로 셉니다. */
+/** 판 뒤로 고친 곳을 종류별로: 놓은 것 하나, 칸 하나를 한 건으로, 방 설정이 바뀌었으면 한 건을 따로 셉니다. */
 export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind: string; count: number; text?: string }[] {
   if (sameRoomVersion(before, after)) return []
   const v3 = before.version === 3 || after.version === 3

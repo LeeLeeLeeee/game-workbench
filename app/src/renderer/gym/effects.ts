@@ -1,5 +1,6 @@
 import { findMotionFor, idleMotion } from '../../shared/motionUse'
 import type { EffectProfile, LabDraft } from '../../shared/lab'
+import { rng } from '../../shared/playAssets'
 /**
  * 연출 실험 model: an app-side preview of one attack between two registered sprites.
  * Pure (no DOM): time line with hit-stop, preview stage layout, seeded effects and saved lab state.
@@ -229,13 +230,6 @@ export function effectWindows(hitAt: number, hitstop: number, profile: EffectPro
     dust: on(contact && profile.dust, resume, resume + DUST_DELAY + DUST_LIFE),
     sound: contact ? Math.max(0, hitAt + profile.soundOffset) : null
   }
-}
-
-/** The motion's own per-frame times (asset.json durations), else its FPS. */
-export function motionDurations(motion: { durations?: number[]; fps: number; frameCount: number }): number[] {
-  const { durations, frameCount } = motion
-  if (durations && durations.length === frameCount && durations.every((ms) => Number.isFinite(ms) && ms > 0)) return durations
-  return Array.from({ length: Math.max(1, frameCount) }, () => Math.round(1000 / Math.max(1, motion.fps)))
 }
 
 /** The hit-stop is inserted at the start of the hit frame; a miss has none. The last pose holds while effects finish. */
@@ -473,16 +467,6 @@ export function attackerX(layout: StageLayout, scene: Scene, base: number, hitBa
 }
 
 // ───────────────────────── Seeded effects ─────────────────────────
-
-export function rng(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 const easeOut = (x: number): number => 1 - Math.pow(1 - x, 3)
 const inside = (window: [number, number] | null, t: number): boolean => window !== null && t >= window[0] && t < window[1]

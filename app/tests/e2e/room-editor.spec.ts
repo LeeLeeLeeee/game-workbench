@@ -129,6 +129,7 @@ async function toggleDoodle() {
 }
 const flatToggle = () => room().getByRole('button', { name: /^평면으로 보기 (켬|끔)$/ })
 async function setFlat(on: boolean) {
+  await openView()
   if ((await flatToggle().getAttribute('aria-pressed') === 'true') !== on) await flatToggle().click()
   await expect(flatToggle()).toHaveAttribute('aria-pressed', String(on))
 }
@@ -138,6 +139,7 @@ async function setBrightness(level: string) {
 }
 /** Turn off the cell grid and name tags, which draw over the room, before reading its pixels. */
 async function plainView() {
+  await openView()
   for (const name of ['격자', '이름표']) {
     const toggle = room().getByRole('button', { name: new RegExp(`^${name} (켬|끔)$`) })
     if (await toggle.getAttribute('aria-pressed') === 'true') await toggle.click()
@@ -213,16 +215,14 @@ async function openRoomTab() {
   const tab = page.getByRole('tab', { name: '방 편집', exact: true })
   await expect(room().or(tab).first()).toBeVisible()
   if (!await room().isVisible()) await tab.click()
-  // A room with nothing to edit yet (its layout still to choose) has no 「보기」 menu, and openView leaves it.
   await roomRead()
-  await openView()
   await openList()
 }
 
-/** W163: 격자, 통행 보기 and the like are in the 「보기」 menu, and what is placed is listed over 「놓은 것 N개」. */
-async function openView(on = true) {
-  const menu = room().locator('details.room-view-menu')
-  if (await menu.count() && (await menu.getAttribute('open') !== null) !== on) await menu.locator('summary').click()
+/** W163: 격자, 통행 보기 and the like are in the 「보기」 menu, which closes once anything else is used; what is placed is listed over 「놓은 것 N개」. */
+const viewMenu = () => room().locator('details.room-view-menu')
+async function openView() {
+  if (await viewMenu().getAttribute('open') === null) await viewMenu().locator('summary').click()
 }
 async function openList(name = /^놓은 것 \d+개$/) {
   const button = room().getByRole('button', { name })
@@ -297,6 +297,7 @@ for (const view of ['quarter', 'top-down', 'side'] as const) {
       return bounds.width === 0 ? (bounds.x - svg.x) / svg.width : (bounds.y - svg.y) / svg.height
     }).sort((a, b) => a - b))
 
+    await openView()
     await expect(mode('끔')).toHaveAttribute('aria-pressed', 'true', { timeout: 4000 })
     await expect(frame()).toHaveCount(0)
     for (const [label, fraction] of [['삼등분', 1 / 3], ['황금비', (3 - Math.sqrt(5)) / 2]] as const) {
@@ -325,6 +326,7 @@ for (const view of ['quarter', 'top-down', 'side'] as const) {
       await restart()
       await list()
       await openLegacy()
+      await openView()
       await expect(mode('황금비')).toHaveAttribute('aria-pressed', 'true')
       await expect(guide()).toBeVisible()
       await openLayers()
@@ -332,6 +334,7 @@ for (const view of ['quarter', 'top-down', 'side'] as const) {
       await expect(layerButton('게임 화면')).toBeDisabled()
       await closeLayers()
     }
+    await openView()
     await mode('끔').click()
     await expect(frame()).toHaveCount(0)
     if (view === 'quarter') {
@@ -1288,6 +1291,7 @@ test('compares a placed character with the game height and shows its saved scale
   await openDetail()
   await expect(pickedRow('크기')).toHaveText('키 52px 기준의 1.63배')
   const sizeView = room().getByRole('button', { name: /^크기 보기 (켬|끔)$/ })
+  await openView()
   await sizeView.click()
   await expect(sizeView).toHaveAttribute('aria-pressed', 'true')
   const size = room().locator('.room-size-mark')
@@ -1295,6 +1299,7 @@ test('compares a placed character with the game height and shows its saved scale
   await expect(size.locator('.room-size-reference')).toHaveText('기준 32px')
   await expect(size).toHaveCSS('height', '52px')
   await page.screenshot({ path: testInfo.outputPath('placed-character.png') })
+  await openView()
   await sizeView.click()
   await expect(size).toBeHidden()
   await openDetail()
@@ -1375,6 +1380,7 @@ test('keeps nearby character labels apart when selecting characters and toggling
   const original = await positions()
 
   const sizeView = room().getByRole('button', { name: /^크기 보기 (켬|끔)$/ })
+  await openView()
   await sizeView.click()
   await expect(sizes.last()).toBeVisible()
   expect(await positions()).toEqual(original)
@@ -1393,6 +1399,7 @@ test('keeps nearby character labels apart when selecting characters and toggling
   await expect(names.last()).toBeHidden()
   expect(await positions()).toEqual(original)
   await nameView.click()
+  await openView()
   await sizeView.click()
   await expect(sizes.last()).toBeHidden()
   expect(await positions()).toEqual(original)
@@ -2491,7 +2498,8 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   const board = () => room().locator('.room-board')
   const screenshot = async () => {
     await page.mouse.move(0, 0)
-    return PNG.sync.read(await board().screenshot({ scale: 'css' }))
+    // The bar of what is picked stands beside this point, and its shadow darkens it.
+    return PNG.sync.read(await board().screenshot({ scale: 'css', style: '.room-popup { visibility: hidden !important }' }))
   }
   const pixel = ({ width, data }: PNG, x = 109, y = 46) => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
   // This point is opaque in both the example knight and rock, including the two-pixel shifts.
@@ -3673,7 +3681,10 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await roomCanvas().press('ArrowDown')
   await roomCanvas().press('Enter')
   await expectPlaced(['왼쪽 위 문 1 · 출입구 · 칸 (0, 0)', '왼쪽 위 문 2 · 출입구 · 칸 (0, 1)'])
+  // 「보기」 lies over the stage: it goes as soon as anything else is used, by key or by pointer.
+  await openView()
   await roomButton('왼쪽 위 문 1 · 출입구 · 칸 (0, 0)').press('Enter')
+  await expect(viewMenu()).not.toHaveAttribute('open')
   await expect(room().getByRole('button', { name: '문틀 소품 가져오기' })).toBeVisible()
   await openPickedDetail(room())
   expect(await choose('닫힌 문틀').locator('[title$=" · 출입구 문틀"]').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))).toEqual([names.gray_door, names.gray_door_open])
@@ -3711,8 +3722,10 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
     { id: 'exit_2', cell: [0, 1] }
   ])
   await page.screenshot({ path: testInfo.outputPath('after-exit.png') })
+  await openView()
   await pictures.getByRole('button', { name: '열림', exact: true }).click()
   await expect(pictures.getByRole('button', { name: '열림', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(viewMenu()).not.toHaveAttribute('open')
   await roomButton('출입구 빼기').click()
   await expect.poll(() => wallDraft().exits.map(({ id }) => id)).toEqual(['exit_2'])
   await roomButton('새 출입구').click()
@@ -4775,6 +4788,7 @@ test('plays layered room props, keeps their baked picture on pause, and saves a 
   await page.clock.pauseAt(start + 10_000)
   await openLegacy()
   const motion = room().getByRole('button', { name: /^움직임 보기 / })
+  await openView()
   await expect(motion).toHaveText('움직임 보기 켬')
   const canvas = appBoard().locator('.room-layered-prop').first()
   const picture = () => canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL())
@@ -4801,6 +4815,7 @@ test('plays layered room props, keeps their baked picture on pause, and saves a 
   expect(await pixel()).toEqual([0, 0, 0, 0])
   await clickLayer()
   await expect(selected).toHaveText('extra_rock')
+  await openView()
   await motion.click()
   await expect(motion).toHaveText('움직임 보기 끔')
   const bakedPixels = await canvas.evaluate((node: HTMLCanvasElement) => {
@@ -5075,6 +5090,7 @@ test('lets pointers through the layer offer around its button and keeps it apart
   await roomButton('1배').click()
   await roomButton('통행').click()
   const passOff = room().getByRole('button', { name: '통행 보기 끔', exact: true })
+  await openView()
   if (await passOff.isVisible()) await passOff.click()
   const passNote = room().locator('.room-stage-note-right')
   const apart = async () => {
@@ -5713,6 +5729,7 @@ test('offers the add-on update for quarter floor sides and layered props and sti
   await expect(outside).toHaveValue('0')
   await closeLayers()
   const passage = room().getByRole('button', { name: '통행 보기 켬', exact: true })
+  await openView()
   if (await passage.isVisible()) await passage.click()
   await room().locator('.room-stage').evaluate(stage => { stage.scrollTop += 120 })
   await page.mouse.move(0, 0)
@@ -6225,11 +6242,13 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   const picture = () => overlay.evaluate((node: HTMLCanvasElement) => node.toDataURL())
   expect(await picture()).not.toBe(first.picture)
   const toggle = room().getByRole('button', { name: /^움직임 보기 / })
+  await openView()
   await toggle.click()
   await expect(overlay).toHaveCount(0)
   await page.clock.runFor(210)
   const staticFloor = appBoard().locator('.room-floor canvas')
   expect(await staticFloor.evaluate((node: HTMLCanvasElement) => node.toDataURL())).toBe(first.staticPicture)
+  await openView()
   await toggle.click()
   await expect(overlay).toBeVisible()
   const strips = await page.evaluateHandle(() => {
@@ -6477,6 +6496,9 @@ test('roomedit review 7 keeps a deletion warning across a paired exit in the sam
   await roomButton('출입구').click()
   await wallClick([2, 0])
   await expect.poll(() => wallDraft().exits.length).toBe(1)
+  // The save goes on after the file is written: it would find the other room's link below and save once more,
+  // and that save, not the wall's, would be the one held.
+  await expect(room().locator('.read-bar').getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
   const other = readPlacement(game, 'other_room')
   other.exits = [{ id: 'gate', cell: [2, 1], link: { room: wallRoom, exit: 'exit_1' } },
     { id: 'second', cell: [3, 1], link: { room: wallRoom } }]

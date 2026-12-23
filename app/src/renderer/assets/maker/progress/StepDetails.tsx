@@ -31,7 +31,7 @@ export function CheckList({ step, kind, view }: {
     ? '검사 결과 없음' : '자동 검사 없음'}</p>
   return (
     <ul className="mk-checks">
-      {/* 01 checks each candidate (U-format `candidate`): its name tells the rows apart (U2 review P3-1). */}
+      {/* 01 checks each candidate (U-format `candidate`): its name tells the rows apart. */}
       {step.checks.map((c) => {
         const direction = step.id === '07-directions' && c.candidate?.match(/^07-directions\/(e|s|n|ne)\.png$/)?.[1]
         const label = direction ? directionView(direction as DrawDirection).label : c.candidate && candidateNames.get(c.candidate)

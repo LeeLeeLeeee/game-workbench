@@ -1,4 +1,4 @@
-/* 스킬 한 장 · 이펙트 한 장 (Skill.dc.html): spacing and type tokens only. */
+/* 스킬 한 장 · 이펙트 한 장: spacing and type tokens only. */
 .sk-sheet { flex: 1; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 .sk-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: var(--space-4); }
 .sk-head-addon[aria-hidden="true"] { visibility: hidden; }
@@ -56,10 +56,6 @@
 .sk-side .xp-field:not(.pa-ref) { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; column-gap: var(--space-2); }
 .sk-side .xp-field:has(> textarea) { align-items: start; }
 .sk-side :is(.pa-quad, .pa-trio) .xp-field:not(.pa-ref) { grid-template-columns: auto minmax(0, 1fr); }
-.sk-side .pa-sheet-fields > .xp-field:not(.pa-ref) { display: flex; align-items: stretch; }
-/* 모든 값 (2026-11-17): the full list opens in a floating panel; its groups sit side by side when the panel is wide enough. */
-.sk-all-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
-.sk-all-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 /* 이펙트 원본 편집 (2026-11-17): the effect sheet inside a panel over the skill; preview and values stack when it is narrow. */
 .sk-sheet.sk-embedded { flex: none; height: auto; overflow: visible; padding: 0; gap: var(--space-3); }
 .sk-sheet.sk-embedded > .sk-body { flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
@@ -86,7 +82,7 @@
 .sk-range-box { display: grid; grid-template-columns: 76px 52px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 28px; font-size: var(--text-sm); }
 .sk-range-box[aria-current='true'] { color: var(--white); }
 .sk-range-pick { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-/* W96 clip: a narrow panel wraps between value pairs (each label stays with its number) instead of cutting the last ones. */
+/* A narrow panel wraps between value pairs (each label stays with its number) instead of cutting the last ones. */
 .sk-range-vals { color: var(--pearl); font-variant-numeric: tabular-nums; }
 .sk-range-out { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
 .sk-range-confirm { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 64px; padding-top: 6px; border-top: 1px solid var(--charcoal); }
@@ -114,7 +110,7 @@
 .fx-stage-card.fx-stage-fill { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; }
 .fx-stage-fill .fx-stage { flex: 1 1 0; min-height: 0; align-items: center; }
 .sk-stage-col > .fx-transport { padding: 0; }
-/* What the frame does: two lines of fixed height under the play line, so playing never moves the stage (U3 review). */
+/* What the frame does: two lines of fixed height under the play line, so playing never moves the stage. */
 .fx-intent-line { flex: none; height: 34px; display: flex; flex-direction: column; color: var(--fog); font-size: 12px; line-height: 17px; }
 .fx-intent-line > p { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fx-intent-line > p:first-child { color: var(--pearl); }
@@ -123,7 +119,7 @@
 .sk-under-bar { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--graphite); white-space: nowrap; }
 .sk-under-bar .sk-inline select { height: 28px; }
 .sk-under-body { padding: 4px 16px 6px; }
-/* Rule 1 (U3 review): the tabs under the stage share one box of fixed height; a long timeline or table scrolls inside
+/* Rule 1: the tabs under the stage share one box of fixed height; a long timeline or table scrolls inside
    its own tab only, so the stage's size never follows how long they are. */
 /* 262px holds a skill's usual lanes (12, with the ms ruler): at 928 and at 800 high it is all seen, the stage keeping
    3x and 2x of a usual pair; lower windows give the lanes less, never the stage less than the help needs. */
@@ -157,14 +153,14 @@
 .sk-stage-col .combat-replay > * { flex: none; margin: 0; }
 .sk-stage-col .combat-replay > .combat-stage { flex: 1 1 0; min-height: 80px; container-type: size; display: flex; align-items: center; justify-content: center; }
 .sk-stage-col .arena-stage-paint { width: min(100cqw, 100cqh * var(--arena-ratio, 1.5)); }
-/* W96 clip: a result the AI opened (결과 재생) stacks its replay, 바뀐 점 and 피드백 in their own heights and the column
+/* A result the AI opened (결과 재생) stacks its replay, 바뀐 점 and 피드백 in their own heights and the column
    scrolls. Sharing the column's height, the replay shrank to 0 and its picture and controls lay over each other. */
 .sk-stage-mcp { overflow-y: auto; }
 .sk-stage-mcp > *, .sk-stage-mcp .combat-replay { flex: none; }
 .sk-stage-mcp .combat-replay > .combat-stage { flex: none; min-height: 0; container-type: normal; }
 .sk-stage-mcp .combat-stage canvas { width: auto; max-width: 100%; max-height: 45vh; }
 .sk-stage-mcp .arena-stage-paint { width: min(100%, 45vh * var(--arena-ratio, 1.5)); }
-/* Rule 1 (U2·U3 re-review): many events wrap into a box of fixed height that scrolls by itself; the replay's picture,
+/* Rule 1: many events wrap into a box of fixed height that scrolls by itself; the replay's picture,
    its controls and the row under it stay in view. */
 .sk-stage-col .combat-event-strip.combat-events { flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; max-height: 64px; min-height: 0; align-content: flex-start; }
 .sk-stage-col .combat-event-strip button[aria-pressed=true] { background: var(--graphite); border-color: var(--white); color: var(--white); }
@@ -177,7 +173,7 @@
 .sk-under .tr .fx-lane-frames, .sk-under .tr .fx-lane-frames .fx-lane-track { min-height: 22px; }
 .sk-stage-app .fx-stage-fill .fx-stage-bar { min-height: 28px; padding-top: 2px; padding-bottom: 2px; }
 .sk-stage-app .sk-under-bar { height: 32px; }
-/* W96 clip: a group of choices never breaks inside (it broke onto the stage beside 할 일's list). When the bar is too narrow
+/* A group of choices never breaks inside (it broke onto the stage beside 할 일's list). When the bar is too narrow
    for all its groups, the last group moves whole to a second line, on the right; a wide window keeps one line. */
 :is(.view-bar, .sk-under-bar) .sk-seg { flex-wrap: nowrap; }
 .view-bar:has(> .sk-compare), .sk-under-bar { flex-wrap: wrap; row-gap: 4px; height: auto; min-height: 40px; }
@@ -213,7 +209,6 @@
 .fx-sheet-side .fx-layer-list .sk-link[aria-pressed='true'] { font-weight: 600; text-decoration: none; }
 .fx-sheet-side .fx-layer-where { margin-left: auto; }
 .fx-sheet-side .fx-layer-row > select { flex: 1; min-width: 0; }
-.fx-sheet-side .sk-all-cols { display: flex; flex-direction: column; gap: 12px; }
 /* The stacked layout of the panel over a skill sheet. */
 .fx-effect-stack { display: flex; flex-direction: column; gap: 8px; }
 .fx-sheet-side .fx-layer-list .sk-link { text-decoration: none; }

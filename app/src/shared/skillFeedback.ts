@@ -6,6 +6,10 @@ import type {
 import { ATTACH_MODES, PLAY_LIMITS } from './rules/playRules'
 import { EVENT_ID, FieldReader, HEX_COLOR, PLAY_ID } from './validators'
 
+/** When a cut starts, in ms. A cut past the last one starts at the end. */
+export const frameStart = (durations: readonly number[], frame: number): number =>
+  durations.slice(0, Math.max(0, Math.min(frame, durations.length))).reduce((sum, ms) => sum + ms, 0)
+
 export { FEEDBACK_KINDS, TRIGGER_KINDS } from './play/types'
 export type { Feedback, FeedbackFields, FeedbackKind, FeedbackTrigger, MotionEvent, SkillHit, TriggerKind } from './play/types'
 
@@ -201,14 +205,13 @@ export function replacedDefaults(feedbacks: readonly Feedback[], result: Preview
 
 /** 시간 계산(앱 미리 보기 시계): 프레임 시작 ms, 맞는 프레임 시작, 사건의 동작 시각(정지 제외). */
 export function eventBase(trigger: FeedbackTrigger, durations: readonly number[], hitFrame: number, events: readonly MotionEvent[]): number | null {
-  const startOf = (frame: number): number => durations.slice(0, Math.max(0, Math.min(frame, durations.length))).reduce((sum, ms) => sum + ms, 0)
   if (trigger.kind === 'cast') return 0
   if (trigger.kind === 'motion') {
     const event = events.find((item) => item.id === trigger.id)
-    return event ? startOf(event.frame) : null
+    return event ? frameStart(durations, event.frame) : null
   }
   // 미리 보기는 맞음·막힘·죽임·빗나감을 모두 맞는 프레임 시작에 둔다(실제 명중 시각은 Godot·맵 검사가 잼).
-  return startOf(hitFrame)
+  return frameStart(durations, hitFrame)
 }
 
 /** 미리 보기용 이펙트 연결: 조각을 기존 스킬 이펙트 참조 모양으로 바꿔 같은 그리기 경로를 쓴다. */
@@ -245,7 +248,7 @@ export const anchorWord = (anchor: string): string => anchor === 'ground' ? '바
 
 /**
  * 조각 한 줄: `피격 번쩍임 · 맞음 · 피격자 120ms`. `effectName` turns an effect ID into its name (an aixel effect's ID
- * is a generated string, W66 T4-d); without it the line says 「이펙트」 only, never the ID.
+ * is a generated string); without it the line says 「이펙트」 only, never the ID.
  */
 export function pieceText(piece: Feedback, events: readonly MotionEvent[] = [], effectName?: (id: string) => string | undefined): string {
   const value = piece.kind === 'effect' ? `${effectName?.(piece.effect) ?? '이름 모를 이펙트'} · ${ATTACH_WORD[piece.attach] ?? piece.attach}` : piece.kind === 'sound' ? `${piece.sound} · 크기 ${piece.volume}`
