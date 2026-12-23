@@ -1,6 +1,7 @@
 import type { DisplaySpec } from '../display'
 import { reactionMotion } from '../motionUse'
 import type { PathSource } from '../paths'
+import type { SkillStatus } from '../status/status'
 
 export interface CombatSettings {
   delivery?: SkillDelivery | null
@@ -32,6 +33,8 @@ export interface SkillAdditions {
   shotHeight?: number
   /** Missing: aims where the character looks. */
   aim?: 'mouse'
+  /** What a hit leaves on its target for a while (W192): this skill's own, or the ID of a shared one. */
+  status?: string | SkillStatus
 }
 /** [fromMs, toMs) on the cast's own clock: 0 is the first frame, and hitstop does not count. */
 export interface SkillWindow { fromMs: number; toMs: number }
@@ -101,7 +104,9 @@ export type SkillDelivery = (Delivery | Pick<Delivery, 'kind'> & { kind: 'melee'
   Pick<Delivery, 'speed' | 'radius' | 'lifetimeMs' | 'pierce' | 'origin' | 'bodyEffect'> & { kind: 'projectile' }) & Pick<Delivery, 'endEffect'>
 export const DEFAULT_DELIVERY: Delivery = { kind: 'projectile', speed: 160, lifetimeMs: 1600, radius: 6, pierce: false, intervalMs: 240, maxHits: 1 }
 export interface ArenaPoint { x: number; y: number }
-export interface ArenaTarget extends ArenaPoint { id: string; hp: number; resistance: number; defense: 'normal' | 'block' | 'invincible'; blockPercent: number; invincibleMs: number; facing?: ArenaPoint }
+export interface ArenaTarget extends ArenaPoint { id: string; hp: number; resistance: number; defense: 'normal' | 'block' | 'invincible'; blockPercent: number; invincibleMs: number; facing?: ArenaPoint
+  /** A boss or the hero: a status stops it for a while only (STATUS_STOP_LIMIT). */
+  stopLimited?: boolean }
 export interface ArenaInput { time: number; dx: number; dy: number; fire: boolean; aimX: number; aimY: number }
 export interface ArenaArea { width: number; top: number }
 export interface ArenaScene {

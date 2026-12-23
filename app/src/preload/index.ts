@@ -92,6 +92,7 @@ const assets: AssetsApi = {
   createRoomPlayerAttack: invoke('createRoomPlayerAttack'),
   motionNameRules: () => ipcRenderer.sendSync(IPC.motionNameRules) as InvokeResult<'motionNameRules'>,
   saveSkill: invoke('saveSkill'),
+  listStatuses: invoke('listStatuses'),
   deleteSkill: invoke('deleteSkill'),
   diagnoseExportExclusions: invoke('diagnoseExportExclusions'),
   listPaths: invoke('listPaths'),

@@ -1,3 +1,4 @@
+import { statusFieldProblems } from './status/status'
 import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type CombatEvent } from './arena'
 import { arenaRules, feedbackTimeBudget, itemDamage, laneArena, singleCast, warnShapes } from './arenaCombat'
 import { attackBoxes, castLead, castLength, deliveryOf, frameAt, shotsOf } from './play/combatPrimitives'
@@ -77,6 +78,7 @@ function skillAdditionProblems(v: Record<string, unknown>): string[] {
   }
   if (v.shotHeight !== undefined && !whole(v.shotHeight, 0, 256)) errors.push('combat.shotHeight: 0–256 정수여야 합니다')
   if (v.aim !== undefined && v.aim !== 'mouse') errors.push('combat.aim: mouse이거나 없어야 합니다')
+  if (v.status !== undefined) errors.push(...statusFieldProblems(v.status))
   return errors
 }
 

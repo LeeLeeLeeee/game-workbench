@@ -1,0 +1,6 @@
+{
+  "ice": {"kind": "ice", "ms": 3000, "move": "stop", "damagePerSecond": 0, "cover": 100, "layers": {"ground": {"on": true, "strength": 100}, "body": {"on": true}, "attach": {"on": true, "strength": 100}, "scatter": {"on": true, "strength": 100}}},
+  "fire": {"kind": "fire", "ms": 3000, "move": "keep", "damagePerSecond": 2, "cover": 85, "layers": {"ground": {"on": true, "strength": 100}, "body": {"on": true}, "attach": {"on": true, "strength": 100}, "scatter": {"on": true, "strength": 100}}},
+  "poison": {"kind": "poison", "ms": 4000, "move": "slow", "damagePerSecond": 1, "cover": 70, "layers": {"ground": {"on": true, "strength": 100}, "body": {"on": true}, "attach": {"on": true, "strength": 100}, "scatter": {"on": true, "strength": 100}}},
+  "shock": {"kind": "shock", "ms": 1500, "move": "stop", "damagePerSecond": 1, "cover": 100, "layers": {"ground": {"on": true, "strength": 100}, "body": {"on": true}, "attach": {"on": true, "strength": 100}, "scatter": {"on": true, "strength": 100}}}
+}

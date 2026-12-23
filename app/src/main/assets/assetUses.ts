@@ -9,6 +9,7 @@ import { CHARACTER_SETTINGS_FILE } from '../../shared/characterSettings'
 import { GAME_SCREEN_FILE } from '../../shared/gameScreen'
 import { roomVersionsFolder } from '../../shared/maker/roomVersions'
 import { PLAY_ID, isRecord } from '../../shared/validators'
+import { STATUSES_FILE } from '../../shared/status/status'
 import { WEAPONS_FILE } from '../../shared/weapons'
 import { readMakeDisplayName } from '../maker/management'
 import { effectSetRoot } from './aixelEffectSetStore'
@@ -106,7 +107,7 @@ const quoted = (source: string, title: string): boolean => source.includes(`"${t
 
 const CODE = /\.(?:gd|cs|tscn|tres|json|godot|cfg|gdshader)$/i
 const ASSET_CODE = /\.(?:gd|cs|tscn|tres)$/i
-const SETTINGS = new Set([CHARACTER_SETTINGS_FILE, WEAPONS_FILE, SKILL_NAMES_FILE, GAME_SCREEN_FILE])
+const SETTINGS = new Set([CHARACTER_SETTINGS_FILE, WEAPONS_FILE, SKILL_NAMES_FILE, GAME_SCREEN_FILE, STATUSES_FILE])
 
 export function gitIgnoresRemoved(game: string): boolean {
   try {

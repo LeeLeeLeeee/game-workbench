@@ -4,6 +4,8 @@ import { ARENA_STEP, DEFAULT_DELIVERY } from './play/types'
 import type { ArenaInput, ArenaPoint, ArenaScene, ArenaTarget, CombatBox, CombatSettings, CombatView, Delivery, FrameBox, SkillFile } from './play/types'
 import type { DefaultRole, Feedback } from './skillFeedback'
 import { DELIVERY_KINDS } from './rules/playRules'
+import type { SkillStatus, StatusMove } from './status/status'
+import type { StatusBody } from './status/statusRules'
 import { isRecord } from './validators'
 import type { ItemCombat } from './weapon'
 
@@ -21,6 +23,8 @@ export interface ArenaRules {
   itemDamage?: ItemCombat['damage']
   idle?: ArenaMotion
   reactions?: Partial<Record<'light' | 'heavy' | 'down' | 'death', ArenaMotion>>
+  /** resolveStatus of the skill: what its hits leave on a target. */
+  status?: SkillStatus
 }
 export const DEFAULT_ARENA: ArenaScene = {
   attacker: { x: 50, y: 112 }, aim: { x: 210, y: 112 }, durationMs: 4000,
@@ -30,7 +34,9 @@ export const DEFAULT_ARENA: ArenaScene = {
     { id: 'C', x: 235, y: 138, hp: 60, resistance: 0, defense: 'invincible', blockPercent: 75, invincibleMs: 1500 }
   ], obstacles: [], inputs: [{ time: 0, dx: 0, dy: 0, fire: true, aimX: 210, aimY: 112 }]
 }
-export interface ArenaVictim extends ArenaTarget {
+export interface ArenaVictim extends ArenaTarget, StatusBody {
+  /** The cast whose status is on it. */
+  statusCast?: ArenaCast
   stunUntil: number; stopUntil: number; hits: number; lastHit: number; vx: number; vy: number
   clock?: number; reaction?: keyof NonNullable<ArenaRules['reactions']>; age?: number
   knock?: { delta: ArenaPoint; age: number; wall: boolean; cast: ArenaCast }
@@ -41,7 +47,8 @@ export interface ArenaShot { id: number; kind: Delivery['kind']; x: number; y: n
 export type ArenaShape = { kind: 'rect'; corners: ArenaPoint[] } | { kind: 'circle'; x: number; y: number; radius: number }
 export interface ArenaEvent {
   time: number; label: string; target?: string; damage?: number; x: number; y: number
-  kind: 'cast' | 'spawn' | 'motion' | 'hit' | 'block' | 'invincible' | 'kill' | 'miss' | 'wall' | 'ready' | 'cooldown' | 'feedback'
+  kind: 'cast' | 'spawn' | 'motion' | 'hit' | 'block' | 'invincible' | 'kill' | 'miss' | 'wall' | 'ready' | 'cooldown' | 'feedback' |
+    'status' | 'status-damage' | 'status-end'
 }
 export interface CombatEvent extends ArenaEvent {
   seq: number; timeMs: number; frame: null; animFrame: number | null; castId: number; skillId: string; attackerId: string
@@ -67,6 +74,8 @@ export interface ArenaState {
   casts?: ArenaCast[]; clock?: number; facing?: ArenaPoint; eventsV2?: CombatEvent[]; frameEntries?: CombatEvent[]
   pendingFeedback?: { at: number; source: CombatEvent; piece: Feedback }[]
   attackShapes?: ArenaShape[]; hurtShapes?: ArenaShape[]
+  /** The attacker's own status: its swing stops or slows with it. */
+  held?: { move: StatusMove; pace: number }
 }
 export const legacyArenaDelivery = (skill: SkillFile): Delivery => {
   const delivery = deliveryOf(skill) ?? DEFAULT_DELIVERY
@@ -74,7 +83,8 @@ export const legacyArenaDelivery = (skill: SkillFile): Delivery => {
 }
 export function createArena(scene: ArenaScene): ArenaState {
   return { time: 0, x: scene.attacker.x, y: scene.attacker.y, aimX: scene.aim.x, aimY: scene.aim.y, castAt: -10000, readyAt: 0, stopUntil: 0,
-    shots: [], targets: scene.targets.map((t) => ({ ...t, stunUntil: 0, stopUntil: 0, hits: 0, lastHit: -10000, vx: 0, vy: 0 })), events: [], serial: 0 }
+    shots: [], targets: scene.targets.map((t) => ({ ...t, stunUntil: 0, stopUntil: 0, hits: 0, lastHit: -10000, vx: 0, vy: 0,
+      ...(t.stopLimited && { stopLimit: { until: 0, restUntil: 0 } }) })), events: [], serial: 0 }
 }
 const unit = (x: number, y: number): [number, number] => { const d = Math.hypot(x, y); return d ? [x / d, y / d] : [1, 0] }
 /** Fixed 8ms rules used by the interactive stage and immutable input replay. Each cast owns its own hit ledger. */

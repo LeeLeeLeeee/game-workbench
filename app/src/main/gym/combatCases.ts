@@ -7,7 +7,8 @@ import { castLead, castLength, shotsOf } from '../../shared/play/combatPrimitive
 import { attackBoxes, type SkillFile } from '../../shared/playAssets'
 
 const eventNames: Record<CombatEvent['kind'], string> = { cast: '시전', spawn: '공격 물체 생성', motion: '동작 사건', hit: '명중', block: '방어',
-  invincible: '무적', kill: '사망', miss: '빗나감', wall: '벽 접촉', ready: '재사용 가능', cooldown: '재사용 대기', feedback: '연출 조각' }
+  invincible: '무적', kill: '사망', miss: '빗나감', wall: '벽 접촉', ready: '재사용 가능', cooldown: '재사용 대기', feedback: '연출 조각',
+  status: '상태 걸림', 'status-damage': '상태 피해', 'status-end': '상태 끝' }
 const targetNames: Record<keyof TargetExpectation, string> = { hpAfter: '남은 HP', damageTaken: '받은 피해', hitCount: '명중 횟수',
   blockCount: '막은 횟수', endX: '끝 가로 위치', endY: '끝 세로 위치', unchangedPosition: '자리 그대로' }
 const targetKeys = Object.keys(targetNames)

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PNG } from 'pngjs'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 // Standalone games and room previews ship GDScript without the app's JSON files.
@@ -28,6 +29,32 @@ const defaults = JSON.parse(readFileSync(join(app, 'src/shared/characterMotionDe
 const characterScript = readFileSync(characterMotion, 'utf8')
 const updatedCharacter = characterScript.replace(/^const DEFAULT_NAMES := .*$/m, () => 'const DEFAULT_NAMES := ' + JSON.stringify(defaults))
 if (updatedCharacter !== characterScript) writeFileSync(characterMotion, updatedCharacter)
+
+// The small pictures a status puts on a body (W192): five colours and nothing see-through, so each cell is a digit. The add-on
+// holds them in a script, because Godot writes an .import file beside every PNG and an update stops at files it does not know.
+const PIECES = { flame: 'fire', ice: 'ice', icicle: 'ice', drip: 'poison', bubble: 'poison', bolt: 'shock' }
+const CUTS = { flame: 6, ice: 4, icicle: 3, drip: 6, bubble: 5, bolt: 4 }
+const status = join(app, 'src/shared/status')
+const ramps = JSON.parse(readFileSync(join(status, 'ramps.json'), 'utf8'))
+const art = Object.fromEntries(Object.entries(PIECES).map(([name, kind]) => {
+  const { data, width: all, height } = PNG.sync.read(readFileSync(join(status, 'pieces', `${name}.png`)))
+  const width = all / CUTS[name]
+  const cell = (x, y) => {
+    const [r, g, b, a] = data.subarray((y * all + x) * 4, (y * all + x) * 4 + 4)
+    if (a === 0) return '.'
+    const colour = ramps[kind].indexOf('#' + [r, g, b].map((value) => value.toString(16).padStart(2, '0')).join(''))
+    if (a !== 255 || colour < 0) throw new Error(`${name}.png (${x}, ${y}): not one of the five colours of ${kind}`)
+    return String(colour)
+  }
+  return [name, { kind, width, height, cuts: Array.from({ length: CUTS[name] }, (_, cut) =>
+    Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => cell(cut * width + x, y)).join('')).join('')) }]
+}))
+writeFileSync(join(status, 'art.json'), JSON.stringify(art, null, 1) + '\n')
+writeFileSync(join(app, '..', 'godot', 'addons', 'workbench_play', 'status_art.gd'), `extends RefCounted
+# Generated from app/src/shared/status by npm run addon-versions.
+const RAMPS := ${JSON.stringify(ramps)}
+const PIECES := ${JSON.stringify(art)}
+`)
 
 const sha = (content) => createHash('sha256').update(content).digest('hex')
 for (const [name, output] of [['workbench_play', 'playAddonVersions.json'], ['gym', 'gymAddonVersions.json']]) {

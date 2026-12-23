@@ -24,6 +24,7 @@ import { getEffectMaterial } from './effectMaterial'
 import { existsSync } from 'node:fs'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
+import { listStatuses } from './statuses'
 import { createRoomPlayerAttack, createSkill, deleteSkill, listPlayAssets, readMotionNameRules, roomPlayerAttack, saveSkill } from './playAssets'
 import { IPC } from '../../shared/ipc'
 import motionNamesFile from '../../shared/motionNames.json?asset'
@@ -112,7 +113,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
   handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character, motionNameRules))
   handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view, motionNameRules))
-  handle('saveSkill', (gameId, skill) => saveSkill(getGame(gameId).path, skill))
+  handle('saveSkill', (gameId, skill, statuses) => saveSkill(getGame(gameId).path, skill, statuses))
+  handle('listStatuses', (gameId) => listStatuses(getGame(gameId).path))
   handle('deleteSkill', (gameId, id, checkOnly) => deleteSkill(getGame(gameId).path, id, checkOnly))
   handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))
   handle('listPaths', gameId => listPaths(getGame(gameId).path))
