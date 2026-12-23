@@ -1,15 +1,24 @@
 extends Node
 ## Room pictures and hearts keep their pixels. Text is laid out in window pixels.
 
+## The usual screen: hearts and text are drawn once their usual size for each of these a screen holds (hud_units).
 const BASE := Vector2i(480, 270)
 const MARGIN := 8.0
 
+## What the game shows at once, from project.godot (D1).
+var base := _own_screen()
 var world := SubViewport.new()
 var text := Control.new()
 var _border := ColorRect.new()
 var _picture := SubViewportContainer.new()
 var _old_minimum: Vector2i
 var _scale := 1
+
+## A size that holds BASE twice or more is the window's (Godot's own 1152×648 when none is written), as before D1.
+static func _own_screen() -> Vector2i:
+	var own := Vector2i(int(ProjectSettings.get_setting("display/window/size/viewport_width")),
+		int(ProjectSettings.get_setting("display/window/size/viewport_height")))
+	return BASE if mini(own.x / BASE.x, own.y / BASE.y) >= 2 else own
 
 func _ready() -> void:
 	var layer := CanvasLayer.new()
@@ -18,8 +27,8 @@ func _ready() -> void:
 	_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_border)
 	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_picture.size = Vector2(BASE)
-	world.size = BASE
+	_picture.size = Vector2(base)
+	world.size = base
 	world.world_2d = World2D.new()
 	world.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	world.snap_2d_transforms_to_pixel = true
@@ -29,7 +38,7 @@ func _ready() -> void:
 	text.clip_contents = true
 	layer.add_child(text)
 	_old_minimum = get_window().min_size
-	get_window().min_size = _old_minimum.max(BASE)
+	get_window().min_size = _old_minimum.max(base)
 	get_window().size_changed.connect(_fit)
 	_fit()
 
@@ -39,8 +48,8 @@ func _exit_tree() -> void:
 func _fit() -> void:
 	var available := get_window().get_visible_rect().size
 	_border.size = available
-	_scale = maxi(1, floori(minf(available.x / BASE.x, available.y / BASE.y)))
-	var dimensions := Vector2(BASE * _scale)
+	_scale = maxi(1, floori(minf(available.x / base.x, available.y / base.y)))
+	var dimensions := Vector2(base * _scale)
 	_picture.scale = Vector2.ONE * _scale
 	_picture.position = ((available - dimensions) / 2.0).floor()
 	text.position = _picture.position
@@ -74,4 +83,4 @@ func units() -> float:
 	return float(_scale)
 
 func camera_zoom(bounds: Rect2) -> int:
-	return 2 if bounds.size.x * 2.0 <= BASE.x and bounds.size.y * 2.0 <= BASE.y else 1
+	return 2 if bounds.size.x * 2.0 <= base.x and bounds.size.y * 2.0 <= base.y else 1

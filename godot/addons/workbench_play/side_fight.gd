@@ -288,7 +288,7 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var file: String = asset.get("file", "")
 	var sprite: Node2D = actor.sprite
 	var motions: Variant = actor.registration.get("motions")
-	var fighter := {"node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
+	var fighter := {"placement": actor.get("id", ""), "node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
 		"asset_path": file.get_base_dir().path_join("asset.json"), "base_motion": file.get_file().get_basename(), "anchor": actor.anchor,
 		"anchor_width": float(asset.get("size", [0, 32])[0]),
 		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
@@ -788,6 +788,9 @@ func _down() -> bool:
 func _defeat(enemy: Dictionary) -> void:
 	enemies.erase(enemy)
 	enemy.node.remove_from_group(GROUP)
+	var links: Variant = _host.get("links") if is_instance_valid(_host) else null
+	if links is Object and is_instance_valid(links):
+		links.remember_felled(enemy.placement)
 	for play in player_plays:
 		play.remove_target(enemy.id)
 	for entry: Dictionary in enemy.plays:

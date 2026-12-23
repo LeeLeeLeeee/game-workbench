@@ -1,0 +1,313 @@
+// 게임 지도 (W156): reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
+// rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { GameMap, GameMapEdit, GameMapEnd, GameMapResult, GameMapRoom } from '../../shared/maker/gameMap'
+import { exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, type MapExit, type RoomExitLink } from '../../shared/maker/map'
+import type { Point } from '../../shared/maker/projection'
+import { roomCellFoot, roomNextOrder, snapSideRoomFoot, type RoomPlacement } from '../../shared/maker/room'
+import { ASSET_NAME, isRecord } from '../../shared/validators'
+import { registeredAssets } from '../assets/scan'
+import { writeJsonAtomic } from '../infra/jsonStore'
+import { resolveInside } from '../infra/pathGuard'
+import { editMapRoom, incomingRoomLinks, mapRooms } from './roomEditor'
+import { mainSceneChosen, sceneRoom, startSceneOf } from './roomMainScene'
+
+const FILE = 'workbench-rooms.json'
+/** Shown for a room that has no size yet. */
+const UNKNOWN_SIZE: Point = [640, 360]
+const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error)
+const point = (value: unknown): value is Point => Array.isArray(value) && value.length === 2 && value.every(Number.isSafeInteger)
+
+interface Saved { version: 1; rooms: Record<string, unknown>; start?: string }
+
+function readSaved(game: string): Saved {
+  const file = resolveInside(game, FILE)
+  if (!existsSync(file)) return { version: 1, rooms: {} }
+  const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.rooms) || (raw.start !== undefined && (typeof raw.start !== 'string' || !ASSET_NAME.test(raw.start)))) {
+    throw new Error('형식이 다릅니다.')
+  }
+  return raw as unknown as Saved // Checked above; other keys are kept as they are.
+}
+
+const brokenMap = (error: unknown): string => `${FILE}을 읽을 수 없어 방을 저절로 늘어놓았습니다. 옮긴 자리는 저장되지 않습니다. ${errorMessage(error)}`
+
+/** One change of the map: each file as it was and as it became. null: no file. */
+type Change = { file: string; before: string | null; after: string | null }[]
+const history = new Map<string, { undo: Change[]; redo: Change[] }>()
+const historyOf = (game: string) => history.get(game) ?? { undo: [], redo: [] }
+const contents = (file: string): string | null => existsSync(file) ? readFileSync(file, 'utf8') : null
+
+function writeSaved(game: string, saved: Saved): Change {
+  const file = resolveInside(game, FILE)
+  const before = contents(file)
+  writeJsonAtomic(file, saved)
+  return [{ file, before, after: contents(file) }]
+}
+
+/** Everything the map shows. Reads only. */
+export function readGameMap(game: string, screen: Point): GameMap {
+  let saved: Saved = { version: 1, rooms: {} }
+  let problem: string | undefined
+  try { saved = readSaved(game) } catch (error) { problem = brokenMap(error) }
+  const rooms = mapRooms(game).map(({ name, title, settings, inGame, layout, picture, problem }): GameMapRoom => ({
+    name, title, inGame, size: settings ? mapCanvas(layout ?? settings) : UNKNOWN_SIZE, view: settings?.view ?? 'side',
+    layout: layout && {
+      doors: layout.exits.map((exit) => ({
+        id: exit.id, at: roomCellFoot(layout, exit.cell), links: exitLinks(exit).map(({ room, exit: to }) => ({ room, ...(to !== undefined && { exit: to }) })),
+        ...(exit.opens && { opens: exit.opens }), ...(exit.reward && { reward: exit.reward })
+      })),
+      heroes: [...layout.actors].filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order).map(({ asset, at }) => ({ asset, at })),
+      ...(layout.rest && { rest: layout.rest }),
+      characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))],
+      pass: layout.pass
+    },
+    ...(picture && { picture }), ...(problem && { problem })
+  }))
+  const scene = startSceneOf(game)
+  const main = scene === null ? null : sceneRoom(scene)?.room
+  const pending = saved.start !== undefined && saved.start !== main && rooms.some(({ name }) => name === saved.start) ? saved.start : undefined
+  // Without a main scene the first 「해 보기」 starts in a room that has the hero.
+  const start = pending ?? main ?? (scene === null ? rooms.find(({ layout }) => layout?.heroes.length)?.name : undefined)
+  const { undo, redo } = historyOf(game)
+  return {
+    rooms, screen, canUndo: undo.length > 0, canRedo: redo.length > 0,
+    positions: Object.fromEntries(Object.entries(saved.rooms).filter((entry): entry is [string, Point] => point(entry[1]))),
+    start: start === undefined ? null : { room: start, ...(pending !== undefined && { pending: true as const }) },
+    ...(scene !== null && !main && { ownScene: scene }),
+    items: registeredAssets(game).assets.filter(({ kind, hasPictures }) => kind === 'item' && hasPictures).map(({ name, title }) => ({ name, title })),
+    ...(problem && { problem })
+  }
+}
+
+/** The start room waiting for its rooms to go into the game, or undefined. */
+export function pendingStartRoom(game: string): string | undefined {
+  try { return readSaved(game).start } catch { return undefined }
+}
+
+/** After 「해 보기」 wrote the main scene. */
+export function clearPendingStart(game: string): void {
+  const { start, ...saved } = readSaved(game)
+  if (start !== undefined) writeSaved(game, saved)
+}
+
+const sameLink = (a: RoomExitLink, b: RoomExitLink) => a.room === b.room && a.exit === b.exit
+
+function setLinks(exit: MapExit, links: RoomExitLink[]): void {
+  const [link, ...more] = links
+  if (link) exit.link = link
+  else delete exit.link
+  if (more.length) exit.moreLinks = more.map((entry) => ({ ...entry, exit: entry.exit! }))
+  else delete exit.moreLinks
+}
+
+function doorOf(placement: RoomPlacement, id: string): MapExit {
+  const exit = placement.exits.find((entry) => entry.id === id)
+  if (!exit) throw new Error('그 문이 방에 없습니다. 지도를 다시 읽었습니다.')
+  return exit
+}
+
+function addWay(exit: MapExit, link: RoomExitLink): void {
+  // A way still waiting for its door is the one being drawn now.
+  const links = exitLinks(exit).filter((entry) => !(entry.room === link.room && entry.exit === undefined))
+  if (links.some((entry) => sameLink(entry, link))) return
+  if (links.length > MAX_MORE_LINKS) throw new Error(`한 문에서 갈 수 있는 방은 ${MAX_MORE_LINKS + 1}개까지입니다.`)
+  if (links.some(({ exit: to }) => to === undefined)) throw new Error('도착할 문을 고르지 않은 연결이 있습니다. 그 연결을 먼저 떼세요.')
+  setLinks(exit, [...links, link])
+}
+
+/** The free door nearest the side a line was dropped on, or a new one at the edge there. */
+function doorAt(placement: RoomPlacement, end: GameMapEnd, reserved: string[]): string {
+  if ('exit' in end) return doorOf(placement, end.exit).id
+  const [cols, rows] = placement.size
+  const left = end.side === 'left'
+  const free = placement.exits.filter((exit) => !exitLinks(exit).length)
+  const here = free.find(({ cell }) => (cell[0] < cols / 2) === left) ?? free[0]
+  if (here) return here.id
+  const used = new Set(placement.exits.map(({ cell }) => cell.join()))
+  const open = (x: number, y: number) => placement.pass[y][x] === '.' && !placement.walls[y][x] && !used.has(`${x},${y}`) &&
+    (placement.view !== 'side' || ['#', '='].includes(placement.pass[y + 1]?.[x] ?? ''))
+  const columns = Array.from({ length: cols }, (_, index) => left ? index : cols - 1 - index)
+  const lines = Array.from({ length: rows }, (_, index) => index)
+    .sort((a, b) => placement.view === 'side' ? b - a : Math.abs(a - rows / 2) - Math.abs(b - rows / 2))
+  for (const x of columns) {
+    const y = lines.find((row) => open(x, row))
+    if (y === undefined) continue
+    let number = 1
+    while (placement.exits.some(({ id }) => id === `exit_${number}`) || reserved.includes(`exit_${number}`)) number++
+    placement.exits.push({ id: `exit_${number}`, cell: [x, y] })
+    return `exit_${number}`
+  }
+  throw new Error('이 방에는 문을 놓을 자리가 없습니다. 방을 열어 문을 놓으세요.')
+}
+
+/** Where feet dropped at `at` stand: the floor below in side rooms, the nearest open cell elsewhere. */
+function standAt(placement: RoomPlacement, at: Point): Point {
+  const [width, height] = mapCanvas(placement)
+  const dropped: Point = [Math.min(width - 1, Math.max(0, Math.round(at[0]))), Math.min(height - 1, Math.max(0, Math.round(at[1])))]
+  if (placement.view === 'side') {
+    const x = Math.floor(dropped[0] / placement.tileSize)
+    if (placement.pass.some((row) => row[x] === '#' || row[x] === '=')) {
+      const below = snapSideRoomFoot(placement, dropped, [-1, -1])
+      return below[0] >= 0 ? below : snapSideRoomFoot(placement, [dropped[0], 0], dropped)
+    }
+  }
+  const cell = mapCellAt(placement, ...dropped)
+  if (placement.view !== 'side' && cell && placement.pass[cell[1]][cell[0]] === '.') return dropped
+  const cells = placement.pass.flatMap((row, y) => [...row].flatMap((pass, x): Point[] => {
+    if (pass !== '.' || (placement.view === 'side' && !['#', '='].includes(placement.pass[y + 1]?.[x] ?? ''))) return []
+    return [roomCellFoot(placement, [x, y])]
+  }))
+  const far = ([x, y]: Point) => Math.hypot(x - dropped[0], y - dropped[1])
+  const [nearest] = cells.sort((a, b) => far(a) - far(b))
+  if (!nearest) throw new Error('이 방에는 설 자리가 없습니다.')
+  return nearest
+}
+
+export const START_CHOSEN = (scene: string): string => `게임 시작 장면을 직접 정해 두었습니다(${scene}).`
+
+function edit(game: string, map: GameMap, request: Exclude<GameMapEdit, { kind: 'undo' } | { kind: 'redo' }>): Change | { chosen: string } {
+  const changes: Change = []
+  const room = (name: string, change: (placement: RoomPlacement) => void) => {
+    const done = editMapRoom(game, name, change)
+    if (done) changes.push(done)
+  }
+  const titleOf = (name: string) => map.rooms.find((entry) => entry.name === name)?.title ?? name
+  const back = () => { for (const { file, before } of changes.reverse()) if (before !== null) writeFileSync(file, before) }
+  try {
+    switch (request.kind) {
+      case 'place': {
+        const saved = readSaved(game)
+        if (!Object.entries(request.rooms).every(([name, at]) => ASSET_NAME.test(name) && point(at))) throw new Error('방의 자리를 읽을 수 없습니다.')
+        return writeSaved(game, { ...saved, rooms: { ...saved.rooms, ...request.rooms } })
+      }
+      case 'link': {
+        const { from, to } = request
+        if (from.room === to.room) throw new Error('같은 방의 문끼리는 이을 수 없습니다.')
+        let exit = ''
+        const reserved = 'exit' in to ? [] : incomingRoomLinks(game, to.room).map((link) => link.to)
+        room(to.room, (placement) => {
+          exit = doorAt(placement, to, reserved)
+          addWay(doorOf(placement, exit), { room: from.room, exit: from.exit, roomTitle: titleOf(from.room) })
+        })
+        room(from.room, (placement) => addWay(doorOf(placement, from.exit), { room: to.room, exit, roomTitle: titleOf(to.room) }))
+        return changes
+      }
+      case 'unlink': {
+        const { from, to } = request
+        const gone: RoomExitLink[] = []
+        room(from.room, (placement) => {
+          const exit = doorOf(placement, from.exit)
+          gone.push(...exitLinks(exit).filter((link) => !to || (link.room === to.room && link.exit === to.exit)))
+          setLinks(exit, exitLinks(exit).filter((link) => !gone.includes(link)))
+        })
+        for (const { room: name, exit: id } of gone) {
+          if (id === undefined || !map.rooms.some((entry) => entry.name === name && entry.layout?.doors.some((door) => door.id === id))) continue
+          room(name, (placement) => {
+            const exit = doorOf(placement, id)
+            setLinks(exit, exitLinks(exit).filter((link) => link.room !== from.room || link.exit !== from.exit))
+          })
+        }
+        return changes
+      }
+      case 'opens':
+        room(request.room, (placement) => {
+          const exit = doorOf(placement, request.exit)
+          delete exit.switch
+          if (request.opens) exit.opens = request.opens
+          else delete exit.opens
+        })
+        return changes
+      case 'reward':
+        room(request.room, (placement) => {
+          const exit = doorOf(placement, request.exit)
+          if (request.reward) exit.reward = request.reward
+          else delete exit.reward
+        })
+        return changes
+      case 'rest': {
+        const { at, from } = request
+        room(request.room, (placement) => {
+          if (at) placement.rest = standAt(placement, at)
+          else delete placement.rest
+        })
+        if (from !== undefined && from !== request.room) room(from, (placement) => { delete placement.rest })
+        return changes
+      }
+      case 'remove-hero':
+        room(request.room, (placement) => { placement.actors = placement.actors.filter(({ tag }) => tag !== 'player') })
+        return changes
+      case 'start': {
+        const scene = startSceneOf(game)
+        const moves = map.start?.room !== request.room
+        if (moves && scene !== null && mainSceneChosen(game) && !request.replaceChosen) return { chosen: scene }
+        const from = map.start?.room
+        const heroAt = (name: string | undefined) => map.rooms.find((entry) => entry.name === name)?.layout?.heroes[0]
+        const source = heroAt(request.room) ? request.room : heroAt(from) ? from : map.rooms.find(({ layout }) => layout?.heroes.length)?.name
+        let hero: RoomPlacement['actors'][number] | undefined
+        let feet: Point | undefined
+        if (source !== undefined && source !== request.room) {
+          room(source, (placement) => {
+            hero = placement.actors.filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order)[0]
+            feet = placement.feet[hero.asset]
+            placement.actors = placement.actors.filter((actor) => actor !== hero)
+          })
+        } else if (from !== undefined && from !== request.room && heroAt(from)) {
+          room(from, (placement) => { placement.actors = placement.actors.filter(({ tag }) => tag !== 'player') })
+        }
+        room(request.room, (placement) => {
+          const own = placement.actors.filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order)[0]
+          if (own) {
+            if (request.at) own.at = standAt(placement, request.at)
+            return
+          }
+          if (!hero) throw new Error('게임에 놓은 주인공이 없습니다. 방을 열어 주인공을 먼저 놓으세요.')
+          const order = roomNextOrder(placement)
+          placement.actors.push({ ...hero, at: standAt(placement, request.at ?? [mapCanvas(placement)[0] / 4, 0]), order })
+          if (feet && !Object.hasOwn(placement.feet, hero.asset)) placement.feet[hero.asset] = feet
+          if (placement.nextOrder !== undefined) placement.nextOrder = order + 1
+        })
+        if (moves) {
+          const { start: _, ...saved } = readSaved(game)
+          const main = scene === null ? undefined : sceneRoom(scene)?.room
+          if (main !== request.room) changes.push(...writeSaved(game, { ...saved, start: request.room }))
+          else if (pendingStartRoom(game) !== undefined) changes.push(...writeSaved(game, saved))
+        }
+        return changes
+      }
+    }
+  } catch (error) {
+    back()
+    throw error
+  }
+}
+
+function step(game: string, kind: 'undo' | 'redo'): void {
+  const log = historyOf(game)
+  const change = log[kind].at(-1)
+  if (!change) return
+  const [now, then] = kind === 'undo' ? ['after', 'before'] as const : ['before', 'after'] as const
+  if (change.some((entry) => contents(entry.file) !== entry[now])) {
+    history.delete(game)
+    throw new Error('그 사이 방이 바뀌어 되돌릴 수 없습니다.')
+  }
+  for (const entry of change) {
+    const text = entry[then]
+    if (text === null) rmSync(entry.file)
+    else writeFileSync(entry.file, text)
+  }
+  log[kind].pop()
+  log[kind === 'undo' ? 'redo' : 'undo'].push(change)
+}
+
+export function editGameMap(game: string, request: GameMapEdit, screen: Point): GameMapResult {
+  try {
+    if (request.kind === 'undo' || request.kind === 'redo') step(game, request.kind)
+    else {
+      const change = edit(game, readGameMap(game, screen), request)
+      if ('chosen' in change) return { ok: false, message: START_CHOSEN(change.chosen), chosen: change.chosen }
+      if (change.length) history.set(game, { undo: [...historyOf(game).undo, change].slice(-50), redo: [] })
+    }
+    return { ok: true, map: readGameMap(game, screen) }
+  } catch (error) { return { ok: false, message: errorMessage(error) } }
+}

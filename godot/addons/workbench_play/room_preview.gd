@@ -184,7 +184,11 @@ func _ready() -> void:
 	var player_room_feet := false
 	var placed: Array[Dictionary] = []
 	heights = int(data.get("version", 0)) >= 3
+	var seen := {}
 	for mark: Dictionary in data.get("actors", []):
+		var id := RoomLinks.placement_id(mark, seen)
+		if mark.tag != "player" and room_links.gone(id):
+			continue
 		var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
 		if asset.is_empty():
 			continue
@@ -246,7 +250,7 @@ func _ready() -> void:
 			CharacterShadow.new().setup(room, sprite)
 		if room_links != null:
 			room_links.offer_player(actor, mark, asset)
-		placed.append({"node": actor, "sprite": sprite, "mark": mark, "registration": registration,
+		placed.append({"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
 			"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet})
 		if mark.tag == "player" and (player == null or order < player_order):
 			player = actor
@@ -372,7 +376,7 @@ func _process(delta: float) -> void:
 		# room_links.gd writes exit_label in side rooms.
 		var center := (player.position - Vector2(0, room.tile_size)).round()
 		if pixel_screen != null:
-			var half := Vector2(PixelScreen.BASE) / (side_camera.zoom * 2.0)
+			var half := Vector2(pixel_screen.base) / (side_camera.zoom * 2.0)
 			var left := side_camera_bounds.position + half
 			var right := side_camera_bounds.end - half
 			center = center.clamp(left, right.max(left))

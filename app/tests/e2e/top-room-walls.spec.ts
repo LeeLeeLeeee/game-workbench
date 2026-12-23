@@ -353,7 +353,9 @@ test('imports box walls and floor doors, edits the walls and reopens legacy wall
   const addonRow = room().locator('.room-addon-slot')
   const addonSummary = addonRow.locator('summary').first()
   const addonWarning = addonRow.getByText(/상자 벽을 게임에서 쓰려면 새 실행 애드온 필요/)
-  await expect(addonSummary).toBeHidden()
+  // An old add-on is said from the start (W156 B4); what the box walls would lose joins it when they are drawn.
+  await expect(addonSummary).toBeVisible()
+  await expect(addonWarning).toHaveCount(0)
   const rowHeight = (await addonRow.boundingBox())?.height ?? 0
   expect(rowHeight).toBeGreaterThan(0)
   expect(rowHeight).toBeLessThanOrEqual(40)
@@ -385,7 +387,8 @@ test('imports box walls and floor doors, edits the walls and reopens legacy wall
   await roomButton('벽 지우기').click()
   await drag([2, 2], [4, 2])
   await expect.poll(painted).toEqual([])
-  await expect(addonSummary).toBeHidden()
+  await expect(addonWarning).toHaveCount(0)
+  await expect(addonSummary).toBeVisible()
   expect(await board.boundingBox()).toEqual(initialBoard)
   await roomButton('방 둘레에 벽 두르기').click()
   await expect.poll(() => saved().walls[7][9]).toBe(wall)

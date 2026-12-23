@@ -3,10 +3,12 @@ import { join, relative, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { ASSET_ROLES } from '../../shared/contracts/assets'
 import type { GameEntry } from '../../shared/contracts/shell'
+import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile } from '../../shared/characterSettings'
 import { ASSET_KINDS, CAMERA_VIEWS, DEFAULT_GAME_MAKE } from '../../shared/maker/kinds'
 import { readRoomMapOutput, withV1MapDefaults, type MapOutput } from '../../shared/maker/map'
 import { ASSET_NAME } from '../../shared/validators'
-import { sameRegisteredRoom, sameWorkingRoomPictures } from '../maker/roomEditor'
+import { readJsonOptional } from '../infra/jsonStore'
+import { ownScreen, sameRegisteredRoom, sameWorkingRoomPictures } from '../maker/roomEditor'
 import { createMakeStore } from '../maker/store'
 import { readSettings } from '../workbench'
 import { readPresentation } from './metadata'
@@ -41,6 +43,7 @@ function roomLines(name: string, path: string, map: MapOutput, draft: boolean): 
     if (map.actors.some(actor => actor.facing === 'left')) lines.push(
       '  캐릭터는 map.gd의 facings(tag)로 보는 쪽을 읽으세요. 같은 꼬리표(tag)의 spots(tag)와 순서가 같으므로, 값이 -1인 캐릭터는 그림을 좌우로 뒤집고(예: flip_h), 1이면 원래 그림을 쓰세요.',
     )
+    if (map.actors.some(({ override }) => override)) lines.push('  배치의 override는 그 한 명에게만 쓰는 값입니다. 캐릭터 값보다 먼저 쓰세요.')
     if (map.items?.length) lines.push(`  아이템 배치 ${JSON.stringify(map.items)}`)
     if (map.exits.length) lines.push(`  출입구 ${JSON.stringify(map.exits)}`)
   }
@@ -58,7 +61,10 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
       `장르 직접 정하기 · 전투 시점 ${viewLabel(combatView)} · 제작 시점 ${viewLabel(productionView)}`,
   ]
   const screen = game.screen
-  if (screen) lines.push(`게임 내부 화면 ${screen.width}×${screen.height}px · 정수 배율 ${screen.scale}배`)
+  // The game's own size comes first; the genre's is only what it started with.
+  const own = ownScreen(game.path)
+  if (screen && own && own.join() !== [screen.width, screen.height].join()) lines.push(`게임 내부 화면 ${own.join('×')}px`)
+  else if (screen) lines.push(`게임 내부 화면 ${screen.width}×${screen.height}px · 정수 배율 ${screen.scale}배`)
   if (current) lines.push(`이번에 연결할 방 ${current}`)
   lines.push('방에 배치된 캐릭터는 배치의 scale을 그대로 최종 배율로 쓰고, 소환이나 스폰으로 새로 만드는 캐릭터는 gameScale을 쓰세요.')
   const assets = registeredHandoffAssets(game.path)
@@ -72,6 +78,12 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
     const scale = kind === 'character' ? `게임 크기 ${info.gameScale ?? 1}배 (gameScale)` : null
     lines.push(`- ${label} · ${[kindLabel, role, resource(dir), scale].filter(Boolean).join(' · ')}${kind === 'character' ? ` · 동작 ${motions.join(', ') || '없음'}` : ''}`)
   }
+
+  const characters = Object.entries(readCharacterSettingsFile(readJsonOptional(join(game.path, CHARACTER_SETTINGS_FILE))))
+    .filter(([, settings]) => Object.keys(settings).length)
+  if (characters.length) lines.push('', `캐릭터마다 정한 값 (${CHARACTER_SETTINGS_FILE})`,
+    '체력은 hp, 빠르기는 speed(1초에 px), 알아채는 거리는 sight(칸)입니다. 적지 않은 값은 정하지 않은 것입니다.',
+    ...characters.map(([name, settings]) => `- ${name} ${JSON.stringify(settings)}`))
 
   const rooms: { created: number; text: string[] }[] = []
   for (const { name, dir, kind } of assets) {

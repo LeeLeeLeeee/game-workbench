@@ -129,7 +129,8 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
       {open('assets', '에셋')}
     </>,
     room: <>
-      <p className="guide-lead">방 콘셉트 → 배치 초안 → 판으로 저장 → Godot에서 해 보기 → 게임에 넣기</p>
+      <p className="guide-lead">지도에 방 놓기 → 문에서 문으로 끌어 잇기 → Godot에서 해 보기 · 바뀐 방이 모두 게임에 들어감</p>
+      <p>AI로 만드는 방은 방 콘셉트 → 배치 초안을 거쳐 지도에 들어옴</p>
       <Screen name="room-new" description="새 방 만들기" />
       <p>게임에서 방을 열려면 Godot 방 장면에 연결</p>
       <ol>

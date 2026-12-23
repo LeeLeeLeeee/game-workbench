@@ -4,7 +4,7 @@
 
 에셋과 동작은 aixel에서 만들고, 게임에 보낸 묶음을 「aixel에서 가져오기」에서 설치합니다. [묶음 규격](docs/design/ai-asset-tool/export-bundle-spec.md)과 [가져오기 계약](docs/design/ai-asset-tool/import-contract.md)에 등록과 재가져오기 규칙이 있습니다.
 
-맵은 「방」 목록에서 만들고 편집합니다. 실행 순서와 Python 의존성은 [맵 실행 지침](tools/map/RUNBOOK.md)을 따릅니다. 등록한 에셋의 장비, 스킬과 이펙트는 game-workbench에서 확인하고 게임에 적용합니다.
+맵은 「방」의 게임 지도에서 만들고, 문을 끌어 서로 잇습니다. 실행 순서와 Python 의존성은 [맵 실행 지침](tools/map/RUNBOOK.md)을 따릅니다. 등록한 에셋의 장비, 스킬과 이펙트는 game-workbench에서 확인하고 게임에 적용합니다.
 
 ## 확인하는 것
 

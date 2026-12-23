@@ -1,0 +1,331 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import type { AppConfig, GameEntry } from '../../src/shared/types'
+import { sha256File } from '../../src/main/infra/jsonStore'
+import { registeredRoomPath } from '../fixtures/rooms'
+import { MANUAL_AGENTS } from './agents-off'
+
+// 게임 지도 (W156). WB_W156_SHOTS: a folder for captures.
+const appDir = join(__dirname, '..', '..')
+let root: string, game: string, app: ElectronApplication | undefined, page: Page
+
+function picture(name: string, kind: 'character' | 'item', color: [number, number, number]): void {
+  const png = new PNG({ width: 16, height: 28, fill: true })
+  for (let i = 0; i < png.data.length; i += 4) png.data.set([...color, 255], i)
+  const dir = join(game, 'assets/characters', name)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, kind === 'item' ? `${name}.png` : '기준그림.png'), PNG.sync.write(png))
+  if (kind === 'item') writeFileSync(join(dir, 'item.json'), JSON.stringify({ version: 1, grip: [8, 14] }))
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify(kind === 'item' ? { version: 1, kind, displayName: '열쇠', motions: {} }
+    : { version: 1, kind, role: name === 'hero' ? 'player' : 'enemy', motions: { 기준그림: { frameWidth: 16, frameHeight: 28, frames: 1, fps: 1, loop: false } } }))
+}
+
+test.beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-game-map-e2e-'))
+  game = join(root, 'game')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  writeFileSync(join(game, 'project.godot'), 'config_version=5\n\n[application]\nconfig/name="Map"\n\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n\n[workbench_pixel_screen]\nenabled=true\n')
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null }))
+  mkdirSync(join(game, 'art/make'), { recursive: true })
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 16 }))
+  cpSync(join(appDir, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+  picture('hero', 'character', [120, 170, 240])
+  picture('bat', 'character', [220, 110, 100])
+  picture('gold_key', 'item', [240, 200, 80])
+})
+test.afterEach(async () => {
+  await app?.close()
+  app = undefined
+  rmSync(root, { recursive: true, force: true })
+})
+
+async function launch(entry: Partial<GameEntry> = {}): Promise<void> {
+  const userData = join(root, 'userData')
+  mkdirSync(userData, { recursive: true })
+  const config: AppConfig = { games: [{ id: 'map', path: game, name: 'Map', godotPath: null, ...entry }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'map', tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
+  app = await electron.launch({ args: [appDir], env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await size(1440, 900)
+  await page.getByRole('navigation').getByRole('button', { name: '방', exact: true }).click()
+  await expect(stage()).toBeVisible()
+}
+const size = async (width: number, height: number) => {
+  await app!.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [width, height])
+  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
+}
+const shot = async (name: string) => {
+  const dir = process.env.WB_W156_SHOTS
+  if (dir) await page.screenshot({ path: join(dir, `${name}.png`), animations: 'disabled' })
+}
+const stage = () => page.getByRole('region', { name: '이 게임의 방' })
+const part = (id: string) => stage().locator(`[data-map-id="${id}"]`)
+const menu = () => stage().locator('.gm-menu')
+const placement = (room: string) => JSON.parse(readFileSync(join(game, 'art/make', room, '05-map/placement.json'), 'utf8'))
+const files = () => Object.fromEntries(readdirSync(game, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)).filter((file) => !/room-drafts|\.DS_Store/.test(file)).map((file) => [file, sha256File(file)]))
+const middle = async (id: string): Promise<[number, number]> => {
+  const box = (await part(id).boundingBox())!
+  return [box.x + box.width / 2, box.y + box.height / 2]
+}
+async function dragTo(from: [number, number], to: [number, number]): Promise<void> {
+  await page.mouse.move(...from)
+  await page.mouse.down()
+  await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 })
+  await page.mouse.move(...to, { steps: 4 })
+  await page.mouse.up()
+}
+async function blankRoom(at?: [number, number]): Promise<void> {
+  const count = await stage().locator('.gm-room').count()
+  const box = (await stage().boundingBox())!
+  await dragTo(await middle('add-room'), at ?? [box.x + box.width / 2, box.y + box.height / 2])
+  await menu().getByRole('button', { name: '빈 방' }).click()
+  await expect(stage().locator('.gm-room')).toHaveCount(count + 1)
+}
+/** Puts characters where a hand would in the room editor. */
+function actor(room: string, asset: string, at: [number, number], tag: string): void {
+  const file = join(game, 'art/make', room, '05-map/placement.json')
+  const room_ = placement(room)
+  writeFileSync(file, JSON.stringify({ ...room_, actors: [...room_.actors, { asset, at, scale: 1, tag, order: room_.actors.length }], feet: { ...room_.feet, [asset]: [8, 28] } }))
+}
+const played = () => app!.evaluate(({ ipcMain }) => {
+  const calls: string[] = []
+  Object.assign(globalThis, { played: calls }) // Read back by scenes().
+  ipcMain.removeHandler('wb:play-godot-scene')
+  ipcMain.handle('wb:play-godot-scene', (_event, _game: string, scene: string) => { calls.push(scene); return { ok: true } })
+})
+const scenes = () => app!.evaluate(() => (globalThis as unknown as { played: string[] }).played)
+
+test('makes two rooms, joins their doors by dragging and puts both in the game with one press', async () => {
+  await launch()
+  await expect(stage().getByText('아직 방이 없습니다')).toBeVisible()
+  await shot('01-empty')
+  await blankRoom()
+  await blankRoom()
+  // The second one was dropped on the first: it stands beside it.
+  const places = Object.values(JSON.parse(readFileSync(join(game, 'workbench-rooms.json'), 'utf8')).rooms as Record<string, [number, number]>)
+  expect(places).toHaveLength(2)
+  expect(Math.abs(places[0][1] - places[1][1])).toBeGreaterThan(272)
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await dragTo(await middle('door-room-exit_1'), await middle('door-room_2-exit_1'))
+  await expect(stage().getByRole('status').filter({ hasText: '오가는 길을 이었습니다' })).toBeVisible()
+  expect(placement('room').exits[0].link).toMatchObject({ room: 'room_2', exit: 'exit_1' })
+  expect(placement('room_2').exits[0].link).toMatchObject({ room: 'room', exit: 'exit_1' })
+
+  // From a door to an empty place: a copy, joined to it by a new door.
+  actor('room', 'hero', [60, 240], 'player')
+  actor('room_2', 'bat', [300, 240], 'enemy')
+  const from = await middle('door-room_2-exit_1')
+  await dragTo(from, [from[0] + 420, from[1] - 60])
+  await menu().getByRole('button', { name: /복사/ }).click()
+  await expect(stage().locator('.gm-room')).toHaveCount(3)
+  await expect.poll(() => placement('room_2').exits[0].moreLinks?.length).toBe(1)
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await expect(part('door-room_2-exit_1')).toContainText('둘 중 하나')
+
+  await part('door-room_2-exit_1').click()
+  await menu().getByRole('button', { name: '적을 다 잡으면' }).click()
+  await expect.poll(() => placement('room_2').exits[0].opens).toBe('enemy-clear')
+  await part('door-room-exit_1').click()
+  await menu().getByRole('button', { name: '문 보상 열쇠' }).click()
+  await expect.poll(() => placement('room').exits[0].reward).toEqual({ asset: 'gold_key' })
+  await shot('02-joined')
+
+  await expect(page.getByRole('button', { name: '전체 3' })).toBeVisible()
+  await expect(part('room-room_3').locator('..')).toContainText('해 보기를 누르면 게임에 들어감')
+  await played()
+  await page.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect.poll(scenes).toEqual(['res://generated/rooms/room/published.tscn'])
+  for (const room of ['room', 'room_2', 'room_3']) expect(existsSync(join(registeredRoomPath(game, room), 'map-preview.png'))).toBe(true)
+  await expect(stage().locator('.gm-card img')).toHaveCount(3)
+  await page.mouse.move(700, 200)
+  await shot('03-in-game')
+  await size(1180, 760)
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await part('room-room').click()
+  await expect(menu()).toContainText('게임 1판')
+  await shot('04-small-window')
+  const clipped = await page.evaluate(() => [...document.querySelectorAll('.game-map button, .game-map .gm-menu')].filter((node) => {
+    const box = node.getBoundingClientRect()
+    return box.width > 0 && (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight)
+  }).map((node) => node.textContent))
+  expect(clipped).toEqual([])
+})
+
+test('asks first when a room was edited in the game, and puts none in', async () => {
+  await launch()
+  await blankRoom()
+  await blankRoom()
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await played()
+  await page.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect.poll(scenes).toHaveLength(1)
+  writeFileSync(join(registeredRoomPath(game, 'room_2'), 'map-ground.png'), 'edited')
+  await dragTo(await middle('door-room-exit_1'), await middle('door-room_2-exit_1'))
+  await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+  const before = files()
+  await page.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  const dialog = page.getByRole('dialog', { name: '해 보기 전에 확인할 방' })
+  await expect(dialog).toContainText('새 방 2')
+  await shot('05-asks-first')
+  await dialog.getByRole('button', { name: '취소' }).click()
+  expect(files()).toEqual(before)
+  expect(await scenes()).toHaveLength(1)
+})
+
+test('sets the campfire, the start and the screen on the map, and does it all with the keyboard', async () => {
+  // A linked aixel library: its profile of this game says how tall the screen is.
+  const library = join(root, 'library')
+  mkdirSync(library)
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: 'lib' }))
+  const screenHeight = () => {
+    const file = join(library, 'profiles/map.json')
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).screenHeight : undefined
+  }
+  await launch({ aixelLibrary: library })
+  await blankRoom()
+  await blankRoom()
+  actor('room', 'hero', [60, 240], 'player')
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await played()
+  await page.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect.poll(scenes).toHaveLength(1)
+  await expect(part('start')).toBeVisible()
+
+  // Doors: an arrow key picks the other door, Enter joins them.
+  await part('door-room-exit_1').focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+
+  // The campfire: dropped on a room, moved with the arrow keys, taken back with undo.
+  const target = await middle('room-room_2')
+  await dragTo(await middle('door-room_2-exit_1'), await middle('door-room_2-exit_1'))
+  const rest = stage().getByRole('button', { name: '모닥불', exact: true })
+  const box = (await rest.boundingBox())!
+  await page.keyboard.press('Escape')
+  await dragTo([box.x + 20, box.y + 18], target)
+  await expect.poll(() => placement('room_2').rest?.[1]).toBe(240)
+  const [x] = placement('room_2').rest
+  await part('rest-room_2').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => placement('room_2').rest[0]).toBe(x + 16)
+  await page.getByRole('button', { name: '되돌리기' }).click()
+  await expect.poll(() => placement('room_2').rest[0]).toBe(x)
+  await part('room-room_2').click()
+  await expect(stage().getByText('쓰러지면 이 모닥불에서')).toBeVisible()
+  await shot('06-campfire')
+  await page.keyboard.press('Escape')
+
+  // The start moves with its hero, and waits for the next try.
+  await dragTo(await middle('start'), [target[0], target[1] + 10])
+  await expect(part('start')).toContainText('해 보기를 누르면 여기서 시작')
+  expect(placement('room').actors).toEqual([])
+  expect(placement('room_2').actors[0]).toMatchObject({ asset: 'hero', tag: 'player' })
+  await shot('07-start-waits')
+
+  // The screen: only the two lines of project.godot change.
+  await stage().getByRole('button', { name: '화면 480×270' }).click()
+  const handle = page.getByRole('slider', { name: '게임 화면 크기' })
+  await shot('08-screen')
+  const spot = (await handle.boundingBox())!
+  await dragTo([spot.x + 10, spot.y + 10], [spot.x + 60, spot.y - 20])
+  await expect(stage().getByRole('button', { name: '화면 640×360' })).toBeVisible()
+  expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain('[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n\n[workbench_pixel_screen]')
+  await expect.poll(screenHeight).toBe(360)
+  await shot('09-screen-640')
+  await handle.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(stage().getByRole('button', { name: '화면 480×270' })).toBeVisible()
+  await expect.poll(screenHeight).toBe(270)
+
+  await page.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect.poll(scenes).toHaveLength(2)
+  expect((await scenes())[1]).toBe('res://generated/rooms/room_2/published.tscn')
+  await expect(part('start')).not.toContainText('해 보기를')
+})
+
+test('says when the code decides and when the add-on is old', async () => {
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Map"\nrun/main_scene="res://main.tscn"\n')
+  rmSync(join(game, 'addons/workbench_play/combat.gd'))
+  await launch()
+  await expect(page.getByText('이 게임은 코드가 정합니다.')).toBeVisible()
+  await expect(page.getByRole('button', { name: '앱 것으로 바꾸기' })).toBeVisible()
+  await shot('10-notices')
+  await page.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
+  await expect(page.getByRole('button', { name: '앱 것으로 바꾸기' })).toHaveCount(0)
+})
+
+test('shows a second start where the hero can also arrive, and keeps one', async () => {
+  await launch()
+  await blankRoom()
+  await blankRoom()
+  actor('room', 'hero', [60, 240], 'player')
+  actor('room_2', 'hero', [90, 240], 'player')
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await dragTo(await middle('door-room-exit_1'), await middle('door-room_2-exit_1'))
+  await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+  await expect(part('start')).toBeVisible()
+  await expect(part('extra-room_2')).toContainText('시작이 또 있음')
+  await shot('11-second-start')
+  await part('extra-room_2').click()
+  await menu().getByRole('button', { name: '치우기' }).click()
+  await expect(part('extra-room_2')).toHaveCount(0)
+  expect(placement('room_2').actors).toEqual([])
+  expect(placement('room').actors).toHaveLength(1)
+  // A room no door leads to keeps its own hero without a word.
+  await part('room-room').click()
+  await menu().getByRole('button', { name: '복사' }).click()
+  await expect(stage().locator('.gm-room')).toHaveCount(3)
+  actor('room_3', 'hero', [90, 240], 'player')
+  await part('door-room-exit_1').click()
+  await menu().getByRole('button', { name: '열쇠' }).first().click()
+  await expect.poll(() => placement('room').exits[0].opens).toBe('key')
+  await expect(part('extra-room_3')).toHaveCount(0)
+})
+
+test('opening the map of a game writes no file', async () => {
+  await launch()
+  await blankRoom()
+  await app!.close()
+  rmSync(join(game, 'workbench-rooms.json'))
+  const before = files()
+  await launch()
+  await expect(part('room-room')).toBeVisible()
+  await part('room-room').click()
+  await expect(menu().getByRole('button', { name: '방 열기' })).toBeVisible()
+  expect(files()).toEqual(before)
+})
+
+for (const view of ['side', 'top-down']) {
+  test(`a ${view} room entered by a door needs no start of its own, and two starts are pointed out`, async () => {
+    writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 16 }))
+    await launch()
+    await blankRoom()
+    await blankRoom()
+    const [from, to] = [placement('room').exits[0], placement('room_2').exits[0]].map(({ id }) => id)
+    actor('room', 'hero', [60, 100], 'player')
+    actor('room', 'hero', [90, 100], 'player')
+    await page.getByRole('button', { name: '맞춤' }).click()
+    const editor = page.getByRole('region', { name: 'Godot에서 해 보기' })
+    const missing = editor.getByText(/주인공 (시작 )?없음/)
+    await part('room-room_2').dblclick()
+    await expect(missing).toBeVisible()
+    await page.getByRole('button', { name: '게임 지도', exact: true }).click()
+
+    await dragTo(await middle(`door-room-${from}`), await middle(`door-room_2-${to}`))
+    await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+    await part('room-room_2').dblclick()
+    await expect(editor).toBeVisible()
+    await expect(editor.getByText('알림 없음', { exact: true })).toBeVisible()
+    await expect(missing).toHaveCount(0)
+    await page.getByRole('button', { name: '게임 지도', exact: true }).click()
+
+    await part('room-room').dblclick()
+    await expect(editor.getByText(/^주인공 시작 2곳 · 하나만 남기세요/)).toBeVisible()
+  })
+}

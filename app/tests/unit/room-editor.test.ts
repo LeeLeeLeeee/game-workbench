@@ -2766,6 +2766,27 @@ it('puts a room again when only its brightness changes, needs a light-aware add-
   expect(openRoom(game, 'lit_room', clash).recovery?.conflicts).toMatchObject([{ kind: 'placement', id: 'brightness', saved: '70%', mine: '30%' }])
 })
 
+it('keeps the campfire when two windows changed the room, and asks when both moved it', () => {
+  const room = (name = legacyRoom) => openRoom(game, name)
+  const save = (from: ReturnType<typeof openRoom>, change: Partial<RoomPlacement>) => {
+    const saved = saveRoom(game, legacyRoom, randomUUID(), from.revision, { ...from.placement, ...change } as RoomPlacement, false)
+    if (!saved.ok) throw new Error(saved.message)
+  }
+  const draftOf = (from: ReturnType<typeof openRoom>, change: Partial<RoomPlacement>) =>
+    openRoom(game, legacyRoom, keepRoomDraft(game, legacyRoom, randomUUID(), { ...from.placement, ...change } as RoomPlacement, from.placement))
+  const [first, second] = [room(), room()]
+  save(first, { brightness: 80 })
+  const recovered = draftOf(second, { rest: [40, 60] })
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement).toMatchObject({ rest: [40, 60], brightness: 80 })
+  const [third, fourth] = [room(), room()]
+  save(third, { rest: [80, 60] })
+  expect(draftOf(fourth, { brightness: 50 }).placement).toMatchObject({ rest: [80, 60], brightness: 50 })
+  const [fifth, sixth] = [room(), room()]
+  save(fifth, { rest: [96, 60] })
+  expect(draftOf(sixth, { rest: undefined }).recovery?.conflicts).toMatchObject([{ kind: 'placement', id: 'rest', name: '모닥불', saved: '96, 60', mine: '빠짐' }])
+})
+
 it('marks a numbered scene stale when a placed prop starts giving off light', () => {
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room"\n')
   const initial = openRoom(game, legacyRoom)

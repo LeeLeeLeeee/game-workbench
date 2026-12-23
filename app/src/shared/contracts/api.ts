@@ -1,3 +1,4 @@
+import type { GameMap, GameMapEdit, GameMapResult } from '../maker/gameMap'
 import type { GameGenre } from '../gameGenre'
 import type { AssetRegistrationMetadata, AssetRole } from './assets'
 import type { Result } from '../maker/result'
@@ -20,7 +21,7 @@ import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
 import type { RoomCheckMark, RoomStartSet, RoomStartState, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
-import type { RoomSnapshot, RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename } from '../maker/room'
+import type { RoomSnapshot, RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename, RoomCreated } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { AssetSetup, SpecStart } from '../maker/spec'
@@ -35,7 +36,7 @@ import type { TodoView } from '../todo'
 import type { Equipment, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, RoomsPlay, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -60,6 +61,8 @@ export interface ConfigApi {
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
   alignPixelScreen(gameId: string, expectedPath: string): Promise<void>
+  /** What the game shows at once, in project.godot (W156 D1). A game without screen settings asks first. */
+  setGameScreen(gameId: string, size: [number, number]): Promise<{ changed: boolean; note?: string }>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
   saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
   exportGame(gameId: string, approval?: GameExportApproval): Promise<GameExportResult>
@@ -157,6 +160,8 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomWalls(gameId: string, room: string, revision?: RoomSnapshot['wallRevision']): Promise<Pick<RoomSnapshot, 'wallSets' | 'wallRevision' | 'wallSetProblems'> | null>
   makerMapCompatibility(gameId: string): Promise<MapCompatibility>
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit?: boolean): Promise<RoomOpen>
+  /** 게임 지도 「빈 방」 and 「복사」 (E1). `door`: the side a blank room's first exit is on. */
+  makerRoomNew(gameId: string, from: { copy: string } | { door: 'left' | 'right' }): Promise<RoomCreated>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
     confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims?: string[], wallRevision?: RoomSnapshot['wallRevision']): Promise<RoomSave>
@@ -171,6 +176,13 @@ export interface MakerApi extends RoomDoodleApi {
   /** 「판으로 저장」: keeps the working room as the next numbered version. */
   makerRoomVersionSave(gameId: string, room: string, revision: string): Promise<RoomVersionSave>
   /** 「Godot에서 해 보기」: saves a version when the working room is not one yet, and makes that version's scene. */
+  /** 「해 보기」 (K1): puts every changed room in, then `scene` is what to open. `skip`: rooms the user left out. */
+  /** 게임 지도 (W156): reading writes no file. */
+  makerMap(gameId: string): Promise<GameMap>
+  makerMapEdit(gameId: string, edit: GameMapEdit): Promise<GameMapResult>
+  /** The room's saved map-preview.png as a data URL. */
+  makerMapPicture(gameId: string, room: string): Promise<string | null>
+  makerRoomsPlay(gameId: string, open?: { room: string; scene?: string }, skip?: string[]): Promise<RoomsPlay>
   makerRoomVersionTry(gameId: string, room: string, revision: string): Promise<RoomVersionTry>
   makerRoomVersionRead(gameId: string, room: string, version: number): Promise<RoomPlacement | null>
   /** Writes 「장면 열었음」 or 「직접 해 봄」 for one version into room-checks.json. */

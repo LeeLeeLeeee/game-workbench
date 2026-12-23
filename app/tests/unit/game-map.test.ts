@@ -1,0 +1,218 @@
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withScreenSize } from '../../src/main/config'
+import { sha256File } from '../../src/main/infra/jsonStore'
+import { editGameMap, readGameMap } from '../../src/main/maker/gameMap'
+import { playRooms } from '../../src/main/maker/playRooms'
+import { createBlankRoom, openRoom, roomViewport } from '../../src/main/maker/roomEditor'
+import { startSceneOf } from '../../src/main/maker/roomMainScene'
+import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMapEdit, type GameMapRoom } from '../../src/shared/maker/gameMap'
+import { copyRoomExample, readPlacement } from '../fixtures/rooms'
+
+vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.'), getPath: () => tmpdir() }, dialog: {}, shell: {}, BrowserWindow: {}, ipcMain: {} }))
+
+const scripts = resolve('../godot/addons/workbench_play')
+let game: string
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'wb-game-map-'))
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Rooms"\n')
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null }))
+})
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+const blank = (door: 'left' | 'right'): string => {
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [30, 17] }, door)
+  if (!made.ok) throw new Error(made.message)
+  return made.room
+}
+const files = (): Record<string, string> => Object.fromEntries(readdirSync(game, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile()).map((entry) => [join(entry.parentPath, entry.name), sha256File(join(entry.parentPath, entry.name))]))
+const read = () => readGameMap(game, [480, 270])
+const edit = (request: GameMapEdit) => {
+  const result = editGameMap(game, request, [480, 270])
+  if (!result.ok) throw new Error(result.message)
+  return result.map
+}
+const hero = (room: string, at: [number, number]) => {
+  const asset = join(game, 'assets/characters/hero')
+  mkdirSync(asset, { recursive: true })
+  writeFileSync(join(asset, '기준그림.png'), PNG.sync.write(new PNG({ width: 12, height: 12, fill: true })))
+  writeFileSync(join(asset, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', role: 'player', motions: { 기준그림: { frameWidth: 12, frameHeight: 12, frames: 1, fps: 1, loop: false } } }))
+  const file = join(game, 'art/make', room, '05-map/placement.json')
+  const placement = JSON.parse(readFileSync(file, 'utf8'))
+  placement.actors.push({ asset: 'hero', at, scale: 1, tag: 'player', order: placement.actors.length })
+  placement.feet.hero = [6, 12]
+  writeFileSync(file, JSON.stringify(placement, null, 2) + '\n')
+}
+
+it('reads the map without writing anything', () => {
+  blank('right')
+  const before = files()
+  expect(read()).toMatchObject({ rooms: [{ name: 'room', title: '새 방', size: [480, 272], inGame: false,
+    layout: { doors: [{ id: 'exit_1', at: [472, 240], links: [] }], heroes: [] } }], positions: {}, start: null, canUndo: false })
+  expect(files()).toEqual(before)
+})
+
+it('reads the rooms of an old game without writing anything', () => {
+  rmSync(join(game, '.workbench'), { recursive: true })
+  copyRoomExample(resolve('.'), game)
+  const before = files()
+  expect(read().rooms.length).toBeGreaterThan(0)
+  expect(files()).toEqual(before)
+})
+
+it('joins two doors from both sides, and more ways after the first', () => {
+  const [a, b, c] = [blank('right'), blank('left'), blank('left')]
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, exit: 'exit_1' } })
+  const map = edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: c, exit: 'exit_1' } })
+  expect(readPlacement(game, a).exits[0]).toMatchObject({ link: { room: b, exit: 'exit_1', roomTitle: '새 방 2' }, moreLinks: [{ room: c, exit: 'exit_1', roomTitle: '새 방 3' }] })
+  expect(readPlacement(game, b).exits[0].link).toEqual({ room: a, exit: 'exit_1', roomTitle: '새 방' })
+  expect(map.rooms.find(({ name }) => name === a)?.layout?.doors[0].links).toEqual([{ room: b, exit: 'exit_1' }, { room: c, exit: 'exit_1' }])
+  // The same line again changes nothing, and the rooms still open and go into the game.
+  const before = files()
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: c, exit: 'exit_1' } })
+  expect(files()).toEqual(before)
+  expect(openRoom(game, a).placement.exits[0].moreLinks).toHaveLength(1)
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true, rooms: [{ room: a }, { room: b }, { room: c }] })
+
+  edit({ kind: 'unlink', from: { room: a, exit: 'exit_1' }, to: { room: b, exit: 'exit_1' } })
+  expect(readPlacement(game, a).exits[0]).toEqual({ id: 'exit_1', cell: [29, 14], link: { room: c, exit: 'exit_1', roomTitle: '새 방 3' } })
+  expect(readPlacement(game, b).exits[0].link).toBeUndefined()
+  edit({ kind: 'undo' })
+  expect(readPlacement(game, a).exits[0].moreLinks).toHaveLength(1)
+  expect(readPlacement(game, b).exits[0].link).toBeDefined()
+  expect(edit({ kind: 'redo' })).toMatchObject({ canRedo: false, canUndo: true })
+  expect(readPlacement(game, b).exits[0].link).toBeUndefined()
+})
+
+it('makes a door on the side a line was dropped on when none is free', () => {
+  const [a, b, c] = [blank('right'), blank('left'), blank('left')]
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, side: 'left' } })
+  edit({ kind: 'link', from: { room: c, exit: 'exit_1' }, to: { room: b, side: 'right' } })
+  expect(readPlacement(game, b).exits).toEqual([
+    { id: 'exit_1', cell: [0, 14], link: { room: a, exit: 'exit_1', roomTitle: '새 방' } },
+    { id: 'exit_2', cell: [29, 14], link: { room: c, exit: 'exit_1', roomTitle: '새 방 3' } }
+  ])
+})
+
+it('changes neither room when one of the two cannot be joined', () => {
+  const [a, b] = [blank('right'), blank('left')]
+  const before = files()
+  expect(editGameMap(game, { kind: 'link', from: { room: a, exit: 'gone' }, to: { room: b, exit: 'exit_1' } }, [480, 270])).toMatchObject({ ok: false })
+  expect(editGameMap(game, { kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: a, exit: 'exit_1' } }, [480, 270])).toMatchObject({ ok: false })
+  expect(files()).toEqual(before)
+})
+
+it('puts one campfire on the ground of a room and moves it to another', () => {
+  const [a, b] = [blank('right'), blank('left')]
+  edit({ kind: 'rest', room: a, at: [100, 20] })
+  expect(readPlacement(game, a).rest).toEqual([100, 240])
+  edit({ kind: 'rest', room: b, at: [200, 260], from: a })
+  expect(readPlacement(game, a).rest).toBeUndefined()
+  expect(readPlacement(game, b).rest).toEqual([200, 240])
+  edit({ kind: 'rest', room: b, at: null })
+  expect(readPlacement(game, b)).not.toHaveProperty('rest')
+})
+
+it('moves the start to another room, from the next 해 보기 on', () => {
+  const [a, b] = [blank('right'), blank('left')]
+  hero(a, [40, 240])
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true, notes: [] })
+  expect(read()).toMatchObject({ start: { room: a } })
+  const project = readFileSync(join(game, 'project.godot'), 'utf8')
+  expect(edit({ kind: 'start', room: b, at: [120, 30] })).toMatchObject({ start: { room: b, pending: true } })
+  expect(readPlacement(game, a).actors).toEqual([])
+  expect(readPlacement(game, b)).toMatchObject({ actors: [{ asset: 'hero', at: [120, 240], tag: 'player' }], feet: { hero: [6, 12] } })
+  expect(readFileSync(join(game, 'project.godot'), 'utf8')).toBe(project)
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true, scene: `res://generated/rooms/${b}/published.tscn` })
+  expect(startSceneOf(game)).toBe(`res://generated/rooms/${b}/published.tscn`)
+  expect(read().start).toEqual({ room: b })
+  // Moved back before trying it: nothing waits.
+  edit({ kind: 'start', room: a })
+  expect(edit({ kind: 'undo' }).start).toEqual({ room: b })
+})
+
+it('asks before it replaces a main scene the user set', () => {
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Rooms"\nrun/main_scene="res://main.tscn"\n')
+  const room = blank('right')
+  hero(room, [40, 240])
+  expect(read()).toMatchObject({ start: null, ownScene: 'res://main.tscn' })
+  const before = files()
+  expect(editGameMap(game, { kind: 'start', room }, [480, 270])).toMatchObject({ ok: false, chosen: 'res://main.tscn' })
+  expect(files()).toEqual(before)
+  expect(edit({ kind: 'start', room, replaceChosen: true }).start).toEqual({ room, pending: true })
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true, notes: [] })
+  expect(startSceneOf(game)).toBe(`res://generated/rooms/${room}/published.tscn`)
+})
+
+it('keeps unknown names in workbench-rooms.json and leaves a broken one alone', () => {
+  const room = blank('right')
+  const file = join(game, 'workbench-rooms.json')
+  writeFileSync(file, JSON.stringify({ version: 1, rooms: { gone: [5, 6] }, note: 'mine' }))
+  expect(edit({ kind: 'place', rooms: { [room]: [10, -20] } }).positions).toEqual({ gone: [5, 6], [room]: [10, -20] })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, rooms: { gone: [5, 6], [room]: [10, -20] }, note: 'mine' })
+  writeFileSync(file, '{ broken')
+  expect(read()).toMatchObject({ positions: {}, problem: expect.stringContaining('workbench-rooms.json') })
+  expect(editGameMap(game, { kind: 'place', rooms: { [room]: [0, 0] } }, [480, 270])).toMatchObject({ ok: false })
+  expect(readFileSync(file, 'utf8')).toBe('{ broken')
+})
+
+it('does not undo over a change made elsewhere', () => {
+  const room = blank('right')
+  edit({ kind: 'opens', room, exit: 'exit_1', opens: 'key' })
+  hero(room, [40, 240])
+  const before = files()
+  expect(editGameMap(game, { kind: 'undo' }, [480, 270])).toMatchObject({ ok: false, message: '그 사이 방이 바뀌어 되돌릴 수 없습니다.' })
+  expect(files()).toEqual(before)
+})
+
+describe('where rooms stand', () => {
+  const room = (name: string, to: string[] = [], rest?: [number, number]): GameMapRoom => ({ name, title: name, size: [480, 270], view: 'side', inGame: true,
+    layout: { doors: to.map((target, index) => ({ id: `d${index}`, at: [0, 0], links: [{ room: target, exit: 'x' }] })), heroes: [], characters: [], pass: [], ...(rest && { rest }) } })
+  const start = { room: 'a' }
+
+  it('follows the doors to the right and keeps rooms apart', () => {
+    const rooms = [room('d'), room('b', ['a']), room('c', ['a']), room('a', ['b', 'c'])]
+    const at = arrangeRooms({ rooms, positions: {}, start })
+    expect(at).toEqual({ a: [0, 0], b: [640, 0], c: [640, 470], d: [0, 940] })
+    // Rooms no door joins fill rows about as wide as a window instead of one long column.
+    const many = arrangeRooms({ rooms: Array.from({ length: 20 }, (_, i) => room(`r${i}`)), positions: {}, start: null })
+    const [columns, lines] = [0, 1].map((axis) => new Set(Object.values(many).map((at) => at[axis])).size)
+    expect(columns * lines).toBeGreaterThanOrEqual(20)
+    expect(columns).toBeGreaterThanOrEqual(4)
+    expect(lines).toBeGreaterThanOrEqual(3)
+    // Saved places stay, and a room without one goes to a free place.
+    expect(arrangeRooms({ rooms, positions: { a: [10, 10], b: [20, 900] }, start })).toMatchObject({ a: [10, 10], b: [20, 900], c: [650, 10] })
+    expect(freePlace([30, 30], [100, 100], [{ at: [0, 0], size: [480, 270] }])).toEqual([30, 470])
+  })
+
+  it('says where a fall starts again', () => {
+    expect(returnsTo({ rooms: [room('a', ['b']), room('b')], start }, 'b')).toBe('door')
+    const rooms = [room('a', ['b']), room('b', ['c'], [5, 5]), room('c'), room('e')]
+    expect(['a', 'b', 'c', 'e'].map((name) => returnsTo({ rooms, start }, name))).toEqual(['start', { room: 'b' }, { room: 'b' }, null])
+  })
+
+  it('stops the screen frame at the usual sizes and the own one', () => {
+    expect(screenStops([480, 270])).toEqual([[384, 216], [480, 270], [640, 360], [640, 400]])
+    expect(screenStops([512, 288])).toContainEqual([512, 288])
+  })
+})
+
+it('changes only the two size lines of project.godot', () => {
+  const text = '; mine\r\n[display]\r\n\r\nwindow/size/viewport_width = 480 ; wide\r\nwindow/size/window_width_override=1440\r\n\r\n[rendering]\r\nx=1\r\n'
+  expect(withScreenSize(text, [640, 360])).toBe('; mine\r\n[display]\r\n\r\nwindow/size/viewport_width =640 ; wide\r\nwindow/size/window_width_override=1440\r\nwindow/size/viewport_height=360\r\n\r\n[rendering]\r\nx=1\r\n')
+  expect(withScreenSize('[workbench_pixel_screen]\nenabled=true\n', [640, 360])).toBe('[workbench_pixel_screen]\nenabled=true\n\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n')
+  const file = join(game, 'project.godot')
+  for (const [body, size] of [
+    ['[display]\nwindow/size/viewport_width=1920\nwindow/size/viewport_height=1080\n[workbench_pixel_screen]\nenabled=true\n', [480, 270]],
+    ['[display]\nwindow/size/viewport_width=1920\nwindow/size/viewport_height=1080\n', [1920, 1080]],
+    ['[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n[workbench_pixel_screen]\nenabled=true\n', [640, 360]]
+  ] as const) {
+    writeFileSync(file, body)
+    expect(roomViewport(game)).toEqual(size)
+  }
+})
