@@ -100,9 +100,13 @@ const played = () => app!.evaluate(({ ipcMain }) => {
 })
 const scenes = () => app!.evaluate(() => (globalThis as unknown as { played: string[] }).played)
 
-test('W176: an opened room shows down to its floor', async () => {
+test('W176: an opened room shows down to its floor, and all of it beside a picture wider than it', async () => {
   await launch()
   await blankRoom()
+  const map = join(game, 'art/make/room/05-map')
+  mkdirSync(join(map, 'pictures'), { recursive: true })
+  writeFileSync(join(map, 'pictures/wide.png'), PNG.sync.write(new PNG({ width: 1280, height: 270, fill: true })))
+  writeFileSync(join(map, 'placement.json'), JSON.stringify({ ...placement('room'), pictures: [{ id: 'wide', file: 'pictures/wide.png', at: [-400, 0], layer: 'back', order: 0 }] }))
   await stage().locator('.gm-room').first().click()
   await menu().getByRole('button', { name: '방 열기' }).click()
   const view = page.locator('.room-stage')
@@ -110,7 +114,7 @@ test('W176: an opened room shows down to its floor', async () => {
   await expect(board).toBeVisible()
   await expect.poll(async () => {
     const [v, b] = [(await view.boundingBox())!, (await board.boundingBox())!]
-    return b.y >= v.y && b.y + b.height <= v.y + v.height
+    return b.y >= v.y && b.y + b.height <= v.y + v.height && b.x >= v.x && b.x + b.width <= v.x + v.width
   }).toBe(true)
 })
 

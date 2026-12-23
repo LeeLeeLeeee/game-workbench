@@ -2551,10 +2551,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       stage.removeEventListener('scroll', read)
     }
   }, [cameraPreview, picturePadLeft, picturePadTop])
-  // The pad above the room can be taller than what is left beside a fitted room: the room is shown, not the pad.
+  // The pads around the room can be larger than what is left beside a fitted room: the room is shown, not the pads.
   useLayoutEffect(() => {
-    if (zoomChoice === 'fit' && stageRef.current) stageRef.current.scrollTop = stageRef.current.scrollHeight
-  }, [zoomChoice, zoom, cameraPreview, picturePadTop])
+    const stage = stageRef.current, board = boardRef.current
+    if (zoomChoice !== 'fit' || !stage) return
+    stage.scrollTop = stage.scrollHeight
+    if (!board) return
+    const [seen, room] = [stage.getBoundingClientRect(), board.getBoundingClientRect()]
+    stage.scrollLeft += room.left - seen.left - (stage.clientWidth - room.width) / 2
+  }, [zoomChoice, zoom, cameraPreview, picturePadTop, picturePadLeft])
 
   const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
   const syncPlacementHover = useEffectEvent(refreshPlacementHover)
