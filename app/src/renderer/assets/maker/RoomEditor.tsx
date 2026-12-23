@@ -195,7 +195,8 @@ function doorReturnsNote({ rooms, skipped }: DoorReturns, back = false): string 
 
 const roomSaves = new Set<Promise<void>>()
 async function flushRoomSaves(): Promise<void> {
-  await Promise.allSettled(roomSaves)
+  // A door's new name is checked first and starts its save only then.
+  while (roomSaves.size) await Promise.allSettled(roomSaves)
 }
 registerPendingSave(flushRoomSaves)
 
@@ -2303,8 +2304,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (queue.blocked || queue.pending.length) throw new Error(queue.blocked?.message ?? '방 저장 중 · 저장을 마친 뒤 다시 시도하세요.')
   }
   async function saveVersion(): Promise<RoomVersions | null> {
-    if (!await settled()) return null
     setNotice('')
+    if (!await settled()) return null
     try {
       const result = await window.wb.makerRoomVersionSave(gameId, name, save.current.revision)
       if (!result.ok) throw new Error(result.message)
@@ -2317,13 +2318,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   /** K1: every changed room goes into the game first, then this room starts. `skip`: rooms left out after the question. */
   async function tryInGodot(skip?: string[]) {
-    if (makingScene || sceneOpening || !await settled()) return
+    if (makingScene || sceneOpening) return
     setPlayStops(null)
     setMakingScene(true)
     setHeightNotice('')
     setNotice('')
     setSceneOpenError('')
     try {
+      if (!await settled()) return
       const result = await window.wb.makerRoomVersionTry(gameId, name, save.current.revision)
       if (!result.ok) throw new Error(result.message)
       setScene(result.scene)
@@ -2407,6 +2409,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     publishDialog.current?.showModal()
   }
+  /** The press waits for the save it may have started, then asks about the room as it is by then. */
+  const askPublishNow = useRef(askPublish)
+  askPublishNow.current = askPublish
   async function publish(approval?: RoomPublishApproval, afterAddonUpdate = false, version = currentVersion?.version) {
     if (save.current.running || save.current.blocked) return
     setPublishing(true)
@@ -2503,10 +2508,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   const newestVersion = versions.versions.at(0)
   /** The saved version the working room still is: saving, Godot and the game all speak of this number. */
-  const currentVersion = useMemo(() => versions.latest && sameRoomVersion(versions.latest, map) ? newestVersion : undefined,
-    [versions.latest, newestVersion, map])
-  const changesSinceVersion = useMemo(() => versions.latest && !currentVersion ? roomChangeCount(versions.latest, map) : 0,
-    [versions.latest, currentVersion, map])
+  /** Pictures of the room whose file was written over since that version. */
+  const newPictureFiles = (map.pictures ?? []).filter(({ id }) => {
+    const hash = newestVersion?.pictures?.[id]
+    return hash && pictureSources[id]?.hash !== hash
+  }).length
+  const currentVersion = useMemo(() => versions.latest && !newPictureFiles && sameRoomVersion(versions.latest, map) ? newestVersion : undefined,
+    [versions.latest, newestVersion, newPictureFiles, map])
+  const changesSinceVersion = useMemo(() => versions.latest && !currentVersion ? roomChangeCount(versions.latest, map) + newPictureFiles : 0,
+    [versions.latest, currentVersion, newPictureFiles, map])
+  /** That version's own pictures. The files were still its own when it was read, but for `oldPictures`. */
+  const versionPictures = useMemo(() => ({ ...pictureSources, ...versions.oldPictures }), [versions.latest])
   const frameChoices = useMemo(() => {
     const frames: string[] = []
     const props: string[] = []
@@ -2810,7 +2822,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...map.actors.map((actor, index) => ({ kind: 'actor' as const, index, order: actor.order })),
     ...(map.items ?? []).map((item, index) => ({ kind: 'item' as const, index, order: item.order }))
   ].sort((a, b) => a.order - b.order), [map.props, map.actors, map.items])
-  const updateExit = async (patch: Partial<RoomPlacement['exits'][number]>) => {
+  const changeExit = async (patch: Partial<RoomPlacement['exits'][number]>) => {
     const held = exit ? heldExitIds.current.get(exit.id) ?? new Set([exit.id]) : new Set([exitDraft.id])
     // A name a removed exit had or another room's link names would quietly take over those links.
     const reserved = patch.id ? await reservedExitIds() : null
@@ -2849,6 +2861,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       ...map.doodleApplied, exits: map.doodleApplied.exits.map((entry) => entry.id === exit.id ? { ...entry, id: next.id } : entry)
     } : map.doodleApplied
     updatePlacement({ ...map, exits: map.exits.map((entry) => entry === exit ? next : entry), doodleApplied })
+  }
+
+  const updateExit = (patch: Partial<RoomPlacement['exits'][number]>) => {
+    const running = changeExit(patch)
+    if (!patch.id) return
+    roomSaves.add(running)
+    void running.finally(() => roomSaves.delete(running))
   }
 
   const switchChoices = map.props.map((prop, index) => ({ order: prop.order ?? index,
@@ -2965,8 +2984,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const otherLock = failure ? '' : initial.recovery ? '작업 초안 충돌 · 고르기 전'
     : hasDuplicateExits ? '같은 칸에 출입구 둘 이상' : recovering ? '작업 초안 복구 중'
       : publishing ? '게임에 넣는 중' : makingScene ? '장면 만드는 중' : ''
-  const lockReason = failure ? '저장 실패로 멈춤' : otherLock || (saving ? '저장 중' : '')
-  const saveBlock = locked || saving ? lockReason : exitHeightProblem
+  const lockReason = failure ? '저장 실패로 멈춤' : otherLock
+  const saveBlock = locked ? lockReason : exitHeightProblem
   const saveReason = !saveBlock && currentVersion ? '저장할 변경 없음' : undefined
   const compareReason = comparing ? undefined : !newestVersion ? '저장한 판 없음'
     : !versions.latest ? `${newestVersion.version}판 읽기 실패` : currentVersion ? `${currentVersion.version}판과 같음` : undefined
@@ -2974,10 +2993,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishTarget = currentVersion?.version ?? versions.next
   const publishAction = nothingToPublish ? undefined : {
     label: currentVersion ? `저장한 방 ${currentVersion.version}판을 게임에 넣기` : `${versions.next}판으로 저장하고 게임에 넣기`,
-    disabled: locked || saving || acknowledgingResize || !!publishBlocked, reason: publishBlocked || undefined,
+    disabled: locked || acknowledgingResize || !!publishBlocked, reason: publishBlocked || undefined,
     describedBy: [heightRegistrationProblem && compatibilityId, passNotice && passHintId,
       materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined,
-    onClick: askPublish
+    onClick: () => void settled().then((ok) => { if (ok) askPublishNow.current() })
   }
   const publishTried = currentVersion?.check?.tried
   const approvalPending = !!(registrationReview?.approval || registration?.fileChoices)
@@ -3151,7 +3170,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         else setPass('block')
         setFocusFooting(true)
       }}>{footing?.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
-      {needsPassCheck && <Button disabled={locked || saving} aria-describedby={passHintId} onClick={confirmPass}>통행 확인</Button>}
+      {needsPassCheck && <Button disabled={locked} aria-describedby={passHintId} onClick={() => void settled().then((ok) => { if (ok) confirmPass() })}>통행 확인</Button>}
       {hasUrgent && showUrgent}
     </> : unlinkedTilesets.length ? <>
       <span className="room-chip" data-warn>알림</span>
@@ -3288,9 +3307,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           : { word: versionLine, rest: gameDifference ? `${gameLine} · ${gameDifference}` : gameLine, wrap: !!gameDifference }}
       actions={<>{actions}
         {registered && !actions && onRoomCreated &&
-          <Button disabled={locked || saving} onClick={() => setCreatingRoom(true)}>이 방으로 새 방 만들기</Button>}
+          <Button disabled={locked} onClick={() => setCreatingRoom(true)}>이 방으로 새 방 만들기</Button>}
         <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined}
-          disabled={locked || saving || makingScene || !!sceneOpening || (!currentVersion && !!exitHeightProblem)}
+          disabled={locked || makingScene || !!sceneOpening || (!currentVersion && !!exitHeightProblem)}
           aria-description={!currentVersion ? exitHeightProblem : undefined} onClick={() => void tryInGodot()}>Godot에서 해 보기</Button>
         <Button variant="icon" icon={<Icon name="folder" />} aria-label="Godot 장면 폴더 열기"
           title={scene ? 'Godot 장면 폴더 열기' : '장면 없음'} disabled={!scene}
@@ -4116,7 +4135,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>
           </div>
           {comparing && versions.latest && newestVersion &&
-            <RoomCompare room={initial} before={versions.latest} after={map} pictures={pictureSources} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
+            <RoomCompare room={initial} before={versions.latest} after={map} beforePictures={versionPictures} pictures={pictureSources} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
           {/* The review covers the bottom of the stage, so the tool bar above stays where it is. */}
           {registrationReview && <section className="room-exit-repair room-stage-panel" aria-label="등록 미리보기">
             <div className="room-stage-panel-head"><h2>등록 미리보기</h2>
@@ -4240,7 +4259,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <div className="room-version-actions">
           <span role="status">{failure ? '작업 파일 저장 실패' : saving ? '작업 파일 저장 중…' : '작업 파일 저장됨'}</span>
           <div className="room-version-action">
-            <Button disabled={locked || saving || !!currentVersion || !!exitHeightProblem} title={saveBlock ?? saveReason}
+            <Button disabled={locked || !!currentVersion || !!exitHeightProblem} title={saveBlock ?? saveReason}
               aria-description={saveBlock} aria-describedby={saveReason ? saveReasonId : undefined}
               onClick={() => void saveVersion()}>판으로 저장</Button>
             <span className="room-version-reason" id={saveReasonId}>{saveReason}</span>
@@ -4256,7 +4275,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </ReadBar>
       <RoomGodotRow versions={versions} current={currentVersion} changes={changesSinceVersion}
         stale={!!currentVersion && scene?.version === currentVersion.version && !sceneFresh}
-        working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked || saving} disabledReason={lockReason}
+        working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked} disabledReason={lockReason}
         problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
         publish={publishAction} approvalPending={approvalPending}
         publishNote={versions.inGame !== undefined ? `게임에 ${versions.inGame}판 · 최신` : '게임에 든 방과 같음'}

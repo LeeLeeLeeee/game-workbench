@@ -4,12 +4,15 @@ import { parseRoomChecks, roomChecksPath, type RoomChecksFile, type RoomPlayChec
 import type { RoomPlacement } from '../../shared/maker/room'
 import { ROOM_TRY_NOTE_MAX, ROOM_VERSION_SNAPSHOTS, parseRoomVersions, roomVersionsFolder, type RoomCheckMark, type RoomVersionRecord, type RoomVersions, type RoomVersionsFile } from '../../shared/maker/roomVersions'
 import { isRecord } from '../../shared/validators'
-import { readJsonOptional, writeJsonAtomic } from '../infra/jsonStore'
+import { readJsonOptional, sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
+import { writeBytesAtomic } from './store'
 
 const indexPath = (game: string, room: string) => resolveInside(game, join(roomVersionsFolder(room), 'index.json'))
 const snapshotPath = (game: string, room: string, version: number) =>
   resolveInside(game, join(roomVersionsFolder(room), `${version}.json`))
+/** One picture of any kept version, by its content. */
+export const versionPicturePath = (room: string, hash: string): string => join(roomVersionsFolder(room), 'pictures', `${hash}.png`)
 const checksPath = (game: string, room: string) => resolveInside(game, roomChecksPath(room))
 
 /** A file that cannot be read counts as no record: these notes never block editing. */
@@ -77,16 +80,30 @@ export function roomVersionsView(game: string, room: string, read: (value: unkno
   return { versions, inGame: file.inGame, latest, next: nextVersion(game, room, file, checks) }
 }
 
-export function addRoomVersion(game: string, room: string, placement: RoomPlacement, now = new Date().toISOString()): RoomVersionRecord {
+/** `pictures`: the room's pictures by id, kept with the version because their files can be written over. */
+export function addRoomVersion(game: string, room: string, placement: RoomPlacement, pictures: Record<string, Buffer>, now = new Date().toISOString()): RoomVersionRecord {
   const file = readIndexForWrite(game, room)
-  const record = { version: nextVersion(game, room, file, readRoomChecks(game, room)), savedAt: now }
+  const hashes = Object.fromEntries(Object.entries(pictures).map(([id, bytes]) => [id, sha256(bytes)]))
+  const record: RoomVersionRecord = { version: nextVersion(game, room, file, readRoomChecks(game, room)), savedAt: now,
+    ...(Object.keys(hashes).length && { pictures: hashes }) }
   mkdirSync(resolveInside(game, roomVersionsFolder(room)), { recursive: true })
+  if (record.pictures) mkdirSync(resolveInside(game, join(roomVersionsFolder(room), 'pictures')), { recursive: true })
+  for (const [id, bytes] of Object.entries(pictures)) {
+    const copy = resolveInside(game, versionPicturePath(room, hashes[id]))
+    if (!existsSync(copy)) writeBytesAtomic(copy, bytes)
+  }
   writeJsonAtomic(snapshotPath(game, room, record.version), placement)
   const versions = [...file.versions, record]
   writeJsonAtomic(indexPath(game, room), { ...file, versions })
   const kept = new Set(versions.slice(-ROOM_VERSION_SNAPSHOTS).map(({ version }) => version))
   for (const { version } of versions) {
     if (!kept.has(version) && version !== file.inGame) rmSync(snapshotPath(game, room, version), { force: true })
+  }
+  const used = new Set(versions.flatMap(({ version, pictures }) => kept.has(version) || version === file.inGame ? Object.values(pictures ?? {}) : []))
+  const copies = resolveInside(game, join(roomVersionsFolder(room), 'pictures'))
+  for (const entry of existsSync(copies) ? readdirSync(copies) : []) {
+    const hash = /^([a-f0-9]{64})\.png$/.exec(entry)?.[1]
+    if (hash && !used.has(hash)) rmSync(join(copies, entry), { force: true })
   }
   return record
 }

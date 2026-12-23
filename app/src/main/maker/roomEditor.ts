@@ -52,8 +52,8 @@ import { previewScripts, refreshInstalledRoomRuntime, restorePublishedRoomRuntim
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { gameClearColor, roomViewport } from './projectScreen'
 import { equal, mergeRoomDraft } from './roomDraftMerge'
-import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
-import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
+import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions, versionPicturePath } from './roomVersionStore'
+import { sameRoomVersion, type RoomCheckMark, type RoomVersionRecord, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { aixelRoomFormatDifferences, readAixelRoomFormat, type AixelRoomFormat } from '../aixel/roomFormat'
@@ -1987,9 +1987,33 @@ function latestRoomScene(game: string, name: string): RoomScene | null {
 
 /** The saved versions of a room. A stored room that no longer reads is shown without its picture. */
 function roomVersions(game: string, name: string, settings: MapSettings): RoomVersions {
-  return roomVersionsView(game, name, (value) => {
+  const view = roomVersionsView(game, name, (value) => {
     try { return checkPlacement(value, settings, legacyExitCells) } catch { return undefined }
   })
+  const oldPictures = view.latest && changedVersionPictures(game, name, view.latest, view.versions[0])
+  return oldPictures ? { ...view, oldPictures } : view
+}
+
+/** The pictures whose files are no longer the ones this version was saved with, as they were then. */
+function changedVersionPictures(game: string, name: string, saved: RoomPlacement, { pictures: hashes }: RoomVersionRecord): RoomVersions['oldPictures'] {
+  const files = roomFiles(game, name)
+  const changed = (saved.pictures ?? []).filter(({ id, file }) => hashes?.[id] && registrationHash(game, files.sourcePicture(file)) !== hashes[id])
+  if (!changed.length) return undefined
+  return Object.fromEntries(changed.map(({ id }) => {
+    const copy = versionPicturePath(name, hashes![id])
+    try { return [id, readRoomPicture(registrationBytes(game, copy), copy)] } catch { return [id, null] }
+  }))
+}
+
+const sameAsLatest = ({ latest, oldPictures }: RoomVersions, placement: RoomPlacement): boolean =>
+  !!latest && !oldPictures && sameRoomVersion(latest, placement)
+
+/** The next version, with the pictures as they are now. */
+function addVersion(game: string, name: string, files: RoomFiles, placement: RoomPlacement): RoomVersionRecord {
+  return addRoomVersion(game, name, placement, Object.fromEntries((placement.pictures ?? []).flatMap(({ id, file }) => {
+    const bytes = registrationBytes(game, files.sourcePicture(file))
+    return bytes ? [[id, bytes]] : []
+  })))
 }
 
 function workingPlacement(game: string, name: string, files: RoomFiles) {
@@ -2010,9 +2034,9 @@ export function saveRoomVersion(game: string, name: string, revision: string): R
         const { props, inferred } = roomResources(game, settings, placement, placement.unusedTilesets ?? [])
         requireConnectedExitHeights(writeMapOutput(placement, roomFootprints(props), inferred))
       }
-      const { versions, latest } = roomVersions(game, name, settings)
-      if (latest && sameRoomVersion(latest, placement)) throw new Error(`${versions[0].version}판과 같습니다. 저장할 것이 없습니다.`)
-      addRoomVersion(game, name, placement)
+      const saved = roomVersions(game, name, settings)
+      if (sameAsLatest(saved, placement)) throw new Error(`${saved.versions[0].version}판과 같습니다. 저장할 것이 없습니다.`)
+      addVersion(game, name, files, placement)
       return { ok: true, versions: roomVersions(game, name, settings) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
@@ -2024,8 +2048,8 @@ export function currentRoomVersion(game: string, name: string, revision: string)
   return inRoom(game, files, () => {
     if (revision !== files.revision()) throw new Error(conflict)
     const { settings, placement } = workingPlacement(game, name, files)
-    const { versions, latest } = roomVersions(game, name, settings)
-    return latest && sameRoomVersion(latest, placement) ? versions[0].version : addRoomVersion(game, name, placement).version
+    const saved = roomVersions(game, name, settings)
+    return sameAsLatest(saved, placement) ? saved.versions[0].version : addVersion(game, name, files, placement).version
   })
 }
 
@@ -2068,7 +2092,8 @@ export function roomVersionPublishProblem(game: string, name: string, version: n
   let saved: RoomPlacement
   try { saved = checkPlacement(readRoomVersion(game, name, version), settings, legacyExitCells) }
   catch { return `저장한 방 ${version}판을 읽을 수 없습니다. 판으로 다시 저장한 뒤 넣으세요.` }
-  if (!sameRoomVersion(saved, placement)) return `저장한 방 ${version}판 뒤로 방을 고쳤습니다. 판으로 다시 저장한 뒤 넣으세요.`
+  const record = roomVersions(game, name, settings).versions.find((entry) => entry.version === version)
+  if (!sameRoomVersion(saved, placement) || (record && changedVersionPictures(game, name, saved, record))) return `저장한 방 ${version}판 뒤로 방을 고쳤습니다. 판으로 다시 저장한 뒤 넣으세요.`
 }
 
 export function recordRoomInGame(game: string, name: string, version: number): void {
@@ -2259,8 +2284,8 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
       requireConnectedExitHeights(room.placement)
       const { placement } = workingPlacement(game, name, files)
-      const { versions, latest } = roomVersions(game, name, room.settings)
-      const newest = latest && sameRoomVersion(latest, placement) ? versions[0].version : undefined
+      const saved = roomVersions(game, name, room.settings)
+      const newest = sameAsLatest(saved, placement) ? saved.versions[0].version : undefined
       if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
       else refreshInstalledRoomRuntime(game, scripts)
       prepareInstalledSideRooms(game, name, scripts)
@@ -2269,7 +2294,7 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
       const scene = writeRoomScene(game, name, files, room, revision, scripts, (shows) => {
         if (existing && shows(existing) && sceneStillMade(game, existing, scripts)) return existing
         // A scene made from other materials or another add-on keeps its number: this room gets a new one.
-        if (newest === undefined || existing) version = addRoomVersion(game, name, placement).version
+        if (newest === undefined || existing) version = addVersion(game, name, files, placement).version
         return version ?? nextRoomVersion(game, name)
       })
       return { ok: true, scene, version: scene.version, versions: roomVersions(game, name, room.settings) }

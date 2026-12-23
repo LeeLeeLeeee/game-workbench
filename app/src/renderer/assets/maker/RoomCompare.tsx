@@ -36,14 +36,16 @@ function Picture({ image, left, top, zoom }: { image: RoomImage; left: number; t
 
 /** One side: the room pictures behind and in front of the floor and what stands on it, as the stage stacks them. */
 function Side({ room, map, pictures, drawn, left, top, width, zoom }: {
-  room: RoomSnapshot; map: RoomPlacement; pictures: Record<string, RoomPictureImage>; drawn: ReturnType<typeof roomPicture>
+  room: RoomSnapshot; map: RoomPlacement; pictures: Record<string, RoomPictureImage | null>; drawn: ReturnType<typeof roomPicture>
   left: number; top: number; width: number; zoom: number
 }) {
   const clock = useEffectClock()
   const layer = (name: MapPicture['layer']) => <div className="room-compare-pictures" style={{ left: left * zoom, top: top * zoom }}>
-    {roomPictureOrder(map.pictures ?? []).filter((picture) => picture.layer === name).map((picture) => pictures[picture.id] &&
-      <RoomPictureBitmap key={picture.id} picture={picture} source={pictures[picture.id]} flow={picture.prop ? room.props[picture.prop] : undefined}
-        camera={roomOrigin} span={[-left, width - left]} lights={noLights} brightness={100} lighting={0} opacity={1} zoom={zoom} clock={clock} playing={false} />)}
+    {roomPictureOrder(map.pictures ?? []).filter((picture) => picture.layer === name).map((picture) => {
+      const source = pictures[picture.id]
+      return source && <RoomPictureBitmap key={picture.id} picture={picture} source={source} flow={picture.prop ? room.props[picture.prop] : undefined}
+        camera={roomOrigin} span={[-left, width - left]} lights={noLights} brightness={100} lighting={0} opacity={1} zoom={zoom} clock={clock} playing={false} />
+    })}
   </div>
   return <>
     {layer('back')}
@@ -53,8 +55,10 @@ function Side({ room, map, pictures, drawn, left, top, width, zoom }: {
 }
 
 /** 「N판과 견주기」: the saved version on the left of the line, the room as it is now on the right. */
-export function RoomCompare({ room, before, after, pictures, beforeLabel, zoom }: {
+export function RoomCompare({ room, before, after, beforePictures, pictures, beforeLabel, zoom }: {
   room: RoomSnapshot; before: RoomPlacement; after: RoomPlacement; pictures: Record<string, RoomPictureImage>; beforeLabel: string; zoom: number
+  /** The pictures as they were in that version: a file can be written over under the same name. */
+  beforePictures: Record<string, RoomPictureImage | null>
 }) {
   const [split, setSplit] = useState(50)
   const [opacity, setOpacity] = useState(50)
@@ -63,7 +67,7 @@ export function RoomCompare({ room, before, after, pictures, beforeLabel, zoom }
   const overlapping = overlay && sameSize
   const old = useMemo(() => roomPicture(room, before), [room, before])
   const now = useMemo(() => roomPicture(room, after), [room, after])
-  const unread = (before.pictures ?? []).filter(({ id }) => !pictures[id]).length
+  const unread = (before.pictures ?? []).filter(({ id }) => !beforePictures[id]).length
   // Both pictures share the room's top-left corner, wherever tall sprites pushed their own edges.
   const left = Math.max(old.geometry.origin[0], now.geometry.origin[0])
   const top = Math.max(old.geometry.origin[1], now.geometry.origin[1])
@@ -83,7 +87,7 @@ export function RoomCompare({ room, before, after, pictures, beforeLabel, zoom }
     <div className="room-compare-scroll">
       <div className="room-compare-box" style={{ width: width * zoom, height: height * zoom }}>
         <div className="room-compare-layer" style={{ clipPath: overlapping ? undefined : `inset(0 ${100 - split}% 0 0)` }}>
-          <Side room={room} map={before} pictures={pictures} drawn={old} left={left} top={top} width={width} zoom={zoom} />
+          <Side room={room} map={before} pictures={beforePictures} drawn={old} left={left} top={top} width={width} zoom={zoom} />
         </div>
         <div className="room-compare-layer" style={overlapping ? { opacity: opacity / 100 } : { clipPath: `inset(0 0 0 ${split}%)` }}>
           <Side room={room} map={after} pictures={pictures} drawn={now} left={left} top={top} width={width} zoom={zoom} />
