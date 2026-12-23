@@ -6,6 +6,7 @@ import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel
 import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView, SettingsView } from '../shared/types'
+import { playAddonDir } from './gym/addonFiles'
 import { installedAixelProfileCandidate } from './aixel/library'
 import { canonicalFolder, GAME_IDENTITY, identityBelongsHere, readGameIdentity } from './gameIdentity'
 import { registrationPath } from './assets/registrationOutput'
@@ -383,7 +384,7 @@ function setGodotPath(gameId: string | null, path: string | null): void {
   saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, godotPath } : entry) })
 }
 
-const roomScripts = () => resolve(app.getAppPath(), '..', 'godot/addons/workbench_play')
+const roomScripts = () => playAddonDir(resolve(app.getAppPath(), '..'))
 
 async function launchGodot(game: GameEntry, launch: (godot: string, gamePath: string) => Promise<void>): Promise<ActionResult> {
   const godot = godotPathFor(game)

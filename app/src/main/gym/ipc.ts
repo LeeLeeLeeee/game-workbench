@@ -2,6 +2,7 @@ import { fixedBugScenes, listBugMemos, requestBugFix, saveBugMemo } from './bugM
 import { EVENTS } from '../../shared/ipc'
 import type { GymPlayConnectionResult, PlayAddonUpdateResult } from '../../shared/gymPlayConnection'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
+import { playAddonDir } from './addonFiles'
 import { playArena } from './arena'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
@@ -125,7 +126,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('gymPlayConnect', async (gameId, action): Promise<GymPlayConnectionResult> => {
     const entry = resolveGame(gameId)
     if (action === 'open-guide') {
-      const message = await shell.openPath(join(repo, 'godot/addons/workbench_play/README.md'))
+      const message = await shell.openPath(join(playAddonDir(repo), 'README.md'))
       return message ? { ok: false, message } : { ok: true, connection: readPlayConnection(entry, gymSource) }
     }
     let chosen: string | undefined
@@ -140,7 +141,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     if (result.ok && (action !== 'pick-scene' || chosen)) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
-  const addon = join(repo, 'godot/addons/workbench_play')
+  const addon = playAddonDir(repo)
   handle('playAddon', (gameId) => readPlayAddon(resolveGame(gameId).path, addon))
   handle('playAddonUpdate', async (gameId, token): Promise<PlayAddonUpdateResult> => {
     const entry = resolveGame(gameId)
