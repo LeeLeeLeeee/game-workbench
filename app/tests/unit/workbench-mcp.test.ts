@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -102,6 +103,28 @@ describe('tool handler', () => {
     fixture.unsaved = ['skill:skill-1 스킬 ‘내려찍기’ 저장 안 한 변경']
     expect(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 2 } })).toMatchObject({ ok: false, code: 'user-editing' })
     fixture.unsaved = []
+  })
+
+  it('keeps what the user saved while save_skill waited for the screen, and refuses a skill changed since it was read', async () => {
+    addRing()
+    const file = join(fixture.game, 'assets/skills/skill-1/skill.json')
+    const sound = { sound: 'sound-1', at: 'hit', when: 'hit', frame: 0, volume: 100 }
+    mkdirSync(join(fixture.game, 'assets/sounds/sound-1'), { recursive: true })
+    writeFileSync(join(fixture.game, 'assets/sounds/sound-1/sound.json'), JSON.stringify({ version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }))
+    writeFileSync(join(fixture.game, 'assets/sounds/sound-1/source.wav'), Buffer.from('RIFF0000WAVE'))
+    const { sha256 } = result(await run('save_skill', { gameId: 'g1', skill: { ...skill, sounds: [sound] } }))
+    const waiting = createToolHandler({ ...deps(), renderer: async (...args) => {
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), sounds: [{ ...sound, volume: 40 }] }))
+      return deps().renderer(...args)
+    } })
+    result(await waiting('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 3 } }))
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ damage: 3, sounds: [{ ...sound, volume: 40 }] })
+
+    const before = readFileSync(file, 'utf8')
+    expect(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 4 }, baseSha256: sha256 })).toMatchObject({ ok: false, code: 'conflict' })
+    expect(readFileSync(file, 'utf8')).toBe(before)
+    const current = createHash('sha256').update(before).digest('hex')
+    expect(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 4 }, baseSha256: current })).toMatchObject({ ok: true })
   })
 
   it('lists a smooth sheet definition as its file has it', async () => {

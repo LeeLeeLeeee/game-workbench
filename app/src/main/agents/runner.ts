@@ -352,8 +352,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     l.activityBytes += bytes
   }
 
-  const finish = (l: Live): void => {
-    if (l.record.state !== 'running') return
+  const recordEnd = (l: Live): void => {
     if (l.killTimer) clearTimeout(l.killTimer)
     release(l)
     const code = l.exit?.code ?? null
@@ -401,7 +400,18 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     recent.set(l.record.key, { record: l.record, lines: l.lines, folder: l.folder })
     if (recent.size > RECENT_RUNS) recent.delete(recent.keys().next().value!)
     emit(l)
-    l.resolveExited()
+  }
+
+  /** The process is gone: 멈추기 and quitting go on even when its end cannot be written or shown. */
+  const finish = (l: Live): void => {
+    if (l.record.state !== 'running') return
+    try { recordEnd(l) } catch (error) {
+      console.warn('에이전트 실행의 끝을 기록하지 못했습니다.', error)
+    } finally {
+      // Being told of the end may have started the next run of the same target.
+      if (live.get(l.record.key) === l) live.delete(l.record.key)
+      l.resolveExited()
+    }
   }
 
   /** The leader exited and its pipes closed: end what it left in its group before the run counts as ended. */

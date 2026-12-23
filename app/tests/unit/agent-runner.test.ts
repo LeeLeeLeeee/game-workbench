@@ -65,6 +65,16 @@ afterEach(async () => {
 })
 
 describe('agent runner', () => {
+  it('ends 멈추기 even when telling the screens that the run ended fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    runner = createAgentRunner({ dir: join(root, 'runs'), stopGraceMs: 500, onUpdate: (run) => { if (run.state !== 'running') throw new Error('창이 없음') } })
+    expect(start([{ sleep: 60_000 }])).toMatchObject({ ok: true })
+    const stopped = await Promise.race([runner.stop(agentTargetKey(MAKE), '멈춤').then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 5000))])
+    expect(stopped).toBe(true)
+    expect(runner.running()).toEqual([])
+    expect(warn).toHaveBeenCalled()
+  })
+
   it('stores the display stage and estimates it from matching runs that advanced across games', async () => {
     const seed = (n: number, minutes: number, extra: Partial<AgentRunView> = {}) => {
       const target: AgentTarget = { kind: 'make', gameId: `g${n + 1}`, char: 'other' }
