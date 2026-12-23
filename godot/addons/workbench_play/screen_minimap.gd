@@ -2,9 +2,12 @@ extends RefCounted
 
 const RoomLinks = preload("room_links.gd")
 const FILE := "res://workbench-rooms.json"
+# In HUD pixels. Matches the room size limit in the game screen editor.
+const MAX_ROOM_SIZE := Vector2(24.0, 16.0)
 
 var rooms := {}
 var bounds := Rect2()
+var largest_room := Vector2.ZERO
 var current := ""
 
 func setup(id: String, data: Dictionary) -> void:
@@ -41,6 +44,7 @@ func _add_room(id: String, data: Dictionary, at: Vector2) -> void:
 		return
 	var rect := Rect2(at, Vector2(size[0], size[1]))
 	bounds = rect if rooms.is_empty() else bounds.merge(rect)
+	largest_room = largest_room.max(rect.size)
 	rooms[id] = {"rect": rect, "doors": data.get("exits", [])}
 
 func draw(canvas: Control, area: Rect2, visited: Dictionary, routes: Dictionary, units: int) -> void:
@@ -50,6 +54,7 @@ func draw(canvas: Control, area: Rect2, visited: Dictionary, routes: Dictionary,
 	var padding := minf(4.0 * units, minf(area.size.x, area.size.y) / 4.0)
 	var usable := area.size - Vector2.ONE * padding * 2.0
 	var scale_down := minf(usable.x / bounds.size.x, usable.y / bounds.size.y)
+	scale_down = minf(scale_down, minf(MAX_ROOM_SIZE.x / largest_room.x, MAX_ROOM_SIZE.y / largest_room.y) * units)
 	var origin := area.get_center() - bounds.get_center() * scale_down
 	for id: String in visited:
 		if not rooms.has(id):
@@ -65,6 +70,6 @@ func draw(canvas: Control, area: Rect2, visited: Dictionary, routes: Dictionary,
 		if not rooms.has(id):
 			continue
 		var rect: Rect2 = rooms[id].rect
-		var box := Rect2(origin + rect.position * scale_down, (rect.size * scale_down).max(Vector2.ONE))
+		var box := Rect2(origin + rect.position * scale_down, (rect.size * scale_down).max(Vector2.ONE * units))
 		canvas.draw_rect(box, Color("#ffd078") if id == current else Color("#765e88"))
 		canvas.draw_rect(box, Color("#bfabce"), false, units)
