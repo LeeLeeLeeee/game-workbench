@@ -21,6 +21,7 @@ import { drawEffect, type EffectDrawOptions } from './playDraw'
 import { atShot, drawWarning, trailStamps } from './skillExtras'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { attachedEffectEvents, combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
+import { useSkillStatus } from './useSkillStatus'
 
 /**
  * A replay's parts for a review frame (스킬·피격 실험, V4): the view toggles (보기 줄), the picture (stage), play (읽는 줄)
@@ -55,7 +56,8 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   const view = caseView ?? gameView
   const exact = !!inspect && !!deliveryOf(skill)
   const damage = item?.combat?.damage
-  const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
+  const status = useSkillStatus(gameId, skill)
+  const rules = useMemo(() => ({ ...arenaRules(view, scene, target, damage), ...(status && { status }) }), [view, scene, target, damage, status])
   const weapon = useHeldWeapon(gameId, item)
   const attack = findSkillMotion(attacker?.motions, skill.motion) ?? null
   const idle = idleMotion(attacker?.motions ?? []) ?? attack

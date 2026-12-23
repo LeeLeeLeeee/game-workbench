@@ -9,7 +9,7 @@ import { DEFAULT_COMBAT } from '../../src/shared/combat'
 import { newSkill, parseSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
 import { readStatusesFile, resolveStatus, STATUS_KINDS, STATUS_SAMPLES, statusProblems, withStatuses, type NamedStatus, type SkillStatus } from '../../src/shared/status/status'
 import { putStatus, stepStatus, type StatusBody } from '../../src/shared/status/statusRules'
-import { statusFigure, statusLook } from '../../src/shared/status/statusLook'
+import { bodyColour, bodyColourKey, standOf, statusFigure, statusLook, type StatusStand } from '../../src/shared/status/statusLook'
 import { fixturePng } from '../fixtures/png'
 
 const { fire, ice, shock } = STATUS_SAMPLES
@@ -183,5 +183,43 @@ it('follows the trunk: mirrored with the body, never on a long weapon, and the s
     expect(all.every(({ x }) => x > -40 && x < 26), kind).toBe(true)
     expect(look(false)).toEqual(look(false))
     expect(look(false, 2).front.length + look(false, 2).back.length, kind).toBeGreaterThanOrEqual(all.length)
+  }
+})
+
+/** A plain body in the middle of a cell of 200 × 220. */
+function block(wide: number, tall: number, from = 100 - wide / 2) {
+  const width = 200, height = 220, data = new Uint8ClampedArray(width * height * 4)
+  for (let y = height - tall; y < height; y++) for (let x = from; x < from + wide; x++) data.set([120, 90, 60, 255], (y * width + x) * 4)
+  return statusFigure({ data, frameWidth: width, frameHeight: height, frameCount: 1, feet: height }, 0)!
+}
+
+it('keeps the ice and the ground where the character stands while its cuts lean and stretch', () => {
+  const standing = block(30, 84), leaning = block(50, 60, 90), stand = standOf(standing, -100)
+  const place = { left: -100, flip: false, scale: 1, age: 1000, stand }
+  const [still, moved] = [standing, leaning].map((body) => statusLook(body, ice, place))
+  const row = ({ front, back }: typeof still) => [...front, ...back].filter(({ name }) => name === 'ice')
+  expect(row(still).length).toBeGreaterThan(3)
+  expect(row(moved)).toEqual(row(still))
+  expect(moved.ground).toEqual(still.ground)
+})
+
+it('takes the size from how high it stands, not from the cut on show', () => {
+  const bolts = (body: ReturnType<typeof block>, stand?: StatusStand) => Math.max(...Array.from({ length: 30 }, (_, i) =>
+    statusLook(body, shock, { left: -100, flip: false, scale: 1, age: 300 + i * 70, stand }).front.length))
+  expect([bolts(block(20, 30)), bolts(block(30, 60)), bolts(block(30, 84)), bolts(block(90, 200))]).toEqual([1, 3, 3, 7])
+  expect(bolts(block(30, 40), standOf(block(30, 84), -100))).toBe(3)
+  expect(statusLook(block(20, 30), fire, { left: -100, flip: false, scale: 1, age: 1000 }).front).toEqual([])
+})
+
+it('has the same key only for ages that colour the body the same', () => {
+  const body = block(30, 84), cells = Array.from({ length: 84 * 34 }, (_, i) => [83 + i % 34, 136 + Math.floor(i / 34)])
+  for (const kind of STATUS_KINDS) {
+    const seen = new Map<string, string>(), status = { ...STATUS_SAMPLES[kind], cover: 100 }
+    for (let age = 0; age < 700; age += 7) {
+      const key = bodyColourKey(body, status, age), colours = cells.map(([x, y]) => bodyColour(body, status, age, x, y, 120, 90, 60)).join()
+      expect(seen.get(key) ?? colours, `${kind} ${age}`).toBe(colours)
+      seen.set(key, colours)
+    }
+    expect(seen.size, kind).toBeLessThan(100)
   }
 })
