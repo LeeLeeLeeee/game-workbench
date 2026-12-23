@@ -1,0 +1,149 @@
+extends RefCounted
+## What a person set for each character of the game (W155), from res://workbench-characters.json. The app writes it with
+## src/shared/characterSettings.ts, whose reading and numbers this file repeats (tests/godot/character-settings.test.ts).
+## Every value is optional: a missing or wrong one plays as before.
+
+const FILE := "res://workbench-characters.json"
+const STATES := ["idle", "move", "jump", "land", "hit", "defeat"]
+const KEYS := {"Q": KEY_Q, "W": KEY_W, "E": KEY_E, "A": KEY_A, "S": KEY_S, "D": KEY_D, "Shift": KEY_SHIFT, "Z": KEY_Z, "X": KEY_X, "C": KEY_C}
+const MAX_ATTACKS := 8
+const MAX_PHASES := 2
+
+# The numbers used when nothing is set. Speeds are px/s, sights cells of the room.
+const HP := {"player": 5, "enemy": 3, "boss": 10}
+const PLAYER_SPEED := 80.0
+const CHASE_SPEED := 40.0
+const PATROL_SPEED := 24.0
+const SIGHT := 5.0
+const THROWN_SIGHT := 12.0
+
+## Every character in the file, by its registered name; {} without a file or when the file cannot be read.
+static func read_file() -> Dictionary:
+	if not FileAccess.file_exists(FILE):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(FILE)) != OK:
+		return {}
+	var raw: Variant = json.data
+	if not raw is Dictionary or not _whole(raw.get("version"), 1, 1) or not raw.get("characters") is Dictionary:
+		return {}
+	var result := {}
+	for name: String in raw.characters:
+		result[name] = read(raw.characters[name])
+	return result
+
+static func read(raw: Variant) -> Dictionary:
+	var result := fighter_values(raw)
+	if not raw is Dictionary:
+		return result
+	var motions: Variant = _names(raw.get("motions"), STATES, _motion_name)
+	if motions != null:
+		result.motions = motions
+	var keys: Variant = _names(raw.get("keys"), KEYS.keys(), _skill_id)
+	if keys != null:
+		result.keys = keys
+	if _skill_id(raw.get("auto")):
+		result.auto = raw.auto
+	var attacks: Variant = _attacks(raw.get("attacks"))
+	if attacks != null:
+		result.attacks = attacks
+	var phases: Variant = _phases(raw.get("phases"))
+	if phases != null:
+		result.phases = phases
+	for key: String in ["shadow", "fly"]:
+		if raw.get(key) is bool and raw[key]:
+			result[key] = true
+	return result
+
+## hp, speed and sight of a character, or of one placed enemy (map.json actors[].override).
+static func fighter_values(raw: Variant) -> Dictionary:
+	var result := {}
+	if not raw is Dictionary:
+		return result
+	if _whole(raw.get("hp"), 1, 9999):
+		result.hp = int(raw.hp)
+	if _whole(raw.get("speed"), 1, 600):
+		result.speed = int(raw.speed)
+	if _half_cells(raw.get("sight")):
+		result.sight = float(raw.sight)
+	return result
+
+## What a placed character plays with: the room's own value, then the character's, then the numbers above.
+static func stats(tag: String, character: Dictionary, override: Dictionary = {}) -> Dictionary:
+	var own := {} if tag == "player" else override
+	var speed: Variant = own.get("speed", character.get("speed"))
+	var sight: Variant = own.get("sight", character.get("sight"))
+	if sight == null and character.has("attacks"):
+		sight = SIGHT
+		for list: Array in [character.attacks] + character.get("phases", []).map(func(phase: Dictionary) -> Array: return phase.attacks):
+			for attack: Dictionary in list:
+				sight = maxf(sight, attack.to)
+	return {"hp": int(own.get("hp", character.get("hp", HP[tag]))),
+		"speed": float(speed) if speed != null else PLAYER_SPEED if tag == "player" else CHASE_SPEED,
+		"patrol": float(speed) * 0.6 if speed != null else PATROL_SPEED, # 24 and 40 have this ratio.
+		"sight": float(sight) if sight != null else SIGHT, "thrown_sight": float(sight) if sight != null else THROWN_SIGHT}
+
+## The attacks at this much health left; null when none are set, so the fight picks as before.
+static func attacks_at(character: Dictionary, hp: int, max_hp: int) -> Variant:
+	var result: Variant = character.get("attacks")
+	for phase: Dictionary in character.get("phases", []):
+		if hp <= maxi(1, floori((max_hp * phase.belowPercent + 50) / 100.0)):
+			result = phase.attacks
+	return result
+
+## The attack to use at this distance in cells; {} when the hero is too far for any.
+static func attack_at(attacks: Array, distance: float) -> Dictionary:
+	for attack: Dictionary in attacks:
+		if distance <= attack.to:
+			return attack
+	return {}
+
+static func _names(raw: Variant, keys: Array, valid: Callable) -> Variant:
+	if not raw is Dictionary:
+		return null
+	var result := {}
+	for key: String in keys:
+		if valid.call(raw.get(key)):
+			result[key] = raw[key]
+	return result
+
+## null when anything in the list is wrong, as the app leaves the whole list out then.
+static func _attacks(raw: Variant) -> Variant:
+	if not raw is Array or raw.size() > MAX_ATTACKS:
+		return null
+	var result: Array = []
+	var previous := 0.0
+	for item: Variant in raw:
+		if not item is Dictionary or not _skill_id(item.get("skill")) or not _half_cells(item.get("to")) or item.to <= previous:
+			return null
+		previous = item.to
+		result.append({"skill": item.skill, "to": float(item.to)})
+	return result
+
+static func _phases(raw: Variant) -> Variant:
+	if not raw is Array or raw.size() > MAX_PHASES:
+		return null
+	var result: Array = []
+	var previous := 100
+	for item: Variant in raw:
+		if not item is Dictionary or not _whole(item.get("belowPercent"), 1, 99) or item.belowPercent >= previous:
+			return null
+		var attacks: Variant = _attacks(item.get("attacks"))
+		if attacks == null:
+			return null
+		previous = int(item.belowPercent)
+		result.append({"belowPercent": previous, "attacks": attacks})
+	return result
+
+static func _whole(value: Variant, low: int, high: int) -> bool:
+	return (value is int or value is float) and value == floor(value) and value >= low and value <= high
+
+static func _half_cells(value: Variant) -> bool:
+	return (value is int or value is float) and value * 2 == floor(value * 2) and value >= 0.5 and value <= 99
+
+static func _skill_id(value: Variant) -> bool:
+	return value is String and RegEx.create_from_string("^[a-z][a-z0-9-]{0,47}\\z").search(value) != null
+
+static func _motion_name(value: Variant) -> bool:
+	return value is String and value != "" and value == value.strip_edges() and value not in [".", ".."] \
+		and RegEx.create_from_string("[\\\\/:\\x00-\\x1f]").search(value) == null

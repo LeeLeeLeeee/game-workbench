@@ -29,7 +29,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if hero != null and fighter.node == hero:
 			player = fighter
 	for fighter: Dictionary in fighters:
-		if fighter.mark.get("tag", "") in HP and not is_same(fighter, player):
+		if fighter.mark.get("tag", "") in ENEMY_TAGS and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
 		_last = player.node.position
@@ -46,7 +46,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		var enemy := enemies[i]
 		enemy.id = "enemy-%d" % i
 		enemy.role = enemy.mark.tag
-		enemy.hp = HP[enemy.role]
+		enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
+		enemy.hp = enemy.stats.hp
 		enemy.max_hp = enemy.hp
 		enemy.home = enemy.node.position
 		enemy.dir = -1.0 if enemy.left else 1.0
@@ -121,7 +122,7 @@ func _physics_process(delta: float) -> void:
 			enemy.way = enemy.node.position - enemy.before
 	_keep_apart(delta)
 	for enemy in enemies:
-		_show_travel(enemy, enemy.node.position.distance_to(enemy.before) > WALK_SHOWN * delta, enemy.way)
+		_show_travel(enemy, _walked(enemy, delta), enemy.way)
 	queue_redraw()
 
 ## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left
@@ -161,14 +162,14 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		for entry: Dictionary in enemy.plays:
 			if entry.thrown:
 				thrown = entry
-		if cells <= SIGHT_TILES and not near.thrown:
+		if cells <= enemy.stats.sight and not near.thrown:
 			_face_toward(enemy, target - at)
 			if at.distance_to(target) > near.reach:
-				_walk_to(enemy, room.next_step(at, target), CHASE_SPEED * delta)
+				_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
-		if thrown != null and cells <= RANGED_TILES and _clear_shot(enemy, thrown.play):
+		if thrown != null and cells <= enemy.stats.thrown_sight and _clear_shot(enemy, thrown.play):
 			_face_toward(enemy, target - at)
 			_strike(enemy, thrown.play)
 			return
@@ -180,7 +181,7 @@ func _wander(enemy: Dictionary, delta: float) -> void:
 	var axis := Vector2(room.tile_size / 2.0, room.tile_size / 4.0) if room.view == "quarter" else Vector2(room.tile_size, 0)
 	var goal: Vector2 = enemy.home + axis * PATROL_TILES * enemy.dir
 	var at: Vector2 = enemy.node.position
-	if at.distance_to(goal) < 0.5 or not _walk_to(enemy, goal, PATROL_SPEED * delta):
+	if at.distance_to(goal) < 0.5 or not _walk_to(enemy, goal, enemy.stats.patrol * delta):
 		enemy.dir = -enemy.dir
 	_face_toward(enemy, axis * enemy.dir)
 

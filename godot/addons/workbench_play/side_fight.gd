@@ -8,20 +8,18 @@ const Assets = preload("assets.gd")
 const SideBody = preload("side_body.gd")
 const Directions = preload("directions.gd")
 const CharacterMotion = preload("character_motion.gd")
+const CharacterSettings = preload("character_settings.gd")
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
 const GROUP := "workbench_enemy"
 const KINDS := ["melee", "dash", "projectile", "area"]
 
-# The numbers in one place. Lengths are in cells of the room.
-const HP := {"enemy": 3, "boss": 10}
+const ENEMY_TAGS := ["enemy", "boss"]
+
+# The numbers in one place. Lengths are in cells of the room. Health, speeds and sights are in character_settings.gd.
 const PLAYER_HP := 999999 # combat.gd never sees the hero die: player_life.gd (room_preview.life) keeps the health.
 const PATROL_TILES := 2.0 # How far an enemy walks from its spot either way.
-const SIGHT_TILES := 5.0 # How near the hero must be for an enemy to walk up and strike.
-const RANGED_TILES := 12.0 # How near the hero must be for a boss to shoot its thrown skill.
 const SAME_HEIGHT_TILES := 1.5 # How far above or below still counts as the same floor.
-const PATROL_SPEED := 24.0 # px/s
-const CHASE_SPEED := 40.0 # px/s
 const APART_TILES := 0.75 # Enemies nearer to each other than this make room.
 const APART_SPEED := 160.0 # px/s at which one standing right on another gives way; less the farther apart they are.
 const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
@@ -172,7 +170,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if hero != null and fighter.node == hero or hero == null and tag == "player" and (player.is_empty() or int(fighter.mark.order) < int(player.mark.order)):
 			player = fighter
 	for fighter: Dictionary in fighters:
-		if fighter.mark.get("tag", "") in HP and not is_same(fighter, player):
+		if fighter.mark.get("tag", "") in ENEMY_TAGS and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
 		var attacks := _configured_attacks(player, skills.values(), used)
@@ -185,7 +183,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		var enemy := enemies[i]
 		enemy.id = "enemy-%d" % i
 		enemy.role = enemy.mark.tag
-		enemy.hp = HP[enemy.role]
+		enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
+		enemy.hp = enemy.stats.hp
 		enemy.max_hp = enemy.hp
 		enemy.home = enemy.node.position
 		enemy.dir = -1.0 if enemy.left else 1.0
@@ -221,13 +220,18 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 		"anchor_width": float(asset.get("size", [0, 32])[0]),
 		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
-		"asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
+		"settings": _settings_for(mark.asset), "asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
 	if sprite is Sprite2D:
 		fighter.left = sprite.flip_h
 		fighter.base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect}
 	elif sprite is AnimatedSprite2D:
 		fighter.left = sprite.flip_h
 	return fighter
+
+## What the person set for this character, from room_preview.gd.
+func _settings_for(asset: String) -> Dictionary:
+	var all: Variant = _host.get("character_settings") if is_instance_valid(_host) else null
+	return all.get(asset, {}) if all is Dictionary else {}
 
 func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	var play: Node2D = load(PLAY).new()
@@ -302,7 +306,7 @@ func _box_delta_y(fighter: Dictionary, box: Dictionary, picture_ground: float) -
 ## How far ahead the skill strikes, in room pixels: the farthest hit box edge (and dash) for a hit, the boss's range for a shot.
 func _reach(skill: Dictionary) -> float:
 	if _kind(skill) in ["projectile", "area"]:
-		return RANGED_TILES * room.tile_size
+		return CharacterSettings.THROWN_SIGHT * room.tile_size
 	var far := 0.0
 	for box: Variant in skill.get("hitboxes", []):
 		if box is Dictionary and box.get("box") is Dictionary:
@@ -350,13 +354,16 @@ func _physics_process(delta: float) -> void:
 			_think(enemy, delta)
 	_keep_apart(delta)
 	for enemy in enemies:
-		_show_travel(enemy, enemy.node.position.distance_to(enemy.before) > WALK_SHOWN * delta, Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
+		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
 	for enemy in _fallen:
 		var height: float = enemy.node.position.y
 		enemy.body.step(delta, 0, false)
 		if enemy.node.position.y < height:
 			enemy.node.hide() # Fell out of the room or onto a hazard: the body went back to its start.
 	queue_redraw()
+
+func _walked(enemy: Dictionary, delta: float) -> bool:
+	return enemy.node.position.distance_to(enemy.before) > minf(WALK_SHOWN, enemy.stats.patrol / 2.0) * delta
 
 ## Tells the enemy's own pictures whether it walks, stands or is in the air.
 func _show_travel(enemy: Dictionary, moved: bool, way: Vector2, airborne := false) -> void:
@@ -383,14 +390,14 @@ func _think(enemy: Dictionary, delta: float) -> void:
 		for entry: Dictionary in enemy.plays:
 			if entry.thrown:
 				thrown = entry
-		if distance <= SIGHT_TILES * tile and not near.thrown:
+		if distance <= enemy.stats.sight * tile and not near.thrown:
 			_face(enemy, toward < 0)
 			if distance > near.reach:
-				_walk(enemy, toward * CHASE_SPEED * delta)
+				_walk(enemy, toward * enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
-		if thrown != null and distance <= RANGED_TILES * tile and _clear_shot(enemy, thrown.play):
+		if thrown != null and distance <= enemy.stats.thrown_sight * tile and _clear_shot(enemy, thrown.play):
 			_face(enemy, toward < 0)
 			_strike(enemy, thrown.play)
 			return
@@ -480,7 +487,7 @@ func _patrol(enemy: Dictionary, delta: float) -> void:
 		enemy.dir = 1.0
 	elif x > enemy.home.x + range:
 		enemy.dir = -1.0
-	var next: float = x + enemy.dir * PATROL_SPEED * delta
+	var next: float = x + enemy.dir * enemy.stats.patrol * delta
 	var inside: bool = absf(next - enemy.home.x) <= range or absf(next - enemy.home.x) < absf(x - enemy.home.x)
 	if not inside or not _walk(enemy, next - x):
 		enemy.dir = -enemy.dir
@@ -613,7 +620,8 @@ func _enemy_motion(enemy: Dictionary) -> CharacterMotion:
 		return null
 	var pictures := CharacterMotion.new()
 	pictures.setup(enemy.sprite, enemy.asset_path, {"side": room.view == "side", "walks": true,
-		"baseMotion": enemy.base_motion, "roomFeet": enemy.room_feet, "legacyFall": true})
+		"baseMotion": enemy.base_motion, "roomFeet": enemy.room_feet, "legacyFall": true,
+		"motions": enemy.settings.get("motions", {})})
 	if not pictures.has_reactions():
 		pictures.free()
 		return null

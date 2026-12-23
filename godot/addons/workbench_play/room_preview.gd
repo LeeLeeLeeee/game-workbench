@@ -10,6 +10,7 @@ const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
+const CharacterSettings = preload("character_settings.gd")
 const Directions = preload("directions.gd")
 const PixelScreen = preload("pixel_screen.gd")
 @export var walk_speed := 80.0
@@ -28,6 +29,8 @@ enum CameraMode { FIXED, FOLLOW_1X, FOLLOW_2X, AUTO }
 var room: MapLoader
 var player: Node2D
 var character_motion: CharacterMotion
+## What a person set for each character of the game (character_settings.gd).
+var character_settings: Dictionary = {}
 var exit_label: Label
 ## In a room with heights: the cell the player stands on, why the last move stopped, and what the loader could not use,
 ## in Korean (the output window has the same in English).
@@ -149,7 +152,9 @@ func _ready() -> void:
 	var room_links := RoomLinks.new()
 	links = room_links
 	room_links.add_arriving_player(data, get_tree(), scene_file_path)
+	character_settings = CharacterSettings.read_file()
 	var player_order := 9223372036854775807
+	var player_settings := {}
 	var player_file := ""
 	var player_picture: Sprite2D
 	var player_room_feet := false
@@ -223,12 +228,16 @@ func _ready() -> void:
 			player_file = texture_path
 			player_picture = sprite
 			player_room_feet = room_feet
+			player_settings = character_settings.get(mark.asset, {})
+	var player_stats := CharacterSettings.stats("player", player_settings)
+	if player_settings.has("speed"):
+		walk_speed = player_stats.speed
 	if player != null:
 		character_motion = CharacterMotion.new()
 		add_child(character_motion)
 		character_motion.setup(player_picture, player_file.get_base_dir().path_join("asset.json"),
 			{"side": room.view == "side", "baseMotion": player_file.get_file().get_basename(),
-				"roomFeet": player_room_feet, "legacyFall": true})
+				"roomFeet": player_room_feet, "legacyFall": true, "motions": player_settings.get("motions", {})})
 	if room.view == "side" and player != null:
 		side_body = SideBody.new()
 		side_body.speed = walk_speed
@@ -240,6 +249,8 @@ func _ready() -> void:
 	if player != null:
 		life = PlayerLife.new()
 		life.name = "PlayerLife"
+		life.max_hp = player_stats.hp
+		life.hp = life.max_hp
 		add_child(life)
 		life.setup(self, hud, player_picture, player_file, character_motion)
 	fight = SideFight.new() if room.view == "side" else TopFight.new()
