@@ -4,6 +4,7 @@ import { targetReactions, DEFAULT_SCENE, type CombatView, type SkillFile } from 
 import { CHARACTER_MOTION_DEFAULTS } from '../../../shared/characterMotions'
 import { FIGHTER_DEFAULTS, MAX_DROPS, SKILL_KEYS, fighterStats, phaseHp, type CharacterPart, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from '../../../shared/characterSettings'
 import * as rules from '../../../shared/characterStage'
+import { startShot } from '../../../shared/skillStage'
 import { castSkill, stageBody, stepStage, type StageFighter, type StageWorld } from '../../../shared/stageFight'
 import { DEFAULT_TILE_SIZE, isCharacter } from '../../../shared/maker/kinds'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
@@ -18,7 +19,7 @@ import { GameCodeHandoff } from '../GameCodeHandoff'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { RenameDialog } from '../maker/MakerActions'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
-import { MotionThumb, attackBoxOf, basePicture, useCharacterArt, useHandArts, type Art, type CharacterArt } from './characterArt'
+import { MotionThumb, attackBoxOf, basePicture, shotStartOf, useCharacterArt, useHandArts, type Art, type CharacterArt } from './characterArt'
 import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
 import { drawAttacks, drawBody, drawGround, drawHands, pictureOf, type PictureClock, type StageLayout, type StatePictures } from './stagePicture'
 import { useCharacterGame, useOpponent, useRoom, useSkills } from './useCharacterGame'
@@ -489,6 +490,39 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (settings.auto === id && hero) return '저절로'
     return SKILL_KEYS.find((key) => keys[key] === id) ?? ''
   }
+  const newSkillOf = (motion: CharacterView['motions'][number]): SkillFile => {
+    const made = rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView))
+    const at = shotStartOf(art, motion.name, made.activeStart, weapon?.item.hold)
+    return at ? startShot(made, at, combatView) : made
+  }
+  /** Saves a new skill; undoing takes it away again unless something in it has changed since. */
+  const makeSkill = async (draft: SkillFile): Promise<string | null> => {
+    const result = await window.wb.createSkill(gameId, draft)
+    if (!result.ok) { setNotice(result.message); return null }
+    const { id } = result
+    const read = async (): Promise<string | undefined> => {
+      const entry = (await window.wb.listPlayAssets(gameId)).skills.find((skill) => skill.id === id)
+      return entry && JSON.stringify(entry.skill)
+    }
+    const made = await read()
+    const run = (step: () => Promise<void>) => (): void => void step().then(reloadSkills).catch((error: unknown) => setNotice(errorText(error)))
+    save.note({
+      back: run(async () => {
+        if (await read() !== made) { setNotice(`「${draft.name}」은 만든 뒤에 고쳐서 지우지 않았습니다`); return }
+        const gone = await window.wb.deleteSkill(gameId, id)
+        if (!gone.ok) { setNotice(gone.message); return }
+        closePop()
+        setSaid(`「${draft.name}」 스킬을 만들기 전으로 되돌렸습니다`)
+      }),
+      forth: run(async () => {
+        if (await read() !== undefined) return
+        const again = await window.wb.createSkill(gameId, draft)
+        if (!again.ok) setNotice(again.message)
+      })
+    })
+    await reloadSkills()
+    return id
+  }
   /** The skill of this motion, made now when there is none. */
   const skillFor = async (name: string): Promise<string | null> => {
     const had = skills.find((skill) => skill.motion === name)
@@ -496,11 +530,9 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     const motion = character.motions.find((entry) => entry.name === name)
     if (!motion) return null
     try {
-      const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView)))
-      if (!made.ok) { setNotice(made.message); return null }
-      await reloadSkills()
-      setSaid(`「${name}」 스킬이 생겼습니다 · ${WAY_WORD[rules.motionWay(name)]}`)
-      return made.id
+      const id = await makeSkill(newSkillOf(motion))
+      if (id) setSaid(`「${name}」 스킬이 생겼습니다 · ${WAY_WORD[rules.motionWay(name)]}`)
+      return id
     } catch (error) { setNotice(errorText(error)); return null }
   }
   const skillIdOf = (piece: Carried): Promise<string | null> => piece.kind === 'skill' ? Promise.resolve(piece.id) : skillFor(piece.id)
@@ -639,11 +671,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       const motion = character.motions.find((entry) => entry.name === name)
       if (!motion) return
       try {
-        const draft = rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView))
-        const made = await window.wb.createSkill(gameId, { ...draft, name: rules.freeSkillName(draft.name, skills) })
-        if (!made.ok) { setNotice(made.message); return }
-        await reloadSkills()
-        setPicked(made.id)
+        const draft = newSkillOf(motion)
+        const id = await makeSkill({ ...draft, name: rules.freeSkillName(draft.name, skills) })
+        if (!id) return
+        setPicked(id)
         setSaid(`「${name}」 스킬이 생겼습니다 · ${hero ? '쓸 키를 누르세요' : '거리 띠에 끌어 놓으세요'}`)
       } catch (error) { setNotice(errorText(error)) }
     })())), true)
