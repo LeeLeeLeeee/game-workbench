@@ -1110,6 +1110,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["lowFrontWalls"] = layout["lowFrontWalls"]
             if "brightness" in layout:
                 output["brightness"] = layout["brightness"]
+            if "rest" in layout:
+                output["rest"] = layout["rest"]
             footprints = {name: prop["footprint"] for name, prop in placed_props.items()}
             if height:
                 output.update(height, version=HEIGHT_RULES["mapVersion"])

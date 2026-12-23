@@ -359,6 +359,20 @@ def test_room_brightness_reaches_the_game_map(map_dir):
     assert read(map_dir / "05-map/placement.json")["brightness"] == 55
 
 
+def test_campfire_stays_when_the_room_picture_is_made_again(map_dir):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert "rest" not in read(map_dir / "map.json")
+    placement = read(map_dir / "05-map/placement.json")
+    status.write_json_atomic(map_dir / "05-map/placement.json", {**placement, "rest": [48, 64]})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(map_dir / "map.json")["rest"] == [48, 64]
+    assert read(map_dir / "05-map/placement.json")["rest"] == [48, 64]
+
+
 @pytest.mark.parametrize("low", [True, False])
 def test_quarter_front_wall_preference_survives_redo_before_painting_walls(map_dir, low):
     settings(map_dir, {**SETTINGS, "view": "quarter"})
