@@ -119,6 +119,13 @@ test('동작을 키에 놓으면 스킬이 생기고, 지금 쓰던 공격도 �
   await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
 })
 
+test('W176: 주인공의 상대는 보스보다 적이 먼저다', async () => {
+  character('spear', '창병', 'enemy', 42, { 기준그림: 1, 공격: 4 }, [80, 90, 160])
+  await launch()
+  await open('사냥꾼')
+  await expect(button('상대 창병, 끌어서 옮기기')).toBeVisible()
+})
+
 test('키보드만으로 동작을 키에 놓고 체력을 바꾼다', async () => {
   await launch()
   await open('사냥꾼')
