@@ -9,7 +9,7 @@ import type { FrameIntent, MotionView, PlayAssetList, WeaponItem } from '../../.
 import { weaponTip } from '../../../shared/weapon'
 import { StageNumber } from '../../assets/character/pointer'
 import { EffectThumb } from '../../assets/play/EffectThumb'
-import type { SoundAudio } from '../../assets/sound/useSoundAudio'
+import { useSoundAudio } from '../../assets/sound/useSoundAudio'
 import { CONTACT_TRIGGER, Detail, type Pick } from '../SkillTrack'
 
 /** What can be pressed on the timeline. */
@@ -94,7 +94,7 @@ export function HitPop({ skill, change, children }: { skill: SkillFile; change: 
 export interface PopContext {
   skill: SkillFile; change: Change; close: () => void; result: PreviewResult
   durations: readonly number[]; hitAt: number | null
-  plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; item: WeaponItem | null; targetName: string; audio: SoundAudio
+  plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; item: WeaponItem | null; targetName: string; gameId: string
   onPick: (pick: TimelinePick | null) => void
   /** What each cut does, as written with the motion. */
   notes: readonly FrameIntent[] | undefined
@@ -106,11 +106,10 @@ export interface PopContext {
 const WINDOW_SAID: Record<edit.WindowKey, string> = { warn: '맞는 자리를 미리 보입니다', safe: '이 동안 다치지도 밀리지도 않습니다', guard: '이 동안 앞에서 온 공격을 막습니다', trail: '이 동안 지나온 모습이 남습니다' }
 
 export function TimelinePop({ what, context }: { what: TimelinePick; context: PopContext }) {
-  const { skill, change, close, result, durations, hitAt, plays, effects, item, targetName, audio, onPick, notes } = context
+  const { skill, change, close, result, durations, hitAt, plays, effects, item, targetName, onPick, notes } = context
   const pieces = skill.feedbacks ?? [], events = skill.motionEvents ?? []
   const sounds = (plays.sounds ?? []).filter(({ sound, problem }) => sound && !problem)
   const drop = (run: (now: SkillFile) => SkillFile): ReactNode => word('빼기', () => { close(); change(run) })
-  const listen = (id: string, volume: number): ReactNode => <button type="button" aria-label="들어 보기" onClick={() => { audio.unlock(); audio.play(id, volume) }}>▶</button>
   const unavailable = (kind: FeedbackKind): string | null => kind === 'effect' && !effects.size ? '이펙트 없음' : kind === 'sound' && !sounds.length ? '소리 없음' : null
   const addPiece = (kind: FeedbackKind, trigger: FeedbackTrigger): void => {
     const { hitstop, shake, shakeMs, flash } = skill.staging
@@ -146,7 +145,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
         const made: SkillEffect = { effect: effect.id, at: trail ? 'start' : 'hit', frame: skill.hitFrame, when: trail ? 'always' : 'hit', attach: defaultAttach(effect.style), offsetX: 0, offsetY: 0, scale: 1, flip: false }
         change((now) => ({ ...now, effects: [...now.effects, what.at === null ? made : edit.moveCue(made, what.at, durations, hitAt, now.hitFrame)] }))
       }} />
-      return <SoundList sounds={sounds} listen={listen} onPick={(sound) => {
+      return <SoundList gameId={context.gameId} sounds={sounds} onPick={(sound) => {
         close()
         const made: SkillSound = { sound, at: 'hit', frame: skill.hitFrame, when: 'hit', volume: 100 }
         change((now) => (now.sounds?.length ?? 0) >= 16 ? now : ({ ...now, sounds: [...now.sounds ?? [], what.at === null ? made : edit.moveCue(made, what.at, durations, hitAt, now.hitFrame)] }))
@@ -161,7 +160,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
         <StageNumber text={`소리 크기 ${ref.volume}`} value={ref.volume} label="소리 크기" onValue={(volume) => set({ volume: clamp(volume, 0, 100) })} />
         {sounds.some(({ id }) => id === ref.sound) && word('소리 보기', () => { close(); context.onOpenSound(ref.sound) })}
         {drop((now) => ({ ...now, sounds: without(now.sounds ?? [], what.index) }))}</div>
-        <SoundList sounds={sounds} value={ref.sound} listen={listen} onPick={(sound) => set({ sound })} /></div>
+        <SoundList gameId={context.gameId} sounds={sounds} value={ref.sound} onPick={(sound) => set({ sound })} /></div>
     }
     case 'piece': case 'event': {
       const setPieces = (feedbacks: Feedback[]): void => change((now) => ({ ...now, feedbacks }))
@@ -177,7 +176,9 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
   }
 }
 
-function SoundList({ sounds, value, listen, onPick }: { sounds: NonNullable<PlayAssetList['sounds']>; value?: string; listen: (id: string, volume: number) => ReactNode; onPick: (id: string) => void }) {
+/** The list reads its own sounds while it is open: the stage only has the ones the skill already plays. */
+function SoundList({ gameId, sounds, value, onPick }: { gameId: string; sounds: NonNullable<PlayAssetList['sounds']>; value?: string; onPick: (id: string) => void }) {
+  const audio = useSoundAudio(gameId, sounds.map(({ id }) => id))
   if (!sounds.length) return <span className="cs-pop-text">게임에 소리가 없습니다. 「에셋」의 소리에서 가져오세요</span>
-  return <div className="ss-sounds" role="group" aria-label="소리 고르기">{sounds.map(({ id, sound }) => <span key={id}>{listen(id, 100)}<button type="button" aria-pressed={id === value} onClick={() => onPick(id)}>{sound?.name}</button></span>)}</div>
+  return <div className="ss-sounds" role="group" aria-label="소리 고르기">{sounds.map(({ id, sound }) => <span key={id}><button type="button" aria-label="들어 보기" disabled={!audio.items.get(id)?.buffer} onClick={() => { audio.stop(); audio.unlock(); audio.play(id, 100, 1, false) }}>▶</button><button type="button" aria-pressed={id === value} onClick={() => onPick(id)}>{sound?.name}</button></span>)}</div>
 }

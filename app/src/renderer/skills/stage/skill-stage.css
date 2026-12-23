@@ -8,6 +8,7 @@
 .ss-moving > .sk-box-suggestions { left: 0; z-index: 5; transform: none; }
 .ss-moving { position: absolute; inset: 0; transform: translateX(var(--go, 0)); }
 
+.ss-armed { padding: 1px 7px; border-radius: 6px; background: #000b; color: var(--pearl); font-size: 12px; white-space: nowrap; pointer-events: auto; }
 .ss-knob { position: absolute; z-index: 8; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border: 0; background: none; cursor: move; }
 .ss-knob::before { content: ''; position: absolute; inset: 6px; border: 2px solid #000; border-radius: 50%; background: var(--white); }
 .ss-corner::before { border-radius: 3px; }

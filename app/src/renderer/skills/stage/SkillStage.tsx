@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { arenaRules } from '../../../shared/arenaCombat'
+import { arenaRules, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
 import { attackBoxes, castLead, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatView, type FrameBox } from '../../../shared/play/types'
@@ -186,7 +186,7 @@ export function SkillStage(props: SkillStageProps) {
       const before = time
       time += dt * (slow ? 0.25 : 1)
       for (const cue of cues) if (cue.time > before && cue.time <= time) cue.run()
-      if (time >= fight.length) { time = 0; props.onWrap?.() }
+      if (time >= fight.length) { time = 0; sound.attached.stop(); props.onWrap?.() }
     }
     playhead.t = Math.min(time, fight.length)
     const state = stateAt(fight.states, playhead.t), dpr = window.devicePixelRatio || 1
@@ -227,6 +227,7 @@ export function SkillStage(props: SkillStageProps) {
   const proposing = useBoxProposal(), showsCut = useRef<(frame: number) => void>(() => undefined)
   showsCut.current = (frame) => { if (proposing && range.state.frame !== frame) range.set({ ...range.state, frame }) }
   useEffect(() => { if (proposing) showsCut.current(Number(root.current?.dataset.frame ?? 0)) }, [proposing])
+  useEffect(() => { if (!playing) sound.attached.stop() }, [playing, sound.attached])
   const seek = (clock: number): void => { setPlaying(false); playhead.t = timeOfClock(fight, clock) }
 
   // ── Changing ──
@@ -392,7 +393,7 @@ export function SkillStage(props: SkillStageProps) {
 
   // ── The one who is hit ──
   const maxHp = fight.maxHp, bar = Math.max(74, Math.min(150, maxHp <= 20 ? maxHp * 14 : 150)), dealt = Math.min(maxHp, now.damage), tx = X(stands)
-  const perDamage = bar / maxHp
+  const perDamage = bar / maxHp, armed = itemDamage(now.damage, item?.combat?.damage), add = item?.combat?.damage?.add ?? 0
   const knock = now.staging.knockback, wide = Math.max(zoom, 2)
   const setKnock = (from: SkillFile, px: number): SkillFile => ({ ...from, staging: { ...from.staging, knockback: clamp(round(px), 0, 40) } })
   const hits = byBox ? boxes.length > 0 : true
@@ -410,6 +411,7 @@ export function SkillStage(props: SkillStageProps) {
         onPointerDown={(event) => pull(event, (from, dx) => edit.setDamage(from, null, from.damage - dx / Math.min(14, perDamage) * Math.max(1, from.damage / 20)))}
         onKeyDown={arrowKeys((dx, dy) => change((from) => edit.setDamage(from, null, from.damage - (dx || dy))))} />
       <StageNumber text={`피해 ${now.damage}`} value={now.damage} label="피해" onValue={(damage) => change((from) => edit.setDamage(from, null, damage))} />
+      {item && armed !== now.damage && <span className="ss-armed" title={`${now.damage} × ${item.combat?.damage?.multiply ?? 1} ${add < 0 ? '−' : '+'} ${Math.abs(add)}`}>{item.displayName ?? item.name}로 {armed}</span>}
     </div>}
     {hits && <>
       {strip('knock', tx, floor + 32, Math.max(24, knock * wide), '밀리는 거리', '#ffffff', (from, dx) => setKnock(from, from.staging.knockback + dx / wide), (from, by) => setKnock(from, from.staging.knockback + by),
@@ -457,7 +459,7 @@ export function SkillStage(props: SkillStageProps) {
   /** Following the pointer everywhere would turn the handles away from it, so the stage aims only when pressed. */
   const aimAt = ({ clientX, clientY }: { clientX: number; clientY: number }): void =>
     setPointer({ x: round((clientX - stageLeft() - home) / zoom), y: round((clientY - stageTop() - floor) / zoom + (side ? 0 : now.combat?.shotHeight ?? 0)) })
-  const popContext: PopContext = { skill: now, change, close, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, item, targetName: range.target.title, audio: sound.attached,
+  const popContext: PopContext = { skill: now, change, close, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, item, targetName: range.target.title, gameId,
     onPick: (what) => { if (what) setOpen((was) => was && { ...was, what }); else close() }, onNewEvent: setNewEvent,
     onGround: (frame) => { seek(edit.cutStarts(durations)[frame]); setMode({ kind: 'ground', frame }) },
     onOpenEffect: props.onOpenEffect, onOpenSound: props.onOpenSound, setPicture: props.setPicture, guideControls: props.guideControls }

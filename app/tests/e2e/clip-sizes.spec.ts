@@ -183,26 +183,18 @@ test('skill table: inputs, headers and the 이름 정하기 button fit; only the
   }
 })
 
-test('skill sheet: the compare and outcome groups stay on one line, also as narrow as 할 일 makes the stage', async () => {
+test('skill stage: its bars stay on one line and every button on them can be reached at each size', async () => {
   await page.getByRole('region', { name: '스킬 표' }).getByRole('button', { name: '용암 폭발', exact: true }).click()
   const sheet = page.getByRole('region', { name: '스킬 화면' })
-  await expect(sheet).toBeVisible()
-  const kind = sheet.locator('.fx-lane-kind').first()
-  await expect(kind).toHaveText(' · 이펙트')
-  for (const [w, h] of SIZES) {
+  await expect(sheet.locator('.ss-stage')).toBeVisible()
+  const bars = '.st-bar [role=group], .ss-ways'
+  for (const [w, h] of [...SIZES, [885, 720]] as const) {
     await size(w, h)
-    expect(await wrapped(page, '.sk-compare, .sk-under-bar [role=group]'), `${w}`).toEqual([])
-    // A long effect name gives way in its lane label; the kind word after it shows whole.
-    expect(await kind.evaluate((el) => {
-      const label = el.parentElement!.getBoundingClientRect()
-      const r = el.getBoundingClientRect()
-      return r.width > 0 && r.right <= label.right + 1 - parseFloat(getComputedStyle(el.parentElement!).paddingRight)
-    }), `${w} 이펙트 종류`).toBe(true)
+    expect(await wrapped(page, bars), `${w}`).toEqual([])
+    expect(await outside(page, '.view-bar button, .st-bar button, .ss-ways button, .screen-head button'), `${w}`).toEqual([])
+    // The name of a mark with a long effect name ends in "…", not over the next mark.
+    expect(await sheet.locator('.st-cue').evaluateAll((all) => all.filter((node) => node.getBoundingClientRect().width > 200).length), `${w} 표시`).toBe(0)
   }
-  // 할 일 shows the same sheet beside its own list: at 1100 its stage is as wide as this sheet's at about 885.
-  await size(885, 720)
-  expect(await wrapped(page, '.sk-compare, .sk-under-bar [role=group]'), '885').toEqual([])
-  expect(await outside(page, '.view-bar button, .sk-under-bar button'), '885').toEqual([])
 })
 
 test('game picker: a long game name keeps its last word; a short one shows whole', async () => {
