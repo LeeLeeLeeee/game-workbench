@@ -20,7 +20,8 @@ const games = [
   { name: 'large in a small window', screen: [1920, 1080], window: [640, 360], stretch: false, times: 1, text: 16 },
   { name: 'tall', screen: [1080, 1920], window: [1080, 1920], stretch: false, times: 2, text: 22 },
   // The pixel screen enlarges the hearts with the room; its text is laid out in window pixels.
-  { name: 'pixel screen', screen: [1920, 1080], window: [1920, 1080], stretch: false, pixel: true, times: 1, text: 44 }
+  { name: 'pixel screen', screen: [1920, 1080], window: [1920, 1080], stretch: false, pixel: true, times: 1, text: 44 },
+  { name: 'pixel screen with a placed piece', screen: [480, 270], window: [960, 540], stretch: false, pixel: true, placed: true, times: 1, text: 22 }
 ]
 
 // W154 F2: without a screen of its own design, a game with a large screen shows hearts and text as large as a small one.
@@ -38,6 +39,9 @@ it.concurrent.each(games)('sizes hearts and text to the game\'s own screen: $nam
       ...(game.stretch ? ['window/stretch/mode="canvas_items"'] : []),
       ...('pixel' in game ? ['[workbench_pixel_screen]', 'enabled=true'] : []), ''
     ].join('\n'))
+    if ('placed' in game) writeFileSync(join(root, 'workbench-screen.json'), JSON.stringify({
+      version: 1, coin: { at: { left: 8, top: 26 } }
+    }))
     mkdirSync(join(root, 'room'))
     for (const file of previewScripts) copyFileSync(join(addon, file), join(root, 'room', file))
     copyFileSync(join(__dirname, '../fixtures/hud-size.gd'), join(root, 'test.gd'))
@@ -66,7 +70,8 @@ it.concurrent.each(games)('sizes hearts and text to the game\'s own screen: $nam
     expect(result, output).not.toBeNull()
     expect(JSON.parse(result![1])).toEqual({
       heart: 14 * game.times, hearts_inside: true, info: game.text, door: game.text, pickups: game.text, notice: game.text,
-      text_inside: true, apart: true, fell_inside: true
+      text_inside: true, apart: true, fell_inside: true,
+      controls_offset: 'placed' in game ? 16 : 0
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

@@ -37,6 +37,7 @@ var exit_label: Label
 ## in Korean (the output window has the same in English).
 var info_label: Label
 var _hud_rows: VBoxContainer
+var _info_spacer: Control
 var pixel_screen: PixelScreen
 var heights := false
 ## Side rooms (W59a): the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
@@ -70,8 +71,9 @@ func _fit_info() -> void:
 		_hud_rows.position = Vector2(margin, 26.0 * unit)
 		_hud_rows.size.x = width
 		_hud_rows.add_theme_constant_override("separation", int(4.0 * unit))
-		for label: Label in _hud_rows.get_children():
-			pixel_screen.style(label)
+		for child in _hud_rows.get_children():
+			if child is Label:
+				pixel_screen.style(child)
 		return
 	var units := PixelScreen.hud_units(get_viewport())
 	var width := maxf(get_viewport().get_visible_rect().size.x - 16.0 * units, 1.0)
@@ -83,6 +85,30 @@ func _fit_info() -> void:
 		exit_label.position = Vector2(8, 6) * units
 		exit_label.size = Vector2(width, 0.0)
 		_place_info_below_exit()
+
+## The spacer keeps the exit row in place and moves the controls and following rows together.
+func _avoid_hud() -> void:
+	if controls.is_empty() or not screen_hud.has_placed_pieces():
+		return
+	var units := pixel_screen.units() if pixel_screen != null else float(PixelScreen.hud_units(get_viewport()))
+	var screen := (pixel_screen.text.size if pixel_screen != null else get_viewport().get_visible_rect().size) / units
+	var base_top := 26.0 if pixel_screen != null else 24.0
+	if pixel_screen != null:
+		if exit_label.visible:
+			base_top += exit_label.size.y / units + 4.0
+	else:
+		base_top = maxf(base_top, exit_label.position.y / units + exit_label.size.y / units + 2.0)
+	var font := info_label.get_theme_font("font")
+	var font_size := info_label.get_theme_font_size("font_size")
+	var width := minf(screen.x - 16.0, ceilf(font.get_string_size(controls, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x / units))
+	var height := ceilf(info_label.get_combined_minimum_size().y / units)
+	var top := ScreenLayout.info_top(Rect2(8.0, base_top, width, height), screen.y, screen_hud.placed_boxes())
+	if _info_spacer != null:
+		var gap := (top - base_top) * units
+		_info_spacer.custom_minimum_size.y = maxf(0.0, gap - _hud_rows.get_theme_constant("separation"))
+		_info_spacer.visible = gap > 0.0
+	else:
+		info_label.position.y = top * units
 
 func _place_info_below_exit() -> void:
 	var units := PixelScreen.hud_units(get_viewport())
@@ -368,6 +394,12 @@ func _ready() -> void:
 	else:
 		_hud_rows.move_child(exit_label, 0)
 		exit_label.hide()
+		if screen_hud != null and screen_hud.has_placed_pieces() and not controls.is_empty():
+			_info_spacer = Control.new()
+			_info_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_info_spacer.hide()
+			_hud_rows.add_child(_info_spacer)
+			_hud_rows.move_child(_info_spacer, 1)
 	_fit_info()
 	if room_links != null:
 		add_child(room_links)
@@ -380,6 +412,8 @@ func _ready() -> void:
 		game_canvas.add_child(game_content.instantiate())
 
 func _process(delta: float) -> void:
+	if screen_hud != null and exit_label != null:
+		_avoid_hud()
 	if player == null or exit_label == null:
 		return
 	if life != null and life.down:

@@ -67,3 +67,17 @@ static func place(anchor: Dictionary, screen: Vector2, size: Vector2) -> Vector2
 		x = float(anchor.get("left", free.x - float(anchor.get("right", 0))))
 	var y := float(anchor.get("top", free.y - float(anchor.get("bottom", 0))))
 	return Vector2(x, y).clamp(Vector2.ZERO, free).round()
+
+## The usual place, then the nearest free row below it.
+static func info_top(line: Rect2, bottom: float, pieces: Array[Rect2]) -> float:
+	var rows: Array[float] = [line.position.y]
+	for piece in pieces:
+		rows.append(maxf(line.position.y + 4.0, piece.end.y + 2.0))
+	rows.sort()
+	for y in rows:
+		if y < line.position.y or y + line.size.y > bottom:
+			continue
+		var at := Rect2(Vector2(line.position.x, y), line.size)
+		if not pieces.any(func(piece: Rect2) -> bool: return at.intersects(piece.grow(2.0))):
+			return y
+	return line.position.y
