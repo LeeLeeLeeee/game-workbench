@@ -271,7 +271,19 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain('[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n\n[workbench_pixel_screen]')
   await expect.poll(screenHeight).toBe(360)
   await shot('09-screen-640')
+  // 960×540 holds 480×270 twice, so the size is also marked as the game's own.
   await handle.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(stage().getByRole('button', { name: '화면 640×400' })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(stage().getByRole('button', { name: '화면 960×540' })).toBeVisible()
+  expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain('[workbench_pixel_screen]\nenabled=true\nown_size=true')
+  await expect.poll(screenHeight).toBe(540)
+  await shot('09-screen-960')
+  for (const name of ['화면 640×400', '화면 640×360']) {
+    await page.keyboard.press('ArrowLeft')
+    await expect(stage().getByRole('button', { name })).toBeVisible()
+  }
   await page.keyboard.press('ArrowLeft')
   await expect(stage().getByRole('button', { name: '화면 480×270' })).toBeVisible()
   await expect.poll(screenHeight).toBe(270)
@@ -291,6 +303,26 @@ test('says when the code decides and when the add-on is old', async () => {
   await shot('10-notices')
   await page.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
   await expect(page.getByRole('button', { name: '앱 것으로 바꾸기' })).toHaveCount(0)
+})
+
+test('asks for the new add-on when the old one cannot show the chosen screen', async () => {
+  const script = join(game, 'addons/workbench_play/pixel_screen.gd')
+  writeFileSync(script, readFileSync(script, 'utf8').replace(/^const OWN_SCREEN_API := .*\n/m, ''))
+  await launch()
+  await blankRoom()
+  const note = page.getByText('큰 게임 화면을 게임에서 쓰려면 새 실행 애드온 필요')
+  await expect(page.getByRole('button', { name: '앱 것으로 바꾸기' })).toBeVisible()
+  await expect(note).toHaveCount(0)
+  await stage().getByRole('button', { name: '화면 480×270' }).click()
+  await page.getByRole('slider', { name: '게임 화면 크기' }).focus()
+  for (const name of ['화면 640×360', '화면 640×400', '화면 960×540']) {
+    await page.keyboard.press('ArrowRight')
+    await expect(stage().getByRole('button', { name })).toBeVisible()
+  }
+  await expect(note).toBeVisible()
+  await shot('11-old-addon')
+  await page.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
+  await expect(note).toHaveCount(0)
 })
 
 test('shows a second start where the hero can also arrive, and keeps one', async () => {

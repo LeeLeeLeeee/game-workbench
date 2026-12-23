@@ -44,6 +44,7 @@ const supportsPropLayers = (loader: string): boolean => addonApi(loader, 'PROP_L
 /** M38: baked_effects.gd plays layer effects (layers/ sheets, lasts, blend); the marker sits in workbench_play.gd. */
 export const EFFECT_LAYER_API = 1
 const supportsEffectLayers = (main: string): boolean => addonApi(main, 'EFFECT_LAYER_API') >= EFFECT_LAYER_API
+const supportsOwnScreen = (screen: string): boolean => addonApi(screen, 'OWN_SCREEN_API') >= 1
 const supportsQuarterFloor = (loader: string): boolean => addonApi(loader, 'QUARTER_FLOOR_API') >= 1
 export const supportsShadowFreeRoom = (loader: string): boolean => addonApi(loader, 'SHADOW_FREE_ROOM_API') >= 1
 export const wallAddonApis = (loader: string): PlayAddonState['wallApis'] => ({
@@ -208,9 +209,10 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   // What the user is shown, files only the game has included, so the update can tell when it changed (review 2 P2-3).
   const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
+  const screen = target && tree?.['pixel_screen.gd'] ? readFileSync(join(target, 'pixel_screen.gd'), 'utf8') : ''
   const state: PlayAddonState = {
     installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), quarterFloor: supportsQuarterFloor(loader), bossHands: addonApi(main, 'TARGET_BODY_API') >= 1, wallApis: wallAddonApis(loader),
-    shadowFreeRoom: supportsShadowFreeRoom(loader), old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
+    shadowFreeRoom: supportsShadowFreeRoom(loader), ownScreen: supportsOwnScreen(screen), old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state
   let gameProblem: string | undefined

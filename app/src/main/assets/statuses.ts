@@ -1,5 +1,6 @@
 import { rmSync, writeFileSync } from 'node:fs'
-import { readStatusesFile, STATUSES_FILE, withStatuses, type NamedStatus, type StatusesView } from '../../shared/status/status'
+import type { SkillFile } from '../../shared/play/types'
+import { readStatusesFile, resolveStatus, STATUSES_FILE, withStatuses, type NamedStatus, type SkillStatus, type StatusesView } from '../../shared/status/status'
 import { writeJsonAtomic } from '../infra/jsonStore'
 import { listSkills } from './playAssets'
 import { registrationBytes, registrationJson, registrationPath } from './registrationOutput'
@@ -18,6 +19,12 @@ export function readStatuses(game: string): Pick<StatusesView, 'statuses' | 'pro
   } catch (error) {
     return { statuses: {}, problem: error instanceof Error ? error.message : String(error) }
   }
+}
+
+/** What a hit of this skill puts on its target in this game, for the rules of a fight. */
+export function statusRule(game: string, skill: SkillFile): { status?: SkillStatus } {
+  const status = resolveStatus(skill, typeof skill.combat?.status === 'string' ? readStatuses(game).statuses : {})
+  return status ? { status } : {}
 }
 
 function usesOf(game: string): StatusesView['uses'] {

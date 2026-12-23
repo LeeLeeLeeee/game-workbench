@@ -10,6 +10,8 @@ const runtimeFiles = [
   ['tools/gym/arena_view.gd', 'arena_view.gd'],
   ['godot/addons/workbench_play/combat.gd', 'combat.gd'],
   ['godot/addons/workbench_play/judgment_draw.gd', 'judgment_draw.gd'],
+  ['godot/addons/workbench_play/status.gd', 'status.gd'],
+  ['godot/addons/workbench_play/status_art.gd', 'status_art.gd'],
 ] as const
 export { sha256 }
 export function snapshotFiles(root: string, paths: string[]) {

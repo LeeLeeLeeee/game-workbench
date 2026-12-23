@@ -1,6 +1,6 @@
 import type { BodySheet } from '../../../shared/bodyBox'
 import { STATUS_RAMPS, type SkillStatus, type StatusKind, type StatusLayer } from '../../../shared/status/status'
-import { bodyColour, STATUS_PIECES, statusFigure, statusLook, type PieceName, type StatusDot, type StatusFigure, type StatusPiece } from '../../../shared/status/statusLook'
+import { bodyColour, bodyColourKey, standOf, STATUS_PIECES, statusFigure, statusLook, type PieceName, type StatusDot, type StatusFigure, type StatusPiece } from '../../../shared/status/statusLook'
 
 // A character with a status on it, body and all: the ground is behind the body and the pieces are on both sides of it.
 // What goes where is statusLook.ts, as in the game; this only paints it.
@@ -12,6 +12,8 @@ export interface StatusDraw {
   /** The sheet on show and its pixels (readPixels of the bitmap). */
   art: StatusArt
   frame: number
+  /** Its standing picture, first cut. The ice and the ground keep to it, so they do not slide while the cuts change. */
+  standing?: BodySheet
   /** The feet, in game px. */
   x: number; y: number
   flip: boolean; scale: number
@@ -27,7 +29,7 @@ export interface StatusDraw {
 
 const FAINT = 0.22
 const figures = new WeakMap<BodySheet['data'], Map<string, StatusFigure | null>>()
-function figureOf(art: StatusArt, frame: number): StatusFigure | null {
+function figureOf(art: BodySheet, frame: number): StatusFigure | null {
   const own = figures.get(art.data) ?? new Map<string, StatusFigure | null>(), key = `${frame}:${art.feet}`
   figures.set(art.data, own)
   const known = own.get(key)
@@ -51,8 +53,14 @@ function pieceOf(name: PieceName, cut: number, kind: StatusKind): OffscreenCanva
   return canvas
 }
 
-/** One cut with the colours of the status, and the flash over them. */
-function bodyOf(art: StatusArt, body: StatusFigure | null, frame: number, status: SkillStatus | null, age: number, flash: StatusDraw['flash']): OffscreenCanvas {
+const KEPT = 48
+const bodies = new WeakMap<BodySheet['data'], Map<string, OffscreenCanvas>>()
+/** One cut with the colours of the status. The last ones are kept: a big boss takes long to paint. */
+function bodyOf(art: StatusArt, body: StatusFigure | null, frame: number, status: SkillStatus | null, age: number): OffscreenCanvas {
+  const own = bodies.get(art.data) ?? new Map<string, OffscreenCanvas>(), key = `${frame}:${art.feet}:${body && status ? bodyColourKey(body, status, age) : ''}`
+  bodies.set(art.data, own)
+  const known = own.get(key)
+  if (known) return known
   const { frameWidth: width, frameHeight: height, frameCount } = art, cell = new ImageData(width, height)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const from = (y * width * frameCount + frame * width + x) * 4, to = (y * width + x) * 4
@@ -61,19 +69,28 @@ function bodyOf(art: StatusArt, body: StatusFigure | null, frame: number, status
     const colour = body && status ? bodyColour(body, status, age, x, y, r, g, b) : -1
     cell.data.set(colour < 0 || !status ? [r, g, b, a] : [...rgb[status.kind][colour], a], to)
   }
-  const canvas = new OffscreenCanvas(width, height), ctx = canvas.getContext('2d')
-  ctx?.putImageData(cell, 0, 0)
-  if (ctx && flash && flash.strength > 0) {
-    ctx.globalCompositeOperation = 'source-atop'
-    ctx.fillStyle = `rgba(${flash.color},${flash.strength})`
-    ctx.fillRect(0, 0, width, height)
-  }
+  const canvas = new OffscreenCanvas(width, height)
+  canvas.getContext('2d')?.putImageData(cell, 0, 0)
+  if (own.size >= KEPT) own.delete([...own.keys()][0])
+  own.set(key, canvas)
   return canvas
 }
 
-export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, x, y, flip, scale, status, age, ended, only, flash }: StatusDraw): void {
+function flashed(body: OffscreenCanvas, flash: StatusDraw['flash']): OffscreenCanvas {
+  if (!flash || flash.strength <= 0) return body
+  const canvas = new OffscreenCanvas(body.width, body.height), ctx = canvas.getContext('2d')
+  if (!ctx) return body
+  ctx.drawImage(body, 0, 0)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = `rgba(${flash.color},${flash.strength})`
+  ctx.fillRect(0, 0, body.width, body.height)
+  return canvas
+}
+
+export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, standing, x, y, flip, scale, status, age, ended, only, flash }: StatusDraw): void {
   const body = figureOf(art, frame), { kind, layers } = status
-  const look = body && statusLook(body, status, { left: -art.frameWidth / 2, flip, scale, age, ended })
+  const still = standing && figureOf(standing, 0), stand = still ? standOf(still, -standing.frameWidth / 2) : undefined
+  const look = body && statusLook(body, status, { left: -art.frameWidth / 2, flip, scale, age, ended, stand })
   const wants = (layer: StatusLayer): boolean => !only || only === layer
   const dots = (list: StatusDot[]): void => {
     for (const dot of list) {
@@ -101,7 +118,7 @@ export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, x, y, fl
   if (only && !(only === 'body' && layers.body.on)) ctx.globalAlpha *= FAINT
   if (flip) ctx.scale(-1, 1)
   ctx.scale(scale, scale)
-  ctx.drawImage(bodyOf(art, body, frame, ended === undefined && layers.body.on && wants('body') ? status : null, age, flash), -art.frameWidth / 2, -art.feet)
+  ctx.drawImage(flashed(bodyOf(art, body, frame, ended === undefined && layers.body.on && wants('body') ? status : null, age), flash), -art.frameWidth / 2, -art.feet)
   ctx.restore()
   if (look && wants('attach')) { put(look.front); dots(look.burst) }
   if (look && wants('scatter')) dots(look.scatter)

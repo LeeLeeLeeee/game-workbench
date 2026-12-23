@@ -47,6 +47,8 @@ func _run() -> void:
 	if notice.get_parent() is not VBoxContainer and result.notice != result.info:
 		# A camera that already enlarges the room past the text size leaves the notice as it was.
 		result.notice = result.info if notice.get_theme_font_size("font_size") == 16 else result.notice
+	if pixel != null:
+		result.shown = [pixel.world.size.x, pixel.world.size.y, pixel.world.get_camera_2d().zoom.x]
 	life.hp = 1
 	life._safe_left = 0.0
 	life.hit(1)

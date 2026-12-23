@@ -51,6 +51,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.stats = CharacterSettings.stats(enemy.role, enemy.settings, CharacterSettings.fighter_values(enemy.mark.get("override")))
 	enemy.hp = enemy.stats.hp
 	enemy.max_hp = enemy.hp
+	enemy.status = Status.new_body(enemy.role == "boss")
 	enemy.home = enemy.node.position
 	enemy.dir = -1.0 if enemy.left else 1.0
 	enemy.rest_until = 0.0
@@ -60,13 +61,13 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.plays = []
 	enemy.node.add_to_group(GROUP)
 	for play in player_plays:
-		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, _target_options(enemy))
 	_enter_parts(enemy)
 	if player.is_empty():
 		return
 	for attack in _arm_enemy(enemy, _skills, _used):
 		var play: Node2D = attack.play
-		play.add_target("player", player.node, player.asset_path, PLAYER_HP)
+		play.add_target("player", player.node, player.asset_path, PLAYER_HP, _target_options(player))
 		play.hit_received.connect(_on_player_hit.bind(play))
 		enemy.plays.append(attack)
 
@@ -80,6 +81,7 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 		play.queue_free()
 		return null
 	play.skill = _facing_boxes(play.skill)
+	_hold_status(play, fighter)
 	play.attack_frame.connect(func(motion: String, frame: int, way: Vector2) -> void:
 		if _takes_picture(fighter, play):
 			_show(fighter, motion, frame, way))
@@ -113,13 +115,14 @@ func _physics_process(delta: float) -> void:
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
 	_track_hero()
+	_step_statuses(delta)
 	_read_keys()
 	_settle_hero()
 	for enemy in enemies:
 		_settle_enemy(enemy)
 		enemy.before = enemy.node.position
 		if not _mind_parts(enemy):
-			_think_top(enemy, delta)
+			_think_top(enemy, delta * Status.rate(enemy.status))
 		if enemy.node.position != enemy.before:
 			enemy.way = enemy.node.position - enemy.before
 	_keep_apart(delta)
