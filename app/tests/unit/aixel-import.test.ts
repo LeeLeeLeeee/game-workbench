@@ -754,7 +754,7 @@ it('describes the game motion and idle fallback for side, top and quarter views'
   expect(idleMotion(motions, top, 'n')).toBe(topIdle)
   expect(idleMotion(motions, quarter, 'nw')).toBe(quarterPicture)
   expect(idleMotion(motions, quarter, 'sw')).toBe(idle)
-  expect(gameConnection(motions)).toBe('대기 서 있기 · 이동 없음(기준 그림) · 공격 없음(기준 그림)')
+  expect(gameConnection(motions)).toBe('대기 서 있기 · 이동 없음(기준 그림) · 공격은 스킬에서 정함')
   const names = { ...CHARACTER_MOTION_DEFAULTS, move: 'walk', attack: idle.name }
   expect(gameConnection(motions, undefined, names)).toBe('대기 서 있기 · 이동 walk · 공격 서 있기')
   expect(gameConnection([...motions, { name: '뛰기' }], top, undefined, true)).toContain('이동 뛰기')

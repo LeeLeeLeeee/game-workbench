@@ -85,13 +85,15 @@ export function gameConnection(
   const registered = motions.filter(motion => !motion.unregistered)
   return MOTION_USES.map(use => {
     const label = use === 'walk' ? '이동' : MOTION_USE_LABEL[use]
+    // Without a named one the attack is whichever motion its skills use.
+    const none = use === 'attack' ? '공격은 스킬에서 정함' : `${label} 없음(기준 그림)`
     const dash = use === 'walk' && side && names.move === CHARACTER_MOTION_DEFAULTS.move &&
       registered.some(motion => motion.name === '뛰기' || (motion.of === '뛰기' && motion.dir))
     const name = use === 'idle' ? idleMotion(registered)?.name : dash ? '뛰기' : names[use === 'walk' ? 'move' : 'attack']
-    if (!name) return `${label} 없음(기준 그림)`
+    if (!name) return none
     const base = registered.find(motion => motion.name === name)
     const fallback = base ?? registered.find(motion => motion.of === name && motion.dir)
-    if (!fallback) return `${label} 없음(기준 그림)`
+    if (!fallback) return none
     if (!directions || side) return `${label} ${fallback.name}`
     const direct: DirectionId[] = base ? [directions.base] : []
     const substitutions: string[] = []
