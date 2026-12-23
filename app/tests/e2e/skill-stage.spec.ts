@@ -117,6 +117,17 @@ test('열어 보기만 한 스킬은 파일이 그대로고, 상자 하나를 �
   await expect.poll(() => read('slash').hitboxes).toEqual([near, far])
 })
 
+test('W176: 공격 방식을 바꾼 것도 저장된 뒤에 되돌린다', async () => {
+  await open('베기')
+  const before = read('slash')
+  await stage().getByRole('button', { name: '쏘기', exact: true }).click()
+  await expect.poll(() => read('slash').combat?.delivery?.kind).toBe('projectile')
+  await page.waitForTimeout(500) // the saved file has been read back by now
+  await stage().getByRole('button', { name: '되돌리기' }).click({ timeout: 3000 })
+  await expect.poll(() => read('slash').combat?.delivery?.kind).toBe('melee')
+  expect(read('slash').hitboxes).toEqual(before.hitboxes)
+})
+
 test('안 맞음을 시간줄에 놓고 끝을 끌면, 시험 탄이 그 안에서만 지나간다', async () => {
   await open('베기')
   await drop('safe', 1)

@@ -10,7 +10,7 @@ import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOT
 import { AixelOpenButton } from '../assets/aixel/entry'
 import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathGuide'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
-import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDefinition, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CombatBox } from '../../shared/play/types'
 import { withNewBox } from '../../shared/skillStage'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
@@ -267,7 +267,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const save = useAutosave(draft ? canonical(draft) : '', dirty, issues.length, async () => {
     if (!draft) return { ok: false, message: '스킬 없음' }
     const snapshot = draft
-    written.current = canonical(snapshot)
+    // As the file will read back: a new kind of attack leaves values here that are not saved.
+    const saved = parseSkill(skillDefinition(snapshot))
+    written.current = canonical(saved.ok ? saved.value : snapshot)
     const result = await window.wb.saveSkill(gameId, snapshot)
     if (result.ok) setBase(snapshot)
     return result
