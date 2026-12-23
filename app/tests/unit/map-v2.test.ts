@@ -211,7 +211,7 @@ it('round-trips room pictures while keeping default and legacy map bytes', () =>
 
   for (const pictures of [
     [pixel, pixel], [{ ...pixel, file: 'pictures/other.png' }], [{ ...pixel, order: 4 }],
-    [{ ...pixel, at: [0, 1.5] }], [{ ...pixel, parallax: 0.5 }], [{ ...pixel, resolution: 2 }],
+    [{ ...pixel, at: [0, 1.5] }], [{ ...pixel, parallax: 2.6 }], [{ ...smooth, parallax: 1.3 }], [{ ...pixel, resolution: 2 }],
     [{ ...smooth, resolution: 16.5 }], [{ ...smooth, display: 5 }]
   ]) expect(readMapOutput({ ...v2, pictures }, s), JSON.stringify(pictures)).toBeNull()
 

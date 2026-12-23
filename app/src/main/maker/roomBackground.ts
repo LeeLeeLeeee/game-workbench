@@ -1,0 +1,16 @@
+import type { GameEntry } from '../../shared/contracts/shell'
+import type { RoomPictureImport } from '../../shared/maker/room'
+import { readBackgrounds } from '../aixel/library'
+import { readAixelBundle } from '../assets/aixelBundle'
+import { importRoomPicture } from './roomEditor'
+
+/** A background sent from aixel, copied into the room after its bundle is checked. */
+export function importRoomBackground(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, name: string, assetId: string): RoomPictureImport {
+  try {
+    const found = readBackgrounds(game).find(({ source }) => source.assetId === assetId)
+    if (!found) throw new Error('라이브러리에서 이 배경을 찾을 수 없습니다. aixel에서 다시 보내세요.')
+    const bundle = readAixelBundle(found.folder)
+    if (bundle.kind !== 'background') throw new Error('배경 묶음이 아닙니다.')
+    return importRoomPicture(game.path, name, { bytes: bundle.picture })
+  } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+}

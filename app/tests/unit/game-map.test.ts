@@ -80,7 +80,7 @@ it('joins two doors from both sides, and more ways after the first', () => {
   expect(playRooms(game, scripts)).toMatchObject({ ok: true, rooms: [{ room: a }, { room: b }, { room: c }] })
 
   edit({ kind: 'unlink', from: { room: a, exit: 'exit_1' }, to: { room: b, exit: 'exit_1' } })
-  expect(readPlacement(game, a).exits[0]).toEqual({ id: 'exit_1', cell: [29, 14], link: { room: c, exit: 'exit_1', roomTitle: '새 방 3' } })
+  expect(readPlacement(game, a).exits[0]).toEqual({ id: 'exit_1', cell: [29, 14], tall: true, link: { room: c, exit: 'exit_1', roomTitle: '새 방 3' } })
   expect(readPlacement(game, b).exits[0].link).toBeUndefined()
   edit({ kind: 'undo' })
   expect(readPlacement(game, a).exits[0].moreLinks).toHaveLength(1)
@@ -94,8 +94,8 @@ it('makes a door on the side a line was dropped on when none is free', () => {
   edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, side: 'left' } })
   edit({ kind: 'link', from: { room: c, exit: 'exit_1' }, to: { room: b, side: 'right' } })
   expect(readPlacement(game, b).exits).toEqual([
-    { id: 'exit_1', cell: [0, 14], link: { room: a, exit: 'exit_1', roomTitle: '새 방' } },
-    { id: 'exit_2', cell: [29, 14], link: { room: c, exit: 'exit_1', roomTitle: '새 방 3' } }
+    { id: 'exit_1', cell: [0, 14], tall: true, link: { room: a, exit: 'exit_1', roomTitle: '새 방' } },
+    { id: 'exit_2', cell: [29, 14], tall: true, link: { room: c, exit: 'exit_1', roomTitle: '새 방 3' } }
   ])
 })
 

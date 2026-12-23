@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
-import { isPropLayerPath, PROP_LAYER_MANIFEST } from '../../shared/maker/prop'
+import { isPropPartPath, isPropStatePath, PROP_LAYER_MANIFEST } from '../../shared/maker/prop'
 import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
 import { isItemHold, type ItemHold } from '../../shared/weapon'
 import { sha256 } from '../infra/jsonStore'
@@ -226,7 +226,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   }
   const previousMeta = validHash(lastMeta) ? lastMeta : null
   const layerRows: AixelFileCompare[] = kind === 'prop' && !same
-    ? [...new Set([...bundle.inputs.keys(), ...Object.keys(previous?.record.files ?? {})])].filter(isPropLayerPath).map(path => {
+    ? [...new Set([...bundle.inputs.keys(), ...Object.keys(previous?.record.files ?? {})])].filter(isPropPartPath).map(path => {
       const base = previous?.installed.get(path) ?? null
       const game = fileHash(readAsset(path))
       const next = bundle.hashes[path] ?? null
@@ -234,6 +234,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
       return { path, base, game, bundle: next, state: comparison(base, game, next, old), motion: null, images: null, pixels: null }
     }) : []
   const layeredProp = kind === 'prop' && (incomingMeta.layers === 1 || localMeta?.layers === 1 || layerRows.length > 0)
+  const stateProp = layerRows.some(row => isPropStatePath(row.path))
   const firstCutEdited = image.row.game !== image.row.base && (image.row.pixels?.game ?? 1) > 0 ||
     image.old !== null && image.old !== image.row.base && image.row.game !== image.old
   const keepLayeredProp = layeredProp && !!previous &&
@@ -287,7 +288,8 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
         choices.push({ kind: 'file', id: artChoice, path: imagePath, motion: null, pixels: image.row.pixels,
           related: [metadataPath, ...layerRows.map(row => row.path)], propLayers: { firstCutEdited, metadataChanged: metadata.game !== metadata.bundle ||
             layerRows.some(row => row.path === PROP_LAYER_MANIFEST && row.game !== row.bundle),
-            deletedLayers: layerRows.filter(row => row.path !== PROP_LAYER_MANIFEST && row.game !== null && row.bundle === null).length } })
+            deletedLayers: layerRows.filter(row => row.path !== PROP_LAYER_MANIFEST && !isPropStatePath(row.path) && row.game !== null && row.bundle === null).length,
+            ...(stateProp && { states: true as const }) } })
       } else {
         forcedBundle = true
       }
@@ -372,7 +374,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan, aixelDoorSet }))
   return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash, aixelDoorSet,
     read, readAsset, current, displayName, raw, locals, image, metadata, poses, grouped, forcedBundle, defaults,
-    layeredProp, firstCutEdited, layerRows,
+    layeredProp, stateProp, firstCutEdited, layerRows,
     incomingImage, incomingMeta, incomingPoses, localMeta, localPoses, gameTarget, bundleTarget, gameTargetName, bundleTargetName,
     restorePosesOnly, bundleMetaHash, bundleHold, gameOnlyPoses, aliasLayers, fits }
 }
@@ -387,7 +389,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
   const group = pick(artChoice, context.forcedBundle)
   if (context.layeredProp && previous && !group) {
     return { status: 'kept-installed', dir, asset: gameAsset, from: previous.version, to: previous.version,
-      received: [], kept: [propLayerKeepNotice(context.firstCutEdited)] }
+      received: [], kept: [propLayerKeepNotice(context.firstCutEdited, context.stateProp)] }
   }
   const take = (path: string, defaultValue: boolean) => context.grouped ? group : pick(fileChoice(path), defaultValue)
   const takeImage = !context.restorePosesOnly && take(image.row.path, context.defaults.image)
@@ -426,7 +428,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     add(path, data)
     const hash = sha256(data)
     files[path] = { sha256: hash, role: 'output', writer: 'make', source: sourcePath, origin: 'installed', state: 'active' }
-    if (!path.endsWith('.png') || isPropLayerPath(path)) return
+    if (!path.endsWith('.png') || isPropPartPath(path)) return
     const basis = picturePath(maker, hash)
     const existing = context.read(basis)
     if (existing && fileHash(existing) !== hash) throw new Error('지난 설치 그림의 사본이 바뀌었습니다. ' + basis)

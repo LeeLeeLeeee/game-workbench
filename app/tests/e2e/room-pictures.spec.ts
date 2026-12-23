@@ -1,0 +1,127 @@
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { PNG } from 'pngjs'
+import { importRoomBackground } from '../../src/main/maker/roomBackground'
+import { createBlankRoom, importRoomPicture, makeRoomScene, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import type { MapPicture } from '../../src/shared/maker/map'
+import type { AppConfig } from '../../src/shared/types'
+import { publishAixelBundle } from '../fixtures/aixel-publish'
+import { requirePrereqs } from '../fixtures/e2e-prereqs'
+import { copyRoomExample, readPlacement, registeredRoomPath } from '../fixtures/rooms'
+import { MANUAL_AGENTS } from './agents-off'
+
+const APP_DIR = join(__dirname, '../..')
+const godot = requirePrereqs('godot').godot ?? ''
+const ASSET = '55555555-5555-4555-8555-555555555555'
+const GAME = 'lantern'
+const MOST = 2
+let root = '', game = '', library = ''
+let app: ElectronApplication | null = null
+
+const png = (width: number, height: number, color: (x: number, y: number) => number[]): Buffer => {
+  const image = new PNG({ width, height })
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) image.data.set(color(x, y), (y * width + x) * 4)
+  return PNG.sync.write(image)
+}
+
+/** The library with one background, as aixel sends it. */
+function sendBackground(): string {
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: '작업실', createdAt: '2026-12-23T00:00:00.000Z' }))
+  publishAixelBundle(join(library, 'exports', ASSET), 'lib', { assetId: ASSET, kind: 'background', name: '배경 1', profile: { gameId: GAME, version: 1 } }, {
+    'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'background' })),
+    'background.png': png(640, 384, (x, y) => [x % 256, 30 + y % 200, x > 320 ? 160 : 90, 255])
+  })
+  return ASSET
+}
+
+test.beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'wb-room-pictures-'))
+  game = join(root, 'game')
+  library = join(root, 'library')
+  mkdirSync(library)
+  copyRoomExample(APP_DIR, game)
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Pictures"\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=384\n' +
+    'window/dpi/allow_hidpi=false\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+})
+test.afterEach(async () => {
+  await app?.close()
+  app = null
+  rmSync(root, { recursive: true, force: true })
+})
+
+test('W159: aixel에서 보낸 배경을 방에 놓고 이어 그리면 편집 화면과 게임이 같다', async () => {
+  test.setTimeout(120_000)
+  const asset = sendBackground()
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [80, 24] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  const name = made.room
+  const placed = importRoomBackground({ id: GAME, path: game, aixelLibrary: library }, name, asset)
+  if (!placed.ok) throw new Error(placed.message)
+  expect(placed.picture).toMatchObject({ id: 'background', layer: 'back', lit: true })
+  // A light mist from a prop with flowing layers, passing in front faster than the room.
+  const mist = registeredRoomPath(game, 'mist')
+  cpSync(registeredRoomPath(game, 'extra_rock'), mist, { recursive: true })
+  mkdirSync(join(mist, 'layers'))
+  rmSync(join(mist, 'extra_rock.png'))
+  writeFileSync(join(mist, 'mist.png'), png(100, 40, () => [0, 0, 0, 0]))
+  writeFileSync(join(mist, 'prop.json'), JSON.stringify({ footprint: [1, 1], tileSize: 16, anchor: [50, 40], layers: 1 }))
+  writeFileSync(join(mist, 'layers/flow.png'), png(200, 40, (x) => [x % 100 < 50 ? 40 : 0, x % 100 < 50 ? 40 : 0, 0, 255]))
+  writeFileSync(join(mist, 'layers/layers.json'), JSON.stringify({ version: 1, canvas: { width: 100, height: 40 }, layers: [
+    { id: 'flow', name: '안개', file: 'layers/flow.png', cellWidth: 100, cellHeight: 40, columns: 2, frameCount: 2, durations: [60000, 60000], x: 0, y: 0, blend: 'add', order: 0 }] }))
+  const fog = importRoomPicture(game, name, { prop: 'mist' })
+  if (!fog.ok) throw new Error(fog.message)
+  expect(fog.picture).toMatchObject({ id: 'mist', prop: 'mist' })
+  // The still picture lets the room through where the light is added on black.
+  expect([0, 70].map((x) => [...fog.image.image.data.subarray(x * 4, x * 4 + 4)])).toEqual([[255, 255, 0, 40], [0, 0, 0, 0]])
+  // One color, shrunk to a width that ends inside a pixel: a gap at a seam would show.
+  writeFileSync(join(game, 'art/make', name, '05-map/pictures/low.png'), png(301, 290, () => [181, 214, 208, 255]))
+  const opened = openRoom(game, name)
+  const pictures: MapPicture[] = [{ ...placed.picture, repeat: 'x' },
+    { ...placed.picture, id: 'low', file: 'pictures/low.png', at: [7, 200], order: 1, repeat: 'x', display: 'smooth', resolution: 2.9 },
+    { ...fog.picture, at: [20, 60], layer: 'front', repeat: 'x', parallax: 1.3 }]
+  const saved = saveRoom(game, name, randomUUID(), opened.revision, { ...opened.placement, pictures }, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(readPlacement(game, name).pictures).toEqual(pictures)
+  const scene = makeRoomScene(game, name, saved.revision, join(APP_DIR, '../godot/addons/workbench_play'))
+  if (!scene.ok) throw new Error(scene.message)
+
+  cpSync(join(APP_DIR, 'tests/fixtures/room-pictures.gd'), join(game, 'room-pictures.gd'))
+  await promisify(execFile)(godot, ['--headless', '--path', game, '--import'], { timeout: 60_000 })
+  const { stderr } = await promisify(execFile)(godot, ['--path', game, '--audio-driver', 'Dummy', '--resolution', '640x384',
+    '--script', 'res://room-pictures.gd', '--', `res://${scene.scene.path}`, join(root, 'at-'), '0,500'], { timeout: 60_000 })
+  expect(stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: GAME, path: game, name: 'Pictures', godotPath: null, aixelLibrary: library }], godotPath: null,
+    agents: MANUAL_AGENTS, last: { gameId: GAME, tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '--force-color-profile=srgb', '.'], cwd: APP_DIR,
+    env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined)), WB_USER_DATA: userData } })
+  const page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  expect(await page.evaluate((id) => window.wb.makerRoomBackgrounds(id), GAME)).toMatchObject([{ assetId: asset, name: '배경 1' }])
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
+  const room = page.getByRole('region', { name: '방 편집', exact: true })
+  await room.getByRole('button', { name: '방 그림', exact: true }).click()
+  await room.getByLabel('카메라 미리보기').check()
+  for (const [index, corner] of [0, 500].entries()) {
+    await room.getByRole('spinbutton', { name: '카메라 X' }).fill(String(corner))
+    const file = join(root, `app-${index}.png`)
+    await room.getByRole('img', { name: '카메라 미리보기' }).screenshot({ path: file, scale: 'css' })
+    if (process.env.W159_SHOTS) {
+      cpSync(file, join(process.env.W159_SHOTS, `background-app-${index}.png`))
+      cpSync(join(root, `at-${index}.png`), join(process.env.W159_SHOTS, `background-game-${index}.png`))
+    }
+    const [shown, played] = [file, join(root, `at-${index}.png`)].map((path) => PNG.sync.read(readFileSync(path)))
+    expect([shown.width, shown.height]).toEqual([played.width, played.height])
+    let worst = 0
+    for (let i = 0; i < shown.data.length; i++) worst = Math.max(worst, Math.abs(shown.data[i] - played.data[i]))
+    expect(worst, `camera ${corner}`).toBeLessThanOrEqual(MOST)
+  }
+})

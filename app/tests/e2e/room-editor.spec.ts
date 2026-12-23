@@ -225,6 +225,9 @@ for (const view of ['quarter', 'top-down', 'side'] as const) {
     const files = [placementPath(game, name), join(registeredRoomPath(game, name), 'map.json')]
     const snapshot = () => files.map(file => existsSync(file) ? sha256File(file) : null)
     const before = snapshot()
+    // The game's own color shows where the room draws nothing (W159).
+    await expect(appBoard()).toHaveCSS('background-color', 'rgb(76, 76, 76)')
+    if (process.env.W159_SHOTS) await room().screenshot({ path: join(process.env.W159_SHOTS, `empty-space-${view}.png`) })
     const board = (await appBoard().boundingBox())!
     const mode = (label: string) => room().getByRole('group', { name: '구도', exact: true })
       .getByRole('button', { name: label, exact: true })
@@ -4087,7 +4090,7 @@ test('imports, drags and previews a smooth room picture as the camera moves', as
   await expect(room().getByLabel('패럴랙스')).toHaveCount(0)
   await expect(bitmap).toHaveCSS('left', '16px')
   await expect.poll(() => readPlacement(game, legacyRoom).pictures).toEqual([{
-    id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0
+    id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0, lit: true
   }])
   expect(readFileSync(join(placementPath(game, legacyRoom), '../pictures/far-shelves.png'))).toEqual(bytes)
 })

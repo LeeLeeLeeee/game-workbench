@@ -17,7 +17,7 @@ import { EffectThumb } from '../play/EffectThumb'
 import { ComparisonDivider } from '../maker/ComparisonDivider'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
-  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음'
+  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음', background: '배경'
 }
 const CHIP: Partial<Record<AixelLibraryEntry['status'], string>> = { newer: '새 묶음', new: '새로' }
 type Filter = ImportFilter
@@ -400,9 +400,9 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
   const wallPair = plan.kind === 'wall' && choice.related?.includes('walls-low.png')
   const wallSet = choice.wallSet
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
-  const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림'
+  const label = choice.propLayers ? choice.propLayers.states ? '소품 그림과 상태 그림' : '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림'
     : tileMotion ? '타일 그림과 물결' : wallSet ? '벽 규격과 그림' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? choiceMotionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
-  const message = wallSet ? '게임에서 수정 · aixel 묶음의 벽 규격 변경' : choice.propLayers?.firstCutEdited ? '게임에서 첫 컷 수정'
+  const message = wallSet ? '게임에서 수정 · aixel 묶음의 벽 규격 변경' : choice.propLayers?.firstCutEdited ? choice.propLayers.states ? '게임에서 소품 그림 수정' : '게임에서 첫 컷 수정'
     : tileMotion?.picturesEdited ? '게임에서 타일 그림 수정'
     : remove ? 'aixel 묶음에 변형 그림 없음'
     : file?.state === 'game-changed' ? '게임에서 수정' : '양쪽 모두 변경'
@@ -414,7 +414,7 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
     choice.propLayers.metadataChanged && '소품 정보 바뀜',
     choice.propLayers.deletedLayers > 0 && `레이어 ${choice.propLayers.deletedLayers}개 지움`,
     pixelsChanged
-  ].filter(Boolean).join(' · ') || '레이어 그림 바뀜'
+  ].filter(Boolean).join(' · ') || (choice.propLayers.states ? '상태 그림 바뀜' : '레이어 그림 바뀜')
     : tileMotion ? [
       tileMotion.metadataChanged && '타일 정보 바뀜',
       tileMotion.deletedMotionFiles > 0 && `물결 파일 ${tileMotion.deletedMotionFiles}개 지움`,
