@@ -4,7 +4,7 @@ import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type DoorReturns, type PlayerChange, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
 import { actorEndsGame, DESIGN_BACKGROUND_ID, endsGame, exitLinks, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapExit, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
-import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
+import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
@@ -43,6 +43,7 @@ import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
+import { blockedExits, passLabels, roomReach, sideFooting } from './roomReach'
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomSun } from './RoomSun'
@@ -60,7 +61,6 @@ import './room.css'
 import './room-stage-tools.css'
 import './room-editor.css'
 
-const passLabels = { walk: '다닐 수 있음', block: '막힘', platform: '발판', hazard: '위험' } as const
 const passMarks = { '.': '다닐 수 있음', '#': '막힘', '=': '발판', '!': '위험' } as const
 const ROOM_HELP: ScreenHelp = {
   topic: 'room',
@@ -540,47 +540,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const stageMap = useMemo(() => r ? turnView(map) : flatView && map.version === 3 ? withoutMapHeight(map) : map, [r, turnView, flatView, map])
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
-  const reachability = useMemo(() => {
-    if (map.view === 'side') return null
-    const players = map.actors.filter(({ tag }) => tag === 'player')
-    const starts = players.flatMap(({ at }) => {
-      const cell = mapCellAt(map, ...at)
-      return cell ? [cell] : []
-    })
-    const sources = players.length ? starts : map.exits.map(({ cell }) => cell)
-    const cells = sources.length ? unreachableWalkCells(map, sources, passage?.edge, map.view === 'quarter' && !passage) : []
-    const start = players.length ? '주인공 시작' : '출입구'
-    const warning = cells.length ? `${start}에서 갈 수 없는 칸 ${cells.length}칸 · ${cells.slice(0, 8).map(cellLabel).join(', ')}${cells.length > 8 ? ' 외' : ''}` : ''
-    const message = !sources.length ? '주인공 시작과 출입구 없음'
-      : warning || `${start}에서 모든 칸에 갈 수 있음`
-    return { cells, warning, message, start }
-  }, [map, passage])
+  const reachability = useMemo(() => roomReach(map, passage), [map, passage])
   const heightBlockedEntrances = useMemo(() => roomExitHeightBlocks(map), [map])
-  const blockedEntrances = useMemo(() => {
-    if (map.view !== 'quarter') return []
-    const [width, height] = map.size
-    const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
-    const heightBlocks = new Map(heightBlockedEntrances.map(blocked => [blocked.index, blocked]))
-    return map.exits.flatMap(({ id, cell }, index) => {
-      const heightBlock = heightBlocks.get(index)
-      if (heightBlock) return [{ ...heightBlock, canOpen: false, heightBlocked: true }]
-      const [x, y] = cell
-      const dx = x === 0 ? 1 : x === width - 1 ? -1 : 0
-      const dy = y === 0 ? 1 : y === height - 1 ? -1 : 0
-      if (Math.abs(dx) + Math.abs(dy) !== 1) return []
-      const inner: Point = [x + dx, y + dy]
-      const neighbors: Point[] = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]
-      if (!passage) neighbors.push([x - 1, y - 1], [x + 1, y - 1], [x - 1, y + 1], [x + 1, y + 1])
-      if (neighbors.some(neighbor => walk(neighbor) && (!passage || passage.edge(cell, neighbor)))) return []
-      let canOpen = map.pass[inner[1]]?.[inner[0]] === '#' && !map.walls[inner[1]]?.[inner[0]]
-      if (canOpen && map.version === 3) {
-        const pass = map.pass.map((row, rowIndex) => rowIndex === inner[1]
-          ? row.slice(0, inner[0]) + '.' + row.slice(inner[0] + 1) : row)
-        canOpen = heightGrid({ ...map, pass }).edge(cell, inner)
-      }
-      return [{ id, cell, inner, index, canOpen, heightBlocked: false }]
-    })
-  }, [map, passage, heightBlockedEntrances])
+  const blockedEntrances = useMemo(() => blockedExits(map, passage, heightBlockedEntrances), [map, passage, heightBlockedEntrances])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
   const stair = map.version === 3 && directionCell ? map.stairs.find(({ cell }) => cell.join() === directionCell.join()) : undefined
   const directionChoices = stair && map.version === 3 ? stairChoices(map, stair.cell) : []
@@ -2676,28 +2638,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   const needsPassCheck = !!map.passCheck
   const needsFooting = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
-  const footing = useMemo(() => {
-    if (!needsFooting) return null
-    const visible = new Set(map.terrains.filter(({ draw }) => draw !== false).map(({ id }) => id))
-    const y = map.terrain.findLastIndex((row) => row.some((id) => visible.has(id)))
-    if (y < 0) return null
-    const row = map.terrain[y]
-    const candidates = new Set(row.filter((id) => visible.has(id)))
-    if (candidates.size !== 1) return null
-    const index = map.terrains.findIndex(({ id }) => candidates.has(id))
-    const entry = map.terrains[index]
-    const overridden = new Set(map.passEdits.filter((cell) => cell.y === y).map(({ x }) => x))
-    for (const { cell: [x, row] } of map.exits) if (row === y) overridden.add(x)
-    for (const prop of map.props) {
-      if (prop.pass !== 'walk') continue
-      const [width, height] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
-      if (prop.y > y || prop.y + height <= y) continue
-      for (let x = prop.x; x < prop.x + width; x++) overridden.add(x)
-    }
-    const pass = entry.pass ?? 'walk'
-    const useDefault = pass === 'walk' && row.some((id, x) => id === entry.id && !overridden.has(x))
-    return { id: entry.id, name: mapTerrainName(entry, index), pass: passLabels[pass], useDefault }
-  }, [needsFooting, map, footprints])
+  const footing = useMemo(() => needsFooting ? sideFooting(map, footprints) : null, [needsFooting, map, footprints])
   const footingWarning = !needsFooting ? ''
     : footing?.useDefault ? `발 디딜 곳 없음 · 바닥 지형 「${footing.name}」 기본 통행을 「막힘」이나 「발판」으로`
     : '발 디딜 곳 없음 · 통행에서 바닥 칸을 「막힘」이나 「발판」으로'
