@@ -1,3 +1,4 @@
+import { TERRAIN_DETAIL_PNG } from '../../shared/maker/terrainDetail'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
@@ -11,7 +12,7 @@ import { aixelAssetName, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, picture, picturePath, type AixelInstallResult } from './aixelFiles'
 import { aixelMaker, readInstalledAixel } from './aixelInstalled'
 import { fileHash, readAixelLayout } from './aixelMerge'
-import { type AixelTileKind, checkTileFiles, readAixelMaterials, tileMetadata, tilePicture } from './aixelTileBundle'
+import { type AixelTileKind, tileBundleDetailPng, checkTileFiles, readAixelMaterials, tileMetadata, tilePicture } from './aixelTileBundle'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import { hasTilesetVariants, OUTPUT_CONTRACT_VERSION, registrationBytes, registrationPath, TILESET_VARIANTS } from './registrationOutput'
 import { REGISTRATION_MARKER, registrationRecordPath, type RegistrationV2 } from './registrationState'
@@ -98,6 +99,10 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     (metaState === 'bundle-changed' || metaState === 'both-changed')
   const removedEditedVariant = variant?.state === 'bundle-removed' && variant.game !== null &&
     (variant.game !== variant.base || previouslyKept)
+  const decoration = rows.get(TERRAIN_DETAIL_PNG)
+  const removedEditedDecoration = decoration?.state === 'bundle-removed' && decoration.game !== null &&
+    (decoration.game !== decoration.base || previous?.oldBundle && !previous.oldBundle.has(TERRAIN_DETAIL_PNG) &&
+      (metaState === 'bundle-changed' || metaState === 'both-changed'))
   const shade = rows.get(wallShade)
   const removedEditedShade = shade?.state === 'bundle-removed' && shade.game !== null &&
     (shade.game !== shade.base || previous?.oldBundle && !previous.oldBundle.has(wallShade) &&
@@ -147,6 +152,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     if (motionTileset || wallSet || row.path === lowWall) continue
     const pair = row.path === highWall ? rows.get(lowWall) : undefined
     if (!changedInGame(row) && !(pair && changedInGame(pair)) &&
+        !(removedEditedDecoration && (row.path === TERRAIN_DETAIL_PNG || row.path === metadata)) &&
         !(removedEditedVariant && (row.path === TILESET_VARIANTS || row.path === metadata)) &&
         !(removedEditedShade && (row.path === wallShade || row.path === metadata))) continue
     const missing = row.game === null || pair?.game === null
@@ -209,14 +215,15 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   const kept: string[] = []
   const chosenMeta = takeMeta ? bundle.inputs.get(metadata) : context.readAsset(metadata)
   const wantsVariants = kind === 'tileset' && hasTilesetVariants(tileMetadata(chosenMeta, metadata))
+  const wantsDecoration = kind === 'tileset' && tileBundleDetailPng(tileMetadata(chosenMeta, metadata))
   const wallMeta = kind === 'wall' ? tileMetadata(chosenMeta, metadata) : null
   const wantsShade = isRecord(wallMeta) && wallMeta.shade !== undefined
   const removed: string[] = []
   for (const row of rows.values()) {
     const { path } = row
     const answer = answers[choiceId(path)]?.pick
-    const optionalRemoved = (path === TILESET_VARIANTS || path === wallShade || context.motionTileset) && !row.bundle
-    const wantsFile = path === wallShade ? wantsShade : wantsVariants
+    const optionalRemoved = (path === TILESET_VARIANTS || path === TERRAIN_DETAIL_PNG || path === wallShade || context.motionTileset) && !row.bundle
+    const wantsFile = path === wallShade ? wantsShade : path === TERRAIN_DETAIL_PNG ? wantsDecoration : wantsVariants
     const useBundle = context.motionTileset || context.wallSet || (optionalRemoved ? answer === 'take-bundle' || !wantsFile && answer !== 'keep-game' : take(path))
     const bytes = useBundle ? bundle.inputs.get(path) : context.readAsset(path)
     if (bytes) selected.set(path, bytes)

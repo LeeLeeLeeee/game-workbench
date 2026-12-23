@@ -1,3 +1,4 @@
+import { detailRects, fitsDetailImage, readTerrainDetail, TERRAIN_DETAIL_PNG } from '../../shared/maker/terrainDetail'
 import { PNG } from 'pngjs'
 import { CAMERA_VIEWS } from '../../shared/maker/kinds'
 import { isMaterialSettings, readMaterialOutput, REPEAT_DIRECTIONS } from '../../shared/maker/material'
@@ -160,6 +161,12 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     if (materials.lower.source === 'empty' && (!lowerEmpty || !transparentLower(lower))) {
       throw new Error('아래 재질을 빈 곳으로 표시하려면 아래 그림이 모든 컷에서 투명해야 합니다.')
     }
+    const terrainDetail = tileBundleDetail(raw, output, lowerEmpty)
+    const rects = terrainDetail ? detailRects(terrainDetail) : []
+    if (rects.length && !fitsDetailImage(rects, readImage(files.get(TERRAIN_DETAIL_PNG), TERRAIN_DETAIL_PNG))) {
+      throw new Error('detail.png 밖을 가리키는 지형 장식이 있습니다.')
+    }
+    if (!rects.length && files.has(TERRAIN_DETAIL_PNG)) throw new Error('detail.png를 지키려면 장식을 적은 tileset.json도 지켜야 합니다.')
     const camera = CAMERA_VIEWS.find(({ id }) => id === view)!.label
     const moving = motion ? ` · 물결 ${motion.cuts}컷` : ''
     return { motions, lowerEmpty, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}${moving}` }
@@ -197,6 +204,20 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
   return { motions, detail: `벽 세트 쿼터뷰 · 높이 ${settings.height}칸 · 조각 ${settings.layout}` }
 }
 
+function tileBundleDetail(raw: Record<string, unknown>, output: NonNullable<ReturnType<typeof readTilesetOutput>>, lowerEmpty: boolean) {
+  const detail = readTerrainDetail(raw, [output.tileWidth, output.tileHeight],
+    { upper: output.variants?.upper ?? 0, lower: output.variants?.lower ?? 0 }, lowerEmpty)
+  if (detail === null) throw new Error('tileset.json의 지형 장식 크기, 비율과 배치 규칙을 확인하세요.')
+  return detail
+}
+
+export function tileBundleDetailPng(raw: unknown): boolean {
+  const settings = tileSettings(raw)
+  const output = settings && readTilesetOutput(raw, settings)
+  const detail = output && isRecord(raw) && tileBundleDetail(raw, output, false)
+  return !!detail && detailRects(detail).length > 0
+}
+
 export function readTileBundle(kind: AixelTileKind, layout: Buffer, rawMaterials: unknown, read: (path: string) => Buffer) {
   const raw = tileMetadata(layout, 'asset.json')
   if (!isRecord(raw) || raw.version !== 1 || raw.kind !== kind ||
@@ -220,7 +241,10 @@ export function readTileBundle(kind: AixelTileKind, layout: Buffer, rawMaterials
   if (kind === 'tileset' && hasTilesetVariants(tileMetadata(inputs.get(metadata), metadata))) {
     inputs.set(TILESET_VARIANTS, read(TILESET_VARIANTS))
   }
-  const motion = kind === 'tileset' ? readTilesetMotion(tileMetadata(inputs.get(metadata), metadata)) : undefined
+  if (kind === 'tileset' && tileBundleDetailPng(tileMetadata(meta, metadata))) {
+    inputs.set(TERRAIN_DETAIL_PNG, read(TERRAIN_DETAIL_PNG))
+  }
+  const motion = kind === 'tileset' ? readTilesetMotion(tileMetadata(meta, metadata)) : undefined
   if (motion) for (const path of Object.values(motion.files)) inputs.set(path, read(path))
   return { kind, inputs, palette, materials, ...checkTileFiles(kind, inputs, materials) }
 }

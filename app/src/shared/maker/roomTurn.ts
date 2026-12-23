@@ -96,6 +96,10 @@ export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSe
   const { pictures: _pictures, ...rest } = room
   const view: RoomPlacement = {
     ...rest, ...ground,
+    ...(room.terrainDetailEdits && { terrainDetailEdits: {
+      hidden: room.terrainDetailEdits.hidden?.map(entry => ({ ...entry, at: cell(entry.at) })),
+      pinned: room.terrainDetailEdits.pinned?.map(entry => ({ ...entry, at: cell(entry.at) }))
+    } }),
     exits: room.exits.map((exit) => ({ ...exit, cell: cell(exit.cell) })),
     actors: room.actors.map((actor) => ({ ...actor, at: rounded(turnRoomPixel(room, actor.at, r)) })),
     ...(room.rest && { rest: rounded(turnRoomPixel(room, room.rest, r)) }),

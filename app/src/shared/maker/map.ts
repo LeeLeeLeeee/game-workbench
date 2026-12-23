@@ -1,3 +1,4 @@
+import { readTerrainDetailEdits, type TerrainDetailEdits } from './terrainDetail'
 import { quarterBoxGeometry } from './quarterBoxWalls'
 import { BOX_WALL_ROLES } from './boxWalls'
 import heightRules from './heightRules.json'
@@ -153,6 +154,7 @@ export interface MapV2 extends MapLayout {
   version: 2
   tilesets: { name: string; upper: string; lower: string | null }[]
   terrainOrder?: string[]
+  terrainDetailEdits?: TerrainDetailEdits
   wallSets: { name: string; height: number; lowHeight: number; shape?: 'box' }[]
   /** Quarter box sets only. Omitted means all four walls stay high. */
   lowFrontWalls?: boolean
@@ -367,7 +369,10 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   if (v.version !== 1 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   if (v.version === 3 && !readMapHeight(v, s)) return null
   // Leave older floor and wall shadow data out of the working placement.
-  const { shadowPalette: _legacyPalette, wallShades: _legacyWallShades, heightFaceColors, ...map } = v
+  const { shadowPalette: _legacyPalette, wallShades: _legacyWallShades, heightFaceColors, terrainDetailEdits, ...map } = v
+  const detailEdits = v.version === 1 ? undefined : readTerrainDetailEdits(terrainDetailEdits, s.size)
+  if (detailEdits === null || (detailEdits && [...detailEdits.hidden ?? [], ...detailEdits.pinned ?? []].some(({ terrain }) => !ids.has(terrain)))) return null
+  if (detailEdits) map.terrainDetailEdits = detailEdits
   const colors = v.version === 3 ? readHeightFaceColors(heightFaceColors) : undefined
   if (colors) map.heightFaceColors = colors
   if (map.pictures === undefined) return map as unknown as MapOutput
