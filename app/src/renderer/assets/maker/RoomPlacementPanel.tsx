@@ -84,7 +84,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
         return <button key={name} type="button" className="room-palette-card" disabled={disabled} draggable={!disabled}
           aria-pressed={selected?.kind === kind && selected.name === name}
           aria-label={roomAssetName(room, { kind, name })}
-          title={[height?.label, footprint && image && propSizeLabel(footprint, [image.width, image.height]), actor?.aixel && `aixel ${actor.aixel.exportVersion}번째 묶음`].filter(Boolean).join(' · ') || undefined}
+          title={[height?.label, footprint && image && propSizeLabel(footprint, [image.width, image.height]), kind === 'prop' && room.props[name].layers && '움직임 있음', actor?.aixel && `aixel ${actor.aixel.exportVersion}번째 묶음`].filter(Boolean).join(' · ') || undefined}
           onClick={() => onSelect({ kind, name })}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = 'copy'

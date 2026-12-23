@@ -212,6 +212,9 @@
 .room-checks button { min-height: 26px; height: auto; border-radius: 6px; }
 .room-player-attack { min-height: 28px; }
 .room-hints > p { display: flex; gap: 10px; }
+/* 등록 미리보기가 아래를 덮는 동안에는 「확인할 것」을 위로 올려 단추를 누를 수 있게 한다 (W163) */
+.room-stage-shell:has(> .room-stage-panel) .room-hints { top: 44px; bottom: auto; }
+.room-stage-shell:has(> .room-stage-panel):has(.room-stage-alerts) .room-hints { left: 324px; }
 /* 펼친 「자세히」가 아래까지 내려오면 단추를 가리지 않게 비킨다 (W163) */
 .room-screen:has(.room-popup [aria-expanded="true"]) .room-hints > p { visibility: hidden; }
 .room-stage[data-panning], .room-stage[data-panning] * { cursor: grabbing !important; }

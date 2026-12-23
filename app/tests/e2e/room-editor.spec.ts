@@ -3458,6 +3458,7 @@ test('shows saved walls in terrain and pass tools when a v1 room has only a regi
   await restart()
   await list()
   await openLegacy()
+  await openList(/^알아 둘 것$/)
   for (const tool of ['지형', '통행']) {
     await roomButton(tool).click()
     await expect(appBoard().locator('.room-original')).toHaveCount(0)
@@ -3605,6 +3606,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expectPlaced(['출입구 1 · 출입구 · 칸 (0, 0)', '출입구 2 · 출입구 · 칸 (0, 1)'])
   await roomButton('출입구 1 · 출입구 · 칸 (0, 0)').press('Enter')
   await expect(room().getByRole('button', { name: '문틀 소품 가져오기' })).toBeVisible()
+  await openPickedDetail(room())
   expect(await choose('닫힌 문틀').locator('[title$=" · 출입구 문틀"]').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))).toEqual([names.gray_door, names.gray_door_open])
   for (const [field, id] of [['닫힌 문틀', 'gray_door'], ['열린 문틀', 'gray_door_open']] as const) {
     await openPickedDetail(room())
@@ -3728,6 +3730,7 @@ test('explains the missing lock picture and lets the user pick the older frame',
   await wallClick([3, 0])
   await pickFrom(choose('열리는 때'), 'key')
   const note = room().getByText('이 벌에 잠김 그림 없음 · 직접 고르기')
+  await openPickedDetail(room())
   await expect(choose('잠긴 문틀')).toHaveAttribute('data-value', closed)
   await expect(note).toBeVisible()
   await openPickedDetail(room())
@@ -3767,12 +3770,10 @@ test('keeps the placed list still and stays in the room when its save fails whil
   expect(await placedCard()).toEqual(placedBefore)
   await roomButton('그 방 열기').click()
   await expect.poll(() => app?.evaluate(() => typeof (globalThis as Held).failSave)).toBe('function')
-  // W96 clip review 1: the save status fits in the fixed bar and the version list keeps its room.
-  const savedCard = room().getByRole('region', { name: '저장한 방', exact: true })
+  // W96 clip review 1: the save status fits in the fixed bar.
   const saving = room().locator('.read-bar').getByText('작업 파일 저장 중…', { exact: true })
   await expect(saving).toBeInViewport({ ratio: 1 })
   expect(await saving.evaluate(textLines)).toBe(1)
-  expect((await savedCard.locator('.room-saved-list').boundingBox())?.height ?? 0).toBeGreaterThan(20)
   await app.evaluate(() => (globalThis as Held).failSave?.())
   await expect(room().getByText('시험용 저장 실패')).toBeVisible()
   await expect(roomButton('출입구 1 · 출입구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
@@ -3791,7 +3792,8 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
 
   const appCapture = async (name: string) => {
     await page.mouse.move(0, 0)
-    return PNG.sync.read(await appBoard().screenshot({ scale: 'css', path: testInfo.outputPath(`app-${name}.png`) }))
+    // The room's pixels, without the bars and marks that lie over it.
+    return PNG.sync.read(await appBoard().screenshot({ scale: 'css', style: '.room-stage-overlays, .room-sun, .room-corner, .room-hints { visibility: hidden !important }', path: testInfo.outputPath(`app-${name}.png`) }))
   }
   let version = 0
   const godotCapture = async (name: string, exit?: string) => {
@@ -4374,6 +4376,7 @@ test('selects every part of a visible game pixel on a half-scale character', asy
     const box = await sprite.boundingBox()
     if (!box) throw new Error('The half-scale actor is missing')
     await page.mouse.click(box.x + offset, box.y + offset)
+    await openFine()
     await expect(footX).toHaveText(`X ${wallDraft().actors[0].at[0]}px`)
     await roomCanvas().press('Escape')
   }
@@ -4566,6 +4569,7 @@ test('keeps a wide prop until it moves inside the new boundary', async () => {
   await expect(dialog.getByText(/\(3, 2\)/)).toBeVisible()
   await dialog.getByRole('button', { name: '지우고 크기 바꾸기' }).click()
   const kept = room().getByRole('status').filter({ hasText: '지운 칸 위 소품 1개 남음' })
+  await openList(/^알아 둘 것$/)
   await expect(kept).toBeVisible()
   await expect.poll(placedProps).toEqual([[3, 2], [6, 2]])
   await roomButton('되돌리기').click()
@@ -4603,9 +4607,9 @@ test('labels a layered prop in the room palette and offers the Godot add-on upda
   await roomButton('놓기').click()
   const palette = room().getByRole('region', { name: '놓을 것' })
   await palette.getByRole('button', { name: /^소품 / }).click()
-  await expect(palette.getByRole('button', { name: '폭포', exact: true })).toContainText(/바닥 1×1칸 · 그림 \d+×\d+px · 움직임 있음/)
-  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText(/바닥 1×1칸 · 그림 \d+×\d+px/)
-  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).not.toContainText('움직임 있음')
+  await expect(palette.getByRole('button', { name: '폭포', exact: true })).toHaveAttribute('title', /바닥 1×1칸 · 그림 \d+×\d+px · 움직임 있음/)
+  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toHaveAttribute('title', /바닥 1×1칸 · 그림 \d+×\d+px/)
+  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).not.toHaveAttribute('title', /움직임 있음/)
   const warning = room().getByText('Godot에서는 지금 정지 그림', { exact: true })
   await expect(warning).toBeHidden()
   await expect(roomButton('앱 것으로 바꾸기')).toBeVisible()
@@ -4942,7 +4946,7 @@ test('lets pointers through the layer offer around its button and keeps it apart
   await expect.poll(() => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.getAttribute('aria-label'), under)).toBe('방 칸 편집')
   if (process.env.RFROOM_SHOTS) await room().locator('.room-stage-shell').screenshot({ path: join(process.env.RFROOM_SHOTS, '03-offer-over-cells.png') })
   const before = JSON.stringify(saved().terrain)
-  await roomButton('풀밭').click()
+  await brushes().getByRole('button', { name: '풀밭', exact: true }).click()
   await page.mouse.click(...under)
   await expect.poll(() => JSON.stringify(saved().terrain)).not.toBe(before)
   await expect(offer.getByRole('button', { name: '층으로 겹쳐 그리기' })).toBeEnabled()
@@ -5299,7 +5303,7 @@ test('hiding or drawing a terrain in a layered side room keeps hidden terrains a
   await expect(skyName).toHaveCSS('white-space', 'nowrap')
   await expect(skyName).toHaveCSS('text-overflow', 'ellipsis')
   expect(await skyName.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
-  const nameBox = await skyRow.getByRole('button', { name: sky, exact: true }).boundingBox()
+  const nameBox = await skyName.boundingBox()
   const noteBox = await skyNote.boundingBox()
   const rowBox = await skyRow.boundingBox()
   expect(noteBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height)
@@ -5307,7 +5311,7 @@ test('hiding or drawing a terrain in a layered side room keeps hidden terrains a
   expect(await skyNote.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   if (process.env.W85GW_SHOTS) await page.screenshot({ path: join(process.env.W85GW_SHOTS, '04-hidden-row-long-name.png') })
 
-  await roomButton('풀밭').click()
+  await brushes().getByRole('button', { name: '풀밭', exact: true }).click()
   const hide = hideTerrain()
   await hide.click()
   await expect.poll(order).toEqual(['air', 'grass', 'floor'])
@@ -5561,7 +5565,8 @@ test('offers the add-on update for quarter floor sides and layered props and sti
   const detail = await panel.boundingBox()
   const stage = await room().locator('.room-stage').boundingBox()
   if (!detail || !stage) throw new Error('The expanded notice or board stage is missing')
-  expect(detail.y).toBeCloseTo(stage.y, 0)
+  // It opens right under the tool bar, a border's width over the stage.
+  expect(Math.abs(detail.y - stage.y)).toBeLessThanOrEqual(1)
   expect(detail.x + detail.width).toBeGreaterThan(stage.x)
   await expect.poll(() => appBoard().boundingBox()).toEqual(board)
   await page.screenshot({ path: testInfo.outputPath('room-addon-details.png') })

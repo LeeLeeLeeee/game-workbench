@@ -61,7 +61,7 @@ export function RoomPictureDock({ cards, room, pictures, sources, name, active, 
         </button>
       })}
       {pictures.length > 0 && <span className="room-dock-line">놓은 그림</span>}
-      {pictures.map(({ id, layer }) => <button key={id} type="button" className="room-palette-card" aria-pressed={id === active} onClick={() => onPick(id)}>
+      {pictures.map(({ id, layer }) => <button key={id} type="button" className="room-palette-card" aria-label={name(id)} aria-pressed={id === active} onClick={() => onPick(id)}>
         {sources[id]?.image && <RoomThumb image={sources[id].image} size={48} />}
         <span className="room-palette-text"><strong>{name(id)}</strong><span>{layer === 'back' ? '방 뒤' : '방 앞'}</span></span>
       </button>)}
@@ -122,9 +122,11 @@ export function RoomPictureControls({ picture, shown, source, name, box, zoom, b
   const speedAt: Point = [middle[0] - (SPEED_REST + SPEED_REACH) / 2, Math.min(middle[1] + 40, bounds.height - 40)]
   const cut = shown.crop && `${shown.crop[2]}×${shown.crop[3]}만 씀`
   const live = grip === 'corner' ? `${width}×${height}px` : grip === 'speed' || !grip ? '' : shown.repeat ? '옆으로 이어짐' : cut ?? '그림 전체'
+  // Half a grip's size: around a small picture the grips stand outside it, or none of it is left to drag.
+  const asideX = box.width < 72 ? 12 : 0, asideY = box.height < 72 ? 12 : 0
   const place: Record<PictureEdge, { left: number; top: number; width?: number; height?: number }> = {
-    left: { left: box.x, top, height: bottom - top }, right: { left: box.x + box.width, top, height: bottom - top },
-    top: { left, top: box.y, width: right - left }, bottom: { left, top: box.y + box.height, width: right - left }
+    left: { left: box.x - asideX, top, height: bottom - top }, right: { left: box.x + box.width + asideX, top, height: bottom - top },
+    top: { left, top: box.y - asideY, width: right - left }, bottom: { left, top: box.y + box.height + asideY, width: right - left }
   }
   const seen = { left: box.x >= -2, right: box.x + box.width <= bounds.width + 2, top: box.y >= -2, bottom: box.y + box.height <= bounds.height + 2 }
   return <>
@@ -137,7 +139,7 @@ export function RoomPictureControls({ picture, shown, source, name, box, zoom, b
         {...grab(edge, (dx, dy) => pull((sideways ? dx : dy) / zoom), (dx, dy) => pull(!sideways ? dy : dx * (edge === 'left' ? -1 : 1) > 0 ? dx * 9 : dx))} />
     })}
     {!picture.prop && seen.right && seen.bottom && <StageGrip className="room-picture-corner" label="모서리 · 끌면 크기가 바뀜"
-      style={{ left: box.x + box.width, top: box.y + box.height }}
+      style={{ left: box.x + box.width + asideX, top: box.y + box.height + asideY }}
       {...grab('corner', (dx) => resizePicture(picture, image, drawnWidth(picture, image) + dx / zoom), (dx) => resizePicture(picture, image, drawnWidth(picture, image) + dx * 4))} />}
     {live && <span className="room-picture-live" role="status" style={{ left: middle[0], top: middle[1] }}>{live}</span>}
     <StageGrip className="room-picture-speed" label={`움직이는 빠르기 · ${speedText(speed)}`} style={{ left: speedAt[0], top: speedAt[1], width: reach }}
