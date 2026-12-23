@@ -1,12 +1,12 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
-const APP_DIR = join(__dirname, '..', '..')
 const ASSET_ID = 'darakbang_sangja'
 const ASSET_NAME = '다락방 상자'
 
@@ -19,7 +19,7 @@ test('게임 설정 applies and persists genre presets while keeping registered 
     games: [{ id: 'fresh', path: game, name: 'Fresh', godotPath: null }],
     godotPath: null, last: { gameId: 'fresh', tab: 'assets', item: null }, agents: MANUAL_AGENTS
   }
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let app: ElectronApplication | undefined
   try {
     mkdirSync(userData)
     mkdirSync(join(game, '.workbench'), { recursive: true })
@@ -38,11 +38,7 @@ test('게임 설정 applies and persists genre presets while keeping registered 
       version: 1, kind: 'item', displayName: ASSET_NAME,
       motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } }
     }))
-    const env: Record<string, string> = {}
-    for (const [key, value] of Object.entries(process.env)) {
-      if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-    }
-    app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+    app = await launchApp(userData)
     const page = await app.firstWindow()
     const openSettings = page.getByRole('button', { name: '게임 설정', exact: true })
     const settings = page.getByRole('dialog')

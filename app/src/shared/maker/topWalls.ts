@@ -73,8 +73,6 @@ const role = (name: string): TopWallRole => {
   if (!found) throw new Error(`topWallRules.json의 조각 이름을 읽을 수 없습니다: ${name}`)
   return found
 }
-/** Roles that may draw in the part of a `frontHeight` 2 piece above its cell; the others leave it clear. */
-export const TOP_WALL_RAISED: readonly TopWallRole[] = rules.raised.map(role)
 
 export function topWallRoom(grid: TopWallGrid): TopWallRoom {
   const [width, height] = grid.size

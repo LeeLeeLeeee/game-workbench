@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig, Attempt, GymFailure, RunMeta, RunResult } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -73,8 +74,7 @@ os.execve(binary, [binary, *sys.argv[1:]], env)
   const config: AppConfig = { games: [{ id: 'knights', name: 'Pixel Knights', path: game, godotPath: null }], godotPath: godot,
     agents: MANUAL_AGENTS, last: { gameId: 'knights', tab: 'logic', item: 'coyote_time' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, WB_TEST_GODOT_BINARY: GODOT, WB_TEST_GODOT_LOG: join(root, 'godot-calls.jsonl') } })
+  app = await launchApp(userData, { env: { WB_TEST_GODOT_BINARY: GODOT, WB_TEST_GODOT_LOG: join(root, 'godot-calls.jsonl') } })
   page = await app.firstWindow()
 })
 

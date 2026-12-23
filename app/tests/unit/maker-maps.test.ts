@@ -10,7 +10,7 @@ import { createAsset, getMake, listMapAssets, pickCandidate, previewRequests, re
 import { readRoomDoodle, roomDoodlePreview, saveRoomDoodle } from '../../src/main/maker/roomDoodle'
 import { makeEntries, makeTarget } from '../../src/main/maker/agentTarget'
 import { registeredDirectory, registerMake } from '../../src/main/assets/transfer'
-import { checkLabel, gateName, reviewEditKey, userMessage } from '../../src/renderer/assets/maker/helpers'
+import { checkLabel, reviewEditKey, userMessage } from '../../src/renderer/assets/maker/helpers'
 import { emptyDecisions, parseDecisions, parseSpec, type MapSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { appendDecision, confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
 import { isMapFix, isMapSettings, mapCanvas, mapCellAt, mapCellPosition, mapFixProblem, mapLine, mapSizeProblem, mapTerrainName, readMapOutput, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
@@ -139,7 +139,6 @@ describe('map requests and stages', () => {
   it('keeps map names in failure messages and request labels', () => {
     expect(stageLabel('02-pixel', 'map')).toBe('칸 색상표')
     expect(requestStepLabel('02-pixel', 'map')).toBe('칸 색상표')
-    expect(gateName('05-map', 'map')).toBe('배치 초안 확정')
     expect(userMessage('02-pixel 실패: 02 결과를 확인하세요', MAP_STEPS, 'map')).toBe('칸 색상표 실패: 칸 색상표 결과를 확인하세요')
   })
 

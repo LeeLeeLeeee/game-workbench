@@ -1,7 +1,7 @@
 // One rule for exits the editor named (exit_2) against names the user typed (R1d). room_links.gd door_name uses the
 // same rule in play; room-objects.test.ts checks that side with the same cases (exit_1 → 「문」, back → 「「back」 문」).
 import { describe, expect, it } from 'vitest'
-import { isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitMention, roomExitNameReserved, roomExitNames, roomExitRoomMissing, roomLinkedExitIds, type RoomLinkRoom } from '../../src/shared/maker/room'
+import { isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitMention, roomExitNameReserved, roomExitNames, roomExitRoomMissing, type RoomLinkRoom } from '../../src/shared/maker/room'
 import { picksIn } from '../fixtures/room-picks'
 
 describe('exit names', () => {
@@ -31,7 +31,7 @@ describe('exit names', () => {
   it('does not give a new exit a name another room still links to', () => {
     expect(nextRoomExitId(new Set())).toBe('exit_1')
     expect(nextRoomExitId(new Set(['exit_1', 'exit_2']))).toBe('exit_3')
-    expect(nextRoomExitId(roomLinkedExitIds([{ room: 'top', title: '위 방', exit: 'exit_1', to: 'exit_1' }]))).toBe('exit_2')
+    expect(nextRoomExitId(new Set(['exit_1']))).toBe('exit_2')
   })
 
   // W99 g1 review 1: a typed name is refused when a removed exit or another room's link holds it, unless this exit held it.

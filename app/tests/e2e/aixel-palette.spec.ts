@@ -1,12 +1,13 @@
 // 게임 설정 › 게임 팔레트 › aixel 팔레트 (aixel docs/contracts/palettes.md 6절): pick a library palette, see a newer
 // version announced in the settings and on the asset list, and update the game copy by hand.
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const json = (file: string, value: unknown): void => {
   mkdirSync(join(file, '..'), { recursive: true })
@@ -46,12 +47,7 @@ test('aixel 팔레트를 고르고 새 판을 알림에서 갱신한다', async 
     const file = join(library, 'profiles/fresh.json')
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   }
-
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  }
-  const app = await electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: userData } })
+  const app = await launchApp(userData)
   try {
     const page = await app.firstWindow()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()

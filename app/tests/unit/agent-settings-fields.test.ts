@@ -1,66 +1,31 @@
 // 2026-11-17: 설정's model fields are selects filled from each CLI's list (목록 새로 받기), with the saved value kept when the
 // list lacks it and 직접 입력… for any other name. The component runs with a small hook stand-in (no DOM).
-import { cloneElement, createElement, isValidElement, type ReactElement } from 'react'
+import { cloneElement, createElement, isValidElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../src/shared/agents'
 import { AgentSettingsDescription, Destination } from '../../src/renderer/ui/AgentDestination'
 import { TeamHandoff } from '../../src/renderer/ui/TeamHandoff'
 import { AgentSettingsFields } from '../../src/renderer/settings/AgentSettingsFields'
+import { resetHooks, settleRender } from '../fixtures/react-hooks'
+import { elements, textOf, type Element } from '../fixtures/react-tree'
 
-type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
-type Instance = { slots: Slot[]; alive: boolean }
-const hooks = vi.hoisted(() => ({ cursor: 0, instance: null as Instance | null, effects: [] as (() => void)[], dirty: false }))
-vi.mock('react', async (original) => {
-  const slot = (): Slot => hooks.instance!.slots[hooks.cursor++] ??= {}
-  return { ...await original<typeof import('react')>(),
-    useRef: () => { const s = slot(); return s.value ??= { current: null } },
-    useId: () => { const s = slot(); s.value ??= 'f'; return s.value },
-    useState: (initial: unknown) => {
-      const state = slot(), instance = hooks.instance!
-      if (!('value' in state)) state.value = typeof initial === 'function' ? initial() : initial
-      return [state.value, (next: unknown) => {
-        if (!instance.alive) return
-        state.value = typeof next === 'function' ? next(state.value) : next; hooks.dirty = true
-      }]
-    },
-    useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
-      const state = slot()
-      if (deps && state.deps && deps.length === state.deps.length && deps.every((d, i) => Object.is(d, state.deps![i]))) return
-      state.deps = deps
-      hooks.effects.push(() => { state.cleanup?.(); state.cleanup = fn() || undefined })
-    }
-  }
-})
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns
+}))
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Spinner: 'span' }))
 
-type Element = ReactElement<Record<string, unknown>>
 let showTeam: boolean
 let tree: unknown
 function render(): void {
-  for (let n = 0; n < 10; n++) {
-    hooks.dirty = false; hooks.cursor = 0
-    const walk = (node: unknown): unknown => {
-      if (Array.isArray(node)) return node.map(walk)
-      if (!isValidElement<Record<string, unknown>>(node)) return node
-      if (node.type === AgentSettingsFields) return walk(AgentSettingsFields({}))
-      return cloneElement(node, {}, walk(node.props.children) as never)
-    }
-    tree = showTeam ? TeamHandoff({ prompt: '작업 지시' }) : walk(createElement(AgentSettingsFields))
-    for (const effect of hooks.effects.splice(0)) effect()
-    if (!hooks.dirty) return
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk)
+    if (!isValidElement<Record<string, unknown>>(node)) return node
+    if (node.type === AgentSettingsFields) return walk(AgentSettingsFields({}))
+    return cloneElement(node, {}, walk(node.props.children) as never)
   }
-  throw new Error('render did not settle')
+  tree = settleRender(() => showTeam ? TeamHandoff({ prompt: '작업 지시' }) : walk(createElement(AgentSettingsFields)))
 }
 const settle = async (): Promise<void> => { for (let n = 0; n < 10; n++) { await Promise.resolve(); render() } }
-function elements(root: unknown): Element[] {
-  if (Array.isArray(root)) return root.flatMap((child: unknown) => elements(child))
-  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children)] : []
-}
-function textOf(root: unknown): string {
-  if (Array.isArray(root)) return root.map(textOf).join('')
-  if (isValidElement<Record<string, unknown>>(root)) return textOf(root.props.children)
-  return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
-}
 /** The field a `<label>` names, or the one with that aria-label; undefined when not shown. */
 function field(label: string): Element | undefined {
   const nodes = elements(tree)
@@ -69,7 +34,7 @@ function field(label: string): Element | undefined {
   const named = nodes.find((node) => node.type === 'label' && textOf(node) === label)
   return named && nodes.find((node) => node.props.id === named.props.htmlFor)
 }
-const options = (label: string): string[] => elements(field(label)).filter((node) => node.type === 'option').map(textOf)
+const options = (label: string): string[] => elements(field(label)).filter((node) => node.type === 'option').map((node) => textOf(node))
 const help = (label: string): string => textOf(elements(tree).find((node) => node.props.id === field(label)?.props['aria-describedby']))
 const button = (): Element => elements(tree).find((node) => node.type === 'button')!
 const choose = (label: string, value: string): void => { (field(label)!.props.onChange as (e: { target: { value: string } }) => void)({ target: { value } }); render() }
@@ -95,13 +60,13 @@ const api = {
 }
 
 beforeEach(() => {
-  hooks.instance = { slots: [], alive: true }; hooks.effects = []; vi.clearAllMocks()
+  resetHooks(); vi.clearAllMocks()
   settings = { ...DEFAULT_AGENT_SETTINGS, claudeModel: 'my-model' }
   showTeam = false
   kept = KEPT; refreshed = []
   vi.stubGlobal('window', Object.assign(new EventTarget(), { wb: api }))
 })
-afterEach(() => { hooks.instance!.alive = false; vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals() })
 
 describe('the model select', () => {
   it('lists the kept models, keeps a saved one the list lacks, and runs nothing on opening', async () => {

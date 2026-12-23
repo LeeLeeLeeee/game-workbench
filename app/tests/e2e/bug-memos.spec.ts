@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { AppConfig, Attempt, GymFailure, RunMeta } from '../../src/shared/types'
 import type { BugMemo } from '../../src/shared/bugMemos'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -39,8 +40,7 @@ test.beforeAll(async () => {
   const config: AppConfig = { games: [{ id: 'bugs', path: game, name: '버그 메모 검사', godotPath: null }], godotPath: GODOT,
     agents: MANUAL_AGENTS, last: { gameId: 'bugs', tab: 'logic', item: 'coyote_time' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))

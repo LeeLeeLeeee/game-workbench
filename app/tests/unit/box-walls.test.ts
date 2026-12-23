@@ -17,7 +17,7 @@ import {
   type TopWallGrid, type TopWallSet
 } from '../../src/shared/maker/topWalls'
 import { readExitFrameFields } from '../../src/shared/maker/prop'
-import { boxWallPictureSizes, isTopWallJson, readBoxWallOutput, readTopWallOutput, wallFormat, wallOutputSizes } from '../../src/shared/maker/wall'
+import { boxWallPictureSizes, readBoxWallOutput, readTopWallOutput, wallFormat, wallOutputSizes } from '../../src/shared/maker/wall'
 
 /**
  * `#` box wall, `n` box wall of another set, `f` 「앞면만」 wall (W93), `D` exit with a door frame,
@@ -231,7 +231,6 @@ describe('wall.json formats', () => {
   })
 
   it('is refused by the readers made before it, never read as a 「앞면만」 or quarter set', () => {
-    expect(isTopWallJson(box())).toBe(false)
     expect(readTopWallOutput(box())).toBeNull()
     expect(wallOutputSizes(box(), { view: 'quarter', tileSize: 32, height: 2, layout: 6 })).toBeNull()
     expect(readBoxWallOutput(front)).toBeNull()

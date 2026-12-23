@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +6,7 @@ import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 import { newMapRoom } from '../fixtures/game-map'
 
 test('게임 설정 saves production settings and supplies the palette to the room form', async () => {
@@ -47,11 +48,7 @@ test('게임 설정 saves production settings and supplies the palette to the ro
   }))
   const otherPalette = join(root, 'two-colors.gpl')
   writeFileSync(otherPalette, 'GIMP Palette\n0 0 0\n255 255 255\n')
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  }
-  const app = await electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: userData } })
+  const app = await launchApp(userData)
   try {
     const page = await app.firstWindow()
     const capture = async (name: string) => {
@@ -210,9 +207,7 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
   const sentinel = join(occupied, 'notes.txt')
   writeFileSync(join(existing, 'project.godot'), existingProject)
   writeFileSync(sentinel, 'keep')
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-    entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-  const launch = () => electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: userData } })
+  const launch = () => launchApp(userData)
   let app = await launch()
   try {
     const pick = (folder: string) => app.evaluate(({ dialog }, picked) => {

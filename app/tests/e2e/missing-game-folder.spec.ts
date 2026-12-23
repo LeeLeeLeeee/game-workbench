@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const missingTitle = '게임 폴더를 찾을 수 없습니다'
 const project = '[application]\nconfig/name="온보딩"\n'
@@ -28,9 +29,8 @@ async function openWorkbench() {
     last: { gameId: 'onboarding', tab: 'todo', item: null }
   }
   writeFileSync(configFile, JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'ELECTRON_RENDERER_URL'))
   try {
-    const app = await electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: userData } })
+    const app = await launchApp(userData)
     return { app, root, missing, moved, config, configFile }
   } catch (error) {
     rmSync(root, { recursive: true, force: true })

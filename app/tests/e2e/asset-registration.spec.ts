@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { copyLegacyRoomMake, copyRoomExample, legacyRoom, placementPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -28,9 +29,7 @@ const roomTest = test.extend<{ room: { game: string; open: () => Promise<Page> }
         godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'room', tab: 'assets', item: null } }
       writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
       await use({ game, open: async () => {
-        const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-          entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-        app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+        app = await launchApp(userData)
         const page = await app.firstWindow()
         await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${legacyRoom}"]`).click()
         return page

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import rules from '../../src/shared/maker/topWallRules.json'
 import { TOP_DOOR_SET, TOP_WALL_COLOURS, TOP_WALL_SET, topDoorName, topWallFixture } from '../fixtures/top-wall'
 import {
-  exitWallSide, TOP_WALL_RAISED, TOP_WALL_REQUIRED, TOP_WALL_ROLES, topWallPiece, topWallPieces, topWallRole, topWallRoom, type TopWallGrid
+  exitWallSide, TOP_WALL_REQUIRED, TOP_WALL_ROLES, topWallPiece, topWallPieces, topWallRole, topWallRoom, type TopWallGrid
 } from '../../src/shared/maker/topWalls'
 
 /**
@@ -39,8 +39,8 @@ describe('topWallRules.json', () => {
   })
 
   it('lets the walls that run east–west over floor draw above their cell, and no others', () => {
-    expect(TOP_WALL_RAISED).toEqual(expect.arrayContaining(['top', 'outer-top-left', 'inner-top-right', 'tee-down', 'cross']))
-    for (const low of ['bottom', 'left', 'right', 'outer-bottom-left', 'inner-bottom-right'] as const) expect(TOP_WALL_RAISED).not.toContain(low)
+    expect(rules.raised).toEqual(expect.arrayContaining(['top', 'outer-top-left', 'inner-top-right', 'tee-down', 'cross']))
+    for (const low of ['bottom', 'left', 'right', 'outer-bottom-left', 'inner-bottom-right'] as const) expect(rules.raised).not.toContain(low)
   })
 })
 

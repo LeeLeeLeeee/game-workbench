@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,10 +7,10 @@ import { createBlankRoom } from '../../src/main/maker/roomEditor'
 import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
 import type { CharacterSettings } from '../../src/shared/characterSettings'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
+import { launchApp } from '../fixtures/launch'
 
 // 캐릭터 무대: what the game does with a character is set by dragging on its picture; the pictures themselves are in 「그림 살피기」.
 
-const APP_DIR = join(__dirname, '..', '..')
 let root = '', game = ''
 let app: ElectronApplication, page: Page
 
@@ -47,8 +47,7 @@ const stage = (): Locator => page.getByRole('region', { name: '캐릭터', exact
 const button = (name: string | RegExp): Locator => stage().getByRole('button', { name })
 
 async function launch(size: [number, number] = [1440, 900]): Promise<void> {
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: join(root, 'user') } })
+  app = await launchApp(join(root, 'user'))
   page = await app.firstWindow()
   await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), size)
 }

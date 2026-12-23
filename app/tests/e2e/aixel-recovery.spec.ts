@@ -1,7 +1,7 @@
 // 설치가 끊긴 뒤 다시 열면 복구 (M3-import-ui review 4): two aixel imports are cut off on disk before the app starts.
 // The app recovers both at startup (recoverAixelImports, M3-merge) and the import screen says which finished and which
 // rolled back, even though another asset is the one picked.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,6 +10,7 @@ import * as core from '../../src/main/assets/aixelImport'
 import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
+import { launchApp } from '../fixtures/launch'
 import { captureDir } from '../fixtures/test-run'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -74,9 +75,7 @@ test.beforeEach(async () => {
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   mkdirSync(SHOTS, { recursive: true })
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))

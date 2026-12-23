@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { openAssetPictures } from '../fixtures/asset-pictures'
 
 // F1 re-review 2 P2-2: quitting the app while an effect save waits still saves it (temp copy of sprite-lab's bat_cave).
@@ -24,9 +25,7 @@ test('quitting right after an edit waits for the effect save', async () => {
     mkdirSync(userData)
     const config: AppConfig = { games: [{ id: 'quit', path: game, name: 'Quit', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'quit', tab: 'assets', item: null } }
     writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-    const env: Record<string, string> = {}
-    for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-    const app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+    const app = await launchApp(userData)
     const page = await app.firstWindow()
     await openAssetPictures(page, 'bat_cave')
     const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })

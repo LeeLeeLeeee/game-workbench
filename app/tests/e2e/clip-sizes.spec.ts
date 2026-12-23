@@ -1,6 +1,6 @@
 // W96 clip: buttons and words that were cut, pushed out of the window or wrapped letter by letter, measured on the
 // representative screens at the five window sizes, from the smallest (1100×720) up. Each check names what it reads.
-import { _electron as electron, expect, test, type CDPSession, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type CDPSession, type ElectronApplication, type Page } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,7 @@ import { IPC } from '../../src/shared/ipc'
 import type { TodoView } from '../../src/shared/todo'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab')
@@ -74,9 +75,7 @@ test.beforeAll(async () => {
     { id: 'short', path: short, name: SHORT_NAME, godotPath: null }], godotPath: null, agents: MANUAL_AGENTS,
     last: { gameId: 'clip', tab: 'skills', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-    entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   cdp = await page.context().newCDPSession(page)
@@ -91,7 +90,7 @@ test.afterAll(async () => {
 async function size(width: number, height: number): Promise<void> {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
   await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
-  await page.waitForTimeout(150)
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 }
 
 /** Elements that hide part of their text sideways or below (overflow hidden; a line clamp cuts on purpose), with how much. */

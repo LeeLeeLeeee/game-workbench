@@ -139,11 +139,6 @@ export function roomExitMention(id: string, ids: string[], names: string[]): str
   return names[ids.indexOf(id)] ?? '출입구'
 }
 
-/** The exit names of this room other rooms' links name. A new exit does not take one, or that link would lead to it. */
-export function roomLinkedExitIds(links: RoomLinkHere[]): Set<string> {
-  return new Set(links.map(({ to }) => to))
-}
-
 /** A typed exit name is refused when it is reserved (a removed exit's, another room's link's), unless this exit held it. */
 export function roomExitNameReserved(id: string, reserved: ReadonlySet<string>, held: ReadonlySet<string>): boolean {
   return reserved.has(id) && !held.has(id)

@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +6,7 @@ import type { AppConfig } from '../../src/shared/types'
 import { skillDefinition, withDelivery, type SkillFile } from '../../src/shared/playAssets'
 import type { SoundFile } from '../../src/shared/sounds'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 declare global {
   interface Window { soundPlayback: { starts: number[]; stops: number } }
@@ -63,8 +64,7 @@ test.beforeAll(async () => {
   const config: AppConfig = { games: [{ id: 'sounds', path: game, name: '소리 검사', godotPath: null }], godotPath: null,
     agents: MANUAL_AGENTS, last: { gameId: 'sounds', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   // Observe Web Audio calls, never claim that the OS played an audible sound.
   await page.addInitScript(() => {

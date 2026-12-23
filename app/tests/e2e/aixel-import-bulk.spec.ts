@@ -1,13 +1,14 @@
 // M53 review: many big 스킬 그림 묶음 must not hold back the import list or another bundle's import plan. Effect row
 // thumbnails read their sheets only once the row is in view, one row at a time.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
 import { newEffectLayer } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -82,9 +83,7 @@ test.beforeAll(async () => {
     godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: null }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))

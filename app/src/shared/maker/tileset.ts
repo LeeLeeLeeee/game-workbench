@@ -5,7 +5,6 @@ import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileS
 import type { Point } from './projection'
 
 export type TilesetLayout = 16 | 47
-export const TILESET_MATERIAL_LABELS = { upper: '위 재질(땅)', lower: '아래 재질(빈 곳)' } as const
 
 const TILESET_MATERIAL_DESCRIPTION_LIMIT = 200
 
@@ -98,25 +97,6 @@ export const tilesetMaterialProblem = ({ upper, lower }: TilesetSettings): strin
 export const tilesetMaterialsReady = (settings: TilesetSettings): boolean => [settings.upper, settings.lower].every((m) => m.source === 'asset' || m.description.trim() !== '') && tilesetMaterialProblem(settings) === null
 export const tilesetMasks = (layout: TilesetLayout): readonly number[] => rules.layouts[layout]
 export const ISLAND = rules.island
-
-const DIRECTION_LABELS: Readonly<Record<string, string>> = {
-  N: '위', NE: '오른쪽 위', E: '오른쪽', SE: '오른쪽 아래',
-  S: '아래', SW: '왼쪽 아래', W: '왼쪽', NW: '왼쪽 위'
-}
-
-const QUARTER_DIRECTION_LABELS: Readonly<Record<string, string>> = {
-  TOP_CORNER: '위', TOP_RIGHT_SIDE: '오른쪽 위', RIGHT_CORNER: '오른쪽', BOTTOM_RIGHT_SIDE: '오른쪽 아래',
-  BOTTOM_CORNER: '아래', BOTTOM_LEFT_SIDE: '왼쪽 아래', LEFT_CORNER: '왼쪽', TOP_LEFT_SIDE: '왼쪽 위'
-}
-
-export function tilesetConnectionLabel(layout: TilesetLayout, mask: number | null, view: CameraView = 'top-down'): string {
-  if (mask === null) return TILESET_MATERIAL_LABELS.lower
-  const directions = (layout === 16 ? rules.corners : rules.neighbors)
-    .filter(({ bit }) => (mask & bit) !== 0)
-    .map(({ name, godotQuarter }) => view === 'quarter' ? QUARTER_DIRECTION_LABELS[godotQuarter] : DIRECTION_LABELS[name])
-  if (directions.length === 0) return layout === 16 ? '네 귀퉁이가 빈 곳' : '이웃에 땅 없음'
-  return `${directions.join(', ')}${layout === 16 ? ' 귀퉁이가 땅' : '에 땅'}`
-}
 
 export function normalizeBlob(mask: number): number {
   let result = mask & 255

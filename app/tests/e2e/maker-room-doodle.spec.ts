@@ -1,5 +1,5 @@
 import { legacyStaticSpec } from '../fixtures/maker'
-import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,10 +8,10 @@ import { PNG } from 'pngjs'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 import { setGamePalette } from '../fixtures/rooms'
 import { newMapRoom } from '../fixtures/game-map'
 
-const APP_DIR = join(__dirname, '..', '..')
 const TERRAIN_LABEL = '아주 어두운 갱도 배경'
 const TERRAIN_DESCRIPTION = TERRAIN_LABEL + ': 검정(#0b0a0c) 위주, 희미한 불씨 주황 점 몇 개'
 
@@ -54,9 +54,7 @@ async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 's
     godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'doodle', tab: 'assets', item: null }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).flatMap(([key, value]) =>
-    key !== 'ELECTRON_RENDERER_URL' && value !== undefined ? [[key, value]] : []))
-  const app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  const app = await launchApp(userData)
   const read = (path: string) => readFileSync(join(dir, path), 'utf8')
   return { app, dir, read, close: async () => {
     await app.close()

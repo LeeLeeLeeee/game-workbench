@@ -1,7 +1,7 @@
 import { aixelEffectName } from '../../src/main/assets/aixelBundle'
 import { publishLayeredEffect } from './fixtures/aixel-effect'
 import { skillDefinition, withDelivery } from '../../src/shared/playAssets'
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { MANUAL_AGENTS } from './agents-off'
@@ -13,6 +13,7 @@ import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
+import { launchApp } from '../fixtures/launch'
 import { PREREQS } from '../fixtures/test-prereqs'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { captureDir } from '../fixtures/test-run'
@@ -27,8 +28,7 @@ let app: ElectronApplication
 let page: Page
 
 async function launch(): Promise<void> {
-  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && e[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ cwd: APP, args: ['.'], env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await resize(1440, 960)

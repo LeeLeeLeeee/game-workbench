@@ -2,8 +2,8 @@
 // on all four sides, frames doors by side and height, lowers the front walls per room (「앞벽 낮게」) and turns the view
 // by 90° with a right-button drag, still editing the right cells. Set QUARTER_WALL_ART to a folder with a real
 // walls.png (T=32, four variants) to capture the rooms with real pictures.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { openPickedDetail, pickFrom } from './room-picks'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { pickFrom } from './room-picks'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,6 +16,7 @@ import { quarterViewCell, quarterViewSize, type QuarterTurn } from '../../src/sh
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { quarterRoomWallPieces, reframeExits } from '../../src/shared/maker/roomWalls'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileImage, tileJson } from '../fixtures/aixel-tiles'
 import wallRules from '../../src/shared/maker/wallRules.json'
 import { fixturePng } from '../fixtures/png'
@@ -181,10 +182,7 @@ async function launch() {
   const config: AppConfig = { games: [{ id: 'quarter', path: game, name: 'Quarter walls', godotPath: null }], godotPath: null,
     agents: MANUAL_AGENTS, last: { gameId: 'quarter', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-    entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '.'], cwd: appDir,
-    env: { ...env, WB_USER_DATA: userData, QUIET_WINDOW: '1' } })
+  app = await launchApp(userData, { args: [`--user-data-dir=${userData}`], env: { QUIET_WINDOW: '1' } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   // The points below are game pixels: the room is shown at 1배 instead of filling the window.
