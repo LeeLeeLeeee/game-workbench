@@ -1,15 +1,22 @@
 // 주인공 바꾸기 (W179): puts another registered character where the hero stands, with the old hero's values. The room open
 // in the editor changes itself; this changes the other rooms, workbench-characters.json and the skills, and takes it back.
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { PNG } from 'pngjs'
 import type { CharacterSettings, SkillKey } from '../../shared/characterSettings'
 import type { PlayerChange, PlayerChangeRequest, PlayerChangeResult } from '../../shared/contracts/maker'
+import type { CharacterView } from '../../shared/contracts/assets'
+import { idleMotion } from '../../shared/motionUse'
 import { findSkillMotion, type SkillFile } from '../../shared/playAssets'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
+import { resizeSkill } from '../../shared/play/resizeSkill'
 import { createSkill, deleteSkill, listPlayAssets, readSkill, saveSkill } from '../assets/playAssets'
 import { getCharacter } from '../assets/scan'
 import { characterSettingsOf, readCharacterGame, saveCharacterSettings } from '../characterSettings'
 import { editMapRoom, mapRooms } from './roomEditor'
+import { visibleBounds } from './roomResources'
 
 type Setting = keyof CharacterSettings
 interface Done {
@@ -42,10 +49,25 @@ function dropSkills(game: string, skills: SkillFile[], character: string): void 
   }
 }
 
-/** The old hero's skills for the new one: its own skill of the same motion, or a copy. */
-function skillCarrier(game: string, to: string) {
+/** How tall the character's standing picture is drawn, in its own px. */
+function standingHeight(game: string, view: CharacterView | null): number | null {
+  const motion = view && idleMotion(view.motions, view.directions, view.directions?.base)
+  if (!motion) return null
+  try {
+    const { frameWidth: width, frameHeight: height } = motion.sheet
+    const image = new PNG({ width, height })
+    PNG.bitblt(PNG.sync.read(readFileSync(join(game, motion.file))), image, 0, 0, width, height, 0, 0)
+    return visibleBounds(image)?.height ?? null
+  } catch { return null }
+}
+
+/** The old hero's skills for the new one: its own skill of the same motion, or a copy made for its height. */
+function skillCarrier(game: string, from: string, to: string) {
+  const [old, next] = [getCharacter(game, from), getCharacter(game, to)]
+  const [oldHeight, height] = [standingHeight(game, old), standingHeight(game, next)]
+  const oldScale = old?.gameScale ?? 1
   const all = listPlayAssets(game).skills.flatMap(({ skill }) => skill ? [skill] : [])
-  const motions = getCharacter(game, to)?.motions
+  const motions = next?.motions
   const carried = new Map<string, string | null>()
   const made: SkillFile[] = []
   const lost: PlayerChange['lost'] = []
@@ -53,16 +75,20 @@ function skillCarrier(game: string, to: string) {
     const skill = all.find((entry) => entry.id === id)
     const lose = (why: string) => { lost.push({ name: skill?.name ?? id, why }); return null }
     if (!skill) return lose('스킬 파일 없음')
-    if (!findSkillMotion(motions, skill.motion)) return lose(`‘${skill.motion}’ 동작 없음`)
+    const motion = findSkillMotion(motions, skill.motion)
+    if (!motion) return lose(`‘${skill.motion}’ 동작 없음`)
     const taken = [...carried.values()]
     const own = all.filter((entry) => entry.version === 2 && entry.character === to && entry.motion === skill.motion && !taken.includes(entry.id) &&
       deliveryOf(entry)?.kind === deliveryOf(skill)?.kind)
     const same = own.find(({ name }) => name === skill.name) ?? own[0]
     if (same) return same.id
-    const copy = createSkill(game, { ...skill, character: to })
+    if (!oldHeight || !height) return lose('키를 잴 그림 없음')
+    const fitted = resizeSkill({ ...skill, character: to }, height * (next?.gameScale ?? oldScale) / (oldHeight * oldScale),
+      { scale: oldScale, groundY: findSkillMotion(old?.motions, skill.motion)?.groundY }, motion.groundY)
+    const copy = createSkill(game, fitted)
     if (!copy.ok) return lose(copy.message)
     // The picture of a thrown skill is kept beside the skill, and saving it writes it there.
-    if (deliveryOf(skill)?.bodyEffect) saveSkill(game, { ...skill, id: copy.id, character: to })
+    if (deliveryOf(skill)?.bodyEffect) saveSkill(game, { ...fitted, id: copy.id })
     const saved = readSkill(game, copy.id).skill
     if (saved) made.push(saved)
     return copy.id
@@ -89,7 +115,7 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
   for (const key of ['hp', 'speed', 'sight', 'shadow', 'fly', 'weapon'] as const) fill(key, old[key])
   const motions = Object.entries(old.motions ?? {}).filter(([, name]) => findSkillMotion(next.motions, name))
   if (motions.length) fill('motions', Object.fromEntries(motions))
-  const { carry, made, lost } = skillCarrier(game, to)
+  const { carry, made, lost } = skillCarrier(game, from[0], to)
   try {
     if (old.keys && !own.keys) {
       const keys = Object.entries(old.keys).flatMap(([key, skill]) => {

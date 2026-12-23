@@ -76,7 +76,7 @@ export function listRegisteredRoomMaterials(game: string, store: RegisteredMapMa
   })
 }
 
-function visibleBounds({ width, data }: PNG) {
+export function visibleBounds({ width, data }: PNG) {
   let top = -1, bottom = -1, left = width, right = 0
   for (let pixel = 0; pixel * 4 < data.length; pixel++) {
     if (data[pixel * 4 + 3] === 0) continue
