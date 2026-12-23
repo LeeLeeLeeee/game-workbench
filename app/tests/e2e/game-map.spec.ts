@@ -371,6 +371,16 @@ test('places game screen pieces on the room and keeps their anchors when reopene
   await expect.poll(() => saved().boss.width).toBeGreaterThan(200)
   expect(saved().boss.at.center).toBe(0)
 
+  // W182: what can be done with a piece never lies over the screen, and picking one does not resize it.
+  await place('보스 막대', 0.5, 0.95)
+  const size0 = (await frame.boundingBox())!, away = (await editor.getByRole('button', { name: '치우기' }).boundingBox())!
+  expect(away.y).toBeGreaterThan(size0.y + size0.height)
+  await page.screenshot({ path: testInfo.outputPath('boss-tools.png'), animations: 'disabled', scale: 'css' })
+  await page.mouse.click(...await point(0.5, 0.5))
+  await expect(editor.getByRole('button', { name: '치우기' })).toHaveCount(0)
+  expect(await frame.boundingBox()).toEqual(size0)
+  await place('보스 막대', 0.5, 0.11)
+
   await place('체력', 0.11, 0.09)
   await editor.getByRole('button', { name: '막대', exact: true }).click()
   await expect.poll(() => saved().health.style).toBe('bar')
@@ -404,6 +414,7 @@ test('places game screen pieces on the room and keeps their anchors when reopene
   await expect.poll(() => saved().damageNumbers).toBeUndefined()
   await redo.click()
   await expect.poll(() => saved().damageNumbers).toBe(true)
+  await expect(undo).toBeEnabled() // A key pressed before the save is done is left out.
   await editor.getByRole('button', { name: '피해 숫자', exact: true }).press('Control+z')
   await expect.poll(() => saved().damageNumbers).toBeUndefined()
   await expect(redo).toBeEnabled()

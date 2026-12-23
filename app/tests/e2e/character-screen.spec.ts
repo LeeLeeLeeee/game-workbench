@@ -119,6 +119,30 @@ test('동작을 키에 놓으면 스킬이 생기고, 지금 쓰던 공격도 �
   await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
 })
 
+test('W182: 만든 스킬을 바로 되돌리고 다시 하며, 고친 스킬은 지우지 않는다', async () => {
+  await launch()
+  await open('사냥꾼')
+  await expect(button('되돌리기')).toBeDisabled()
+  await button(/새 스킬/).click()
+  await page.getByRole('button', { name: '구르기', exact: true }).last().click()
+  const made = () => skillFiles().find(({ motion }) => motion === '구르기')
+  await expect.poll(made).toBeTruthy()
+  const first = made()!
+  await expect(button('되돌리기')).toBeEnabled()
+  await page.screenshot({ path: test.info().outputPath('made.png'), animations: 'disabled', scale: 'css' })
+  await button('되돌리기').click()
+  await expect.poll(made).toBeUndefined()
+  expect(skillFiles().map(({ id }) => id).sort()).toEqual(['punch', 'slash'])
+  await page.screenshot({ path: test.info().outputPath('undone.png'), animations: 'disabled', scale: 'css' })
+  await button('다시 하기').click()
+  await expect.poll(made).toEqual(first)
+
+  writeFileSync(join(game, 'assets/skills', first.id, 'skill.json'), JSON.stringify({ ...first, damage: 7 }))
+  await button('되돌리기').click()
+  await expect(stage()).toContainText('만든 뒤에 고쳐서 지우지 않았습니다')
+  expect(made()?.damage).toBe(7)
+})
+
 test('W176: 주인공의 상대는 보스보다 적이 먼저다', async () => {
   character('spear', '창병', 'enemy', 42, { 기준그림: 1, 공격: 4 }, [80, 90, 160])
   await launch()

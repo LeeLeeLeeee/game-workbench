@@ -159,6 +159,15 @@ export function setMuzzle(skill: SkillFile, x: number, y: number): SkillFile {
   return { ...setDelivery(skill, { origin }), anchors: { ...skill.anchors, [origin]: next } }
 }
 
+/** A new shot leaves from here, the hand or the middle of the body, unless a place is set. From above the ground is what
+ * a shot flies over, so there only its picture is lifted. */
+export function startShot(skill: SkillFile, at: { x: number; y: number }, view: CombatView): SkillFile {
+  const delivery = deliveryOf(skill)
+  if (delivery?.kind !== 'projectile' || delivery.origin) return skill
+  if (view === 'top') return skill.combat?.shotHeight === undefined ? setShotHeight(skill, -at.y) : skill
+  return skill.anchors?.muzzle?.length ? setDelivery(skill, { origin: 'muzzle' }) : setMuzzle(skill, at.x, at.y)
+}
+
 /** How far a shot flies stays when it gets faster. */
 export function setShotSpeed(skill: SkillFile, speed: number): SkillFile {
   const delivery = deliveryOf(skill)

@@ -138,7 +138,7 @@ func _box(piece: Dictionary, size_px: Vector2) -> Rect2:
 func _text(at: Vector2, words: String, color := Color.WHITE, font_size := 11, font: Font = null) -> void:
 	if font == null:
 		font = ThemeDB.fallback_font
-	draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size * _units, 2 * _units, Color(0, 0, 0, color.a * 0.85))
+	draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size * _units, 4 * _units, Color(0, 0, 0, color.a * 0.85))
 	draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size * _units, color)
 
 func _text_width(words: String) -> float:

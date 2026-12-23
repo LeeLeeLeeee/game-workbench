@@ -77,6 +77,19 @@ describe('the shots', () => {
     expect(stage.setShots(two, { count: 40 }).combat?.shots?.count).toBe(16)
     expect('shots' in stage.setShots(two, { count: 1 }).combat!).toBe(false)
   })
+  it('starts a new shot at the hand or the body, and leaves a place that was set', () => {
+    const at = { x: 13.6, y: -31.5 }
+    const side = stage.startShot(withDelivery(strike(), 'projectile'), at, 'side')
+    expect(stage.muzzleOf(valid(side))).toMatchObject({ x: 14, y: -31 })
+    expect(stage.startShot(side, { x: 0, y: -5 }, 'side')).toBe(side)
+    // Back to shooting after another way: the place set before.
+    expect(stage.muzzleOf(stage.startShot(withDelivery(withDelivery(side, 'melee'), 'projectile'), { x: 0, y: -5 }, 'side'))).toMatchObject({ x: 14, y: -31 })
+    const top = stage.startShot(withDelivery(strike(), 'projectile', 'top'), at, 'top')
+    expect(valid(top).combat).toMatchObject({ shotHeight: 32 })
+    expect(stage.muzzleOf(top)).toMatchObject({ x: 0, y: 0 })
+    const near = strike()
+    expect(stage.startShot(near, at, 'side')).toBe(near)
+  })
   it('writes one muzzle point, and moves the point a skill already uses', () => {
     const first = stage.setMuzzle(thrown(), 14.4, -18)
     expect(valid(first).anchors).toEqual({ muzzle: [{ frame: 0, x: 14, y: -18 }] })

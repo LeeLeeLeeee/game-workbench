@@ -23,6 +23,8 @@ const SAME_HEIGHT_TILES := 1.5 # How far above or below still counts as the same
 const APART_TILES := 0.75 # Enemies nearer to each other than this make room.
 const APART_SPEED := 160.0 # px/s at which one standing right on another gives way; less the farther apart they are.
 const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
+const ROUSED := 8.0 # s a hit keeps an enemy after a hero out of its sight: half a 640 px screen at the usual speed.
+const ROUSED_NEAR := 1.0 # s of that left once the hero is in its sight. After it an enemy loses the hero as before.
 const FLASH := Color(1, 0.35, 0.35)
 const WALK_SHOWN := 8.0 # px/s from which an enemy counts as walking; one waiting its turn behind another stands.
 const WALK_HOLD := 0.1 # s an enemy's walking picture stays after a step, so turning round at a wall does not blink.
@@ -199,7 +201,7 @@ func _set_attack(enemy: Dictionary, cells: float, reaches := true) -> String:
 	var list: Variant = CharacterSettings.attacks_at(enemy.settings, enemy.hp, enemy.max_hp)
 	if list == null:
 		return ""
-	if list.is_empty() or enemy.get("notice", cells) > enemy.stats.sight:
+	if list.is_empty() or not _in_mind(enemy, enemy.get("notice", cells)):
 		return "away"
 	var chosen := CharacterSettings.attack_at(list, cells) if reaches else {}
 	for entry: Dictionary in enemy.plays:
@@ -207,6 +209,15 @@ func _set_attack(enemy: Dictionary, cells: float, reaches := true) -> String:
 			_strike(enemy, entry.play)
 			return "strike"
 	return "near"
+
+## Whether the hero, this many cells away, is in the enemy's sight or hit it a moment ago from out of it. A body and
+## its hands are roused as one.
+func _in_mind(enemy: Dictionary, cells: float) -> bool:
+	var whole := _whole(enemy)
+	if cells > enemy.stats.sight:
+		return _clock < whole.roused_until
+	whole.roused_until = minf(whole.roused_until, _clock + ROUSED_NEAR)
+	return true
 
 func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
 	var name: Variant = skill.get("motion")
@@ -318,6 +329,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.home = enemy.node.position
 	enemy.dir = -1.0 if enemy.left else 1.0
 	enemy.rest_until = 0.0
+	enemy.roused_until = 0.0
 	enemy.pictures_node = _enemy_motion(enemy)
 	enemy.plays = []
 	enemy.fly = enemy.settings.get("fly", false)
@@ -716,6 +728,7 @@ func _think(enemy: Dictionary, delta: float) -> void:
 	var tile: float = room.tile_size
 	var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
 	var same_height := absf(to.y) <= SAME_HEIGHT_TILES * tile
+	_in_mind(enemy, distance / tile)
 	var way := _set_attack(enemy, distance / tile) if same_height else ""
 	if way in ["near", "strike"]:
 		_face(enemy, toward < 0)
@@ -739,6 +752,11 @@ func _think(enemy: Dictionary, delta: float) -> void:
 			_face(enemy, toward < 0)
 			_strike(enemy, thrown.play)
 			return
+	if way != "away" and not enemy.plays.is_empty() and _clock < enemy.roused_until:
+		_face(enemy, toward < 0)
+		if distance > tile:
+			_walk(enemy, toward * enemy.stats.speed * delta)
+		return
 	_patrol(enemy, delta)
 
 ## A flying enemy: straight at the hero it notices, down or up to the hero's height to strike, and back to its own spot.
@@ -766,11 +784,11 @@ func _reach_for(enemy: Dictionary, to: Vector2, cells: float) -> String:
 		return way
 	var notice: float = enemy.get("notice", cells)
 	var near: Dictionary = enemy.usual[0]
-	way = "near" if notice <= enemy.stats.sight else "away"
+	way = "near" if _in_mind(enemy, notice) else "away"
 	for entry: Dictionary in enemy.usual:
 		var reaches: bool = notice <= enemy.stats.thrown_sight and _clear_shot(enemy, entry.play) if entry.thrown \
 			else way == "near" and _flat(to).length() <= entry.reach
-		if level and reaches and (not entry.thrown or near.thrown or way == "away"):
+		if level and reaches and (not entry.thrown or near.thrown or notice > enemy.stats.sight):
 			_strike(enemy, entry.play)
 			return "strike"
 	return way
@@ -799,9 +817,9 @@ func _mind_parts(enemy: Dictionary) -> bool:
 	return false
 
 func _notices(enemy: Dictionary) -> bool:
-	return not _down() and (cells_between(enemy.node.position, player.node.position) <= enemy.stats.sight
+	return not _down() and (_in_mind(enemy, cells_between(enemy.node.position, player.node.position))
 		or enemy.parts.any(func(part: Dictionary) -> bool:
-			return cells_between(_part_home(enemy, part), player.node.position) <= part.stats.sight))
+			return _in_mind(part, cells_between(_part_home(enemy, part), player.node.position))))
 
 ## The hands on a body: each goes where the body goes until the hero is within its sight of its own place there, then
 ## reaches for the hero over floors and walls, strikes and comes back.
@@ -999,6 +1017,7 @@ func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 		var before: int = enemy.hp
 		# Two shots in one step can land on a body and its hand, each with its own copy of the health.
 		enemy.hp = int(event.get("hpAfter", enemy.hp)) if enemy.parts.is_empty() else maxi(0, before - int(event.get("damage", 0)))
+		enemy.roused_until = _clock + ROUSED
 		var hud := _screen_hud()
 		if hud != null and enemy.hp < before:
 			hud.engaged(enemy)

@@ -54,6 +54,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.home = enemy.node.position
 	enemy.dir = -1.0 if enemy.left else 1.0
 	enemy.rest_until = 0.0
+	enemy.roused_until = 0.0
 	enemy.pictures_node = _enemy_motion(enemy)
 	enemy.way = Vector2.ZERO
 	enemy.plays = []
@@ -164,6 +165,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 	var at: Vector2 = enemy.node.position
 	var target: Vector2 = player.node.position
 	var cells := cells_between(at, target)
+	_in_mind(enemy, cells)
 	var way := _set_attack(enemy, cells)
 	if way in ["near", "strike"]:
 		_face_toward(enemy, target - at)
@@ -187,6 +189,10 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 			_face_toward(enemy, target - at)
 			_strike(enemy, thrown.play)
 			return
+	if way != "away" and not enemy.plays.is_empty() and _clock < enemy.roused_until:
+		_face_toward(enemy, target - at)
+		_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+		return
 	_wander(enemy, delta)
 
 ## Back and forth along the room's first cell axis near the enemy's own spot (left and right from above, down-right and

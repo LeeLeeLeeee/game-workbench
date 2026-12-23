@@ -12,7 +12,7 @@ import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePat
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDefinition, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CombatBox } from '../../shared/play/types'
-import { withNewBox } from '../../shared/skillStage'
+import { startShot, withNewBox } from '../../shared/skillStage'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
 import { SKILL_FIELD_HELP, SkillBasicFields, SkillBundleFields, SkillDamageFields, SkillEffectFields, SkillSoundFields, SkillStagingFields, SkillTimingFields } from '../assets/play/SkillFields'
 import { SoundPage } from '../assets/sound/SoundPage'
@@ -248,7 +248,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mapStaging = pastAttempt?.input?.staging ?? staging
   const savedArena = mapStaging?.conditions.combat?.arena ? mapStaging.conditions.combat : null
   const actors = characters.filter(isCharacter)
-  const fallback: Stage = { target: actors.find((row) => row.name !== draft?.character)?.name ?? actors[0]?.name ?? '', facesLeft: false, scene: 'hit' }
+  // The other side first: an ordinary enemy before a boss, which can be as big as the stage.
+  const others = actors.filter((row) => row.name !== draft?.character)
+  const attackerRole = actors.find((row) => row.name === draft?.character)?.role
+  const wanted = attackerRole === 'enemy' || attackerRole === 'boss' ? ['player'] : ['enemy', 'boss']
+  const opponent = wanted.map((role) => others.find((row) => row.role === role)).find(Boolean) ?? others[0] ?? actors[0]
+  const fallback: Stage = { target: opponent?.name ?? '', facesLeft: false, scene: 'hit' }
   const shownStage: Stage = stage ?? (conditions ? { target: conditions.target.name, facesLeft: conditions.target.facesLeft, scene: conditions.scene } : fallback)
   // 장면이 다른 곳(조건 반복표·실험 조건)에서 바뀌면 그 장면에 맞는 결과로 읽는다.
   const shownResult: PreviewResult = (result === 'miss') === (shownStage.scene === 'miss') ? result : shownStage.scene === 'miss' ? 'miss' : 'hit'
@@ -362,11 +367,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const set = (patch: Partial<SkillFile>): void => put({ ...draft, ...patch })
   /** Values are changed on the picture. An old or undecided skill keeps the form until it can be saved. */
   const onStage = !decision && draft.version === 2 && way !== null
-  const changeWay = (kind: Delivery['kind'], box?: CombatBox): void => {
+  const changeWay = (kind: Delivery['kind'], box?: CombatBox, shotAt?: { x: number; y: number }): void => {
     const boxes = draft.version === 2 ? draft.hitboxes ?? [] : []
     const objectWay = kind === 'projectile' || kind === 'area'
     if (objectWay && boxes.length) keptBoxes.current = boxes
     let next = withDelivery(draft, kind, combatView)
+    if (shotAt) next = startShot(next, shotAt, combatView)
     const kept = !objectWay && !boxes.length ? keptBoxes.current ?? [] : []
     // A kept box comes back only whole inside the judgement frames as they are now (W8-H1 close check 2: say which did not).
     const back = kept.filter((b) => b.from >= next.activeStart && b.to <= next.activeEnd)

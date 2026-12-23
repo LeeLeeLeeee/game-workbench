@@ -300,7 +300,7 @@ export function listCharacters(gamePath: string): CharacterListView {
     const info = readAssetInfo(join(ctx.charRoot!, name))
     const kind = info.kind ?? assetKind(gamePath, name)
     const thumb = kind === 'character' ? idleMotion(motions) : motions[0]
-    return { name, displayName: info.displayName, kind, badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: thumb?.sheet ?? null }
+    return { name, displayName: info.displayName, role: info.role, kind, badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: thumb?.sheet ?? null }
   })
   return {
     characterDir: ctx.settings.characterDir,
