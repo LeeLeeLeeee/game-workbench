@@ -6,6 +6,7 @@ import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
 import { Button, ReviewLayout, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { useCharacters } from './AttemptStage'
 import { AixelOpenButton } from '../assets/aixel/entry'
+import { useAssetRemoval } from '../assets/removal/AssetRemoval'
 import { EffectBakeBody, EffectBakeCard, useEffectBake } from './EffectBakeCard'
 import './skills.css'
 
@@ -45,6 +46,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   onDeleted: () => void
 }) {
   const effect = entry.effect
+  const removal = useAssetRemoval()
   const [notice, setNotice] = useState('')
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [gameColors, setGameColors] = useState<string[]>([])
@@ -139,7 +141,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
 
   // 이펙트 한 장 (Effect-Sheet .dc.html): no 주 버튼 (bakes are automatic). The side panel's tabs are 레이어 · 굽기.
   const more: MoreItem[] = [
-    { label: '삭제', onSelect: remove },
+    removal && entry.aixelManaged ? { label: '게임에서 빼기', onSelect: () => removal({ type: 'effect', id: entry.id }, onDeleted) } : { label: '삭제', onSelect: remove },
     { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`) }
   ]
   const status: ScreenStatus = entry.problem ? { word: '확인 필요', rest: entry.problem }

@@ -3,6 +3,7 @@ import { CLEANUP_GROUPS, formatBytes, localDay, type CleanupItem, type CleanupVi
 type CleanupGroupId = (typeof CLEANUP_GROUPS)[number]['id']
 import { errorText } from '../input'
 import { Button, ScreenHeader, Spinner, useScreenHelp, ViewBar } from '../ui'
+import { RemovedList, useRemovedAssets } from './RemovedList'
 import './cleanup.css'
 
 /** Changes that add or remove a listed folder: made assets, animation requests, registered assets. */
@@ -60,8 +61,9 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     return () => { window.clearTimeout(timer); off() }
   }, [gameId, load])
 
-  const [kind, setKind] = useState<CleanupGroupId | null>(null)
-  const chooseKind = (group: CleanupGroupId | null): void => {
+  const removed = useRemovedAssets(gameId)
+  const [kind, setKind] = useState<CleanupGroupId | 'removed' | null>(null)
+  const chooseKind = (group: CleanupGroupId | 'removed' | null): void => {
     setConfirming(false)
     setKind(group)
   }
@@ -93,7 +95,8 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const items = view?.items ?? []
   useScreenHelp(useMemo(() => ({ topic: 'help', items: [
     '고른 작업 폴더는 Mac 휴지통에서 되살릴 수 있습니다.',
-    ...CLEANUP_GROUPS.map((group) => `${group.label}: ${group.note}`)
+    ...CLEANUP_GROUPS.map((group) => `${group.label}: ${group.note}`),
+    '게임에서 뺀 것: 게임에서 뺀 에셋을 넣어 둔 곳입니다. 「되살리기」를 누르면 설정과 고친 것까지 그대로 돌아옵니다.'
   ] }), []))
   const chosenSize = formatBytes(total(chosen))
   const head = <ScreenHeader title="정리" meta={`정리할 작업 폴더 · ${items.length}개`}
@@ -119,6 +122,8 @@ export function CleanupTab({ gameId }: { gameId: string }) {
       <span className="todo-row-title">전체</span><span className="todo-row-task">{items.length}</span></button>
     {groups.map((group) => <button key={group.id} type="button" className="todo-row" aria-current={kind === group.id ? 'true' : undefined} onClick={() => chooseKind(group.id)}>
       <span className="todo-row-title">{group.label}</span><span className="todo-row-task">{group.rows.length}</span></button>)}
+    <button type="button" className="todo-row" aria-current={kind === 'removed' ? 'true' : undefined} onClick={() => chooseKind('removed')}>
+      <span className="todo-row-title">게임에서 뺀 것</span><span className="todo-row-task">{removed.count}</span></button>
   </nav>
   const viewBar = <>
     <Button disabled={suggested.length === 0} onClick={() => pick(suggested.map((item) => item.id), true)}>쓰지 않는 것 {suggested.length}개 고르기</Button>
@@ -151,6 +156,10 @@ export function CleanupTab({ gameId }: { gameId: string }) {
         </section>)}
       </div>
     </>}
+  </div>
+  if (kind === 'removed') return <div className="review-screen" role="region" aria-label="정리">
+    <ScreenHeader title="정리" meta={`게임에서 뺀 것 · ${removed.count}개`} />
+    <div className="workspace">{list}<main className="workspace-stage" aria-label="게임에서 뺀 것"><RemovedList gameId={gameId} removed={removed} /></main></div>
   </div>
   return <div className="review-screen" role="region" aria-label="정리">
     {head}

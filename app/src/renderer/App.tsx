@@ -20,6 +20,8 @@ import { StartScreen } from './start/StartScreen'
 import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
 import { CleanupTab } from './cleanup/CleanupTab'
+import { AssetRemovalProvider } from './assets/removal/AssetRemoval'
+import type { RemovalPlace } from '../shared/assetRemoval'
 import { Button, HelpPanel, HelpProvider, Icon, Spinner, useHelpState, type GuideTopic, type ScreenHelp } from './ui'
 import { Dropdown } from './ui/Dropdown'
 import './shell.css'
@@ -247,6 +249,17 @@ export function App() {
     setExperimentFocus(null)
     setTab('skills')
   }
+  /** 게임에서 빼기: the screen where a use is cleared. */
+  const toUse = (place: RemovalPlace): void => {
+    if (place.view === 'asset') toCharacter(place.name)
+    if (place.view === 'skill') toSkills('library', { kind: 'skill', id: place.id })
+    if (place.view !== 'room' && place.view !== 'game-screen') return
+    const route: AssetsRoute = place.view === 'game-screen' ? { view: 'game-screen', roomList: true }
+      : place.registered ? { view: 'registered', name: place.name, location: null, roomList: true, initialRoomTool: 'place' }
+        : { view: 'make', char: place.name, roomList: true, initialRoomTool: 'place' }
+    setAssetsRoute((r) => ({ key: r.key + 1, route }))
+    setTab('assets')
+  }
   const toLogic = (scene: string | null): void => {
     setLogicFocus((f) => ({ key: f.key + 1, scene }))
     setTab('logic')
@@ -407,6 +420,7 @@ export function App() {
         {!error && game && !game.pathExists && <MissingGame key={game.id} game={game} onPicked={refresh} />}
         {!error && game?.pathExists && exportRoute && assets(exportRoute, true)}
         <Activity mode={exportRoute ? 'hidden' : 'visible'}>
+        <AssetRemovalProvider key={game?.id} gameId={game?.id ?? ''} onOpen={toUse}>
         {!error && game?.pathExists && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
           onOpenMake={(char) => toAssets(null, char)} onOpenFullRoom={openFullRoom} initialReview={returnReview?.gameId === game.id ? returnReview.key : undefined}
           onRestoredReview={() => setReturnReview(null)} onOpenAsset={toAssets} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
@@ -419,6 +433,7 @@ export function App() {
           onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
         {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
         {!error && game?.pathExists && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
+        </AssetRemovalProvider>
         </Activity>
         {help.open && help.hosts === 0 && <HelpPanel />}
       </div></TodoContext.Provider>

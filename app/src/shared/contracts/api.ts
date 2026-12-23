@@ -11,6 +11,7 @@ import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CharacterGame, CharacterRoom, CharacterSettings } from '../characterSettings'
 import type { WeaponArms, WeaponArmsView } from '../weapons'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
+import type { RemovalPlan, RemovalResult, RemovalTarget, RemovedAssets } from '../assetRemoval'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
 import type { GameExportApproval, GameExportResult, GameExportState, GameExportUpdate } from '../gameExport'
@@ -123,6 +124,12 @@ export interface AssetsApi {
   cleanupList(gameId: string): Promise<CleanupView>
   /** The chosen 정리 items to the trash; only ones a fresh scan still lists. */
   cleanupTrash(gameId: string, picks: CleanupPick[]): Promise<CleanupResult>
+  /** 게임에서 빼기 (W184): where the game uses the asset. Rejects when it is not in the game. */
+  assetRemovalPlan(gameId: string, target: RemovalTarget): Promise<RemovalPlan>
+  /** Takes it out if nothing uses it, looked up again; `withSkills`: the character's own skills go too. */
+  assetRemove(gameId: string, target: RemovalTarget, withSkills: boolean): Promise<RemovalResult>
+  removedAssets(gameId: string): Promise<RemovedAssets>
+  assetRestore(gameId: string, id: string): Promise<ActionResult>
   /** S2: replaces motions.<motion>.hurtboxes in a registered character's asset.json (main/assets/hurtboxes.ts). */
   saveHurtboxes(gameId: string, character: string, motion: string, hurtboxes: FrameBox[]): Promise<ActionResult>
   saveReactions(gameId: string, character: string, reactions: CharacterReactions): Promise<ActionResult>

@@ -24,6 +24,7 @@ import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
 import { drawAttacks, drawBody, drawGround, drawHands, pictureOf, type PictureClock, type StageLayout, type StatePictures } from './stagePicture'
 import { useCharacterGame, useOpponent, useRoom, useSkills } from './useCharacterGame'
 import { HandCut, WeaponThumb, handsOf, useWeapons, weaponName, type Weapon } from './weapon'
+import { useAssetRemoval } from '../removal/AssetRemoval'
 import './character.css'
 
 const STATE_LABEL: Record<CharacterState, string> = { idle: '서 있기', move: '걷기', jump: '점프', land: '착지', hit: '맞기', defeat: '쓰러지기' }
@@ -104,6 +105,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   onGym: (motion: string) => void
 }) {
   const save = useCharacterGame(gameId, character.name)
+  const removal = useAssetRemoval()
   const { plays, reload: reloadSkills } = useSkills(gameId)
   const { data: arms } = useWorkbenchQuery((wb) => wb.weaponArms(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
   const combatView = useCombatView(gameId)
@@ -789,6 +791,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
     ...(aixelId ? [{ label: 'aixel ID 복사', onSelect: () => void navigator.clipboard.writeText(aixelId) }] : []),
     { label: '검사 장면에서 시험', onSelect: () => onGym((picks[0].motion ?? character.motions[0]).name) },
+    ...(removal ? [{ label: '게임에서 빼기', onSelect: () => removal({ type: 'asset', id: character.name }, onBack) }] : []),
   ]
   const problem = save.problem || notice
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
