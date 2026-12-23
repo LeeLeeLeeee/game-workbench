@@ -52,8 +52,8 @@ test('shows recovery in every menu and reconnects the existing game to its new f
     const heading = page.getByRole('heading', { name: missingTitle })
     const pick = page.getByRole('button', { name: '다른 폴더 고르기' })
     const manage = page.getByRole('combobox', { name: '게임', exact: true })
-    await expect(nav.getByRole('button', { name: '할 일', exact: true })).toHaveAttribute('aria-current', 'page')
-    for (const name of ['할 일', '에셋', '방', '스킬·이펙트', '검사', '정리']) {
+    await expect(nav.getByRole('button', { name: /^할 일/ })).toHaveAttribute('aria-current', 'page')
+    for (const name of [/^할 일/, '에셋', '방', '스킬·이펙트', '검사', '정리']) {
       const menu = nav.getByRole('button', { name, exact: true })
       await menu.click()
       await expect(menu).toHaveAttribute('aria-current', 'page')
@@ -64,7 +64,7 @@ test('shows recovery in every menu and reconnects the existing game to its new f
       await expect(page.getByRole('button', { name: '목록에서 빼기' })).toHaveCount(0)
       await expect(page.getByText('할 일을 불러오는 중…')).toHaveCount(0)
     }
-    await nav.getByRole('button', { name: '할 일', exact: true }).click()
+    await nav.getByRole('button', { name: /^할 일/ }).click()
 
     const games = page.getByRole('combobox', { name: '게임', exact: true })
     await expect(games).toHaveValue('내 온보딩')

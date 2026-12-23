@@ -378,7 +378,7 @@ roomTest('opens the passage review from Todo before publishing', async ({ room: 
   await page.getByRole('button', { name: '통행 확인', exact: true }).click()
   await expect.poll(() => JSON.parse(readFileSync(placement, 'utf8')).passCheck).toBeUndefined()
   expect(readFileSync(registeredMap)).toEqual(before)
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '할 일', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await todo.getByRole('region', { name: '내가 확인할 것' }).getByRole('button', { name: /draft_cave_arena/ }).click()
   await page.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
   await expect.poll(() => readFileSync(registeredMap, 'utf8')).toBe(readFileSync(mapFile, 'utf8'))
