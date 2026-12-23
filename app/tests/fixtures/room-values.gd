@@ -53,3 +53,86 @@ func _tall() -> Dictionary:
 	await _open("roofed")
 	result.cells = range(0, 9).filter(func(y: int) -> bool: return y != 5 and scene.get("room").pass_at(Vector2i(10, y)) == "block")
 	return result
+
+func _colour(index: int) -> String:
+	var image: Image = scene.room.placed_prop(index).sprite.texture.get_image()
+	return "red" if image.get_pixel(0, 0).r > 0.5 else "green"
+
+func _pass(x: int) -> String:
+	return scene.room.pass_at(Vector2i(x, 8))
+
+func _use(x: int) -> void:
+	var room: Node2D = scene.room
+	scene.player.position = room.cell_center(Vector2i(x, 8)) + (Vector2(0, room.tile_size / 2.0) if room.view == "side" else Vector2.ZERO)
+	scene.fight.player.erase("mark_at") # Put here, not dashed here: no wall in between stops it.
+	await _frames(2)
+	_key(KEY_Z, true)
+	await _frames(2)
+	_key(KEY_Z, false)
+	await _frames(2)
+
+func _drops() -> Array:
+	return scene.objects._pickups.filter(func(entry: Dictionary) -> bool: return entry.has("drop"))
+
+func _drop_cell() -> Array:
+	if _drops().is_empty():
+		return []
+	var cell: Vector2i = scene.room.cell_at(_drops()[0].node.position - Vector2(0, 0.001))
+	return [cell.x, cell.y]
+
+func _again(name: String, run: Dictionary) -> void:
+	set_meta(&"workbench_room_arrival", {"path": "res://%s/room.tscn" % name, "run": run, "mark": {}, "asset": {}})
+	await _open(name)
+
+func _change() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down", "quarter"]:
+		var name := "change-" + view
+		await _open(name)
+		var seen := {"before": {"chest": _colour(0), "chestPass": _pass(5), "jar": _colour(1), "gate": _pass(19)}}
+		await _use(4)
+		seen.opened = {"chest": _colour(0), "chestPass": _pass(5), "gate": _pass(19), "drop": _drop_cell(), "swung": scene.fight.player_play.state.serial > 0,
+			"waiting": _drops().size()}
+		await _frames(40)
+		seen.gem = int(scene.links._run.get("counts", {}).get("gem", 0))
+		await _use(11)
+		await _frames(50)
+		seen.hit = {"jar": _colour(1), "pass": _pass(12)}
+		await _use(11)
+		await _frames(50)
+		var layer: TileMapLayer = scene.room.get_node("Collision")
+		seen.broken = {"jar": _colour(1), "pass": _pass(12), "solid": layer.get_cell_source_id(Vector2i(12, 8)) >= 0,
+			"drop": _drop_cell() if not _drops().is_empty() else null}
+		scene.player.position = _drops()[0].node.position if not _drops().is_empty() else Vector2.ZERO
+		await _frames(30)
+		seen.keys = scene.links.hud_key_count()
+		await _use(15)
+		await _frames(50)
+		seen.bare = {"picture": _colour(2), "pass": _pass(16)}
+		var run: Dictionary = scene.links._run
+		await _again(name, run)
+		seen.again = {"chest": _colour(0), "jar": _colour(1), "jarPass": _pass(12), "gate": _pass(19), "waiting": _drops().size()}
+		var chests: Dictionary = run.chests.values()[0]
+		for id: String in chests.keys():
+			if id.ends_with("/drop"):
+				chests.erase(id)
+		await _again(name, run)
+		seen.left = _drops().size()
+		result[view] = seen
+	return result
+
+## The passage, the closed edges and the solid cells of the open room.
+func _ways() -> Dictionary:
+	var room: Node2D = scene.room
+	var layer: TileMapLayer = room.get_node("Collision")
+	return {"pass": room._pass.duplicate(), "edges": room.closed_edge_cells(), "bodies": room.get_node("HeightEdges").get_child_count(),
+		"solid": layer.get_used_cells().map(func(cell: Vector2i) -> Array: return [cell.x, cell.y])}
+
+func _cliff() -> Dictionary:
+	await _open("cliff-without")
+	var without := _ways()
+	await _open("cliff")
+	var before := _ways()
+	scene.room.change_prop(0)
+	await _frames(2)
+	return {"without": without, "before": before, "after": _ways(), "gate": scene.room.pass_at(Vector2i(10, 7))}

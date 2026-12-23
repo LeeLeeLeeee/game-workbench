@@ -8,7 +8,7 @@ const KEY_RUN := "key_run"
 ## What else one run carries between rooms (W156): hp, the health left (player_life.gd); hasRest, whether a room of the
 ## game has a campfire; start, the scene the run began in; rest, the last campfire passed {room, at, path}; routes,
 ## which way a door with several went {room: {door: {room, exit}}}; rewards, doors whose reward was taken
-## {room: {door: true}}. Only with a campfire in the game: felled and picked {room: {placement: true}}, counts {asset: n}.
+## {room: {door: true}}; chests, props that changed and drops taken from them {room: {placement: true}}. Only with a campfire in the game: felled and picked {room: {placement: true}}, counts {asset: n}.
 const RUN := "run"
 const REST_RADIUS_TILES := 1.0
 const REST_NOTICE := "쓰러지면 여기서 다시 시작합니다"
@@ -140,14 +140,31 @@ func remember_picked(id: String, asset: String) -> void:
 	var counts: Dictionary = _run.get_or_add("counts", {})
 	counts[asset] = int(counts.get(asset, 0)) + 1
 
+## A prop that changed for good (a chest opened, a jar broken) stays so for the run, with a campfire in the game or not.
+func changed(id: String) -> bool:
+	return _memory("chests").has(id)
+
+func remember_changed(id: String) -> void:
+	_memory("chests")[id] = true
+
+func drop_taken(id: String) -> bool:
+	return changed(id + "/drop")
+
+func take_drop(id: String, drop: Dictionary) -> void:
+	remember_changed(id + "/drop")
+	_receive(drop)
+
 func take_reward() -> void:
 	_run.get_or_add("rewards", {}).get_or_add(arrival_reward.room, {})[arrival_reward.exit] = true
-	if arrival_reward.get("role") == "key":
-		_key_run.count += 1
-	else:
-		var counts: Dictionary = _run.get_or_add("counts", {})
-		counts[arrival_reward.asset] = int(counts.get(arrival_reward.asset, 0)) + 1
+	_receive(arrival_reward)
 	arrival_reward = {}
+
+func _receive(item: Dictionary) -> void:
+	if item.get("role") == "key":
+		_key_run.count += 1
+		return
+	var counts: Dictionary = _run.get_or_add("counts", {})
+	counts[item.asset] = int(counts.get(item.asset, 0)) + 1
 
 func reward_taken(exit_id: String) -> bool:
 	return _run.get("rewards", {}).get(_room_id, {}).has(exit_id)

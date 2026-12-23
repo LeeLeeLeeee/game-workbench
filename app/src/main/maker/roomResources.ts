@@ -10,7 +10,7 @@ import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, roomItemNames, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import type { RoomImage } from '../../shared/maker/roomGround'
-import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint, readExitFrameFields } from '../../shared/maker/prop'
+import { isCollisionBox, isPropLight, PROP_LAYER_API, PROP_STATE_NAMES, propPoint, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readExitLayer } from '../../shared/maker/topWalls'
@@ -151,6 +151,7 @@ export function roomResources(game: string, settings: MapSettings,
   const tilesetReviews: string[] = []
   const warnings: string[] = []
   const props: RoomSnapshot['props'] = Object.create(null)
+  const unusableProps: NonNullable<RoomSnapshot['unusableProps']> = Object.create(null)
   const actors: RoomSnapshot['actors'] = Object.create(null)
   const items: NonNullable<RoomSnapshot['items']> = Object.create(null)
   const materialRevisions: RoomMaterialRevisions = { tilesets: Object.create(null), wallSets: Object.create(null) }
@@ -284,6 +285,10 @@ export function roomResources(game: string, settings: MapSettings,
       }
       const { folder: from, installed } = source
       const meta = readJsonOptional(file(from, 'prop.json'))
+      if (installed && isRecord(meta) && typeof meta.tileSize === 'number' && meta.tileSize !== w && meta.exitFrame !== true) {
+        unusableProps[name] = { displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName,
+          why: `한 칸 ${meta.tileSize}px 소품 · 이 방은 ${w}px`, image: pixels(png(from, `${name}.png`)) }
+      }
       if (!isRecord(meta) || (meta.tileSize !== w && !(installed && meta.version === 1 && meta.tileSize === undefined)) || !propPoint(meta.anchor) ||
           !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
@@ -292,6 +297,16 @@ export function roomResources(game: string, settings: MapSettings,
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta), ...(readExitLayer(meta) === 'floor' && { exitLayer: 'floor' as const }) } : {}),
         ...(meta.layers === PROP_LAYER_API ? { animated: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
+      const states = (readPropStates(meta) ?? []).filter((state) => {
+        try {
+          const picture = png(from, propStateFile(state))
+          return picture.width === width && picture.height === height
+        } catch { return false }
+      })
+      if (states.length) props[name].states = states
+      for (const state of new Set(map.props.flatMap(({ name: placed, change }) => placed === name && change ? [change.to] : []))) {
+        if (!states.includes(state)) warnings.push(`${props[name].displayName ?? name}에 ${PROP_STATE_NAMES[state]} 그림이 없습니다. 게임에서는 원래 그림으로 보입니다.`)
+      }
       if (installed && props[name].exitSet) {
         try {
           const cell = readInstalledDoorCell(registrationJson(game, join(from, REGISTRATION_MARKER)))
@@ -378,7 +393,7 @@ export function roomResources(game: string, settings: MapSettings,
   }
   const walls = readRoomWalls(game, settings, undefined, candidates, usedWallNames(map.walls), warnings)
   materialRevisions.wallSets = walls.wallRevisions
-  return { tiles, materials, props, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings }
+  return { tiles, materials, props, unusableProps, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings }
 }
 
 export function readRoomWalls(game: string, settings: MapSettings, known?: RoomSnapshot['wallRevision'],

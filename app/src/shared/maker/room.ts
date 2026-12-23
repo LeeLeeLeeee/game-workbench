@@ -4,7 +4,7 @@ import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
 import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, quarterBoxPositions, writeMapOutput, type MapExit, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
-import type { CollisionBox, ExitFrameFields, PropLight } from './prop'
+import type { CollisionBox, ExitFrameFields, PropLight, PropState } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
 import type { RoomResizeChange, RoomResizeReceipt } from './roomResize'
@@ -27,6 +27,8 @@ export type RoomPlacement = EditableMap & {
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set (W93), chosen by the wall an exit stands in. */
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
+  /** The looks it can change to in play whose pictures are there (W159). */
+  states?: PropState[]
   exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor'
   exitWallHeight?: ExitFrameFields['exitWallHeight']; doorSetLockRemoved?: boolean }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
@@ -182,6 +184,8 @@ export interface RoomSnapshot {
   unlinked: string[]
   tilesetReviews: string[]
   props: Record<string, RoomPropImage>
+  /** The game's props this room cannot use, and why in words for the screen. Door frames are left out. */
+  unusableProps?: Record<string, { displayName?: string; why: string; image: RoomImage }>
   actors: Record<string, RoomActorImage>
   items?: Record<string, RoomItemImage>
   wallSets: RoomWallSets

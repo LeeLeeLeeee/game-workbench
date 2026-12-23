@@ -15,6 +15,8 @@ export function isPropLayerPath(path: string): boolean {
 /** The other looks a prop can change to in play (W159): opened, broken, turned over. One picture each. */
 export const PROP_STATES = ['open', 'broken', 'flipped'] as const
 export type PropState = typeof PROP_STATES[number]
+/** 「…에 열린 그림이 없습니다」. */
+export const PROP_STATE_NAMES: Record<PropState, string> = { open: '열린', broken: '부서진', flipped: '뒤집힌' }
 export const propStateFile = (state: PropState): string => `states/${state}.png`
 export const isPropStatePath = (path: string): boolean => PROP_STATES.some((state) => path === propStateFile(state))
 /** The states a prop.json names; null when they are not written as agreed (export-bundle-spec.md 「소품의 상태 그림」). */
@@ -26,6 +28,20 @@ export function readPropStates(raw: Record<string, unknown>): PropState[] | null
     object(value) && Object.keys(value).length === 1 && value.file === `states/${state}.png`)
     ? PROP_STATES.filter((state) => Object.hasOwn(raw.states as object, state)) : null
 }
+/** What makes a placed prop change in play, and what comes of it (map.json `props[].change`, W159). It never changes back. */
+export interface PropChange {
+  to: PropState
+  /** 'use': ↑ or Z in front of it. 'hit': an attack. Missing: 'hit' to break it, else 'use'. */
+  by?: 'use' | 'hit'
+  /** What it withstands when hit, 1–99. Missing: 1. */
+  hp?: number
+  /** Passage once changed. Missing: 'walk' when broken, else as before. */
+  pass?: 'walk' | 'block' | 'platform' | 'hazard'
+  drop?: { asset: string; role?: 'key' }
+}
+/** What a prop with state pictures is given when it is newly placed. Props placed earlier never change by themselves. */
+export const newPropChange = (states: readonly PropState[] | undefined): PropChange | undefined =>
+  states?.length ? { to: states[0] } : undefined
 /** A picture installed with a prop besides its own: a layer or a state. */
 export const isPropPartPath = (path: string): boolean => isPropLayerPath(path) || isPropStatePath(path)
 
