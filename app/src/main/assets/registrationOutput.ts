@@ -130,7 +130,7 @@ export function validateTilesetVariants(metadata: unknown, read: () => { width: 
   if (!hasTilesetVariants(metadata)) return
   const { variants, tileWidth, tileHeight } = metadata
   const validCount = (count: unknown): count is number =>
-    typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= 4
+    typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= 5
   if (!isRecord(variants) || variants.file !== TILESET_VARIANTS ||
       !validCount(variants.upper) || !validCount(variants.lower) || variants.upper + variants.lower === 0 ||
       typeof tileWidth !== 'number' || typeof tileHeight !== 'number') {

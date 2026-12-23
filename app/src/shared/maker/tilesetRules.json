@@ -1,7 +1,7 @@
 {
   "version": 1,
   "variants": {
-    "limit": 4,
+    "limit": 5,
     "maxWeightSum": 4294967295,
     "patchSize": 4,
     "hash": {
