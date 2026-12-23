@@ -8,7 +8,8 @@ import { characterSettingsOf } from '../../src/main/characterSettings'
 import { changePlayer, stepPlayerChange } from '../../src/main/maker/playerChange'
 import { createBlankRoom } from '../../src/main/maker/roomEditor'
 import type { CharacterSettings } from '../../src/shared/characterSettings'
-import { newSkill } from '../../src/shared/playAssets'
+import { newSkill, type SkillFile } from '../../src/shared/playAssets'
+import { resizeSkill } from '../../src/shared/play/resizeSkill'
 import { readPlacement } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.'), getPath: () => tmpdir() }, dialog: {}, shell: {}, BrowserWindow: {}, ipcMain: {} }))
@@ -34,12 +35,14 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
-function character(name: string, motions: string[], more: Record<string, unknown> = {}): void {
+function character(name: string, motions: string[], more: Record<string, unknown> = {}, tall = 12): void {
   const folder = join(game, 'assets/characters', name)
   mkdirSync(folder, { recursive: true })
   const frames = (count: number) => ({ frameWidth: 12, frameHeight: 12, frameCount: count, fps: 8, loop: false })
   const png = (count: number) => PNG.sync.write(new PNG({ width: 12 * count, height: 12, fill: true }))
-  writeFileSync(join(folder, '기준그림.png'), png(1))
+  const standing = new PNG({ width: 12, height: 12 })
+  standing.data.fill(255, (12 - tall) * 12 * 4)
+  writeFileSync(join(folder, '기준그림.png'), PNG.sync.write(standing))
   for (const motion of motions) writeFileSync(join(folder, `${motion}.png`), png(4))
   writeFileSync(join(folder, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', role: 'player', ...more,
     motions: { 기준그림: frames(1), ...Object.fromEntries(motions.map((motion) => [motion, frames(4)])) } }))
@@ -91,6 +94,47 @@ it('changes the hero of the other rooms with its values and skills, and takes al
   expect({ stood: stood(), skills: skills(), settings: characterSettingsOf(game) }).toEqual(before)
 })
 
+it('makes a copied skill for the height of the new hero, leaving speed, damage and times', () => {
+  // 4 px drawn at 1x, and 12 px drawn at 2x: six times as tall.
+  character('old', ['공격', '구르기', '쏘기', '찍기'], {}, 4)
+  character('new', ['공격', '구르기', '쏘기', '찍기'], { gameScale: 2 })
+  const make = (motion: string, kind: 'melee' | 'dash' | 'projectile' | 'area', change: (skill: SkillFile) => void) => {
+    const draft = newSkill('new', motion, 'old', motion, 4, 2, kind, 'side')
+    change(draft)
+    const made = createSkill(game, draft)
+    if (!made.ok) throw new Error(made.message)
+    return made.id
+  }
+  const cut = make('공격', 'melee', (draft) => { draft.hitboxes = [{ id: 'cut', from: 2, to: 2, group: 1, box: { x: 2, y: -28, width: 28, height: 26 } }] })
+  const roll = make('구르기', 'dash', (draft) => { draft.hitboxes = []; draft.combat!.dashDistance = 30 })
+  const shot = make('쏘기', 'projectile', (draft) => {
+    draft.anchors = { muzzle: [{ frame: 0, x: 9, y: -14 }] }
+    Object.assign(draft.combat!.delivery!, { origin: 'muzzle', radius: 5 })
+  })
+  const area = make('찍기', 'area', (draft) => { Object.assign(draft.combat!.delivery!, { radius: 8 }) })
+  settings({ old: { keys: { Z: cut, Shift: roll, X: shot, C: area } } })
+  const before = listPlayAssets(game).skills
+  const result = change()
+  expect(result.lost).toEqual([])
+  const keys = characterSettingsOf(game).new.keys
+  const [oldShot, ...copies] = [shot, keys?.Z, keys?.Shift, keys?.X, keys?.C].map((id) => listPlayAssets(game).skills.find((entry) => entry.id === id)?.skill)
+  expect(copies[0]).toMatchObject({ damage: 1, cooldownMs: 600, hitboxes: [{ box: { x: 12, y: -168, width: 168, height: 156 } }] })
+  expect(copies[1]).toMatchObject({ hitboxes: [], combat: { dashDistance: 180, dashMs: 180 } })
+  expect(copies[2]).toMatchObject({ anchors: { muzzle: [{ frame: 0, x: 54, y: -84 }] } })
+  expect(copies[2]?.combat?.delivery).toEqual(oldShot?.combat?.delivery)
+  expect(copies[3]).toMatchObject({ combat: { delivery: { kind: 'area', radius: 48 } } })
+  step(result.id, 'undo')
+  expect(listPlayAssets(game).skills).toEqual(before)
+})
+
+it('puts a box on the feet row of the new motion', () => {
+  const skill = { ...newSkill('a', '베기', 'old', '공격', 4, 2, 'melee', 'side'),
+    hitboxes: [{ id: 'cut', from: 2, to: 2, group: 1, box: { x: 2, y: -10, width: 10, height: 8, groundY: 33 } }] }
+  // Row 33 is 2 px under the motion's own feet, so the game put it at -8.
+  expect(resizeSkill(skill, 3, { scale: 1, groundY: 31 }, 95).hitboxes?.[0].box).toEqual({ x: 6, y: -24, width: 30, height: 24, groundY: 95 })
+  expect(resizeSkill(skill, 1, { scale: 1, groundY: 33 }).hitboxes?.[0].box).toEqual({ x: 2, y: -10, width: 10, height: 8 })
+})
+
 it('keeps what the new hero already has', () => {
   const [cut, mine] = [skill('베기', 'old', '공격'), skill('공격', 'new', '공격')]
   settings({ old: { hp: 12, speed: 100, keys: { Z: cut } }, new: { hp: 7, keys: { Q: mine } } })
@@ -104,8 +148,10 @@ it('keeps what the new hero already has', () => {
 it('puts the new hero\'s own skill of the same motion on the key instead of a copy', () => {
   const [cut, mine] = [skill('베기', 'old', '공격'), skill('공격', 'new', '공격')]
   settings({ old: { keys: { Z: cut } } })
+  const own = listPlayAssets(game).skills.find(({ id }) => id === mine)
   expect(change()).toMatchObject({ lost: [], copied: [] })
   expect(characterSettingsOf(game).new).toEqual({ keys: { Z: mine } })
+  expect(listPlayAssets(game).skills.find(({ id }) => id === mine)).toEqual(own)
 })
 
 it('changes only the open room when asked, still with the values', () => {

@@ -181,7 +181,7 @@ function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back =
   return [rooms && `다른 방 ${rooms}개도 함께 ${back ? '되돌렸습니다' : '바꿨습니다'}.`,
     skipped.length && `${back ? '되돌리지' : '바꾸지'} 못한 방: ${named(skipped.map(({ title, why }) => ({ name: `「${title}」`, why })))}`,
     lost.length && `못 옮긴 스킬: ${named(lost)}`,
-    copied.length && `옮긴 스킬: ${copied.join(', ')} · 맞는 범위는 옛 주인공 크기 그대로`].filter(Boolean).join(' ')
+    copied.length && `옮긴 스킬: ${copied.join(', ')} · 새 주인공의 키에 맞췄습니다.`].filter(Boolean).join(' ')
 }
 
 const roomSaves = new Set<Promise<void>>()
