@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../input'
 import { canonical, effectLayers, STYLE_LABEL, type EffectLayer } from '../../shared/playAssets'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EFFECT_PREVIEW_HELP, EffectPreview, useEffectPreview } from '../assets/play/EffectFields'
@@ -48,6 +49,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const effect = entry.effect
   const removal = useAssetRemoval()
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
+  const [readProblem, setReadProblem] = useState('')
   const [gameColors, setGameColors] = useState<string[]>([])
   const [skillId, setSkillId] = useState(entry.usedBy[0]?.id ?? '')
   const skill = plays?.skills.find((item) => item.id === skillId)?.skill ?? null
@@ -62,8 +64,10 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const palettes = { game: gameColors, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
   useEffect(() => {
     let active = true
-    void window.wb.listPlayAssets(gameId).then((next) => { if (active) setPlays(next) })
-    void window.wb.getSettings(gameId).then((next) => { if (active) setGameColors(next.paletteSwatches ?? []) })
+    const failed = (error: unknown): void => { if (active) setReadProblem(errorText(error)) }
+    setReadProblem('')
+    window.wb.listPlayAssets(gameId).then((next) => { if (active) setPlays(next) }, failed)
+    window.wb.getSettings(gameId).then((next) => { if (active) setGameColors(next.paletteSwatches ?? []) }, failed)
     return () => { active = false }
   }, [gameId, entry.id])
 
@@ -112,7 +116,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     <p className="caption">{entry.aixelManaged ? AIXEL_MANAGED : OLD_EFFECT}</p>
     {entry.aixelManaged && <div><AixelOpenButton gameId={gameId} target={{ screen: 'effect', effectId: entry.id }} /></div>}
   </>
-  const problemLine = entry.problem && <p className="sk-problem">{entry.problem}</p>
+  const problemLine = <>{entry.problem && <p className="sk-problem">{entry.problem}</p>}{readProblem && <p role="alert" className="sk-problem">{readProblem}</p>}</>
 
   // M38: a layer effect (layers/ sheets) asks for the add-on that plays add blending and timed loops.
   const addonNotice = <PlayAddonUpdate gameId={gameId} feature={layered ? 'effectLayers' : 'effects'} inline />

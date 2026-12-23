@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { NamedStatus, StatusesView } from '../../shared/status/status'
 import { errorText } from '../input'
+import { useNewest } from '../wb/useNewest'
 
 export type StatusEdits = Record<string, NamedStatus | null>
 const EMPTY: StatusesView = { statuses: {}, uses: {}, problem: null }
@@ -9,12 +10,12 @@ const EMPTY: StatusesView = { statuses: {}, uses: {}, problem: null }
 export function useStatuses(gameId: string, version: string) {
   const [read, setView] = useState<StatusesView | null>(null), view = read ?? EMPTY
   const [edits, setEdits] = useState<StatusEdits>({})
-  const newest = useRef(0)
+  const started = useNewest()
   const load = useCallback(() => {
-    const mine = ++newest.current
-    const land = (next: StatusesView): void => { if (mine === newest.current) setView(next) }
+    const newest = started()
+    const land = (next: StatusesView): void => { if (newest()) setView(next) }
     return window.wb.listStatuses(gameId).then(land, (error: unknown) => land({ ...EMPTY, problem: errorText(error) }))
-  }, [gameId])
+  }, [gameId, started])
   useEffect(() => { void load() }, [load, version])
   useEffect(() => window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'effects') void load() }), [gameId, load])
   const named = useMemo(() => withEdits(view.statuses, edits), [view.statuses, edits])

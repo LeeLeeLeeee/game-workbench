@@ -198,6 +198,8 @@ export interface AixelMotionPair {
   gameName: string | null
   bundleName: string | null
   gameFrames: number | null
+  /** The game sheet's own cut times (asset.json durations), when it has one for each cut. */
+  gameDurations?: number[]
   bundleFrames: number | null
   /**
    * Old (game) frame index → new (bundle) frame index or null when the frame is gone. 0-based.

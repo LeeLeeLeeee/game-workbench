@@ -4,11 +4,16 @@ import { localDay } from '../../shared/cleanup'
 import { SheetThumb } from '../assets/removal/AssetRemoval'
 import { errorText } from '../input'
 import { Button, Spinner } from '../ui'
+import { useNewest } from '../wb/useNewest'
 
 export function useRemovedAssets(gameId: string) {
   const [view, setView] = useState<RemovedAssets | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const load = useCallback(() => window.wb.removedAssets(gameId).then((next) => { setView(next); setError(null) }, (e: unknown) => setError(errorText(e))), [gameId])
+  const started = useNewest()
+  const load = useCallback(() => {
+    const newest = started()
+    return window.wb.removedAssets(gameId).then((next) => { if (newest()) { setView(next); setError(null) } }, (e: unknown) => { if (newest()) setError(errorText(e)) })
+  }, [gameId, started])
   useEffect(() => {
     void load()
     return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'assets') void load() })

@@ -4,6 +4,7 @@ import type { GymItemView, GymListRow, GymListView } from '../../shared/types'
 import type { BugMemoEntry } from '../../shared/bugMemos'
 import { NO_GODOT } from '../../shared/contracts/gym'
 import { errorText } from '../input'
+import { useNewest } from '../wb/useNewest'
 import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, type MoreItem, type ScreenStatus } from '../ui'
 import { GymItemPage, type GymItemTab } from './GymItemPage'
 import { ignoreKey } from './keys'
@@ -128,7 +129,7 @@ function LogicSetup({ gameId, word, next, primary, more, list, children }: {
   const [message, setMessage] = useState<string | null>(null)
   return <div className="review-screen" role="region" aria-label="검사">
     <ScreenHeader title="검사" meta={useGameName(gameId)} status={status} more={more}
-      actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>}
+      actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message), (e: unknown) => setMessage(errorText(e)))}>Godot에서 열기</Button>}
       primary={primary} />
     <div className="workspace">
       {list}
@@ -156,6 +157,8 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [view, setView] = useState<GymItemView | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [itemError, setItemError] = useState<string | null>(null)
+  const [bugsError, setBugsError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [runAllNotice, setRunAllNotice] = useState<string | null>(null)
   const [bugs, setBugs] = useState<BugMemoEntry[]>([])
@@ -168,9 +171,16 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const runAllPending = useRef(false)
   const listReq = useRef(0)
   const itemReq = useRef(0)
+  const newestBugs = useNewest()
   const loadBugs = useCallback(async () => {
-    try { setBugs(await window.wb.gymBugList(gameId)) } catch { setBugs([]) }
-  }, [gameId])
+    const newest = newestBugs()
+    try {
+      const next = await window.wb.gymBugList(gameId)
+      if (!newest()) return
+      setBugs(next)
+      setBugsError(null)
+    } catch (e) { if (newest()) setBugsError(errorText(e)) }
+  }, [gameId, newestBugs])
   useEffect(() => { void loadBugs() }, [loadBugs])
 
   const loadList = useCallback(async () => {
@@ -182,7 +192,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       setError(null)
       setSelected((cur) => (cur && next.items.some((i) => i.name === cur) ? cur : (next.items[0]?.name ?? null)))
     } catch (e) {
-      setError(errorText(e))
+      if (req === listReq.current) setError(errorText(e))
     }
   }, [gameId])
 
@@ -201,6 +211,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
 
   const loadItem = useCallback(async () => {
     const req = ++itemReq.current
+    setItemError(null)
     if (!selected) {
       setView(null)
       return
@@ -211,7 +222,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       if (req !== itemReq.current) return
       setView(next)
     } catch (e) {
-      setError(errorText(e))
+      if (req === itemReq.current) setItemError(errorText(e))
     }
   }, [gameId, selected, selectedInput, requestedRunId, inputRunId])
 
@@ -369,6 +380,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
     {createdNotice && <p className="caption gym-runall" role="alert">{createdNotice.notice}
       {createdNotice.notice === NO_GODOT && <Button onClick={() => void pickGodot(createdNotice.name)}>Godot 실행 파일 고르기</Button>}</p>}
+    {[error, itemError, bugsError].map((problem, i) => problem && <p key={i} className="sk-problem" role="alert">{problem}</p>)}
     <span className="logic-list-gap" />
     {list.addonPresent && list.items.length > 0 && <div className="logic-list-foot">
       <span className="caption">버그 메모 {bugs.filter((entry) => entry.memo).length} · 고침 확인 {bugs.filter((entry) => entry.memo?.state === 'verified').length}</span>
@@ -413,7 +425,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
         if (selection.current === shown.name) setResultSelection({ kind: 'input', name })
       }} resultNotice={waitingForRun ? '결과 읽는 중' : withoutRun ? '검사 결과 없음' : null}
       refresh={() => refreshRef.current()} gymRevision={gymRevision} />
-      : <LogicSetup gameId={gameId} word="불러오는 중" list={listColumn} more={[]} />}
+      : <LogicSetup gameId={gameId} word={itemError ? '읽지 못함' : '불러오는 중'} list={listColumn} more={[]} />}
   </ReviewListContext.Provider>
 }
 

@@ -4,6 +4,7 @@ import type { CharacterRow, CharacterView, PlayAssetList } from '../../../shared
 import { isCharacter } from '../../../shared/maker/kinds'
 import { errorText } from '../../input'
 import { usePendingSave } from '../../wb/pendingSaves'
+import { useNewest } from '../../wb/useNewest'
 import { dataUrlToBlob } from '../sprite'
 import { edgeColor, type Backdrop } from './stagePicture'
 
@@ -89,14 +90,21 @@ export function useCharacterGame(gameId: string, character: string): CharacterSa
     commit, note, undo: () => step('past', 'future'), redo: () => step('future', 'past') }
 }
 
-export function useSkills(gameId: string): { plays: PlayAssetList | null; reload: () => Promise<void> } {
-  const [plays, setPlays] = useState<PlayAssetList | null>(null)
-  const reload = useCallback(async () => { setPlays(await window.wb.listPlayAssets(gameId).catch(() => ({ effects: [], skills: [] }))) }, [gameId])
+export function useSkills(gameId: string): { plays: PlayAssetList | null; problem: string; reload: () => Promise<void> } {
+  const [plays, setPlays] = useState<PlayAssetList | null>(null), [problem, setProblem] = useState('')
+  const started = useNewest()
+  const reload = useCallback(async () => {
+    const newest = started()
+    try {
+      const next = await window.wb.listPlayAssets(gameId)
+      if (newest()) { setPlays(next); setProblem('') }
+    } catch (error) { if (newest()) setProblem(`스킬을 읽지 못했습니다. ${errorText(error)}`) }
+  }, [gameId, started])
   useEffect(() => {
     void reload()
     return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'effects' || event.scope === 'settings')) void reload() })
   }, [gameId, reload])
-  return { plays, reload }
+  return { plays, problem, reload }
 }
 
 export interface Opponent { view: CharacterView; tag: FighterTag; settings: CharacterSettings }

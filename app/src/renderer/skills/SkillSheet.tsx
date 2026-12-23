@@ -587,7 +587,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     } catch (error) { tell(errorText(error)) }
   }
   const more: MoreItem[] = [
-    { label: '복제', onSelect: () => void window.wb.createSkill(gameId, { ...draft, name: `${draft.name} 복사`.slice(0, 40) }).then((result) => result.ok ? onDuplicated?.(result.id) : tell(result.message)) },
+    { label: '복제', onSelect: () => void window.wb.createSkill(gameId, { ...draft, name: `${draft.name} 복사`.slice(0, 40) }).then((result) => result.ok ? onDuplicated?.(result.id) : tell(result.message), (error: unknown) => tell(errorText(error))) },
     { label: '삭제', onSelect: () => void removeSkill() },
     { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`) }]
   const godot = view === 'godot' && !mcpAttempt && godotState ? godotState

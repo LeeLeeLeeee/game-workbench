@@ -106,7 +106,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
 }) {
   const save = useCharacterGame(gameId, character.name)
   const removal = useAssetRemoval()
-  const { plays, reload: reloadSkills } = useSkills(gameId)
+  const { plays, problem: skillsProblem, reload: reloadSkills } = useSkills(gameId)
   const { data: arms } = useWorkbenchQuery((wb) => wb.weaponArms(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
   const combatView = useCombatView(gameId)
   const side = combatView === 'side'
@@ -793,7 +793,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     { label: '검사 장면에서 시험', onSelect: () => onGym((picks[0].motion ?? character.motions[0]).name) },
     ...(removal ? [{ label: '게임에서 빼기', onSelect: () => removal({ type: 'asset', id: character.name }, onBack) }] : []),
   ]
-  const problem = save.problem || notice
+  const problem = save.problem || notice || skillsProblem
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
     '--half': `${standHalf}px` }
   const bodyPress = (node: Element): void => openPop(node, title, <>

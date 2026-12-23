@@ -3,6 +3,7 @@ import { CLEANUP_GROUPS, formatBytes, localDay, type CleanupItem, type CleanupVi
 type CleanupGroupId = (typeof CLEANUP_GROUPS)[number]['id']
 import { errorText } from '../input'
 import { Button, ScreenHeader, Spinner, useScreenHelp, ViewBar } from '../ui'
+import { useNewest } from '../wb/useNewest'
 import { RemovedList, useRemovedAssets } from './RemovedList'
 import './cleanup.css'
 
@@ -36,9 +37,12 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   // Keep explicit picks across reloads. Clear picks when a step is asked again and its old attempt stops being suggested.
   const seen = useRef<Map<string, boolean>>(new Map())
 
+  const started = useNewest()
   const load = useCallback(async () => {
+    const newest = started()
     try {
       const next = await window.wb.cleanupList(gameId)
+      if (!newest()) return
       // What was seen before this read (the updater may run after seen.current below is replaced).
       const before = seen.current
       setPicked((current) => new Set(next.items
@@ -47,8 +51,8 @@ export function CleanupTab({ gameId }: { gameId: string }) {
       seen.current = new Map(next.items.map((item) => [item.id, item.suggested]))
       setView(next)
       setError(null)
-    } catch (e) { setError(errorText(e)) }
-  }, [gameId])
+    } catch (e) { if (newest()) setError(errorText(e)) }
+  }, [gameId, started])
 
   useEffect(() => {
     void load()

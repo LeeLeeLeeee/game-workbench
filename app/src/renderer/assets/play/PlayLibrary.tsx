@@ -4,8 +4,9 @@ import type { RequestMotion } from '../AssetsTab'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { skillNamesAddonProblem } from '../../../shared/gymPlayConnection'
 import type { SkillNamesImportPreview, SkillNamesImportSource } from '../../../shared/skillNames'
-import type { CharacterListView, PlayAssetList } from '../../../shared/types'
 import { errorText } from '../../input'
+import { useNewest } from '../../wb/useNewest'
+import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
 import { Button, Icon, Spinner } from '../../ui'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { AssetLibrary } from '../AssetLibrary'
@@ -51,9 +52,9 @@ export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSe
   onFree: () => void
 }) {
   const [play, setPlay] = useState<PlayOpen | null>(initial)
-  const [plays, setPlays] = useState<PlayAssetList | null>(null)
-  const [list, setList] = useState<CharacterListView | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data: plays, error: playsError, reload: loadPlays } = useWorkbenchQuery((wb) => wb.listPlayAssets(gameId), [gameId], { gameId, scopes: ['effects', 'assets', 'settings'] })
+  const { data: list, error: listError } = useWorkbenchQuery((wb) => wb.listCharacters(gameId), [gameId], { gameId, scopes: ['assets', 'settings'] })
+  const error = [playsError, listError].filter(Boolean).join(' · ') || null
   const [nameProblems, setNameProblems] = useState<string[]>([])
   const [defaultCount, setDefaultCount] = useState<number | null>(null)
   const [preview, setPreview] = useState<{ file: SkillNamesImportPreview; sha256: string | null } | null>(null)
@@ -68,36 +69,30 @@ export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSe
     if (preview && !confirm.current?.open) confirm.current?.showModal()
   }, [preview])
 
-  const loadPlays = useCallback(async () => {
-    try { setPlays(await window.wb.listPlayAssets(gameId)) } catch { setPlays({ effects: [], skills: [] }) }
-  }, [gameId])
-  const loadList = useCallback(async () => {
-    try { setList(await window.wb.listCharacters(gameId)); setError(null) } catch (e) { setError(errorText(e)) }
-  }, [gameId])
+  const startedNames = useNewest()
   const loadNames = useCallback(async () => {
+    const newest = startedNames()
     try {
       const view = await window.wb.skillNames(gameId, true)
+      if (!newest()) return
       setNameProblems(view.problems)
       setImports(view.imports ?? [])
       const file = view.sha256 === null && !view.problems.length
         ? await window.wb.skillNamesImportPreview(gameId, 'data/assets.json')
         : null
-      setDefaultCount(file?.count ?? null)
-    } catch (error) { setNameProblems([errorText(error)]); setDefaultCount(null); setImports([]) }
-  }, [gameId])
+      if (newest()) setDefaultCount(file?.count ?? null)
+    } catch (error) { if (!newest()) return; setNameProblems([errorText(error)]); setDefaultCount(null); setImports([]) }
+  }, [gameId, startedNames])
   useEffect(() => {
-    void loadPlays()
     void loadNames()
-    void loadList()
-    const focus = (): void => { void loadPlays(); void loadNames() }
+    const focus = (): void => { loadPlays(); void loadNames() }
     window.addEventListener('focus', focus)
     const off = window.wb.onChanged((event) => {
       if (event.gameId !== gameId) return
-      if (event.scope === 'effects' || event.scope === 'assets' || event.scope === 'settings') focus()
-      if (event.scope === 'assets' || event.scope === 'settings') void loadList()
+      if (event.scope === 'effects' || event.scope === 'assets' || event.scope === 'settings') void loadNames()
     })
     return () => { off(); window.removeEventListener('focus', focus) }
-  }, [gameId, loadPlays, loadList, loadNames])
+  }, [gameId, loadPlays, loadNames])
 
   const openImport = async (source: string): Promise<void> => {
     setWorking(true)
@@ -149,7 +144,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSe
   }
 
   const rows = list?.characters ?? []
-  const back = (): void => { setPlay(null); void loadPlays(); void loadNames() }
+  const back = (): void => { setPlay(null); loadPlays(); void loadNames() }
   const newSkill = async (): Promise<void> => {
     let first: string | null = null
     for (const { name } of rows.filter(isCharacter)) {
@@ -160,7 +155,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSe
     }
     onNewSkill(first)
   }
-  const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
+  const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); loadPlays() }
 
   if (play === null) return <><AssetLibrary notice={error} onOpenAssetFolder={() => onOpenSettings('assetFolder')} onNew={() => void newSkill()}
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
@@ -177,7 +172,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSe
       {!preview && importProblem && <p className="al-notice" role="alert">{importProblem}</p>}
     </>}
     plays={plays} characters={rows} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id, focusGameName) => setPlay({ kind: 'skill', id, focusGameName })} onFree={onFree}
-    skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id, focusGameName) => setPlay({ kind: 'skill', id, focusGameName })} onSaved={() => void loadPlays()} />} />
+    skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id, focusGameName) => setPlay({ kind: 'skill', id, focusGameName })} onSaved={() => loadPlays()} />} />
     {preview && <dialog ref={confirm} className="al-skill-import" aria-label="게임 이름 가져오기"
       onCancel={(event) => { event.preventDefault(); if (!working) closeImport() }}>
       <h2>게임 이름 가져오기</h2>
@@ -197,14 +192,16 @@ export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSe
       </div>
     </dialog>}
   </>
+  if (!plays && error) return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>스킬·이펙트 목록</Button>
+    <p role="alert">{error}</p></main>
   if (!plays) return <main className="detail-col placeholder" role="status"><Spinner />불러오는 중…</main>
   const effect = play.kind === 'effect' ? plays.effects.find((entry) => entry.id === play.id) : undefined
   const skill = play.kind === 'skill' ? plays.skills.find((entry) => entry.id === play.id) : undefined
   if (effect) return <EffectSheet key={effect.id} gameId={gameId} entry={effect} characters={rows} onClose={back}
-    onDeleted={() => { back(); void loadPlays() }} />
+    onDeleted={() => { back(); loadPlays() }} />
   // 이펙트 원본 보기 opens the effect in a panel on the skill sheet (2026-11-17); the list still opens it as a page.
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={onCharacter && play.id === initial?.id ? onCharacter : back} backLabel={onCharacter && play.id === initial?.id ? '캐릭터 무대' : undefined}
-    onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); void loadPlays() }} />
+    onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); loadPlays() }} />
   return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>스킬·이펙트 목록</Button>
     <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} 파일 없음</p></main>
 }
