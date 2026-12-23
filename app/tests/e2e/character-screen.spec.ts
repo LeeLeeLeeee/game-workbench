@@ -508,10 +508,10 @@ test('손을 목록에서 끌어 보스의 몸에 붙이고, 옮기고, 뒤집�
   await expect.poll(() => saved('giant')?.parts?.length).toBe(1)
   const hand = button('붙은 손 거인 손, 끌어서 옮기기')
   await expect(hand).toBeVisible()
-  const placed = (await hand.boundingBox())!
-  expect(Math.abs(placed.y + placed.height / 2 - point[1])).toBeLessThan(12)
-  // The game has no fight add-on yet, so the hand would not come out there.
+  // The game has no fight add-on yet, so the hand would not come out there. That notice comes in over the stage and
+  // pushes it down, and what stands on it is back in place only once the stage has taken its new size.
   await expect(stage().getByText('손이 붙은 보스를 게임에서 쓰려면', { exact: false }).first()).toBeVisible()
+  await expect.poll(async () => { const placed = (await hand.boundingBox())!; return Math.abs(placed.y + placed.height / 2 - point[1]) }).toBeLessThan(12)
   await page.screenshot({ path: process.env.W170_SHOT ?? test.info().outputPath('hand.png') })
 
   const [x, y] = saved('giant')!.parts![0].at
