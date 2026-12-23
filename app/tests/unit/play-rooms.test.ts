@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registrationRecordPath } from '../../src/main/assets/registrationState'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { playRooms } from '../../src/main/maker/playRooms'
-import { createBlankRoom, importRoomPicture, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { createBlankRoom, importRoomPicture, openRoom, publishRoom, saveRoom, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { startSceneOf } from '../../src/main/maker/roomMainScene'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { tileImage } from '../fixtures/aixel-tiles'
@@ -68,6 +69,22 @@ it.each(['map.json', 'map-ground.png'])('puts no room in when %s of one was edit
   expect(files(game)).toEqual(before)
   expect(playRooms(game, scripts, undefined, { room: b, scene: 'res://tried.tscn' }, [b])).toMatchObject({ ok: true, scene: 'res://tried.tscn', rooms: [{ room: a, version: 2 }] })
   expect(readFileSync(target)).toEqual(edited)
+})
+
+it('keeps the tried version current after the same press put the room in for the first time', () => {
+  const room = blank('right')
+  const tried = tryRoomVersion(game, room, openRoom(game, room).revision, scripts)
+  expect(tried).toMatchObject({ ok: true, version: 1 })
+  expect(playRooms(game, scripts, undefined, { room })).toMatchObject({ ok: true, opened: { room: { sceneCurrent: true } } })
+  const opened = openRoom(game, room)
+  expect(opened.sceneCurrent).toBe(true)
+  expect(tryRoomVersion(game, room, opened.revision, scripts)).toMatchObject({ ok: true, version: 1 })
+  // Another ground in the game folder is another picture: the tried version no longer shows it.
+  const file = join(registeredRoomPath(game, room), 'map-ground.png')
+  const png = PNG.sync.read(readFileSync(file))
+  png.data[0] ^= 255
+  writeFileSync(file, PNG.sync.write(png))
+  expect(openRoom(game, room).sceneCurrent).toBe(false)
 })
 
 it('asks about a picture taken out of a room before any room goes in', () => {
