@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -187,4 +187,46 @@ test('이름 붙인 상태는 두 스킬이 함께 쓰고, 한 스킬만 떼어 
   await expect(stage().locator('.ss-pill')).toBeVisible()
   await expect(band()).toHaveCount(0)
   expect(readFileSync(shared(), 'utf8')).toBe('{ broken')
+})
+
+test('맵에서 싸워 보기와 조건 바꿔 돌리기에도 상태가 걸리고, 옛 애드온은 상태를 얹은 스킬에서만 알린다', async () => {
+  const addon = join(game, 'addons/workbench_play'), main = join(addon, 'workbench_play.gd'), notice = page.locator('.sk-head-addon').getByTitle(/맞으면 걸리는 상태를 게임에서 쓰려면/)
+  cpSync(join(__dirname, '../../../godot/addons/workbench_play'), addon, { recursive: true })
+  await open('베기')
+  await tray('ice').press('Enter')
+  await expect.poll(() => own('slash')?.kind).toBe('ice')
+  await expect(page.locator('.sk-head-addon')).toBeEmpty()
+  writeFileSync(main, readFileSync(main, 'utf8').replace(/^const STATUS_API := .*\n/m, ''))
+  await open('찍기')
+  await expect(notice).toHaveCount(0)
+  await open('베기')
+  await expect(notice).toBeVisible()
+
+  await stage().getByRole('button', { name: '조건 바꿔 돌리기' }).click()
+  const sweep = page.getByRole('region', { name: '조건 바꿔 돌리기' }), cell = sweep.getByRole('button', { name: /^거리 16px · HP 30 · / })
+  await sweep.getByRole('button', { name: '돌리기' }).click()
+  await expect(cell).toHaveAccessibleName(/맞음/)
+  await stage().getByRole('button', { name: '시간줄' }).click()
+  const rules = stage().locator('.st-rules')
+  await rules.getByRole('button', { name: /피해/ }).click()
+  await page.keyboard.type('30')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => own('slash').damagePerSecond).toBe(30)
+  await stage().getByRole('button', { name: '조건 바꿔 돌리기' }).click()
+  await sweep.getByRole('button', { name: '돌리기' }).click()
+  await expect(cell).toHaveAccessibleName(/죽음/)
+
+  await page.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
+  const map = page.locator('.sk-map-view')
+  await expect(map).toContainText('상태 걸림')
+  // A second later, as the ice takes a moment to grow.
+  await map.getByRole('button', { name: /상태 피해/ }).first().click()
+  // The body is painted (200, 90, 60); ice makes it blue.
+  await expect.poll(() => map.locator('canvas').first().evaluate((node: HTMLCanvasElement) => {
+    const { data } = node.getContext('2d')!.getImageData(0, 0, node.width, node.height)
+    let blue = 0
+    for (let i = 0; i < data.length; i += 4) if (data[i + 2] > 150 && data[i + 2] > data[i] + 40) blue++
+    return blue
+  })).toBeGreaterThan(200)
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
 })

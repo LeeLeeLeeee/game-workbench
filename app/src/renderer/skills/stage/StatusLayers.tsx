@@ -49,7 +49,7 @@ export function StatusLayers({ look, target, idle, flip, playing, change, pull, 
       ctx.translate(Math.round((index + 0.5) * column), floor)
       ctx.scale(zoom, zoom)
       // Long since put on, so every layer has grown to its full.
-      drawStatus(ctx, { art, frame, x: 0, y: 0, flip, scale: target.scale, status: look, age: 1000 + time.current, only })
+      drawStatus(ctx, { art, frame, standing: art, x: 0, y: 0, flip, scale: target.scale, status: look, age: 1000 + time.current, only })
       ctx.restore()
     })
   }

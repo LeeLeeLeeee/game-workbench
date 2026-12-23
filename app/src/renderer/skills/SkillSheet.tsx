@@ -597,7 +597,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const usesLayerEffect = (draft?.effects ?? []).some((ref) => Object.keys(plays.effects.find((item) => item.id === ref.effect)?.layerImages ?? {}).length > 0)
   // On the stage the add-on is asked for only by a skill that has something an older game cannot play.
   const usesEffects = draft.effects.length > 0 || !!deliveryOf(draft)?.bodyEffect || !!deliveryOf(draft)?.endEffect
-  const usesAdditions = (['warn', 'trail', 'safe', 'guard', 'shots', 'shotHeight', 'aim'] as const).some((key) => draft.combat?.[key] !== undefined)
+  const usesAdditions = (['warn', 'trail', 'safe', 'guard', 'shots', 'shotHeight', 'aim', 'status'] as const).some((key) => draft.combat?.[key] !== undefined)
   const locked = side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : null
   const olderFeature = usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : null
   const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
