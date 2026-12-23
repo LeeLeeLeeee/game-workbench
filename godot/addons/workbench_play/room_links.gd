@@ -106,6 +106,24 @@ func has_rest() -> bool:
 func gone(id: String) -> bool:
 	return has_rest() and (_memory("felled").has(id) or _memory("picked").has(id))
 
+func hud_room_id() -> String:
+	return _room_id
+
+func hud_visit() -> void:
+	_run.get_or_add("visitedRooms", {})[_room_id] = true
+
+func hud_visited() -> Dictionary:
+	return _run.get("visitedRooms", {})
+
+func hud_routes() -> Dictionary:
+	return _run.get("routes", {})
+
+func hud_coin_count() -> int:
+	return int(_run.get("counts", {}).get("coin", 0))
+
+func hud_key_count() -> int:
+	return _key_run.count
+
 func picked_count() -> int:
 	return _memory("picked").size() if has_rest() else 0
 
@@ -114,9 +132,11 @@ func remember_felled(id: String) -> void:
 		_memory("felled")[id] = true
 
 func remember_picked(id: String, asset: String) -> void:
-	if not has_rest():
+	if has_rest():
+		_memory("picked")[id] = true
+	elif asset != "coin" or not is_instance_valid(_host) or not "screen_hud" in _host \
+			or _host.screen_hud == null or not _host.screen_hud.layout.has("coin"):
 		return
-	_memory("picked")[id] = true
 	var counts: Dictionary = _run.get_or_add("counts", {})
 	counts[asset] = int(counts.get(asset, 0)) + 1
 

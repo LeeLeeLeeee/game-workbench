@@ -17,6 +17,13 @@ func _run() -> void:
 	var scene := load("res://room/room.tscn").instantiate() as Node2D
 	root.add_child(scene)
 	await _frames(5)
+	var info: Label = scene.get("info_label")
+	var pixel: Node = scene.get("pixel_screen")
+	var units: float = pixel.units() if pixel != null else load("res://room/pixel_screen.gd").hud_units(root)
+	var exit: Label = scene.get("exit_label")
+	var base_top := 26.0 if pixel != null else maxf(24.0, (exit.position.y + exit.size.y) / units + 2.0)
+	var top: float = info.position.y if pixel == null else info.global_position.y - pixel.text.global_position.y
+	var controls_offset := roundi(top / units - base_top)
 	# Next to the locked door: its line, the keys line and the count line are all on screen.
 	scene.get("player").position = Vector2(370, scene.get("player").position.y)
 	await _frames(5)
@@ -25,12 +32,11 @@ func _run() -> void:
 	scene.get("links")._show_key_notice("gate")
 	await _frames(2)
 	var hearts: Control = life._hearts
-	var info: Label = scene.get("info_label")
 	var door: Label = scene.get("exit_label")
 	var pickups := scene.find_child("PickupLine", true, false) as Label
 	var notice: Label = scene.get("links")._key_notice
 	var labels: Array[Label] = [door, info, pickups]
-	var result := {"heart": roundi(hearts.size.y), "hearts_inside": _inside(hearts),
+	var result := {"controls_offset": controls_offset, "heart": roundi(hearts.size.y), "hearts_inside": _inside(hearts),
 		"info": info.get_theme_font_size("font_size"), "door": door.get_theme_font_size("font_size"),
 		"pickups": pickups.get_theme_font_size("font_size"),
 		# In the room the notice grows with the camera too.
