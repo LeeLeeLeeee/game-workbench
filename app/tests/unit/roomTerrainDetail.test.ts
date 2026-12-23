@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import type { MapSettings } from '../../src/shared/maker/map'
 import { roomImage } from '../../src/shared/maker/roomGround'
-import { roomTerrainDetail, type DetailMaterial } from '../../src/shared/maker/roomTerrainDetail'
+import { afterTerrainPaint, roomTerrainDetail, type DetailMaterial, type RoomDetailMap } from '../../src/shared/maker/roomTerrainDetail'
 
 describe('automatic terrain detail', () => {
+  it('clears manual details only where brush strokes change the anchor terrain', () => {
+    const hidden = { tileset: 'wall', terrain: 'ground', place: 'top' as const, at: [0, 0] as [number, number] }
+    const rock = { tileset: 'wall', terrain: 'ground', piece: 'rock', at: [2, 0] as [number, number] }
+    const before: RoomDetailMap = {
+      terrain: [['ground', 'ground', 'ground']], terrains: [],
+      terrainDetailEdits: { hidden: [hidden], pinned: [rock] }
+    }
+    expect(afterTerrainPaint(before, before)).toBe(before)
+    const after = afterTerrainPaint(before, { ...before, terrain: [['air', 'ground', 'ground']] })
+    expect(after.terrainDetailEdits).toEqual({ pinned: [rock] })
+    expect(afterTerrainPaint(after, { ...after, terrain: [['air', 'ground', 'air']] }).terrainDetailEdits).toBeUndefined()
+    expect(before.terrainDetailEdits).toEqual({ hidden: [hidden], pinned: [rock] })
+  })
+
   it('treats room borders as continuing terrain, without hiding real ledges', () => {
     const settings = { size: [8, 6], tileSize: 32, view: 'side' } as MapSettings
     const terrain = Array.from({ length: 6 }, (_, y) =>

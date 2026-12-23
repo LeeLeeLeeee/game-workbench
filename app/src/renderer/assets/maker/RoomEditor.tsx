@@ -45,6 +45,7 @@ import { joinSpawn } from './spawnEdit'
 import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
+import { afterTerrainPaint } from '../../../shared/maker/roomTerrainDetail'
 import { RoomPopup, StageValue } from './RoomStageParts'
 import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/RegistrationControls'
 import { RegistrationBackups } from './progress/RegistrationBackups'
@@ -1248,7 +1249,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   /** Floors left in the air become ledges to jump onto from below (E2). */
   function editGround(after: RoomPlacement): boolean {
     const { platform, block } = ledgePasses(latest.current, after)
-    if (!edit(withCellPass(withCellPass(after, platform, 'platform'), block, 'default'), false, remember)) return false
+    const ground = afterTerrainPaint(latest.current, after)
+    if (!edit(withCellPass(withCellPass(ground, platform, 'platform'), block, 'default'), false, remember)) return false
     if (platform.length) setHeightNotice(`떠 있는 바닥 ${platform.length}칸 · 아래에서 뛰어오르는 발판`)
     return true
   }

@@ -22,6 +22,19 @@ const siteKey = ({ tileset, terrain, place, at }: DetailSite) => JSON.stringify(
 const overlaps = ([x, y, w, h]: DetailRect, [a, b, c, d]: DetailRect) =>
   x < a + c && a < x + w && y < b + d && b < y + h
 
+export function afterTerrainPaint<T extends RoomDetailMap>(before: T, after: T): T {
+  const edits = after.terrainDetailEdits
+  if (!edits) return after
+  const sameTerrain = ({ at: [x, y] }: Pick<DetailSite, 'at'>) => before.terrain[y]?.[x] === after.terrain[y]?.[x]
+  const hidden = edits.hidden?.filter(sameTerrain)
+  const pinned = edits.pinned?.filter(sameTerrain)
+  if (hidden?.length === edits.hidden?.length && pinned?.length === edits.pinned?.length) return after
+  const terrainDetailEdits = hidden?.length || pinned?.length
+    ? { ...(hidden?.length && { hidden }), ...(pinned?.length && { pinned }) }
+    : undefined
+  return { ...after, terrainDetailEdits }
+}
+
 function priority(key: string) {
   let n = 2166136261
   for (let i = 0; i < key.length; i++) n = Math.imul(n ^ key.charCodeAt(i), 16777619)
