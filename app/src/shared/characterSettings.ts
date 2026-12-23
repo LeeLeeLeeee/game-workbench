@@ -1,0 +1,196 @@
+import { FieldReader, PLAY_ID, isRecord } from './validators'
+
+// Per-character game settings, one file per game. Every value is optional: a missing one plays as before.
+// side_fight.gd and top_fight.gd read the same values; the default numbers below are theirs.
+
+export const CHARACTER_SETTINGS_FILE = 'workbench-characters.json'
+export const CHARACTER_STATES = ['idle', 'move', 'jump', 'land', 'hit', 'defeat'] as const
+export type CharacterState = typeof CHARACTER_STATES[number]
+/** Arrows and Space move, R starts again. */
+export const SKILL_KEYS = ['Q', 'W', 'E', 'A', 'S', 'D', 'Shift', 'Z', 'X', 'C'] as const
+export type SkillKey = typeof SKILL_KEYS[number]
+
+/** `to`: the farthest distance in cells at which this skill is used. */
+export interface CharacterAttack { skill: string; to: number }
+export interface CharacterPhase { belowPercent: number; attacks: CharacterAttack[] }
+/** hp, speed in px/s, and how near the hero must be to be noticed, in cells. */
+export interface FighterValues { hp?: number; speed?: number; sight?: number }
+export interface CharacterSettings extends FighterValues {
+  motions?: Partial<Record<CharacterState, string>>
+  /** Missing: the first attack on Z. Present, even empty: only these keys. */
+  keys?: Partial<Record<SkillKey, string>>
+  auto?: string
+  /** Nearest first. Missing: the fight picks as before. Empty: never attacks. */
+  attacks?: CharacterAttack[]
+  /** A boss's second and third phase. */
+  phases?: CharacterPhase[]
+  shadow?: true
+  fly?: true
+}
+
+const MAX_ATTACKS = 8
+const MAX_PHASES = 2
+const MAX_CELLS = 99
+const HALF_CELLS = `0.5–${MAX_CELLS} 사이에서 0.5씩이어야 합니다`
+
+const halfCells = (value: unknown): value is number =>
+  typeof value === 'number' && value >= 0.5 && value <= MAX_CELLS && Number.isInteger(value * 2)
+const motionName = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && value === value.trim() && value !== '.' && value !== '..' && !/[\\/:\u0000-\u001f]/u.test(value)
+const skillId = (value: unknown): value is string => typeof value === 'string' && PLAY_ID.test(value)
+
+function readNames<K extends string>(raw: unknown, keys: readonly K[], valid: (value: unknown) => value is string,
+  path: string, problems: string[]): Partial<Record<K, string>> | undefined {
+  if (!isRecord(raw)) { problems.push(`${path}: 객체여야 합니다`); return undefined }
+  const result: Partial<Record<K, string>> = {}
+  for (const key of keys) {
+    const value = raw[key]
+    if (value === undefined) continue
+    if (valid(value)) result[key] = value
+    else problems.push(`${path}.${key}: 이름이 올바르지 않습니다`)
+  }
+  return result
+}
+
+function readAttacks(raw: unknown, path: string, problems: string[]): CharacterAttack[] | undefined {
+  if (!Array.isArray(raw) || raw.length > MAX_ATTACKS) { problems.push(`${path}: ${MAX_ATTACKS}개 이하 목록이어야 합니다`); return undefined }
+  const count = problems.length
+  let previous = 0
+  const attacks = raw.map((item: unknown, index): CharacterAttack => {
+    const r = new FieldReader(item, problems, `${path}[${index}].`)
+    const skill = r.str('skill', { pattern: PLAY_ID, label: '스킬 ID여야 합니다' })
+    const to = r.source.to
+    if (!halfCells(to)) { problems.push(`${path}[${index}].to: ${HALF_CELLS}`); return { skill, to: 0 } }
+    if (to <= previous) problems.push(`${path}[${index}].to: 앞 공격보다 멀어야 합니다`)
+    previous = to
+    return { skill, to }
+  })
+  return problems.length > count ? undefined : attacks
+}
+
+function readPhases(raw: unknown, problems: string[]): CharacterPhase[] | undefined {
+  if (!Array.isArray(raw) || raw.length > MAX_PHASES) { problems.push(`phases: ${MAX_PHASES}개 이하 목록이어야 합니다`); return undefined }
+  const count = problems.length
+  let previous = 100
+  const phases = raw.map((item: unknown, index): CharacterPhase => {
+    const path = `phases[${index}].`
+    const r = new FieldReader(item, problems, path)
+    const belowPercent = r.int('belowPercent', 1, 99)
+    if (belowPercent >= previous) problems.push(`${path}belowPercent: 앞 단계보다 작아야 합니다`)
+    previous = belowPercent
+    return { belowPercent, attacks: readAttacks(r.source.attacks, `${path}attacks`, problems) ?? [] }
+  })
+  return problems.length > count ? undefined : phases
+}
+
+/** hp, speed and sight of a character or of one placed enemy. A wrong value is reported and left out. */
+export function readFighterValues(raw: unknown, problems: string[] = []): FighterValues {
+  if (!isRecord(raw)) { problems.push('객체여야 합니다'); return {} }
+  const result: FighterValues = {}
+  for (const [key, max] of [['hp', 9999], ['speed', 600]] as const) {
+    const value = raw[key]
+    if (value === undefined) continue
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max) result[key] = value
+    else problems.push(`${key}: 1–${max} 정수여야 합니다`)
+  }
+  if (halfCells(raw.sight)) result.sight = raw.sight
+  else if (raw.sight !== undefined) problems.push(`sight: ${HALF_CELLS}`)
+  return result
+}
+
+/** One character's settings. A wrong value is reported and left out, as the game does. */
+export function readCharacterSettings(raw: unknown, problems: string[] = []): CharacterSettings {
+  const result: CharacterSettings = readFighterValues(raw, problems)
+  if (!isRecord(raw)) return result
+  const motions = raw.motions === undefined ? undefined : readNames(raw.motions, CHARACTER_STATES, motionName, 'motions', problems)
+  if (motions) result.motions = motions
+  const keys = raw.keys === undefined ? undefined : readNames(raw.keys, SKILL_KEYS, skillId, 'keys', problems)
+  if (keys) result.keys = keys
+  if (skillId(raw.auto)) result.auto = raw.auto
+  else if (raw.auto !== undefined) problems.push('auto: 스킬 ID여야 합니다')
+  const attacks = raw.attacks === undefined ? undefined : readAttacks(raw.attacks, 'attacks', problems)
+  if (attacks) result.attacks = attacks
+  const phases = raw.phases === undefined ? undefined : readPhases(raw.phases, problems)
+  if (phases) result.phases = phases
+  for (const key of ['shadow', 'fly'] as const) {
+    if (raw[key] === true) result[key] = true
+    else if (raw[key] !== undefined) problems.push(`${key}: 켤 때만 true로 적습니다`)
+  }
+  return result
+}
+
+/** Every character in the file. A missing file (undefined) has none; an unreadable one has none and says why. */
+export function readCharacterSettingsFile(raw: unknown, problems: string[] = []): Record<string, CharacterSettings> {
+  if (raw === undefined) return {}
+  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.characters)) {
+    problems.push('캐릭터 설정 파일을 읽을 수 없습니다')
+    return {}
+  }
+  return Object.fromEntries(Object.entries(raw.characters).map(([name, value]) => {
+    const own: string[] = []
+    const settings = readCharacterSettings(value, own)
+    problems.push(...own.map((problem) => `${name}.${problem}`))
+    return [name, settings]
+  }))
+}
+
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'shadow', 'fly'] as const satisfies readonly (keyof CharacterSettings)[]
+
+/**
+ * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this
+ * app does not know stay. Undefined when there is no file and nothing to write. Throws rather than replace what it cannot read.
+ */
+export function withCharacterSettings(raw: unknown, character: string, settings: CharacterSettings): Record<string, unknown> | undefined {
+  const problems: string[] = []
+  readCharacterSettingsFile(raw, problems)
+  readCharacterSettings(settings, problems)
+  if (problems.length) throw new Error(problems.join('\n'))
+  const file = isRecord(raw) ? raw : { version: 1 }
+  const characters = new Map(isRecord(file.characters) ? Object.entries(file.characters) : [])
+  const saved = characters.get(character)
+  const entry: Record<string, unknown> = isRecord(saved) ? { ...saved } : {}
+  for (const key of SETTING_KEYS) {
+    if (settings[key] === undefined) delete entry[key]
+    else entry[key] = settings[key]
+  }
+  if (Object.keys(entry).length) characters.set(character, entry)
+  else characters.delete(character)
+  if (raw === undefined && !characters.size) return undefined
+  return { ...file, characters: Object.fromEntries(characters) }
+}
+
+export type FighterTag = 'player' | 'enemy' | 'boss'
+export const FIGHTER_DEFAULTS = {
+  hp: { player: 5, enemy: 3, boss: 10 }, speed: { player: 80, enemy: 40, boss: 40 },
+  patrolSpeed: 24, sight: 5, thrownSight: 12
+} as const
+
+export interface FighterStats { hp: number; speed: number; patrolSpeed: number; sight: number; thrownSight: number }
+
+/** What a placed character plays with: the room's own value, then the character's, then the numbers used so far. */
+export function fighterStats(tag: FighterTag, character: CharacterSettings = {}, override: FighterValues = {}): FighterStats {
+  const own = tag === 'player' ? {} : override
+  const speed = own.speed ?? character.speed
+  const reaches = [character.attacks, ...(character.phases ?? []).map((phase) => phase.attacks)].flatMap((attacks) => attacks ?? []).map(({ to }) => to)
+  const sight = own.sight ?? character.sight ?? (character.attacks ? Math.max(FIGHTER_DEFAULTS.sight, ...reaches) : undefined)
+  return {
+    hp: own.hp ?? character.hp ?? FIGHTER_DEFAULTS.hp[tag],
+    speed: speed ?? FIGHTER_DEFAULTS.speed[tag],
+    // 24 and 40 have this ratio.
+    patrolSpeed: speed === undefined ? FIGHTER_DEFAULTS.patrolSpeed : speed * 0.6,
+    sight: sight ?? FIGHTER_DEFAULTS.sight,
+    thrownSight: sight ?? FIGHTER_DEFAULTS.thrownSight
+  }
+}
+
+/** The health left at which a phase begins. A percent, so a room that changes only the health keeps the phases. */
+export const phaseHp = (maxHp: number, belowPercent: number): number => Math.max(1, Math.floor((maxHp * belowPercent + 50) / 100))
+
+/** The attacks at this much health left. Undefined: none are set, so the fight picks as before. */
+export function attacksAt(character: CharacterSettings, hp: number, maxHp: number): CharacterAttack[] | undefined {
+  return (character.phases ?? []).findLast((phase) => hp <= phaseHp(maxHp, phase.belowPercent))?.attacks ?? character.attacks
+}
+
+/** The attack to use at this distance in cells. Undefined: too far, so walk up. */
+export const attackAt = (attacks: readonly CharacterAttack[], distance: number): CharacterAttack | undefined =>
+  attacks.find(({ to }) => distance <= to)
