@@ -111,4 +111,10 @@ describe('aixelRequest', () => {
     expect(aixelRequest(entry, { screen: 'motions', character: 'knight', motion: 'attack' })).toMatchObject({ status: 'not-managed' })
     expect(aixelRequest(entry, { screen: 'path' })).toMatchObject({ status: 'problem' })
   })
+
+  it('asks aixel to pick this game as the one to send to only when told so (W176)', () => {
+    const entry: GameEntry = { id: 'g', path: '/game', name: 'g', godotPath: null, aixelLibrary: '/lib' }
+    expect(aixelRequest(entry, { screen: 'asset', assetId: 'a' })).toEqual({ library: '/lib', screen: 'asset', assetId: 'a' })
+    expect(aixelRequest(entry, { screen: 'asset', assetId: 'a', sendHere: true })).toEqual({ library: '/lib', screen: 'asset', assetId: 'a', sendTo: 'g' })
+  })
 })

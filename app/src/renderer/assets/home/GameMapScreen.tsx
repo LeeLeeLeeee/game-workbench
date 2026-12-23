@@ -124,8 +124,11 @@ function MapMenu({ menu, onClose }: { menu: Menu; onClose: (back: boolean) => vo
     const lowest = (tray?.offsetTop ?? stage.clientHeight) - height
     const top = menu.over !== undefined && menu.at[1] > lowest - 8 && menu.over - height >= 8 ? menu.over - height : menu.at[1]
     setStyle({ left: inside(menu.at[0] - width / 2, stage.clientWidth - width), top: inside(top, lowest) })
-    box.current!.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
   }, [menu])
+  // Once it is placed: a hidden button takes no focus.
+  useLayoutEffect(() => {
+    if (style.visibility !== 'hidden') box.current!.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  }, [style])
   return <div ref={box} className="gm-menu" role="group" aria-label={menu.label} style={style} onPointerDown={(event) => event.stopPropagation()}
     onKeyDown={(event) => {
       if (event.key === 'Escape') { event.stopPropagation(); onClose(true); return }

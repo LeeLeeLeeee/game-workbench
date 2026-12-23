@@ -11,7 +11,7 @@ import type {
 import { aixelBundleLabel, usesAixelRoomFormat } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
-import { aixelBundleExportedAt, aixelBundleKind, interruptedBundles, listedBundle } from '../assets/aixelBundle'
+import { aixelBundleExportedAt, aixelBundleKind, interruptedBundles, listedBundle, sentPerGame } from '../assets/aixelBundle'
 import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../shared/playAssets'
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
@@ -426,8 +426,9 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   return {
     state: 'ready', library, libraryName: info.name, libraryId: info.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
-    entries, otherProfiles: bundles.filter((bundle) => !mine.includes(bundle)).map((bundle) => ({
-      assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind, profile: profileName(library, bundle.profile?.gameId ?? '')
+    entries, otherProfiles: bundles.filter((bundle) => !madeForGame(bundle, options.gameId)).map((bundle) => ({
+      assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind, profile: profileName(library, bundle.profile?.gameId ?? ''),
+      ...(sentPerGame(bundle.kind) && !bundle.doorSet && { sendable: true as const })
     })), gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
     rolledBack: options.rolledBack ?? [], reference: referenceCharacter(game.path, installed, profile)
   }

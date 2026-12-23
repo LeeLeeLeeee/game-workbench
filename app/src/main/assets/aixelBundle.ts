@@ -39,7 +39,8 @@ export function aixelBundleExportedAt(folder: string, exportedAt: unknown): stri
 }
 
 /** The kinds aixel can send to a game other than the one they were made for. */
-const sentPerGame = (kind: unknown): boolean => kind === 'character' || kind === 'prop'
+const PER_GAME: readonly unknown[] = ['character', 'prop', 'item', 'material', 'tileset', 'wall', 'background']
+export const sentPerGame = (kind: unknown): boolean => PER_GAME.includes(kind)
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 

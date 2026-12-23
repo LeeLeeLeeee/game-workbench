@@ -4,7 +4,7 @@
  */
 export type AixelOpenTarget =
   /** An aixel-managed registered asset (its own screen in aixel). */
-  | { screen: 'asset'; assetId: string }
+  | { screen: 'asset'; assetId: string; /** Pick this game as the one to send to. */ sendHere?: boolean }
   /** An aixel-managed effect of the game, by its id under assets/effects (aixel opens its value editor). */
   | { screen: 'effect'; effectId: string }
   /** A registered character's motions; `motion` is shown when the character has it. */

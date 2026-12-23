@@ -21,6 +21,7 @@ export interface AixelOpenRequest {
   screen: 'asset' | 'motions' | 'path'
   assetId?: string
   motion?: string
+  sendTo?: string
 }
 
 const HANDOFF_NOBODY = 3
@@ -70,7 +71,7 @@ export function aixelRequest(game: GameEntry, target: AixelOpenTarget): AixelOpe
   if (!library) return { status: 'problem', message: '이 게임에 aixel 라이브러리를 잇지 않았습니다. 설정 › aixel에서 라이브러리를 고르세요.' }
   if (target.screen === 'path' || !assetId) return { library, screen: 'path' }
   if (target.screen === 'motions') return { library, screen: 'motions', assetId, ...(target.motion ? { motion: target.motion } : {}) }
-  return { library, screen: 'asset', assetId }
+  return { library, screen: 'asset', assetId, ...(target.screen === 'asset' && target.sendHere ? { sendTo: game.id } : {}) }
 }
 
 /** This app's own Electron settings (a dev run's renderer address, run-as-node) must not reach aixel. */

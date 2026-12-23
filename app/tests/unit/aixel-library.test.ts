@@ -92,7 +92,7 @@ describe('readLibraryView', () => {
     if (view.state !== 'ready') throw new Error(view.state)
     expect(view.entries.map((entry) => [entry.source.assetId, entry.status])).toEqual([[B, 'newer'], [A, 'new'], [C, 'blocked']])
     expect(view.entries[0].installed).toMatchObject({ exportVersion: 2, displayName: '게임 2', base: 'import' })
-    expect(view.otherProfiles).toEqual([{ assetId: D, name: '에셋 4', kind: 'character', profile: 'other' }])
+    expect(view.otherProfiles).toEqual([{ assetId: D, name: '에셋 4', kind: 'character', profile: 'other', sendable: true }])
     expect(view.gameOnly).toEqual({ count: 1, names: ['knight'] })
     expect(readNotices({ id: 'g', path: game, aixelLibrary: library })).toMatchObject({
       fresh: 1, newVersions: [{ assetId: B, installedVersion: 2, latestVersion: 3 }]
@@ -106,7 +106,7 @@ describe('readLibraryView: what is left out and what goes together (1-2, 1-6)', 
     json(join(library, 'profiles', 'other.json'), { schemaVersion: 1, gameId: 'other', name: '잉걸 광부', version: 1 })
     const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
     if (view.state !== 'ready') throw new Error(view.state)
-    expect(view.otherProfiles).toEqual([{ assetId: D, name: '에셋 4', kind: 'character', profile: '잉걸 광부' }])
+    expect(view.otherProfiles).toEqual([{ assetId: D, name: '에셋 4', kind: 'character', profile: '잉걸 광부', sendable: true }])
   })
 
   it('marks an effect that a listed 스킬 그림 묶음 carries', () => {
