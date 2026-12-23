@@ -26,7 +26,7 @@ import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets } from '../assets/scan'
-import { checkRoomPictureLoader, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
+import { checkRoomPictureLoader, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader, roomValuesProblem, valuesLoaderOldMessage } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -531,7 +531,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
-    (a.brightness ?? 100) === (b.brightness ?? 100)
+    (a.brightness ?? 100) === (b.brightness ?? 100) && a.backdrop === b.backdrop
 }
 
 function usesAixelMaterial(map: MapOutput, { asset, kind }: AixelRoomMaterial): boolean {
@@ -1089,7 +1089,7 @@ export function importRoomPicture(game: string, name: string, source: string | n
       const [roomWidth, roomHeight] = mapCanvas(placement)
       const fit = Math.max(image.image.width / roomWidth, image.image.height / roomHeight)
       const resolution = Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10)
-      const picture: MapPicture = { id, file, at: [0, 0], layer: 'back', order: 0,
+      const picture: MapPicture = { id, file, at: [0, 0], layer: 'back', order: 0, lit: true,
         ...(resolution > 1 && { display: 'smooth', resolution }) }
       return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game, placement.version) }
     })
@@ -1469,7 +1469,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   const draftPictures = new Map((placement.pictures ?? []).map((picture) => [picture.id, picture]))
   const basePictures = new Map((base.pictures ?? []).map((picture) => [picture.id, picture]))
   const describePicture = (picture: MapPicture | undefined) => picture
-    ? `${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}`
+    ? `${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}${picture.lit === undefined ? '' : picture.lit ? ' · 빛 받기' : ' · 빛 안 받기'}`
     : '그림 없음'
   for (const id of new Set([...basePictures.keys(), ...draftPictures.keys()])) {
     const before = basePictures.get(id)
@@ -1504,6 +1504,8 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     if (brightness === 100) delete next.brightness
     else next.brightness = brightness
   }
+  const backdrop = current.backdrop ?? placement.backdrop
+  if (backdrop) next.backdrop = backdrop
   if (!recovered.has('settings')) {
     const before = new Map(base.terrains.map((entry) => [entry.id, entry]))
     const edited = new Map(placement.terrains.map((entry) => [entry.id, entry]))
@@ -2022,7 +2024,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === pictureLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2283,6 +2285,8 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
     const { problem } = checkRoomPictureLoader(game, map.version)
     if (problem) throw new Error(problem)
   }
+  const valuesProblem = roomValuesProblem(game, map)
+  if (valuesProblem) throw new Error(valuesProblem)
   const file = join(game, 'addons/workbench_play/map.gd')
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkWallLoader(room, loader)

@@ -1,12 +1,14 @@
 import { PNG } from 'pngjs'
 import { DISPLAY_EDGE } from '../../shared/display'
-import { supportsRoomPictures } from '../gym/playAddon'
+import type { EditableMap } from '../../shared/maker/map'
+import { supportsRoomPictures, supportsRoomValues } from '../gym/playAddon'
 import { sha256 } from '../infra/jsonStore'
 import { readMapCompatibility } from '../maker/mapCompatibility'
 import { registrationBytes } from './registrationOutput'
 
 const magic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 export const pictureLoaderOldMessage = '게임의 Godot 애드온이 방 그림을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
+export const valuesLoaderOldMessage = '게임의 Godot 애드온이 이 방의 빈 곳 색이나 방 그림의 빛을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 export const roomPictureLoader = 'addons/workbench_play/map.gd'
 
 export function readRoomPicture(bytes: Buffer | null | undefined, path: string) {
@@ -42,6 +44,15 @@ export function checkRoomPictureLoader(game: string, version: number): { problem
     }
   } catch { /* A missing or unreadable add-on cannot draw room pictures. */ }
   return { evidence, problem: pictureLoaderOldMessage }
+}
+
+const usesRoomValues = (map: Pick<EditableMap, 'backdrop' | 'pictures'>): boolean =>
+  map.backdrop !== undefined || !!map.pictures?.some(({ lit }) => lit !== undefined)
+
+/** A game with its own room loader decides for itself what it draws. */
+export function roomValuesProblem(game: string, map: EditableMap): string | undefined {
+  if (!usesRoomValues(map) || readMapCompatibility(game).ownRoomLoader) return undefined
+  return supportsRoomValues(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') ? undefined : valuesLoaderOldMessage
 }
 
 export function roomPictureAddonOutdated(game: string, version: number): boolean {

@@ -16,7 +16,7 @@ import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightPro
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom, usedWallNames, wallReloadProblem } from '../../../shared/maker/roomWalls'
-import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight, roomBackdrop, roomLights, roomLit, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
@@ -2175,8 +2175,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     initial.wallSets, unreachable, hatchOpacity), [background, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
-  const brightness = roomViewLit(map.view) ? map.brightness ?? 100 : 100
-  const stageLights = useMemo(() => roomViewLit(map.view) ? roomLights(floorSprites, map.view) : noLights, [map.view, floorSprites])
+  // The room's light reaches the empty space from the first time its brightness is set (W159).
+  const ownBackdrop = { backdrop: map.backdrop ?? initial.clearColor }
+  const lit = roomLit(map)
+  const brightness = lit ? map.brightness ?? 100 : 100
+  const stageLights = useMemo(() => lit ? roomLights(floorSprites, map.view) : noLights, [lit, map.view, floorSprites])
+  const [emptyLeft, emptyTop] = cameraPreview ? pictureCamera : roomOrigin
+  const [emptyWidth, emptyHeight] = cameraPreview ? initial.viewport : [width, height]
+  const emptySpace = useMemo(() => {
+    const plain = roomBackdrop({ backdrop: map.backdrop }, 0, 0, emptyWidth, emptyHeight, noLights)
+    return plain && mixRoomLight(plain, lightRoomImage(plain, emptyLeft, emptyTop, stageLights, brightness), lighting)
+  }, [map.backdrop, emptyLeft, emptyTop, emptyWidth, emptyHeight, stageLights, brightness, lighting])
   const animateProps = showMotion && layerOpacity('prop') > 0 &&
     frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
   useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
@@ -2313,9 +2322,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       .map((picture) => {
         const source = pictureSources[picture.id]
         return source?.image && <RoomPictureBitmap key={picture.id} picture={picture} source={source}
-          brightness={brightness} lighting={lighting} opacity={layerOpacity(layer)} zoom={zoom} camera={camera} />
+          lights={stageLights} brightness={brightness} lighting={lighting} opacity={layerOpacity(layer)} zoom={zoom} camera={camera} />
       })
     return <>
+      {emptySpace && <RoomBitmap image={emptySpace} zoom={zoom} at={roomOrigin} />}
       {margin && <RoomBitmap image={margin} zoom={zoom} at={marginAt} />}
       {pictures('back')}
       <div className="room-floor" style={{ opacity: combinedOutside ? 1 : groundOpacity }}>
@@ -2842,14 +2852,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <span className="room-bar-gap" />
       <span className="room-bar-label">보기</span>
       <RoomLayers lighting={<>
-        {roomViewLit(map.view) && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
+        <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
           const { brightness: _, ...rest } = map
           const value = Number(event.target.value)
-          updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
+          updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
         }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
-          .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
-        {roomViewLit(map.view) && brightness === 100 && stageLights.length > 0 &&
-          <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50 })}>빛 잘 보이게 · 방 밝기 50%</Button>}
+          .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>
+        {brightness === 100 && stageLights.length > 0 &&
+          <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50, ...ownBackdrop })}>빛 잘 보이게 · 방 밝기 50%</Button>}
       </>} layers={layers} onChange={(next) => {
         if (next.pass.visible !== layers.pass.visible) passToggled.current = true
         setLayers(next)

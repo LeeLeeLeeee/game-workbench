@@ -4092,7 +4092,7 @@ test('imports, drags and previews a smooth room picture as the camera moves', as
   await expect(room().getByLabel('패럴랙스')).toHaveCount(0)
   await expect(bitmap).toHaveCSS('left', '16px')
   await expect.poll(() => readPlacement(game, legacyRoom).pictures).toEqual([{
-    id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0
+    id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0, lit: true
   }])
   expect(readFileSync(join(placementPath(game, legacyRoom), '../pictures/far-shelves.png'))).toEqual(bytes)
 })

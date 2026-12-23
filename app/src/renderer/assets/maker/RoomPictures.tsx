@@ -3,7 +3,7 @@ import { displayRect, MAX_RESOLUTION, pictureAt } from '../../../shared/display'
 import type { MapPicture } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPictureImage } from '../../../shared/maker/room'
-import { lightRoomImage, mixRoomLight } from '../../../shared/maker/roomLight'
+import { lightRoomPicture, mixRoomLight, type RoomLight } from '../../../shared/maker/roomLight'
 import { Button } from '../../ui'
 import { drawSmooth } from '../../gym/drawSmooth'
 
@@ -12,15 +12,18 @@ export function roomPictureRect(picture: MapPicture, image: RoomPictureImage['im
   return displayRect({ ...image, anchor: { x: 0, y: 0 }, resolution: picture.resolution }, { x: x - camera[0], y: y - camera[1] })
 }
 
-export function RoomPictureBitmap({ picture, source, camera, brightness, lighting, opacity, zoom }: {
-  picture: MapPicture; source: RoomPictureImage; camera: Point; brightness: number; lighting: number; opacity: number; zoom: number
+export function RoomPictureBitmap({ picture, source, camera, lights, brightness, lighting, opacity, zoom }: {
+  picture: MapPicture; source: RoomPictureImage; camera: Point; lights: readonly RoomLight[]; brightness: number; lighting: number; opacity: number; zoom: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { image } = source
   const { x, y, width, height } = roomPictureRect(picture, image, camera)
   const left = Math.floor(x), top = Math.floor(y)
   const columns = Math.ceil(x - left + width), rows = Math.ceil(y - top + height)
-  const lit = useMemo(() => lightRoomImage(image, 0, 0, [], brightness), [image, brightness])
+  const { lit: receives, resolution } = picture
+  const roomX = x + camera[0], roomY = y + camera[1]
+  const lit = useMemo(() => lightRoomPicture(image, { lit: receives, resolution }, [roomX, roomY], lights, brightness),
+    [image, receives, resolution, roomX, roomY, lights, brightness])
   const bitmap = useMemo(() => {
     const pixels = mixRoomLight(image, lit, lighting)
     return new ImageData(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height)

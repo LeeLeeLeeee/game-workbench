@@ -22,7 +22,7 @@ import { isWeaponPoseSet, restRigHand, WEAPON_POSES } from '../../shared/weapon'
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
-import { checkRoomPictureLoader, readRoomPicture } from './mapPictures'
+import { checkRoomPictureLoader, readRoomPicture, roomValuesProblem } from './mapPictures'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
   CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
@@ -661,7 +661,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           const repaired = readRoomMapOutput(data, spec.map)
           if (repaired?.version !== 3) throw new Error('복구할 3판 방의 map.json을 읽을 수 없습니다.')
           roomOutput = repaired
-        } else if (isRecord(data) && data.version === 2 && data.pictures !== undefined) {
+        } else if (isRecord(data) && data.version === 2 && (data.pictures !== undefined || data.backdrop !== undefined)) {
           const repaired = readRoomMapOutput(data, spec.map)
           if (repaired?.version !== 2) throw new Error('복구할 방 그림의 map.json을 읽을 수 없습니다.')
           roomOutput = repaired
@@ -673,6 +673,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         for (const [path, hash] of evidence) checked.set(path, hash)
       }
       if (roomOutput) {
+        const valuesProblem = roomValuesProblem(game, roomOutput)
+        if (valuesProblem) return { preview: { ...preview, state: 'blocked', reason: valuesProblem } }
         const [blocked] = roomExitHeightBlocks(roomOutput)
         if (blocked) return { preview: { ...preview, state: 'blocked', reason: blocked.message } }
         const reason = mapRegistrationVersionProblem(roomOutput, readMapCompatibility(game))
@@ -1448,7 +1450,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (removedPictures && !isDeepStrictEqual(placement.pictures ?? [], roomMap?.pictures ?? [])) {
         throw new Error('제작 화면에서 05를 다시 실행해 지금 방 그림을 제작본에 반영하세요.')
       }
-      if (preview.state !== 'repair' && roomMap && (placement.version !== roomMap.version || (placement.brightness ?? 100) !== (roomMap.brightness ?? 100) ||
+      if (preview.state !== 'repair' && roomMap && (placement.version !== roomMap.version || (placement.brightness ?? 100) !== (roomMap.brightness ?? 100) || placement.backdrop !== roomMap.backdrop ||
           !isDeepStrictEqual(mapHeight(placement), mapHeight(roomMap)))) {
         throw new Error('제작 화면에서 05를 다시 실행해 방의 높이와 밝기를 제작본에 반영하세요.')
       }

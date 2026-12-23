@@ -166,6 +166,41 @@ print(json.dumps(list(image.tobytes())))
   expect(app.image.data[3]).toBe(255)
 })
 
+it('W159: lights a picture by its own value the same in the app and Python previews', () => {
+  const solid = (width: number, height: number, color: number[]) => {
+    const image = roomImage(width, height)
+    for (let i = 0; i < image.data.length; i += 4) image.data.set(color, i)
+    return image
+  }
+  const ground = solid(56, 28, [0, 0, 0, 0])
+  const lamp = solid(8, 12, [180, 100, 60, 255]), wall = solid(20, 10, [100, 120, 140, 255])
+  const light = { color: '#ffc773', radius: 24, at: [4, 2] as [number, number] }
+  const pictures: MapPicture[] = [true, false, undefined].map((lit, index) => ({ id: `wall-${index}`, file: `pictures/wall-${index}.png`,
+    at: [index * 18, 4], layer: 'front', order: 0, ...(lit !== undefined && { lit }) }))
+  const map = { view: 'quarter', size: [4, 3], tileSize: 16, brightness: 50, pictures }
+  const app = roomLitPreview(ground, ground, map, [{ kind: 'prop', x: 24, y: 6, width: 8, height: 12, prop: { image: lamp, light } }],
+    Object.fromEntries(pictures.map(({ id }) => [id, { image: wall, hash: '' }])))
+  const python = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from PIL import Image
+import map_geometry as g
+data = json.load(sys.stdin)
+def image(info):
+    return Image.frombytes("RGBA", (info["width"], info["height"]), bytes(info["data"]))
+g.prop_position = lambda s, p, prop: (24, 6)
+prop = {"image": image(data["lamp"]), "anchor": [4, 12], "footprint": [1, 1], "light": data["light"]}
+preview, bounds = g.render_preview(data["map"], image(data["ground"]), [{"name": "lamp", "x": 1, "y": 1}], {"lamp": prop},
+                                   brightness=50, pictures=[(p, image(data["wall"])) for p in data["map"]["pictures"]])
+print(json.dumps(list(preview.tobytes())))
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8',
+    input: JSON.stringify({ map, light, ...Object.fromEntries(Object.entries({ ground, lamp, wall }).map(([name, image]) => [name, { ...image, data: [...image.data] }])) }) })
+  expect(JSON.parse(python)).toEqual([...app.image.data])
+  const pixel = (x: number, y: number) => [...app.image.data.subarray((y * 56 + x) * 4, (y * 56 + x + 1) * 4)]
+  expect(pixel(17, 8)[0]).toBeGreaterThan(60)
+  expect(pixel(30, 8)).toEqual([100, 120, 140, 255])
+  expect(pixel(50, 8)).toEqual([50, 60, 70, 255])
+})
+
 it('composites clipped room pictures at camera zero in the same order in the app and Python previews', () => {
   const solid = (width: number, height: number, color: number[]) => {
     const image = roomImage(width, height)

@@ -66,6 +66,8 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
+  /** true: the room's brightness and lamps. false: stays as drawn. Missing (made before W159): brightness only. */
+  lit?: boolean
 }
 export const DESIGN_BACKGROUND_ID = 'design-background'
 export const mapPictureFile = (id: string): string => `pictures/${id}.png`
@@ -134,6 +136,8 @@ export interface MapV2 extends MapLayout {
   ground: { file: 'map-ground.png'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
+  /** What fills the empty space, under the room's light. Missing: the game's own color, unlit. Top-down rooms are lit only with it. */
+  backdrop?: string
   /** Where the hero starts again after passing it (feet, in pixels). One per room. */
   rest?: Point
   pictures?: MapPicture[]
@@ -218,16 +222,17 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
   const ids = new Set<string>()
   for (const entry of value as unknown[]) {
     if (!isRecord(entry)) return null
-    const { id, file, at, layer, order, parallax } = entry
+    const { id, file, at, layer, order, parallax, lit } = entry
     if (typeof id !== 'string' || !PLAY_ID.test(id) || ids.has(id) || file !== mapPictureFile(id) || !point(at) ||
         (layer !== 'back' && layer !== 'front') || !integer(order) || order < 0 || order > 3) return null
     if (parallax !== undefined && (typeof parallax !== 'number' || !Number.isFinite(parallax) ||
         parallax < 0 || parallax > 1 || (layer === 'front' && parallax !== 1))) return null
+    if (lit !== undefined && typeof lit !== 'boolean') return null
     const problems: string[] = []
     const display = readDisplay(entry, problems, 'pictures.')
     if (problems.length) return null
     ids.add(id)
-    pictures.push({ id, file, at, ...display, layer, order, ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}) })
+    pictures.push({ id, file, at, ...display, layer, order, ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}), ...(lit !== undefined && { lit }) })
   }
   return pictures
 }
@@ -389,6 +394,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
       (item.role === undefined || item.role === 'key')))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
+  if (v.backdrop !== undefined && !(typeof v.backdrop === 'string' && /^#[0-9a-f]{6}$/.test(v.backdrop))) return false
   if (v.rest !== undefined && !point(v.rest)) return false
   const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false

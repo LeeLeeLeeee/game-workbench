@@ -1573,7 +1573,11 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), he
                 scaled = source.crop((dx - x, dy - y, dx - x + w, dy - y + h))
             else:
                 scaled = preview_picture(source, resolution, dx - x, dy - y, w, h)
-            preview.alpha_composite(light_image(scaled, 0, 0, (), brightness), (dx - left, dy - top))
+            # map.ts MapPicture.lit: no value is the look from before W159, darkened but without lamps.
+            lit = picture.get("lit")
+            if lit is not False:
+                scaled = light_image(scaled, dx, dy, lights if lit else (), brightness)
+            preview.alpha_composite(scaled, (dx - left, dy - top))
 
     draw_pictures("back")
     if back:

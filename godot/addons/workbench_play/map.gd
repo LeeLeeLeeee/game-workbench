@@ -26,6 +26,8 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 # Background and foreground pictures (W10-N0 4). Kept in sync with app/src/shared/maker/map.ts readMapPictures and
 # app/src/shared/display.ts pictureAt.
 const PICTURE_API := 1
+# Values a room can hold since W159: backdrop and a picture's lit. The app asks for it only when a room uses one.
+const ROOM_VALUES_API := 1
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 const QUARTER_FLOOR_API := 1
@@ -37,6 +39,7 @@ const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
 const PICTURE_BACK_Z := -4
 const PICTURE_FRONT_Z := 8
+const BACKDROP_Z := -6
 ## Where a raised prop or actor stands on the ground; its node sits lower, at its sort position.
 const OUTSIDE := &"workbench_outside_floor"
 const ACTOR := &"workbench_actor"
@@ -103,6 +106,8 @@ var _floor_thickness := 0
 var _floor_styles := {}
 var _hidden_floor := {}
 var _brightness := 1.0
+## Whether this room is darkened and lit: quarter and side rooms, and top-down rooms with a backdrop.
+var _lit := false
 var _outside_below := 0.0
 var _lights: Array[PointLight2D] = []
 var _levels: Array[PackedByteArray] = []
@@ -252,8 +257,17 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_build_heights(data, floor_sprite)
 	elif view == "top-down":
 		_build_walls(data)
-	if view == "quarter" or view == "side":
+	var backdrop = data.get("backdrop")
+	var has_backdrop: bool = backdrop is String and backdrop.begins_with("#") and Color.html_is_valid(backdrop)
+	_lit = view != "top-down" or has_backdrop
+	if _lit:
 		_build_brightness(data)
+	if has_backdrop:
+		var empty := Backdrop.new()
+		empty.name = "Backdrop"
+		empty.color = Color.html(backdrop)
+		empty.z_index = BACKDROP_Z
+		_add_room_node(empty)
 	if view == "side":
 		_block_tall_props(data)
 	_build_collision(layer_number, platform_thickness)
@@ -280,7 +294,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 			sprite.scale.x = -sprite.scale.x
 		_raise(sprite, _level(Vector2i(int(prop.x), int(prop.y))) * _height_step)
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
-		if (view == "quarter" or view == "side") and sprite.texture != null:
+		if _lit and sprite.texture != null:
 			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
@@ -583,7 +597,7 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		_room_nodes.erase(entry.light)
 		entry.light.queue_free()
 		entry.erase("light")
-	if view == "quarter" or view == "side":
+	if _lit:
 		var light := _add_light(entry.sprite, meta.get("light"))
 		if light != null:
 			entry.light = light
@@ -799,7 +813,7 @@ func _build_brightness(data: Dictionary) -> void:
 	_add_room_node(modulate)
 
 ## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point: a flat ellipse in
-## quarter rooms, a circle in side rooms.
+## quarter rooms, a circle in the others.
 func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	if not light is Dictionary or not light.get("at") is Array or light.at.size() != 2 or not Color.html_is_valid(str(light.get("color", ""))):
 		return null
@@ -1686,7 +1700,8 @@ func _prop_layer_sprite(row: Dictionary, sheet: Texture2D, cell: Vector2) -> Nod
 	return animated
 
 ## Pictures right behind the ground and walls (layer back) or in front of everything in the room (layer front). They have no collision
-## silhouette or light from props, and do not widen camera_bounds(); the room's brightness still darkens them.
+## silhouette, and do not widen camera_bounds(). "lit": true takes the room's brightness and lamps, false neither; without it
+## (made before W159) only the brightness.
 ## A picture with wrong values is left out with a reason in problems; the room still opens.
 func _build_pictures(folder: String, pictures: Variant) -> void:
 	if not pictures is Array:
@@ -1724,7 +1739,13 @@ func _build_pictures(folder: String, pictures: Variant) -> void:
 		sprite.texture = _display_texture(texture, display.smooth)
 		sprite.scale = Vector2.ONE / display.resolution
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if display.smooth else CanvasItem.TEXTURE_FILTER_NEAREST
-		sprite.light_mask = 0
+		var lit = entry.get("lit")
+		if not (lit is bool and lit):
+			sprite.light_mask = 0
+		if lit is bool and not lit:
+			var unlit := CanvasItemMaterial.new()
+			unlit.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+			sprite.material = unlit
 		sprite.z_index = PICTURE_FRONT_Z if entry.layer == "front" else PICTURE_BACK_Z
 		layer.add_picture(sprite, _point(entry.at), float(entry.get("parallax", 1.0)), display.smooth)
 	if layer.get_child_count() == 0:
@@ -2522,6 +2543,14 @@ class PieceTint extends Node2D:
 ## Holds the room's pictures and moves them with the camera: top-left = at + (1 − parallax) × camera top-left, in room
 ## coordinates (W10-N0 4). Pixel pictures snap with round (halves away from zero), smooth ones do not. It runs after the
 ## usual nodes so a camera that moved this frame is already in place.
+## The color behind everything a room draws, wide enough for any camera; the room's light reaches it.
+class Backdrop extends Node2D:
+	const REACH := 100000.0
+	var color: Color
+
+	func _draw() -> void:
+		draw_rect(Rect2(-REACH, -REACH, 2.0 * REACH, 2.0 * REACH), color)
+
 class PictureLayer extends Node2D:
 	var _entries: Array[Dictionary] = []
 
