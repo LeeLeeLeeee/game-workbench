@@ -61,6 +61,8 @@ export const roomMaterialSummary = (changes: RoomMaterialChange[]): string =>
 
 /** W96 clip: the next step at the end of each room notice, which asset cards show first (TodoItem.next). */
 export const ROOM_UPDATE_NEXT = '게임에 다시 넣으세요'
+/** Starts every reason that only says the room's output is older than the room; putting the room in makes it again. */
+export const ROOM_OUTPUT_OLD = '제작 화면에서 05를 다시 실행해'
 export const ROOM_FIRST_PUBLISH_NEXT = '방 편집에서 게임에 넣으세요'
 export const ROOM_MATERIAL_NEXT = '방 편집에서 게임에 다시 넣으세요'
 export const ROOM_UPDATE_NOTICE = `제작본이 게임보다 새로움 · ${ROOM_UPDATE_NEXT}`

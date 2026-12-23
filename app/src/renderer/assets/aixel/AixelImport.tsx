@@ -1360,7 +1360,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           {!imported && plan.shadowChange && <p className="ai-warn">{plan.shadowChange}</p>}
           {!imported && plan.notes?.map(note => <p className="ai-sub" key={note}>{note}</p>)}
           {/* M38: a layer effect plays add blending and timed loops only with the new add-on. */}
-          {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" featureOnly />}
+          {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" />}
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
             compareFile={kindCompareFile} stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}

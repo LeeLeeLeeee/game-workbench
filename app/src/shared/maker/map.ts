@@ -106,12 +106,24 @@ export interface MapExit {
   /** W93: draw the exit's frames (closed, open, locked) mirrored about their anchor x, any view. Missing: as drawn. */
   frameFlip?: true
   link?: RoomExitLink
+  /** More rooms this door may lead to besides `link` (W156 J1): a run keeps one of them all. */
+  moreLinks?: { room: string; exit: string; roomTitle?: string }[]
+  /** What going through this door gives, once a run (W156 J1). */
+  reward?: { asset: string; role?: 'key' }
   /** When a closed exit opens in play: all enemies down, a placed prop used, or a key spent. */
   opens?: 'enemy-clear' | 'switch' | 'key'
   /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
   switch?: number
 }
 
+
+/** One way of a door besides `link`, up to this many: eight ways in all. */
+export const MAX_MORE_LINKS = 7
+/** Every way a door leads, the first one first. */
+export const exitLinks = ({ link, moreLinks = [] }: Pick<MapExit, 'link' | 'moreLinks'>): RoomExitLink[] => link ? [link, ...moreLinks] : moreLinks
+/** The items a room needs pictures of: those placed and those its doors give. */
+export const roomItemNames = ({ items = [], exits = [] }: Partial<Pick<MapV2, 'items' | 'exits'>>): Set<string> =>
+  new Set([...items.map(({ asset }) => asset), ...exits.flatMap(({ reward }) => reward ? [reward.asset] : [])])
 
 export interface MapV2 extends MapLayout {
   version: 2
@@ -212,6 +224,11 @@ export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonl
 
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.test(v)
+const exitLink = (v: unknown): v is RoomExitLink => isRecord(v) && name(v.room) &&
+  (v.exit === undefined || (typeof v.exit === 'string' && v.exit.length > 0)) && (v.roomTitle === undefined || typeof v.roomTitle === 'string')
+const moreLinks = (v: unknown, first: unknown): boolean => Array.isArray(v) && v.length > 0 && v.length <= MAX_MORE_LINKS &&
+  v.every((link: unknown) => exitLink(link) && link.exit !== undefined) &&
+  new Set([...(first ? [first] : []), ...v].map(({ room, exit }: RoomExitLink) => `${room}\n${exit}`)).size === v.length + (first ? 1 : 0)
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(integer)
 
@@ -382,8 +399,9 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.framePosition === undefined || e.framePosition === 'cell') && (e.frameFlip === undefined || e.frameFlip === true) &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
-    (e.link === undefined || (isRecord(e.link) && name(e.link.room) && (e.link.exit === undefined || (typeof e.link.exit === 'string' && e.link.exit.length > 0)) &&
-      (e.link.roomTitle === undefined || typeof e.link.roomTitle === 'string')))) ||
+    (e.link === undefined || exitLink(e.link)) &&
+    (e.moreLinks === undefined || moreLinks(e.moreLinks, e.link)) &&
+    (e.reward === undefined || (isRecord(e.reward) && name(e.reward.asset) && (e.reward.role === undefined || e.reward.role === 'key')))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&

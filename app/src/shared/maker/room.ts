@@ -223,6 +223,9 @@ export interface RoomRenamedLink { room: string; exit: string; inGame: boolean }
  * is never taken for a rename. */
 export interface RoomExitRename { from: string; to: string }
 
+/** A room made on the game map: its folder name. */
+export type RoomCreated = { ok: true; room: string } | { ok: false; message: string }
+
 /** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
 export type RoomSave = { ok: true; revision: string; disconnected?: string[]; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
   pairedLinks?: { exit: string; link: RoomExitLink }[]; renamedLinks?: RoomRenamedLink[] } | { ok: false; message: string; draft: string }

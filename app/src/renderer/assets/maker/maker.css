@@ -778,6 +778,9 @@
   overflow-wrap: anywhere;
 }
 
+.play-stops { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.play-stops li { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.play-stops li > span { display: grid; gap: 2px; min-width: 0; }
 .mk-manage-footer {
   display: flex;
   justify-content: flex-end;

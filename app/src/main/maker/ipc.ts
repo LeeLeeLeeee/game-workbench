@@ -24,13 +24,13 @@ import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup }
 import { productionSettings } from '../productionFiles'
 import { makeRunCommands } from './commands'
 import { defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile } from './palette'
-import { roomReadOnlyReason, roomViewport } from './roomEditor'
+import { gameScreen, roomReadOnlyReason } from './roomEditor'
 import { roomMaterialChoices } from './roomResources'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
 import { missingMapHeightRegistrationMessage, screenRoomSize } from '../../shared/maker/map'
-import { combatViewOf, GAME_GENRES } from '../../shared/gameGenre'
+import { combatViewOf } from '../../shared/gameGenre'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { assetIdTaken, type AssetIds, type CameraView } from '../../shared/maker/kinds'
@@ -385,7 +385,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   })
   handle('makerGameSettings', (gameId) => getGameMake(productionSettings(getGame(gameId).path)))
   handle('makerDefaults', (gameId) => {
-    const { path, genre, screen, suggestFirstPalette } = getGame(gameId)
+    const { path, genre, suggestFirstPalette } = getGame(gameId)
     const make = store(gameId)
     const gamePalette = readSettings(path).palette
     const defaults = newAssetDefaults(make, gamePalette, (char) => readMakeDisplayName(path, char))
@@ -402,8 +402,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       assetIds: assetIds(path, make.listChars()),
       characterFacing: genre === 'top-shooter' && defaults.view === 'top-down' ? 'front' as const : undefined,
       registeredCharacters: registeredCharacterScales(path),
-      roomSize: screenRoomSize(defaults.view, defaults.tileSize,
-        roomViewport(path, screen ? [screen.width, screen.height] : genre ? [GAME_GENRES[genre].screen.width, GAME_GENRES[genre].screen.height] : undefined))
+      roomSize: screenRoomSize(defaults.view, defaults.tileSize, gameScreen(getGame(gameId)))
     }
   })
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio, floorThickness) => {

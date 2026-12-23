@@ -39,7 +39,7 @@ func _run() -> void:
 	}
 	# W60e: a link that names only the room tells the player instead of leaving.
 	var links: Node = side.get("links")
-	links.call("_follow", {"room": "bell", "roomTitle": "종탑"})
+	links.call("_follow", "", {"room": "bell", "roomTitle": "종탑"})
 	result.waiting_notice = links.get("_notice")
 	hero.position = Vector2(168, 64)
 	side.get("side_body").set("velocity", Vector2.ZERO)

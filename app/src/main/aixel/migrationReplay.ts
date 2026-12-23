@@ -11,6 +11,7 @@ import { registrationPath } from '../assets/registrationOutput'
 import { getCharacter } from '../assets/scan'
 import { inspectRoomLayout } from '../maker/roomEditor'
 import { roomPropNames } from '../maker/roomMaterialRevisions'
+import { roomItemNames } from '../../shared/maker/map'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import type { MigrationEntry, MigrationPlan, MigrationPlannedCheck } from '../../shared/migration'
@@ -137,7 +138,7 @@ function verifyRoomAsset(room: RoomSnapshot, plan: MigrationPlan, entry: Migrati
     kind === 'material' && placement.terrains.some(terrain => terrain.material === name) && !room.materials?.[name] ||
     kind === 'prop' && roomPropNames(placement).has(name) && !room.props[name] ||
     kind === 'character' && placement.actors.some(actor => actor.asset === name) && !room.actors[name] ||
-    kind === 'item' && placement.items?.some(item => item.asset === name) && !room.items?.[name] ||
+    kind === 'item' && roomItemNames(placement).has(name) && !room.items?.[name] ||
     kind === 'wall' && usedWallNames(placement.walls, 'heightFaces' in placement ? placement.heightFaces : undefined).has(name) && !room.wallSets[name]
   if (missing) throw new Error(`방의 배치에서 ${name} 에셋을 읽을 수 없습니다.`)
 }

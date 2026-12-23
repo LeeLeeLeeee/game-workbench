@@ -59,8 +59,8 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readon
 }
 
 /** Feature editors offer an update when the installed add-on lacks support. */
-export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature] : [], wallReasons = [], outside = false, install = features.length > 0 || wallReasons.length > 0, featureOnly = false, compact = false, inline = false, installLabel, addon, onUpdated, renderNotice }: {
-  gameId: string; feature?: AddonFeature; features?: readonly AddonFeature[]; wallReasons?: readonly AddonSubject[]; outside?: boolean; install?: boolean; featureOnly?: boolean
+export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature] : [], wallReasons = [], outside = false, install = features.length > 0 || wallReasons.length > 0, anyOld = false, compact = false, inline = false, installLabel, addon, onUpdated, renderNotice }: {
+  gameId: string; feature?: AddonFeature; features?: readonly AddonFeature[]; wallReasons?: readonly AddonSubject[]; outside?: boolean; install?: boolean; /** Also show an old add-on that has all of `features`. */ anyOld?: boolean
   compact?: boolean; inline?: boolean; installLabel?: string
   addon?: ReturnType<typeof usePlayAddon>; onUpdated?: (note: string, state: PlayAddonState) => void
   renderNotice?: (summary?: string, details?: ReactNode, action?: ReactNode) => ReactNode
@@ -118,7 +118,7 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
   const outsideInstallNote = outside && state && !state.installed && !state.outsideFloor
     ? '쿼터뷰 방 밖 바닥을 게임에서 쓰려면 실행 애드온 필요' : ''
   if (!state || (!state.installed && !install) ||
-      (!legacyOutside && !outsideInstallNote && !wallReasons.length && (!state.old.length || ((features.length > 0 || featureOnly) && !needed.length)))) {
+      (!legacyOutside && !outsideInstallNote && !wallReasons.length && (!state.old.length || (!anyOld && features.length > 0 && !needed.length)))) {
     if (inline) return message ? <div className="play-addon-update" data-inline>
       <p role="status" className="caption gym-play-reason" title={message}>{message}</p>
     </div> : null

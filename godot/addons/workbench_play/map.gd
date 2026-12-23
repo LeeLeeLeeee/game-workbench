@@ -550,6 +550,13 @@ func exit_spot(id: String) -> Vector2:
 	var point := cell_center(Vector2i(_point(_exits[id].data.cell)))
 	return point + Vector2(0, tile_size / 2.0) if view == "side" else point
 
+## The top of an exit's frame picture in the room; its spot without a picture.
+func exit_picture_top(id: String) -> float:
+	var sprite: Sprite2D = _exits[id].sprite if _exits.has(id) else null
+	if sprite == null or sprite.texture == null:
+		return exit_spot(id).y
+	return (sprite.get_transform() * sprite.get_rect()).position.y
+
 func exit_picture_bounds_on_screen(id: String) -> Rect2:
 	if not _exits.has(id):
 		return Rect2()
