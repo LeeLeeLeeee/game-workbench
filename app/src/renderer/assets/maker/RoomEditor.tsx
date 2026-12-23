@@ -1498,7 +1498,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function placementAt(at: Point, only?: RoomItem['kind']): RoomItem | null {
-    const ordered = stageMap.version === 3 ? frame.sprites : sprites
+    // Asked for one kind (a chest, a 등장 위치) while something is over the room: as saved, without what is being dragged.
+    const ordered = stageMap.version === 3 && !only ? frame.sprites : sprites
     for (let i = ordered.length - 1; i >= 0; i--) {
       const sprite = ordered[i]
       const { kind } = sprite
