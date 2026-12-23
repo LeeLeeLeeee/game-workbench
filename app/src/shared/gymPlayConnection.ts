@@ -21,7 +21,7 @@ export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection 
  * `backup`: the newest folder in the game holding an add-on an update replaced.
  */
 export interface PlayAddonState {
-  installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; propLayers: boolean; effectLayers: boolean; groundMotion: boolean; quarterFloor: boolean; old: string[]; edited: string[]; token: string; backup?: string
+  installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; propLayers: boolean; effectLayers: boolean; groundMotion: boolean; quarterFloor: boolean; bossHands: boolean; old: string[]; edited: string[]; token: string; backup?: string
   wallApis: ReturnType<typeof wallAddonNeeds>
   shadowFreeRoom: boolean
   /**

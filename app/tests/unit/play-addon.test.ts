@@ -63,10 +63,12 @@ it.each([
 })
 
 it('M38: reads layer effect support from workbench_play.gd', () => {
-  expect(readPlayAddon(game, source)).toMatchObject({ effectLayers: true })
+  expect(readPlayAddon(game, source)).toMatchObject({ effectLayers: true, bossHands: true })
   const main = join(addon, 'workbench_play.gd')
   writeFileSync(main, readFileSync(main, 'utf8').replace(/^const EFFECT_LAYER_API := .*\n/m, ''))
   expect(readPlayAddon(game, source)).toMatchObject({ effectLayers: false, propLayers: true, old: ['workbench_play.gd'] })
+  writeFileSync(main, readFileSync(main, 'utf8').replace(/^const TARGET_BODY_API := .*\n/m, ''))
+  expect(readPlayAddon(game, source)).toMatchObject({ bossHands: false })
 })
 
 it('replaces an add-on from an earlier app version, keeping the whole old folder in the game', () => {
