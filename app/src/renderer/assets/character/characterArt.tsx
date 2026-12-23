@@ -68,11 +68,12 @@ export function attackBoxOf(art: CharacterArt | null, motion: string, view: Comb
   return boxForBody(paintedReach(drawn.box, drawn.motion.sheet.frameWidth, drawn.feet, art.scale), view)
 }
 
-/** Where a new shot leaves, from the feet in game px: the hand on this cut, else the middle of the body. */
-export function shotStartOf(art: CharacterArt | null, motion: string, cut: number, hold?: ItemHold): { x: number; y: number } | undefined {
+/** Where a new shot leaves, from the feet in game px: the hand on this cut, else the middle of the body, or of the
+ * other side's body when that is lower (`theirs`): side shots fly level. */
+export function shotStartOf(art: CharacterArt | null, motion: string, cut: number, hold?: ItemHold, theirs = Infinity): { x: number; y: number } | undefined {
   if (!art) return undefined
   const drawn = art.all.get(motion), hand = itemHandFrame(drawn?.motion.hand, cut, hold)
-  if (!drawn || !hand) return { x: 0, y: -art.tall / 2 }
+  if (!drawn || !hand) return { x: 0, y: -Math.min(art.tall / 2, theirs) }
   return { x: (hand.at[0] + 0.5 - drawn.motion.sheet.frameWidth / 2) * art.scale, y: (hand.at[1] + 0.5 - drawn.feet) * art.scale }
 }
 

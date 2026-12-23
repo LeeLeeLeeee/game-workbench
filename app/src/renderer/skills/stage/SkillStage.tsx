@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { arenaRules, itemDamage } from '../../../shared/arenaCombat'
+import { arenaRules, hurtMiddle, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
 import { attackBoxes, castLead, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatBox, type CombatView, type FrameBox } from '../../../shared/play/types'
@@ -548,6 +548,13 @@ export function SkillStage(props: SkillStageProps) {
   }, [])
 
   const test = testAt ?? middle(now)
+  // A shot that flies over the target, and would hit from the height of its middle.
+  const lowered = useMemo(() => {
+    const at = edit.muzzleOf(now), y = -hurtMiddle(rules)
+    if (!side || deliveryOf(now)?.kind !== 'projectile' || fight.hitAt !== null || at.y >= y) return null
+    const next = edit.setMuzzle(now, at.x, y)
+    return runFight({ skill: next, durations, view, rules, gap: stands, result, enemy, pointer }).hitAt === null ? null : next
+  }, [now, side, rules, fight, durations, view, stands, result, enemy, pointer])
   const said = fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}`
   return <section ref={root} className="ss-root cs-screen" aria-label="무대" data-stage="skill">
     <div ref={stage} className="ss-stage cs-stage" data-aim={now.combat?.aim}
@@ -568,7 +575,7 @@ export function SkillStage(props: SkillStageProps) {
         <button type="button" className="ss-motion" aria-label={`동작 ${now.motion}`} title={now.motion} disabled={locked !== null} onClick={(event) => press({ kind: 'motion' }, '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
         <div><Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} /></div>
       </div>
-      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
+      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold, side ? hurtMiddle(rules) : undefined)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
       {!enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
         {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}
@@ -597,6 +604,7 @@ export function SkillStage(props: SkillStageProps) {
         <span className="ss-group" role="group" aria-label="장면">{PREVIEW_RESULTS.map((one) => <button key={one} type="button" aria-pressed={fight.outcome === one} onClick={() => { props.onGap(null); props.onResult(one); playhead.t = 0 }}>{RESULT_LABEL[one]}</button>)}</span>
         <button type="button" aria-pressed={sound.synth || sound.attachedOn} onClick={(event) => press({ kind: 'sound' }, '소리', event.currentTarget)}>소리</button>
         <span className="ss-said" role="status">{said}</span>
+        {lowered && !locked && <Button onClick={() => put(lowered)}>상대 높이로 내리기</Button>}
       </>}
       undo={<>
         <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!undo.can || locked !== null} onClick={undo.run} />

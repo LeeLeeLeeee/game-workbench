@@ -139,19 +139,47 @@ test('W182: 맞는 쪽은 공격하는 쪽의 상대 역할에서 고른다', as
   await expect(stage().getByRole('button', { name: '맞는 쪽 사냥꾼' })).toBeVisible()
 })
 
-test('W182: 쏘기로 바꾼 탄은 손에서, 손 자리가 없으면 몸 가운데에서 나온다', async () => {
-  const sheet = join(game, 'assets/characters/spear/asset.json'), spear = JSON.parse(readFileSync(sheet, 'utf8'))
-  spear.motions['공격'].hand = { version: 1, source: 'marked', frames: [0, 1, 2, 3].map(() => ({ at: [70, 30], pose: 'held', layer: 'front' })) }
-  writeFileSync(sheet, JSON.stringify(spear))
+/** Marks on every cut of a character's motions. */
+function mark(name: string, motions: string[], value: (frames: number) => object): void {
+  const file = join(game, 'assets/characters', name, 'asset.json'), sheet = JSON.parse(readFileSync(file, 'utf8'))
+  for (const motion of motions) Object.assign(sheet.motions[motion], value(sheet.motions[motion].frameCount))
+  writeFileSync(file, JSON.stringify(sheet))
+}
+
+test('W182: 쏘기로 바꾼 탄은 손에서, 손 자리가 없으면 두 몸 가운데의 낮은 쪽에서 나온다', async () => {
+  mark('hunter', ['기준그림', '대기'], (frames) => ({ hurtboxes: [{ id: 'body', from: 0, to: frames - 1, box: { x: -12, y: -66, width: 24, height: 66 } }] }))
+  mark('spear', ['기준그림'], () => ({ hurtboxes: [{ id: 'body', from: 0, to: 0, box: { x: -20, y: -100, width: 40, height: 100 } }] }))
+  mark('spear', ['공격'], (frames) => ({ hand: { version: 1, source: 'marked', frames: Array(frames).fill({ at: [70, 5], pose: 'held', layer: 'front' }) } }))
+  skill(newSkill('stomp', '밟기', 'giant', '공격', 4, 1, 'melee'))
   const arrow = readFileSync(path('arrow'), 'utf8')
-  for (const [name, id, at] of [['베기', 'slash', { x: 0, y: -42 }], ['찌르기', 'thrust', { x: 29, y: -53 }]] as const) {
+  const lower = stage().getByRole('button', { name: '상대 높이로 내리기' })
+  const shoot = async (name: string, id: string, at: { x: number; y: number }): Promise<void> => {
     await open(name)
     await stage().getByRole('button', { name: '쏘기', exact: true }).click()
     await expect.poll(() => read(id).anchors?.muzzle?.[0]).toMatchObject(at)
     expect(read(id).combat?.delivery).toMatchObject({ kind: 'projectile', origin: 'muzzle' })
-    await page.screenshot({ path: test.info().outputPath(`${id}.png`), animations: 'disabled', scale: 'css' })
-    await page.getByRole('button', { name: '스킬·이펙트', exact: true }).last().click()
   }
+  const back = () => page.getByRole('button', { name: '스킬·이펙트', exact: true }).last().click()
+  // The hunter's own middle is under the spear's, and the hunter's middle is under the giant's.
+  for (const [name, id, y] of [['베기', 'slash', -42], ['밟기', 'stomp', -33]] as const) {
+    await shoot(name, id, { x: 0, y })
+    await expect(stage().locator('.ss-said')).toContainText('번 컷에')
+    await expect(lower).toHaveCount(0)
+    await page.screenshot({ path: test.info().outputPath(`${id}.png`), animations: 'disabled', scale: 'css' })
+    await back()
+  }
+  // A hand over the target's head stays where it is until the button is pressed.
+  await shoot('찌르기', 'thrust', { x: 29, y: -78 })
+  await expect(stage().locator('.ss-said')).toContainText('안 닿음')
+  await page.screenshot({ path: test.info().outputPath('hand-over.png'), animations: 'disabled', scale: 'css' })
+  await lower.click()
+  await expect.poll(() => read('thrust').anchors?.muzzle?.[0]).toMatchObject({ x: 29, y: -33 })
+  await expect(stage().locator('.ss-said')).toContainText('번 컷에')
+  await expect(lower).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('hand-lowered.png'), animations: 'disabled', scale: 'css' })
+  await stage().getByRole('button', { name: '되돌리기' }).click()
+  await expect.poll(() => read('thrust').anchors?.muzzle?.[0]).toMatchObject({ x: 29, y: -78 })
+  await back()
   // One that was already set to shoot stays as it was.
   await open('화살')
   await page.waitForTimeout(300)
