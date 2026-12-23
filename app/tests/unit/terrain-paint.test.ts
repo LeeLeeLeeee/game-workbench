@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { ledgePasses, withTerrainPass } from '../../src/renderer/assets/maker/terrainPaint'
+import type { RoomPlacement } from '../../src/shared/maker/room'
+
+const terrains = [{ id: 'air', name: '하늘', color: '#000000', pass: 'walk' }, { id: 'rock', name: '바위', color: '#777777', pass: 'block' }]
+const room = (rows: string[], extra: Partial<RoomPlacement> = {}) => ({
+  view: 'side', size: [rows[0].length, rows.length], terrains, tilesets: [], passEdits: [],
+  terrain: rows.map((row) => [...row].map((mark) => mark === '#' ? 'rock' : 'air')), ...extra
+}) as unknown as RoomPlacement
+const empty = room(['........', '........', '........', '........', '########'])
+
+describe('ledges in a side room', () => {
+  it('a floor painted in the air can be jumped onto from below', () => {
+    expect(ledgePasses(empty, room(['........', '........', '..###...', '........', '########']))).toEqual({ platform: [[2, 2], [3, 2], [4, 2]], block: [] })
+  })
+  it('the ground, a wall, a ceiling and a thick block keep blocking', () => {
+    for (const rows of [['........', '........', '........', '..###...', '########'], ['........', '........', '###.....', '........', '########'],
+      ['..###...', '........', '........', '........', '########'], ['........', '..##....', '..##....', '..##....', '........']])
+      expect(ledgePasses(empty, room(rows)).platform).toEqual([])
+  })
+  it('a ledge grown into the ground blocks again', () => {
+    const passEdits = [2, 3].map((x) => ({ x, y: 2, pass: 'platform' as const }))
+    const before = room(['........', '........', '..##....', '........', '########'], { passEdits })
+    expect(ledgePasses(before, room(['........', '........', '..##....', '..#.....', '########'], { passEdits }))).toEqual({ platform: [], block: [[2, 2], [3, 2]] })
+    // Painted away: nothing is left to stand on.
+    expect(ledgePasses(before, room(['........', '........', '..#.....', '........', '########'], { passEdits })).block).toEqual([[3, 2]])
+  })
+  it('a ledge set to block by hand stays so when it is made longer', () => {
+    const passEdits = [{ x: 2, y: 2, pass: 'block' as const }]
+    const before = room(['........', '........', '..#.....', '........', '########'], { passEdits })
+    expect(ledgePasses(before, room(['........', '........', '..###...', '........', '########'], { passEdits })).platform).toEqual([])
+    // A ledge from before this rule blocks without saying so, and also stays.
+    const old = room(['........', '........', '..#.....', '........', '########'])
+    expect(ledgePasses(old, room(['........', '........', '..##....', '........', '########'])).platform).toEqual([])
+  })
+})
+
+describe('a pit', () => {
+  it('goes under the other floors and is dangerous', () => {
+    const top = room(['....', '....'], { view: 'top-down', terrains: [{ id: 'air', name: '구덩이', color: '#000' }, { id: 'rock', name: '바닥', color: '#777' }] })
+    const pit = withTerrainPass({ ...top, terrainOrder: ['rock', 'air'] }, 'air', 'hazard')
+    expect(pit.terrainOrder).toEqual(['air', 'rock'])
+    expect(pit.terrains[0].pass).toBe('hazard')
+    expect(withTerrainPass(top, 'air', 'hazard').terrainOrder?.[0]).toBe('air')
+    expect(withTerrainPass(top, 'air', 'block').terrainOrder).toBeUndefined()
+  })
+})

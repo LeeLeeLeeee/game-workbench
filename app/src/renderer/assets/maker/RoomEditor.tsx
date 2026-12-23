@@ -38,6 +38,8 @@ import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, roomPictureDrag, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
 import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
+import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
+import { ledgePasses, withTerrainPass } from './terrainPaint'
 import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomPopup, StageValue } from './RoomStageParts'
@@ -611,6 +613,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [exitMode, setExitMode] = useState<'select' | 'move' | 'new'>('new')
   const [exitIndex, setExitIndex] = useState<number | null>(null)
   const [exitDraft, setExitDraft] = useState({ id: '', frame: '', openFrame: '' })
+  /** The rest of the terrain tool: layers, tilesets, what could not be drawn. */
+  const [terrainDetail, setTerrainDetail] = useState(false)
   const [exitDrag, setExitDrag] = useState<{ index: number; cell: Point } | null>(null)
   const [exitPreview, setExitPreview] = useState<RoomExitPreview>()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -715,7 +719,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [resizingRoom, setResizingRoom] = useState(false)
   const [keptPropCount, setKeptPropCount] = useState(0)
   const [focusFooting, setFocusFooting] = useState(false)
-  const footingPassSelect = useRef<HTMLSelectElement>(null)
+  const footingPassSelect = useRef<HTMLButtonElement>(null)
   const footingBrushButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     if (!focusFooting) return
@@ -1222,7 +1226,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (next === current) return
     }
     if (!active) {
-      edit(next, false, remember)
+      if (tool === 'terrain') editGround(next)
+      else edit(next, false, remember)
       return
     }
     const preview = checkedEdit(current, next)
@@ -1232,11 +1237,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setHeightNotice('')
   }
 
+  /** Floors left in the air become ledges to jump onto from below (E2). */
+  function editGround(after: RoomPlacement): boolean {
+    const { platform, block } = ledgePasses(latest.current, after)
+    if (!edit(withCellPass(withCellPass(after, platform, 'platform'), block, 'default'), false, remember)) return false
+    if (platform.length) setHeightNotice(`떠 있는 바닥 ${platform.length}칸 · 아래에서 뛰어오르는 발판`)
+    return true
+  }
+
   function changeTerrainPass(id: string, value: MapPass) {
     const current = latest.current
     if (current.terrains.find((entry) => entry.id === id)?.pass === value) return
-    edit({ ...current, terrains: current.terrains.map((entry) => entry.id === id ? { ...entry, pass: value } : entry) },
-      false, remember)
+    edit(withTerrainPass(current, id, value), false, remember)
   }
 
   /** W93 decision 5: asks once whether the cells that just got a top-down wall should take the room's base floor. */
@@ -1846,7 +1858,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       stroke.current = null
       setStrokeTurn(null)
       setPaintingGround(false)
-      if (active.placement !== latest.current && !edit(active.placement, false, remember)) setMap(latest.current)
+      const save = () => tool === 'terrain' ? editGround(active.placement) : edit(active.placement, false, remember)
+      if (active.placement !== latest.current && !save()) setMap(latest.current)
       return
     }
     if (!ownsDrag && (drag || event.button !== 0)) return
@@ -2677,6 +2690,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   function openTileLink(tile: string) {
     chooseTool('terrain')
+    setTerrainDetail(true)
     setLinkFocus((focus) => ({ name: tile, count: (focus?.count ?? 0) + 1 }))
   }
   const materialChanges = initial.changedMaterials ?? []
@@ -2832,7 +2846,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return pickedCell?.box ?? null
   })()
   // Placing and pictures are done on the room itself; the tools that paint keep their settings beside it.
-  const toolPanel = (tool !== 'place' && tool !== 'picture' && (tool !== 'exit' || !!doodleExit)) || (showDoodle && !!doodleImport)
+  const toolPanel = (tool !== 'place' && tool !== 'picture' && (tool !== 'exit' || !!doodleExit) && (tool !== 'terrain' || terrainDetail)) || (showDoodle && !!doodleImport)
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
   const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
@@ -2883,7 +2897,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {nothingToCheck && (!noPlayer || entered) && !awaitingResult && <span className="room-reason">알림 없음</span>}
   </>
   // Over the room rather than in the line under it, where more than one would not fit.
-  const checks = !nothingToCheck && <section className="room-checks" aria-label="확인할 것">
+  const checks = (!nothingToCheck || hasCodeHandoff) && <section className="room-checks" aria-label="확인할 것">
+    {hasCodeHandoff && <div id={compatibilityId}>
+      {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
+      <GameCodeHandoff gameId={gameId} room={name} draft={map} />
+    </div>}
     {blockedEntrances.map(({ id, inner, index, canOpen, heightBlocked }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>
       <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}{heightBlocked && ` · ${exitHeightRepair}`}</span>
@@ -2926,7 +2944,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const problem = initial.tiles[name]?.motionProblem
     return problem ? [{ name, problem }] : []
   })
-  const hasInfo = motionProblems.length > 0 || initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || hasCodeHandoff || keptPropCount > 0 ||
+  const hasInfo = motionProblems.length > 0 || initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || keptPropCount > 0 ||
     !!initial.recoveryArchive || (!showOriginal && !!initial.originalPreview) || materialChanges.length > 0
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <Button className="room-toggle" aria-pressed={on} disabled={disabled} onClick={() => change(!on)}>{label} {on ? '켬' : '끔'}</Button>
@@ -3225,45 +3243,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>}
             {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
-          <h2>칠할 지형</h2>
-          <NewTilesetTerrain tiles={initial.tiles} room={map} disabled={locked}
-            onSelect={() => setNotice((current) => typeof current === 'string' ? current : '')} onAdd={(name) => {
-              // M54: a side from an aixel material shares the room's terrain of that material (addTilesetTerrains).
-              const result = addTilesetTerrains(latest.current, name, initial.tiles)
-              if (!result) return
-              if ('problem' in result) {
-                setNotice(result.replacement ? result : result.problem)
-                return result.replacement ? 'conflict' : undefined
-              }
-              if (!edit(result.placement, false, remember)) return
-              setTerrain(result.brush)
-              if (result.status) setNotice(result.status)
-            }} />
-          {(() => {
-            const index = map.terrains.findIndex((entry) => entry.id === terrain)
-            const chosen = map.terrains[index]
-            return <><TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
-              placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
-              onSave={(label) => {
-                remember()
-                const current = latest.current
-                edit({ ...current, terrains: current.terrains.map((item) => {
-                  if (item.id !== terrain) return item
-                  const { label: _old, ...rest } = item
-                  return label ? { ...rest, label } : rest
-                }) })
-              }} />
-              {map.view === 'side' && <label className="room-terrain-draw">
-                <input type="checkbox" checked={chosen?.draw === false} disabled={locked || !chosen} onChange={(event) => {
-                  const draw = !event.target.checked
-                  remember()
-                  const current = latest.current
-                  edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
-                }} />
-                그리지 않음(게임 배경이 보임)
-              </label>}
-            </>
-          })()}
+          <h2>지형 자세히</h2>
           {canShuffleGround && <Button disabled={locked} onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
           {map.tilesets.map(({ name }) => {
             const tiles = initial.tiles[name]
@@ -3282,17 +3262,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const terrainRow = (entry: RoomPlacement['terrains'][number], i: number) => {
               const moving = motionTerrains.has(entry.id)
               return <>
-                <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
-                  aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
-                  <span className="room-swatch" style={{ backgroundColor: entry.color }} />
-                  <span className="room-terrain-name" title={mapTerrainName(entry, i)}>{mapTerrainName(entry, i)}</span>
-                  {map.view === 'side' && !order && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
-                </Button>
-                <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
-                  aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
-                  onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
-                  {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
-                </select>
+                <span className="room-swatch" style={{ backgroundColor: entry.color }} />
+                <span className="room-terrain-name" title={mapTerrainName(entry, i)}>{mapTerrainName(entry, i)}</span>
                 {moving && <div className="room-terrain-motion">
                   <span className="room-tool-hint">움직임 있음</span>
                   {entry.material && <>
@@ -3738,6 +3709,26 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>
           {/* W84 리뷰: the notes over the stage share one row that wraps, so none covers another, and pointers pass
               through all of it but the offer's button. */}
+          {tool === 'terrain' && !inspectingDoodle && (() => {
+            const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
+            return chosen && <RoomTerrainBar entry={chosen} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
+              detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
+              onDraw={(draw) => {
+                remember()
+                const current = latest.current
+                edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
+              }} label={<TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
+              placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
+              onSave={(label) => {
+                remember()
+                const current = latest.current
+                edit({ ...current, terrains: current.terrains.map((item) => {
+                  if (item.id !== terrain) return item
+                  const { label: _old, ...rest } = item
+                  return label ? { ...rest, label } : rest
+                }) })
+              }} />} />
+          })()}
           {(stageNote || stageOffer || passOpacity > 0) && <div className="room-stage-notes">
             {(stageNote || stageOffer) && <div className="room-stage-notes-left">
               {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
@@ -3865,10 +3856,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <h2>알아 둘 것</h2>
           {keptPropCount > 0 && <p role="status">지운 칸 위 소품 {keptPropCount}개 남음</p>}
           {materialChanges.length > 0 && <p>{needsMaterialCheck ? '재료 확인 필요' : '재료 바뀜'} · 다시 넣기 전</p>}
-          {hasCodeHandoff && <div id={compatibilityId}>
-            {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
-            <GameCodeHandoff gameId={gameId} room={name} draft={map} />
-          </div>}
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
           {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
@@ -3924,6 +3911,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           setHoverItem(null)
           setTarget(null)
         }} onDragEnd={() => setTarget(null)} /></div>}
+        {tool === 'terrain' && <div className="room-dock" onKeyDown={shortcuts}>
+          <RoomTerrainDock map={map} settings={settings} sets={setData} materials={initial.materials} picked={terrain} disabled={locked} onPick={setTerrain} tiles={initial.tiles} onAdd={(name) => {
+            // M54: a side from an aixel material shares the room's terrain of that material (addTilesetTerrains).
+            const result = addTilesetTerrains(latest.current, name, initial.tiles)
+            if (!result) return
+            if ('problem' in result) {
+              setNotice(result.replacement ? result : result.problem)
+              return
+            }
+            if (!edit(result.placement, false, remember)) return
+            setTerrain(result.brush)
+            if (result.status) setNotice(result.status)
+          }} />
+        </div>}
         {tool === 'exit' && <div className="room-dock" onKeyDown={shortcuts}>
           <RoomDoorDock map={map} choices={frameChoices} props={initial.props} placing={exitMode === 'new'} door={exitDraft} picked={exitIndex} disabled={locked}
             onDoor={(door) => { setDoodleExit(null); setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', ...door }) }}
@@ -4100,25 +4101,6 @@ function TerrainLabelField({ label, placeholder, disabled, onSave }: {
         event.stopPropagation()
         setText(label ?? '')
       }} />
-  </div>
-}
-
-function NewTilesetTerrain({ tiles, room, disabled, onSelect, onAdd }: {
-  tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean; onSelect: () => void; onAdd: (name: string) => 'conflict' | void
-}) {
-  const [selected, setSelected] = useState('')
-  const options = Object.keys(tiles).filter((name) => !room.tilesets.some((link) => link.name === name))
-  const name = options.includes(selected) ? selected : ''
-  if (!options.length) return null
-  return <div className="room-links">
-    <select aria-label="새 지형 타일셋" value={name} disabled={disabled} onChange={(event) => {
-      setSelected(event.target.value)
-      onSelect()
-    }}>
-      <option value="">타일셋 고르기</option>
-      {options.map((id) => <option key={id} value={id}>{tiles[id].displayName ?? id}</option>)}
-    </select>
-    <Button disabled={disabled || !name} onClick={() => { if (onAdd(name) !== 'conflict') setSelected('') }}>타일셋으로 새 지형</Button>
   </div>
 }
 

@@ -415,7 +415,7 @@ for (const view of ['side', 'top-down']) {
     actor('room', 'hero', [60, 100], 'player')
     actor('room', 'hero', [90, 100], 'player')
     await page.getByRole('button', { name: '맞춤' }).click()
-    const editor = page.getByRole('region', { name: 'Godot에서 해 보기' })
+    const editor = page.getByRole('region', { name: '방 편집', exact: true })
     const missing = editor.getByText(/주인공 (시작 )?없음/)
     await part('room-room_2').dblclick()
     await expect(missing).toBeVisible()

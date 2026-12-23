@@ -277,3 +277,10 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-held { display: inline-flex; align-items: center; gap: 6px; }
 .room-palette-card:has(.room-palette-why) { width: 168px; }
 .room-screen .room-palette-text .room-palette-why { white-space: normal; }
+
+/* 고른 지형의 이름과 통행 (W163 E2) */
+.room-terrain-bar { position: absolute; z-index: 6; top: 8px; left: 12px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); font-size: 12px; }
+.room-terrain-bar .room-terrain-label { display: flex; align-items: center; margin: 0; }
+.room-terrain-bar .room-terrain-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.room-terrain-bar .room-terrain-label input { width: 130px; height: 28px; }
+.room-stage-shell:has(> .room-terrain-bar) .room-stage-notes { top: 56px; }
