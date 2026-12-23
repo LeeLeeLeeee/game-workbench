@@ -84,8 +84,19 @@
 .gs-minimap i { height: 1px; background: #ac99c3; transform-origin: left center; }
 .gs-minimap b { border: 1px solid #bfabce; background: #765e88; box-sizing: border-box; }
 .gs-minimap b.current { background: #ffd078; }
-.gs-number { position: absolute; left: 60%; top: 43%; width: 25px; height: 29px; color: #ffe7a5; cursor: pointer; }
-.gs-number span { display: block; animation: gs-float 1.65s ease-out infinite; }
+.gs-controls {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  color: #f4f3f2;
+  font: 400 11px/1.25 system-ui, sans-serif;
+  text-shadow: 0 1px #14171e, 0 -1px #14171e, 1px 0 #14171e, -1px 0 #14171e;
+  overflow-wrap: break-word;
+  opacity: .55;
+  pointer-events: none;
+}
+.gs-number { position: absolute; left: 60%; top: 43%; width: 25px; height: 29px; color: #ffe7a5; cursor: pointer; font-size: 16px; }
+.gs-number span { display: block; paint-order: stroke fill; -webkit-text-stroke: 2px #000; text-shadow: none; animation: gs-float 1.65s ease-out infinite; }
 @keyframes gs-float { 20% { opacity: 1; } 85%, 100% { transform: translateY(-11px); opacity: 0; } }
 .gs-missing { position: absolute; right: 0; top: 0; color: #ffd078; }
 .gs-bottom { position: relative; flex: none; padding: 14px 14px 15px; display: grid; justify-items: center; gap: 8px; border-top: 1px solid #33323b; }

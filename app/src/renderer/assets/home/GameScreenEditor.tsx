@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { FIGHTER_DEFAULTS, SKILL_KEYS, type CharacterSettings } from '../../../shared/characterSettings'
 import { SCREEN_PIECES, screenAnchor, screenPosition, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
 import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { ScreenHeader } from '../../ui/ScreenHeader'
+import { useSkills } from '../character/useCharacterGame'
 import { useRoomsPlay } from '../maker/useRoomsPlay'
 import { useAssetOverview } from './AssetsHome'
 import { roomsOf } from './RoomList'
@@ -33,7 +35,7 @@ function addPiece(layout: GameScreen, key: ScreenPiece, screen: Point): GameScre
   }
 }
 
-function pieceSize(layout: GameScreen, key: Positional, screen: Point): Point {
+function pieceSize(layout: GameScreen, key: Positional, screen: Point, maxHp: number): Point {
   const piece = layout[key]
   if (!piece) return [0, 0]
   if (key === 'minimap' && layout.minimap) {
@@ -43,9 +45,34 @@ function pieceSize(layout: GameScreen, key: Positional, screen: Point): Point {
   if (key === 'boss' && layout.boss) return [Math.min(layout.boss.width, screen[0]), 24]
   if (key === 'health' && layout.health) {
     if (layout.health.style === 'bar') return [Math.min(layout.health.width ?? 80, screen[0]), 14]
-    return [layout.health.style === 'number' ? (layout.health.image ? 36 : 18) : 50, 14]
+    const hp = layout.health
+    if (hp.style === 'hearts' && maxHp <= 12) return [maxHp * 18 - 4, 14]
+    return [textWidth(`${maxHp}/${maxHp}`, 11) + (hp.image || hp.style === 'hearts' ? 18 : 0), 14]
   }
   return [25, 14]
+}
+
+function textWidth(words: string, font: number): number {
+  const context = document.createElement('canvas').getContext('2d')!
+  context.font = `${font}px system-ui, sans-serif`
+  return Math.ceil(context.measureText(words).width)
+}
+
+function controlsTop(layout: GameScreen, screen: Point, words: string, pixel: boolean, maxHp: number): number {
+  const base = pixel ? 26 : 24
+  const font = pixel ? 11 : 16
+  const width = Math.min(textWidth(words, font), screen[0] - 16)
+  const height = Math.ceil(font * 1.25) * Math.ceil(textWidth(words, font) / Math.max(1, width))
+  const boxes = SCREEN_PIECES.flatMap(key => {
+    if (key === 'damageNumbers' || !layout[key]) return []
+    const [w, h] = pieceSize(layout, key, screen, maxHp)
+    const [x, y] = screenPosition(layout[key].at, screen, [w, h])
+    return [{ x, y, w, h }]
+  })
+  // Same candidates and clearance as screen_layout.gd.
+  const rows = [base, ...boxes.map(({ y, h }) => Math.max(base + 4, y + h + 2)).sort((a, b) => a - b)]
+  return rows.find(top => top + height <= screen[1] && boxes.every(({ x, y, w, h }) =>
+    8 + width <= x - 2 || 8 >= x + w + 2 || top + height <= y - 2 || top >= y + h + 2)) ?? base
 }
 
 function MiniMap({ map, current, size }: { map: GameMap; current?: string; size: Point }) {
@@ -116,6 +143,9 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const [history, setHistory] = useState<{ past: GameScreen[]; future: GameScreen[] }>({ past: [], future: [] })
   const [tick, setTick] = useState(0)
   const [scale, setScale] = useState(1)
+  const [pixel, setPixel] = useState(true)
+  const [heroSettings, setHeroSettings] = useState<{ asset: string; settings: CharacterSettings }>()
+  const { plays } = useSkills(gameId)
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -124,6 +154,38 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const screen = map?.screen ?? [480, 270]
   const room = map?.rooms.find(room => room.name === roomId)
   const shown = live ?? layout
+  const asset = room?.layout?.heroes[0]?.asset ?? map?.rooms.find(entry => entry.name === map.start?.room)?.layout?.heroes[0]?.asset
+  const settings = heroSettings?.asset === asset ? heroSettings?.settings : undefined
+  const maxHp = settings?.hp ?? FIGHTER_DEFAULTS.hp.player
+  const ownSkills = plays?.skills.flatMap(({ skill }) =>
+    skill?.version === 2 && skill.character === asset && skill.combat ? [skill] : []) ?? []
+  const controls = [
+    room?.view === 'side' && asset ? '← → 이동 · Space 점프' : '',
+    ...(settings?.keys ? SKILL_KEYS.flatMap(key => {
+      const skill = ownSkills.find(entry => entry.id === settings.keys?.[key])
+      return skill ? [`${key} ${skill.name}`] : []
+    }) : ownSkills.some(skill => skill.combat?.delivery?.kind !== 'dash' || skill.hitboxes?.length) ? ['Z 공격'] : []),
+    room?.layout?.doors.some(door => door.opens === 'switch') ? '스위치 앞에서 ↑ 또는 Z' : ''
+  ].filter(Boolean).join(' · ')
+
+  useEffect(() => {
+    let active = true
+    void window.wb.getSettings(gameId).then(settings => {
+      if (active) setPixel(settings.pixelScreen === 'available' || settings.pixelScreen === 'enabled')
+    }, () => {})
+    return () => { active = false }
+  }, [gameId])
+
+  useEffect(() => {
+    if (!asset) return
+    let active = true
+    const load = () => { void window.wb.getCharacterGame(gameId, asset).then(({ settings }) => {
+      if (active) setHeroSettings({ asset, settings })
+    }, () => {}) }
+    load()
+    const off = window.wb.onChanged(event => { if (event.gameId === gameId && event.scope === 'characterSettings') load() })
+    return () => { active = false; off() }
+  }, [gameId, asset])
 
   const play = useRoomsPlay({
     gameId, available: !!map?.rooms.some(({ layout, inGame }) => layout || inGame), blocked: saving ? '배치를 저장하는 중' : '',
@@ -232,7 +294,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   function begin(event: PointerEvent<HTMLButtonElement>, key: ScreenPiece, mode: Drag['mode']): void {
     if (event.button !== 0 || !layout || saving) return
     const base = addPiece(layout, key, screen)
-    const origin = key === 'damageNumbers' ? [0, 0] as Point : screenPosition(base[key]!.at, screen, pieceSize(base, key, screen))
+    const origin = key === 'damageNumbers' ? [0, 0] as Point : screenPosition(base[key]!.at, screen, pieceSize(base, key, screen, maxHp))
     drag.current = { key, mode, start: [event.clientX, event.clientY], origin, changed: false }
     setIconPicker(false)
     if (mode !== 'place') setSelected(key)
@@ -265,7 +327,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
         const width = ('width' in piece ? piece.width ?? 80 : 80) + dx * (piece.at.center === undefined ? 1 : 2)
         next = { ...next, [key]: { ...piece, width: Math.round(Math.max(minimum, Math.min(screen[0], width))) } }
       } else {
-        const size = pieceSize(next, key, screen)
+        const size = pieceSize(next, key, screen, maxHp)
         const position: Point = mode === 'place' ? [pointer[0] - size[0] / 2, pointer[1] - size[1] / 2] : [origin[0] + dx, origin[1] + dy]
         const snap = Math.abs((position[0] + size[0] / 2 - screen[0] / 2) * scale) <= 10
         setSnapped(snap)
@@ -324,10 +386,11 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     if (key === 'minimap' && map) return <MiniMap map={map} current={roomId} size={size} />
     if (key === 'health') {
       const style = shown?.health?.style ?? 'hearts'
-      const hp = 3 - Math.floor(tick / 4)
-      if (style === 'bar') return <span className="gs-hp-bar"><b style={{ width: `${hp * 100 / 3}%` }} />{url && icon}</span>
-      if (style === 'number') return <span className="gs-counter">{url && icon}{hp}/3</span>
-      return <span className="gs-hearts">{[0, 1, 2].map(index => <i key={index} className={index >= hp ? 'empty' : ''}>{icon}</i>)}</span>
+      const total = shown?.health ? maxHp : 3
+      const hp = Math.max(1, Math.round(total * (3 - Math.floor(tick / 4)) / 3))
+      if (style === 'bar') return <span className="gs-hp-bar"><b style={{ width: `${hp * 100 / total}%` }} />{url && icon}</span>
+      if (style === 'number' || total > 12) return <span className="gs-counter">{(url || style === 'hearts') && icon}{hp}/{total}</span>
+      return <span className="gs-hearts">{Array.from({ length: total }, (_, index) => index).map(index => <i key={index} className={index >= hp ? 'empty' : ''}>{icon}</i>)}</span>
     }
     return <span className={`gs-counter ${key}`}><i>{icon}</i>{key === 'coin' ? 7 + Math.floor(tick / 3) : 1}</span>
   }
@@ -350,12 +413,13 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen)} />
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
           {shown && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
+          {shown && controls && <span className="gs-controls" style={{ top: controlsTop(shown, screen, controls, pixel, maxHp), fontSize: pixel ? 11 : 16 }}>{controls}</span>}
           {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
           {shown && SCREEN_PIECES.map(key => {
             if (!shown[key]) return null
             if (key === 'damageNumbers') return <button key={key} type="button" className="gs-number gs-piece"
               aria-pressed={selected === key} aria-label={LABELS[key]} onClick={() => { setSelected(key); setIconPicker(false) }}><span>−3</span></button>
-            const size = pieceSize(shown, key, screen)
+            const size = pieceSize(shown, key, screen, maxHp)
             const [left, top] = screenPosition(shown[key].at, screen, size)
             const piece = shown[key]
             const resizable = key === 'boss' || key === 'minimap' || (key === 'health' && shown.health?.style === 'bar')
