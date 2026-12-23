@@ -7,12 +7,14 @@ import type { SkillLookCapture, SkillLookDelivery, SkillLookReport } from '../..
 import type { CharacterView } from '../../shared/types'
 import { ArenaReplay } from '../gym/ArenaReplay'
 import { Playhead } from '../gym/playback'
+import type { NamedStatuses } from '../gym/useSkillStatus'
 import { errorText } from '../input'
 import { Button, FloatingPanel, Spinner } from '../ui'
 import { DELIVERY_WORDS } from './skillRange'
 import './skillAgentTools.css'
 
 interface LookScene {
+  named: NamedStatuses
   bundle: PlayBundle
   scene: CombatScene
   attacker: CharacterView | null
@@ -106,7 +108,7 @@ export function LookCard({ gameId, ...source }: LookScene & { gameId: string }) 
     </div>
     {(capture || looking) && <p className="sk-meta" role="status"><Spinner />{capture ? '맵 재생 캡처 중' : '읽는 중'}</p>}
     {message && <p className="sk-meta" role="status">{message}</p>}
-    {capture && <ArenaReplay gameId={gameId} bundle={capture.bundle} scene={capture.scene} attacker={capture.attacker}
+    {capture && <ArenaReplay gameId={gameId} named={capture.named} bundle={capture.bundle} scene={capture.scene} attacker={capture.attacker}
       target={capture.target} map={capture.map} prop={capture.prop} playhead={playhead} effectSheets={capture.effectSheets} inspect onLookFrames={onFrames} />}
     {open && report && <FloatingPanel id="skill-look-captures" title="그림 판독에 쓴 캡처" onClose={() => setOpen(false)} size={{ width: 720, height: 580 }}>
       <div className="sk-look-captures">{report.captures.map(({ image, timeMs, frame }, i) =>

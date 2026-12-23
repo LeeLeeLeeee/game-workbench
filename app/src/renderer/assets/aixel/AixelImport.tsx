@@ -10,6 +10,7 @@ import { aixelBundleLabel, usesAixelRoomFormat } from '../../../shared/aixelImpo
 import { fitBodyBoxes } from '../../../shared/bodyBox'
 import type { FrameBox } from '../../../shared/combat'
 import { errorText } from '../../input'
+import { playerCuts } from './playerClock'
 import { answerAllowed, carryAnswers } from './carry'
 import { AixelOpenButton, AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
@@ -309,24 +310,26 @@ function MotionPlayer({ gameId, plan, compare }: {
   const gameRef = motion?.file?.images?.game ?? null
   const game = useImage(gameId, gameRef, false, motion?.file?.game ?? null)
   const reserveCompare = playable.some((entry) => entry.file?.images?.game)
-  const [frame, setFrame] = useState(0)
+  const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(true)
   const frames = motion?.frames ?? 0
   const canPlay = Math.max(frames, gameRef?.frameCount ?? 0) > 1
-  const index = frames > 0 ? frame % frames : 0
-  const ms = motion?.durations?.[index] ?? DEFAULT_FRAME_MS
+  const durations = Array.from({ length: Math.max(1, frames) }, (_, i) => motion?.durations?.[i] ?? DEFAULT_FRAME_MS)
+  const gameDurations = plan.motions.find((pair) => pair.bundleName === motion?.name)?.gameDurations ?? null
+  const { bundle: index, game: gameIndex, next } = playerCuts(time, durations, gameDurations, gameRef?.frameCount ?? 1)
+  const ms = durations[index]
   useEffect(() => {
     if (!playing || !canPlay) return
-    const timer = setTimeout(() => setFrame((at) => at + 1), ms)
+    const timer = setTimeout(() => setTime(next), next - time)
     return () => clearTimeout(timer)
-  }, [playing, canPlay, ms, frame, motion?.name])
+  }, [playing, canPlay, time, next, motion?.name])
   if (!motion) return null
-  const pick = (name: string): void => { setPicked(name); setFrame(0) }
+  const pick = (name: string): void => { setPicked(name); setTime(0) }
   return <section className="ai-card ai-play" aria-label="동작 재생">
     <header><b>동작 재생</b>{!gameRef && <span className="ai-sub">aixel {aixelBundleLabel(plan.source.exportVersion)}</span>}</header>
     <div className="ai-play-body">
       {reserveCompare ? <PictureComparison game={game} bundle={sheet} canCompare={!!gameRef} box={144}
-        gameIndex={game ? frame % game.frameCount : 0} bundleIndex={index} /> : <Frame sheet={sheet} index={index} box={144} />}
+        gameIndex={gameIndex} bundleIndex={index} /> : <Frame sheet={sheet} index={index} box={144} />}
       <div className="ai-play-side">
         <div className="ai-play-motions" role="group" aria-label="재생할 동작">
           {playable.map((m) => <button key={m.name} type="button" aria-pressed={m.name === motion.name} onClick={() => pick(m.name)}>{motionLabel(m.name)} {m.frames}컷<Picked on={m.name === motion.name} /></button>)}
@@ -991,9 +994,11 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   }, [selected, view, filter])
 
   const pickLibrary = async (): Promise<void> => {
-    const picked = await window.wb.aixelPickLibrary(gameId)
-    if (picked && 'problem' in picked) setLibraryProblem(picked.problem)
-    else if (picked) await read()
+    try {
+      const picked = await window.wb.aixelPickLibrary(gameId)
+      if (picked && 'problem' in picked) setLibraryProblem(picked.problem)
+      else if (picked) await read()
+    } catch (e) { setLibraryProblem(errorText(e)) }
   }
 
   const locateRooms = async (materials: AixelRoomMaterial[]): Promise<void> => {

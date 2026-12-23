@@ -1,4 +1,5 @@
 import { statusFieldProblems } from './status/status'
+import type { BodyStatus } from './status/statusRules'
 import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type CombatEvent } from './arena'
 import { arenaRules, feedbackTimeBudget, itemDamage, laneArena, singleCast, warnShapes } from './arenaCombat'
 import { attackBoxes, castLead, castLength, deliveryOf, frameAt, shotsOf } from './play/combatPrimitives'
@@ -24,6 +25,7 @@ export interface CombatSample {
   phase: string; next: string; hitstop: boolean; targetCanAct: boolean
   hitbox: CombatBox; hurtbox: CombatBox
   attackShapes?: ArenaShape[]; hurtShapes?: ArenaShape[]; warnShapes?: ArenaShape[]; targetClock?: number; shots?: import('./arena').ArenaShot[]
+  targetStatus?: BodyStatus
 }
 export interface CombatReplayData {
   samples: CombatSample[]; hitAt: number | null; wallAt: number | null; total: number
@@ -119,7 +121,7 @@ export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: 
           active ? '공격 판정 중' : state.time < state.readyAt ? '다시 시전할 수 있을 때까지 대기' : '다시 시전 가능',
         hitstop, targetCanAct: targetState === 'idle' && state.time >= target.stopUntil,
         hitbox: worldBox(skill.hitbox, state.x, facing), hurtbox: worldBox(scene.hurtbox, target.x),
-        attackShapes: state.attackShapes, hurtShapes: state.hurtShapes, ...(c.warn && { warnShapes: warnShapes(state, lane, skill, times, activeRules.view) }), targetClock: target.clock, shots: state.shots }
+        attackShapes: state.attackShapes, hurtShapes: state.hurtShapes, ...(c.warn && { warnShapes: warnShapes(state, lane, skill, times, activeRules.view) }), targetClock: target.clock, shots: state.shots, targetStatus: target.status }
     })
     return { samples, hitAt, wallAt, total: length, events: contacts, contacts, frameEntries: final.frameEntries }
   }

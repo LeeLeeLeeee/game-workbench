@@ -207,6 +207,9 @@ test('compares installed and incoming character motions and scenery before apply
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await page.getByRole('button', { name: /용암 주술사.*aixel 2번째 묶음 · 게임 1번째 묶음/ }).click()
 
+  const idle = await page.evaluate(async (bundle) => (await window.wb.aixelPlan('sprite-lab', bundle)).motions.find(({ bundleName }) => bundleName === 'idle'), bundles[0])
+  expect(idle?.gameDurations).toEqual((JSON.parse(readFileSync(join(SOURCE, 'asset.json'), 'utf8')) as { motions: { idle: { durations: number[] } } }).motions.idle.durations)
+
   const player = page.getByRole('region', { name: '동작 재생' })
   await player.getByRole('button', { name: '대기 8컷' }).click()
   const play = player.getByRole('button', { name: '재생', exact: true })

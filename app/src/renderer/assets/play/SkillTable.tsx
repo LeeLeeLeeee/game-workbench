@@ -3,7 +3,7 @@ import { DEFAULT_COMBAT } from '../../../shared/combat'
 import { deliveryOf } from '../../../shared/arena'
 import { findSkillMotion, type SkillFile } from '../../../shared/playAssets'
 import type { CharacterRow, CharacterView, EffectEntry, SkillEntry } from '../../../shared/types'
-import { motionDurations } from '../../gym/effects'
+import { motionDurations } from '../../../shared/motionUse'
 import { NumberInput } from '../../gym/NumberInput'
 import { useCharacters } from '../../skills/AttemptStage'
 import { DELIVERY_WORDS, gameFrames, reachOf, timingOf, wayOf, skillEffectsSummary, type Timing } from '../../skills/skillRange'
@@ -69,7 +69,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
     if (!skill) return { entry, skill, character: '', timing: null, motionNote: null }
     const view: CharacterView | null | undefined = views[skill.character]
     const motion = findSkillMotion(view?.motions, skill.motion)
-    const durations = motion ? motionDurations({ durations: motion.durations, fps: motion.fps, frameCount: motion.sheet.frameCount }) : null
+    const durations = motion ? motionDurations(motion) : null
     const motionNote = view === undefined ? '불러오는 중' : !view ? '캐릭터 없음' : !motion ? `${skill.motion} 동작 없음` : null
     return { entry, skill, character: display(skill.character), timing: durations ? timingOf(skill, durations) : null, motionNote }
   })

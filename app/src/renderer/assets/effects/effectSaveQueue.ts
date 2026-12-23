@@ -66,6 +66,8 @@ export class EffectSaveQueue {
 
   /** A save is waiting or being sent. */
   get busy(): boolean { return this.running > 0 || [...this.targets.values()].some(this.waitingFor) }
+  /** How many edits were made: a read that began before the last one may not have it. */
+  get edits(): number { return this.seq }
   /** Some target's newest list failed to save: the screen's list for it is not what the file has. */
   get hasFailures(): boolean { return [...this.targets.values()].some((t) => t.failure !== null) }
   droppedTarget(target: string): boolean { return this.dropped.has(target) }

@@ -189,6 +189,59 @@ test('이름 붙인 상태는 두 스킬이 함께 쓰고, 한 스킬만 떼어 
   expect(readFileSync(shared(), 'utf8')).toBe('{ broken')
 })
 
+const icy = (canvas: Locator): Promise<number> => canvas.evaluate((node: HTMLCanvasElement) => {
+  // The body is painted (200, 90, 60); ice makes it blue.
+  const { data } = node.getContext('2d')!.getImageData(0, 0, node.width, node.height)
+  let blue = 0
+  for (let i = 0; i < data.length; i += 4) if (data[i + 2] > 150 && data[i + 2] > data[i] + 40) blue++
+  return blue
+})
+
+test('맵에서 싸워 보기는 이름 붙인 상태를 고친 대로 바로 재생하고, 파일이 바뀌어도 따라간다', async () => {
+  await open('베기')
+  await tray('fire').click()
+  await band().click()
+  await page.getByRole('button', { name: '이름 붙여 다른 스킬에도 쓰기' }).click()
+  await page.keyboard.type('센 불')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => status('slash')).toBe('status-1')
+  await stage().locator('.st-rules').getByRole('button', { name: /피해/ }).click()
+  await page.keyboard.type('7')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
+  const map = page.locator('.sk-map-view')
+  const hurts = (damage: number): Promise<void> => expect(async () => {
+    await map.getByRole('button', { name: /상태 피해/ }).first().click()
+    await expect(map.getByLabel('고른 사건')).toContainText(`(피해 ${damage})`, { timeout: 500 })
+  }).toPass({ timeout: 8000 })
+  await hurts(7)
+
+  const file = JSON.parse(readFileSync(shared(), 'utf8')) as { statuses: Record<string, SkillStatus> }
+  await expect.poll(() => (JSON.parse(readFileSync(shared(), 'utf8')) as typeof file).statuses['status-1'].damagePerSecond).toBe(7)
+  const now = JSON.parse(readFileSync(shared(), 'utf8')) as typeof file
+  now.statuses['status-1'].damagePerSecond = 4
+  writeFileSync(shared(), JSON.stringify(now))
+  await hurts(4)
+})
+
+test('스킬·피격 실험의 한 줄 장면에도 상태의 색이 보인다', async () => {
+  await open('베기')
+  await tray('ice').press('Enter')
+  await expect.poll(() => own('slash')?.kind).toBe('ice')
+  await page.getByRole('button', { name: 'Godot 검사', exact: true }).click()
+  await page.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
+  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true }), canvas = lab.getByRole('img', { name: '스킬 판정 장면' })
+  const attacker = Number(await lab.getByRole('spinbutton', { name: '공격자 위치 (px)' }).inputValue()), target = lab.getByRole('spinbutton', { name: '피격자 위치 (px)' })
+  await target.fill(String(attacker + 20))
+  await target.press('Enter')
+  await lab.getByRole('button', { name: /상태 걸림/ }).first().click({ timeout: 8000 })
+  await lab.getByRole('slider', { name: '스킬 시점' }).focus()
+  for (let i = 0; i < 2; i++) await page.keyboard.press('PageUp')
+  await expect.poll(() => icy(canvas), { timeout: 8000 }).toBeGreaterThan(200)
+  await lab.getByRole('checkbox', { name: '효과' }).uncheck()
+  await expect.poll(() => icy(canvas)).toBeLessThan(50)
+})
+
 test('맵에서 싸워 보기와 조건 바꿔 돌리기에도 상태가 걸리고, 옛 애드온은 상태를 얹은 스킬에서만 알린다', async () => {
   const addon = join(game, 'addons/workbench_play'), main = join(addon, 'workbench_play.gd'), notice = page.locator('.sk-head-addon').getByTitle(/맞으면 걸리는 상태를 게임에서 쓰려면/)
   cpSync(join(__dirname, '../../../godot/addons/workbench_play'), addon, { recursive: true })
@@ -221,12 +274,6 @@ test('맵에서 싸워 보기와 조건 바꿔 돌리기에도 상태가 걸리�
   await expect(map).toContainText('상태 걸림')
   // A second later, as the ice takes a moment to grow.
   await map.getByRole('button', { name: /상태 피해/ }).first().click()
-  // The body is painted (200, 90, 60); ice makes it blue.
-  await expect.poll(() => map.locator('canvas').first().evaluate((node: HTMLCanvasElement) => {
-    const { data } = node.getContext('2d')!.getImageData(0, 0, node.width, node.height)
-    let blue = 0
-    for (let i = 0; i < data.length; i += 4) if (data[i + 2] > 150 && data[i + 2] > data[i] + 40) blue++
-    return blue
-  })).toBeGreaterThan(200)
+  await expect.poll(() => icy(map.locator('canvas').first())).toBeGreaterThan(200)
   if (process.env.W192_SHOT) await page.screenshot({ path: process.env.W192_SHOT })
 })

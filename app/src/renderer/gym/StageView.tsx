@@ -12,9 +12,10 @@ import { ignoreKey } from './keys'
 import { controlTarget } from '../ui/decisionKeys'
 import {
   activeEvents, baseAt, buildTimeline, effectWindows, frameAt, frozenAt, keepTime,
-  layoutStage, motionDurations, phaseOf, resumeFrom, sceneAt, shapeAtScale, unionBox,
+  layoutStage, phaseOf, resumeFrom, sceneAt, shapeAtScale, unionBox,
   type EffectProfile, type Scene, type SceneInput, type StageLayout, type Timeline
 } from './effects'
+import { motionDurations } from '../../shared/motionUse'
 import type { PreviewResult } from '../../shared/skillFeedback'
 import { feedbackProfile, feedbackSounds, feedbackWindows } from '../skills/feedbackPlay'
 import type { Playhead } from './playback'
@@ -191,7 +192,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const tBitmap = useSheetBitmap(tMotion?.sheet.image ?? null)
   const reactionBitmap = useSheetBitmap(reaction?.motion?.sheet.image ?? null)
   const reactionMotion = reaction?.motion
-  const reactionDurations = useMemo(() => reactionMotion ? motionDurations({ ...reactionMotion, frameCount: reactionMotion.sheet.frameCount }) : null, [reactionMotion])
+  const reactionDurations = useMemo(() => reactionMotion ? motionDurations(reactionMotion) : null, [reactionMotion])
   const aInfo = useSheetInfo(aBitmap, aMotion)
   const tInfo = useSheetInfo(tBitmap, tMotion)
   const bitmaps = useOwnedBitmaps(play?.sheets ?? EMPTY_SHEETS)
@@ -200,8 +201,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const aScale = attacker?.scale ?? 1
   const tScale = target?.scale ?? 1
 
-  const durations = useMemo(() => aMotion ? motionDurations({ durations: aMotion.durations, fps: aMotion.fps, frameCount: aMotion.sheet.frameCount }) : null, [aMotion])
-  const targetDurations = useMemo(() => tMotion ? motionDurations({ durations: tMotion.durations, fps: tMotion.fps, frameCount: tMotion.sheet.frameCount }) : null, [tMotion])
+  const durations = useMemo(() => aMotion ? motionDurations(aMotion) : null, [aMotion])
+  const targetDurations = useMemo(() => tMotion ? motionDurations(tMotion) : null, [tMotion])
   const skill = play?.skill
   const radius = useMemo(() => skill && durations && tMotion && view
     ? radiusPreview(skill, durations, targetGap, view, tMotion, tMotion.hurtboxes) : null,

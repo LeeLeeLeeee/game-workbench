@@ -116,3 +116,9 @@ export function gameConnection(
 export function combatMotionLine(motions: readonly NamedMotion[], rules: MotionNameRules): string {
   return MOTION_USES.map((use) => `${MOTION_USE_LABEL[use]} ${findMotionFor(motions, use, rules) ? '있음' : '없음'}`).join(', ')
 }
+
+/** The motion's own per-frame times (asset.json durations), else its FPS. */
+export function motionDurations({ durations, fps, sheet: { frameCount } }: { durations?: number[]; fps: number; sheet: { frameCount: number } }): number[] {
+  if (durations && durations.length === frameCount && durations.every((ms) => Number.isFinite(ms) && ms > 0)) return durations
+  return Array.from({ length: Math.max(1, frameCount) }, () => Math.round(1000 / Math.max(1, fps)))
+}

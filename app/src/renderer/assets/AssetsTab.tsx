@@ -5,6 +5,7 @@ import { isAssetFps } from '../../shared/assetsStatus'
 import { DIRECTION_LABELS, characterMotionSummary, directionReference, isBasePicture, missingMotionDirectionsNotice } from '../../shared/animation'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
+import { useNewest } from '../wb/useNewest'
 import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from './aixel/entry'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget } from '../ui/decisionKeys'
@@ -96,16 +97,19 @@ export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, 
   /** 「그림 살피기」 of a character, on this motion: its frames, checks and colours. Null: its stage. */
   const [inspected, setInspected] = useState<AssetLocation | null>(initialLocation ?? null)
 
+  const started = useNewest()
   const loadList = useCallback(async () => {
+    const newest = started()
     try {
       const next = await window.wb.listCharacters(gameId)
+      if (!newest()) return
       setList(next)
       setError(null)
       setSelected((current) => pickCharacter(next, current ?? initial))
     } catch (e) {
-      setError(errorText(e))
+      if (newest()) setError(errorText(e))
     }
-  }, [gameId, initial])
+  }, [gameId, initial, started])
 
   useEffect(() => {
     void loadList()
@@ -215,6 +219,9 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const [sideTab, setSideTab] = useState<'checks' | 'equipment'>(initialLocation?.name === character.name ? initialLocation.side ?? 'checks' : 'checks')
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
+  const [fpsProblem, setFpsProblem] = useState('')
+  /** The newest speed on its way to the file, with the one the file has: shown again when it does not save. */
+  const unsavedFps = useRef<{ name: string; saved: number } | null>(null)
   const staticState = useStaticState()
   const [viewTab, setViewTab] = useState<'picture' | 'effects' | 'room'>(() => character.hasRoomWork || initialRoomTool ? 'room' : 'picture')
   const [creatingRoom, setCreatingRoom] = useState(false)
@@ -334,9 +341,21 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     setFpsDraft(text)
     const n = positiveInt(text)
     if (!motion || !isAssetFps(n)) return
-    const name = motion.name
-    void window.wb.setFps(gameId, character.name, name, n)
+    const { name } = motion
+    const { saved } = unsavedFps.current?.name === name ? unsavedFps.current : { saved: motion.fps }
+    const mine = unsavedFps.current = { name, saved }
     onCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: n })))
+    window.wb.setFps(gameId, character.name, name, n).then(() => {
+      setFpsProblem('')
+      if (unsavedFps.current === mine) unsavedFps.current = null
+      else if (unsavedFps.current?.name === name) unsavedFps.current.saved = n
+    }, (e: unknown) => {
+      setFpsProblem(`재생 속도를 저장하지 못했습니다. ${errorText(e)}`)
+      // A newer one on its way decides.
+      if (unsavedFps.current !== mine) return
+      unsavedFps.current = null
+      onCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: mine.saved })))
+    })
   }
   // Keyboard per plan-v1 §3; never while typing in a field or using the request form. On a request's review only ↑↓
   // (its own Enter and R decide). Registered once per mount; the handler reads this render's state through the ref.
@@ -588,8 +607,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={showFrame}
       overlay={{ stageOutline: frameOutline, highlight, pixels }} />
   const read = staticView ? <StaticReadBar view={staticView} pixels={pixels} />
-    : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
-      onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
+    : <>{fpsProblem && <p role="alert" className="sk-problem">{fpsProblem}</p>}<PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
+      onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} /></>
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : staticFileLabel(kind, motion.name)} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />

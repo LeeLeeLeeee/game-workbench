@@ -13,7 +13,7 @@ import {
 import { firstHitFrame, radiusJudgement, radiusPreview, type RadiusCircle } from './skillSweep'
 import { drawCombatShapes } from '../gym/combatPlayback'
 import { deliveryOf } from '../../shared/arena'
-import { motionDurations } from '../gym/effects'
+import { motionDurations } from '../../shared/motionUse'
 import { sprite, spriteSize } from '../gym/effectsDraw'
 import { actorSprite, useHeldWeapon } from '../gym/heldWeapon'
 
@@ -145,7 +145,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   const attackY = (b: CombatBox): number => b.y + (top ? 0 : (b.groundY ?? aHeight) * attackerScale - aFeet)
   const hurtY = (b: CombatBox): number => b.y + (top || hurt.fallback ? 0 : (b.groundY ?? tHeight) * targetScale - tFeet)
   const hurtboxes = hurt.fallback ? undefined : hurt.boxes.map((b) => ({ ...b, box: { ...b.box, y: hurtY(b.box) } }))
-  const durations = useMemo(() => attacker ? motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount }) : null, [attacker])
+  const durations = useMemo(() => attacker ? motionDurations(attacker) : null, [attacker])
   const radius = useMemo(() => durations ? radiusPreview(skill, durations, gap, view, target.motion, hurtboxes) : null,
     [skill, durations, gap, view, target.motion, hurtboxes])
   const circle = radius?.circle

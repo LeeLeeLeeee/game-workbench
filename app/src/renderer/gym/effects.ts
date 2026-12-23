@@ -231,13 +231,6 @@ export function effectWindows(hitAt: number, hitstop: number, profile: EffectPro
   }
 }
 
-/** The motion's own per-frame times (asset.json durations), else its FPS. */
-export function motionDurations(motion: { durations?: number[]; fps: number; frameCount: number }): number[] {
-  const { durations, frameCount } = motion
-  if (durations && durations.length === frameCount && durations.every((ms) => Number.isFinite(ms) && ms > 0)) return durations
-  return Array.from({ length: Math.max(1, frameCount) }, () => Math.round(1000 / Math.max(1, motion.fps)))
-}
-
 /** The hit-stop is inserted at the start of the hit frame; a miss has none. The last pose holds while effects finish. */
 export function buildTimeline(durations: readonly number[], hitFrame: number, profile: EffectProfile, contact: boolean, minEnd = 0, knock = FREE_KNOCK): Timeline {
   const frames = durations.length

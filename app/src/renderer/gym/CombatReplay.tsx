@@ -15,6 +15,8 @@ import { sprite } from './effectsDraw'
 import { drawEffect, effectSheetKey, type EffectDrawOptions } from './playDraw'
 import { useOwnedBitmaps } from './stageAssets'
 import { useSkillStatus } from './useSkillStatus'
+import { drawStatus } from '../skills/stage/drawStatus'
+import { statusArt } from '../skills/stage/skillPicture'
 import './combat.css'
 import { ArenaReplay, type ReplayParts } from './ArenaReplay'
 import { effectMirrored } from '../../shared/effectPixels'
@@ -22,14 +24,13 @@ import { rectangle } from '../../shared/arenaGeometry'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView } from './combatPlayback'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
-import { idleMotion } from '../../shared/motionUse'
+import { idleMotion, motionDurations } from '../../shared/motionUse'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 import { castLead, castLength } from '../../shared/play/combatPrimitives'
 import { atShot, drawWarning, trailStamps } from './skillExtras'
 
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
 
-export const durationsOf = (m: MotionView): number[] => m.durations ?? Array.from({ length: m.sheet.frameCount }, () => Math.round(1000 / (m.fps || 10)))
 function laneWeaponTip(motion: MotionView | null, frame: number | null, point: ArenaPoint | null, flip = false): ArenaPoint | null {
   if (!motion || frame === null || !point) return null
   return weaponTipPosition(motion.partRig, frame, { x: Math.round(point.x - motion.sheet.frameWidth / 2), y: point.y - motion.sheet.frameHeight,
@@ -68,9 +69,9 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const damage = item?.combat?.damage
   const status = useSkillStatus(gameId, bundle.skill)
   const rules = useMemo(() => ({ ...arenaRules(view, scene, target, damage), ...(status && { status }) }), [view, scene, target, damage, status])
-  const replay = useMemo(() => simulateCombat(bundle.skill, scene, a ? durationsOf(a) : [100], obstacle, 1, rules), [bundle.skill, scene, a, obstacle, rules])
-  const motionEnd = (a ? durationsOf(a) : [100]).reduce((sum, ms) => sum + ms, 0)
-  const castMs = Math.max(bundle.skill.cooldownMs, castLead(bundle.skill) + castLength(bundle.skill, a ? durationsOf(a) : [100]) + c.recoveryMs)
+  const replay = useMemo(() => simulateCombat(bundle.skill, scene, a ? motionDurations(a) : [100], obstacle, 1, rules), [bundle.skill, scene, a, obstacle, rules])
+  const motionEnd = (a ? motionDurations(a) : [100]).reduce((sum, ms) => sum + ms, 0)
+  const castMs = Math.max(bundle.skill.cooldownMs, castLead(bundle.skill) + castLength(bundle.skill, a ? motionDurations(a) : [100]) + c.recoveryMs)
   const weaponEnd = replay.samples.findLast((sample) => sample.attackerTime < motionEnd)?.time ?? 0
   const weaponPointAt = (at: number) => {
     const sample = combatSample(replay, Math.min(at, weaponEnd))
@@ -193,7 +194,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       if (!actor) return
       sprite(ctx, actor, f, Math.round(x - actor.frameWidth / 2), COMBAT_FLOOR - actor.frameHeight, flip, effectsOn ? flash.strength : 0, 1, flashRgb(flash.color))
     }
-    const tDurations = tMotion ? durationsOf(tMotion) : [100]
+    const tDurations = tMotion ? motionDurations(tMotion) : [100]
     const tTotal = tDurations.reduce((x, y) => x + y, 0)
     const targetClock = sample.targetClock ?? time - (c.hitstopTarget !== 'attacker' && replay.hitAt !== null ? Math.min(bundle.skill.staging.hitstop, Math.max(0, time - replay.hitAt)) : 0)
     const tFrame = reaction ? frameAt(sample.targetTime, tDurations) : frameAt(sample.targetState === 'idle' ? targetClock % tTotal : 0, tDurations)
@@ -269,14 +270,20 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       }
     }
     drawWarning(ctx, sample.warnShapes ?? [], time)
-    if (armed) for (const { pose, alpha } of trailStamps(bundle.skill, a ? durationsOf(a) : [], replay.samples, time, (old) => old.attackerTime)) {
+    if (armed) for (const { pose, alpha } of trailStamps(bundle.skill, a ? motionDurations(a) : [], replay.samples, time, (old) => old.attackerTime)) {
       sprite(ctx, armed, pose.frame, pose.attackerX - armed.frameWidth / 2, COMBAT_FLOOR - armed.frameHeight, false, 0, alpha)
     }
     drawEffects('behind')
     drawShots('behind')
     const targetX = selected?.anchors.target?.x ?? sample.targetX
     const attackerX = selected?.anchors.attacker?.x ?? sample.attackerX
-    drawActor(tBitmap && tMotion ? actorSprite(tBitmap, tMotion) : null, tFrame, targetX, true, flash)
+    const feetOf = (motion: MotionView): number => motion.groundY ?? motion.sheet.frameHeight
+    const held = effectsOn ? sample.targetStatus : undefined, art = held && tMotion && statusArt({ bitmap: tBitmap, motion: tMotion, feet: feetOf(tMotion) })
+    const idleBitmap = idle && images.get(`t:${idle.name}`)
+    if (held && art) drawStatus(ctx, { art, frame: tFrame, x: targetX, y: COMBAT_FLOOR - art.frameHeight + art.feet, flip: true, scale: 1, status: held.look, age: Math.floor(time) - held.at,
+      standing: (idleBitmap && statusArt({ bitmap: idleBitmap, motion: idle, feet: feetOf(idle) })) || undefined,
+      flash: { strength: flash.strength, color: flashRgb(flash.color) }, ...(held.endedAt !== undefined && { ended: Math.floor(time) - held.endedAt }) })
+    else drawActor(tMotion ? actorSprite(tBitmap, tMotion) : null, tFrame, targetX, true, flash)
     drawActor(armed, selected?.animFrame ?? sample.frame, attackerX, false, feedbackFlash(replay.contacts, time, null, 0, 0, c.flashColor))
     drawCombatCross(ctx, { x: targetX, y: COMBAT_FLOOR }, 'A')
     drawCombatCross(ctx, { x: attackerX, y: COMBAT_FLOOR }, '공격자')
@@ -315,7 +322,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
         animFrame: s.frame + 1, frames: a?.sheet.frameCount ?? 1, phase: s.phase, frozen: s.hitstop,
         intent: intent?.intent ?? null, next: intent?.next ?? s.next, events: [s.phase, `HP ${s.hp}`], scene: replay.hitAt === null ? 'miss' : 'hit' }
     }
-    const starts = (a ? durationsOf(a) : [100]).map((_, frame) => replay.samples.find((s) => s.frame >= frame)?.time ?? replay.total)
+    const starts = (a ? motionDurations(a) : [100]).map((_, frame) => replay.samples.find((s) => s.frame >= frame)?.time ?? replay.total)
     return registerStage({ target: control,
       status: () => {
         if (!a || !idle) return { ready: false, reason: '등록 동작 없음', hard: true }
