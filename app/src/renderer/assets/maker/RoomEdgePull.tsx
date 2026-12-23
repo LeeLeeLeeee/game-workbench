@@ -1,5 +1,5 @@
 import type { CameraView } from '../../../shared/maker/kinds'
-import { mapTileHeight, roomDimensionLabel } from '../../../shared/maker/map'
+import { baseWalkTerrain, mapCellKey, mapTileHeight, roomDimensionLabel } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
 import { resizeRoom, type RoomRemovedKind, type RoomSide } from '../../../shared/maker/roomResize'
@@ -55,12 +55,15 @@ export function pullRoom(map: RoomPlacement, { side, cells }: Pick<EdgePull, 'si
   // The wall around the room only gets shorter. A wall inside it is lost.
   const cut = next.cut.filter(({ kind, cell }) => ASKED.includes(kind) &&
     (kind !== '벽' || cell.every((at, i) => at > 0 && at < map.size[i] - 1)))
-  // Ground like what stays on either side of the cut only gets shorter too.
+  // Open ground, and ground like what stays beside the cut, only gets shorter too.
   const lines = axis ? next.terrainCut.rows : next.terrainCut.columns
   const last = outward(side) > 0
-  const kept = [last ? lines[0] - 1 : lines[lines.length - 1] + 1, last ? map.size[axis] - 1 : 0]
-  const at = (line: number, along: number) => axis ? map.terrain[line][along] : map.terrain[along][line]
-  const drawn = lines.some((line) => Array.from({ length: map.size[1 - axis] }).some((_, along) => kept.every((other) => at(line, along) !== at(other, along))))
+  const beside = last ? lines[0] - 1 : lines[lines.length - 1] + 1
+  const at = (line: number, along: number): Point => axis ? [along, line] : [line, along]
+  const ground = ([x, y]: Point) => `${map.terrain[y][x]} ${next.pulled?.edits.get(mapCellKey({ x, y })) ?? ''}`
+  const open = `${baseWalkTerrain(map.terrain, map.terrains)?.id} `
+  const drawn = lines.some((line) => Array.from({ length: map.size[1 - axis] }).some((_, along) =>
+    !next.pulled?.goesAlong(at(line, along)) && ![open, ground(at(beside, along))].includes(ground(at(line, along)))))
   return { ...next, cut, drawn, asks: drawn || cut.length > 0 || next.propsToMove.length > 0 }
 }
 type Pulled = ReturnType<typeof pullRoom>

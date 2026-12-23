@@ -63,13 +63,11 @@ function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: 
   const base = fallback ?? renderRoomGround(settings, map, []).image
   const image = { ...base, data: base.data.slice() }
   map.terrain.forEach((row, y) => row.forEach((id, x) => {
-    let at: [number, number] | null = [x, y]
-    for (const { change, before } of steps) {
-      at = roomResizeSource(at, before, change)
-      if (!at) return
-    }
-    const [sx, sy] = at
-    if (id !== side.terrain[sy]?.[sx] || oldStyles.get(id) !== styles.get(id)) return
+    if (oldStyles.get(id) !== styles.get(id)) return
+    const from = [false, true].map((along) => steps.reduce<Point | null>((at, { change, before }) => at && roomResizeSource(at, before, change, along), [x, y]))
+      .find((at) => at && id === side.terrain[at[1]]?.[at[0]])
+    if (!from) return
+    const [sx, sy] = from
     for (let line = 0; line < t; line++) {
       const start = ((sy * t + line) * source.width + sx * t) * 4
       const dest = ((y * t + line) * image.width + x * t) * 4

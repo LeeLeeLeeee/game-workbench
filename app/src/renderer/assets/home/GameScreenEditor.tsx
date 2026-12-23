@@ -122,7 +122,9 @@ function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean) {
   const zoom = !(pixel && screen[0] >= 960 && screen[1] >= 540) && room.view !== 'top-down' && room.size.every((size, axis) => size * 2 <= screen[axis]) ? 2 : 1
   const hero = room.layout?.heroes[0]?.at
   const center = room.size.map((length, axis) => {
-    const half = screen[axis] / (2 * zoom)
+    const half = screen[axis] / (2 * zoom), over = length - half * 2
+    // As _side_bounds in room_preview.gd.
+    if (room.view === 'side' && room.layout && over > 0 && over < room.size[1] / room.layout.pass.length) return axis ? length - half : Math.floor(over / 2) + half
     return hero && length > half * 2 ? Math.max(half, Math.min(length - half, hero[axis])) : length / 2
   })
   return { left: screen[0] / 2 + (at[0] - center[0]) * zoom, top: screen[1] / 2 + (at[1] - center[1]) * zoom, width: size[0] * zoom, height: size[1] * zoom }

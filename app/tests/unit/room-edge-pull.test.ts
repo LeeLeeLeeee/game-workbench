@@ -3,11 +3,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBlankRoom, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { keptCells, pulledCells, pullRoom } from '../../src/renderer/assets/maker/RoomEdgePull'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import type { RoomPlacement } from '../../src/shared/maker/room'
+import type { MapSettings } from '../../src/shared/maker/map'
+import { registeredRoomGround } from '../../src/shared/maker/roomGround'
+import { popupPlace } from '../../src/renderer/assets/maker/RoomStageParts'
+import { RoomResizeNotice } from '../../src/renderer/assets/maker/RoomResizeDialog'
 import { copyRoomExample, placementPath, readPlacement } from '../fixtures/rooms'
 
 const actor = (asset: string, x: number, y: number, order: number): RoomPlacement['actors'][number] => ({ asset, at: [x, y], scale: 1, tag: 'enemy', order })
@@ -51,6 +57,79 @@ describe('pulling an edge outward', () => {
   })
 })
 
+// W194: a floor and platforms painted as passage only, as in a room whose ground is one picture.
+describe('ground at the pulled edge', () => {
+  const cells = (pass: 'block' | 'platform', columns: [number, number], rows: number[]) => rows.flatMap((y) =>
+    Array.from({ length: columns[1] - columns[0] + 1 }, (_, i) => ({ x: columns[0] + i, y, pass })))
+  const painted = (passEdits: RoomPlacement['passEdits'], extra: Partial<RoomPlacement> = {}) => {
+    const room = sideRoom({ exits: [], ...extra })
+    return { ...room, terrain: room.terrain.map((row) => row.map(() => room.terrain[0][0])), passEdits }
+  }
+  const row = (room: RoomPlacement, y: number) => room.pass[y]
+
+  it('runs the floor on, leaves the platform, the prop and the enemy at the edge where they are', () => {
+    const room = painted([...cells('block', [0, 19], [10, 11]), ...cells('platform', [15, 19], [5])],
+      { props: [{ name: 'box', x: 19, y: 9, order: 1 }] as RoomPlacement['props'], actors: [actor('bat', 18 * 16 + 8, 160, 2)] })
+    const right = pull(room, 'right', 10).placement
+    expect(row(right, 10)).toBe('#'.repeat(30))
+    expect(row(right, 5)).toBe('.'.repeat(15) + '=====' + '.'.repeat(10))
+    expect([right.props[0].x, right.actors[0].at]).toEqual([19, [296, 160]])
+    const left = pull({ ...room, passEdits: [...cells('block', [0, 19], [10, 11]), ...cells('platform', [0, 3], [5])] }, 'left', 4).placement
+    expect(row(left, 10)).toBe('#'.repeat(24))
+    expect(row(left, 5)).toBe('....====' + '.'.repeat(16))
+    expect(left.props[0].x).toBe(23)
+  })
+
+  it('takes a wall drawn on the last column along with its door', () => {
+    const room = painted([...cells('block', [0, 19], [10, 11]), ...cells('block', [19, 19], [0, 1, 2, 3, 4, 5, 6, 7, 8])], { exits: [{ id: 'exit_1', cell: [19, 9] }] })
+    const { placement } = pull(room, 'right', 3)
+    expect([3, 9, 10].map((y) => row(placement, y))).toEqual(['.'.repeat(22) + '#', '.'.repeat(23), '#'.repeat(23)])
+    expect(placement.exits[0].cell).toEqual([22, 9])
+  })
+
+  it('runs the platform on under a door at the edge', () => {
+    const room = painted(cells('platform', [15, 19], [5]), { exits: [{ id: 'exit_1', cell: [19, 4] }] })
+    expect(row(pull(room, 'right', 3).placement, 5)).toBe('.'.repeat(15) + '='.repeat(8))
+  })
+
+  it('keeps a floor one row high and what stands on it when the bottom goes down', () => {
+    const { placement } = pull(painted(cells('block', [0, 19], [11]), { actors: [actor('bat', 88, 176, 2)] }), 'bottom', 2)
+    expect([10, 11, 12, 13].map((y) => row(placement, y)[0])).toEqual(['.', '#', '#', '#'])
+    expect(placement.actors[0].at).toEqual([88, 176])
+  })
+
+  it.each(['left', 'right', 'top', 'bottom'] as const)('gives the same room back when the %s edge returns', (side) => {
+    const room = painted([...cells('platform', [15, 19], [5]), ...cells('block', [19, 19], [0, 1, 2]), ...cells('block', [0, 19], [10, 11])],
+      { exits: [{ id: 'exit_1', cell: [0, 9] }, { id: 'exit_2', cell: [19, 9] }], props: [{ name: 'box', x: 19, y: 9, order: 1 }, { name: 'box', x: 0, y: 9, order: 2 }] as RoomPlacement['props'] })
+    const back = pull(pull(room, side, 2).placement, side, -2)
+    expect(back.asks).toBe(false)
+    expect(back.placement.pass).toEqual(pull(room, side, 0).placement.pass)
+    expect([back.placement.terrain, back.placement.props, back.placement.exits, back.placement.actors, back.placement.rest]).toEqual(
+      [room.terrain, room.props, room.exits, room.actors, room.rest])
+  })
+
+  it.each([3, -3])('leaves the registered ground picture under the floor that stays (%i)', (cells) => {
+    const room = sideRoom({ exits: [], props: [], actors: [], rest: undefined, tilesets: [] })
+    const [air, floor] = [room.terrain[0][0], room.terrain[11][0]], t = room.tileSize
+    const terrain = room.terrain.map((line, y) => line.map((_, x) => y > 9 || x === 19 ? floor : air))
+    const before = { ...room, terrain, passEdits: [] }
+    // Every cell of the picture has its own color.
+    const picture = { width: 20 * t, height: 12 * t, data: new Uint8Array(20 * t * 12 * t * 4) }
+    for (let y = 0; y < 12 * t; y++) for (let x = 0; x < 20 * t; x++) picture.data.set([Math.floor(x / t) + 1, Math.floor(y / t) + 1, 9, 255], (y * 20 * t + x) * 4)
+    const { placement } = pull(before, 'right', cells)
+    const image = registeredRoomGround({ tileSize: t, view: 'side', size: placement.size } as MapSettings, placement,
+      { ...picture, hiddenTerrains: [], side: { size: before.size, terrain, terrains: before.terrains } })!
+    const from = (x: number, y: number) => { const i = (y * t * image.width + x * t) * 4; return [image.data[i] - 1, image.data[i + 1] - 1] }
+    const last = placement.size[0] - 1
+    expect([from(0, 11), from(15, 11), from(last, 11), from(last, 5)]).toEqual([[0, 11], [15, 11], [Math.min(last, 19), 11], [19, 5]])
+  })
+
+  it('asks before a painted floor is cut away', () => {
+    const room = painted(cells('block', [0, 19], [10, 11]), { props: [], actors: [], rest: undefined })
+    expect([pull(room, 'bottom', -1).asks, pull(room, 'bottom', -2).asks]).toEqual([false, true])
+  })
+})
+
 describe('pulling an edge inward', () => {
   it('only shortens ground that goes on, without asking', () => {
     const { placement, asks, cut } = pull(sideRoom(), 'right', -4)
@@ -61,7 +140,7 @@ describe('pulling an edge inward', () => {
   it('names what it would take away', () => {
     expect(pull(sideRoom(), 'right', -10)).toMatchObject({ asks: true, cut: [{ kind: '소품', cell: [10, 9], name: 'box' }] })
     expect(pull(sideRoom(), 'left', 0 - 6)).toMatchObject({ asks: true, cut: [{ kind: '캐릭터', cell: [5, 9], name: 'bat' }] })
-    expect(pull(sideRoom(), 'left', -8).cut.map(({ kind }) => kind)).toEqual(['모닥불', '캐릭터'])
+    expect(pull(sideRoom(), 'left', -9).cut.map(({ kind }) => kind)).toEqual(['모닥불', '캐릭터'])
   })
 
   it('asks when a drawn piece of ground is cut', () => {
@@ -100,6 +179,19 @@ describe('the record of a pull', () => {
     expect(openRoom(game, name).placement).toMatchObject({ size: [22, 15], resizeChanges: [{ split: [1, 6] }, { split: [11, 1] }] })
   })
 
+  it('is one line for an edge moved cell by cell, and says what goes along', () => {
+    const step = (room: RoomPlacement, ...sides: ['left' | 'right', number][]) => sides.reduce((now, [side, cells]) => pull(now, side, cells).placement, room)
+    const plain = sideRoom({ props: [], actors: [], rest: undefined })
+    const once = step(plain, ['right', 4]), slowly = step(plain, ['right', 1], ['right', 1], ['right', 2])
+    expect(slowly).toEqual(once)
+    expect(step(plain, ['right', -4]).resizeChanges).toEqual(step(plain, ['right', -1], ['right', -3]).resizeChanges)
+    expect(step(plain, ['right', 2], ['left', 1], ['right', 1], ['right', -1]).resizeChanges).toHaveLength(4)
+    const said = (room: RoomPlacement) => renderToStaticMarkup(createElement(RoomResizeNotice, { size: room.size, changes: room.resizeChanges! })).match(/<li[^>]*>(.*?)<\/li>/)?.[1]
+    expect([said(once), said(step(plain, ['left', 3])), said(step(plain, ['right', -4]))]).toEqual([
+      '가장자리 · 가로 19번의 문과 벽만 +4칸 이동 · 세로 그대로', '가장자리 · 가로 0번의 문과 벽은 그대로, 나머지 +3칸 이동 · 세로 그대로',
+      '가장자리 · 가로 16–19번 삭제, 19번의 문과 벽만 -4칸 이동 · 세로 그대로'])
+  })
+
   it.each([[1, true], [127, true], [0, false], [128, false], [1.5, false]])('reads a line %s: %s', (line, reads) => {
     const room = readPlacement(game, name)
     writeFileSync(placementPath(game, name), JSON.stringify({ ...room, resizeChanges: [{ split: [line, 6], added: [1, 0] }] }))
@@ -107,4 +199,12 @@ describe('the record of a pull', () => {
     if (reads) expect(read().placement.resizeChanges).toEqual([{ split: [line, 6], added: [1, 0] }])
     else expect(read).toThrow('방 크기를 바꾼 기록을 읽을 수 없습니다.')
   })
+})
+
+it('keeps the buttons of what is picked clear of the open list', () => {
+  const stage = { width: 1000, height: 600 }, size = { width: 340, height: 40 }, list = { x: 688, y: 300, width: 300, height: 240 }
+  const picked = { x: 900, y: 450, width: 16, height: 16 }
+  expect(popupPlace(picked, size, stage)).toEqual([656, 400])
+  expect(popupPlace(picked, size, stage, list)).toEqual([344, 400])
+  expect(popupPlace({ ...picked, y: 200 }, size, stage, list)).toEqual([656, 150])
 })

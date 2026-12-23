@@ -43,12 +43,18 @@ export function RoomResizeNotice({ size, changes, pending = false, folded = fals
               .filter(Boolean).join(', ')
             return `${cut} 삭제, ${range(first, last)} ${offset ? `${offset}칸 이동` : '그대로'}`
           }
+          if (change.edge && amount) {
+            const last = change.edge === 'right' || change.edge === 'bottom', length = before[axis]
+            const gone = amount > 0 ? '' : amount === -1 ? `${last ? length - 1 : 0}번 삭제, ` : last ? `${length + amount}–${length - 1}번 삭제, ` : `0–${-amount - 1}번 삭제, `
+            const by = `${amount > 0 ? '+' : ''}${amount}칸 이동`
+            return gone + (last ? `${length - 1}번의 문과 벽만 ${by}` : `0번의 문과 벽은 그대로, 나머지 ${by}`)
+          }
           const start = change.split[axis]
           if (amount > 0) return `${start}번부터 +${amount}칸 이동`
           if (amount < 0) return `${start}–${start - amount - 1}번 삭제, 그 뒤 ${amount}칸 이동`
           return '그대로'
         }
-        const label = 'anchor' in change ? anchors[change.anchor[1] * 3 + change.anchor[0]] : change.added.some((amount, axis) => amount && change.split[axis] !== Math.floor(Math.min(before[axis], before[axis] + amount) / 2)) ? '가장자리' : '가운데 줄'
+        const label = 'anchor' in change ? anchors[change.anchor[1] * 3 + change.anchor[0]] : change.edge || change.added.some((amount, axis) => amount && change.split[axis] !== Math.floor(Math.min(before[axis], before[axis] + amount) / 2)) ? '가장자리' : '가운데 줄'
         return <li className="caption" key={index}>{label} · 가로 {describe(0)} · 세로 {describe(1)}</li>
       })}
     </ol>

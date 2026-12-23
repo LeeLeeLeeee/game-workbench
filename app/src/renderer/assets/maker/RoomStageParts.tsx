@@ -4,8 +4,15 @@ import type { Point } from '../../../shared/maker/projection'
 
 const GAP = 10
 
+/** `list`: the open list in the bottom right corner, which would hide the popup's buttons. */
+export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds, list?: StageBox | null): Point {
+  const [left, top] = besidePlace(box, size, bounds)
+  if (!list || left + size.width <= list.x || top + size.height <= list.y) return [left, top]
+  return [Math.max(4, list.x - 4 - size.width), top]
+}
+
 /** Beside the picked thing: over it, else under it, else to its side; inside its top for one that fills the stage. */
-export function popupPlace(box: StageBox, { width, height }: StageBounds, bounds: StageBounds): Point {
+function besidePlace(box: StageBox, { width, height }: StageBounds, bounds: StageBounds): Point {
   const inside = (value: number, size: number, limit: number) => Math.max(4, Math.min(value, limit - size - 4))
   const left = inside(box.x + box.width / 2 - width / 2, width, bounds.width)
   if (box.y - GAP - height >= 4) return [left, Math.min(box.y - GAP, bounds.height - 4) - height]
@@ -22,13 +29,18 @@ export function RoomPopup({ box, bounds, label, onKeyDown, children }: {
 }) {
   const ref = useRef<HTMLElement>(null)
   const [size, setSize] = useState<StageBounds | null>(null)
+  const [list, setList] = useState<StageBox | null>(null)
   useLayoutEffect(() => {
     const popup = ref.current
     if (!popup) return
     const next = { width: popup.offsetWidth, height: popup.offsetHeight }
     setSize((now) => now?.width === next.width && now.height === next.height ? now : next)
+    const card = popup.closest('.room-stage-shell')?.querySelector('.room-corner .room-card')?.getBoundingClientRect()
+    const stage = popup.offsetParent?.getBoundingClientRect()
+    const open = card && stage ? { x: card.x - stage.x, y: card.y - stage.y, width: card.width, height: card.height } : null
+    setList((now) => now?.x === open?.x && now?.y === open?.y ? now : open)
   })
-  const [left, top] = popupPlace(box, size ?? { width: 0, height: 0 }, bounds)
+  const [left, top] = popupPlace(box, size ?? { width: 0, height: 0 }, bounds, list)
   return <section ref={ref} className="room-popup" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}
     style={{ left, top, maxHeight: bounds.height - 8, maxWidth: bounds.width - 8, visibility: size ? undefined : 'hidden' }}>{children}</section>
 }
