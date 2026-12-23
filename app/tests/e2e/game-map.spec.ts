@@ -234,6 +234,7 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   expect(windowBox.y + windowBox.height).toBeLessThanOrEqual(tools.y)
   await shot('06-campfire')
   await page.keyboard.press('Escape')
+  await expect(menu()).toHaveCount(0)
 
   // The start moves with its hero, and waits for the next try.
   await dragTo(await middle('start'), [target[0], target[1] + 10])
