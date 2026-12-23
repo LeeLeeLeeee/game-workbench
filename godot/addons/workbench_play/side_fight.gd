@@ -364,7 +364,7 @@ func _show_travel(enemy: Dictionary, moved: bool, way: Vector2, airborne := fals
 		return
 	if moved:
 		enemy.walked_at = _clock
-	var state := "jump" if airborne else "move" if _clock - enemy.get("walked_at", -1.0) < WALK_HOLD else "idle"
+	var state := "fall" if airborne else "move" if _clock - enemy.get("walked_at", -1.0) < WALK_HOLD else "idle"
 	enemy.pictures_node.report_state(state, way)
 
 func _think(enemy: Dictionary, delta: float) -> void:

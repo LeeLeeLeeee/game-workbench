@@ -151,7 +151,8 @@ func _check_jump() -> void:
 	_key(KEY_LEFT, true)
 	seen = await _shown(pictures, 60)
 	_key(KEY_LEFT, false)
-	_check(seen.slice(-3) == ["점프", "착지", "뛰기"] and seen.count("착지") == 1 and sprite.flip_h, "falls, lands once and runs on: %s" % [seen])
+	_check(seen.slice(-3) == ["뛰기", "착지", "뛰기"] and not "점프" in seen and seen.count("착지") == 1 and sprite.flip_h,
+		"falls without having jumped, lands once and runs on: %s" % [seen])
 	await _frames(3)
 	# A hit in the air stays on show through the landing, and no landing follows it.
 	sprite.position.y -= 8
@@ -168,6 +169,19 @@ func _check_jump() -> void:
 	seen = await _shown(pictures, 4)
 	_key(KEY_SPACE, false)
 	_check(seen.back() == "점프", "jumps out of a landing: %s" % [seen])
+	await _frames(2)
+	preview.free()
+	# With a picture of its own for falling: only when it did not jump, and not on the way down from a jump.
+	preview = _open("fall")
+	pictures = preview.get("character_motion")
+	await _frames(3)
+	preview.get("player").position.y -= 40
+	seen = await _shown(pictures, 60)
+	_check(seen.slice(-3) == ["떨어지기", "착지", ""] and not "점프" in seen, "falls with its own picture: %s" % [seen])
+	_key(KEY_SPACE, true)
+	seen = await _shown(pictures, 70)
+	_key(KEY_SPACE, false)
+	_check(seen.slice(-3) == ["점프", "착지", ""] and not "떨어지기" in seen, "comes down from a jump with the jump: %s" % [seen])
 	await _frames(2)
 	preview.free()
 

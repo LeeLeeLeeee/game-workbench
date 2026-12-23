@@ -23,6 +23,8 @@ var room: MapLoader
 var body: Node2D
 var velocity := Vector2.ZERO
 var on_floor := false
+## In the air because it jumped, until it stands again; walking off a ledge is not a jump.
+var jumped := false
 ## 1 looks right (the picture as drawn), -1 looks left.
 var facing := 1
 ## Where a fall out of the room puts the body back.
@@ -78,6 +80,8 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	if direction != 0:
 		_face(direction)
 	on_floor = _grounded(body.position)
+	if on_floor:
+		jumped = jump
 	if jump and on_floor:
 		velocity.y = -gravity * rise_seconds
 		on_floor = false
@@ -90,7 +94,7 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	if state_motion != null:
 		var state := "idle"
 		if not on_floor:
-			state = "jump"
+			state = "jump" if jumped else "fall"
 		elif direction != 0:
 			state = "move"
 		state_motion.report_state(state, Vector2(facing, 0))

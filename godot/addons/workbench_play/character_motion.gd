@@ -10,6 +10,8 @@ const AIXEL_NAMES := {"hit": "맞기", "defeat": "쓰러지기"}
 ## In a side view, looked for before 「뛰기」 in the air and for one play on touching the ground.
 const JUMP_NAME := "점프"
 const LAND_NAME := "착지"
+## In a side view, looked for before 「뛰기」 while falling without having jumped (off a ledge).
+const FALL_NAME := "떨어지기"
 const PRIORITY := {"attack": 1, "hit": 2, "defeat": 3}
 
 var motion := ""
@@ -98,15 +100,16 @@ func has_reactions() -> bool:
 func event_seconds() -> float:
 	return _sheet.get("total", 0.0) / 1000.0
 
-## Report idle/move/jump each update and attack/hit/defeat once per event. A skill can also supply its own frame.
+## Report idle/move/jump/fall each update and attack/hit/defeat once per event. A skill can also supply its own frame.
 ## Returns whether the requested event has a picture, so the caller can keep its existing visual fallback.
 func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) -> bool:
 	if not is_instance_valid(_sprite):
 		return false
-	if state in ["idle", "move", "jump"]:
-		var lands := _side and _travel == "jump" and state != "jump"
+	if state in ["idle", "move", "jump", "fall"]:
+		var airborne := state in ["jump", "fall"]
+		var lands := _side and _travel in ["jump", "fall"] and not airborne
 		_travel = state
-		if state == "jump" and _event == "land":
+		if airborne and _event == "land":
 			_event = ""
 		if way != Vector2.ZERO and way != facing:
 			facing = way
@@ -202,8 +205,9 @@ func _process(delta: float) -> void:
 	_timed_frame(false)
 
 func _show_travel(ms: float) -> void:
-	var sheet := _pick(JUMP_NAME, facing) if _side and _travel == "jump" else {}
-	var runs: bool = _side and (_travel == "jump" or (_travel == "move" and _names.move == DEFAULT_NAMES.move))
+	var airborne := _side and _travel in ["jump", "fall"]
+	var sheet := _pick(JUMP_NAME if _travel == "jump" else FALL_NAME, facing) if airborne else {}
+	var runs: bool = _side and (airborne or (_travel == "move" and _names.move == DEFAULT_NAMES.move))
 	if sheet.is_empty() and runs and not (_walks and _travel == "move"):
 		sheet = _pick("뛰기", facing)
 	if sheet.is_empty() and _travel != "idle":
