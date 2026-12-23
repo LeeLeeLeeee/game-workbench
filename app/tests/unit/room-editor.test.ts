@@ -3459,6 +3459,20 @@ it('checks passage, builds a review scene, and updates a registered room at the 
   expect(openRoom(game, 'copied_after_resize').resizeHistory).toEqual([])
 })
 
+it('W176: a room resized before it first goes into the game leaves nothing to move there', () => {
+  const name = 'resized_before_game'
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false).ok).toBe(true)
+  expect(createRoom(game, legacyRoom, name, [8, 9]).ok).toBe(true)
+  const room = openRoom(game, name)
+  const { passCheck: _check, ...placement } = resizeRoom(room.placement, [12, 11], { mode: 'middle' }, {}, {}).placement
+  const saved = saveRoom(game, name, randomUUID(), room.revision, placement, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: true, room: { inGame: true, resizeHistory: [] } })
+  expect(readPlacement(game, name)).not.toHaveProperty('resizeChanges')
+})
+
 it('opens and edits a room while preserving an unreadable coordinate history', () => {
   const name = 'broken_resize_history'
   const original = openRoom(game, legacyRoom)

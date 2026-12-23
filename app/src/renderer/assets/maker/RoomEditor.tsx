@@ -3127,7 +3127,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
       propName={(name) => initial.props[name]?.displayName || name}
       onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
-    {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
+    {registered && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
     {initial.resizeHistoryProblem && <p className="caption" role="status">{initial.resizeHistoryProblem} · 기록 파일 복구 뒤 다시 넣기</p>}
     {!!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
       busy={publishing || acknowledgingResize} onAcknowledge={(id) => void acknowledgeResize(id)} />}
@@ -3174,7 +3174,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {needsPassCheck && <><dt>통행 확인</dt>
             <dd>확인 전</dd></>}
         </dl>
-        {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
+        {registered && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         {hasCodeHandoff && <div className="room-publish-handoff" id={publishCompatibilityId}>
           {compatibilityLine && <p className="caption">{compatibilityLine}</p>}

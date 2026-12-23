@@ -1957,6 +1957,35 @@ it('keeps a 60px boss taller than a person when the receiving game uses 32px ins
   expect(scale()).toBe(32 / 60)
 })
 
+it.each([[84, 48, 2, 1], [28, 42, 2, 3], [84, 20, 2, 1], [50, 48, 2, 2]])('W176: a %ipx hero in a game of %ipx cells × %i is suggested ×%i, whatever height the first game used', (tall, tile, ratio, scale) => {
+  expect(saveGameMake(productionSettings(game), 'side', tile, ratio)).toEqual({ ok: true })
+  const library = join(root, 'library')
+  bundle = join(library, 'exports-by-game', 'B', fixture.assetId)
+  cpSync(fixtureDir, bundle, { recursive: true })
+  writeMotionEdition(1, 'walk', 2)
+  const walking = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8'))
+  const size = 96
+  const image = new PNG({ width: size, height: size })
+  for (let y = size - tall; y < size; y++) for (let x = 0; x < size; x++) image.data.fill(255, (y * size + x) * 4, (y * size + x) * 4 + 4)
+  const bytes = PNG.sync.write(image)
+  const data = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
+  const base = png.replace('.png', '')
+  data.motions[base] = { ...data.motions[base], frameWidth: size, frameHeight: size }
+  const asset = JSON.stringify(data)
+  writeFileSync(join(bundle, png), bytes)
+  writeFileSync(join(bundle, 'asset.json'), asset)
+  const send = (goal?: string) => writeManifest({ ...walking, goal, creationHeight: 32, profile: { gameId: 'A', version: 1 }, targetProfile: { gameId: 'B', version: 1 },
+    files: { ...walking.files, [png]: sha256(bytes), 'asset.json': sha256(asset) } })
+  const plan = () => planAixelImport(bundle, game, { id: 'B', aixelLibrary: library })
+  send('move')
+  expect(plan()).toMatchObject({ suggested: { role: 'player', gameScale: scale }, scaleWhy: `그림 키 ${tall}px · 이 게임 기준 키 ${tile * ratio}px에 가장 가까운 ${scale}배` })
+  // Not made as a hero, or without a goal: the size keeps its proportion to a person.
+  for (const goal of ['stand', undefined]) {
+    send(goal)
+    expect(plan()).toMatchObject({ suggested: { role: 'enemy', gameScale: tile * ratio / 32 } })
+  }
+})
+
 function sentToA() {
   const library = join(root, 'library')
   bundle = join(library, 'exports-by-game', 'A', fixture.assetId)

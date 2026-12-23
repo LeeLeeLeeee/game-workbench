@@ -2111,7 +2111,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           const { resizeHistory: history } = roomResizeHistorySnapshot(files.resizeHistory, name)
           // Keep the pending changes so a later registration can record them once the history is readable.
           if (!history) return
-          if (!history.some(({ id }) => id === receiptId)) {
+          // Nothing of a room new to the game has a place there to move.
+          if (room.registered && !history.some(({ id }) => id === receiptId)) {
             writeJsonAtomic(files.resizeHistory(), [...history, { id: receiptId, size: data.size, changes: resizeChanges }])
           }
           const current = readJsonOptional(files.placement)
