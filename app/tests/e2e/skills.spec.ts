@@ -418,7 +418,7 @@ test('an effect opens in the same frame read-only: its layers and where to chang
   await expect(effect.getByRole('region', { name: '레이어별 시간' })).toContainText('각 레이어의 시작 사건 기준')
   await expect(layers.getByRole('spinbutton')).toHaveCount(0)
   await effect.getByRole('button', { name: '더 보기', exact: true }).click()
-  await expect(page.getByRole('menuitem')).toHaveText(['삭제', '폴더 열기'])
+  await expect(page.getByRole('menuitem')).toHaveText(['게임에서 빼기', '폴더 열기'])
   await page.keyboard.press('Escape')
 })
 
@@ -538,7 +538,7 @@ const effectNames = (): string[] => readdirSync(join(game, 'assets/effects')).fl
   return existsSync(file) ? [read<{ name: string }>(file).name] : []
 })
 
-test('effects: an unused one has no skill view, its bake record shows without a bake button, and deleting one a skill uses is refused (was 이펙트 편집)', async () => {
+test('effects: an unused one has no skill view, its bake record shows without a bake button, and one a skill uses stays in the game (was 이펙트 편집)', async () => {
   // 새 이펙트 is made in aixel (M35c); the effect file stands in for one it sent.
   const effectDir = join(game, 'assets/effects/small-ring')
   mkdirSync(effectDir)
@@ -564,8 +564,10 @@ test('effects: an unused one has no skill view, its bake record shows without a 
   await assetCard('용암 접촉 파편').click()
   const used = page.getByRole('region', { name: '이펙트 화면' })
   await used.getByRole('button', { name: '더 보기', exact: true }).click()
-  await page.getByRole('menuitem', { name: '삭제', exact: true }).click()
-  await expect(used.getByRole('alert')).toContainText('이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다')
+  await page.getByRole('menuitem', { name: '게임에서 빼기', exact: true }).click()
+  const removal = page.getByRole('dialog', { name: /게임에서 빼기/ })
+  await expect(removal.getByRole('region', { name: '먼저 치울 곳' })).toContainText('스킬에 붙인 이펙트')
+  await removal.getByRole('button', { name: '닫기' }).click()
   expect(effectNames()).toContain('용암 접촉 파편')
 })
 

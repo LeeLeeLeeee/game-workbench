@@ -24,7 +24,7 @@ import { getEffectMaterial } from './effectMaterial'
 import { existsSync } from 'node:fs'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
-import { createRoomPlayerAttack, createSkill, deleteEffect, deleteSkill, listPlayAssets, readMotionNameRules, roomPlayerAttack, saveSkill } from './playAssets'
+import { createRoomPlayerAttack, createSkill, deleteSkill, listPlayAssets, readMotionNameRules, roomPlayerAttack, saveSkill } from './playAssets'
 import { IPC } from '../../shared/ipc'
 import motionNamesFile from '../../shared/motionNames.json?asset'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
@@ -109,7 +109,6 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('labDelete', (gameId, id) => labDelete(getGame(gameId).path, id, (path) => shell.trashItem(path)))
   handle('saveReactions', (gameId, character, reactions) => saveReactions(getGame(gameId).path, character, reactions))
   handle('saveHurtboxes', (gameId, character, motion, hurtboxes) => saveHurtboxes(getGame(gameId).path, character, motion, hurtboxes))
-  handle('deleteEffect', (gameId, id) => deleteEffect(getGame(gameId).path, id))
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
   handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character, motionNameRules))
   handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view, motionNameRules))

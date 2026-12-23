@@ -482,7 +482,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       ...settings,
       tilesets: [...settings.tilesets, ...Object.keys(resources.tiles).filter((name) => makerNames.has(name))],
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
-    }, { ...placement, unusedTilesets: undefined })),
+    }, { ...placement, unusedTilesets: undefined, unusedWallSets: undefined })),
     inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
       isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor),
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
@@ -1190,6 +1190,8 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
   }
   checkResizeChanges(value.resizeChanges)
   readUnusedTilesets(value, output.tilesets)
+  if (value.unusedWallSets !== undefined && !(Array.isArray(value.unusedWallSets) &&
+    value.unusedWallSets.every((name: unknown) => typeof name === 'string' && ASSET_NAME.test(name)))) throw new Error('쓰지 않는 벽 세트 목록을 읽을 수 없습니다.')
   const placement: RoomPlacement = output
   const review = readTerrainReviewSettings(value.terrainReviewSettings, placement.terrains, placement.view)
   if (review) placement.terrainReviewSettings = review
@@ -1750,6 +1752,9 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     next.terrains.push(...placement.terrains.filter(({ id }) =>
       draftTerrainIDs.has(id) && !savedTerrainIDs.has(id)))
     if (current.unusedTilesets || placement.unusedTilesets) next.unusedTilesets = tileChoices.filter(({ link }) => !link).map(({ name }) => name)
+    if (current.unusedWallSets || placement.unusedWallSets) {
+      next.unusedWallSets = reapply(base.unusedWallSets ?? [], placement.unusedWallSets ?? [], current.unusedWallSets ?? [], (name) => name)
+    }
     if (base.passCheck && !placement.passCheck) delete next.passCheck
     if (base.seed !== placement.seed) next.seed = placement.seed
     recovered.add('settings')
@@ -2087,7 +2092,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...data } = room.placement
+    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, unusedWallSets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...data } = room.placement
     if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
     if ('reason' in state || existing?.state === 'recovery-needed' || existing?.nextAction === 'find-registration') {
       return roomRegistrationReview(existing, 'existing', revision)
@@ -2723,7 +2728,7 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
 function writeRoomScene(game: string, name: string, files: RoomFiles, room: RoomSnapshot, revision: string, scripts: string,
   pick: (shows: (scene: RoomScene) => boolean) => number | RoomScene): RoomScene {
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...map } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, unusedWallSets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...map } = room.placement
       const usedWalls = usedWallNames(map.walls)
       if (map.version === 3) usedWalls.add(map.heightFaces)
       const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)

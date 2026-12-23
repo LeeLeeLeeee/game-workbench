@@ -87,7 +87,6 @@ const assets: AssetsApi = {
   saveSound: invoke('saveSound'),
   effectBakeStatus: invoke('effectBakeStatus'),
   bakeEffect: invoke('bakeEffect'),
-  deleteEffect: invoke('deleteEffect'),
   createSkill: invoke('createSkill'),
   roomPlayerAttack: invoke('roomPlayerAttack'),
   createRoomPlayerAttack: invoke('createRoomPlayerAttack'),

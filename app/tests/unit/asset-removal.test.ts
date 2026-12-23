@@ -203,6 +203,30 @@ it('finds code that looks an asset up by the name people gave it', () => {
   expect(removeAsset(game, asset(name), false)).toMatchObject({ ok: false })
 })
 
+it('counts a wall set the room chose until it is taken out of its materials', () => {
+  const { name } = prop()
+  room('cave', { wallSets: [] }, { wallSets: [name] })
+  expect(seen(removalPlan(game, asset(name)))).toEqual([{ title: 'cave', how: ['방 재료로 고른 벽'], view: 'room' }])
+  room('cave', { wallSets: [], unusedWallSets: [name] }, { wallSets: [name] })
+  expect(removalPlan(game, asset(name)).uses).toEqual([])
+  room('cave', { walls: [[name]], unusedWallSets: [name] }, { wallSets: [name] })
+  expect(seen(removalPlan(game, asset(name)))).toEqual([{ title: 'cave', how: ['벽'], view: 'room' }])
+})
+
+it('keeps an effect made in the game while a skill has it, and archives it after (was 삭제)', () => {
+  put('assets/effects/small-ring/effect.json', { version: 2, id: 'small-ring', name: '작은 고리', layers: [] })
+  put('assets/skills/slash/skill.json', { id: 'slash', name: '내려찍기', character: 'knight', effects: [{ effect: 'small-ring', at: 'hit' }] })
+  const target: RemovalTarget = { type: 'effect', id: 'small-ring' }
+  expect(seen(removalPlan(game, target))).toEqual([{ title: '내려찍기', how: ['스킬에 붙인 이펙트'], view: 'skill' }])
+  expect(removeAsset(game, target, true)).toMatchObject({ ok: false })
+  put('assets/skills/slash/skill.json', { id: 'slash', name: '내려찍기', character: 'knight', effects: [] })
+  const before = tree()
+  const id = removed(target)
+  expect(existsSync(join(game, 'assets/effects/small-ring'))).toBe(false)
+  expect(restoreAsset(game, id)).toEqual({ ok: true })
+  expect(tree()).toEqual(before)
+})
+
 it('matches a plain name only as a whole path part or string', () => {
   expect(namedIn('load("res://assets/characters/rock/rock.png")', 'rock')).toBe(true)
   expect(namedIn('const A = "rock"', 'rock')).toBe(true)

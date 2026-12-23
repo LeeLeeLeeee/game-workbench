@@ -47,7 +47,6 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
 }) {
   const effect = entry.effect
   const removal = useAssetRemoval()
-  const [notice, setNotice] = useState('')
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [gameColors, setGameColors] = useState<string[]>([])
   const [skillId, setSkillId] = useState(entry.usedBy[0]?.id ?? '')
@@ -99,10 +98,6 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const sheetLayers = layers.filter((item) => item.style === 'sheet')
   const layered = sheetLayers.some(item => item.sheet.file !== 'sheet.png')
   const aixelLayerId = entry.aixelManaged ? (sheetLayers.find((item) => item.id === 'aixel') ?? (sheetLayers.length === 1 ? sheetLayers[0] : undefined))?.id : undefined
-  const remove = (): void => {
-    if (!window.confirm(`이펙트 “${effect.name}”을 지울까요?${entry.usedBy.length > 0 ? ` 쓰는 스킬 ${entry.usedBy.length}개에 ‘붙인 이펙트 파일 없음’이 뜹니다.` : ''}`)) return
-    void window.wb.deleteEffect(gameId, effect.id).then((result) => result.ok ? onDeleted() : setNotice(result.message))
-  }
   const where = (item: EffectLayer): string => {
     const aixelSheet = layered ? entry.aixelManaged && item.style === 'sheet' : item.id === aixelLayerId
     return [item.order < 0 ? '캐릭터 뒤' : '캐릭터 앞', (layered || item.lasts !== undefined) && lastsLabel(item),
@@ -141,7 +136,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
 
   // 이펙트 한 장 (Effect-Sheet .dc.html): no 주 버튼 (bakes are automatic). The side panel's tabs are 레이어 · 굽기.
   const more: MoreItem[] = [
-    removal && entry.aixelManaged ? { label: '게임에서 빼기', onSelect: () => removal({ type: 'effect', id: entry.id }, onDeleted) } : { label: '삭제', onSelect: remove },
+    ...(removal ? [{ label: '게임에서 빼기', onSelect: () => removal({ type: 'effect', id: entry.id }, onDeleted) }] : []),
     { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`) }
   ]
   const status: ScreenStatus = entry.problem ? { word: '확인 필요', rest: entry.problem }
@@ -164,6 +159,5 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     <div className="sk-tab" hidden={tab !== 'bake'}><section aria-label="굽기" className="review-section"><EffectBakeBody bake={bake} /></section></div>
   </div>
   return <ReviewLayout rootLabel="이펙트 화면" label="이펙트 무대" head={head} view={parts.view} stage={parts.stage} read={parts.read} under={parts.under}
-    sideHead={sideHead} side={side} notice={notice || bake.readError ? <>{notice && <p>{notice}</p>}
-      {bake.readError && <p>굽기 기록 읽기 실패 · {bake.readError}</p>}</> : undefined} />
+    sideHead={sideHead} side={side} notice={bake.readError ? <p>굽기 기록 읽기 실패 · {bake.readError}</p> : undefined} />
 }

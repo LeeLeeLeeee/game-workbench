@@ -23,7 +23,9 @@ export type RoomPlacement = EditableMap & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
   resizeChanges?: RoomResizeChange[]
   doodleApplied?: RoomDoodleApplied
-  unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]; propPassageMigrated?: true
+  unusedTilesets?: string[]
+  /** Wall sets of the room's settings taken out of its materials (W184); one the room uses counts all the same. */
+  unusedWallSets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]; propPassageMigrated?: true
 }
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set (W93), chosen by the wall an exit stands in. */
@@ -57,14 +59,14 @@ export type RoomItem = { kind: 'prop' | 'actor' | 'item'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
 export interface RoomMaterialChange { kind: 'tileset' | 'wall' | 'material' | 'prop'; name: string; displayName?: string; needsCheck?: true }
 
-export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'> & { heightFaces?: string }): MapSettings {
+export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets' | 'unusedWallSets'> & { heightFaces?: string }): MapSettings {
   return {
     ...settings,
     tilesets: [...new Set([
       ...settings.tilesets.filter((name) => !room.unusedTilesets?.includes(name)),
       ...room.tilesets.map(({ name }) => name)
     ])],
-    wallSets: [...new Set([...(settings.wallSets ?? []), ...usedWallNames(room.walls, room.heightFaces)])]
+    wallSets: [...new Set([...(settings.wallSets ?? []).filter((name) => !room.unusedWallSets?.includes(name)), ...usedWallNames(room.walls, room.heightFaces)])]
   }
 }
 

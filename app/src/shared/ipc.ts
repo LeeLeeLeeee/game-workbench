@@ -183,7 +183,6 @@ export const IPC = {
   saveSound: 'wb:save-sound',
   effectBakeStatus: 'wb:effect-bake-status',
   bakeEffect: 'wb:bake-effect',
-  deleteEffect: 'wb:delete-effect',
   createSkill: 'wb:create-skill',
   roomPlayerAttack: 'wb:room-player-attack',
   createRoomPlayerAttack: 'wb:create-room-player-attack',

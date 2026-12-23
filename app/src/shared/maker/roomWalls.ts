@@ -105,6 +105,19 @@ export function usedWallNames(walls: MapV2['walls'] = [], heightFaces?: string):
   return names
 }
 
+/** The wall sets of the room's materials, with the cells each stands in and whether it is the side of raised floor. */
+export function roomWallMaterials(chosen: readonly string[], room: RoomPlacement): { name: string; cells: number; faces: boolean }[] {
+  const heightFaces = room.version === 3 ? room.heightFaces : undefined
+  const names = new Set([...chosen.filter((name) => !room.unusedWallSets?.includes(name)), ...room.wallSets.map(({ name }) => name), ...usedWallNames(room.walls, heightFaces)])
+  return [...names].sort().map((name) => ({ name, faces: name === heightFaces,
+    cells: room.walls.flat().filter((key) => key !== null && wallName(key) === name).length }))
+}
+
+/** The room without a wall set nothing in it uses. */
+export function withoutWallSet(room: RoomPlacement, name: string): RoomPlacement {
+  return { ...room, wallSets: room.wallSets.filter((set) => set.name !== name), unusedWallSets: [...new Set([...(room.unusedWallSets ?? []), name])] }
+}
+
 export function roomWallPiece(mask: number, set: Pick<RoomWallSet, 'masks' | 'fallback'>) {
   const straight = mask === 4 ? 68 : mask === 16 ? 17 : mask
   const piece = set.masks[mask] ?? set.masks[straight]

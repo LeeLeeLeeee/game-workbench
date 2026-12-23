@@ -15,7 +15,7 @@ import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoom
 import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
-import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom, usedWallNames, wallReloadProblem } from '../../../shared/maker/roomWalls'
+import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallMaterials, roomWallStatus, surroundRoom, usedWallNames, wallReloadProblem, withoutWallSet } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomBackdrop, roomLights, roomLit, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { newPropChange, propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -3127,6 +3127,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <Button className="room-toggle" aria-pressed={on} disabled={disabled} onClick={() => change(!on)}>{label} {on ? '켬' : '끔'}</Button>
   // The painting tools without pictures of their own: what they paint with, in the line under the room.
+  const wallMaterials = tool === 'wall' ? roomWallMaterials(initial.settings.wallSets ?? [], map) : []
   const brushTools = tool === 'wall' ? <>
             {wallFallbacks.length > 0 && <>
               <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>{map.view === 'top-down' ? '대신 그린 벽 조각' : '블록 조각으로 대신 그린 벽'} {wallFallbacks.length}칸</Button>
@@ -3134,6 +3135,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {wallNames.length > 0 && <div className="room-pick-line"><span>벽 세트</span>
               <RoomPicks label="벽 세트" value={wall} disabled={locked || !wall} onPick={setWall}
                 picks={wallNames.map((name) => ({ value: name, label: initial.wallSets[name].displayName || name }))} />
+            </div>}
+            {wallMaterials.length > 0 && <div className="room-pick-line"><span>이 방 재료</span>
+              <span className="room-picks" role="group" aria-label="이 방 재료인 벽 세트">{wallMaterials.map(({ name, cells, faces }) => {
+                const label = initial.wallSets[name]?.displayName || name
+                const used = [...(cells ? [`${cells}칸에서 씀`] : []), ...(faces ? ['높이 옆면으로 씀'] : [])].join(' · ')
+                return used ? <span key={name} className="room-wall-material" title="벽을 모두 지우면 뺄 수 있습니다">{label} · {used}</span>
+                  : <button key={name} type="button" disabled={locked} aria-label={`「${label}」 방 재료에서 빼기`} title="방 재료에서 빼기 · 되돌리기로 돌아옴"
+                    onClick={() => updatePlacement(withoutWallSet(latest.current, name))}><span>{label}</span><Icon name="close" size={14} /></button>
+              })}</span>
             </div>}
             {map.view === 'top-down'
               ? <Button aria-pressed={wallBrush !== 'erase'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>벽 그리기</Button>

@@ -79,7 +79,7 @@ const CHARACTER_USES: Record<string, string> = {
   weapon: '시작 무기', drops: '쓰러지면 떨어뜨리는 것', parts: '몸에 붙은 손', keys: '키에 넣은 스킬', auto: '저절로 쓰는 스킬', attacks: '쓰는 공격', phases: '단계별 공격'
 }
 /** Kept apart from what the room shows: choices taken back, and settings of the terrain review. */
-const ROOM_SKIP = new Set(['terrain', 'unusedTilesets', 'missingTilesets', 'terrainReviewSettings', 'passEdits', 'designBackground', 'description'])
+const ROOM_SKIP = new Set(['terrain', 'unusedTilesets', 'unusedWallSets', 'missingTilesets', 'terrainReviewSettings', 'passEdits', 'designBackground', 'description'])
 
 function found(value: unknown, id: string, labels: Record<string, string>, otherwise: string, skip?: (keys: readonly string[]) => boolean): string[] {
   const how = new Set<string>()
@@ -168,10 +168,11 @@ export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & 
     room(name, any((id) => roomUses(placed, id)))
     if (!isRecord(spec) || !isRecord(spec.map)) continue
     // Tilesets and walls chosen for the room stop it from going into the game when they are missing; its chosen props do not.
-    const unused = isRecord(placed) && Array.isArray(placed.unusedTilesets) ? placed.unusedTilesets : []
+    const unused = (key: string): unknown[] => isRecord(placed) && Array.isArray(placed[key]) ? placed[key] : []
     const { tilesets, wallSets, props } = spec.map
     room(name, any((id) => [
-      ...found(tilesets, id, {}, '타일셋').filter(() => !unused.includes(id)), ...found(wallSets, id, {}, ROOM_USES.wallSets),
+      ...found(tilesets, id, {}, '타일셋').filter(() => !unused('unusedTilesets').includes(id)),
+      ...found(wallSets, id, {}, ROOM_USES.wallSets).filter(() => !unused('unusedWallSets').includes(id)),
       ...(placed === undefined ? found(props, id, {}, '방 재료로 고른 소품') : [])]))
   }
   for (const name of inGame) room(name, any((id) => roomUses(read(`${assetRootPath}/${name}/map.json`, `게임에 넣은 방 「${roomTitle(name)}」`), id)))

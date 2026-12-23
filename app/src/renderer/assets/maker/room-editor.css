@@ -318,6 +318,7 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-picks button:has(.room-thumb) { padding: 3px; border-radius: 6px; }
 .room-picks button[aria-pressed="true"] { border-color: var(--room-accent); background: var(--graphite); color: var(--white); }
 .room-picks button:disabled { opacity: 0.5; cursor: default; }
+.room-wall-material { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 8px; color: var(--fog); }
 .room-pick-line { display: grid; gap: 4px; font-size: 12px; }
 .room-anchor .room-picks { display: grid; grid-template-columns: repeat(3, 1fr); max-height: none; }
 
