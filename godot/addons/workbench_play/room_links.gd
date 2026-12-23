@@ -220,6 +220,10 @@ func rest_arrival() -> Dictionary:
 func weapon(start: String) -> Dictionary:
 	return _run.get_or_add("weapon", {"item": start})
 
+## The scene this run began in.
+func run_start() -> String:
+	return _run.get("start", "")
+
 func rest_passed() -> bool:
 	return _run.has("rest")
 
@@ -423,6 +427,11 @@ func _hero_down() -> bool:
 	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
 	return life is Object and is_instance_valid(life) and life.get("down") == true
 
+## The game is over: no door leads out (room_end.gd).
+func _won() -> bool:
+	var ending: Variant = _host.get("ending") if is_instance_valid(_host) else null
+	return ending is Object and is_instance_valid(ending) and ending.won
+
 func _exit_at(mover: Node2D) -> String:
 	# The origin is the feet, which can sit exactly on the next row's top edge.
 	return _room.exit_at(mover.position - Vector2(0, 0.001))
@@ -481,7 +490,7 @@ func _process(delta: float) -> void:
 			_key_notice.hide()
 			_key_notice.queue_free()
 		return
-	if _changing:
+	if _changing or _won():
 		return
 	_fit_key_notice()
 	_open_notice_left = maxf(0.0, _open_notice_left - delta)
@@ -564,6 +573,9 @@ static func _ways(exit: Dictionary) -> Array[Dictionary]:
 func _leave(id: String) -> void:
 	var ways := _ways(_exits[id])
 	if ways.is_empty():
+		# A door with both a link and an end follows its link, as the app reads it.
+		if is_same(_exits[id].get("end"), true) and _host.get("ending") != null:
+			_host.ending.win()
 		return
 	if ways.size() == 1:
 		_follow(id, ways[0])

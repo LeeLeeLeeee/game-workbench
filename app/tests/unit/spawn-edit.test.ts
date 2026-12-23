@@ -20,3 +20,10 @@ it('the end repeats the last enemy and the gap keeps to half seconds', () => {
   expect(spawnCount(spawn, 99).list).toHaveLength(30)
   expect([1240, 0, 99999].map((ms) => spawnGap(spawn, ms).gapMs)).toEqual([1000, 500, 8000])
 })
+it('only a placed enemy or boss keeps ending the game', () => {
+  const boss = { ...actor('golem', 'boss'), end: true as const }
+  expect(withActorTag(boss, 'enemy')).toEqual({ ...boss, tag: 'enemy' })
+  expect(withActorTag(boss, 'npc')).toEqual(actor('golem', 'npc'))
+  expect(withActorTag(boss, 'spawn')).not.toHaveProperty('end')
+  expect(joinSpawn({ actors: [withActorTag(actor('bat', 'enemy'), 'spawn'), boss] }, 0, 'golem', 1)?.room.actors[0]).not.toHaveProperty('end')
+})

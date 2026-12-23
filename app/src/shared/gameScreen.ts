@@ -15,6 +15,19 @@ export type GameScreen = {
   ammo?: Placed & { image?: string }
   minimap?: Placed & { width: number }
   damageNumbers?: true
+  /** What the end of the game says (W183). Kept only when it differs from DEFAULT_END_TEXT: an older app refuses the whole file. */
+  end?: { text: string }
+}
+
+/** As room_end.gd and screen_layout.gd. */
+export const DEFAULT_END_TEXT = '끝까지 왔습니다'
+export const END_AGAIN = '처음부터 다시'
+export const MAX_END_TEXT = 40
+const isEndText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= MAX_END_TEXT && !/[\r\n]/.test(value)
+
+export function withEndText({ end: _, ...layout }: GameScreen, words: string): GameScreen {
+  const text = words.trim()
+  return isEndText(text) && text !== DEFAULT_END_TEXT ? { ...layout, end: { text } } : layout
 }
 
 const whole = (value: unknown, minimum: number): value is number =>
@@ -39,6 +52,10 @@ export function readGameScreen(raw: unknown): GameScreen | null {
   for (const [key, piece] of Object.entries(raw)) {
     if (key === 'version') continue
     if (key === 'damageNumbers' && piece === true) continue
+    if (key === 'end') {
+      if (!isRecord(piece) || Object.keys(piece).length !== 1 || !isEndText(piece.text)) return null
+      continue
+    }
     if (!isRecord(piece) || !isAnchor(piece.at)) return null
     if (key === 'boss' || key === 'minimap') {
       if (!whole(piece.width, 1) || Object.keys(piece).some(field => !['at', 'width'].includes(field))) return null

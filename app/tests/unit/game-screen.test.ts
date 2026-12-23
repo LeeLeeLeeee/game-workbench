@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { readGameScreen, screenAnchor, screenPosition } from '../../src/shared/gameScreen'
+import { DEFAULT_END_TEXT, readGameScreen, screenAnchor, screenPosition, withEndText } from '../../src/shared/gameScreen'
 
 it('reads only supported pieces, game-relative PNGs, and a single anchor per axis', () => {
   const good = { version: 1, health: { at: { center: -8, top: 6 }, style: 'hearts', image: 'assets/heart.png' }, damageNumbers: true }
@@ -26,4 +26,13 @@ it('keeps a snapped piece centered and a free piece against its nearest edges', 
   expect(screenPosition(center, [640, 360], size)).toEqual([280, 8])
   expect(screenPosition(right, [640, 360], size)).toEqual([552, 338])
   expect(screenPosition(right, [60, 20], size)).toEqual([0, 0])
+})
+
+it('keeps the end text only when it is not the usual one', () => {
+  const layout = { version: 1 as const, damageNumbers: true as const }
+  const own = withEndText(layout, ' 마을에 평화가 왔습니다 ')
+  expect(own).toEqual({ ...layout, end: { text: '마을에 평화가 왔습니다' } })
+  expect(readGameScreen(own)).toEqual(own)
+  for (const text of ['', '  ', DEFAULT_END_TEXT]) expect(withEndText(own, text)).toEqual(layout)
+  for (const end of [{}, { text: ' ' }, { text: 3 }, { text: 'a\nb' }, { text: 'a'.repeat(41) }, { text: 'a', size: 2 }]) expect(readGameScreen({ ...layout, end })).toBeNull()
 })

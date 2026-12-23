@@ -23,6 +23,8 @@ var hp: int = CharacterSettings.HP.player
 var max_hp: int = CharacterSettings.HP.player
 ## True from the fall until the room starts again.
 var down := false
+## The physics step the hero fell in.
+var fell_step := -1
 var reaction_picture := false
 
 var _host: Node2D
@@ -48,7 +50,8 @@ func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "", 
 	if arrival.get("path") == host.scene_file_path:
 		_arrival = arrival.duplicate()
 		_arrival.erase(RoomLinks.KEY_RUN)
-		_arrival[RoomLinks.RUN] = {"hasRest": false} # A new run with full health; with a campfire rest_arrival replaces this.
+		# A new run with full health; with a campfire rest_arrival replaces this. Only where the game began stays known.
+		_arrival[RoomLinks.RUN] = {"hasRest": false, "start": arrival.get(RoomLinks.RUN, {}).get("start", "")}
 		hp = clampi(int(arrival.get(RoomLinks.RUN, {}).get("hp", max_hp)), 1, max_hp)
 	if _state_motion == null:
 		_fall = _fall_motion(asset_file)
@@ -62,7 +65,7 @@ func hide_default_hearts() -> void:
 
 ## One hit on the hero. Returns false (and nothing changes) while the hero is down or still safe from the last hit.
 func hit(damage: int) -> bool:
-	if down or damage <= 0 or _safe_left > 0.0:
+	if down or damage <= 0 or _safe_left > 0.0 or _won():
 		return false
 	var taken := mini(hp, damage)
 	hp -= taken
@@ -82,6 +85,7 @@ func hit(damage: int) -> bool:
 
 func _fall_down() -> void:
 	down = true
+	fell_step = Engine.get_physics_frames()
 	_down_left = RESTART_SECONDS
 	_show_picture(true)
 	var body: Variant = _host.get("side_body")
@@ -107,12 +111,19 @@ func _fall_down() -> void:
 		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() else "모닥불" if links.rest_passed() else "처음 자리")
 	fell.emit()
 
+## The game was won in the step the hero fell: room_end.gd goes on from here.
+func _won() -> bool:
+	var ending: Variant = _host.get("ending")
+	return ending is Object and is_instance_valid(ending) and ending.won
+
 func _process(delta: float) -> void:
 	if down:
-		_down_left -= delta
 		if not _fall.is_empty():
 			_fall_ms += delta * 1000.0
 			_show_fall_frame()
+		if _won():
+			return
+		_down_left -= delta
 		if _down_left <= 0.0 or Input.is_physical_key_pressed(KEY_R):
 			restart()
 		return
@@ -136,7 +147,16 @@ func restart() -> void:
 	var rest := links.rest_arrival() if links != null else {}
 	if not rest.is_empty():
 		_arrival = rest
-	var path: String = rest.get("path", _host.scene_file_path)
+	_open(rest.get("path", _host.scene_file_path))
+
+## The whole game from its beginning (room_end.gd): the scene this run began in, as if it was just opened.
+func start_over() -> void:
+	var links: RoomLinks = _host.get("links")
+	var start := links.run_start() if links != null else ""
+	_arrival = {}
+	_open(start if not start.is_empty() else _host.scene_file_path)
+
+func _open(path: String) -> void:
 	if path.is_empty() or not ResourceLoader.exists(path, "PackedScene"):
 		push_warning("Cannot start the room again: no scene file")
 		return

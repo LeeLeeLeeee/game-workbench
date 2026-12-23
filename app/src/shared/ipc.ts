@@ -132,6 +132,8 @@ export const IPC = {
   makerMapEdit: 'wb:maker-map-edit',
   makerPlayerChange: 'wb:maker-player-change',
   makerPlayerChangeStep: 'wb:maker-player-change-step',
+  makerDoorReturns: 'wb:maker-door-returns',
+  makerDoorReturnsStep: 'wb:maker-door-returns-step',
   makerMapPicture: 'wb:maker-map-picture',
   makerRoomVersionTry: 'wb:maker-room-version-try',
   makerRoomVersionRead: 'wb:maker-room-version-read',

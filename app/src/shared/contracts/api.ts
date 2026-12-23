@@ -196,6 +196,8 @@ export interface MakerApi extends RoomDoodleApi {
   /** Another hero with the old one's values, in every other room too. The open room's own placement is not written. */
   makerPlayerChange(gameId: string, request: PlayerChangeRequest): Promise<PlayerChangeResult>
   makerPlayerChangeStep(gameId: string, id: string, direction: 'undo' | 'redo'): Promise<PlayerChangeResult>
+  makerDoorReturns(gameId: string, from: { room: string; exit: string }, links: import('../maker/map').RoomExitLink[]): Promise<import('./maker').DoorReturnsResult>
+  makerDoorReturnsStep(gameId: string, id: string, direction: 'undo' | 'redo'): Promise<import('./maker').DoorReturnsResult>
   /** The room's saved map-preview.png as a data URL. */
   makerMapPicture(gameId: string, room: string): Promise<string | null>
   makerRoomsPlay(gameId: string, open?: { room: string; scene?: string }, skip?: string[]): Promise<RoomsPlay>

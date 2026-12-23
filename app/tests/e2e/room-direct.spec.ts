@@ -341,3 +341,17 @@ test('W181: 방 가장자리를 끌어 넓히고 줄인다. 지워질 것이 있
   // No code of its own: nothing outside the rooms holds a cell to move.
   await expect(room().getByText('게임 데이터에서 옮길 칸 좌표')).toHaveCount(0)
 })
+
+test('W183: 게임을 끝내는 적을 차례로 나오는 적에 넣으면 끝이 지워진 것을 그 자리에서 알린다', async () => {
+  setRoom((now) => ({ ...now, actors: [{ ...knight(200, 0, 'enemy'), end: true }, { ...knight(400, 1, 'spawn'), spawn: { list: ['knight'], gapMs: 2000 } }] }))
+  await open()
+  await pull(await at(12, ground - 2), await at(24, ground - 2), () => expect(room().getByText('차례에 넣기')).toBeVisible())
+  await expect.poll(() => saved().actors).toHaveLength(1)
+  expect(saved().actors[0]).not.toHaveProperty('end')
+  const note = picked().getByText('「쓰러뜨리면 게임 끝」 지워짐', { exact: false })
+  await expect(note).toBeVisible()
+  if (process.env.WB_W183_SHOTS) await page.screenshot({ path: join(process.env.WB_W183_SHOTS, 'room-spawn-lost.png'), animations: 'disabled' })
+  await undo()
+  await expect.poll(() => saved().actors[0].end).toBe(true)
+  await expect(note).toHaveCount(0)
+})

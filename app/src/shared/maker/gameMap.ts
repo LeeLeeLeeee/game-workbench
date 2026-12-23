@@ -13,6 +13,8 @@ export interface GameMapDoor {
   reward?: MapExit['reward']
   /** Every way it leads. Without `exit` the room was chosen but no door of it yet. */
   links: { room: string; exit?: string }[]
+  /** The game ends here (W183). */
+  end?: true
 }
 
 export interface GameMapRoom {
@@ -31,6 +33,8 @@ export interface GameMapRoom {
     rest?: Point
     /** Enemies and other characters placed in it. */
     characters: { name: string; title: string }[]
+    /** Enemies whose fall ends the game (W183): their feet. */
+    ends?: { title: string; at: Point }[]
     /** What can be walked on, drawn while the room has no picture. */
     pass: string[]
   }
@@ -68,6 +72,8 @@ export type GameMapEdit =
   | { kind: 'unlink'; from: { room: string; exit: string }; to?: { room: string; exit?: string } }
   | { kind: 'opens'; room: string; exit: string; opens: 'enemy-clear' | 'key' | null }
   | { kind: 'reward'; room: string; exit: string; reward: MapExit['reward'] | null }
+  /** Takes away the door's ways, those back to it and its reward. */
+  | { kind: 'end'; room: string; exit: string; end: boolean }
   | { kind: 'rest'; room: string; at: Point | null; from?: string }
   /** `at` missing keeps where that room's hero stands. `replaceChosen`: also when the user set the main scene. */
   | { kind: 'start'; room: string; at?: Point; replaceChosen?: true }
@@ -182,6 +188,20 @@ export function returnsTo({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>, ro
   if (!before.has(room)) return null
   for (let at: string | null = room; at !== null; at = before.get(at) ?? null) if (byName.get(at)?.layout?.rest) return { room: at }
   return rooms.some(({ layout }) => layout?.rest) ? 'start' : 'door'
+}
+
+/** Rooms where the game ends that no door leads to from the start (W183). */
+export function lostEnds({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>): GameMapRoom[] {
+  const byName = new Map(rooms.map((room) => [room.name, room]))
+  if (!start || !byName.has(start.room)) return []
+  const reached = new Set([start.room])
+  for (const name of reached) {
+    for (const { room, exit } of byName.get(name)?.layout?.doors.flatMap(({ links }) => links) ?? []) {
+      // The game does not go through a door whose other side is not there.
+      if (byName.get(room)?.layout?.doors.some(({ id }) => id === exit)) reached.add(room)
+    }
+  }
+  return rooms.filter(({ name, layout }) => !reached.has(name) && (!!layout?.ends?.length || !!layout?.doors.some(({ end }) => end)))
 }
 
 export const SCREEN_SIZES: readonly Point[] = [[384, 216], [480, 270], [640, 360], [640, 400]]

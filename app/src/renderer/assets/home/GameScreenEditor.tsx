@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { FIGHTER_DEFAULTS, SKILL_KEYS, type CharacterSettings } from '../../../shared/characterSettings'
-import { SCREEN_PIECES, screenAnchor, screenPosition, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
+import { DEFAULT_END_TEXT, END_AGAIN, MAX_END_TEXT, SCREEN_PIECES, screenAnchor, screenPosition, withEndText, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
 import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui/Button'
@@ -127,6 +127,30 @@ function roomPicture(room: GameMapRoom, screen: Point) {
   return { left: screen[0] / 2 + (at[0] - center[0]) * zoom, top: screen[1] / 2 + (at[1] - center[1]) * zoom, width: size[0] * zoom, height: size[1] * zoom }
 }
 
+/** The end screen (W183) where room_end.gd draws it. The line is changed by pressing it. */
+function EndScreen({ text, screen, pixel, disabled, onChange }: { text: string; screen: Point; pixel: boolean; disabled: boolean; onChange: (text: string) => void }) {
+  const [words, setWords] = useState(text)
+  // As hud_units in pixel_screen.gd.
+  const units = pixel ? 1 : Math.max(1, Math.floor(Math.min(screen[0] / 480, screen[1] / 270)))
+  const size = 24 * units
+  const long = textWidth(words || DEFAULT_END_TEXT, size)
+  const font = Math.floor(size * Math.min(1, (screen[0] - 16 * units) / long))
+  const line = (baseline: number, px: number) => ({ top: screen[1] / 2 + baseline * units - px * 0.86, fontSize: px, height: px, WebkitTextStrokeWidth: 4 * units })
+  return <div className="gs-end">
+    <input aria-label="끝 화면의 글" value={words} placeholder={DEFAULT_END_TEXT} maxLength={MAX_END_TEXT} readOnly={disabled} spellCheck={false}
+      style={line(-8, font)} onChange={(event) => setWords(event.target.value)}
+      onBlur={() => { setWords(words.trim() || DEFAULT_END_TEXT); onChange(words) }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === 'Enter') event.currentTarget.blur()
+        else if (event.key === 'Escape') setWords(text)
+        // Typing not saved yet is taken back here, not in the whole screen.
+        else if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ' && words !== text) event.stopPropagation()
+      }} />
+    <span style={line(32, 12 * units)}>▸ {END_AGAIN}</span>
+  </div>
+}
+
 export function GameScreenEditor({ gameId, onBack, onOpen }: {
   gameId: string; onBack: () => void; onOpen: (room: { name: string; registered: boolean; draft?: boolean }) => void
 }) {
@@ -147,6 +171,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const [snapped, setSnapped] = useState(false)
   const [saving, setSaving] = useState(false)
   const [history, setHistory] = useState<{ past: GameScreen[]; future: GameScreen[] }>({ past: [], future: [] })
+  const [ending, setEnding] = useState(false)
   const [tick, setTick] = useState(0)
   const [scale, setScale] = useState(1)
   const [pixel, setPixel] = useState(true)
@@ -457,21 +482,24 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
                 }} />}
             </div>
           })}
+          {ending && shown && <EndScreen key={shown.end?.text ?? ''} text={shown.end?.text ?? DEFAULT_END_TEXT} screen={screen} pixel={pixel} disabled={saving}
+            onChange={(text) => { if (layout) save(withEndText(layout, text)) }} />}
         </div>
       </div>
     </div>
     <div className="gs-bottom">
       <div className="gs-tray" aria-label="화면에 놓을 조각">
         {SCREEN_PIECES.map(key => <button key={key} type="button" className={`gs-card ${key}`} aria-label={`${LABELS[key]} 놓기`}
-          aria-pressed={!!shown?.[key]} disabled={!layout || saving} {...pointer(key, 'place')}
+          aria-pressed={!!shown?.[key]} disabled={!layout || saving || ending} {...pointer(key, 'place')}
           onClick={event => { if (event.detail === 0) select(key) }}><i aria-hidden="true">{ICONS[key]}</i><b>{LABELS[key]}</b></button>)}
+        <button type="button" className="gs-card end" aria-pressed={ending} disabled={!layout} onClick={() => { setEnding(!ending); setSelected(null); setIconPicker(false) }}><i aria-hidden="true">🏁</i><b>끝 화면</b></button>
         <div className="gs-history" role="group" aria-label="편집 기록">
           <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={saving || !history.past.length} onClick={() => walkHistory('past')} />
           <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={saving || !history.future.length} onClick={() => walkHistory('future')} />
         </div>
       </div>
       <div className="gs-foot">
-        {selected && shown?.[selected] ? <div className="gs-tools" aria-label={`${LABELS[selected]} 편집`}>
+        {ending ? <p className="gs-hint">게임이 끝나면 나오는 화면입니다. 글을 누르면 고칠 수 있고, 비우면 「{DEFAULT_END_TEXT}」로 돌아갑니다.</p> : selected && shown?.[selected] ? <div className="gs-tools" aria-label={`${LABELS[selected]} 편집`}>
           {selected === 'health' && layout?.health && Object.entries(STYLES).map(([style, label]) =>
             <Button key={style} variant="segment" disabled={saving} aria-pressed={layout.health?.style === style} onClick={() => {
               if (!layout.health) return

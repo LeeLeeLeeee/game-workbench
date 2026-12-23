@@ -339,6 +339,9 @@ export interface PlayerChange {
   copied: string[]
 }
 export type PlayerChangeResult = ({ ok: true } & PlayerChange) | { ok: false; message: string }
+/** 「여기서 게임 끝」 in the room editor (W183): the ways back to the door, taken off doors of other rooms. `skipped`: titles. */
+export interface DoorReturns { id: string; rooms: number; skipped: string[] }
+export type DoorReturnsResult = ({ ok: true } & DoorReturns) | { ok: false; message: string }
 /** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */
 export type PalettePickResult = { ok: true; file: string; colors: string[]; copied: boolean } | { ok: false; message: string }
 

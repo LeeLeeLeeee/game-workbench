@@ -126,6 +126,8 @@ export interface MapExit {
   switch?: number
   /** Side rooms: while closed it blocks the way over it too, up to the first blocked cell. Missing: only its own cell. */
   tall?: true
+  /** W183: going through this door ends the game. Not with a link or a reward: a door that has both follows its link (`endsGame`). */
+  end?: true
 }
 
 
@@ -133,6 +135,12 @@ export interface MapExit {
 export const MAX_MORE_LINKS = 7
 /** Every way a door leads, the first one first. */
 export const exitLinks = ({ link, moreLinks = [] }: Pick<MapExit, 'link' | 'moreLinks'>): RoomExitLink[] => link ? [link, ...moreLinks] : moreLinks
+/** Whether going through this door ends the game. */
+export const endsGame = (exit: Pick<MapExit, 'end' | 'link' | 'moreLinks'>): boolean => !!exit.end && !exitLinks(exit).length
+/** Who can end the game by falling: a placed enemy or boss, not one that comes in from a spot. An older app keeps `end` on
+ * another role, where it means nothing. */
+export const canEndGame = (tag: string): boolean => tag === 'enemy' || tag === 'boss'
+export const actorEndsGame = ({ tag, end }: { tag: string; end?: true }): boolean => !!end && canEndGame(tag)
 /** Characters that come in one after another, the same one named as often as it comes. */
 export interface MapSpawn { list: string[]; gapMs: number }
 export const MAX_SPAWNS = 30
@@ -166,8 +174,9 @@ export interface MapV2 extends MapLayout {
    * `override`: this enemy's own values. Missing ones come from the character's settings.
    * `spawn`, only with the tag 'spawn': enemies come in here one after another; `asset` is then the first of them.
    * `talk`, not for the hero, enemies and bosses: what this character says.
+   * `end`, only for an enemy or a boss: the game is won when this one falls (W183).
    */
-  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk }[]
+  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
   items?: { asset: string; at: Point; order: number; role?: 'key' }[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
@@ -447,13 +456,13 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) && (e.tall === undefined || (e.tall === true && s.view === 'side')) &&
     (e.link === undefined || exitLink(e.link)) &&
     (e.moreLinks === undefined || moreLinks(e.moreLinks, e.link)) &&
-    (e.reward === undefined || reward(e.reward))) ||
+    (e.reward === undefined || reward(e.reward)) && (e.end === undefined || e.end === true)) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&
-    (a.talk === undefined || (canTalk(a.tag) && talk(a.talk)))) ||
+    (a.talk === undefined || (canTalk(a.tag) && talk(a.talk))) && (a.end === undefined || a.end === true)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
     !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order) &&
