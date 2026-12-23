@@ -54,6 +54,8 @@ async function launch(cwd = appDir) {
   app = await electron.launch({ args: [`--user-data-dir=${userData}`, '.'], cwd, env: { ...env, WB_USER_DATA: userData } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+  // The points below are game pixels: the room is shown at 1배 instead of filling the window.
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))
 }
 
 test.beforeEach(async () => {
@@ -202,6 +204,38 @@ async function openRoomTab() {
   const tab = page.getByRole('tab', { name: '방 편집', exact: true })
   await expect(room().or(tab).first()).toBeVisible()
   if (!await room().isVisible()) await tab.click()
+  await openView()
+  await openList()
+}
+
+/** W163: 격자, 통행 보기 and the like are in the 「보기」 menu, and what is placed is listed over 「놓은 것 N개」. */
+async function openView(on = true) {
+  const menu = room().locator('details.room-view-menu')
+  if (await menu.count() && (await menu.getAttribute('open') !== null) !== on) await menu.locator('summary').click()
+}
+async function openList(name = /^놓은 것 \d+개$/) {
+  const button = room().getByRole('button', { name })
+  if (await button.count() && await button.getAttribute('aria-expanded') !== 'true') await button.click()
+}
+/** What is seldom changed about the picked thing: 역할, 배율, px로 맞추기. */
+async function openDetail() {
+  const button = picked().getByRole('button', { name: '자세히', exact: true })
+  if (await button.getAttribute('aria-expanded') !== 'true') await button.click()
+}
+async function setRole(name: string) {
+  await openDetail()
+  await picked().getByRole('group', { name: '역할' }).getByRole('button', { name, exact: true }).click()
+}
+/** A value written on the stage or in the bar: clicked, then typed. */
+const stageValue = (name: string) => room().getByRole('button', { name: new RegExp(`^${name} · `) }).last()
+async function setValue(name: string, value: number) {
+  await stageValue(name).click()
+  await room().getByRole('textbox', { name, exact: true }).fill(String(value))
+  await room().getByRole('textbox', { name, exact: true }).press('Enter')
+}
+const cameraToggle = () => roomButton('게임 화면으로 보기')
+async function setCamera(on: boolean) {
+  if ((await cameraToggle().getAttribute('aria-pressed') === 'true') !== on) await cameraToggle().click()
 }
 
 async function openLegacy() {
@@ -1095,6 +1129,7 @@ async function dragPlacement(setting: MapSettings, from: Point, to: Point) {
 
 /** The foot X/Y fields sit under 「px로 맞추기」 in 「고른 것」, closed until asked for. */
 async function openFine() {
+  await openDetail()
   const fine = picked().locator('details.room-picked-fine')
   if (await fine.count() && await fine.getAttribute('open') === null) await fine.locator('summary').click()
 }
@@ -1381,7 +1416,7 @@ test('makes three walled rooms in a copy of a registered game and lists the room
     await page.mouse.click(...await cell(quarter, [4, 3]))
     await pickAsset('탐험가')
     await page.mouse.click(...await cell(quarter, [5, 4]))
-    await choose('역할').selectOption('player')
+    await setRole('주인공 시작')
     await roomButton('통행 확인').click()
     await expect(publish()).toBeEnabled()
     await publish().click()
@@ -1547,7 +1582,7 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await pickAsset('knight')
   await page.mouse.click(...await cell(settings, [4, 4]))
   await expect(roomButton('knight · 칸 (4, 4)')).toBeVisible()
-  await choose('역할').selectOption('player')
+  await setRole('주인공 시작')
   await expect(publish()).toBeEnabled()
   await publish().click()
   await expect(publishDialog()).toBeVisible()
@@ -1988,16 +2023,16 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   await page.screenshot({ path: testInfo.outputPath('after-picked.png') })
   await page.mouse.click(...await cell(oldSettings, [7, 5]))
   await expect(roomButton('knight · 칸 (7, 5)')).toHaveAttribute('aria-pressed', 'true')
-  await choose('역할').selectOption({ label: '적' })
+  await setRole('적')
   await expect(roomButton('knight · 적 · 칸 (7, 5)')).toBeVisible()
-  await choose('역할').selectOption({ label: '직접 적기' })
+  await setRole('직접 적기')
   const tag = room().getByLabel('직접 적는 역할')
   await expect(tag).toBeFocused()
   await tag.fill('guard1')
   await tag.press('Backspace')
   await tag.press('Enter')
   await expect(roomButton('knight · guard · 칸 (7, 5)')).toBeVisible()
-  await choose('역할').selectOption('player')
+  await setRole('주인공 시작')
   await expect.poll(() => readPlacement(game, legacyRoom).actors[0]?.tag).toBe('player')
   const before = readPlacement(game, legacyRoom).actors[0].at
   await page.mouse.click(...await cell(oldSettings, [12, 8]))
@@ -2390,7 +2425,7 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   await place('extra_rock')
   await place('knight')
   await expect(room().locator('.read-bar').getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
-  await choose('역할').selectOption('player')
+  await setRole('주인공 시작')
   await footY(54)
   near(pixel(await screenshot()), rock)
   await makeScene(1)
@@ -3109,7 +3144,7 @@ test('skips props and characters while painting or surrounding with walls', asyn
   await restart()
   await openWallRoom()
   await roomButton('놓기').click()
-  await pickAsset('나무 상자')
+  await pickAsset('책 더미')
   await wallClick([2, 0])
   await pickAsset('기사')
   await wallClick([4, 0])
@@ -3771,7 +3806,7 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   }
 
   await moveActor([5, 5])
-  await choose('역할').selectOption('player')
+  await setRole('주인공 시작')
   await roomButton('벽').click()
   await wallClick([6, 4])
   await wallClick([6, 3])
@@ -4059,13 +4094,14 @@ test('imports, drags and previews a smooth room picture as the camera moves', as
 
   await room().getByRole('button', { name: '방 그림', exact: true }).click()
   await room().getByRole('button', { name: '그림 가져오기' }).click()
-  await expect(room().getByText('게임에서 80×40 px')).toBeVisible()
-  await choose('표시 방식').selectOption('smooth')
-  await setField('게임 1px당 그림 px', 2.5)
-  await setField('패럴랙스', 0.5)
-  await setField('왼쪽 X', 16)
-  await setField('위쪽 Y', 8)
-  await expect(room().getByText('게임에서 32×16 px')).toBeVisible()
+  await openDetail()
+  await expect(stageValue('가로 크기')).toHaveText('80×40px')
+  await setValue('가로 크기', 32)
+  await expect(picked().getByRole('button', { name: '매끄럽게', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await setValue('움직이는 빠르기', 0.5)
+  await setValue('왼쪽 X', 16)
+  await setValue('위쪽 Y', 8)
+  await expect(stageValue('가로 크기')).toHaveText('32×16px')
 
   const handle = room().locator('.room-picture-handle')
   const box = await handle.boundingBox()
@@ -4074,23 +4110,26 @@ test('imports, drags and previews a smooth room picture as the camera moves', as
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + 6, box.y + box.height / 2 - 3, { steps: 4 })
   await page.mouse.up()
-  await expect(room().getByLabel('왼쪽 X')).toHaveValue('22')
-  await expect(room().getByLabel('위쪽 Y')).toHaveValue('5')
+  await expect(stageValue('왼쪽 X')).toHaveText('X 22')
+  await expect(stageValue('위쪽 Y')).toHaveText('Y 5')
   const bitmap = room().locator('canvas[data-picture="far-shelves"]')
   await expect(bitmap).toHaveCSS('left', '22px')
   await expect(bitmap).toHaveCSS('width', '32px')
 
-  await room().getByLabel('카메라 미리보기').check()
-  await setField('카메라 X', 6)
-  await setField('카메라 Y', -4)
+  await setCamera(true)
+  await setValue('화면 X', 6)
+  await setValue('화면 Y', -4)
   await expect(bitmap).toHaveCSS('left', '19px')
   await expect(bitmap).toHaveCSS('top', '7px')
   expect(await bitmap.evaluate((canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(16, 8, 1, 1).data[3])).toBe(180)
-  await choose('그림 층').selectOption('front')
-  await expect(room().getByLabel('패럴랙스')).toHaveCount(0)
-  await expect(bitmap).toHaveCSS('left', '16px')
+  await setCamera(false)
+  await picked().getByRole('button', { name: '앞에 두기', exact: true }).click()
+  // A picture in front keeps its speed, up to 2.5 times the room's (W159 I4).
+  await setValue('움직이는 빠르기', 3)
+  await setCamera(true)
+  await expect(bitmap).toHaveCSS('left', '7px')
   await expect.poll(() => readPlacement(game, legacyRoom).pictures).toEqual([{
-    id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0, lit: true
+    id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0, parallax: 2.5, lit: true
   }])
   expect(readFileSync(join(placementPath(game, legacyRoom), '../pictures/far-shelves.png'))).toEqual(bytes)
 })
@@ -4116,9 +4155,8 @@ test('a large room picture gets a resolution suggestion and is counted before re
   await expect(room().getByText(/방 그림을 게임에서 쓰려면 실행 애드온 필요/)).toBeVisible()
   await addonSummary().click()
   await room().getByRole('button', { name: '그림 가져오기' }).click()
-  await expect(choose('표시 방식')).toHaveValue('smooth')
-  await expect(room().getByLabel('게임 1px당 그림 px')).toHaveValue('2')
-  await expect(room().getByText(`게임에서 ${width}×${height} px`)).toBeVisible()
+  await openDetail()
+  await expect(stageValue('가로 크기')).toHaveText(`${width}×${height}px`)
   await expect.poll(() => readPlacement(game, legacyRoom).pictures?.[0]).toMatchObject({ display: 'smooth', resolution: 2 })
   await roomButton('통행 확인').click()
   await republish().click()
@@ -4146,7 +4184,7 @@ test('drags the selected background through an overlapping foreground', async ()
     await room().getByRole('button', { name: '그림 가져오기' }).click()
     await expect(room().getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true')
   }
-  await choose('그림 층').selectOption('front')
+  await picked().getByRole('button', { name: '앞에 두기', exact: true }).click()
 
   await room().getByRole('button', { name: '그림 1', exact: true }).click()
   const box = await room().locator('.room-picture-handle[title="그림 2"]').boundingBox()
@@ -4654,7 +4692,8 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await roomButton('방 그림').click()
   await expect(warning).toHaveCount(1)
   await roomButton('그림 가져오기').click()
-  await setField('왼쪽 X', 25)
+  await openDetail()
+  await setValue('왼쪽 X', 25)
   await expect.poll(() => readPlacement(game, legacyRoom).pictures?.[0]?.at[0]).toBe(25)
 
   const sceneFile = (index: number) => join(game, 'generated/rooms', legacyRoom, String(index), 'room.tscn')
@@ -4664,8 +4703,8 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   const outside = (container: string) =>
     room().locator(`${container} canvas.room-bitmap`).first().evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
   const board = await outside('.room-stage-pad')
-  await room().getByLabel('카메라 미리보기').check()
-  await setField('카메라 X', -12)
+  await setCamera(true)
+  await setValue('화면 X', -12)
   await expect(room().locator('.screen-head-meta')).toContainText(' · 16×12칸 · 224×112px · ')
   const camera = await outside('.room-camera-preview')
 
@@ -4674,10 +4713,9 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 재료나 애드온이 바뀜 · 다시 해 보기')
   expect(readFileSync(loader, 'utf8')).toBe(source)
   await expect(warning).toHaveCount(0)
-  await expect(room().getByLabel('왼쪽 X')).toHaveValue('25')
-  await expect(room().getByLabel('카메라 X')).toHaveValue('-12')
+  await expect(stageValue('화면 X')).toHaveText('X -12')
   await expect.poll(() => outside('.room-camera-preview')).not.toBe(camera)
-  await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
+  await setCamera(false)
   await expect.poll(() => outside('.room-stage-pad')).not.toBe(board)
 
   await tryInGodot(2)
@@ -5579,10 +5617,10 @@ async function addStagePicture(name: string, color: number[], layer: 'back' | 'f
   await roomButton('그림 가져오기').click()
   // W65d (c0493fe2): the new picture is selected under its order name (「그림 1」); its fields keep the picture's id.
   await expect(room().getByRole('button', { name: /^그림 \d+$/, pressed: true })).toBeVisible()
-  await expect(room().getByRole('group', { name, exact: true })).toBeVisible()
-  await choose('그림 층').selectOption(layer)
-  await setField('왼쪽 X', x)
-  await setField('위쪽 Y', y)
+  await openDetail()
+  await picked().getByRole('button', { name: layer === 'back' ? '뒤에 두기' : '앞에 두기', exact: true }).click()
+  await setValue('왼쪽 X', x)
+  await setValue('위쪽 Y', y)
   await expect(appBoard().locator(`canvas[data-picture="${name}"]`)).toBeAttached()
 }
 
@@ -5637,9 +5675,9 @@ test('matches Phase 3 finished room art on the stage and in the camera', async (
   const board = () => compositeStage('.room-board', [-16, -28, 288, 156])
   await expectStageGolden('raised-stage', await board())
 
-  await room().getByRole('checkbox', { name: '카메라 미리보기' }).check()
-  await setField('카메라 X', -12)
-  await setField('카메라 Y', -28)
+  await setCamera(true)
+  await setValue('화면 X', -12)
+  await setValue('화면 Y', -28)
   const camera = () => compositeStage('.room-camera-preview', [0, 0, 256, 128])
   await expectStageGolden('raised-camera', await camera())
 
@@ -5648,13 +5686,13 @@ test('matches Phase 3 finished room art on the stage and in the camera', async (
     await layerButton(name).click()
     await closeLayers()
     expect(matchesRoomArt(await camera(), stageGolden('raised-camera')), name).toBe(false)
-    await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
+    await setCamera(false)
     expect(matchesRoomArt(await board(), stageGolden('raised-stage')), name).toBe(false)
     await openLayers()
     await layerButton(name).click()
     await closeLayers()
     await expectStageGolden('raised-stage', await board())
-    await room().getByRole('checkbox', { name: '카메라 미리보기' }).check()
+    await setCamera(true)
     await expectStageGolden('raised-camera', await camera())
   }
 })
@@ -5668,8 +5706,8 @@ test('composites the old outside floor once on both sides of the ground canvas',
   await addStagePicture('marker', [50, 90, 160, 255], 'front', [112, 28])
   const board = () => compositeStage('.room-board', [-16, 0, 256, 112])
   await expectStageGolden('old-addon-stage', await board())
-  await room().getByRole('checkbox', { name: '카메라 미리보기' }).check()
-  await setField('카메라 X', -12)
+  await setCamera(true)
+  await setValue('화면 X', -12)
   const camera = () => compositeStage('.room-camera-preview', [0, 0, 480, 270])
   await expectStageGolden('old-addon-camera', await camera())
   await openLayers()
@@ -5680,7 +5718,7 @@ test('composites the old outside floor once on both sides of the ground canvas',
   await closeLayers()
   const cameraArt = await camera()
   expect([rgba(cameraArt, 11, 56)[3], rgba(cameraArt, 12, 56)[3]]).toEqual([128, 128])
-  await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
+  await setCamera(false)
   const stageArt = await board()
   expect([rgba(stageArt, 15, 56)[3], rgba(stageArt, 16, 56)[3]]).toEqual([128, 128])
 })

@@ -1,0 +1,184 @@
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { SpriteSheet } from '../../../shared/contracts/assets'
+import { DESIGN_BACKGROUND_ID, type MapPicture } from '../../../shared/maker/map'
+import type { Point } from '../../../shared/maker/projection'
+import type { RoomBackground, RoomPictureFrom, RoomPictureImage, RoomPlacement, RoomSnapshot } from '../../../shared/maker/room'
+import { Button } from '../../ui'
+import type { StageBounds, StageBox } from '../../ui/StageOverlay'
+import { dragPictureEdge, pictureLayer, pictureSpeed, resizePicture, type PictureEdge } from './pictureEdit'
+import { RoomThumb } from './RoomPlacementPanel'
+import { RoomPopup, StageGrip, StageValue } from './RoomStageParts'
+
+export const roomPictureDrag = 'application/x-workbench-room-picture'
+export type RoomPictureCard = { key: string; name: string; from: RoomPictureFrom; sheet?: SpriteSheet | null; prop?: string }
+
+/** What can be put behind or in front of the room: the backgrounds aixel sent, the game's flowing props and the room's design. */
+export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'props'>, map: Pick<RoomPlacement, 'pictures'>, shown: boolean): RoomPictureCard[] {
+  const [backgrounds, setBackgrounds] = useState<(RoomBackground & { sheet: SpriteSheet | null })[]>([])
+  useEffect(() => {
+    if (!shown) return
+    let live = true
+    void window.wb.makerRoomBackgrounds(gameId).then((list) => Promise.all(list.map(async (background) => ({
+      ...background, sheet: await window.wb.aixelImage(gameId, { path: background.path, frameWidth: 0, frameHeight: 0, frameCount: 1 })
+    })))).then((list) => { if (live) setBackgrounds(list) }, () => { if (live) setBackgrounds([]) })
+    return () => { live = false }
+  }, [gameId, shown])
+  return [
+    ...backgrounds.map(({ assetId, name, sheet }) => ({ key: assetId, name, from: { background: assetId }, sheet })),
+    ...Object.entries(room.props).filter(([, prop]) => prop.folder && prop.layers).sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, prop]) => ({ key: `prop:${name}`, name: prop.displayName || name, from: { prop: name }, prop: name })),
+    { key: 'concept', name: '디자인 그림 전체', from: 'concept' },
+    ...(map.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID) ? [] : [{ key: 'design', name: '디자인 그림을 방 배경으로', from: 'design' as const }])
+  ]
+}
+
+export function RoomPictureDock({ cards, room, pictures, sources, name, active, disabled, busy, problem, onPick, onAdd, onDragCard, children }: {
+  cards: RoomPictureCard[]; room: Pick<RoomSnapshot, 'props'>
+  pictures: readonly MapPicture[]; sources: Record<string, RoomPictureImage>; name: (id: string) => string; active: string | null
+  disabled: boolean; busy: boolean; problem: string
+  onPick: (id: string) => void; onAdd: (from?: RoomPictureFrom) => void; onDragCard: (card: RoomPictureCard | null) => void
+  children?: ReactNode
+}) {
+  return <section className="room-palette" aria-label="놓을 방 그림">
+    <div className="room-dock-side">
+      <Button disabled={disabled || busy} onClick={() => onAdd()}>그림 가져오기</Button>
+      {children}
+    </div>
+    <div className="room-palette-list">
+      {cards.map((card) => {
+        const { key, sheet, prop } = card
+        const image = prop ? room.props[prop]?.image : undefined
+        return <button key={key} type="button" className="room-palette-card" disabled={disabled || busy} draggable={!disabled && !busy}
+          title="방에 끌어 놓기" onClick={() => onAdd(card.from)}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'copy'
+            event.dataTransfer.setData(roomPictureDrag, key)
+            onDragCard(card)
+          }} onDragEnd={() => onDragCard(null)}>
+          {sheet ? <span className="room-thumb"><img src={sheet.image} alt="" draggable={false} /></span>
+            : image ? <RoomThumb image={image} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">디자인</span>}
+          <span className="room-palette-text"><strong>{card.name}</strong>{prop && <span>흐르는 그림</span>}</span>
+        </button>
+      })}
+      {pictures.length > 0 && <span className="room-dock-line">놓은 그림</span>}
+      {pictures.map(({ id, layer }) => <button key={id} type="button" className="room-palette-card" aria-pressed={id === active} onClick={() => onPick(id)}>
+        {sources[id]?.image && <RoomThumb image={sources[id].image} size={48} />}
+        <span className="room-palette-text"><strong>{name(id)}</strong><span>{layer === 'back' ? '방 뒤' : '방 앞'}</span></span>
+      </button>)}
+    </div>
+    {problem && <p className="room-dock-problem" role="alert">{problem}</p>}
+  </section>
+}
+
+const edges: readonly [PictureEdge, string][] = [['left', '왼쪽 가장자리'], ['right', '오른쪽 가장자리'], ['top', '위쪽 가장자리'], ['bottom', '아래쪽 가장자리']]
+const drawnWidth = (picture: MapPicture, image: { width: number }): number => (picture.crop?.[2] ?? image.width) / (picture.resolution ?? 1)
+const speedText = (value: number): string => value === 0 ? '화면에 붙어 있음' : value === 1 ? '방과 함께 움직임' : `화면이 1칸 가면 ${value}칸`
+/** The speed arrow's length at a value of 1, and what stays when the picture does not move at all. */
+const SPEED_REACH = 90
+const SPEED_REST = 34
+
+/** The frame, its grips and the bar of the picture picked on the stage. */
+export function RoomPictureControls({ picture, shown, source, name, box, zoom, bounds, disabled, onDraft, onChange, onRemove, onKeyDown, onSpeed }: {
+  /** `picture` as it was before the drag, `shown` as the drag has it now. */
+  picture: MapPicture; shown: MapPicture; source: RoomPictureImage; name: string; box: StageBox; zoom: number; bounds: StageBounds; disabled: boolean
+  onDraft: (picture: MapPicture | null) => void; onChange: (picture: MapPicture) => void; onRemove: () => void
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
+  /** The speed is being pulled: the stage lets the picture drift as the screen would. */
+  onSpeed: (active: boolean) => void
+}) {
+  const [grip, setGrip] = useState<PictureEdge | 'corner' | 'speed' | null>(null)
+  const [detail, setDetail] = useState(false)
+  const grab = (next: NonNullable<typeof grip>, change: (dx: number, dy: number) => MapPicture, step: (dx: number, dy: number) => MapPicture) => {
+    const finish = () => {
+      setGrip(null)
+      onSpeed(false)
+      onDraft(null)
+    }
+    return {
+      disabled, onCancel: finish,
+      onDrag: (dx: number, dy: number) => {
+        setGrip(next)
+        onSpeed(next === 'speed')
+        onDraft(change(dx, dy))
+      },
+      onDrop: (dx: number, dy: number) => {
+        finish()
+        const changed = change(dx, dy)
+        if (changed !== picture) onChange(changed)
+      },
+      onStep: (dx: number, dy: number) => {
+        const changed = step(dx, dy)
+        if (changed !== picture) onChange(changed)
+      }
+    }
+  }
+  const { image } = source
+  const left = Math.max(0, box.x), right = Math.min(bounds.width, box.x + box.width)
+  const top = Math.max(0, box.y), bottom = Math.min(bounds.height, box.y + box.height)
+  const middle: Point = [(left + right) / 2, (top + bottom) / 2]
+  const speed = shown.parallax ?? 1
+  const width = Math.round(box.width / zoom), height = Math.round(box.height / zoom)
+  const reach = SPEED_REST + speed * SPEED_REACH
+  const speedAt: Point = [middle[0] - (SPEED_REST + SPEED_REACH) / 2, Math.min(middle[1] + 40, bounds.height - 40)]
+  const cut = shown.crop && `${shown.crop[2]}×${shown.crop[3]}만 씀`
+  const live = grip === 'corner' ? `${width}×${height}px` : grip === 'speed' || !grip ? '' : shown.repeat ? '옆으로 이어짐' : cut ?? '그림 전체'
+  const place: Record<PictureEdge, { left: number; top: number; width?: number; height?: number }> = {
+    left: { left: box.x, top, height: bottom - top }, right: { left: box.x + box.width, top, height: bottom - top },
+    top: { left, top: box.y, width: right - left }, bottom: { left, top: box.y + box.height, width: right - left }
+  }
+  const seen = { left: box.x >= -2, right: box.x + box.width <= bounds.width + 2, top: box.y >= -2, bottom: box.y + box.height <= bounds.height + 2 }
+  return <>
+    <span className="room-picture-frame" aria-hidden="true" data-repeat={shown.repeat} style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />
+    {edges.filter(([edge]) => seen[edge] && (!picture.prop || edge === 'left' || edge === 'right')).map(([edge, label]) => {
+      const sideways = edge === 'left' || edge === 'right'
+      const pull = (delta: number) => dragPictureEdge(picture, image, edge, delta)
+      return <StageGrip key={edge} className="room-picture-edge" style={{ ...place[edge], cursor: sideways ? 'ew-resize' : 'ns-resize' }}
+        label={`${label} · ${sideways ? picture.prop ? '밖으로 끌면 이어짐' : '밖으로 끌면 이어지고 안으로 끌면 잘림' : '안으로 끌면 잘림'}`}
+        {...grab(edge, (dx, dy) => pull((sideways ? dx : dy) / zoom), (dx, dy) => pull(!sideways ? dy : dx * (edge === 'left' ? -1 : 1) > 0 ? dx * 9 : dx))} />
+    })}
+    {!picture.prop && seen.right && seen.bottom && <StageGrip className="room-picture-corner" label="모서리 · 끌면 크기가 바뀜"
+      style={{ left: box.x + box.width, top: box.y + box.height }}
+      {...grab('corner', (dx) => resizePicture(picture, image, drawnWidth(picture, image) + dx / zoom), (dx) => resizePicture(picture, image, drawnWidth(picture, image) + dx * 4))} />}
+    {live && <span className="room-picture-live" role="status" style={{ left: middle[0], top: middle[1] }}>{live}</span>}
+    <StageGrip className="room-picture-speed" label={`움직이는 빠르기 · ${speedText(speed)}`} style={{ left: speedAt[0], top: speedAt[1], width: reach }}
+      {...grab('speed', (dx) => pictureSpeed(picture, (picture.parallax ?? 1) + dx / SPEED_REACH), (dx) => pictureSpeed(picture, (picture.parallax ?? 1) + dx * 0.05))} />
+    <StageValue label="움직이는 빠르기" value={speed} text={speedText(speed)} disabled={disabled}
+      style={{ left: speedAt[0], top: speedAt[1] + 22 }} onChange={(value) => onChange(pictureSpeed(picture, value))} />
+    {!grip && <RoomPopup box={box} bounds={bounds} label="고른 것" onKeyDown={onKeyDown}>
+      <div className="room-popup-row">
+        <strong className="room-picked-name">{name}</strong>
+        <span className="room-seg" role="group" aria-label="그림 자리">
+          {(['back', 'front'] as const).map((layer) => <button key={layer} type="button" disabled={disabled} aria-pressed={picture.layer === layer}
+            onClick={() => onChange(pictureLayer(picture, layer))}>{layer === 'back' ? '뒤에 두기' : '앞에 두기'}</button>)}
+        </span>
+        <Button aria-pressed={!!picture.repeat} disabled={disabled} onClick={() => {
+          const { repeat, ...rest } = picture
+          onChange(repeat ? rest : { ...rest, repeat: 'x' })
+        }}>옆으로 잇기</Button>
+        <Button aria-pressed={picture.lit === false} disabled={disabled} onClick={() => onChange({ ...picture, lit: picture.lit === false })}>빛 안 받기</Button>
+        <Button disabled={disabled} onClick={onRemove}>빼기</Button>
+        <Button aria-expanded={detail} onClick={() => setDetail(!detail)}>자세히</Button>
+      </div>
+      {detail && <div className="room-popup-row">
+        <Button disabled={disabled || picture.order === 0} onClick={() => onChange({ ...picture, order: picture.order - 1 })}>한 겹 뒤로</Button>
+        <Button disabled={disabled || picture.order === 3} onClick={() => onChange({ ...picture, order: picture.order + 1 })}>한 겹 앞으로</Button>
+        <Button aria-pressed={picture.display === 'smooth'} disabled={disabled} onClick={() => {
+          const { display, resolution: _, ...rest } = picture
+          onChange(display === 'smooth' ? rest : { ...rest, display: 'smooth' })
+        }}>매끄럽게</Button>
+        <span className="room-reason">{picture.order + 1}번째 겹{cut && ` · ${cut}`}</span>
+        {([0, 1] as const).map((axis) => <StageValue key={axis} label={axis === 0 ? '왼쪽 X' : '위쪽 Y'} value={picture.at[axis]} disabled={disabled}
+          text={`${axis === 0 ? 'X' : 'Y'} ${picture.at[axis]}`} onChange={(value) => {
+            const at: Point = [...picture.at]
+            at[axis] = Math.round(value)
+            onChange({ ...picture, at })
+          }} />)}
+        {picture.prop ? <span className="room-reason">{width}×{height}px</span>
+          : <StageValue label="가로 크기" value={width} text={`${width}×${height}px`} disabled={disabled} onChange={(value) => {
+            const changed = resizePicture(picture, image, value)
+            if (changed !== picture) onChange(changed)
+          }} />}
+      </div>}
+    </RoomPopup>}
+  </>
+}

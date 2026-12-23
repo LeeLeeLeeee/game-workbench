@@ -1,0 +1,99 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import type { StageBounds, StageBox } from '../../ui/StageOverlay'
+import type { Point } from '../../../shared/maker/projection'
+
+const GAP = 10
+
+/** Beside the picked thing: over it, else under it, else to its side; inside its top for one that fills the stage. */
+export function popupPlace(box: StageBox, { width, height }: StageBounds, bounds: StageBounds): Point {
+  const inside = (value: number, size: number, limit: number) => Math.max(4, Math.min(value, limit - size - 4))
+  const left = inside(box.x + box.width / 2 - width / 2, width, bounds.width)
+  if (box.y - GAP - height >= 4) return [left, Math.min(box.y - GAP, bounds.height - 4) - height]
+  if (box.y + box.height + GAP + height <= bounds.height - 4) return [left, Math.max(4, box.y + box.height + GAP)]
+  const top = inside(box.y, height, bounds.height)
+  if (box.x + box.width + GAP + width <= bounds.width - 4) return [Math.max(4, box.x + box.width + GAP), top]
+  if (box.x - GAP - width >= 4) return [box.x - GAP - width, top]
+  return [left, inside(box.y + GAP, height, bounds.height)]
+}
+
+/** The small bar beside what is picked on the stage. */
+export function RoomPopup({ box, bounds, label, onKeyDown, children }: {
+  box: StageBox; bounds: StageBounds; label: string; onKeyDown: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode
+}) {
+  const ref = useRef<HTMLElement>(null)
+  const [size, setSize] = useState<StageBounds | null>(null)
+  useLayoutEffect(() => {
+    const popup = ref.current
+    if (!popup) return
+    const next = { width: popup.offsetWidth, height: popup.offsetHeight }
+    setSize((now) => now?.width === next.width && now.height === next.height ? now : next)
+  })
+  const [left, top] = popupPlace(box, size ?? { width: 0, height: 0 }, bounds)
+  return <section ref={ref} className="room-popup" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}
+    style={{ left, top, maxHeight: bounds.height - 8, maxWidth: bounds.width - 8, visibility: size ? undefined : 'hidden' }}>{children}</section>
+}
+
+/** A grip on the stage: dragged by the pointer, or moved with the arrow keys. */
+export function StageGrip({ label, className, style, disabled, children, onDrag, onDrop, onCancel, onStep }: {
+  label: string; className: string; style?: CSSProperties; disabled: boolean; children?: ReactNode
+  /** How far the pointer has gone since the press, in CSS pixels. */
+  onDrag: (dx: number, dy: number) => void; onDrop: (dx: number, dy: number) => void; onCancel: () => void
+  onStep: (dx: number, dy: number) => void
+}) {
+  const from = useRef<{ pointer: number; at: Point } | null>(null)
+  const stop = () => {
+    if (!from.current) return false
+    from.current = null
+    onCancel()
+    return true
+  }
+  const way = (event: PointerEvent): Point => [event.clientX - from.current!.at[0], event.clientY - from.current!.at[1]]
+  return <button type="button" className={className} style={style} aria-label={label} title={label} disabled={disabled}
+    onPointerDown={(event) => {
+      if (event.button !== 0 || from.current) return
+      from.current = { pointer: event.pointerId, at: [event.clientX, event.clientY] }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }}
+    onPointerMove={(event) => { if (from.current?.pointer === event.pointerId) onDrag(...way(event)) }}
+    onPointerUp={(event) => {
+      if (from.current?.pointer !== event.pointerId) return
+      const [dx, dy] = way(event)
+      from.current = null
+      onDrop(dx, dy)
+    }}
+    onPointerCancel={stop} onLostPointerCapture={stop}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape' && stop()) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]
+      if (!step || event.metaKey || event.ctrlKey || event.altKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      const far = event.shiftKey ? 10 : 1
+      onStep(step[0] * far, step[1] * far)
+    }}>{children}</button>
+}
+
+/** A value written on the stage. Clicking it lets the exact number be typed there. */
+export function StageValue({ label, value, text, style, disabled, onChange }: {
+  label: string; value: number; text: string; style?: CSSProperties; disabled: boolean; onChange: (value: number) => void
+}) {
+  const [typing, setTyping] = useState(false)
+  if (!typing) return <button type="button" className="room-value" style={style} aria-label={`${label} · ${text}`} title="눌러서 숫자로 적기"
+    disabled={disabled} onClick={() => setTyping(true)}>{text}</button>
+  return <input className="room-value" style={style} aria-label={label} inputMode="decimal" autoFocus defaultValue={value}
+    onFocus={(event) => event.currentTarget.select()}
+    onBlur={(event) => {
+      const next = Number(event.currentTarget.value)
+      setTyping(false)
+      if (event.currentTarget.value.trim() && Number.isFinite(next) && next !== value) onChange(next)
+    }}
+    onKeyDown={(event) => {
+      event.stopPropagation()
+      if (event.key === 'Enter') event.currentTarget.blur()
+      if (event.key === 'Escape') setTyping(false)
+    }} />
+}

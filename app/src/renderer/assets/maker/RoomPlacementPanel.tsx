@@ -1,6 +1,6 @@
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { MapExit, MapPass } from '../../../shared/maker/map'
+import type { MapExit, MapFacing, MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
 import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
@@ -76,7 +76,6 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
   const placed = (name: string) => kind === 'prop' ? map.props.filter((entry) => entry.name === name).length
     : (kind === 'actor' ? map.actors : map.items ?? []).filter((entry) => entry.asset === name).length
   return <section className="room-palette" aria-label="놓을 것">
-    <h2>놓을 것</h2>
     <div className="room-seg room-palette-tabs" role="group" aria-label="놓을 것의 종류">
       {(['actor', 'prop', 'item'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id}
         onClick={() => setShown(id)}>{kindNames[id]} {names[id].length}</button>)}
@@ -93,18 +92,16 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
         return <button key={name} type="button" className="room-palette-card" disabled={disabled} draggable={!disabled}
           aria-pressed={selected?.kind === kind && selected.name === name}
           aria-label={roomAssetName(room, { kind, name })}
+          title={[height?.label, footprint && image && propSizeLabel(footprint, [image.width, image.height]), actor?.aixel && `aixel ${actor.aixel.exportVersion}번째 묶음`].filter(Boolean).join(' · ') || undefined}
           onClick={() => onSelect({ kind, name })}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = 'copy'
             event.dataTransfer.setData(roomAssetDrag, name)
             onSelect({ kind, name })
           }} onDragEnd={onDragEnd}>
-          {image && <RoomThumb image={image} size={56} />}
+          {image && <RoomThumb image={image} size={48} />}
           <span className="room-palette-text">
             <strong>{roomAssetName(room, { kind, name })}</strong>
-            {height && <span>{height.label}</span>}
-            {footprint && image && <span>{propSizeLabel(footprint, [image.width, image.height])}{room.props[name].animated && ' · 움직임 있음'}</span>}
-            {actor?.aixel && <span>aixel {actor.aixel.exportVersion}번째 묶음</span>}
             <span>{newlyImported && <><span className="room-chip">새로 가져옴</span>{' '}</>}{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
           </span>
         </button>
@@ -119,7 +116,7 @@ const steps = {
   flat: [['←', '왼쪽 칸으로', -1, 0], ['↑', '위 칸으로', 0, -1], ['↓', '아래 칸으로', 0, 1], ['→', '오른쪽 칸으로', 1, 0]]
 } as const
 
-export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, placedNote }: {
+export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote }: {
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
   /** The cell it stands on, or null outside the room. */
   cell: Point | null
@@ -127,6 +124,8 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   offCentre: Point | null
   move: (at: Point) => void; nudge: (dx: number, dy: number) => void
   change: (next: RoomPlacement) => void; front: (next: boolean) => void; duplicate: () => void; remove: () => void
+  /** What is seldom changed, unfolded under the bar. */
+  detail: boolean; onDetail: (open: boolean) => void
   /** Said once, right after placing a character or item (W65d). */
   placedNote?: string
 }) {
@@ -144,112 +143,94 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   })
   if (!prop && !actor && !pickup) return null
   const name = prop?.name ?? actor?.asset ?? pickup?.asset ?? ''
-  const thumb = prop ? room.props[prop.name]?.image : actor ? image || undefined : room.items?.[name]?.image
   const height = actor ? roomActorHeight(room, actor.asset, actor.scale) : null
   const left = (actor ?? prop)?.facing === 'left'
-  return <div className="room-picked-body">
-    <div className="room-picked-head">
-      {thumb && <RoomThumb image={thumb} size={56} mirrored={left} />}
-      <div>
-        <strong className="room-picked-name">{roomAssetName(room, { kind: item.kind, name })}</strong>
-        <span>{kindNames[item.kind]}</span>
-      </div>
+  // Only 「왼쪽」 is written; without a value a character or a prop looks as drawn (W60e).
+  const look = (side: 'left' | 'right') => {
+    const turned = <T extends { facing?: MapFacing }>({ facing: _facing, ...rest }: T) => side === 'left' ? { ...rest, facing: 'left' as const } : rest
+    if (actor) change({ ...map, actors: map.actors.map((value, index) => index === item.index ? turned(value) : value) })
+    if (prop) change({ ...map, props: map.props.map((value, index) => index === item.index ? turned(value) : value) })
+  }
+  return <>
+    <div className="room-popup-row">
+      <strong className="room-picked-name">{roomAssetName(room, { kind: item.kind, name })}</strong>
+      {pickup && <Button aria-pressed={pickup.role === 'key'} disabled={disabled} onClick={() => {
+        const { role, ...entry } = pickup
+        const next = role === 'key' ? entry : { ...entry, role: 'key' as const }
+        change({ ...map, items: map.items?.map((value, index) => index === item.index ? next : value) })
+      }}>열쇠</Button>}
+      {!pickup && <span className="room-seg" role="group" aria-label="보는 쪽">
+        {(['left', 'right'] as const).map((side) => <button key={side} type="button" disabled={disabled}
+          aria-pressed={left === (side === 'left')} onClick={() => look(side)}>{side === 'left' ? '왼쪽' : '오른쪽'}</button>)}
+      </span>}
+      {prop && <span className="room-seg" role="group" aria-label="통행">
+        {(Object.keys(passes) as MapPass[]).filter((pass) => pass !== 'hazard' && (map.view === 'side' || pass !== 'platform'))
+          .map((pass) => <button key={pass} type="button" disabled={disabled}
+            aria-pressed={(prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) === pass}
+            onClick={() => setProp({ pass })}>{passes[pass]}</button>)}
+      </span>}
+      {prop && map.view === 'side' && <Button aria-pressed={!!prop.front} disabled={disabled} onClick={() => front(!prop.front)}>캐릭터 앞에</Button>}
+      <Button disabled={disabled} onClick={duplicate}>하나 더</Button>
+      <Button disabled={disabled} onClick={remove}>빼기</Button>
+      <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
+      {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
     </div>
-    <dl className="room-picked-rows">
-      <dt>어디</dt>
-      <dd className="room-picked-where">
-        <strong>{cell ? `칸 (${cell.join(', ')})` : '방 밖'}</strong>
-        <span className="room-nudge" role="group" aria-label="한 칸 옮기기">
-          {steps[map.view === 'quarter' ? 'quarter' : 'flat'].map(([arrow, label, dx, dy]) =>
-            <button key={label} type="button" aria-label={label} title={label} disabled={disabled || !cell} onClick={() => nudge(dx, dy)}>{arrow}</button>)}
-        </span>
-      </dd>
-      {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px · 세로 {offCentre[1]}px</dd></>}
-      {pickup && <>
-        <dt>역할</dt>
-        <dd><label><input type="checkbox" checked={pickup.role === 'key'} disabled={disabled}
-          onChange={(event) => {
-            const { role: _role, ...entry } = pickup
-            const next = event.target.checked ? { ...entry, role: 'key' as const } : entry
-            change({ ...map, items: map.items?.map((value, index) => index === item.index ? next : value) })
-          }} />열쇠</label></dd>
-      </>}
-      {actor && <>
-        <dt>보는 쪽</dt>
-        <dd><span className="room-seg" role="group" aria-label="보는 쪽">
-          {(['left', 'right'] as const).map((side) => <button key={side} type="button" disabled={disabled}
-            aria-pressed={(actor.facing ?? 'right') === side} onClick={() => {
-              // Rooms saved before 「보는 쪽」 have no value and look right: only 「왼쪽」 is written.
-              const { facing: _facing, ...rest } = actor
-              change({ ...map, actors: map.actors.map((value, index) => index !== item.index ? value : side === 'left' ? { ...rest, facing: 'left' } : rest) })
-            }}>{side === 'left' ? '왼쪽' : '오른쪽'}</button>)}
-        </span></dd>
-        <dt>역할</dt>
-        <dd><ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} /></dd>
-        <dt>크기</dt>
-        <dd>{height ? <><strong>키 {height.height}px</strong> <span className="room-tool-hint">{height.label.split(' · ')[1] ?? ''}</span></> : '그림 크기 읽기 실패'}</dd>
-        <dt>배치 배율</dt>
-        <dd><strong>{formatGameScale(actor.scale)}</strong> <span className="room-tool-hint">가져오기에서 정한 게임 배율</span></dd>
-      </>}
-      {prop && <>
-        <dt>배치 배율</dt>
-        <dd><RoomScale label="이 방에서만" value={prop.scale ?? 1} disabled={disabled} onChange={(scale) => setProp({ scale })} /></dd>
-        <dt>보는 쪽</dt>
-        <dd><span className="room-seg" role="group" aria-label="보는 쪽">
-          {(['left', 'right'] as const).map((side) => <button key={side} type="button" disabled={disabled}
-            aria-pressed={(prop.facing ?? 'right') === side} onClick={() => {
-              // As with characters, only 「왼쪽」 is written; a prop without it looks as drawn (W60e).
-              const { facing: _facing, ...rest } = prop
-              change({ ...map, props: map.props.map((value, index) => index !== item.index ? value : side === 'left' ? { ...rest, facing: 'left' } : rest) })
-            }}>{side === 'left' ? '왼쪽' : '오른쪽'}</button>)}
-        </span></dd>
-        <dt>통행</dt>
-        <dd><span className="room-seg" role="group" aria-label="통행">
-          {(Object.keys(passes) as MapPass[]).filter((pass) => pass !== 'hazard' && (map.view === 'side' || pass !== 'platform'))
-            .map((pass) => <button key={pass} type="button" disabled={disabled}
-              aria-pressed={(prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) === pass}
-              onClick={() => setProp({ pass })}>{passes[pass]}</button>)}
-        </span></dd>
-      </>}
-    </dl>
-    {prop && map.view === 'side' && <label><input type="checkbox" checked={!!prop.front} disabled={disabled}
-      onChange={(event) => front(event.target.checked)} />캐릭터 앞에 그리기</label>}
-    <details className="room-picked-fine">
-      <summary>px로 맞추기</summary>
-      <div className="room-fields">
-        {at && (['X', 'Y'] as const).map((axis, index) => <label key={axis}>{axis} (px)
-          <input aria-label={`발밑 ${axis}`} type="number" step={1} key={at[index]} defaultValue={at[index]} disabled={disabled}
-            onBlur={(event) => {
-              const value = event.currentTarget.valueAsNumber
-              if (!Number.isInteger(value) || value === at[index]) return
-              move(index === 0 ? [value, at[1]] : [at[0], value])
-            }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
-        </label>)}
-        {actor && image && foot && <>
-          <span>발밑 다시 찍기</span>
-          <div className="room-foot-editor">
-            <canvas ref={(canvas) => {
-              canvas?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
-            }} aria-label="발밑 찍기 그림" width={image.width} height={image.height}
-              onClick={(event) => {
-                if (disabled) return
-                const bounds = event.currentTarget.getBoundingClientRect()
-                const x = Math.round((event.clientX - bounds.left) * image.width / bounds.width)
-                const y = Math.round((event.clientY - bounds.top) * image.height / bounds.height)
-                change({ ...map, feet: { ...map.feet, [actor.asset]: [x, y] } })
-              }} />
-            <span className="room-foot" style={{ left: `${foot[0] / image.width * 100}%`, top: `${foot[1] / image.height * 100}%` }} />
-          </div>
-          <p>{foot.join(', ')} px</p>
+    {detail && <div className="room-picked-body">
+      <dl className="room-picked-rows">
+        <dt>어디</dt>
+        <dd className="room-picked-where">
+          <strong>{cell ? `칸 (${cell.join(', ')})` : '방 밖'}</strong>
+          <span className="room-nudge" role="group" aria-label="한 칸 옮기기">
+            {steps[map.view === 'quarter' ? 'quarter' : 'flat'].map(([arrow, label, dx, dy]) =>
+              <button key={label} type="button" aria-label={label} title={label} disabled={disabled || !cell} onClick={() => nudge(dx, dy)}>{arrow}</button>)}
+          </span>
+        </dd>
+        {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px · 세로 {offCentre[1]}px</dd></>}
+        {actor && <>
+          <dt>역할</dt>
+          <dd><ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} /></dd>
+          <dt>크기</dt>
+          <dd>{height ? <><strong>키 {height.height}px</strong> <span className="room-tool-hint">{height.label.split(' · ')[1] ?? ''}</span></> : '그림 크기 읽기 실패'}</dd>
+          <dt>배치 배율</dt>
+          <dd><strong>{formatGameScale(actor.scale)}</strong> <span className="room-tool-hint">가져오기에서 정한 게임 배율</span></dd>
         </>}
-      </div>
-    </details>
-    {placedNote && <p className="room-tool-hint" role="status">{placedNote}</p>}
-    <div className="room-picked-actions">
-      <Button disabled={disabled} onClick={duplicate}>하나 더 놓기</Button>
-      <Button disabled={disabled} onClick={remove}>방에서 빼기</Button>
-    </div>
-  </div>
+        {prop && <>
+          <dt>배치 배율</dt>
+          <dd><RoomScale label="이 방에서만" value={prop.scale ?? 1} disabled={disabled} onChange={(scale) => setProp({ scale })} /></dd>
+        </>}
+      </dl>
+      <details className="room-picked-fine">
+        <summary>px로 맞추기</summary>
+        <div className="room-fields">
+          {at && (['X', 'Y'] as const).map((axis, index) => <label key={axis}>{axis} (px)
+            <input aria-label={`발밑 ${axis}`} type="number" step={1} key={at[index]} defaultValue={at[index]} disabled={disabled}
+              onBlur={(event) => {
+                const value = event.currentTarget.valueAsNumber
+                if (!Number.isInteger(value) || value === at[index]) return
+                move(index === 0 ? [value, at[1]] : [at[0], value])
+              }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+          </label>)}
+          {actor && image && foot && <>
+            <span>발밑 다시 찍기</span>
+            <div className="room-foot-editor">
+              <canvas ref={(canvas) => {
+                canvas?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
+              }} aria-label="발밑 찍기 그림" width={image.width} height={image.height}
+                onClick={(event) => {
+                  if (disabled) return
+                  const bounds = event.currentTarget.getBoundingClientRect()
+                  const x = Math.round((event.clientX - bounds.left) * image.width / bounds.width)
+                  const y = Math.round((event.clientY - bounds.top) * image.height / bounds.height)
+                  change({ ...map, feet: { ...map.feet, [actor.asset]: [x, y] } })
+                }} />
+              <span className="room-foot" style={{ left: `${foot[0] / image.width * 100}%`, top: `${foot[1] / image.height * 100}%` }} />
+            </div>
+            <p>{foot.join(', ')} px</p>
+          </>}
+        </div>
+      </details>
+    </div>}
+  </>
 }
 
 const actorTags = [
@@ -268,15 +249,12 @@ function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean;
   useEffect(() => { if (custom) input.current?.focus() }, [custom])
   const mode = custom || !builtin ? ':custom' : tag
   return <span className="room-role">
-    <select aria-label="역할" value={mode} disabled={disabled} onChange={(event) => {
-      const next = event.target.value
-      setCustom(next === ':custom')
-      if (next !== ':custom') onChange(next)
-    }}>
+    <span className="room-choices" role="group" aria-label="역할">
       {actorTags.filter(([id]) => !['prop', 'item'].includes(id) || id === tag)
-        .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-      <option value=":custom">직접 적기</option>
-    </select>
+        .map(([id, label]) => <button key={id} type="button" disabled={disabled} aria-pressed={mode === id}
+          onClick={() => { setCustom(false); if (id !== tag) onChange(id) }}>{label}</button>)}
+      <button type="button" disabled={disabled} aria-pressed={mode === ':custom'} onClick={() => setCustom(true)}>직접 적기</button>
+    </span>
     {mode === ':custom' && <input ref={input} aria-label="직접 적는 역할" placeholder="역할 이름" key={tag} defaultValue={builtin ? '' : tag} disabled={disabled}
       onBlur={(event) => {
         const next = event.currentTarget.value.trim()
