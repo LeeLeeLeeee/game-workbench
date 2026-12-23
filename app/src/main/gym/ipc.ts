@@ -34,10 +34,6 @@ function resolveGame(gameId: string): GymGame {
   return { id: entry.id, path: entry.path, name: entry.name, godot: godotPathFor(entry), view: readSettings(entry.path).view }
 }
 
-/**
- * Gym tab methods: listGymItems, getGymItem, gymPlay, gymSaveAttempt, gymRun, gymRunAll, gymCancelRunAll,
- * gymReplay, gymDeleteInput, setGymJudgment, gymNewItem, gymLog. Emits EVENTS.gymProgress / EVENTS.gymPlayEnded.
- */
 export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): void {
   const gym = gymServiceFor(ctx)
   handle('listGymItems', (gameId) => gym.listGymItems(resolveGame(gameId)))
@@ -148,7 +144,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     const result = updatePlayAddon(entry.path, addon, token)
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     if (!result.ok) return result
-    // B4: the rooms' own copies too, so a game run from Godot plays the new code without putting its rooms in again.
+    // The rooms' own copies too, so a game run from Godot plays the new code without putting its rooms in again.
     let rooms: string | undefined
     try { refreshInstalledRoomRuntime(entry.path, addon) } catch (error) { rooms = error instanceof Error ? error.message : String(error) }
     const imported = await importAddon(entry, 'workbench_play')

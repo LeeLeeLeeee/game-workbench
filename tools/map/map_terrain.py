@@ -480,7 +480,7 @@ def check_classification_token(expected, current):
 
 
 def chosen_links(d, spec, data):
-    """W60d: the tilesets chosen for the room start linked to their own two terrains, so they are not chosen twice."""
+    """The tilesets chosen for the room start linked to their own two terrains, so they are not chosen twice."""
     s = spec["map"]
     if not s.get("tilesets"):
         return []
@@ -513,7 +513,7 @@ def default_review_settings(d, spec, data):
     links = chosen_links(d, spec, data)
     if s["view"] == "side":
         # Side rooms stand on the linked 땅 and see through its 하늘(빈 곳), as a confirmed relink does. A pass the room
-        # already saved stays (W60d review 3): the defaults are for a room's first layout draft.
+        # already saved stays: the defaults are for a room's first layout draft.
         passes = {link[part]: passage for link in links for part, passage in (("upper", "block"), ("lower", "walk"))}
         given = {terrain["id"] for terrain in data["terrains"] if "pass" in terrain}
         saved = saved_passes(d)

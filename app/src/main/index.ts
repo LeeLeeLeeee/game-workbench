@@ -37,7 +37,7 @@ const ownsWindow = app.requestSingleInstanceLock(pendingOpen ? { open: pendingOp
 if (handoff) process.exit(ownsWindow ? 3 : 0)
 if (!ownsWindow) process.exit(0)
 
-// W57a: a quiet start (window checks) stays out of the Dock and never comes to the front.
+// A quiet start (window checks) stays out of the Dock and never comes to the front.
 const quiet = quietWindow(process.env)
 if (quiet.activationPolicy && process.platform === 'darwin') app.setActivationPolicy(quiet.activationPolicy)
 // W57a2: and every Godot it starts stays behind too.

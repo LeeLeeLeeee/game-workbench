@@ -116,7 +116,7 @@ export function createAsset(
     if (options.sketch !== undefined) return refuse([{ field: 'sketch', message: '캐릭터 초안을 만든 뒤 내 그림을 저장하세요.' }])
     const styleProblem = styleRefProblem(store, options.styleRef)
     if (styleProblem !== null) return refuse([styleProblem])
-    // Only rooms are made here (M35c); characters, items, props, materials, tilesets and walls are made in aixel.
+    // Only rooms are made here; characters, items, props, materials, tilesets and walls are made in aixel.
     if (!('kind' in start) || start.kind !== 'map') return refuse([{ field: 'kind', message: '이 앱에서는 방을 만듭니다.' }])
     const game = getGameMake(store)
     const spec = newSpec(char, { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }, now)
@@ -177,7 +177,7 @@ export function saveSetup(store: SpecWriter & AssetSources & Pick<MakeLibraryRep
   })
 }
 
-/** W99 g1 review 9: the colours of the tilesets a room picked before and not now, other than its palette file's. */
+/** The colours of the tilesets a room picked before and not now, other than its palette file's. */
 function droppedTilesetColors(store: AssetSources & Pick<MakeLibraryRepo, 'readPalette'>, before: SpecFile, after: SpecFile): Set<string> {
   if (before.kind !== 'map' || after.kind !== 'map') return new Set()
   const gone = before.map.tilesets.filter((name) => !after.map.tilesets.includes(name))
@@ -223,10 +223,6 @@ export function listStyleRefs(store: Pick<StyleRefPort, 'listStyleRefs'>): Style
   }
 }
 
-/**
- * 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고 (spec.json top level). Refused once status.json exists, like the 기준; styleRef must
- * be one of listStyleRefs. A change makes a saved request stale, so 요청 저장 copies the picture again.
- */
 const PNG_DATA_PREFIX = 'data:image/png;base64,'
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 
@@ -316,7 +312,7 @@ function tilesetProblems(store: MaterialSources, spec: SpecFile): Problem[] {
 }
 
 /**
- * `dropped` (W99 g1 review 9): colours of tilesets the room no longer picks, taken out again. A colour the palette file has
+ * `dropped`: colours of tilesets the room no longer picks, taken out again. A colour the palette file has
  * stays; colours the person edited stay too, as the swatches change colours and keep the file.
  */
 function tilesetPalette(store: AssetSources, spec: SpecFile, dropped: ReadonlySet<string> = new Set()): Result<SpecFile> {
@@ -353,7 +349,7 @@ function tilesetPalette(store: AssetSources, spec: SpecFile, dropped: ReadonlySe
 // ───────────────────────── 요청 ─────────────────────────
 
 /**
- * sendProblems, plus a 팔레트 파일 that cannot be read: the requests would name it and tools/make/material.py would
+ * sendProblems, plus a 팔레트 파일 that cannot be read: the requests would name it and the map tools would
  * quietly fall back to hue groups, losing the material names (steel, leather …) 03–05 use.
  */
 function sendBlockers(store: RequestChecks, spec: SpecFile): Problem[] {
@@ -373,7 +369,7 @@ function verifiedSketch(store: Pick<MakeMediaPort, 'readSketch'>, char: string, 
 
 const pngDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`
 
-/** The room's requests as they would be saved; after the start, the saved ones and their attachments. Rooms only (M35c). */
+/** The room's requests as they would be saved; after the start, the saved ones and their attachments. Rooms only. */
 export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'>, char: string): MakerRequestsView | null {
   const spec = specOrNull(store, char)
   if (spec?.kind !== 'map') return null
@@ -461,7 +457,7 @@ function requestStyle(store: Pick<StyleRefPort, 'readStyleRef'>, styleName: stri
 
 /** decisions.json, the reference pictures, style-ref.png and requests/ for `spec`; spec.json is written already. */
 function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, now: string): MakerActionResult {
-  // Only rooms are made here (M35c); an old draft of another kind keeps its requests as they were written.
+  // Only rooms are made here; an old draft of another kind keeps its requests as they were written.
   if (spec.kind !== 'map') return refuse([{ field: 'kind', message: '이 앱에서는 방을 만듭니다.' }])
   const camera = spec.map.view
   const problems = sendBlockers(store, spec)
@@ -1017,9 +1013,9 @@ export function readJson(store: Pick<MakeAssetRepo, 'readJson'>, char: string, r
 /** The game's view: _game.json, or the side view when it was never set. */
 /**
  * 새 에셋's starting 그림체와 색: the latest made asset with a palette in this game ("지난번에 쓴 값"), else nothing chosen
- * yet. B05 (W99): the colours start from the game's palette file (`gamePalette`, game settings) when it reads, as a room's
+ * yet. The colours start from the game's palette file (`gamePalette`, game settings) when it reads, as a room's
  * palette is the game palette with its own terrains' colours added (`tilesetPalette`), which the next room must not take.
- * W99 g1 review 10: a game palette file that does not read starts with no colours and says so (`game-unreadable`).
+ * A game palette file that does not read starts with no colours and says so (`game-unreadable`).
  */
 export function newAssetDefaults(
   store: Pick<MakeAssetRepo, 'listChars' | 'readSpec'> & Pick<MakeLibraryRepo, 'readGame' | 'readPalette'>,

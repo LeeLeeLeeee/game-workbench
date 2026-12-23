@@ -12,7 +12,7 @@ import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 const plain = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
 const int = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
 
-/** S2: replaces motions.<motion>.hurtboxes in <characterDir>/<character>/asset.json, keeping every other field. */
+/** Replaces motions.<motion>.hurtboxes in <characterDir>/<character>/asset.json, keeping every other field. */
 export function saveHurtboxes(gamePath: string, character: string, motion: string, hurtboxes: FrameBox[]): ActionResult {
   if (!plain(character) || !motion) return { ok: false, message: '캐릭터나 동작 이름이 올바르지 않습니다.' }
   try {

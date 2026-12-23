@@ -240,7 +240,7 @@ export function setGameAixel(gameId: string, patch: Pick<GameEntry, 'aixelLibrar
   return next
 }
 
-/** M36a: the aixel app folder set in 설정 › aixel (app-wide), else null. */
+/** The aixel app folder set in 설정 › aixel (app-wide), else null. */
 export function configuredAixelApp(): string | null {
   const value: unknown = loadConfig().aixelApp
   return typeof value === 'string' && value ? value : null
@@ -388,10 +388,6 @@ async function launchGodot(game: GameEntry, launch: (godot: string, gamePath: st
 }
 
 /**
- * getState, addGame, renameGame, removeGame, setLast, setOpenGame, pickGodotPath, setGodotPath, pickGamePath,
- * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
- */
-/**
  * `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it).
  * `installGym` is gym/playConnection's enableGym, handed over by main/index.ts so config.ts does not import the gym.
  */
@@ -495,7 +491,7 @@ export function registerConfigIpc(
         addonProblems.push(`${addon.label}을 넣지 못했습니다. ${addon.area}에서 다시 시도하세요. ${reason}`)
       }
     }
-    // W60d review 1: only a game the app made opens the app's rooms for sure; an existing one keeps the code handoff.
+    // Only a game the app made opens the app's rooms for sure; an existing one keeps the code handoff.
     if (playAddonAdded) writeMapCompatibility(folder, project === null ? PLAY_ADDON_MAPS : [])
     changed()
     return { game: await view(game), warning: addonProblems.length ? addonProblems.join(' ') : undefined }

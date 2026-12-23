@@ -8,7 +8,7 @@ import { registeredAsset } from '../assets/scan'
 import { readAixelManagement } from './library'
 
 /**
- * M36a 「aixel에서 열기」. aixel (an electron-vite app run from its folder) takes the request in `AIXEL_OPEN`:
+ * 「aixel에서 열기」. aixel (an electron-vite app run from its folder) takes the request in `AIXEL_OPEN`:
  * 1. a handoff start (`AIXEL_OPEN_HANDOFF=1`, Electron straight on the folder) gives it to the aixel already running and
  *    exits 0; it exits 3 when none is running;
  * 2. then `npm run dev` starts aixel from its sources with the request, and the new window opens it.

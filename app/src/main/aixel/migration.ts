@@ -23,7 +23,7 @@ import { adoptMigration, installedMigration, migrationBundle, recoverMigrationRe
 type Command = 'survey' | 'prepare' | 'compare' | 'publish' | 'release'
 export type MigrationCli = <T>(command: Command, library: string, request: object) => Promise<MigrationCommandResult<T>>
 export type MigrationReplay = (plan: MigrationPlan, entry: MigrationEntry, checks: MigrationPlannedCheck[]) => Promise<MigrationCheckResult[]>
-/** Review b1 (W99 g1): an entry 「다시 조사」 queued for 「옮기기」, which can still be picked again or dropped. */
+/** An entry 「다시 조사」 queued for 「옮기기」, which can still be picked again or dropped. */
 const queued = (entry: MigrationEntry): boolean => entry.status.state === 'pending' && entry.queuedFrom !== undefined
 /** Puts a queued entry back to the 보류 it came from, before it is checked again or dropped. */
 function unqueue(entry: MigrationEntry): void {
@@ -416,7 +416,7 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
           }
           saveMigrationPlan(plan)
         }
-        // s2-F12 (W99): 「다시 조사」 surveys and queues only; 「옮기기」 moves it, after the profile check below.
+        // 「다시 조사」 surveys and queues only; 「옮기기」 moves it, after the profile check below.
         return plan
       }
       await ensureProfile(plan)

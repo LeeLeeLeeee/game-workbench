@@ -38,12 +38,10 @@ import { getPath, getSkillPathLink, listPaths, saveSkillPathLink } from './pathS
 /** An agent works on it or waits to: not deleted, by 요청 삭제, 정리 or registering. */
 const busy = (agents: AgentOrchestrator, target: AgentTarget): boolean => agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null
 
-/** Assets tab methods: listCharacters, getCharacter, setFps. */
 export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const motionNameRules = readMotionNameRules(motionNamesFile)
   ipcMain.on(IPC.motionNameRules, (event) => { event.returnValue = motionNameRules })
   const busyOf = (gameId: string): CleanupBusy => ({
-    animation: () => false,
     make: (char) => busy(agents, { kind: 'make', gameId, char })
   })
   handle('cleanupList', (gameId) => scanCleanup(getGame(gameId).path, busyOf(gameId)))

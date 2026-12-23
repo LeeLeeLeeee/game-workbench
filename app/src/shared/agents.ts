@@ -47,7 +47,7 @@ export interface AgentRunView {
   startedAt: string
   endedAt: string | null
   exitCode: number | null
-  /** The latest readable activity line, e.g. `명령 실행: python3 tools/make/status.py prepare …`. */
+  /** The latest readable activity line, e.g. `명령 실행: python3 tools/map/status.py prepare …`. */
   activity: string
   /** Latest stdout line and latest change in the activity text. */
   movedAt?: string

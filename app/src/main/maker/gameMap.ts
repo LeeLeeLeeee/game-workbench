@@ -1,4 +1,4 @@
-// 게임 지도 (W156): reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
+// 게임 지도: reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
 // rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'

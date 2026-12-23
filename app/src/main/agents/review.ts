@@ -7,13 +7,13 @@ import { providerOf } from './providers'
 
 /**
  * One review the bridge was asked for (2026-11-24): a Codex run's commands have no network (workspace-write sandbox),
- * so tools/make/model_review.py leaves the review to the app. `pictures` are files in `dir`, checked by the bridge.
+ * so the tool leaves the review to the app. `pictures` are files in `dir`, checked by the bridge.
  */
 export interface ReviewJob { by: ReviewAgentId; model: string; effort: string | null; prompt: string; schema: unknown; dir: string; pictures: string[]; picturesOnly?: boolean }
 export interface ReviewOutput { text: string; log: string; returncode: number | null }
 export type Reviewer = (job: ReviewJob) => Promise<ReviewOutput>
 
-/** The fixed review commands of tools/make/model_review.py: Codex read-only with the pictures, Claude reading only. */
+/** The fixed review commands: Codex read-only with the pictures, Claude reading only. */
 export const reviewArgs = (job: ReviewJob): string[] => providerOf(job.by).buildReviewArgs(job)
 
 /** Runs the review as the account chosen in 설정, as an agent run would; the answer text, its log and exit code. */

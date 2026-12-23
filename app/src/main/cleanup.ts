@@ -9,9 +9,8 @@ import { isRecord, readSettings } from './workbench'
 
 const mapStepLabels = new Map<string, string>(MAP_STEPS.map(({ id, label }) => [id, label]))
 const ATTEMPT = /^_attempt-\d+$/
-/** Requests and made assets an agent works on or waits to: never listed, never trashed. */
+/** Rooms an agent works on or waits to: never listed, never trashed. */
 export interface CleanupBusy {
-  animation: (asset: string, id: string) => boolean
   make: (char: string) => boolean
 }
 
@@ -106,7 +105,7 @@ function lineage(path: string): string[] {
 
 /**
  * Every folder a path passes on disk: the path and the folders above it, and again from where each link on the way
- * points, to the end (T7 last P2-1: a link to a link inside an attempt).
+ * points, to the end (a link to a link inside an attempt).
  */
 function passes(path: string, out: Set<string>, hops = 0): void {
   if (hops > 40) return
@@ -123,9 +122,9 @@ function passes(path: string, out: Set<string>, hops = 0): void {
 }
 
 /**
- * The folders the game reads its characters from (T7 re-review P1-1, also at f98c355), read from the settings each
+ * The folders the game reads its characters from, read from the settings each
  * time: the character folder, each registered asset in it, every folder above them and every folder a link on the way
- * passes, by identity on disk (case and links aside, T7 final P1-1, P2-1). A leftover that is one of these holds the
+ * passes, by identity on disk (case and links aside). A leftover that is one of these holds the
  * game's files or a way the game reaches them.
  */
 function gameFolders(game: string): Set<string> {
@@ -143,7 +142,7 @@ const lookFor = (game: string, busy: CleanupBusy, measure: boolean): Look => {
 
 /**
  * The kind one folder would be listed in now, or null when it would not be listed: read for that folder alone, with
- * the settings read again (T7 last P2, P1-2), right before it goes.
+ * the settings read again, right before it goes.
  */
 function kindNow(game: string, path: string, busy: CleanupBusy): CleanupGroup | null {
   const make = makeDir(game)

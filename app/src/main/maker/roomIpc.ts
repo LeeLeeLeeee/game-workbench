@@ -199,7 +199,7 @@ export function registerRoomIpc(ctx: MainContext): void {
       catch (error) { stale = error instanceof Error ? error.message : String(error) }
       if (stale) return { ok: false, message: stale }
     }
-    // Right after the add-on was replaced, every add-on file is checked again, not only map.gd (astra review 2, item 8).
+    // Right after the add-on was replaced, every add-on file is checked again, not only map.gd.
     const addon = roomScripts()
     const problem = afterAddonUpdate ? addonProblem(getGame(gameId).path, addon) : undefined
     if (problem) return { ok: false, message: problem, addonOutdated: true }

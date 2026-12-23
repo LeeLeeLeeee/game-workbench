@@ -163,7 +163,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const synthesizedBasis = raw.aixelMigration === true && !Object.hasOwn(record.files, '기준그림.png') &&
     oldBundle?.has('기준그림.png') && isRecord(savedMotions) && !Object.hasOwn(savedMotions, '기준그림')
   if (synthesizedBasis) oldBundle?.delete('기준그림.png')
-  // M0 put only the basis motion in the marker.
+  // The first format put only the basis motion in the marker.
   const motions = same || record.kind !== 'character' ? new Map<string, string>() :
     motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined), { requireBasis: !synthesizedBasis })
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined

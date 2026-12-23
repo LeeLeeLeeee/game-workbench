@@ -33,7 +33,7 @@ export function legacyWallHashPictures(game: string, folder: string, meta: Recor
   return [readFileSync(resolveInside(game, rel, { mustBeFile: true }))]
 }
 
-/** M41 contract 6-4: still pictures in hash order. null = unreadable variants. */
+/** Still pictures in hash order. null = unreadable variants. */
 function tilesetHashPictures(meta: Record<string, unknown>): string[] | null {
   const images = meta.layout === 47 ? ['tiles.png', 'lower.png'] : ['tiles.png']
   if ('variants' in meta) {

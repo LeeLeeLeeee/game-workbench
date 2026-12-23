@@ -437,7 +437,7 @@ export function readRoomWalls(game: string, settings: MapSettings, known?: RoomS
         const format = wallFormat(meta)
         if (!isRecord(meta)) throw new Error()
         const top = format === 'top-front' || format === 'top-box'
-        // W96: a set this editor does not read (an old side view one) is still named with its reason when its view is
+        // A set this editor does not read (an old side view one) is still named with its reason when its view is
         // not the room's, not dropped as unreadable. Quarter box sets are read below.
         const view = top ? 'top-down' : meta.view
         if (format === null && (typeof view !== 'string' || view === settings.view)) throw new Error()
@@ -467,7 +467,7 @@ export function readRoomWalls(game: string, settings: MapSettings, known?: RoomS
           return pixels(image)
         }
         if (format === 'quarter-box') {
-          // W96: rows of the high bank, then of the low bank, each piece T × (H + T/2).
+          // Rows of the high bank, then of the low bank, each piece T × (H + T/2).
           const output = readRoomQuarterBoxWallOutput(meta)
           if (!output) throw new Error()
           const { walls } = quarterBoxWallPictureSizes(output)

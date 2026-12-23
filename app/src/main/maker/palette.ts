@@ -1,4 +1,4 @@
-// 기준 › 팔레트 파일: the colours of a .gpl (a row named transparent is skipped, as tools/make/material.py does) or of
+// 기준 › 팔레트 파일: the colours of a .gpl (a row named transparent is skipped) or of
 // a text file of #rrggbb, read only from inside the game folder.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'

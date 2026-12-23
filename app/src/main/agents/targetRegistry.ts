@@ -14,7 +14,7 @@ export interface QueuedMakeDecision {
 }
 
 /**
- * One kind of agent target (a make, an animation request, an experiment attempt): how its run starts and what 할 일 says
+ * One kind of agent target (a make, an experiment attempt): how its run starts and what 할 일 says
  * about it. The kinds live with their own screens (maker, assets, gym); main/index.ts registers them, so agents/ and
  * todo.ts never import those folders.
  */

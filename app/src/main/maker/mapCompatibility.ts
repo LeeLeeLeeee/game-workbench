@@ -64,7 +64,7 @@ export function readMapCompatibility(game: string, evidence = new Map<string, st
     }
     return { maps: [], problem: 'workbench-map.json의 version 또는 maps 형식이 올바르지 않습니다.', ...roomLoader }
   } catch (error) {
-    // W60d: no marker beside the app's add-on reads like registration's missing marker, without the code handoff.
+    // No marker beside the app's add-on reads like registration's missing marker, without the code handoff.
     if (isRecord(error) && error.code === 'ENOENT') return { maps: [], missing: true, ...roomLoader }
     return { maps: [], problem: error instanceof SyntaxError
       ? 'workbench-map.json을 JSON으로 읽을 수 없습니다.'
@@ -73,8 +73,8 @@ export function readMapCompatibility(game: string, evidence = new Map<string, st
 }
 
 /**
- * W60d: a game the app makes is marked with the room versions its add-on opens. An existing game added to the app gets
- * `maps: []` when the app first puts the add-on in (W60d review 1): its own code may not open rooms yet, so the code
+ * A game the app makes is marked with the room versions its add-on opens. An existing game added to the app gets
+ * `maps: []` when the app first puts the add-on in: its own code may not open rooms yet, so the code
  * handoff stays, as before. A marker already there is the game's own and stays. False when nothing was written.
  */
 export function writeMapCompatibility(game: string, maps: number[] = PLAY_ADDON_MAPS): boolean {

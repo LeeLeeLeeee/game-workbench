@@ -5,10 +5,6 @@ import { cachedUsage } from './accounts'
 import type { AgentOrchestrator } from './orchestrator'
 import { sendToTeam, teamRoster } from './teamHandoff'
 
-/**
- * agentRunStart / Stop / Get / Log, agentWaiting, 할 일 and 에셋 overview, team handoff, getAgentSettings,
- * saveAgentSettings, agentModels(Refresh). The work is the orchestrator's.
- */
 export function registerAgentIpc(agents: AgentOrchestrator): void {
   const repo = dirname(app.getAppPath())
   handle('agentRunStart', (target, agent) => agents.start(target, agent))

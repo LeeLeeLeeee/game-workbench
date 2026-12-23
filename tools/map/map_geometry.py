@@ -83,7 +83,7 @@ def valid_terrain_order(layout):
 
 
 def valid_v2(s, layout, ids, in_map):
-    # "hazard" (W60g): walkable ground that sends the player back in play; the room editor's pass brush paints it.
+    # "hazard": walkable ground that sends the player back in play; the room editor's pass brush paints it.
     allowed = ("walk", "block", "platform", "hazard") if s["view"] == "side" else ("walk", "block", "hazard")
     cols, rows = s["size"]
 
@@ -1584,7 +1584,7 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), he
                 scaled = source.crop((dx - x, dy - y, dx - x + w, dy - y + h))
             else:
                 scaled = preview_picture(source, resolution, dx - x, dy - y, w, h, repeat)
-            # map.ts MapPicture.lit: no value is the look from before W159, darkened but without lamps.
+            # map.ts MapPicture.lit: no value is the older look, darkened but without lamps.
             lit = picture.get("lit")
             if lit is not False:
                 scaled = light_image(scaled, dx, dy, lights if lit else (), brightness)

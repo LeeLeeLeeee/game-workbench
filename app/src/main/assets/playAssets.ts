@@ -110,7 +110,7 @@ function effectSheets(effect: EffectFile) {
   return sheets
 }
 
-/** M36a 「aixel에서 열기」: the aixel ID of an aixel-managed effect, else null. */
+/** 「aixel에서 열기」: the aixel ID of an aixel-managed effect, else null. */
 export function effectAixelId(game: string, id: string): string | null {
   return readAixelManagement(game, entryDir(game, 'effects', id))?.assetId ?? null
 }

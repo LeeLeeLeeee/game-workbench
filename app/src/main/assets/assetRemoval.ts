@@ -1,4 +1,4 @@
-// 게임에서 빼기와 되살리기 (W184). Taken-out folders are renamed into .workbench/removed-assets/<id>/files, so every byte
+// 게임에서 빼기와 되살리기. Taken-out folders are renamed into .workbench/removed-assets/<id>/files, so every byte
 // and hand edit goes along; entries of settings files shared with other assets are cut out and kept in record.json.
 // The record is written before anything moves. A run that was cut short is put back to where it started.
 import { randomUUID } from 'node:crypto'

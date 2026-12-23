@@ -346,7 +346,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     creationHeight ??= recordedCreationHeight(library, bundle)
   }
   const bodyHeightRatio = bundle.rig.body === 'quadruped' ? 0.5 : 1
-  // W75 fallback: scale to the body's requested multiple of the reference height, using its height or length.
+  // Scale to the body's requested multiple of the reference height, using its height or length.
   const sized = 'bodySize' in bundle ? bundle.bodySize : undefined
   const measured = sized?.measure === 'length' ? opaqueLongSide(basePicture) ?? height : height
   const firstScale = (reference: number) => sized ? reference * sized.times / measured : reference / height * bodyHeightRatio

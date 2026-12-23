@@ -440,10 +440,10 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   const fromDisk = (key: string): RunRecord | null => {
     const known = orphans.get(key)
     if (known !== undefined) {
-      // Being stopped: stop records and tells its end, once (T7 final P3-2).
+      // Being stopped: stop records and tells its end, once.
       if (known.stopping || orphanAlive(known)) return known
-      // Seen running in this session and now gone: no process of ours ends it, so the screens hear it here, once
-      // (T7 re-review P3-1). A record found ended on its first read is not told: nothing showed it running.
+      // Seen running in this session and now gone: no process of ours ends it, so the screens hear it here, once.
+      // A record found ended on its first read is not told: nothing showed it running.
       const ended = close(known, 'failed', LOST)
       onUpdate(view(ended))
       return ended
@@ -462,7 +462,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     return null
   }
 
-  /** 멈추기 of a run from an earlier session in progress: a second one waits for it, so the end is told once (T7 last P3). */
+  /** 멈추기 of a run from an earlier session in progress: a second one waits for it, so the end is told once. */
   const stoppingOrphans = new Map<string, Promise<ActionResult>>()
 
   const stop = async (key: string, reason = '사용자가 멈췄습니다.'): Promise<ActionResult> => {

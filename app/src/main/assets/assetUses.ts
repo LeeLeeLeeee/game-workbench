@@ -1,4 +1,4 @@
-// 게임에서 빼기 (W184): where the game uses an asset. Files are searched as plain JSON for the asset's name, so a use in a
+// 게임에서 빼기: where the game uses an asset. Files are searched as plain JSON for the asset's name, so a use in a
 // field this app does not know, or in a room it refuses to open, still counts. A file that cannot be read is said, never skipped.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs'

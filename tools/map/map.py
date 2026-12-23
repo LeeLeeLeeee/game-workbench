@@ -988,8 +988,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     raise ValueError(f"{name}: 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.")
                 scene_sets.append({**tileset, **link})
             if s["view"] == "side" and design_back and not old_terrains:
-                # W60d: a side room shown over its concept leaves its linked 하늘(빈 곳) undrawn, so the concept shows. Only
-                # the room's first layout draft: an existing room's sky drew before and keeps drawing (W60d review 4).
+                # A side room shown over its concept leaves its linked 하늘(빈 곳) undrawn, so the concept shows. Only
+                # the room's first layout draft: an existing room's sky drew before and keeps drawing.
                 fresh = {ts["lower"] for ts in scene_sets}
                 for terrain in layers:
                     if terrain["id"] in fresh and "draw" not in old_terrains.get(terrain["id"], {}):

@@ -65,7 +65,7 @@ function registeredMotion(game: string, skill: SkillFile) {
 }
 
 /**
- * W56c: boxes are found in the picture's own pixels around the feet; the game draws the character at its game scale but
+ * Boxes are found in the picture's own pixels around the feet; the game draws the character at its game scale but
  * judges boxes in world pixels (Godot, 공격 범위), so they are scaled to cover the scaled picture.
  */
 function scaledBox(box: CombatBox | null, k: number): CombatBox | null {

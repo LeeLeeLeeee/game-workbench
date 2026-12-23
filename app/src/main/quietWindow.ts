@@ -1,7 +1,7 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
 
 /**
- * W57a: `QUIET_WINDOW=1` (set by the window checks, and by a teammate who opens the app just to look) starts the
+ * `QUIET_WINDOW=1` (set by the window checks, and by a teammate who opens the app just to look) starts the
  * workbench without taking the person's focus: no Dock icon, no coming to the front, the window shown without
  * activating, fully transparent and letting clicks through. Without it the app behaves as before. aixel reads the
  * same name.

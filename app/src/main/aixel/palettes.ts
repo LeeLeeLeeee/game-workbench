@@ -65,7 +65,7 @@ function linkState(game: Pick<GameEntry, 'path' | 'aixelLibrary'>, settings: Gam
     changedColors: latest && latest.version !== link.version ? changedColors(copy, latest.colors) : 0 }
 }
 
-/** B01·B02 (W99): `paletteRefProblem` of the game's reference in `library`, or null when there is none or it fits. */
+/** `paletteRefProblem` of the game's reference in `library`, or null when there is none or it fits. */
 export function paletteLinkProblem(library: string, link: AixelPaletteRef | null | undefined): string | null {
   if (!link) return null
   let latest: number | null = null
@@ -74,7 +74,7 @@ export function paletteLinkProblem(library: string, link: AixelPaletteRef | null
 }
 
 /**
- * B01 (W99) 「참조 해제」: the game stops naming an aixel palette. Its .gpl copy stays the game palette, and the profile
+ * 「참조 해제」: the game stops naming an aixel palette. Its .gpl copy stays the game palette, and the profile
  * then carries only those colours (aixel's 「프로필 색」).
  */
 export function unlinkPalette(gamePath: string): void {
@@ -92,7 +92,7 @@ export function paletteChoices(game: Pick<GameEntry, 'path' | 'aixelLibrary'> & 
 }
 
 /**
- * W99 g1 review 7: the game profile in the library names another palette than the settings (or one they let go), so
+ * The game profile in the library names another palette than the settings (or one they let go), so
  * aixel's new assets still use it. Only asked when the profile is not written by itself; no profile yet is not this.
  */
 function paletteUnwritten(library: string, gameId: string, settings: GameSettings): boolean {

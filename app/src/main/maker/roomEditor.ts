@@ -534,14 +534,14 @@ export function sameWorkingRoomPictures(game: string, name: string, map: RoomPla
   }
 }
 
-/** Compare editable fields. Derived preview metadata can differ until export. */
-/** W60d: the game holds the layout draft 배치 초안 put in (a room format of this app), with nothing placed on it yet. */
+/** The game holds the layout draft 배치 초안 put in (a room format of this app), with nothing placed on it yet. */
 function inGameIsDraft(inGame: unknown, made: unknown): boolean {
   const empty = (value: unknown) => value === undefined || (Array.isArray(value) && value.length === 0)
   return isRecord(inGame) && (inGame.version === 2 || inGame.version === 3) && isDeepStrictEqual(inGame, made) &&
     empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items)
 }
 
+/** Compare editable fields. Derived preview metadata can differ until export. */
 export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
@@ -814,7 +814,7 @@ export function inRooms<T>(game: string, names: readonly string[], action: () =>
   return name === undefined ? action() : inRoom(game, roomFiles(game, name), () => inRooms(game, rest, action))
 }
 
-/** W93 review 6: the cell size and view of each room of the game, so a wall set that fits one can be placed there. */
+/** The cell size and view of each room of the game, so a wall set that fits one can be placed there. */
 export function gameRoomFormats(game: string): AixelRoomFormat[] {
   return [...sideRoomNames(game, '').keys()].flatMap((name) => {
     try {
@@ -844,8 +844,8 @@ function roomLinkTitle(game: string, files: RoomFiles): string {
 }
 
 /**
- * The rooms an exit here can lead to, and the other rooms' exits that lead here (B22, W99). The second counts every copy of
- * every side room, listed or not (W99 g1 review 4): the game plays its copy until that room goes in again.
+ * The rooms an exit here can lead to, and the other rooms' exits that lead here. The second counts every copy of
+ * every side room, listed or not: the game plays its copy until that room goes in again.
  */
 function sideRoomLinks(game: string, current: string, incomingOnly = false): { linkRooms: RoomLinkRoom[]; linksHere: RoomLinkHere[] } {
   const linkRooms: RoomLinkRoom[] = []
@@ -962,7 +962,7 @@ function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean 
 }
 
 /**
- * W60e: exits just placed in this room take up links other rooms left waiting for it (a room chosen, no exit yet). The
+ * Exits just placed in this room take up links other rooms left waiting for it (a room chosen, no exit yet). The
  * other room's exit gets this exit; the returned links are for the editor to put on this room's new exits.
  */
 function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { exit: string; link: RoomExitLink }[] {
@@ -995,7 +995,7 @@ function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { 
 }
 
 /**
- * W65d: an exit renamed in this save (its old name gone, a new name on the same cell) keeps the links other rooms have to
+ * An exit renamed in this save (its old name gone, a new name on the same cell) keeps the links other rooms have to
  * it. Each other room's working copy is rewritten to the new name; `inGame` says its copy in the game still has the old one.
  */
 function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, string>): { renamed: RoomRenamedLink[]; problems: string[] } {
@@ -1030,7 +1030,7 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
           if (to) link.exit = to
         }
         writeJsonAtomic(target.placement, keepLegacyShadowFields(placement, readJsonOptional(target.placement)))
-        // In the game at all, whatever its copy there links to (review 1): putting in only this room breaks the pair.
+        // In the game at all, whatever its copy there links to: putting in only this room breaks the pair.
         const inGame = data.inGame !== undefined
         renamed.push(...found.map((exit) => ({ room: name, exit, inGame })))
       })
@@ -1562,7 +1562,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       }
       const remaining: RoomDraft | null = stagedDraft(staged)
         ? { base: next, placement: equal(staged.placement, placement) ? next : checkPlacement(staged.placement, settings) } : null
-      // Only renames the editor said (review 4), and only where the old name is gone and the new one is new in this save.
+      // Only renames the editor said, and only where the old name is gone and the new one is new in this save.
       const has = (exits: MapExit[], id: string) => exits.some((exit) => exit.id === id)
       const renamesHere = new Map((Array.isArray(renames) ? renames : []).flatMap((rename): [string, string][] =>
         isRecord(rename) && typeof rename.from === 'string' && typeof rename.to === 'string' &&
@@ -2077,7 +2077,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
     const set = room.tiles[name]
     const variantKeys = (variants: typeof set.variants) => variants
       ? [map.seed, ...[variants.upper, variants.lower].map(({ images, weights }) => [images.map(imageKey), weights])] : []
-    // M41: the water cuts decide map-ground-motion.png, so a changed motion bakes a new scene. Still tilesets keep their old key.
+    // The water cuts decide map-ground-motion.png, so a changed motion bakes a new scene. Still tilesets keep their old key.
     const motion = set?.motion ? [{ motion: set.motion.durations,
       cuts: set.motion.cuts.map((cut) => [imageKey(cut.lowerImage), imageKeys(cut.tiles), ...variantKeys(cut.variants)]) }] : []
     const sides = room.settings.floorThickness && set?.quarterSides ? [room.settings.floorThickness, set.quarterSides] : []
@@ -2215,7 +2215,7 @@ export function writeRegisteredRoomScene(game: string, name: string, scripts: st
   } catch (error) { return errorMessage(error) }
 }
 
-/** Give rooms installed before links were introduced (any view since W60g) a scene from their installed map. */
+/** Give rooms installed before links were introduced (any view) a scene from their installed map. */
 function prepareInstalledSideRooms(game: string, current: string, scripts: string) {
   for (const { name, kind } of registeredAssets(game).assets) {
     if (kind !== 'map' || name === current) continue
