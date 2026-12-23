@@ -137,12 +137,13 @@ function MapMenu({ menu, onClose }: { menu: Menu; onClose: (back: boolean) => vo
 type RestFlag = { room: string; at: Point }
 type Carried = { kind: 'room' | 'rest'; at: Point }
 
-export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter }: {
+export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScreen }: {
   gameId: string
   onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>) => void
   /** 「AI로 만들기」: the form that asks for a room's concept. */
   onCreate: () => void
   onCharacter: (name: string) => void
+  onGameScreen: () => void
 }) {
   useScreenHelp(HELP)
   const { overview, error: overviewError } = useAssetOverview(gameId)
@@ -530,6 +531,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter }: {
           <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)}>전체 {states.length}</button>
           {ROOM_FILTERS.map((state) => <button type="button" key={state} aria-pressed={filter === state} onClick={() => setFilter(state)}>{state} {states.filter((row) => row.state === state).length}</button>)}
         </div>
+        <Button variant="segment" onClick={onGameScreen}>게임 화면</Button>
         <GameCodeHandoff key={gameId} gameId={gameId} /></>}
       primary={<Button variant="primary" disabled={!!busy || !rooms.some(({ layout, inGame }) => layout || inGame)} onClick={() => void play()}>{busy || 'Godot에서 해 보기'}</Button>} />
     {map?.ownScene !== undefined && <p className="gm-strip" role="status"><b>이 게임은 코드가 정합니다.</b> 여기서 정한 값은 게임에 나오지 않을 수 있습니다. 위의 「코드 AI에게 보낼 글」을 복사해 코드 AI에게 보내세요.</p>}

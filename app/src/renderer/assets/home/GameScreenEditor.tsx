@@ -1,0 +1,365 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { SCREEN_PIECES, screenAnchor, screenPosition, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
+import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
+import type { Point } from '../../../shared/maker/projection'
+import { Button } from '../../ui/Button'
+import { ScreenHeader } from '../../ui/ScreenHeader'
+import './GameScreenEditor.css'
+
+const LABELS = { health: '체력', boss: '보스 막대', coin: '돈', key: '열쇠', minimap: '미니맵', damageNumbers: '피해 숫자' }
+const STYLES = { hearts: '하트', bar: '막대', number: '숫자' } as const
+const ICONS = { health: '♥', boss: '', coin: '●', key: '⚿', minimap: '▪', damageNumbers: '−3' }
+type Positional = Exclude<ScreenPiece, 'damageNumbers'>
+type Drag = { key: ScreenPiece; mode: 'place' | 'move' | 'width'; start: Point; origin: Point; changed: boolean }
+type IconOption = { path: string; title: string }
+const message = (error: unknown) => error instanceof Error ? error.message : String(error)
+const isIconPiece = (key: ScreenPiece): key is 'health' | 'coin' | 'key' => key === 'health' || key === 'coin' || key === 'key'
+
+function addPiece(layout: GameScreen, key: ScreenPiece, screen: Point): GameScreen {
+  if (layout[key]) return layout
+  switch (key) {
+    case 'health': return { ...layout, health: { at: { left: 8, top: 8 }, style: 'hearts' } }
+    case 'boss': return { ...layout, boss: { at: { left: Math.max(0, Math.round((screen[0] - 200) / 2)), top: 8 }, width: 200 } }
+    case 'coin': return { ...layout, coin: { at: { right: 8, top: 30 } } }
+    case 'key': return { ...layout, key: { at: { right: 8, top: 50 } } }
+    case 'minimap': return { ...layout, minimap: { at: { right: 8, bottom: 8 }, width: 84 } }
+    case 'damageNumbers': return { ...layout, damageNumbers: true }
+  }
+}
+
+function pieceSize(layout: GameScreen, key: Positional, screen: Point): Point {
+  const piece = layout[key]
+  if (!piece) return [0, 0]
+  if (key === 'minimap' && layout.minimap) {
+    const width = Math.min(layout.minimap.width, screen[0])
+    return [width, Math.min(screen[1], Math.round(width * 0.62))]
+  }
+  if (key === 'boss' && layout.boss) return [Math.min(layout.boss.width, screen[0]), 24]
+  if (key === 'health' && layout.health) {
+    if (layout.health.style === 'bar') return [Math.min(layout.health.width ?? 80, screen[0]), 14]
+    return [layout.health.style === 'number' ? (layout.health.image ? 36 : 18) : 50, 14]
+  }
+  return [25, 14]
+}
+
+function MiniMap({ map, current, size }: { map: GameMap; current?: string; size: Point }) {
+  const rooms = map.rooms.filter(room => room.inGame || room.layout).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  if (!rooms.length) return null
+  const placed = rooms.filter(room => map.positions[room.name])
+  const top = placed.length ? Math.min(...placed.map(room => map.positions[room.name][1])) : 0
+  let next = placed.length ? 24 + Math.max(...placed.map(room => map.positions[room.name][0] + room.size[0])) : 0
+  const tiles = rooms.map(room => {
+    const at: Point = map.positions[room.name] ?? [next, top]
+    if (!map.positions[room.name]) next += room.size[0] + 24
+    return { room, at }
+  })
+  const left = Math.min(...tiles.map(({ at }) => at[0]))
+  const width = Math.max(...tiles.map(({ at, room }) => at[0] + room.size[0])) - left
+  const height = Math.max(...tiles.map(({ at, room }) => at[1] + room.size[1])) - top
+  const scale = Math.min(Math.max(1, size[0] - 8) / width, Math.max(1, size[1] - 8) / height)
+  const boxes = tiles.map(({ room, at }) => {
+    const w = Math.max(1, room.size[0] * scale), h = Math.max(1, room.size[1] * scale)
+    const x = (at[0] - left) * scale + (size[0] - width * scale) / 2
+    const y = (at[1] - top) * scale + (size[1] - height * scale) / 2
+    return { room, x, y, w, h }
+  })
+  const byName = new Map(boxes.map(box => [box.room.name, box]))
+  return <span className="gs-minimap">
+    {boxes.flatMap(({ room, x, y, w, h }) => [...new Set(room.layout?.doors.flatMap(door => door.links.map(link => link.room)))].map(name => {
+      const target = byName.get(name)
+      if (!target || name === room.name) return null
+      const dx = target.x + target.w / 2 - (x + w / 2), dy = target.y + target.h / 2 - (y + h / 2)
+      return <i key={JSON.stringify([room.name, name])} style={{ left: x + w / 2, top: y + h / 2, width: Math.hypot(dx, dy), transform: `rotate(${Math.atan2(dy, dx)}rad)` }} />
+    }))}
+    {boxes.map(({ room, x, y, w, h }) => <b key={room.name} className={room.name === current ? 'current' : ''} style={{ left: x, top: y, width: w, height: h }} />)}
+  </span>
+}
+
+function roomPicture(room: GameMapRoom, screen: Point) {
+  const { at, size } = room.picture!
+  const zoom = room.view !== 'top-down' && room.size.every((size, axis) => size * 2 <= screen[axis]) ? 2 : 1
+  const hero = room.layout?.heroes[0]?.at
+  const center = room.size.map((length, axis) => {
+    const half = screen[axis] / (2 * zoom)
+    return hero && length > half * 2 ? Math.max(half, Math.min(length - half, hero[axis])) : length / 2
+  })
+  return { left: screen[0] / 2 + (at[0] - center[0]) * zoom, top: screen[1] / 2 + (at[1] - center[1]) * zoom, width: size[0] * zoom, height: size[1] * zoom }
+}
+
+export function GameScreenEditor({ gameId, onBack }: { gameId: string; onBack: () => void }) {
+  const [map, setMap] = useState<GameMap | null>(null)
+  const [layout, setLayout] = useState<GameScreen | null>(null)
+  const [roomId, setRoomId] = useState('')
+  const [picture, setPicture] = useState<string | null>(null)
+  const [problem, setProblem] = useState('')
+  const [icons, setIcons] = useState<IconOption[]>([])
+  const [images, setImages] = useState<Record<string, string | null>>({})
+  const [iconPicker, setIconPicker] = useState(false)
+  const [roomPicker, setRoomPicker] = useState(false)
+  const [selected, setSelected] = useState<ScreenPiece | null>(null)
+  const [live, setLive] = useState<GameScreen | null>(null)
+  const [moving, setMoving] = useState<ScreenPiece | null>(null)
+  const [snapped, setSnapped] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [tick, setTick] = useState(0)
+  const [scale, setScale] = useState(1)
+  const frame = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const drag = useRef<Drag | null>(null)
+  const draft = useRef<GameScreen | null>(null)
+  const screen = map?.screen ?? [480, 270]
+  const room = map?.rooms.find(room => room.name === roomId)
+  const shown = live ?? layout
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([window.wb.makerMap(gameId), window.wb.gameScreenLayout(gameId)]).then(([nextMap, nextLayout]) => {
+      if (!active) return
+      setMap(nextMap)
+      setLayout(nextLayout)
+      setRoomId(nextMap.rooms.find(room => room.name === nextMap.start?.room && room.picture)?.name ??
+        nextMap.rooms.find(room => room.picture)?.name ?? nextMap.start?.room ?? nextMap.rooms[0]?.name ?? '')
+    }, error => { if (active) setProblem(message(error)) })
+    return () => { active = false }
+  }, [gameId])
+
+  useEffect(() => {
+    setPicture(null)
+    if (!roomId) return
+    let active = true
+    void window.wb.makerMapPicture(gameId, roomId).then(next => { if (active) setPicture(next) }, error => { if (active) setProblem(message(error)) })
+    return () => { active = false }
+  }, [gameId, roomId])
+
+  useEffect(() => {
+    const element = stage.current
+    if (!element) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setScale(Math.max(0.1, Math.min((width - 32) / screen[0], (height - 28) / screen[1], 3)))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [screen[0], screen[1]])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick(tick => (tick + 1) % 12), 1100)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    const sources = [layout?.health?.image, layout?.coin?.image, layout?.key?.image, ...icons.map(icon => icon.path)]
+    const paths = [...new Set(sources)].filter((path): path is string => !!path && !Object.hasOwn(images, path))
+    if (!paths.length) return
+    let active = true
+    void Promise.all(paths.map(async (path) => {
+      const url = await window.wb.gameScreenIcon(gameId, path).catch(() => null)
+      return [path, url] as const
+    })).then(loaded => {
+      if (active) setImages(previous => ({ ...previous, ...Object.fromEntries(loaded) }))
+    })
+    return () => { active = false }
+  }, [gameId, layout, icons, images])
+
+  function save(next: GameScreen): void {
+    if (!layout || saving || JSON.stringify(next) === JSON.stringify(layout)) return
+    setSaving(true)
+    setLive(next)
+    void window.wb.gameScreenSave(gameId, next).then(() => { setLayout(next); setProblem('') }, error => setProblem(message(error)))
+      .finally(() => { setSaving(false); setLive(null) })
+  }
+
+  function select(key: ScreenPiece): void {
+    if (!layout || saving) return
+    setSelected(key)
+    setIconPicker(false)
+    save(addPiece(layout, key, screen))
+  }
+
+  function begin(event: PointerEvent<HTMLButtonElement>, key: ScreenPiece, mode: Drag['mode']): void {
+    if (event.button !== 0 || !layout || saving) return
+    const base = addPiece(layout, key, screen)
+    const origin = key === 'damageNumbers' ? [0, 0] as Point : screenPosition(base[key]!.at, screen, pieceSize(base, key, screen))
+    drag.current = { key, mode, start: [event.clientX, event.clientY], origin, changed: false }
+    setIconPicker(false)
+    if (mode !== 'place') setSelected(key)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function move(event: PointerEvent<HTMLButtonElement>): void {
+    const gesture = drag.current
+    const rect = frame.current?.getBoundingClientRect()
+    if (!gesture || !rect || !layout) return
+    const dx = (event.clientX - gesture.start[0]) / scale
+    const dy = (event.clientY - gesture.start[1]) / scale
+    if (!gesture.changed && Math.hypot(dx, dy) * scale < 4) return
+    gesture.changed = true
+    const { key, mode, origin } = gesture
+    let next = addPiece(layout, key, screen)
+    const pointer: Point = [(event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale]
+    if (mode === 'place' && pointer.some((value, axis) => value < 0 || value > screen[axis])) {
+      draft.current = null
+      setLive(null)
+      setMoving(null)
+      return
+    }
+    setSelected(key)
+    setMoving(key)
+    if (key !== 'damageNumbers') {
+      const piece = next[key]!
+      if (mode === 'width') {
+        const minimum = Math.min(20, screen[0])
+        const width = ('width' in piece ? piece.width ?? 80 : 80) + dx * (piece.at.center === undefined ? 1 : 2)
+        next = { ...next, [key]: { ...piece, width: Math.round(Math.max(minimum, Math.min(screen[0], width))) } }
+      } else {
+        const size = pieceSize(next, key, screen)
+        const position: Point = mode === 'place' ? [pointer[0] - size[0] / 2, pointer[1] - size[1] / 2] : [origin[0] + dx, origin[1] + dy]
+        const snap = Math.abs((position[0] + size[0] / 2 - screen[0] / 2) * scale) <= 10
+        setSnapped(snap)
+        next = { ...next, [key]: { ...piece, at: screenAnchor(position, screen, size, snap) } }
+      }
+    }
+    draft.current = next
+    setLive(next)
+  }
+
+  function finish(cancel = false): void {
+    const gesture = drag.current
+    const next = draft.current
+    drag.current = null
+    draft.current = null
+    setMoving(null)
+    setSnapped(false)
+    setLive(null)
+    if (!gesture || cancel) return
+    if (next) save(next)
+    else if (!gesture.changed && gesture.mode === 'place') select(gesture.key)
+  }
+
+  function pointer(key: ScreenPiece, mode: Drag['mode']) {
+    return {
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => begin(event, key, mode),
+      onPointerMove: move, onPointerUp: () => finish(), onPointerCancel: () => finish(true),
+      onLostPointerCapture: () => { if (drag.current) finish(true) },
+    }
+  }
+
+  function remove(key: ScreenPiece): void {
+    if (!layout) return
+    const next = { ...layout }
+    delete next[key]
+    setSelected(null)
+    setIconPicker(false)
+    save(next)
+  }
+
+  function setIcon(key: 'health' | 'key' | 'coin', path?: string): void {
+    const piece = layout?.[key]
+    if (!piece || !layout) return
+    const next = { ...piece }
+    if (path) next.image = path
+    else delete next.image
+    setIconPicker(false)
+    save({ ...layout, [key]: next })
+  }
+
+  function drawPiece(key: Positional, size: Point) {
+    const imagePath = isIconPiece(key) ? shown?.[key]?.image : undefined
+    const url = imagePath && images[imagePath]
+    const icon = url ? <img src={url} alt="" draggable={false} /> : ICONS[key]
+    if (key === 'boss') return <span className="gs-boss"><span>보스</span><i><b style={{ width: `${88 - tick * 5}%` }} /><em /></i></span>
+    if (key === 'minimap' && map) return <MiniMap map={map} current={roomId} size={size} />
+    if (key === 'health') {
+      const style = shown?.health?.style ?? 'hearts'
+      const hp = 3 - Math.floor(tick / 4)
+      if (style === 'bar') return <span className="gs-hp-bar"><b style={{ width: `${hp * 100 / 3}%` }} />{url && icon}</span>
+      if (style === 'number') return <span className="gs-counter">{url && icon}{hp}/3</span>
+      return <span className="gs-hearts">{[0, 1, 2].map(index => <i key={index} className={index >= hp ? 'empty' : ''}>{icon}</i>)}</span>
+    }
+    return <span className={`gs-counter ${key}`}><i>{icon}</i>{key === 'coin' ? 7 + Math.floor(tick / 3) : 1}</span>
+  }
+
+  return <section className="gs-editor" aria-label="게임 화면">
+    <ScreenHeader title="게임 화면" back={{ label: '게임 지도', onClick: onBack }}
+      meta={map ? `${screen[0]}×${screen[1]}` : undefined}
+      actions={map && <div className="gs-room-picker">
+        <Button variant="segment" aria-expanded={roomPicker} onClick={() => setRoomPicker(!roomPicker)}>{room?.title ?? '방 고르기'}</Button>
+        {roomPicker && <div className="gs-room-options" aria-label="미리 볼 방">{map.rooms.map(room =>
+          <Button key={room.name} variant="segment" onClick={() => { setRoomId(room.name); setRoomPicker(false) }}>{room.title}</Button>)}</div>}
+      </div>} />
+    {problem && <p className="gs-problem" role="alert">{problem}</p>}
+    <div className="gs-stage" ref={stage}>
+      <div className="gs-frame" ref={frame} style={{ width: screen[0] * scale, height: screen[1] * scale }}
+        onPointerDown={event => { if (!(event.target as HTMLElement).closest('button')) { setSelected(null); setIconPicker(false) } }}>
+        <div className="gs-pixels" style={{ width: screen[0], height: screen[1], transform: `scale(${scale})` }}>
+          {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen)} />
+            : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
+          {shown && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
+          {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
+          {shown && SCREEN_PIECES.map(key => {
+            if (!shown[key]) return null
+            if (key === 'damageNumbers') return <button key={key} type="button" className="gs-number gs-piece"
+              aria-pressed={selected === key} aria-label={LABELS[key]} onClick={() => { setSelected(key); setIconPicker(false) }}><span>−3</span></button>
+            const size = pieceSize(shown, key, screen)
+            const [left, top] = screenPosition(shown[key].at, screen, size)
+            const piece = shown[key]
+            const resizable = key === 'boss' || key === 'minimap' || (key === 'health' && shown.health?.style === 'bar')
+            const image = isIconPiece(key) ? shown[key]?.image : undefined
+            return <div key={key} className="gs-location" style={{ left, top, width: size[0], height: size[1] }}>
+              <button type="button" className="gs-piece" aria-label={LABELS[key]} aria-pressed={selected === key}
+                {...pointer(key, 'move')} onClick={() => { setSelected(key); setIconPicker(false) }}
+                onKeyDown={event => {
+                  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove(key); return }
+                  if (!layout || !event.key.startsWith('Arrow')) return
+                  event.preventDefault()
+                  const delta = event.shiftKey ? 8 : 1
+                  const at = screenAnchor([left + (event.key === 'ArrowRight' ? delta : event.key === 'ArrowLeft' ? -delta : 0),
+                    top + (event.key === 'ArrowDown' ? delta : event.key === 'ArrowUp' ? -delta : 0)], screen, size,
+                  piece.at.center === 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp'))
+                  save({ ...layout, [key]: { ...piece, at } })
+                }}>{drawPiece(key, size)}{image && images[image] === null && <span className="gs-missing" title="등록 그림을 찾을 수 없습니다">!</span>}</button>
+              {resizable && selected === key && <button className="gs-handle" type="button" aria-label={`${LABELS[key]} 길이`} {...pointer(key, 'width')}
+                onKeyDown={event => {
+                  if (!layout || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+                  event.preventDefault()
+                  const width = Math.max(1, Math.min(screen[0], ('width' in piece ? piece.width ?? 80 : 80) + (event.key === 'ArrowLeft' ? -4 : 4)))
+                  save({ ...layout, [key]: { ...piece, width } })
+                }} />}
+            </div>
+          })}
+        </div>
+      </div>
+    </div>
+    <div className="gs-bottom">
+      {selected && shown?.[selected] && <div className="gs-tools" aria-label={`${LABELS[selected]} 편집`}>
+        {selected === 'health' && layout?.health && Object.entries(STYLES).map(([style, label]) =>
+          <Button key={style} variant="segment" disabled={saving} aria-pressed={layout.health?.style === style} onClick={() => {
+            if (!layout.health) return
+            const health = { ...layout.health, style: style as keyof typeof STYLES }
+            if (style === 'bar') health.width ??= 80
+            else delete health.width
+            save({ ...layout, health })
+          }}>{label}</Button>)}
+        {isIconPiece(selected) && <div className="gs-icon-picker">
+          <Button variant="segment" disabled={saving} aria-expanded={iconPicker} onClick={() => {
+            setIconPicker(!iconPicker)
+            if (!iconPicker) void window.wb.gameScreenIcons(gameId).then(setIcons, error => setProblem(message(error)))
+          }}>그림 고르기</Button>
+          {iconPicker && <div className="gs-icon-options" aria-label="등록 그림">
+            <Button variant="segment" onClick={() => setIcon(selected)}>기본 그림</Button>
+            {icons.map(({ path, title }) => <Button key={path} variant="segment" aria-pressed={layout?.[selected]?.image === path} onClick={() => setIcon(selected, path)}>
+              {images[path] && <img src={images[path]!} alt="" />}{title}
+            </Button>)}
+          </div>}
+        </div>}
+        <Button variant="segment" disabled={saving} onClick={() => remove(selected)}>치우기</Button>
+      </div>}
+      <div className="gs-tray" aria-label="화면에 놓을 조각">
+        {SCREEN_PIECES.map(key => <button key={key} type="button" className={`gs-card ${key}`} aria-label={`${LABELS[key]} 놓기`}
+          aria-pressed={!!shown?.[key]} disabled={!layout || saving} {...pointer(key, 'place')}
+          onClick={event => { if (event.detail === 0) select(key) }}><i aria-hidden="true">{ICONS[key]}</i><b>{LABELS[key]}</b></button>)}
+      </div>
+      <p className="gs-hint">조각을 화면에 끌어 놓으세요. 체력과 돈은 미리 보기 값입니다.</p>
+    </div>
+  </section>
+}

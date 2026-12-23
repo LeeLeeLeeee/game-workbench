@@ -1,5 +1,6 @@
 import { AssetsTab, type AssetLocation, type RequestMotion } from '../AssetsTab'
 import { GameMapScreen } from './GameMapScreen'
+import { GameScreenEditor } from './GameScreenEditor'
 import { NewRoom, useQuickRoomDrafts } from './RoomList'
 import { AssetPage } from './AssetPage'
 import { AssetsHome, type ListMemory } from './AssetsHome'
@@ -14,6 +15,7 @@ type RoomAssetContext = RoomAssetRequest & { registered: boolean }
 /** Where 에셋 is: the list, 새 에셋 (or a draft), one made asset, or a registered asset's player. */
 export type AssetsRoute =
   | { view: 'home' | 'rooms' }
+  | { view: 'game-screen'; roomList: true }
   | { view: 'new-room'; roomList: true }
   | { view: 'new'; draft: string | null; alternative?: string; roomSeed?: RoomFormSeed; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
@@ -69,7 +71,9 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   const openRoom = (row: { name: string; registered: boolean; draft?: boolean }, notice?: string): void => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
     : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })
   if (route.view === 'rooms') return <GameMapScreen key={gameId} gameId={gameId} onOpen={openRoom} onCreate={() => onRoute({ view: 'new-room', roomList: true })}
-    onCharacter={(name) => onRoute({ view: 'registered', name, location: null, roomList: true })} />
+    onCharacter={(name) => onRoute({ view: 'registered', name, location: null, roomList: true })}
+    onGameScreen={() => onRoute({ view: 'game-screen', roomList: true })} />
+  if (route.view === 'game-screen') return <GameScreenEditor key={gameId} gameId={gameId} onBack={rooms} />
   if (route.view === 'new-room') return <NewRoom key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')} onBack={rooms}
     onImport={() => aixelImport(null, '방에 쓸 재료를 가져오세요.', '새 방으로 돌아가기')}
     onOpen={openRoom}

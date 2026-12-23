@@ -290,3 +290,84 @@ test('opening the map of a game writes no file', async () => {
   await expect(menu().getByRole('button', { name: '방 열기' })).toBeVisible()
   expect(files()).toEqual(before)
 })
+
+test('places game screen pieces on the room and keeps their anchors when reopened', async ({}, testInfo) => {
+  const fixture = join(appDir, 'tests/fixtures/registration-game/quarter')
+  for (const part of ['assets', 'art', '.workbench/settings.json', 'project.godot']) {
+    cpSync(join(fixture, part), join(game, part), { recursive: true })
+  }
+  const keyDir = join(game, 'assets/characters/key_icon')
+  writeFileSync(join(keyDir, '.workbench-registration'), JSON.stringify({ version: 1, source: { type: 'asset-tool' } }))
+  await launch()
+
+  const screenFile = join(game, 'workbench-screen.json')
+  const saved = () => JSON.parse(readFileSync(screenFile, 'utf8'))
+  const open = () => page.getByRole('button', { name: '게임 화면', exact: true }).click()
+  await page.screenshot({ path: testInfo.outputPath('game-map.png'), animations: 'disabled', scale: 'css' })
+  await open()
+  const editor = page.getByRole('region', { name: '게임 화면', exact: true })
+  const frame = editor.locator('.gs-frame')
+  await expect(frame.locator('.gs-room')).toBeVisible()
+  expect(existsSync(screenFile)).toBe(false)
+  const point = async (x: number, y: number): Promise<[number, number]> => {
+    const box = (await frame.boundingBox())!
+    return [box.x + x * box.width, box.y + y * box.height]
+  }
+  const place = async (piece: string, x: number, y: number) => {
+    const tray = editor.getByRole('button', { name: `${piece} 놓기` })
+    await expect(tray).toBeEnabled()
+    const box = (await tray.boundingBox())!
+    await dragTo([box.x + box.width / 2, box.y + box.height / 2], await point(x, y))
+    await expect(editor.getByRole('button', { name: piece, exact: true })).toBeVisible()
+  }
+  await place('보스 막대', 0.5, 0.11)
+  await expect.poll(() => saved().boss?.at).toEqual({ center: 0, top: expect.any(Number) })
+  const handle = editor.getByRole('button', { name: '보스 막대 길이' })
+  const box = (await handle.boundingBox())!
+  await dragTo([box.x + box.width / 2, box.y + box.height / 2], [box.x + box.width / 2 + 40, box.y + box.height / 2])
+  await expect.poll(() => saved().boss.width).toBeGreaterThan(200)
+  expect(saved().boss.at.center).toBe(0)
+
+  await place('체력', 0.11, 0.09)
+  await editor.getByRole('button', { name: '막대', exact: true }).click()
+  await expect.poll(() => saved().health.style).toBe('bar')
+  await expect(editor.getByLabel('기본 하트')).toHaveCount(0)
+  await place('돈', 0.94, 0.09)
+  await place('열쇠', 0.94, 0.17)
+  await editor.getByRole('button', { name: '그림 고르기' }).click()
+  const image = editor.locator('.gs-icon-options').getByRole('button').filter({ has: page.locator('img') }).first()
+  await image.click()
+  await expect.poll(() => saved().key.image).toBe('assets/characters/key_icon/key_icon.png')
+  await place('미니맵', 0.87, 0.86)
+  await expect(frame.locator('.gs-minimap .current')).toBeVisible()
+  await place('피해 숫자', 0.60, 0.50)
+  await expect.poll(() => saved().damageNumbers).toBe(true)
+  const before = saved()
+  await page.mouse.click(...await point(0.5, 0.75))
+  await page.screenshot({ path: testInfo.outputPath('game-screen.png'), animations: 'disabled', scale: 'css' })
+
+  await editor.getByRole('button', { name: '게임 지도', exact: true }).click()
+  await expect(stage()).toBeVisible()
+  await size(1180, 760)
+  await open()
+  const boss = editor.getByRole('button', { name: '보스 막대', exact: true })
+  await expect(boss).toBeVisible()
+  const centered = (await boss.boundingBox())!
+  expect(Math.abs(centered.x + centered.width / 2 - (await point(0.5, 0))[0])).toBeLessThan(2)
+  expect(saved()).toEqual(before)
+  await editor.getByRole('button', { name: '체력', exact: true }).click()
+  await editor.getByRole('button', { name: '치우기' }).click()
+  await expect(editor.getByLabel('기본 하트')).toBeVisible()
+
+  await editor.getByRole('button', { name: '게임 지도', exact: true }).click()
+  rmSync(join(keyDir, 'key_icon.png'))
+  await open()
+  await expect(editor.getByTitle('등록 그림을 찾을 수 없습니다')).toBeVisible()
+
+  await editor.getByRole('button', { name: '게임 지도', exact: true }).click()
+  writeFileSync(screenFile, '{"version":7}')
+  await open()
+  await expect(editor.getByRole('alert')).toContainText('게임 화면 배치 파일을 읽을 수 없습니다')
+  await expect(editor.getByRole('button', { name: '미니맵 놓기' })).toBeDisabled()
+  expect(readFileSync(screenFile, 'utf8')).toBe('{"version":7}')
+})

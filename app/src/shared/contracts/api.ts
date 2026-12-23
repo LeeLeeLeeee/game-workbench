@@ -1,3 +1,4 @@
+import type { GameScreen } from '../gameScreen'
 import type { GameMap, GameMapEdit, GameMapResult } from '../maker/gameMap'
 import type { GameGenre } from '../gameGenre'
 import type { AssetRegistrationMetadata, AssetRole } from './assets'
@@ -175,6 +176,10 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomPublish(gameId: string, room: string, revision: string, approval?: RoomPublishApproval, afterAddonUpdate?: boolean, version?: number): Promise<RoomPublishResult>
   /** 「판으로 저장」: keeps the working room as the next numbered version. */
   makerRoomVersionSave(gameId: string, room: string, revision: string): Promise<RoomVersionSave>
+  gameScreenLayout(gameId: string): Promise<GameScreen>
+  gameScreenSave(gameId: string, layout: GameScreen): Promise<void>
+  gameScreenIcons(gameId: string): Promise<{ path: string; title: string }[]>
+  gameScreenIcon(gameId: string, path: string): Promise<string | null>
   /** 「Godot에서 해 보기」: saves a version when the working room is not one yet, and makes that version's scene. */
   /** 「해 보기」 (K1): puts every changed room in, then `scene` is what to open. `skip`: rooms the user left out. */
   /** 게임 지도 (W156): reading writes no file. */
