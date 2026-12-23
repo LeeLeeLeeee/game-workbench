@@ -175,6 +175,12 @@ it('W159 H1: installs the state pictures of a prop and takes a new version of th
   expect(read(join(dir, 'prop.json'))).toEqual({ ...stateProp, ...states('open', 'broken') })
   expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 60))
 
+  const placed = (to: 'open' | 'flipped') => roomResources(game, { view: 'side', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [{ name: basename(dir), x: 0, y: 0, change: { to } }], actors: [] }, [])
+  expect(placed('open').props[basename(dir)].states).toEqual(['open', 'broken'])
+  expect(placed('open').warnings).toEqual([])
+  expect(placed('flipped').warnings).toEqual(['작은 그림에 뒤집힌 그림이 없습니다. 게임에서는 원래 그림으로 보입니다.'])
+
   // One picture changed, the other no longer sent.
   rmSync(join(bundle, 'states/broken.png'))
   publish('prop', 2, { 'prop.json': data({ ...stateProp, ...states('open') }), 'prop.png': image(32, 16), 'states/open.png': image(32, 16, 61) })
@@ -191,6 +197,16 @@ it('W159 H1: installs the state pictures of a prop and takes a new version of th
   expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 200))
   expect(apply({ [choice.id]: { kind: 'file', pick: 'take-bundle' } })).toMatchObject({ status: 'updated', to: 3 })
   expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 62))
+})
+
+it('W159: says why a prop made for another cell size cannot be used in a room', () => {
+  publish('prop', 1, { 'prop.json': data(stateProp), 'prop.png': image(32, 16) })
+  const name = basename(importAixelBundle(bundle, game).dir)
+  const room = (tileSize: number) => roomResources(game, { view: 'side', size: [4, 4], tileSize, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [], actors: [] }, [])
+  expect(room(16)).toMatchObject({ props: { [name]: {} }, unusableProps: {} })
+  expect(room(32).props).toEqual({})
+  expect(room(32).unusableProps).toMatchObject({ [name]: { displayName: '작은 그림', why: '한 칸 16px 소품 · 이 방은 32px', image: { width: 32, height: 16 } } })
 })
 
 it('W159 H1: refuses state pictures with layers or a door frame, of another size, or written otherwise', () => {
