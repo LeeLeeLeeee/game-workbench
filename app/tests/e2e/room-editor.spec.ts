@@ -3657,10 +3657,11 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await roomButton('놓기').click()
   await pickAsset('brass_key')
   await wallClick([3, 3])
-  const keyRole = picked().getByRole('checkbox', { name: '열쇠', exact: true })
-  await keyRole.check()
+  await roomCanvas().press('Escape')
+  const keyRole = picked().getByRole('button', { name: '열쇠', exact: true })
+  await keyRole.click()
   await expect.poll(() => wallDraft().items?.[0]?.role).toBe('key')
-  await keyRole.uncheck()
+  await keyRole.click()
   await expect.poll(() => wallDraft().items?.[0]).toMatchObject({ asset: 'brass_key' })
   await expect.poll(() => wallDraft().items?.[0]?.role).toBeUndefined()
 })
@@ -5797,7 +5798,6 @@ test('turns a character left, saves numbered versions and compares the newest wi
   await expect(facing.getByRole('button', { name: '오른쪽', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await facing.getByRole('button', { name: '왼쪽', exact: true }).click()
   await expect.poll(() => wallDraft().actors[0]?.facing).toBe('left')
-  await expect(picked().locator('.room-thumb canvas')).toHaveCSS('transform', /matrix\(-1/)
   // Only 「왼쪽」 is written: a room from before 보는 쪽 reads as drawn.
   await facing.getByRole('button', { name: '오른쪽', exact: true }).click()
   await expect.poll(() => Object.hasOwn(wallDraft().actors[0], 'facing')).toBe(false)
@@ -5809,6 +5809,7 @@ test('turns a character left, saves numbered versions and compares the newest wi
   const footer = room().locator('.read-bar')
   const compare = footer.getByRole('button', { name: /판과 견주기$|^견주기 닫기$/ })
   await expect(compare).toBeDisabled()
+  await openList(/^저장한 방$/)
   await expect(saved.getByRole('listitem')).toHaveText(['저장한 판 없음'])
   await save.click()
   await expect(saved.getByRole('listitem').first()).toContainText('1판')
@@ -5819,6 +5820,7 @@ test('turns a character left, saves numbered versions and compares the newest wi
   await expect(room().locator('.screen-head-status')).toContainText('저장한 방 1판')
   expect(JSON.parse(readFileSync(join(game, roomVersionsFolder(wallRoom), '1.json'), 'utf8')).actors[0].facing).toBe('left')
 
+  await openFine()
   await picked().getByRole('button', { name: '오른쪽 아래 칸으로' }).click()
   await expect.poll(() => wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [5, 3]))
   await expect(room().locator('.screen-head-status')).toContainText('저장한 방 1판 뒤로 1건 고침')
@@ -5858,7 +5860,7 @@ test('B14 shows a motion-only character import newer than the saved room', async
   await roomButton('놓기').click()
   await pickAsset(name)
   const actorCard = () => palette().getByRole('button', { name, exact: true })
-  await expect(actorCard()).toContainText('aixel 1번째 묶음')
+  await expect(actorCard()).toHaveAttribute('title', /aixel 1번째 묶음/)
   await wallClick([4, 3])
   await expect.poll(() => wallDraft().actors.some(actor => actor.asset === asset)).toBe(true)
   const save = roomButton('판으로 저장')
@@ -5887,7 +5889,7 @@ test('B14 shows a motion-only character import newer than the saved room', async
   await expect(save).toBeDisabled()
   await roomButton('놓기').click()
   await pickAsset(name)
-  await expect(actorCard()).toContainText('aixel 2번째 묶음')
+  await expect(actorCard()).toHaveAttribute('title', /aixel 2번째 묶음/)
   await expect(actorCard().getByText('새로 가져옴', { exact: true })).toBeVisible()
   const placement = wallDraft()
   await godotRow().getByRole('button', { name: '확인', exact: true }).click()
@@ -5895,7 +5897,7 @@ test('B14 shows a motion-only character import newer than the saved room', async
   expect(existsSync(version(2))).toBe(false)
   expect(wallDraft()).toEqual(placement)
   await expect(godotRow().getByText(/새로 가져옴/)).toHaveCount(0)
-  await expect(actorCard()).toContainText('aixel 2번째 묶음')
+  await expect(actorCard()).toHaveAttribute('title', /aixel 2번째 묶음/)
   await expect(actorCard().getByText('새로 가져옴', { exact: true })).toHaveCount(0)
   await openWallRoom()
   await expect(godotRow().getByText(/새로 가져옴/)).toHaveCount(0)
@@ -5936,6 +5938,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await godotRow().getByRole('button', { name: '남기기', exact: true }).click()
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
   await expect(godotRow().getByRole('button', { name: '문제 있음', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await openList(/^저장한 방$/)
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').first())
     .toContainText('장면 열었음 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
   await checks().getByRole('button', { name: '통행 확인', exact: true }).click()
@@ -6005,6 +6008,7 @@ test('keeps the pass check reachable after an earlier version was tried and the 
   await tryInGodot(2, undefined, true)
   await expect(godotRow().getByRole('button', { name: '문제 없음', exact: true })).toBeVisible()
   // The earlier version keeps its own record in the version list.
+  await openList(/^저장한 방$/)
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').nth(1)).toContainText('1판')
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').nth(1)).toContainText('직접 해 봄 · 문제 없음')
   const check = checks().getByRole('button', { name: '통행 확인', exact: true })
@@ -6193,10 +6197,9 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
 })
 
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {
-  // A side column with room to spare: the alert joins at the bottom and no card above it moves (W60d review 8).
+  // The alert lies over the stage: the room, the bars and the cards stay where they are (W60d review 8).
   await openLegacy()
-  const fixed = () => Promise.all([appBoard(), godotRow(), room().getByRole('region', { name: '고른 것', exact: true }),
-    room().getByRole('region', { name: '방에 놓은 것', exact: true }), room().getByRole('region', { name: '저장한 방', exact: true })]
+  const fixed = () => Promise.all([appBoard(), godotRow(), brushes(), room().getByRole('region', { name: '고른 지형', exact: true }), room().locator('.room-corner-buttons')]
     .map((locator) => locator.boundingBox()))
   await openTerrain()
   await lavaBrush().click()
@@ -6224,7 +6227,6 @@ test('shows an urgent alert under the fixed cards without moving them and points
     const actions = row.querySelector('.room-godot-actions')!.getBoundingClientRect()
     return actions.top >= status.bottom && actions.right <= row.getBoundingClientRect().right
   })).toBe(true)
-  await room().getByText('더 보기', { exact: true }).click()
   await expect(room().getByRole('button', { name: /^이름표 / })).toBeVisible()
 })
 
@@ -6250,6 +6252,8 @@ test('g5 keeps room version actions and layer controls within reach above and be
   expect(testInfo.errors).toHaveLength(0)
 
   await save.click()
+  // On a low window the list lies over the sun: close it.
+  await room().getByRole('button', { name: /^놓은 것 \d+개$/ }).click()
   await setBrightness('50')
   await expect(footer.getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
   await expect(compare).toBeInViewport(viewport)

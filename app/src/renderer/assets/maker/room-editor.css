@@ -326,3 +326,9 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-dock-tools h2 { margin: 0 6px 0 0; font-size: 13px; }
 .room-dock-tools p { margin: 0; }
 .room-dock-tools .room-pick-line { display: flex; align-items: center; gap: 8px; }
+
+/* 창이 아주 낮으면(크게 보기 200%) 방이 눌려 사라지지 않게 화면을 굴린다 (W163) */
+@media (max-height: 560px) {
+  .room-screen { overflow-y: auto; }
+  .room-screen .room-workspace { flex: none; height: 340px; }
+}

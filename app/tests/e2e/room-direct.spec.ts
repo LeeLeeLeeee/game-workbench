@@ -140,8 +140,9 @@ test('W163: 이미 만든 방을 열어 다른 것을 바꿔도 배경의 빛과
   publishBackground()
   const placed = importRoomBackground({ id: GAME, path: game, aixelLibrary: library }, name, ASSET)
   if (!placed.ok) throw new Error(placed.message)
+  writeFileSync(join(game, 'art/make', name, '05-map/pictures/near.png'), png(60, 40, [40, 60, 40, 255]))
   setRoom((now) => ({ ...now, brightness: 40, actors: [knight(200, 0, 'enemy')],
-    pictures: [{ ...placed.picture, lit: false, parallax: 0.4, repeat: 'x' }, { ...placed.picture, id: 'near', layer: 'front', lit: true, order: 1 }] }))
+    pictures: [{ ...placed.picture, lit: false, parallax: 0.4, repeat: 'x' }, { ...placed.picture, id: 'near', file: 'pictures/near.png', layer: 'front', lit: true, order: 1 }] }))
   const bytes = readFileSync(placementPath(game, name))
   const { pictures } = saved()
   await open()
