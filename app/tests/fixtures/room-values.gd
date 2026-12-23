@@ -189,3 +189,62 @@ func _order() -> Dictionary:
 					return asset
 			return "bush")
 	return result
+
+func _press(code: Key) -> void:
+	_key(code, true)
+	await _frames(2)
+	_key(code, false)
+	await _frames(2)
+
+func _talk() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		var seen := {}
+		await _open("talk-" + view)
+		var talk: Node = scene.talk
+		var swings := []
+		for play: Node in scene.fight.player_plays:
+			play.attack_frame.connect(func(_motion: String, _frame: int, _facing: Vector2) -> void: swings.append(1))
+		await _press(KEY_Z)
+		await _frames(10)
+		seen.far = {"line": talk.line, "swung": not swings.is_empty()}
+		await _frames(90) # A swing under way would hide what the next press does.
+		scene.player.position.x = 140.0
+		scene.fight.player.erase("mark_at")
+		await _frames(2)
+		await _press(KEY_Z)
+		seen.first = talk.line
+		swings.clear()
+		seen.stopped = paused
+		var places := [scene.player.position, scene.fight.enemies[0].node.position]
+		_key(KEY_RIGHT, true)
+		await _frames(30)
+		_key(KEY_RIGHT, false)
+		seen.stood = places == [scene.player.position, scene.fight.enemies[0].node.position]
+		seen.face = talk._face_side() > 0.0
+		# The hero stands 84 px high in a real game: the box keeps out of its whole height.
+		talk._hero_top = -84.0
+		await _press(KEY_UP)
+		var feet: Vector2 = scene.player.get_viewport().get_canvas_transform() * scene.player.global_position
+		seen.clear = not talk._box.get_rect().intersects(Rect2(feet - Vector2(20, 84), Vector2(40, 84)))
+		var long: String = talk.line
+		var presses := 0
+		var pages := ceili(float(talk._label.get_line_count()) / talk._label.max_lines_visible)
+		while talk.line == long and presses < 20:
+			await _press(KEY_UP)
+			presses += 1
+		seen.pages = presses == pages
+		seen.last = talk.line
+		_key(KEY_Z, true)
+		await _frames(10)
+		seen.held = {"line": talk.line, "paused": paused}
+		_key(KEY_Z, false)
+		await _frames(10)
+		seen.after = {"paused": paused, "chest": scene.objects._changing[0].done,
+			"swung": not swings.is_empty()}
+		await _press(KEY_Z)
+		seen.again = talk.line
+		await _open("talk-" + view)
+		seen.left = paused
+		result[view] = seen
+	return result

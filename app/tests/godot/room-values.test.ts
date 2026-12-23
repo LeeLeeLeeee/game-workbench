@@ -63,7 +63,8 @@ it('W159 E5: a closed tall door cannot be jumped over, and an old one still can'
   expect(seen.cells).toEqual([6, 7, 8])
 })
 
-it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold and opens their door', () => {
+/** The example knight with a swing on Z. */
+function swinger(): void {
   const knight = join(__dirname, '../../../examples/sprite-lab/assets/characters/knight')
   cpSync(knight, join(root, 'assets/characters/knight'), { recursive: true })
   write('assets/skills/skill-1/skill.json', JSON.stringify({
@@ -73,6 +74,10 @@ it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold an
       knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55, delivery: { kind: 'melee' } },
     hitboxes: [{ id: 'front', from: 1, to: 3, group: 1, box: { x: 0, y: -20, width: 30, height: 18 } }]
   }))
+}
+
+it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold and opens their door', () => {
+  swinger()
   write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
   const [red, green] = [[200, 0, 0, 255], [0, 200, 0, 255]]
   for (const [name, state, width] of [['chest', 'open', 32], ['jar', 'broken', 16], ['bare', 'broken', 16]] as const) {
@@ -170,4 +175,28 @@ it('W159: draws the hero of a side room over enemies, also ones that come in lat
   room('order-side', { view: 'side', ...extra })
   room('order-top-down', { view: 'top-down', pass: Array<string>(10).fill('.'.repeat(20)), ...extra })
   expect(run('order')).toEqual({ side: ['bush', 'bat', 'bat', 'hero', 'bush'], 'top-down': ['bush', 'bush', 'hero', 'bat', 'bat'] })
+})
+
+it('W159 J3: talks beside a character while the game stands still, and the press does nothing else', () => {
+  const extra = {
+    props: [{ name: 'chest', x: 9, y: 8, order: 0, change: { to: 'open' } }],
+    actors: [{ asset: 'knight', at: [40, 144], tag: 'player', scale: 1, order: 1 },
+      { asset: 'bat', at: [160, 144], tag: 'npc', scale: 1, order: 2, talk: { lines: ['안녕하세요.', '문은 '.repeat(60).trim(), '조심하세요.'], face: 'bat' } },
+      { asset: 'bat', at: [250, 144], tag: 'enemy', scale: 1, order: 3 }],
+    actorAssets: { knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] },
+      bat: { file: 'res://assets/bat/기준그림.png', size: [16, 16], anchor: [8, 16] } }
+  }
+  png('assets/bat/기준그림.png', 16, 16)
+  png('assets/chest/chest.png', 16, 16)
+  swinger()
+  write('assets/chest/prop.json', JSON.stringify({ image: 'chest.png', tileSize: 16, footprint: [1, 1], anchor: [8, 16] }))
+  room('talk-side', { view: 'side', ...extra })
+  room('talk-top-down', { view: 'top-down', pass: Array<string>(10).fill('.'.repeat(20)), ...extra })
+  const seen = run('talk')
+  for (const view of ['side', 'top-down']) {
+    expect.soft(seen[view], view).toEqual({
+      far: { line: '', swung: true }, first: '안녕하세요.', stopped: true, stood: true, clear: true, face: true, pages: true, last: '조심하세요.',
+      held: { line: '', paused: true }, after: { paused: false, chest: false, swung: false }, again: '안녕하세요.', left: false
+    })
+  }
 })

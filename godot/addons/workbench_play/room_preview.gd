@@ -9,6 +9,7 @@ const TopFight = preload("top_fight.gd")
 const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const RoomSpawns = preload("room_spawns.gd")
+const RoomTalk = preload("room_talk.gd")
 const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
@@ -58,7 +59,9 @@ var screen_hud: ScreenHud
 ## Pickups and switches (room_objects.gd, W60f).
 var objects: RoomObjects
 ## Enemies that come in one after another (room_spawns.gd, W159).
-var spawns := RoomSpawns.new()
+var spawns: RoomSpawns
+## Talking to the characters of the room (room_talk.gd, W159).
+var talk: RoomTalk
 ## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
 var links: RoomLinks
 ## Rooms seen from above: where touching a hazard cell puts the player back (side rooms keep side_body.start).
@@ -278,6 +281,9 @@ func _ready() -> void:
 			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
+	spawns = RoomSpawns.new()
+	spawns.name = "RoomSpawns"
+	add_child(spawns)
 	var room_links := RoomLinks.new()
 	links = room_links
 	room_links.add_arriving_player(data, get_tree(), scene_file_path)
@@ -339,8 +345,6 @@ func _ready() -> void:
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
 	game_canvas.add_child(fight)
 	fight.start(self, data, placed)
-	spawns.name = "RoomSpawns"
-	add_child(spawns)
 	var screen_layout := ScreenLayout.read()
 	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss):
 		if life != null and screen_layout.has("health"):
@@ -357,6 +361,13 @@ func _ready() -> void:
 	objects.setup(self, room, data, placed, room_links)
 	if not objects.hint.is_empty():
 		controls += (" · " if not controls.is_empty() else "") + objects.hint
+	talk = RoomTalk.new()
+	talk.name = "RoomTalk"
+	add_child(talk)
+	if player != null:
+		talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top)
+	if not talk.hint.is_empty():
+		controls += (" · " if not controls.is_empty() else "") + talk.hint
 	var lines: Array[String] = []
 	if not controls.is_empty():
 		lines.append(controls)
