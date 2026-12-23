@@ -240,7 +240,8 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
   const work = page.getByRole('region', { name: '스킬 화면' })
-  await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
+  const agent = work.locator('.view-bar').getByRole('button', { name: '에이전트', exact: true })
+  if (await agent.getAttribute('aria-pressed') !== 'true') await agent.click()
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByLabel('에이전트에게 맡길 것').fill('경직을 500ms로 늘려 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()
