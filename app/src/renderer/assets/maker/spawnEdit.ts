@@ -1,4 +1,4 @@
-import { MAX_SPAWNS, SPAWN_GAP, type MapSpawn } from '../../../shared/maker/map'
+import { canTalk, MAX_SPAWNS, SPAWN_GAP, type MapSpawn } from '../../../shared/maker/map'
 import type { RoomPlacement } from '../../../shared/maker/room'
 
 type Actor = RoomPlacement['actors'][number]
@@ -9,9 +9,9 @@ export const withSpawn = (actor: Actor, spawn: MapSpawn): Actor => ({ ...actor, 
 
 export const newSpawn = (asset: string): MapSpawn => ({ list: [asset], gapMs: 2000 })
 
-/** Another role: enemies come one after another at a 등장 위치 only. */
-export function withActorTag({ spawn, ...actor }: Actor, tag: string): Actor {
-  const next = { ...actor, tag }
+/** Another role: enemies come one after another at a 등장 위치 only, and who fights does not talk. */
+export function withActorTag({ spawn, talk, ...actor }: Actor, tag: string): Actor {
+  const next = { ...actor, tag, ...(talk && canTalk(tag) && { talk }) }
   return tag === 'spawn' ? withSpawn(next, spawn ?? newSpawn(actor.asset)) : next
 }
 

@@ -1245,6 +1245,7 @@ test('compares a placed character with the game height and shows its saved scale
   writeFileSync(placementPath(game, legacyRoom), JSON.stringify(saved))
   await restart()
   await expect(roomCanvas()).toBeVisible()
+  await openList()
   await room().getByRole('button', { name: 'knight · 칸 (7, 5)', exact: true }).click()
   await openDetail()
   await expect(pickedRow('배치 배율')).toContainText('1.25배')
@@ -1283,6 +1284,8 @@ test('keeps nearby character labels apart when selecting characters and toggling
     await pickAsset('knight')
     await page.mouse.click(...await cell(oldSettings, [...point]))
   }
+  await roomCanvas().press('Escape')
+  await roomButton('이름표 끔').click()
   const names = room().locator('.room-name-tag[data-actor-label]')
   const sizes = room().locator('.room-size-label')
   const allLabels = room().locator('[data-actor-label]')

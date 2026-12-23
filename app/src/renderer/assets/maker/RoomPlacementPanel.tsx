@@ -1,12 +1,13 @@
 import { isFighter } from './RoomFighterControls'
 import { StageValue } from './RoomStageParts'
+import { RoomTalk } from './RoomTalk'
 import { RoomSpawnLine } from './RoomSpawnLine'
 import { newSpawn, withActorTag, withSpawn } from './spawnEdit'
 import { changeBy, changedBy, changeTo, withHits, withPropChange } from './propChangeEdit'
 import { PROP_STATE_NAMES, propSizeLabel, type PropChange, type PropState } from '../../../shared/maker/prop'
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { MapExit, MapFacing, MapPass } from '../../../shared/maker/map'
+import { canTalk, type MapExit, type MapFacing, type MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
 import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
@@ -191,6 +192,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   const setActor = (patch: Partial<RoomPlacement['actors'][number]>) => change({
     ...map, actors: map.actors.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
+  const [talking, setTalking] = useState(false)
   if (!prop && !actor && !pickup) return null
   const name = prop?.name ?? actor?.asset ?? pickup?.asset ?? ''
   const states = prop && room.props[prop.name]?.states
@@ -237,10 +239,16 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
       }}>원래대로</Button>}
       {flies && <span className="room-reason">나는 적 · 놓은 높이에 머묾</span>}
       {!full && another}
+      {actor && canTalk(actor.tag) && !actor.talk && <Button aria-pressed={talking} disabled={disabled} onClick={() => setTalking(!talking)}>말하기</Button>}
       <Button disabled={disabled} onClick={remove}>빼기</Button>
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
       {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
     </div>
+    {actor && canTalk(actor.tag) && (actor.talk || talking) && <RoomTalk talk={actor.talk} asset={actor.asset} room={room} disabled={disabled} change={(talk) => {
+      const { talk: _, ...rest } = actor
+      setTalking(false)
+      change({ ...map, actors: map.actors.map((value, index) => index === item.index ? { ...rest, ...(talk && { talk }) } : value) })
+    }} />}
     {detail && <div className="room-picked-body">
       {full && <div className="room-popup-row">{common}{another}</div>}
       <dl className="room-picked-rows">

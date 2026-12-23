@@ -3629,13 +3629,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               </span>
             })}
             {marksShown && layerOpacity('actor') > 0 && displayed.map((sprite) => {
-              const line = sprite.kind === 'actor' ? visual.actors[sprite.index]?.spawn : undefined
-              if (sprite.kind !== 'actor' || (!line && joining !== sprite.index)) return null
+              if (sprite.kind !== 'actor') return null
+              const { spawn: line, talk } = visual.actors[sprite.index] ?? {}
+              if (!line && !talk && joining !== sprite.index) return null
               const box = placementStageBox(sprite)
               return box && visibleBox(box) && <span key={`spawn:${sprite.index}`} className="room-holder" data-over={joining === sprite.index || undefined}
                 style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
                 {joining === sprite.index ? <span className="room-holder-note">차례에 넣기</span>
                   : line && <span className="room-held-mark room-spawn-mark" title="차례로 나오는 적">{line.list.length}마리 · {line.gapMs / 1000}초마다</span>}
+                {talk && <span className="room-held-mark" title={talk.lines[0]}>💬 {talk.lines.length}</span>}
               </span>
             })}
             {fighterPlain && pickAnchor && pickedActor && item && selectedSprite && (() => {
