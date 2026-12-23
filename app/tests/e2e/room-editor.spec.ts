@@ -2512,6 +2512,7 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   await placing()
   near(pixel(await screenshot()), knight)
   const items = room().getByRole('complementary', { name: '방 정보' })
+  await openList()
   await items.getByRole('button', { name: 'draft_cave_rock · 칸 (7, 5)', exact: true }).click()
   const [x, y] = roomPropFoot(readPlacement(game, legacyRoom), [9, 5], [1, 1])
   await setField('발밑 X', x)

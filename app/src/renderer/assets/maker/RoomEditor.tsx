@@ -3564,7 +3564,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {hoveredExit >= 0 && layerOpacity('exit') > 0 ? exitTitle(map.exits[hoveredExit].id, hoveredExit)
                 : <>{hoveredCell.name} · <RoomPassLabel pass={hoveredCell.pass} /></>}
             </StageTag>}
-            {nameTags && actorMarks.map(({ sprite, box }) => visibleBox(box) && <span key={`body:${sprite.index}`} data-actor-body="" className="room-actor-body"
+            {actorMarks.map(({ sprite, box }) => visibleBox(box) && <span key={`body:${sprite.index}`} data-actor-body="" className="room-actor-body"
               style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />)}
             {actorMarks.map(({ sprite, actor, box }) => visibleBox(box) &&
               <span key={`name:${sprite.index}`} className="room-name-tag" data-actor-label=""
