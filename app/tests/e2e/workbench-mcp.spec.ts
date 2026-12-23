@@ -1,5 +1,5 @@
 import { DEFAULT_COMBAT } from '../../src/shared/combat'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { MCP_TOOL_NAMES } from '../../src/shared/mcpCatalog'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters')
@@ -38,8 +39,7 @@ async function call(name: string, args: Record<string, unknown> = {}): Promise<C
 const get = (value: unknown, ...path: (string | number)[]): unknown => path.reduce<unknown>((at, key) => (typeof at === 'object' && at !== null ? Reflect.get(at, key) : undefined), value)
 
 async function launch(): Promise<void> {
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))

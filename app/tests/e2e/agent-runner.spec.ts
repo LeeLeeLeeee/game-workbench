@@ -1,8 +1,9 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 
 const APP_DIR = join(__dirname, '..', '..')
 const REPO = join(APP_DIR, '..')
@@ -26,9 +27,7 @@ test.beforeAll(async () => {
     agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, agyPath: FAKE, autoContinue: false, notify: false }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })

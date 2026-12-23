@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,6 +9,7 @@ import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { launchApp } from '../fixtures/launch'
 import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, placementPath, prepareRevisedRoom, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
@@ -37,9 +38,7 @@ const roomTest = test.extend<{ room: { game: string; start: (onStart?: (app: Ele
         agents: MANUAL_AGENTS, last: { gameId: 'room', tab: 'todo', item: null } }
       writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
       await use({ game, start: async (onStart) => {
-        const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-          entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-        app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+        app = await launchApp(userData)
         await onStart?.(app)
         return app.firstWindow()
       } })

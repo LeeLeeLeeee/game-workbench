@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SavedInput } from '../../src/shared/contracts/gym'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const APP_DIR = join(__dirname, '..', '..')
 const KNIGHTS = join(APP_DIR, '..', 'examples/pixel-knights')
@@ -31,9 +32,7 @@ test.beforeEach(async () => {
   const config: AppConfig = { games: [{ id: 'logic', path: game, name: 'Logic', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS,
     last: { gameId: 'logic', tab: 'gym', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-    entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()

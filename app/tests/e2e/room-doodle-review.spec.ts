@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +12,7 @@ import { roomDoodleAttachmentPaths, type RoomDoodleRevision } from '../../src/sh
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const APP_DIR = join(__dirname, '..', '..')
 const CHAR = 'doodle_room'
@@ -191,11 +192,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
   symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
   symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  }
-  app = await electron.launch({ args: ['.'], cwd: testApp, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData, { cwd: testApp })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   page.setDefaultTimeout(20_000)

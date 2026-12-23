@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newSkill } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 
 const appDir = join(__dirname, '../..')
 const example = join(appDir, '../examples/sprite-lab')
@@ -59,10 +60,8 @@ test('keeps import wiring available in a connected game and requires a current a
       agents: { defaultAgent: 'claude', claudePath: null, codexPath: null, autoContinue: false, notify: false },
       last: { gameId: 'fixture', tab: 'skills', item: null } } satisfies Partial<AppConfig>
     writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-    const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-      entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
     async function launch() {
-      app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+      app = await launchApp(userData)
       const window = await app.firstWindow()
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
       return window

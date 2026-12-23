@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig, GameEntry } from '../../src/shared/types'
 import { sha256File } from '../../src/main/infra/jsonStore'
+import { launchApp } from '../fixtures/launch'
 import { registeredRoomPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -47,8 +48,7 @@ async function launch(entry: Partial<GameEntry> = {}): Promise<void> {
   mkdirSync(userData, { recursive: true })
   const config: AppConfig = { games: [{ id: 'map', path: game, name: 'Map', godotPath: null, ...entry }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'map', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
-  app = await electron.launch({ args: [appDir], env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await size(1440, 900)
   await page.getByRole('navigation').getByRole('button', { name: '방', exact: true }).click()

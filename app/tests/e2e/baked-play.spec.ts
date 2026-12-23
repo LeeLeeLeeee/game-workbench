@@ -9,7 +9,7 @@ import { bakeEffect } from '../../src/main/assets/effectBake'
 import { combatLayerOptions } from '../../src/renderer/gym/combatPlayback'
 import type { CombatEvent } from '../../src/shared/arena'
 import { displayRect, type DisplayRect } from '../../src/shared/display'
-import { newEffectLayer, newSkill, skillDefinition, TEMPLATES, type SheetSpec, type SkillEffect } from '../../src/shared/playAssets'
+import { newEffectLayer, newSkill, type SheetSpec, type SkillEffect } from '../../src/shared/playAssets'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''

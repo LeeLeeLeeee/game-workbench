@@ -1,5 +1,5 @@
 // 게임에서 빼기 (W184): a used asset shows where, an unused one goes at once, and both ways back put it as it was.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,7 @@ import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { fixturePng } from '../fixtures/png'
 import { copyRoomExample, legacyRoom, registeredRoomPath } from '../fixtures/rooms'
@@ -77,9 +78,7 @@ test.beforeAll(async () => {
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'removal', path: game, name: 'Removal', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'removal', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })

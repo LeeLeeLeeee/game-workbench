@@ -1,13 +1,14 @@
 // Asset tab stage layout at the default 1440×960 window: every 배율 option keeps the canvas inside the stage
 // and clear of the overlays (the captions and 실제 크기), using each asset's own manifest.
 // No Godot needed: fixtures live in temporary game folders.
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { captureDir } from '../fixtures/test-run'
 import { closeAssetPictures, openAssetPictures, toAssetPictures } from '../fixtures/asset-pictures'
 
@@ -131,10 +132,7 @@ test.beforeAll(async () => {
   const config: AppConfig = { games, godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: 'knight' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   mkdirSync(SHOTS, { recursive: true })
-
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })

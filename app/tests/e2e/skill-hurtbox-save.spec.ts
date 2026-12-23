@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +6,7 @@ import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 import type { FrameBox } from '../../src/shared/combat'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const appDir = join(__dirname, '..', '..')
 const characters = join(appDir, '..', 'examples', 'sprite-lab', 'assets', 'characters')
@@ -36,9 +37,7 @@ test('a new hurt-box edit hides the last success and keeps a failed edit ready t
       godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'g', tab: 'skills', item: null }
     }
     writeJson(join(userData, 'config.json'), config)
-    const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-      entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-    app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+    app = await launchApp(userData)
     const page = await app.firstWindow()
     const sheet = page.getByRole('region', { name: '스킬 화면' })
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()

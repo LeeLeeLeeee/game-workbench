@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
+import { launchApp } from '../fixtures/launch'
 import { openAssetPictures } from '../fixtures/asset-pictures'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -32,8 +33,7 @@ test.beforeEach(async () => {
   mkdirSync(join(root, 'user'))
   writeFileSync(join(root, 'user/config.json'), JSON.stringify({ games: [{ id: 'fixture', path: game, name: '시험', godotPath: '/usr/bin/true' }], godotPath: null,
     agents: MANUAL_AGENTS, last: { gameId: 'fixture', tab: 'skills', item: null } }))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: join(root, 'user') } })
+  app = await launchApp(join(root, 'user'))
   page = await app.firstWindow()
 })
 test.afterEach(async () => {

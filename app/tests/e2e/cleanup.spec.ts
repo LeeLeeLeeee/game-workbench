@@ -1,12 +1,12 @@
 // 정리 (2026-11-24): the agents' leftover folders by kind, the suggested ones ticked, sent to the trash by the user.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
-const APP_DIR = join(__dirname, '..', '..')
 const LEFTOVER = '11111111-1111-4111-8111-111111111111'
 let root = ''
 let game = ''
@@ -41,9 +41,7 @@ test.beforeAll(async () => {
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'cleanup', path: game, name: 'Cleanup', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'cleanup', tab: 'cleanup', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, TZ: 'Asia/Seoul' } })
+  app = await launchApp(userData, { env: { TZ: 'Asia/Seoul' } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })

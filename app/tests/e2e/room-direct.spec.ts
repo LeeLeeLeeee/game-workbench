@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,7 @@ import { importRoomBackground } from '../../src/main/maker/roomBackground'
 import { createBlankRoom, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { copyRoomExample, placementPath, readPlacement, registeredRoomPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
@@ -78,8 +79,7 @@ async function open() {
   const config: AppConfig = { games: [{ id: GAME, path: game, name: 'Direct', godotPath: null, aixelLibrary: library }], godotPath: null,
     agents: MANUAL_AGENTS, last: { gameId: GAME, tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '--force-color-profile=srgb', '.'], cwd: APP_DIR,
-    env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined)), WB_USER_DATA: userData } })
+  app = await launchApp(userData, { args: [`--user-data-dir=${userData}`, '--force-color-profile=srgb'] })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))

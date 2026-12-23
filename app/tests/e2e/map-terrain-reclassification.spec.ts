@@ -1,5 +1,5 @@
 import { legacyStaticSpec } from '../fixtures/maker'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +12,7 @@ import { newSpec } from '../../src/shared/maker/spec'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const APP_DIR = join(__dirname, '..', '..')
 const ROOM = 'painted_room'
@@ -91,7 +92,7 @@ function fixture(root: string) {
 
 test('compares tileset classification and keeps existing and new paint through apply and confirmation', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-terrain-comparison-'))
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let app: ElectronApplication | undefined
   try {
     const { room, userData } = fixture(root)
     const testApp = join(root, 'app')
@@ -101,8 +102,7 @@ test('compares tileset classification and keeps existing and new paint through a
     cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
     symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
     symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
-    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
-    app = await electron.launch({ args: ['.'], cwd: testApp, env: { ...env, WB_USER_DATA: userData } })
+    app = await launchApp(userData, { cwd: testApp })
     const page = await app.firstWindow()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${ROOM}"]`).click()
     const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
