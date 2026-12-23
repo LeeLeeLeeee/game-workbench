@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { AppConfig, AssetManifest, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { captureDir } from '../fixtures/test-run'
+import { toAssetPictures } from '../fixtures/asset-pictures'
 
 const GODOT = requirePrereqs('godot').godot ?? ''
 // Playwright compiles specs to CommonJS, so __dirname (not import.meta) is available.
@@ -108,6 +109,7 @@ test.afterAll(async () => {
 
 test('asset tab: motion checks and 확인 badge', async () => {
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
+  await toAssetPictures(page)
 
   // The attack has 5 selectable frames where 6 are expected, so the frame-count check fails.
   const attackRow = page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ })

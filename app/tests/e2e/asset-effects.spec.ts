@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
+import { closeAssetPictures, openAssetPictures } from '../fixtures/asset-pictures'
 
 // 에셋 효과 F1 (docs/design/asset-effects/impl-plan.md): the 효과 tab on temp copies of sprite-lab's registered assets.
 
@@ -73,10 +74,9 @@ test.afterAll(async () => {
 })
 
 const open = async (name: string): Promise<void> => {
-  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
-  await expect(page.getByRole('region', { name: '게임에 넣은 에셋' })).toBeVisible()
+  await openAssetPictures(page, name)
 }
-const back = (): Promise<void> => page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).first().click()
+const back = (): Promise<void> => closeAssetPictures(page)
 
 test('a character motion keeps its own effects, saved as they change, and the pictures stay as they were', async ({}, testInfo) => {
   const before = { png: hash(join(chars, 'bat_cave/walk.png')), aseprite: hash(join(chars, 'bat_cave/walk.aseprite')) }

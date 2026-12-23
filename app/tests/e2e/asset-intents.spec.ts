@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { LabEntry } from '../../src/shared/lab'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
+import { closeAssetPictures, openAssetPictures, toAssetPictures } from '../fixtures/asset-pictures'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters/bat_cave')
@@ -56,6 +57,7 @@ test.beforeAll(async () => {
   app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+  await toAssetPictures(page)
 })
 
 test.afterAll(async () => {
@@ -192,16 +194,16 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^기준 그림/ }).click()
   await expect(reference).toHaveCount(0)
   await expect(intent).not.toContainText('→')
-  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
-  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:legacy"]').click()
+  await closeAssetPictures(page)
+  await openAssetPictures(page, 'legacy')
   await expect(page.getByRole('heading', { name: 'legacy', exact: true })).toBeVisible()
   await expect(player.locator('.as-reference')).toHaveCount(0)
   await expect(intent).not.toContainText('→')
 })
 
 test('sparse key poses show the correct source cell and distinguish intermediate frames without a Base image', async () => {
-  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
-  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:poses_only"]').click()
+  await closeAssetPictures(page)
+  await openAssetPictures(page, 'poses_only')
   await expect(page.getByRole('heading', { name: 'poses_only', exact: true })).toBeVisible()
   const player = page.getByRole('main', { name: '그림 작업 공간' })
   const frames = player.getByRole('group', { name: '컷', exact: true })

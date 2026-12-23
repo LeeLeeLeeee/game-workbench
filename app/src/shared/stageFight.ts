@@ -46,7 +46,6 @@ export interface StageBody {
   casts: StageCast[]
   event: { kind: 'land' | 'hit' | 'defeat'; ms: number } | null
   moving: boolean
-  travelMs: number
   flashMs: number
   safeMs: number
   restMs: number
@@ -67,7 +66,7 @@ export interface StageWorld {
 }
 
 export function stageBody(fighter: StageFighter, x: number, facing: 1 | -1): StageBody {
-  return { fighter, x, y: 0, vy: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, travelMs: 0, flashMs: 0,
+  return { fighter, x, y: 0, vy: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
     safeMs: 0, restMs: 0, home: x, homeY: 0, dir: facing, sees: false }
 }
 
@@ -247,7 +246,6 @@ function stepEnemy(world: StageWorld): void {
 }
 
 function stepClock(body: StageBody): void {
-  body.travelMs++
   body.flashMs = Math.max(0, body.flashMs - 1)
   body.safeMs = Math.max(0, body.safeMs - 1)
   if (!body.event) return
@@ -258,14 +256,11 @@ function stepClock(body: StageBody): void {
 /** One millisecond. `input.jump` and `input.skill` are asked for once. */
 export function stepStage(world: StageWorld, input: StageInput): void {
   const { hero, enemy } = world
-  const before = [hero.moving, enemy.moving]
   stepClock(hero)
   stepClock(enemy)
   stepHero(world, input)
   stepEnemy(world)
   stepCasts(world, hero, enemy)
   stepCasts(world, enemy, hero)
-  if (hero.moving !== before[0]) hero.travelMs = 0
-  if (enemy.moving !== before[1]) enemy.travelMs = 0
 }
 

@@ -1401,46 +1401,7 @@ test('re-review: the longest state line (옛 형식, no way, a proposal, no Godo
   await resize(1440, 960)
 })
 
-test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판정을 보여 준다', async () => {
-  await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: '새 스킬', exact: true }).click()
-  const form = page.getByRole('main', { name: '새 스킬' })
-  const stage = form.getByRole('region', { name: '처음 열리는 시험 배치' })
-  await form.getByLabel('새 스킬 캐릭터').selectOption('lava_shaman')
-  await expect(stage.locator('canvas')).toBeVisible()
-  const motion = form.getByLabel('새 스킬 동작')
-  await expect(motion.locator('option[value="attack"]')).toHaveText(/^공격 · /)
-  await expect(motion.locator('option[value="idle"]')).toHaveText(/^대기 · /)
-  const fixed = [form.getByLabel('새 스킬 캐릭터'), motion, form.getByLabel('새 스킬 이름'), stage]
-  const positions = await Promise.all(fixed.map((element) => element.boundingBox()))
-  expect(positions.every(Boolean)).toBe(true)
-  for (const [way, caption, shape] of [
-    ['직접 때림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-attack-box'],
-    ['돌진해서 때림', '1 피격자 · 돌진 끝 안 · 2 피격자 · 바로 밖', '.pa-dash'],
-    ['날려서 맞힘', '1 피격자 · 벽 뒤', '.pa-wall'],
-    ['바닥에 깔림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-area']
-  ]) {
-    const option = form.getByRole('radio', { name: new RegExp(way) })
-    const mark = option.getByText('· 고름')
-    await expect(mark).toBeHidden()
-    const optionBox = await option.boundingBox()
-    expect(optionBox!.height).toBeGreaterThanOrEqual(36)
-    await option.click()
-    await expect(option).toBeChecked()
-    await expect(mark).toBeVisible()
-    expect(await option.boundingBox()).toEqual(optionBox)
-    await expect(stage.locator('.pa-trial-caption')).toContainText(caption)
-    expect(await Promise.all(fixed.map((element) => element.boundingBox()))).toEqual(positions)
-    await expect(stage.locator(shape)).toHaveCount(1)
-    expect(await stage.locator(shape).evaluate((element) => (element as SVGGeometryElement).getTotalLength())).toBeGreaterThan(0)
-    await expect(stage.locator('svg image')).toHaveCount(2)
-    await expect(stage.locator('.pa-target-boxes')).toHaveCount(way === '날려서 맞힘' ? 1 : 2)
-    await expect(stage.locator('svg text')).toHaveCount(0)
-  }
-  await form.getByRole('button', { name: '그만두기' }).click()
-})
-
-test('saves delivery settings when creating and editing skills', async () => {
+test('saves delivery settings when editing skills of each way of attacking', async () => {
   await menu('스킬·이펙트').click()
   const skills = join(game, 'assets/skills')
   const updateNumber = async (scope: Locator, name: string, value: string): Promise<void> => {
@@ -1448,27 +1409,20 @@ test('saves delivery settings when creating and editing skills', async () => {
     await field.fill(value)
     await field.press('Enter')
   }
-  for (const [kind, way, label, initial, edited, expected] of [
-    ['projectile', '날려서 맞힘', '투사체 속도 (px/s)', '225', '310', { delivery: { kind: 'projectile', speed: 310, pierce: false, radius: 21 } }],
-    ['area', '바닥에 깔림', '범위 유지 시간 (ms)', '720', '940', { delivery: { kind: 'area', lifetimeMs: 940, radius: 55 } }],
-    ['dash', '돌진해서 때림', '돌진 거리 (px)', '62', '85', { delivery: { kind: 'dash' }, dashDistance: 85 }]
+  for (const [kind, label, initial, edited, combat, expected] of [
+    ['projectile', '투사체 속도 (px/s)', '225', '310', { delivery: { speed: 225, pierce: true, radius: 14 } }, { delivery: { kind: 'projectile', speed: 310, pierce: false, radius: 21 } }],
+    ['area', '범위 유지 시간 (ms)', '720', '940', { delivery: { lifetimeMs: 720, radius: 40 } }, { delivery: { kind: 'area', lifetimeMs: 940, radius: 55 } }],
+    ['dash', '돌진 거리 (px)', '62', '85', { delivery: {}, dashDistance: 62 }, { delivery: { kind: 'dash' }, dashDistance: 85 }]
   ] as const) {
-    await page.getByRole('button', { name: '새 스킬', exact: true }).click()
-    const form = page.getByRole('main', { name: '새 스킬' })
     const name = `공격 방식 시험 ${kind}`
-    await form.getByRole('radio', { name: new RegExp(way) }).click()
-    await form.getByLabel('새 스킬 캐릭터').selectOption('lava_shaman')
-    await updateNumber(form, label, initial)
-    const radius = kind === 'projectile' ? ['14', '21'] : kind === 'area' ? ['40', '55'] : null
-    if (radius) await updateNumber(form, '판정 반경 (px)', radius[0])
-    if (kind === 'projectile') await form.getByRole('checkbox', { name: '투사체 관통' }).check()
-    await form.getByLabel('새 스킬 이름').fill(name)
-    await form.getByRole('button', { name: '스킬 만들기', exact: true }).click()
+    const made = newSkill(`way-${kind}`, name, 'lava_shaman', 'attack', 8, 4, kind)
+    const file = join(skills, made.id, 'skill.json')
+    mkdirSync(join(skills, made.id))
+    writeFileSync(file, JSON.stringify(skillDefinition({ ...made, combat: { ...made.combat!, ...combat, delivery: { ...made.combat!.delivery!, ...combat.delivery } } })))
+    await menu('스킬·이펙트').click()
+    await assetCard(name).click()
     await expect(sheet().getByRole('heading', { level: 1, name })).toBeVisible()
-    const file = readdirSync(skills).map((id) => join(skills, id, 'skill.json')).find((path) => read<SkillFile>(path).name === name)
-    if (!file) throw new Error(`Missing saved skill: ${name}`)
-    expect(read<SkillFile>(file).combat).toMatchObject(kind === 'dash' ? { delivery: { kind }, dashDistance: 62 }
-      : { delivery: kind === 'projectile' ? { kind, speed: 225, pierce: true, radius: 14 } : { kind, lifetimeMs: 720, radius: 40 } })
+    const radius = kind === 'projectile' ? ['14', '21'] : kind === 'area' ? ['40', '55'] : null
     await sideTab('값')
     const values = sheet().getByRole('region', { name: '값 직접 고치기' })
     await values.getByRole('button', { name: /^기본/ }).click()

@@ -180,7 +180,7 @@ export function CombatLab({ gameId, playLocation, start, onPlayAsset, onExperime
     <div className="as-message">{body}</div>
   </div>
   if (!plays) return shell(<p role="status" className="caption">{message || <><Spinner />등록 에셋 읽는 중…</>}</p>)
-  if (!skill || !bundle) return shell(<><h2 className="h-section">스킬 없음</h2><p className="secondary">스킬·이펙트 → 새 스킬</p></>)
+  if (!skill || !bundle) return shell(<><h2 className="h-section">스킬 없음</h2><p className="secondary">에셋 → 캐릭터 → 동작을 키나 거리 띠에 놓기</p></>)
 
   const target = assets[targetName] ?? null
   const kind: RunKind = scene.arena ? 'arena' : 'once'

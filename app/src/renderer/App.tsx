@@ -415,7 +415,7 @@ export function App() {
           {assets(shownRoute, false)}
         </RoomEditorActive.Provider>}
         {!error && game?.pathExists && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
-          initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} character={skillsEntry.character} onCharacter={toCharacter} experimentFocus={experimentFocus}
+          initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} character={skillsEntry.character} onCharacter={toCharacter} onNewSkill={(name) => name === null ? toAssets(null) : toCharacter(name)} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
         {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
         {!error && game?.pathExists && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}

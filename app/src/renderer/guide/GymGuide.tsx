@@ -176,7 +176,7 @@ export function GymGuide({ onOpen }: { onOpen?: (target: MenuTarget) => void }) 
       </details>
       <details className="guide-details"><summary>자주 막히는 상황과 다음 행동</summary>
         <div className="guide-troubles">
-          <div><b>스킬이 목록에 없음</b><span>“스킬·이펙트” → “새 스킬”로 먼저 만들기 · 위 게임 선택 확인 · 용암 예제는 Sprite Lab 전용</span></div>
+          <div><b>스킬이 목록에 없음</b><span>에셋 → 캐릭터 → 동작을 키나 거리 띠에 놓아 먼저 만들기 · 위 게임 선택 확인 · 용암 예제는 Sprite Lab 전용</span></div>
           <div><b>Space·방향키가 안 먹음</b><span>“직접 조작해 기록하기” → 장면 한 번 누르기 · 숫자 칸에 커서가 있으면 키가 그 칸에 들어감</span></div>
           <div><b>맞은 것 같은데 HP가 그대로</b><span>“공격·피격 범위 보기” → 아래 접촉 기록 · 벽에서 소멸, 무적, 최대 타수 다 씀 중 무엇인지</span></div>
           <div><b>밀림·반응이 예상과 다름</b><span>대상의 저항과 방어 상태부터 · 자세한 피격 동작은 “한 번 맞히기”에서, 맵 전투의 경직과 따로</span></div>

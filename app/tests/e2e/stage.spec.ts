@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
 import { captureDir } from '../fixtures/test-run'
+import { closeAssetPictures, openAssetPictures, toAssetPictures } from '../fixtures/asset-pictures'
 
 const APP_DIR = join(__dirname, '..', '..')
 const EXAMPLES = join(APP_DIR, '..', 'examples')
@@ -146,6 +147,7 @@ test.afterAll(async () => {
 test('sprite-lab frames: every 배율 fits the stage, overlays stay off the sprite', async () => {
   const manifest = JSON.parse(readFileSync(join(root, 'sprite-lab/assets/characters/knight/asset.json'), 'utf8')) as AssetManifest
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
+  await toAssetPictures(page)
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ }).click()
   await checkScales('sprite-lab', manifest.motions.attack.frameWidth!, manifest.motions.attack.frameHeight!)
 })
@@ -163,7 +165,7 @@ test('32px frames keep 4배 / 6배 / 8배, all clear of the overlays', async () 
   await game.press('ArrowDown')
   await game.press('Enter')
   await expect(game).toHaveValue(/^Pixel Knights/)
-  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:knight"]').click()
+  await openAssetPictures(page, 'knight')
   await expect(page.getByText(/· 32×32 · /)).toBeVisible()
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ }).click()
   expect(await checkScales('pixel-knights', 32)).toEqual(['4배', '6배', '8배'])
@@ -195,7 +197,7 @@ test('32px frames keep 4배 / 6배 / 8배, all clear of the overlays', async () 
 test('the same game displays a rectangular asset using its own frame layout and pixels', async () => {
   await page.getByRole('combobox', { name: '게임', exact: true }).click()
   await page.getByRole('option', { name: /^Sprite Lab/ }).click()
-  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:rectangular"]').click()
+  await openAssetPictures(page, 'rectangular')
   await expect(page.getByText(/· 96×84 · /)).toBeVisible()
   await expect(page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ })).toContainText('2컷')
   const player = page.getByRole('main', { name: '그림 작업 공간' })
@@ -216,8 +218,8 @@ test('the same game displays a rectangular asset using its own frame layout and 
 })
 
 test('missing metadata preserves the whole image and game settings have no shared frame controls', async () => {
-  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
-  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:unknown"]').click()
+  await closeAssetPictures(page)
+  await openAssetPictures(page, 'unknown')
   await expect(page.getByText(/· 96×84 · /)).toBeVisible()
   await expect(page.getByText('프레임 정보 없음 · 원본 전체 표시', { exact: false })).toBeVisible()
   await expect(page.getByRole('region', { name: '자동 검사' }).getByText('기준 없음', { exact: true })).toHaveCount(2)
@@ -238,8 +240,8 @@ test('palette colors share one compact layout and keep pixel highlighting inside
   let colorSize: { width: number; height: number } | null = null
   // The heading shows asset.json's displayName when there is one.
   for (const [name, title] of [['knight', 'knight'], ['slime_lava', '용암 슬라임']] as const) {
-    await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
-    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
+    await closeAssetPictures(page)
+    await openAssetPictures(page, name)
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     const palette = page.getByRole('region', { name: '팔레트', exact: true })
     const colors = palette.locator('.swatches').getByRole('button')
@@ -316,8 +318,8 @@ test('the baseline palette is visible beside used colors and follows edits in ga
 })
 
 test('10 frames: the time band keeps a piece over each cell; notes or none keep one stage height', async () => {
-  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
-  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:paced"]').click()
+  await closeAssetPictures(page)
+  await openAssetPictures(page, 'paced')
   const motions = page.getByRole('navigation', { name: '동작' })
   const stage = page.getByRole('main', { name: '그림 작업 공간' }).locator('.as-stage')
   // V1 review P2-9: past 8 frames the row scrolls sideways by itself and the band's pieces are as wide as the cells.

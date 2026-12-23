@@ -9,13 +9,12 @@ import { errorText } from '../../input'
 import { Button, Icon, Spinner } from '../../ui'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { AssetLibrary } from '../AssetLibrary'
-import { PlayNew } from './PlayNew'
 import { SkillTable } from './SkillTable'
 import { EffectSheet } from '../../skills/EffectSheet'
 import { SkillSheet } from '../../skills/SkillSheet'
 
-/** An effect or skill to open; id null = a new skill (effects are made in aixel). */
-export type PlayOpen = { kind: 'effect'; id: string } | { kind: 'skill'; id: string | null; focusGameName?: boolean }
+/** An effect or skill to open. Effects are made in aixel, skills on a character's stage. */
+export type PlayOpen = { kind: 'effect'; id: string } | { kind: 'skill'; id: string; focusGameName?: boolean }
 
 function SkillImportNotices({ gameId, imports, working, onRequest }: {
   gameId: string; imports: SkillNamesImportSource[]; working: boolean; onRequest: (source: SkillNamesImportSource) => void
@@ -37,10 +36,12 @@ function SkillImportNotices({ gameId, imports, working, onRequest }: {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill library, each opened as one sheet (스킬 한 장 · 이펙트 한 장, 2026-11-15). */
-export function PlayLibrary({ gameId, initial, onCharacter, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
+export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
   gameId: string; initial: PlayOpen | null
   /** The first skill was opened from a character's stage: closing it goes back there. */
   onCharacter?: () => void
+  /** 새 스킬 is made on a character's stage: the hero's, else the first one's; null when the game has none. */
+  onNewSkill: (character: string | null) => void
   onOpenSettings: (tab?: 'assetFolder') => void
   onRequestMotion: RequestMotion
   /** 스킬·피격 실험 for this skill (the full scene editor). */
@@ -149,9 +150,19 @@ export function PlayLibrary({ gameId, initial, onCharacter, onOpenSettings, onCo
 
   const rows = list?.characters ?? []
   const back = (): void => { setPlay(null); void loadPlays(); void loadNames() }
+  const newSkill = async (): Promise<void> => {
+    let first: string | null = null
+    for (const { name } of rows.filter(isCharacter)) {
+      const view = await window.wb.getCharacter(gameId, name).catch(() => null)
+      if (!view?.motions.length) continue
+      if (view.role === 'player') return onNewSkill(name)
+      first ??= name
+    }
+    onNewSkill(first)
+  }
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
 
-  if (play === null) return <><AssetLibrary notice={error} onOpenAssetFolder={() => onOpenSettings('assetFolder')} onNew={() => setPlay({ kind: 'skill', id: null })}
+  if (play === null) return <><AssetLibrary notice={error} onOpenAssetFolder={() => onOpenSettings('assetFolder')} onNew={() => void newSkill()}
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
     skillNotice={<>
       {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}
@@ -186,7 +197,6 @@ export function PlayLibrary({ gameId, initial, onCharacter, onOpenSettings, onCo
       </div>
     </dialog>}
   </>
-  if (play.id === null) return <PlayNew gameId={gameId} characters={rows.filter(isCharacter)} onRequestMotion={onRequestMotion} onClose={back} onCreated={(id) => open({ kind: 'skill', id })} />
   if (!plays) return <main className="detail-col placeholder" role="status"><Spinner />불러오는 중…</main>
   const effect = play.kind === 'effect' ? plays.effects.find((entry) => entry.id === play.id) : undefined
   const skill = play.kind === 'skill' ? plays.skills.find((entry) => entry.id === play.id) : undefined

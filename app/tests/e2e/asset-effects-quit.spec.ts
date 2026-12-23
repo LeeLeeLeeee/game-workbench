@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
+import { openAssetPictures } from '../fixtures/asset-pictures'
 
 // F1 re-review 2 P2-2: quitting the app while an effect save waits still saves it (temp copy of sprite-lab's bat_cave).
 
@@ -27,7 +28,7 @@ test('quitting right after an edit waits for the effect save', async () => {
     for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
     const app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
     const page = await app.firstWindow()
-    await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:bat_cave"]').click()
+    await openAssetPictures(page, 'bat_cave')
     const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
     await screen.getByRole('tab', { name: '효과' }).click()
     await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
