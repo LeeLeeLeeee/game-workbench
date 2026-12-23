@@ -1,3 +1,4 @@
+import { isFighter } from './RoomFighterControls'
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MapExit, MapFacing, MapPass } from '../../../shared/maker/map'
@@ -116,7 +117,7 @@ const steps = {
   flat: [['←', '왼쪽 칸으로', -1, 0], ['↑', '위 칸으로', 0, -1], ['↓', '아래 칸으로', 0, 1], ['→', '오른쪽 칸으로', 1, 0]]
 } as const
 
-export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote }: {
+export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies }: {
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
   /** The cell it stands on, or null outside the room. */
   cell: Point | null
@@ -128,6 +129,8 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   detail: boolean; onDetail: (open: boolean) => void
   /** Said once, right after placing a character or item (W65d). */
   placedNote?: string
+  /** 나는 적: it stays at the height it is placed at. */
+  flies?: boolean
 }) {
   const prop = item.kind === 'prop' ? map.props[item.index] : undefined
   const actor = item.kind === 'actor' ? map.actors[item.index] : undefined
@@ -170,6 +173,11 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
             onClick={() => setProp({ pass })}>{passes[pass]}</button>)}
       </span>}
       {prop && map.view === 'side' && <Button aria-pressed={!!prop.front} disabled={disabled} onClick={() => front(!prop.front)}>캐릭터 앞에</Button>}
+      {actor?.override && isFighter(actor.tag) && <Button className="room-own-reset" disabled={disabled} title="이 방에서 바꾼 값을 지우고 캐릭터 값을 씁니다" onClick={() => {
+        const { override: _, ...rest } = actor
+        change({ ...map, actors: map.actors.map((value, index) => index === item.index ? rest : value) })
+      }}>원래대로</Button>}
+      {flies && <span className="room-reason">나는 적 · 놓은 높이에 머묾</span>}
       <Button disabled={disabled} onClick={duplicate}>하나 더</Button>
       <Button disabled={disabled} onClick={remove}>빼기</Button>
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>

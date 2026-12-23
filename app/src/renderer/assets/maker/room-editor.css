@@ -48,6 +48,8 @@
 .room-palette-card:hover:not(:disabled) { border-color: var(--iron); }
 .room-palette-card:disabled { opacity: 0.5; cursor: default; }
 .room-screen .room-palette-card[aria-pressed="true"] { border-color: var(--room-accent); background: var(--graphite); }
+.room-palette-card { position: relative; }
+.room-palette-card .room-chip { position: absolute; top: 4px; left: 4px; }
 .room-palette-card .room-thumb img { display: block; max-width: 96px; height: 48px; object-fit: contain; }
 .room-thumb-empty { width: 72px; height: 48px; color: var(--fog); font-size: 11px; }
 .room-dock-line { flex: none; align-self: stretch; display: grid; place-items: center; margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--iron); color: var(--fog); font-size: 12px; writing-mode: vertical-rl; }
@@ -102,9 +104,14 @@
 
 /* 고정 높이는 알림이나 저장 상태가 바뀌어도 무대가 움직이지 않게 합니다. */
 .room-stage-column { container-type: inline-size; }
-.room-godot {
-  flex: none; display: flex; align-items: center; gap: 6px 16px;
-  height: 64px; box-sizing: border-box; padding: 6px 12px; border-top: 1px solid var(--graphite);
+/* 아래 한 줄: 되돌리기와 저장, Godot에서 해 본 기록, 게임에 넣기. 좁은 창에서는 두 줄이고 높이는 늘 같습니다. */
+.room-bottom-bar { flex: none; display: flex; align-items: center; height: 48px; box-sizing: border-box; border-top: 1px solid var(--graphite); }
+.room-bottom-bar > .read-bar { flex: none; height: 100%; padding: 0 12px; border: 0; }
+.room-godot { flex: 1; display: flex; align-items: center; gap: 16px; height: 100%; min-width: 0; box-sizing: border-box; padding: 4px 12px; border-left: 1px solid var(--graphite); }
+@media (max-width: 1400px) {
+  .room-bottom-bar { flex-direction: column; align-items: stretch; height: 88px; }
+  .room-bottom-bar > .read-bar, .room-godot { height: 44px; }
+  .room-godot { flex: none; border: 0; }
 }
 .room-godot-status { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; max-height: 100%; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; }
@@ -115,10 +122,6 @@
 .room-godot-line .input { max-width: 100%; min-width: 0; height: auto; }
 .room-godot-line button, .room-godot-actions button { flex: none; min-height: 28px; height: auto; border-radius: 6px; white-space: normal; }
 .room-godot-actions { flex: none; display: flex; align-items: center; gap: 8px; }
-@container (max-width: 1000px) {
-  .room-godot { height: 92px; }
-  .room-godot-actions { flex-direction: column; align-items: stretch; gap: 4px; }
-}
 .room-unnamed-terrain summary { cursor: pointer; color: var(--fog); font-size: 12px; }
 
 .room-screen .room-side { gap: 10px; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; }
@@ -179,12 +182,12 @@
 .room-publish-rows dd { margin: 0; overflow-wrap: anywhere; }
 .room-version-actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .room-version-action { display: grid; }
+.room-bottom-bar .room-version-action { position: relative; }
+.room-bottom-bar .room-version-reason { position: absolute; inset: 100% 0 auto; min-height: 0; white-space: nowrap; }
 .room-version-actions button { min-width: 100px; justify-content: center; }
 .room-version-actions [role="status"] { min-width: 16ch; text-align: right; }
 .room-version-reason { min-height: 1lh; color: var(--fog); font-size: 11px; line-height: 15px; text-align: center; }
 .room-read-undo, .room-read-hint { color: var(--fog); font-size: 12px; }
-.room-screen .read-bar > .room-read-hint { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.room-read-hint > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-motion-status { flex: 0 0 auto; max-width: 100%; }
 .room-motion-status:empty { display: none; }
 
@@ -207,6 +210,12 @@
 .room-corner > * { pointer-events: auto; }
 .room-corner .room-card { width: 300px; box-sizing: border-box; max-height: min(320px, 60vh); overflow: auto; border: 1px solid var(--iron); }
 .room-corner .room-placed { height: 240px; }
+.room-hints { position: absolute; z-index: 4; left: 12px; bottom: 10px; display: grid; justify-items: start; gap: 4px; max-width: calc(100% - 340px); pointer-events: none; }
+.room-hints > * { max-width: 100%; box-sizing: border-box; margin: 0; padding: 2px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.78); color: var(--fog); font-size: 12px; }
+.room-hints > *:empty { display: none; }
+.room-hints > p { display: flex; gap: 10px; }
+.room-stage[data-panning], .room-stage[data-panning] * { cursor: grabbing !important; }
+.room-actor-body { position: absolute; visibility: hidden; }
 .room-corner-buttons { display: flex; gap: 6px; }
 .room-corner-buttons button { background: var(--charcoal); }
 .room-stage-alerts { position: absolute; z-index: 7; top: 44px; left: 12px; width: 300px; box-sizing: border-box; border: 1px solid var(--room-warn); }
@@ -236,3 +245,21 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 @keyframes room-picture-drift { from { transform: translateX(calc(-1 * var(--drift))); } to { transform: translateX(var(--drift)); } }
 .room-camera-preview { cursor: grab; touch-action: none; }
 .room-camera-preview:active { cursor: grabbing; }
+
+/* 고른 적의 체력, 빠르기, 알아채는 거리 (W163 E4). 이 방에서만 바꾼 값은 주황색입니다. */
+.room-screen { --room-own: #ff9d3b; }
+.room-value[data-own] { border-color: var(--room-own); color: var(--room-own); }
+.room-own-reset.btn { border-color: var(--room-own); color: var(--room-own); }
+.room-fighter-sight { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; fill: rgb(242 201 76 / 0.07); stroke: #f2c94c; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.room-fighter-sight[data-own] { fill: rgb(255 157 59 / 0.08); stroke: var(--room-own); }
+.room-fighter-edge, .room-fighter-end, .room-fighter-speed { position: absolute; padding: 0; border: 0; background: none; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.room-fighter-edge { width: 14px; margin-left: -7px; }
+.room-fighter-edge::before { content: ''; position: absolute; inset: 0 5.5px; background: var(--fighter, #f2c94c); }
+.room-fighter-hp { position: absolute; height: 8px; border: 1px solid #000; border-radius: 2px; background: #e5484d; pointer-events: none; }
+.room-fighter-hp[data-ticks] { background: repeating-linear-gradient(90deg, transparent 0 calc(var(--point) - 1px), #000 calc(var(--point) - 1px) var(--point)), #e5484d; }
+.room-fighter-end { width: 16px; height: 20px; margin: -5px 0 0 -8px; }
+.room-fighter-end::before { content: ''; position: absolute; inset: 1px 5px; border: 1px solid #000; border-radius: 3px; background: var(--fighter, #fff); }
+.room-fighter-speed { height: 20px; }
+.room-fighter-speed::before { content: ''; position: absolute; left: 0; right: 10px; top: 8px; height: 3px; background: var(--fighter, #8fd0ff); }
+.room-fighter-speed::after { content: ''; position: absolute; right: 0; top: 2px; border: 8px solid transparent; border-right: 0; border-left: 12px solid var(--fighter, #8fd0ff); }
+.room-own-mark { position: absolute; width: 9px; height: 9px; margin: -14px 0 0 -4px; border: 1px solid #000; border-radius: 50%; background: var(--room-own); pointer-events: none; }

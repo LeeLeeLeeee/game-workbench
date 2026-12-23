@@ -78,11 +78,13 @@ export function StageGrip({ label, className, style, disabled, children, onDrag,
 }
 
 /** A value written on the stage. Clicking it lets the exact number be typed there. */
-export function StageValue({ label, value, text, style, disabled, onChange }: {
-  label: string; value: number; text: string; style?: CSSProperties; disabled: boolean; onChange: (value: number) => void
+export function StageValue({ label, value, text, style, disabled, own, onChange }: {
+  label: string; value: number; text: string; style?: CSSProperties; disabled: boolean
+  /** Differs from the character's: orange. */
+  own?: boolean; onChange: (value: number) => void
 }) {
   const [typing, setTyping] = useState(false)
-  if (!typing) return <button type="button" className="room-value" style={style} aria-label={`${label} · ${text}`} title="눌러서 숫자로 적기"
+  if (!typing) return <button type="button" className="room-value" data-own={own} style={style} aria-label={`${label} · ${text}`} title="눌러서 숫자로 적기"
     disabled={disabled} onClick={() => setTyping(true)}>{text}</button>
   return <input className="room-value" style={style} aria-label={label} inputMode="decimal" autoFocus defaultValue={value}
     onFocus={(event) => event.currentTarget.select()}

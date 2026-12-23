@@ -54,7 +54,7 @@
 .room-links label { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .room-links select { max-width: 110px; }
 .room-stage { min-width: 0; min-height: 0; overflow: auto; background: var(--obsidian); }
-.room-stage-pad { display: flex; min-width: max-content; min-height: 100%; padding: 40px; }
+.room-stage-pad { display: flex; min-width: max-content; min-height: 100%; padding: 24px; }
 .room-board { position: relative; margin: auto; flex: none; isolation: isolate; }
 .room-floor { position: absolute; inset: 0; pointer-events: none; }
 .room-bitmap, .room-original, .room-overlay { position: absolute; display: block; image-rendering: pixelated; }
@@ -212,14 +212,14 @@
 }
 .room-resize-notice { padding: 8px 12px; }
 .room-resize-notice p { margin-block: 0 4px; }
-.room-addon-slot { position: relative; flex: none; display: flex; align-items: center; gap: 8px; block-size: 36px; padding-inline: 12px; }
+.room-addon-slot { position: relative; flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .room-addon-slot:empty { display: none; }
 .room-addon-slot > button { flex: none; }
 .room-addon-details { min-inline-size: 0; }
 .room-addon-details > summary { margin: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-addon-panel {
-  position: absolute; z-index: 9; inset-block-start: 100%; inset-inline-start: 12px;
-  inline-size: min(560px, calc(100% - 24px)); max-block-size: 40vh; overflow: auto; padding: 8px 12px;
+  position: absolute; z-index: 9; inset-block-start: calc(100% + 6px); inset-inline-end: 0;
+  inline-size: min(560px, 60vw); white-space: normal; max-block-size: 40vh; overflow: auto; padding: 8px 12px;
   background: var(--charcoal); border: 1px solid var(--graphite); border-radius: 4px;
 }
 .room-addon-panel p { margin-block: 0 4px; }
