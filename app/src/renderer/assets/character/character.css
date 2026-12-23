@@ -28,6 +28,10 @@
 
 .cs-other, .cs-body { position: absolute; z-index: 3; min-width: 28px; padding: 0; border: 0; background: none; transform: translate(-50%, -100%); cursor: grab; }
 .cs-other { left: var(--ox); top: calc(var(--floor) + var(--olift)); width: calc(var(--otall) * 0.7); height: calc(var(--otall) + 4px); }
+.cs-fist { position: absolute; z-index: 5; min-width: 24px; min-height: 24px; left: calc(var(--x) + var(--face, 1) * var(--hx)); top: calc(var(--floor) + var(--lift) + var(--hy)); padding: 0; border: 0; background: none; transform: translate(-50%, -100%); cursor: grab; touch-action: none; }
+.cs-fist:is(:hover, :focus-visible) { outline: 2px dashed var(--pick); }
+.cs-stage[data-fitting] .cs-fist { display: none; }
+.cs-face[data-drag] { cursor: grab; touch-action: none; }
 .cs-body { z-index: 4; left: var(--x); top: calc(var(--floor) + var(--lift)); width: calc(var(--tall) * 0.7); height: calc(var(--tall) + 4px); }
 .cs-stage :is(.cs-other, .cs-body):focus-visible { outline: 2px solid var(--pick); }
 .cs-auto { position: absolute; z-index: 6; left: var(--x); top: calc(var(--floor) - var(--tall) / 2); width: max(130px, calc(var(--tall) * 1.15)); height: max(130px, calc(var(--tall) * 1.15)); display: grid; place-items: end center; border: 3px dashed var(--pick); border-radius: 50%; transform: translate(-50%, -50%); }
@@ -101,6 +105,8 @@
 
 .cs-stage[data-carry='motion'] [data-drop], .cs-stage[data-carry='skill'] :is([data-drop^='key'], [data-drop^='band']) { outline: 2px dashed var(--pick); outline-offset: -2px; opacity: 1; }
 .cs-stage [data-hot] { outline: 3px solid var(--pick) !important; background-color: #1d382b; }
+/* A hand is put beside the body, so the body stays in sight. */
+.cs-stage .cs-place[data-drop^='part'][data-hot] { outline-offset: -3px; background: none; }
 .cs-weapons { position: absolute; z-index: 7; left: 16px; top: 128px; max-height: calc(var(--floor) - 150px); display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; }
 .cs-weapons > div { display: flex; align-items: center; gap: 6px; }
 .cs-weapons .cs-face { cursor: grab; touch-action: none; }

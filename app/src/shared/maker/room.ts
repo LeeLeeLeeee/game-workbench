@@ -1,3 +1,4 @@
+import type { CharacterPart } from '../characterSettings'
 import { boxWallVariant } from './boxWalls'
 import { quarterBoxAtlas } from './quarterBoxWalls'
 import type { RoomPropLayer } from './propLayers'
@@ -38,6 +39,8 @@ export interface RoomActorImage extends RoomItemImage {
   role?: AssetManifest['role']
   aixel?: { exportVersion: number; importedAt: string; gameConnection: string }
   gameScale?: number
+  /** The hands the game puts on this body when it is an enemy or boss. */
+  parts?: CharacterPart[]
   visibleBounds: { left: number; right: number; height: number } | null
 }
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
@@ -495,6 +498,17 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const left = entry.facing === 'left'
     placed.push({ ...sprite(left ? { image: mirroredRoomImage(actor.image) } : actor, entry.at,
       left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, side && entry.tag === 'player' ? HERO_ORDER : entry.order, 0, 'actor', index, height?.at(entry.at)) })
+    const body = placed[placed.length - 1]
+    if (entry.tag === 'player') return
+    // The same item as the body: pressing a hand takes the whole boss.
+    actor.parts?.forEach(({ character, at: [x, y], facing }, i) => {
+      const hand = Object.hasOwn(actors, character) ? actors[character] : undefined
+      if (!hand) return
+      const mirrored = left !== (facing === 'left'), grip = roomActorFoot(map, character, hand.anchor)
+      const at: Point = [entry.at[0] + (left ? -x : x) * entry.scale, entry.at[1] + y * entry.scale]
+      placed.push({ ...sprite(mirrored ? { image: mirroredRoomImage(hand.image) } : hand, at, mirrored ? [hand.image.width - grip[0], grip[1]] : grip,
+        entry.scale, entry.order, 0, 'actor', index, height?.at(at)), sortY: Math.max(body.sortY, at[1]) + 0.01 * (i + 1) })
+    })
   })
   map.items?.forEach(({ asset, at, order }, index) => {
     const item = Object.hasOwn(items, asset) ? items[asset] : undefined

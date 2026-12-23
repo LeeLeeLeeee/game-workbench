@@ -209,7 +209,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
   const state: PlayAddonState = {
-    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), quarterFloor: supportsQuarterFloor(loader), wallApis: wallAddonApis(loader),
+    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), quarterFloor: supportsQuarterFloor(loader), bossHands: addonApi(main, 'TARGET_BODY_API') >= 1, wallApis: wallAddonApis(loader),
     shadowFreeRoom: supportsShadowFreeRoom(loader), old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state

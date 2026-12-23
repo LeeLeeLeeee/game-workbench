@@ -1,6 +1,6 @@
 import type { CharacterMotionNames } from './characterMotions'
 import { CHARACTER_MOTION_DEFAULTS } from './characterMotions'
-import { FIGHTER_DEFAULTS, MAX_DROPS, SKILL_KEYS, phaseHp, type CharacterAttack, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from './characterSettings'
+import { FIGHTER_DEFAULTS, MAX_DROPS, SKILL_KEYS, phaseHp, type CharacterAttack, type CharacterPart, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from './characterSettings'
 import type { MotionView, SkillEntry } from './types'
 import { findNamedMotion } from './motionUse'
 import motionNames from './motionNames.json'
@@ -136,6 +136,20 @@ export function setChance(settings: CharacterSettings, index: number, chance: nu
   const kept = Math.max(1, Math.min(100, Math.round(chance)))
   return { ...settings, drops: settings.drops?.map((drop, at) => at !== index ? drop : { item: drop.item, ...(kept < 100 && { chance: kept }) }) }
 }
+export const MAX_HANDS = 4
+const setParts = (settings: CharacterSettings, parts: CharacterPart[]): CharacterSettings =>
+  parts.length ? { ...settings, parts } : without(settings, 'parts')
+const partAt = (x: number, y: number): [number, number] => [x, y].map((value) => Math.max(-2000, Math.min(2000, Math.round(value))) || 0) as [number, number]
+
+/** The hands on an enemy's or boss's body. x and y are from the body's feet, in px of its picture as registered. */
+export const addHand = (settings: CharacterSettings, character: string, x: number, y: number): CharacterSettings =>
+  (settings.parts?.length ?? 0) >= MAX_HANDS ? settings : setParts(settings, [...settings.parts ?? [], { character, at: partAt(x, y) }])
+export const moveHand = (settings: CharacterSettings, index: number, x: number, y: number): CharacterSettings =>
+  setParts(settings, (settings.parts ?? []).map((part, i) => i === index ? { ...part, at: partAt(x, y) } : part))
+export const flipHand = (settings: CharacterSettings, index: number): CharacterSettings =>
+  setParts(settings, (settings.parts ?? []).map(({ facing, ...part }, i) => (i === index) === (facing === undefined) ? { ...part, facing: 'left' } : part))
+export const removeHands = (settings: CharacterSettings, gone: (part: CharacterPart, index: number) => boolean): CharacterSettings =>
+  setParts(settings, (settings.parts ?? []).filter((part, index) => !gone(part, index)))
 
 type Keys = Partial<Record<SkillKey, string>>
 const keyOf = (keys: Keys, skill: string): SkillKey | undefined => SKILL_KEYS.find((key) => keys[key] === skill)

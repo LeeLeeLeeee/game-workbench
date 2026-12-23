@@ -67,24 +67,47 @@ export function attackBoxOf(art: CharacterArt | null, motion: string, view: Comb
   return boxForBody(paintedReach(drawn.box, drawn.motion.sheet.frameWidth, drawn.feet, art.scale), view)
 }
 
+async function artOf(view: CharacterView): Promise<CharacterArt | null> {
+  const loaded = await Promise.all(view.motions.map(async (motion): Promise<Art | null> => {
+    const bitmap = await createImageBitmap(dataUrlToBlob(motion.sheet.image), { colorSpaceConversion: 'none' }).catch(() => null)
+    return bitmap && { motion, bitmap, ms: motionMs(motion), box: painted(bitmap, motion), feet: motion.groundY ?? motion.sheet.frameHeight }
+  }))
+  const list = loaded.filter((item) => item !== null)
+  const standing = basePicture(view.motions) ?? idleMotion(view.motions) ?? view.motions[0]
+  const base = list.find(({ motion }) => motion === standing) ?? list[0]
+  if (!base) return null
+  const scale = view.gameScale ?? 1
+  const half = Math.max(...list.map(({ motion, box }) => Math.max(motion.sheet.frameWidth / 2 - box.x0, box.x1 - motion.sheet.frameWidth / 2)))
+  return { view, scale, base, all: new Map(list.map((item) => [item.motion.name, item])),
+    tall: Math.max(8, base.feet - base.box.y0) * scale, half: half * scale, shadow: shadowOf(base, scale) }
+}
+
+/** The pictures of the hands on a body, by name. */
+export function useHandArts(gameId: string, names: readonly string[]): ReadonlyMap<string, CharacterArt> {
+  const [arts, setArts] = useState<ReadonlyMap<string, CharacterArt>>(new Map())
+  const wanted = [...new Set(names)].sort().join('/')
+  useEffect(() => {
+    let alive = true
+    const load = async (): Promise<void> => {
+      const loaded = await Promise.all(wanted.split('/').filter(Boolean).map(async (name) => {
+        const view = await window.wb.getCharacter(gameId, name).catch(() => null)
+        return view && artOf(view)
+      }))
+      if (alive) setArts(new Map(loaded.filter((art) => art !== null).map((art) => [art.view.name, art])))
+    }
+    void load()
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'assets') void load() })
+    return () => { alive = false; off() }
+  }, [gameId, wanted])
+  return arts
+}
+
 export function useCharacterArt(view: CharacterView | null): CharacterArt | null {
   const [art, setArt] = useState<CharacterArt | null>(null)
   useEffect(() => {
     if (!view) return
     let alive = true
-    void Promise.all(view.motions.map(async (motion): Promise<Art | null> => {
-      const bitmap = await createImageBitmap(dataUrlToBlob(motion.sheet.image), { colorSpaceConversion: 'none' }).catch(() => null)
-      return bitmap && { motion, bitmap, ms: motionMs(motion), box: painted(bitmap, motion), feet: motion.groundY ?? motion.sheet.frameHeight }
-    })).then((loaded) => {
-      const list = loaded.filter((item) => item !== null)
-      const standing = basePicture(view.motions) ?? idleMotion(view.motions) ?? view.motions[0]
-      const base = list.find(({ motion }) => motion === standing) ?? list[0]
-      if (!alive || !base) return
-      const scale = view.gameScale ?? 1
-      const half = Math.max(...list.map(({ motion, box }) => Math.max(motion.sheet.frameWidth / 2 - box.x0, box.x1 - motion.sheet.frameWidth / 2)))
-      setArt({ view, scale, base, all: new Map(list.map((item) => [item.motion.name, item])),
-        tall: Math.max(8, base.feet - base.box.y0) * scale, half: half * scale, shadow: shadowOf(base, scale) })
-    })
+    void artOf(view).then((next) => { if (alive && next) setArt(next) })
     return () => { alive = false }
   }, [view])
   return art?.view.name === view?.name ? art : null

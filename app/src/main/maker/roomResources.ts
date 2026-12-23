@@ -6,6 +6,7 @@ import { installedAixel } from '../aixel/library'
 import { isDirectionId } from '../../shared/animation'
 import { readDirections } from '../assets/layout'
 import { characterMotionsForPlay } from '../characterMotions'
+import { characterSettingsOf } from '../characterSettings'
 import { gameConnection, idleMotion } from '../../shared/motionUse'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
@@ -348,8 +349,11 @@ export function roomResources(game: string, settings: MapSettings,
   const imports = new Map(installedAixel(game).filter(entry => entry.kind === 'character' && entry.base === 'import')
     .map(entry => [join(game, entry.dir).normalize('NFC'), entry]))
   const motionNames = characterMotionsForPlay(game)
+  const settingsOf = characterSettingsOf(game)
+  const parts = (name: string) => (Object.hasOwn(settingsOf, name) ? settingsOf[name].parts ?? [] : []).filter(({ character }) => character !== name)
   const usedActors = roomActorNames(map)
-  for (const name of new Set([...candidates, ...usedActors])) {
+  const hands = new Set((map.actors ?? []).flatMap(({ asset, tag, spawn }) => tag === 'player' ? [] : [...spawn?.list ?? [asset]].flatMap(parts)).map(({ character }) => character))
+  for (const name of new Set([...candidates, ...usedActors, ...hands])) {
     try {
       const from = registeredSource(name, 'asset.json')
       if (!from) throw new Error()
@@ -387,6 +391,7 @@ export function roomResources(game: string, settings: MapSettings,
         ...(meta.role === 'player' || meta.role === 'enemy' || meta.role === 'boss' ||
             meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
         ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
+        ...(parts(name).length ? { parts: parts(name) } : {}),
         visibleBounds: visibleBounds(image),
         anchor: [anchor?.[0] ?? Math.floor(width / 2), groundY ?? anchor?.[1] ?? height],
         file: join(from, `${motion}.png`)
@@ -394,6 +399,7 @@ export function roomResources(game: string, settings: MapSettings,
     } catch {
       if (map.actors?.some(({ asset, spawn }) => asset === name && !spawn)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
       else if (map.actors?.some(({ spawn }) => spawn?.list.includes(name))) notices.push(`${name} 캐릭터가 없습니다. 게임에서는 차례로 나오는 적에서 빠집니다.`)
+      else if (hands.has(name)) notices.push(`손으로 붙인 ${name} 캐릭터가 없습니다. 게임에서는 그 손이 빠집니다.`)
       else if (usedActors.has(name)) notices.push(`초상으로 쓸 ${name} 캐릭터가 없습니다. 게임에서는 대사만 보입니다.`)
     }
   }
