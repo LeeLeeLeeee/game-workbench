@@ -106,6 +106,20 @@ it('saves the current version, writes styleRef into the profile and keeps the ol
   expect(choices().chosen?.palette).toEqual({ name: null, same: false })
 })
 
+it('hands on the screen height a game sets, at the same version', () => {
+  const file = join(library, 'profiles', 'pk.json')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', version: 1 })
+  expect(read(file)).not.toHaveProperty('screenHeight')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'unchanged', version: 1 })
+  writeFileSync(join(game, 'project.godot'), '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', version: 1 })
+  expect(read(file)).toMatchObject({ version: 1, screenHeight: 360 })
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'unchanged', version: 1 })
+  writeFileSync(join(game, 'project.godot'), '')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', version: 1 })
+  expect(read(file)).not.toHaveProperty('screenHeight')
+})
+
 it('announces a newer version with the changed values and moves only when picked again', () => {
   style('ink', 2, '먹선', { shades: 3 })
   pick('ink')
