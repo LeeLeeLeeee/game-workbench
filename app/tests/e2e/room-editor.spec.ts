@@ -6435,6 +6435,7 @@ test('내보내기 왕복 · 설정 탭을 바꿔도 내보내기 확인을 이�
 test('내보내기 왕복 · 캐릭터에서 보던 효과 탭을 유지한다', async () => {
   await prepareExportRooms()
   await card('registered', 'wall_actor').click()
+  await toAssetPictures(page)
   const effects = page.getByRole('tab', { name: '효과', exact: true })
   await effects.click()
   await openExportSettings()
