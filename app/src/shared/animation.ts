@@ -152,11 +152,6 @@ export function fixedDirectionReference(motions: readonly MotionView[], directio
   return undefined
 }
 
-export function motionDurations(motion: MotionView): number[] {
-  const count = motion.sheet.frameCount
-  return motion.durations?.length === count ? motion.durations : Array<number>(count).fill(Math.max(20, Math.round(1000 / motion.fps)))
-}
-
 export interface AnimationRequest {
   motion: string
   sourceMotion: string

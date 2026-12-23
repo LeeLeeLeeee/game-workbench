@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { NamedStatus, StatusesView } from '../../shared/status/status'
 import { errorText } from '../input'
 
@@ -9,8 +9,14 @@ const EMPTY: StatusesView = { statuses: {}, uses: {}, problem: null }
 export function useStatuses(gameId: string, version: string) {
   const [read, setView] = useState<StatusesView | null>(null), view = read ?? EMPTY
   const [edits, setEdits] = useState<StatusEdits>({})
-  const load = useCallback(() => window.wb.listStatuses(gameId).then(setView, (error: unknown) => setView({ ...EMPTY, problem: errorText(error) })), [gameId])
+  const newest = useRef(0)
+  const load = useCallback(() => {
+    const mine = ++newest.current
+    const land = (next: StatusesView): void => { if (mine === newest.current) setView(next) }
+    return window.wb.listStatuses(gameId).then(land, (error: unknown) => land({ ...EMPTY, problem: errorText(error) }))
+  }, [gameId])
   useEffect(() => { void load() }, [load, version])
+  useEffect(() => window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'effects') void load() }), [gameId, load])
   const named = useMemo(() => withEdits(view.statuses, edits), [view.statuses, edits])
   /** Written: they are the file's own now, unless changed again meanwhile. */
   const saved = (sent: StatusEdits): void => {

@@ -1,4 +1,5 @@
 import { effectImageSources } from '../gym/playDraw'
+import { motionDurations } from '../../shared/motionUse'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -19,7 +20,7 @@ import { SoundPage } from '../assets/sound/SoundPage'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
 import { useUnsaved } from '../control/appControl'
 import { stagingToProfile } from '../gym/bundles'
-import { defaultMotion, motionDurations, toCandidate } from '../gym/effects'
+import { defaultMotion, toCandidate } from '../gym/effects'
 import { bundleDiff, FeedbackBox, StagingReview, useCharacters, type ExperimentFocus } from './AttemptStage'
 import { CombatSettingsFields, type CombatLabStart } from '../gym/CombatLab'
 import { CombatCheckVenue, GodotView, MapView, type GodotPrimary } from '../gym/SkillViews'
@@ -353,7 +354,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const tMotion = tView?.motions.find((m) => m.name === tMotionName) ?? tView?.motions[0] ?? null
   const play: StagePlay = { skill: shown.skill, effects: new Map(shown.effects.map((effect) => [effect.id, effect])), sheets }
   const draftMotion = findSkillMotion(views[draft.character]?.motions, draft.motion) ?? null
-  const durationsOf = (m: typeof aMotion): number[] | null => m ? motionDurations({ durations: m.durations, fps: m.fps, frameCount: m.sheet.frameCount }) : null
+  const durationsOf = (m: typeof aMotion): number[] | null => m ? motionDurations(m) : null
   const rangeTarget: RangeTarget = { character: shownStage.target, title: tView?.displayName ?? shownStage.target, motion: tMotion, scale: tView?.gameScale }
   const mapBundle = withCombat(mapReplay ?? shown)
   const mapAttacker = views[mapBundle.skill.character] ?? null
@@ -532,7 +533,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
-  const mapView = <MapView gameId={gameId} item={item} bundle={mapBundle} attacker={mapAttacker} target={mapTarget} targetName={mapTargetName} map={mapAsset} prop={mapProp}
+  const mapView = <MapView gameId={gameId} named={statuses.named} item={item} bundle={mapBundle} attacker={mapAttacker} target={mapTarget} targetName={mapTargetName} map={mapAsset} prop={mapProp}
     scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={side === 'current' && savedArena ? '실험 값' : sideLabel}
     onCombat={onCombat ? () => onCombat(entry.id, savedArena ? { bundle: mapBundle, scene: savedArena, target: mapTargetName } : undefined) : undefined} />
   // The basis that only says "from the values now" is in the help; one that names a result or a hand edit stays.
@@ -700,7 +701,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {diffCard}
     {pastNote}
     {refine}
-    <LookCard key={`${gameId}/${draft.id}`} gameId={gameId} bundle={mapBundle} scene={mapScene} attacker={mapAttacker} target={mapTarget}
+    <LookCard key={`${gameId}/${draft.id}`} gameId={gameId} named={statuses.named} bundle={mapBundle} scene={mapScene} attacker={mapAttacker} target={mapTarget}
       map={mapAsset} prop={mapProp} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
   </>
   const boxCard = <AgentBoxCard gameId={gameId} skill={draft} frame={Math.min(range.frame, (draftMotion?.sheet.frameCount ?? 1) - 1)}
