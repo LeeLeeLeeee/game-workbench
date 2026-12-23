@@ -4116,7 +4116,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>
           </div>
           {comparing && versions.latest && newestVersion &&
-            <RoomCompare room={initial} before={versions.latest} after={map} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
+            <RoomCompare room={initial} before={versions.latest} after={map} pictures={pictureSources} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
           {/* The review covers the bottom of the stage, so the tool bar above stays where it is. */}
           {registrationReview && <section className="room-exit-repair room-stage-panel" aria-label="등록 미리보기">
             <div className="room-stage-panel-head"><h2>등록 미리보기</h2>
