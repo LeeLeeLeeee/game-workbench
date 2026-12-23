@@ -1,0 +1,288 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { importRoomBackground } from '../../src/main/maker/roomBackground'
+import { createBlankRoom, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import type { RoomPlacement } from '../../src/shared/maker/room'
+import type { AppConfig } from '../../src/shared/types'
+import { publishAixelBundle } from '../fixtures/aixel-publish'
+import { copyRoomExample, placementPath, readPlacement, registeredRoomPath } from '../fixtures/rooms'
+import { MANUAL_AGENTS } from './agents-off'
+
+/** W163: what a room holds is changed on the room itself. A side room, 40×14 cells of 16px, its ground on the last rows. */
+const APP_DIR = join(__dirname, '../..')
+const GAME = 'direct', ASSET = '55555555-5555-4555-8555-555555555555'
+const COLS = 40, ROWS = 14
+let root = '', game = '', library = '', name = ''
+let app: ElectronApplication | null = null
+let page: Page
+
+const png = (width: number, height: number, color: readonly number[]): Buffer => {
+  const image = new PNG({ width, height })
+  for (let i = 0; i < width * height; i++) image.data.set(color, i * 4)
+  return PNG.sync.write(image)
+}
+function asset(id: string, files: Record<string, Buffer | object>) {
+  mkdirSync(join(registeredRoomPath(game, id), 'states'), { recursive: true })
+  for (const [file, content] of Object.entries(files)) writeFileSync(join(registeredRoomPath(game, id), file), Buffer.isBuffer(content) ? content : JSON.stringify(content))
+}
+const knight = (x: number, order: number, tag: string): RoomPlacement['actors'][number] => ({ asset: 'knight', at: [x, groundY()], scale: 1, tag, order })
+const saved = () => readPlacement(game, name)
+let ground = 0
+const groundY = () => ground * 16
+
+/** Writes the room before the app opens it. */
+function setRoom(change: (room: RoomPlacement) => RoomPlacement) {
+  const opened = openRoom(game, name)
+  const result = saveRoom(game, name, randomUUID(), opened.revision, change(opened.placement), false)
+  if (!result.ok) throw new Error(result.message)
+}
+
+test.beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'wb-room-direct-'))
+  game = join(root, 'game')
+  library = join(root, 'library')
+  mkdirSync(library)
+  copyRoomExample(APP_DIR, game)
+  asset('chest', { 'chest.png': png(32, 24, [150, 100, 50, 255]), 'states/open.png': png(32, 24, [90, 60, 30, 255]),
+    'prop.json': { footprint: [2, 1], tileSize: 16, anchor: [16, 24], collision: { x: 0, y: 8, width: 32, height: 16 }, states: { open: { file: 'states/open.png' } } },
+    'asset.json': { version: 1, kind: 'prop', displayName: '상자', motions: { chest: { frameWidth: 32, frameHeight: 24, frameCount: 1 } } } })
+  asset('potion', { 'potion.png': png(16, 16, [220, 60, 60, 255]), 'item.json': { version: 1 },
+    'asset.json': { version: 1, kind: 'item', displayName: '물약', motions: { potion: { frameWidth: 16, frameHeight: 16, frameCount: 1 } } } })
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [COLS, ROWS] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  name = made.room
+  const { terrain } = openRoom(game, name).placement
+  ground = terrain.findIndex((row) => row[0] === terrain[ROWS - 1][0])
+})
+test.afterEach(async () => {
+  await app?.close()
+  app = null
+  rmSync(root, { recursive: true, force: true })
+})
+
+const room = () => page.getByRole('region', { name: '방 편집', exact: true })
+const canvas = () => room().getByLabel('방 칸 편집')
+const picked = () => room().getByRole('region', { name: '고른 것', exact: true })
+const tool = (title: string) => room().getByRole('group', { name: '방 편집 도구' }).getByRole('button', { name: title, exact: true }).click()
+const card = (dock: string, title: string | RegExp) => room().getByRole('region', { name: dock }).locator('.room-palette-card', { hasText: title }).first()
+const kind = (title: string) => room().getByRole('group', { name: '놓을 것의 종류' }).getByRole('button', { name: new RegExp(`^${title}`) }).click()
+const grip = (scope: Locator, title: RegExp) => scope.getByRole('button', { name: title }).first()
+
+async function open() {
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: GAME, path: game, name: 'Direct', godotPath: null, aixelLibrary: library }], godotPath: null,
+    agents: MANUAL_AGENTS, last: { gameId: GAME, tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '--force-color-profile=srgb', '.'], cwd: APP_DIR,
+    env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined)), WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
+  await expect(canvas()).toBeVisible()
+}
+/** The middle of a cell on the screen. */
+async function at(x: number, y: number): Promise<[number, number]> {
+  const box = await canvas().boundingBox()
+  if (!box) throw new Error('The room board is missing')
+  return [box.x + (x + 0.5) * box.width / COLS, box.y + (y + 0.5) * box.height / ROWS]
+}
+/** Pulls from a point; `during` looks at the room before the button is let go. */
+async function pull([x, y]: [number, number], to: [number, number], during?: () => Promise<unknown>) {
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move((x + to[0]) / 2, (y + to[1]) / 2, { steps: 4 })
+  await page.mouse.move(...to, { steps: 4 })
+  await during?.()
+  await page.mouse.up()
+}
+/** `end`: held by its right end, as an arrow is. */
+async function pullGrip(target: Locator, dx: number, dy = 0, { end = false, during }: { end?: boolean; during?: () => Promise<unknown> } = {}) {
+  const box = await target.boundingBox()
+  if (!box) throw new Error('The grip is missing')
+  const from: [number, number] = [end ? box.x + box.width - 5 : box.x + box.width / 2, box.y + box.height / 2]
+  await pull(from, [from[0] + dx, from[1] + dy], during)
+}
+async function paint(from: [number, number], to: [number, number]) {
+  await pull(await at(...from), await at(...to))
+}
+const undo = () => room().getByRole('button', { name: '되돌리기', exact: true }).click()
+
+test('W163 E4: 적 하나만 알아채는 거리를 바꾸면 그 적만 달라지고, 「원래대로」 한 번으로 돌아온다', async () => {
+  setRoom((now) => ({ ...now, actors: [knight(200, 0, 'enemy'), knight(400, 1, 'enemy')] }))
+  const before = saved()
+  await open()
+  await page.mouse.click(...await at(12, ground - 2))
+  const sight = grip(room(), /^알아채는 거리 오른쪽 · /)
+  await expect(sight).toBeVisible()
+  await expect(room().locator('.room-fighter [data-own]')).toHaveCount(0)
+  await pullGrip(sight, 32, 0, { during: () => expect(room().locator('.room-fighter-sight')).toHaveAttribute('data-own', 'true') })
+  await expect.poll(() => saved().actors[0].override).toEqual({ sight: expect.any(Number) })
+  expect(saved().actors[1]).toEqual(before.actors[1])
+  await expect(room().locator('.room-fighter-sight')).toHaveAttribute('data-own', 'true')
+
+  // The other one still follows its character.
+  await page.mouse.click(...await at(24, ground - 2))
+  await expect(sight).toBeVisible()
+  await expect(room().locator('.room-fighter [data-own]')).toHaveCount(0)
+  await page.mouse.click(...await at(12, ground - 2))
+  await room().getByRole('button', { name: '원래대로', exact: true }).click()
+  await expect.poll(() => saved().actors).toEqual(before.actors)
+  await expect(room().locator('.room-fighter [data-own]')).toHaveCount(0)
+})
+
+test('W163: 이미 만든 방을 열어 다른 것을 바꿔도 배경의 빛과 자리는 그대로다', async () => {
+  publishBackground()
+  const placed = importRoomBackground({ id: GAME, path: game, aixelLibrary: library }, name, ASSET)
+  if (!placed.ok) throw new Error(placed.message)
+  setRoom((now) => ({ ...now, brightness: 40, actors: [knight(200, 0, 'enemy')],
+    pictures: [{ ...placed.picture, lit: false, parallax: 0.4, repeat: 'x' }, { ...placed.picture, id: 'near', layer: 'front', lit: true, order: 1 }] }))
+  const bytes = readFileSync(placementPath(game, name))
+  const { pictures } = saved()
+  await open()
+  for (const title of ['방 그림', '지형', '통행', '출입구', '놓기']) await tool(title)
+  await page.mouse.click(...await at(12, ground - 2))
+  await expect(picked()).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(readFileSync(placementPath(game, name))).toEqual(bytes)
+  await page.mouse.click(...await at(12, ground - 2))
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => saved().actors[0].at[0]).toBeGreaterThan(200)
+  expect(saved()).toMatchObject({ pictures, brightness: 40 })
+})
+
+test('W163 H1·H2: 아이템은 상자 안으로, 적은 등장 위치의 줄로 들어간다', async () => {
+  setRoom((now) => ({ ...now, props: [{ name: 'chest', x: 5, y: ground - 1, order: 0 }], actors: [{ ...knight(400, 1, 'spawn'), spawn: { list: ['knight'], gapMs: 2000 } }] }))
+  await open()
+  await kind('아이템')
+  await card('놓을 것', '물약').click()
+  await page.mouse.move(...await at(6, ground - 1))
+  await expect(room().getByText('안에 넣기')).toBeVisible()
+  await page.mouse.click(...await at(6, ground - 1))
+  await expect.poll(() => saved().props[0].change).toEqual({ to: 'open', drop: { asset: 'potion' } })
+  expect(saved().items ?? []).toEqual([])
+  await page.keyboard.press('Escape')
+
+  await kind('캐릭터')
+  await card('놓을 것', 'knight').click()
+  await page.mouse.move(...await at(24, ground - 2))
+  await expect(room().getByText('차례에 넣기')).toBeVisible()
+  await page.mouse.click(...await at(24, ground - 2))
+  await expect.poll(() => saved().actors).toMatchObject([{ tag: 'spawn', spawn: { list: ['knight', 'knight'], gapMs: 2000 } }])
+  await page.keyboard.press('Escape')
+  await page.mouse.click(...await at(24, ground - 2))
+  await pullGrip(grip(picked(), /^줄 끝 · /), 100)
+  await expect.poll(() => saved().actors[0].spawn?.list.length).toBeGreaterThan(2)
+  const { list } = saved().actors[0].spawn ?? { list: [] }
+  await pullGrip(grip(picked(), /^그림 사이 · /), 10)
+  await expect.poll(() => saved().actors[0].spawn).toEqual({ list, gapMs: 3000 })
+  await undo()
+  await expect.poll(() => saved().actors[0].spawn?.gapMs).toBe(2000)
+})
+
+test('W163 I3·J3: 해를 끌면 방이 어두워지고, 말풍선에 적은 대사가 저장된다', async () => {
+  setRoom((now) => ({ ...now, actors: [knight(400, 0, 'npc')] }))
+  await open()
+  const sun = room().getByRole('button', { name: /^해 · 방 밝기 / })
+  await pullGrip(sun, 0, 48, { during: () => expect(sun).toHaveAccessibleName('해 · 방 밝기 55%') })
+  await expect.poll(() => saved().brightness).toBe(55)
+  await undo()
+  await expect.poll(() => saved().brightness).toBeUndefined()
+
+  await page.mouse.click(...await at(24, ground - 2))
+  await picked().getByRole('button', { name: '말하기', exact: true }).click()
+  const line = picked().getByRole('textbox', { name: '대사' })
+  await expect(line).toBeFocused()
+  await line.fill('여기서부터는 조심하게.')
+  await line.press('Enter')
+  await expect.poll(() => saved().actors[0].talk).toEqual({ lines: ['여기서부터는 조심하게.'] })
+  await picked().getByRole('button', { name: '대사 더하기', exact: true }).click()
+  await line.fill('바위 거인이 깨어났어.')
+  await line.press('Enter')
+  await expect.poll(() => saved().actors[0].talk?.lines).toEqual(['여기서부터는 조심하게.', '바위 거인이 깨어났어.'])
+  await picked().getByRole('button', { name: '초상 · 없음', exact: true }).click()
+  await picked().getByRole('group', { name: '초상 고르기' }).getByRole('button', { name: 'knight', exact: true }).click()
+  await expect.poll(() => saved().actors[0].talk?.face).toBe('knight')
+})
+
+test('W163 E2·E5: 떠 있는 바닥은 발판이 되고 손으로 정한 통행은 남으며, 문은 그림째 놓고 끌어 옮긴다', async () => {
+  await open()
+  await tool('지형')
+  await card('칠할 것', '막힘').click()
+  await paint([4, ground - 5], [8, ground - 5])
+  await expect.poll(() => saved().pass[ground - 5].slice(3, 10)).toBe('.=====.')
+  // One stroke, floor and passage together, goes back at once.
+  await undo()
+  await expect.poll(() => saved().pass[ground - 5].slice(3, 10)).toBe('.......')
+  expect(saved().passEdits).toEqual([])
+  await paint([4, ground - 5], [8, ground - 5])
+  await expect.poll(() => saved().pass[ground - 5].slice(4, 9)).toBe('=====')
+  await tool('통행')
+  await room().getByRole('region', { name: '붓' }).getByRole('button', { name: '막힘', exact: true }).click()
+  await page.mouse.click(...await at(6, ground - 5))
+  await expect.poll(() => saved().pass[ground - 5].slice(4, 9)).toBe('==#==')
+  await tool('지형')
+  await paint([9, ground - 5], [10, ground - 5])
+  await expect.poll(() => saved().terrain[ground - 5][10]).toBe(saved().terrain[ROWS - 1][0])
+  expect(saved().pass[ground - 5][6]).toBe('#')
+
+  await tool('출입구')
+  await card('놓을 문', '새 출입구').click()
+  await page.mouse.click(...await at(14, ground - 1))
+  await expect.poll(() => saved().exits.map(({ cell }) => cell)).toEqual([[COLS - 1, ground - 1], [14, ground - 1]])
+  await page.keyboard.press('Escape')
+  await pull(await at(14, ground - 1), await at(18, ground - 1))
+  await expect.poll(() => saved().exits.map(({ cell }) => cell)).toEqual([[COLS - 1, ground - 1], [18, ground - 1]])
+})
+
+function publishBackground() {
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: '작업실', createdAt: '2026-12-23T00:00:00.000Z' }))
+  publishAixelBundle(join(library, 'exports', ASSET), 'lib', { assetId: ASSET, kind: 'background', name: '배경 1', profile: { gameId: GAME, version: 1 } }, {
+    'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'background' })), 'background.png': png(200, 120, [90, 120, 160, 255]) })
+}
+
+test('W163: 배경은 끌어다 놓고, 가장자리로 잇거나 자르고, 화살표로 빠르기를 정한다', async () => {
+  publishBackground()
+  await open()
+  await tool('방 그림')
+  await card('놓을 방 그림', '배경 1').dragTo(canvas(), { targetPosition: { x: 240, y: 90 } })
+  await expect.poll(() => saved().pictures?.length).toBe(1)
+  await expect(picked()).toBeVisible()
+  const first = saved().pictures![0]
+  const right = grip(room(), /^오른쪽 가장자리 · /)
+  await pullGrip(right, -40, 0, { during: () => expect(room().locator('.room-picture-live')).toContainText('만 씀') })
+  await expect.poll(() => saved().pictures![0].crop?.[2]).toBeLessThan(200)
+  await undo()
+  await expect.poll(() => saved().pictures).toEqual([first])
+  await pullGrip(right, 60)
+  await expect.poll(() => saved().pictures![0].repeat).toBe('x')
+  await pullGrip(grip(room(), /^움직이는 빠르기 · /), -45, 0, { end: true })
+  await expect.poll(() => saved().pictures![0].parallax).toBeCloseTo(0.5, 1)
+})
+
+test('W163: 고른 것을 누를 때마다 하나씩 놓고, 빈 곳을 끌면 화면이 움직인다', async () => {
+  await open()
+  await kind('캐릭터')
+  await card('놓을 것', 'knight').click()
+  for (const x of [6, 12, 18]) await page.mouse.click(...await at(x, ground - 1))
+  await expect.poll(() => saved().actors.length).toBe(3)
+  await page.keyboard.press('Escape')
+  await page.mouse.click(...await at(30, 2))
+  expect(saved().actors).toHaveLength(3)
+
+  await room().getByRole('button', { name: '4배', exact: true }).click()
+  const stage = room().locator('.room-stage')
+  const seen = () => stage.evaluate((node) => node.scrollLeft)
+  await expect.poll(() => stage.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(200)
+  const box = await stage.boundingBox()
+  if (!box) throw new Error('The stage is missing')
+  const from = await seen()
+  await pull([box.x + box.width / 2, box.y + 60], [box.x + box.width / 2 - 150, box.y + 60])
+  await expect.poll(seen).toBe(from + 150)
+  expect(saved().actors).toHaveLength(3)
+})

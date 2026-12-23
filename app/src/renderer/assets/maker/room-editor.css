@@ -212,6 +212,8 @@
 .room-checks button { min-height: 26px; height: auto; border-radius: 6px; }
 .room-player-attack { min-height: 28px; }
 .room-hints > p { display: flex; gap: 10px; }
+/* 펼친 「자세히」가 아래까지 내려오면 단추를 가리지 않게 비킨다 (W163) */
+.room-screen:has(.room-popup [aria-expanded="true"]) .room-hints > p { visibility: hidden; }
 .room-stage[data-panning], .room-stage[data-panning] * { cursor: grabbing !important; }
 .room-actor-body { position: absolute; visibility: hidden; }
 .room-corner-buttons { display: flex; gap: 6px; }
