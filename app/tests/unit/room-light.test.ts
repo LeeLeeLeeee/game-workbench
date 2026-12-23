@@ -166,6 +166,41 @@ print(json.dumps(list(image.tobytes())))
   expect(app.image.data[3]).toBe(255)
 })
 
+it('W159: lights a picture by its own value the same in the app and Python previews', () => {
+  const solid = (width: number, height: number, color: number[]) => {
+    const image = roomImage(width, height)
+    for (let i = 0; i < image.data.length; i += 4) image.data.set(color, i)
+    return image
+  }
+  const ground = solid(56, 28, [0, 0, 0, 0])
+  const lamp = solid(8, 12, [180, 100, 60, 255]), wall = solid(20, 10, [100, 120, 140, 255])
+  const light = { color: '#ffc773', radius: 24, at: [4, 2] as [number, number] }
+  const pictures: MapPicture[] = [true, false, undefined].map((lit, index) => ({ id: `wall-${index}`, file: `pictures/wall-${index}.png`,
+    at: [index * 18, 4], layer: 'front', order: 0, ...(lit !== undefined && { lit }) }))
+  const map = { view: 'quarter', size: [4, 3], tileSize: 16, brightness: 50, pictures }
+  const app = roomLitPreview(ground, ground, map, [{ kind: 'prop', x: 24, y: 6, width: 8, height: 12, prop: { image: lamp, light } }],
+    Object.fromEntries(pictures.map(({ id }) => [id, { image: wall, hash: '' }])))
+  const python = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from PIL import Image
+import map_geometry as g
+data = json.load(sys.stdin)
+def image(info):
+    return Image.frombytes("RGBA", (info["width"], info["height"]), bytes(info["data"]))
+g.prop_position = lambda s, p, prop: (24, 6)
+prop = {"image": image(data["lamp"]), "anchor": [4, 12], "footprint": [1, 1], "light": data["light"]}
+preview, bounds = g.render_preview(data["map"], image(data["ground"]), [{"name": "lamp", "x": 1, "y": 1}], {"lamp": prop},
+                                   brightness=50, pictures=[(p, image(data["wall"])) for p in data["map"]["pictures"]])
+print(json.dumps(list(preview.tobytes())))
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8',
+    input: JSON.stringify({ map, light, ...Object.fromEntries(Object.entries({ ground, lamp, wall }).map(([name, image]) => [name, { ...image, data: [...image.data] }])) }) })
+  expect(JSON.parse(python)).toEqual([...app.image.data])
+  const pixel = (x: number, y: number) => [...app.image.data.subarray((y * 56 + x) * 4, (y * 56 + x + 1) * 4)]
+  expect(pixel(17, 8)[0]).toBeGreaterThan(60)
+  expect(pixel(30, 8)).toEqual([100, 120, 140, 255])
+  expect(pixel(50, 8)).toEqual([50, 60, 70, 255])
+})
+
 it('composites clipped room pictures at camera zero in the same order in the app and Python previews', () => {
   const solid = (width: number, height: number, color: number[]) => {
     const image = roomImage(width, height)
@@ -214,6 +249,35 @@ print(json.dumps([bounds, list(preview.tobytes())]))
   expect(pixel(4, -1)).toEqual([100, 50, 10, 255])
   expect(pixel(4, 0)).toEqual([28, 26, 90, 255])
   expect(pixel(6, -1)).toEqual([10, 20, 110, 255])
+})
+
+it('W159: repeats and crops room pictures alike in the app and Python previews', () => {
+  const ground = roomImage(24, 12)
+  const source = roomImage(7, 5)
+  for (let i = 0; i < source.data.length; i++) source.data[i] = i * 37 % 256
+  const repeat = 'x' as const
+  const pictures: MapPicture[] = [
+    { id: 'plain', file: 'pictures/plain.png', at: [-3, 0], layer: 'back', order: 0, repeat, lit: false },
+    { id: 'cut', file: 'pictures/cut.png', at: [5, 3], layer: 'front', order: 1, repeat, crop: [1, 1, 5, 3], lit: true },
+    { id: 'fine', file: 'pictures/fine.png', at: [2, 6], layer: 'front', order: 2, repeat, crop: [2, 0, 5, 5], display: 'smooth', resolution: 1.7 },
+    { id: 'once', file: 'pictures/once.png', at: [14, 7], layer: 'front', order: 3, crop: [0, 2, 4, 3] }
+  ]
+  const map = { view: 'quarter', size: [3, 3], tileSize: 8, brightness: 60, pictures }
+  const app = roomLitPreview(ground, ground, map, [], Object.fromEntries(pictures.map(({ id }) => [id, { image: source, hash: '' }])))
+  const python = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from PIL import Image
+from map_geometry import render_preview
+data = json.load(sys.stdin)
+def image(info):
+    return Image.frombytes("RGBA", (info["width"], info["height"]), bytes(info["data"]))
+s = data["map"]
+preview, bounds = render_preview(s, image(data["ground"]), [], {}, brightness=s["brightness"], pictures=[(p, image(data["source"])) for p in s["pictures"]])
+print(json.dumps(list(preview.tobytes())))
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8',
+    input: JSON.stringify({ map, ground: { ...ground, data: [...ground.data] }, source: { ...source, data: [...source.data] } }) })
+  const worst = Math.max(...(JSON.parse(python) as number[]).map((value, i) => Math.abs(value - app.image.data[i])))
+  expect(worst).toBeLessThanOrEqual(1)
 })
 
 it('names a light with its range in cells of the game', () => {

@@ -20,7 +20,9 @@ const pictures = [
   ...[1, 2, 2.5, 4].map((resolution, i) => ({
     ...common, id: `smooth-${i}`, display: 'smooth', resolution, parallax: 0.5, order: 1
   })),
-  { ...common, id: 'bad-front', layer: 'front', parallax: 0.5 },
+  { ...common, id: 'bad-front', layer: 'front', parallax: 2.6 },
+  { ...common, id: 'fast-front', layer: 'front', parallax: 1.3 },
+  { ...common, id: 'bad-back', parallax: 1.3 },
   { ...common, id: 'bad-pixel', display: 'pixel', resolution: 2 },
   { ...common, id: 'bad-smooth', display: 'smooth', resolution: 16.5 },
   { ...common, id: 'bad-order', order: 4 },

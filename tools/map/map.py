@@ -897,7 +897,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                             source = source.crop((x, y, x + w, y + h))
                         design_image = source.resize(canvas(s), Image.Resampling.NEAREST)
                     pictures.append({"id": "design-background", "file": "pictures/design-background.png",
-                                     "at": [0, 0], "layer": "back", "order": 0})
+                                     "at": [0, 0], "layer": "back", "order": 0, "lit": True})
                 layout = {**layout, "pictures": pictures}
             design_back = any(p.get("id") == "design-background" and p.get("layer") == "back"
                               for p in layout.get("pictures", []))
@@ -1094,7 +1094,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 if (not isinstance(at, list) or len(at) != 2 or any(type(n) is not int for n in at)
                         or layer not in ("back", "front") or type(order) is not int or not 0 <= order <= 3
                         or display not in ("pixel", "smooth") or type(resolution) not in (int, float)
-                        or not 1 <= resolution <= (16 if display == "smooth" else 1)):
+                        or not 1 <= resolution <= (16 if display == "smooth" else 1)
+                        or type(picture.get("lit", True)) is not bool
+                        or picture.get("repeat", "x") != "x"):
                     raise ValueError(f"방 그림의 배치를 읽을 수 없습니다. {file}")
                 if generated is not None:
                     pictures.append((picture, generated))
@@ -1102,6 +1104,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     with Image.open(path) as source:
                         if source.format != "PNG" or max(source.size) > 4096:
                             raise ValueError(f"방 그림은 한 변이 4096px 이하인 PNG여야 합니다. {file}")
+                        crop = picture.get("crop", [0, 0, *source.size])
+                        if (not isinstance(crop, list) or len(crop) != 4 or any(type(n) is not int or n < 0 for n in crop)
+                                or min(crop[2:]) < 1 or crop[0] + crop[2] > source.width or crop[1] + crop[3] > source.height):
+                            raise ValueError(f"방 그림에서 잘라 쓸 자리를 읽을 수 없습니다. {file}")
                         pictures.append((picture, source.convert("RGBA")))
                 picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
             if picture_outputs:
@@ -1110,6 +1116,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["lowFrontWalls"] = layout["lowFrontWalls"]
             if "brightness" in layout:
                 output["brightness"] = layout["brightness"]
+            if "backdrop" in layout:
+                output["backdrop"] = layout["backdrop"]
             if "rest" in layout:
                 output["rest"] = layout["rest"]
             footprints = {name: prop["footprint"] for name, prop in placed_props.items()}

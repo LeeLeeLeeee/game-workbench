@@ -24,7 +24,7 @@ exports/<assetId>/
 | `assetId` | 에셋의 고정 UUID. 소문자로 기록합니다. |
 | `exportVersion` | 에셋별 내보내기 판. 1부터 시작하고 새 판마다 증가하는 안전한 정수. |
 | `exportedAt` | 묶음을 내보낸 UTC 시각. ISO 8601 문자열. 이 필드가 없던 옛 묶음은 `export.json`의 파일 수정 시각을 표시합니다. |
-| `kind` | 에셋 종류. `"character"`, `"item"`, `"prop"`, `"effect"`를 읽습니다. 캐릭터 이외의 세 종류는 v2로 보냅니다. |
+| `kind` | 에셋 종류. `"character"`, `"item"`, `"prop"`, `"effect"`, `"background"`를 읽습니다. 캐릭터 이외의 종류는 v2로 보냅니다. |
 | `name` | 제작 이름. Workbench에서 최초 등록할 때 표시 이름으로 사용합니다. |
 | `motions` | 캐릭터는 동작 파일의 이름을 키로 씁니다. 각 값은 `{ "motionId": "<UUID>" }`이고, 동작 이름을 바꿔도 ID는 유지합니다. v2는 시트의 프레임 순서대로 고정 컷 ID를 담은 `cutIds` 배열을 더합니다. 기준 그림은 컷이 하나입니다. 아이템, 소품, 이펙트는 빈 객체입니다. |
 | `files` | 묶음 내부 상대 경로를 키로 쓰는 객체. 각 값은 해당 파일의 SHA-256 소문자 16진수 문자열. `export.json`을 제외한 모든 파일을 기록합니다. |
@@ -174,6 +174,19 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 - 스킬 그림 묶음의 `effects/<UUID>/`에도 레이어 이펙트 묶음을 그대로 넣습니다.
 
 스킬 그림 묶음의 `kind`는 `effect-set`입니다. `asset.json`에는 종류와 버전 1을, `set.json`에는 버전 1과 `phases`를 기록합니다. `phases`의 `cast`, `travel`, `hit`, `end`에 aixel 이펙트 UUID를 쓰고, 비운 칸에는 `null`을 씁니다. `effects/<UUID>/`에는 해당 이펙트의 전체 묶음을 넣습니다. 바깥 `export.json.files`에 안쪽 묶음의 `export.json`과 에셋 파일까지 모두 기록합니다. Workbench는 안쪽 이펙트를 설치하고 게임 ID를 `assets/effect-sets/<ID>/set.json`에 기록합니다.
+
+## v2 배경 (W157, W159)
+
+`kind`는 `background`입니다. 묶음에는 두 파일을 넣습니다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `asset.json` | `{"version": 1, "kind": "background"}` |
+| `background.png` | 확정한 그림을 원래 크기로 합친 RGBA 한 장. 한 변은 1–4096px입니다. |
+
+`export.json.motions`와 리그 요약은 비우고, `profile`은 다른 종류처럼 적거나 `null`로 둡니다. Workbench는 두 파일의 SHA-256, 종류와 버전, PNG 크기를 확인합니다.
+
+배경은 게임 에셋으로 설치하지 않습니다. 방에 놓을 때 확인한 PNG를 그 방의 `pictures/`에 그대로 복사하고, 옆으로 이을지, 어디를 잘라 쓸지는 방의 `map.json`에 적습니다. 그래서 「aixel에서 가져오기」 목록과 새 묶음 수에는 배경이 나오지 않습니다. aixel에서 배경을 다시 보내도 이미 방에 놓은 그림은 바뀌지 않습니다.
 
 ## v2 재질, 타일셋, 벽 세트
 

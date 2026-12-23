@@ -16,7 +16,7 @@ import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightPro
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom, usedWallNames, wallReloadProblem } from '../../../shared/maker/roomWalls'
-import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight, roomBackdrop, roomLights, roomLit, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
@@ -1540,7 +1540,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const next: RoomPlacement = { ...current, exits: [...current.exits, { id: exitID, cell,
       ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}),
-      ...(current.view === 'top-down' ? { framePosition: 'cell' } : {}) }] }
+      ...(current.view === 'top-down' ? { framePosition: 'cell' } : {}), ...(current.view === 'side' ? { tall: true } : {}) }] }
     if (fromDoodle && doodleSource) {
       if (!id) {
         setNotice('출입구 이름 없음')
@@ -2193,11 +2193,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     initial.wallSets, unreachable, hatchOpacity), [background, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
-  const brightness = roomViewLit(map.view) ? map.brightness ?? 100 : 100
-  const stageLights = useMemo(() => roomViewLit(map.view) ? roomLights(floorSprites, map.view) : noLights, [map.view, floorSprites])
+  // The room's light reaches the empty space from the first time its brightness is set (W159).
+  const ownBackdrop = { backdrop: map.backdrop ?? initial.clearColor }
+  const lit = roomLit(map)
+  const brightness = lit ? map.brightness ?? 100 : 100
+  const stageLights = useMemo(() => lit ? roomLights(floorSprites, map.view) : noLights, [lit, map.view, floorSprites])
+  const [emptyLeft, emptyTop] = cameraPreview ? pictureCamera : roomOrigin
+  const [emptyWidth, emptyHeight] = cameraPreview ? initial.viewport : [width, height]
+  const emptySpace = useMemo(() => {
+    const plain = roomBackdrop({ backdrop: map.backdrop }, 0, 0, emptyWidth, emptyHeight, noLights)
+    return plain && mixRoomLight(plain, lightRoomImage(plain, emptyLeft, emptyTop, stageLights, brightness), lighting)
+  }, [map.backdrop, emptyLeft, emptyTop, emptyWidth, emptyHeight, stageLights, brightness, lighting])
+  const animatePictures = showMotion && stagePictures.some(({ prop, layer }) => layerOpacity(layer) > 0 && prop &&
+    initial.props[prop]?.layers?.some(({ durations }) => durations.length > 1))
   const animateProps = showMotion && layerOpacity('prop') > 0 &&
     frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
-  useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
+  useEffect(() => { motionClock.play(animateProps || animateGround || animatePictures) }, [motionClock, animateProps, animateGround, animatePictures])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
   const outsideMap = useMemo(() => ({
     view: map.view, size: stageMap.size, tileSize: map.tileSize, terrain: stageMap.terrain, terrains: map.terrains, heights: r ? undefined : heights
@@ -2233,6 +2244,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
       background.height + padTop + padSide, outsideFloor, outsideOpacity, groundOpacity, combinedOutside ? background : undefined)
     : null, [map.view, outsideMap, background, padTop, padSide, outsideFloor, outsideOpacity, groundOpacity, combinedOutside])
+  const stageSpan = useMemo((): Point => [0, width], [width])
+  const cameraSpan = useMemo((): Point => [0, initial.viewport[0]], [initial.viewport])
   const litMargin = useMemo(() => margin && lightRoomImage(margin, -padSide, -padTop, stageLights, brightness),
     [margin, padSide, padTop, stageLights, brightness])
   const stageMargin = useMemo(() => margin && litMargin && mixRoomLight(margin, litMargin, lighting), [margin, litMargin, lighting])
@@ -2325,15 +2338,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (next !== current) edit(next, false, remember)
   }
 
-  function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point) {
+  function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point, span: Point) {
     const shift = (x: number, y: number): Point => [x - camera[0], y - camera[1]]
     const pictures = (layer: MapPicture['layer']) => stagePictures.filter((picture) => picture.layer === layer)
       .map((picture) => {
         const source = pictureSources[picture.id]
-        return source?.image && <RoomPictureBitmap key={picture.id} picture={picture} source={source}
-          brightness={brightness} lighting={lighting} opacity={layerOpacity(layer)} zoom={zoom} camera={camera} />
+        return source?.image && <RoomPictureBitmap key={picture.id} picture={picture} source={source} span={span}
+          flow={picture.prop ? initial.props[picture.prop] : undefined} clock={motionClock} playing={showMotion}
+          lights={stageLights} brightness={brightness} lighting={lighting} opacity={layerOpacity(layer)} zoom={zoom} camera={camera} />
       })
     return <>
+      {emptySpace && <RoomBitmap image={emptySpace} zoom={zoom} at={roomOrigin} />}
       {margin && <RoomBitmap image={margin} zoom={zoom} at={marginAt} />}
       {pictures('back')}
       <div className="room-floor" style={{ opacity: combinedOutside ? 1 : groundOpacity }}>
@@ -2869,14 +2884,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <span className="room-bar-gap" />
       <span className="room-bar-label">보기</span>
       <RoomLayers lighting={<>
-        {roomViewLit(map.view) && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
+        <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
           const { brightness: _, ...rest } = map
           const value = Number(event.target.value)
-          updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
+          updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
         }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
-          .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
-        {roomViewLit(map.view) && brightness === 100 && stageLights.length > 0 &&
-          <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50 })}>빛 잘 보이게 · 방 밝기 50%</Button>}
+          .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>
+        {brightness === 100 && stageLights.length > 0 &&
+          <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50, ...ownBackdrop })}>빛 잘 보이게 · 방 밝기 50%</Button>}
       </>} layers={layers} onChange={(next) => {
         if (next.pass.visible !== layers.pass.visible) passToggled.current = true
         setLayers(next)
@@ -3306,11 +3321,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <div className="room-stage-shell">
           <div className="room-stage" ref={stageRef}>
             {cameraPreview && map.pictures?.length ? <div className="room-camera-preview" role="img" aria-label="카메라 미리보기"
-              style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom }}>
-              {roomArt(pictureCamera, cameraMargin, roomOrigin)}
+              style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom, background: initial.clearColor }}>
+              {roomArt(pictureCamera, cameraMargin, roomOrigin, cameraSpan)}
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
-              <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom }}>
-                {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
+              <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom, background: initial.clearColor }}>
+                {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop], stageSpan)}
                 <span className="room-dimensions">{roomDimensionLabel(map)}{(turnable || strokeTurn !== null) && <span role="status" aria-label="방향"> · {roomTurnLabel(r, turn,
                   strokeTurn !== null || turnTool ? null : tool === 'picture' ? '방 그림' : tool === 'height' ? '높이' : '낙서')}</span>}</span>
                 {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {

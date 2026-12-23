@@ -6,6 +6,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { ROOM_OUTPUT_OLD } from '../../shared/contracts/maker'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
+import { stillPropLayers } from '../../shared/maker/propLayers'
+import { PROP_LAYER_API } from '../../shared/maker/prop'
+import { readPropLayers } from '../assets/propLayers'
 import type { AixelImportResult, AixelRoomFormatConflict, AixelRoomMaterial, AixelRoomTarget } from '../../shared/aixelImport'
 import { isGameScale } from '../../shared/contracts/assets'
 import type { ActionResult, GameEntry } from '../../shared/contracts/shell'
@@ -29,7 +32,7 @@ import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets } from '../assets/scan'
-import { checkRoomPictureLoader, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
+import { checkRoomPictureLoader, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader, roomValuesProblem, valuesLoaderOldMessage } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -110,7 +113,12 @@ function roomPictures(game: string, map: RoomPlacement, locate: RoomFiles['sourc
   const pictures: [string, RoomPictureImage][] = []
   for (const picture of map.pictures ?? []) {
     const path = locate(picture.file)
-    try { pictures.push([picture.id, readRoomPicture(registrationBytes(game, path), path)]) }
+    try {
+      const source = readRoomPicture(registrationBytes(game, path), path)
+      const [x, y, w, h] = picture.crop ?? [0, 0, 0, 0]
+      if (x + w > source.image.width || y + h > source.image.height) throw new Error(`방 그림의 잘라 쓸 자리가 그림 밖으로 나갑니다: ${path}`)
+      pictures.push([picture.id, source])
+    }
     catch (error) { warnings.push(errorMessage(error)) }
   }
   return pictures.length ? Object.fromEntries(pictures) : undefined
@@ -479,7 +487,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       : undefined,
     tiles: resources.tiles, materials: resources.materials, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
     ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
-    scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
+    scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), clearColor: gameClearColor(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
     drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name),
@@ -537,7 +545,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.rest, b.rest) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
-    (a.brightness ?? 100) === (b.brightness ?? 100)
+    (a.brightness ?? 100) === (b.brightness ?? 100) && a.backdrop === b.backdrop
 }
 
 function usesAixelMaterial(map: MapOutput, { asset, kind }: AixelRoomMaterial): boolean {
@@ -1179,19 +1187,23 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
   return output.version === 3 && !output.stairs.length && output.heights.every((row) => /^0+$/u.test(row)) ? withoutMapHeight(output) : output
 }
 
-function designRoomPicture(game: string, name: string, placement: RoomPlacement): Buffer {
+/** The chosen design picture and the part of it that the room's floor was drawn from, both in its own pixels. */
+function roomDesign(game: string, name: string, placement: RoomPlacement) {
   const output = createMakeStore(game).readStatus(name)?.steps['01-design']?.outputs?.find(({ file }) => file.endsWith('.png'))
   if (!output) throw new Error('고른 디자인 그림이 없습니다.')
-  const picture = registrationBytes(game, join('art', 'make', name, output.file))
-  const { image } = readRoomPicture(picture, output.file)
-  const [width, height] = mapCanvas(placement)
-  if (Math.max(width, height) > DISPLAY_EDGE) throw new Error(`방 배경 한 변은 ${DISPLAY_EDGE}px 이하여야 합니다.`)
+  const { image } = readRoomPicture(registrationBytes(game, join('art', 'make', name, output.file)), output.file)
+  const canvas = mapCanvas(placement)
+  if (Math.max(...canvas) > DISPLAY_EDGE) throw new Error(`방 배경 한 변은 ${DISPLAY_EDGE}px 이하여야 합니다.`)
   const terrain = readJsonOptional(roomFiles(game, name).inMaker('02-pixel/terrain.json'))
   const box = isRecord(terrain) && Array.isArray(terrain.designBox) ? terrain.designBox : []
-  const [x, y, w, h] = box.length === 6 && box[4] === image.width && box[5] === image.height &&
+  const [x, y, w, h]: number[] = box.length === 6 && box[4] === image.width && box[5] === image.height &&
     box.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0) &&
     box[2] > 0 && box[3] > 0 && box[0] + box[2] <= image.width && box[1] + box[3] <= image.height
     ? box : [0, 0, image.width, image.height]
+  return { image, canvas, box: { x, y, w, h } }
+}
+
+function nearestPng(image: RoomImage, { x, y, w, h }: { x: number; y: number; w: number; h: number }, width: number, height: number): Buffer {
   const scaled = new PNG({ width, height })
   for (let py = 0; py < height; py++) {
     const sy = y + Math.floor((py + 0.5) * h / height)
@@ -1204,7 +1216,42 @@ function designRoomPicture(game: string, name: string, placement: RoomPlacement)
   return PNG.sync.write(scaled)
 }
 
-export function importRoomPicture(game: string, name: string, source: string | null): RoomPictureImport {
+function designRoomPicture(game: string, name: string, placement: RoomPlacement): Buffer {
+  const { image, box, canvas } = roomDesign(game, name, placement)
+  return nearestPng(image, box, ...canvas)
+}
+
+/** The whole design, placed so that the part the floor was drawn from lies on the floor. */
+function conceptRoomPicture(game: string, name: string, placement: RoomPlacement) {
+  const { image, box, canvas: [width, height] } = roomDesign(game, name, placement)
+  const fit = box.w / width
+  // A picture is never drawn larger than its file: a small design is enlarged in the copy.
+  const grown = fit < 1 ? { width: Math.round(image.width / fit), height: Math.round(image.height / fit) } : image
+  if (Math.max(grown.width, grown.height) > DISPLAY_EDGE || fit > MAX_RESOLUTION) throw new Error('디자인 그림과 방의 크기 차이가 너무 커서 전체를 놓을 수 없습니다.')
+  const at: Point = [Math.round(-box.x / fit) || 0, Math.round(height / 2 - (box.y + box.h / 2) / fit) || 0]
+  return { bytes: nearestPng(image, { x: 0, y: 0, w: image.width, h: image.height }, grown.width, grown.height), at, resolution: Math.max(1, fit) }
+}
+
+/** A prop's flowing layers as a room picture, with a still one for when the layers cannot be read. */
+function flowRoomPicture(game: string, prop: string, placement: RoomPlacement): Buffer {
+  const folder = registeredDirectory(game, prop)
+  const read = (path: string) => {
+    const bytes = registrationBytes(game, join(relative(game, folder), path))
+    if (!bytes) throw new Error(`${prop} 소품의 ${path}을 찾을 수 없습니다.`)
+    return bytes
+  }
+  const meta: unknown = JSON.parse(read('prop.json').toString('utf8'))
+  if (!isRecord(meta) || meta.layers !== PROP_LAYER_API) throw new Error('흐르는 그림이 있는 소품을 고르세요.')
+  if (meta.tileSize !== placement.tileSize) throw new Error('이 방과 한 칸 크기가 다른 소품입니다.')
+  const { image: { width, height } } = readRoomPicture(read(`${prop}.png`), `${prop}.png`)
+  const still = stillPropLayers(readPropLayers(width, height, read), width, height)
+  const png = new PNG({ width, height })
+  png.data.set(still.data)
+  return PNG.sync.write(png)
+}
+
+/** `source`: a PNG path, an aixel background's bytes, a prop with flowing layers, the whole design ('concept'), or null for the design cut to the room. */
+export function importRoomPicture(game: string, name: string, source: string | null | { bytes: Buffer } | { prop: string }): RoomPictureImport {
   try {
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
@@ -1214,27 +1261,30 @@ export function importRoomPicture(game: string, name: string, source: string | n
       if (source === null && placement.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID)) {
         throw new Error('이 방에 디자인 배경이 있습니다.')
       }
-      const bytes = source === null ? designRoomPicture(game, name, placement) : readFileSync(source)
-      const image = readRoomPicture(bytes, source === null ? '디자인 배경' : basename(source))
+      const concept = source === 'concept' ? conceptRoomPicture(game, name, placement) : null
+      const file = typeof source === 'string' && !concept ? source : null
+      const flow = source && typeof source !== 'string' && 'prop' in source ? source.prop : null
+      const bytes = flow ? flowRoomPicture(game, flow, placement) : concept?.bytes ?? (file ? readFileSync(file) : source && typeof source !== 'string' && 'bytes' in source ? source.bytes : designRoomPicture(game, name, placement))
+      const image = readRoomPicture(bytes, file ? basename(file) : concept ? '디자인 전체' : source ? '배경' : '디자인 배경')
       const folder = registrationPath(game, files.sourcePicture('pictures'))
       if (folder.stat && !folder.stat.isDirectory()) throw new Error('방 그림 폴더를 열 수 없습니다.')
       const taken = new Set([
         ...(placement.pictures ?? []).map(({ file }) => basename(file)),
         ...(folder.stat ? readdirSync(folder.path).map((file) => file.toLowerCase()) : [])
       ])
-      const slug = source === null ? DESIGN_BACKGROUND_ID : basename(source, extname(source)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)
+      const slug = source === null ? DESIGN_BACKGROUND_ID : basename(file ?? (concept ? 'concept' : flow ?? 'background'), extname(file ?? '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)
       const base = slug || 'picture'
       let id = base
       for (let i = 2; source !== null && (id === DESIGN_BACKGROUND_ID || taken.has(basename(mapPictureFile(id)))); i++) id = `${base}-${i}`
-      const file = mapPictureFile(id)
-      const target = registrationPath(game, files.sourcePicture(file)).path
+      const copy = mapPictureFile(id)
+      const target = registrationPath(game, files.sourcePicture(copy)).path
       mkdirSync(folder.path, { recursive: true })
       writeFileSync(target, bytes, { flag: source === null ? 'w' : 'wx' })
       const [roomWidth, roomHeight] = mapCanvas(placement)
       const fit = Math.max(image.image.width / roomWidth, image.image.height / roomHeight)
-      const resolution = Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10)
-      const picture: MapPicture = { id, file, at: [0, 0], layer: 'back', order: 0,
-        ...(resolution > 1 && { display: 'smooth', resolution }) }
+      const resolution = concept?.resolution ?? Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10)
+      const picture: MapPicture = { id, file: copy, at: concept?.at ?? [0, 0], layer: 'back', order: 0, lit: true,
+        ...(flow ? { prop: flow } : resolution > 1 && { display: 'smooth', resolution }) }
       return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game, placement.version) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
@@ -1617,7 +1667,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   const draftPictures = new Map((placement.pictures ?? []).map((picture) => [picture.id, picture]))
   const basePictures = new Map((base.pictures ?? []).map((picture) => [picture.id, picture]))
   const describePicture = (picture: MapPicture | undefined) => picture
-    ? `${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}`
+    ? `${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}${picture.lit === undefined ? '' : picture.lit ? ' · 빛 받기' : ' · 빛 안 받기'}${picture.repeat ? ' · 옆으로 이어 그리기' : ''}${picture.crop ? ` · 자르기 (${picture.crop.join(', ')})` : ''}${picture.prop ? ` · 흐르는 그림 ${picture.prop}` : ''}`
     : '그림 없음'
   for (const id of new Set([...basePictures.keys(), ...draftPictures.keys()])) {
     const before = basePictures.get(id)
@@ -1652,6 +1702,8 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     if (brightness === 100) delete next.brightness
     else next.brightness = brightness
   }
+  const backdrop = current.backdrop ?? placement.backdrop
+  if (backdrop) next.backdrop = backdrop
   if (rest) next.rest = rest
   else delete next.rest
   if (!recovered.has('settings')) {
@@ -2208,7 +2260,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === pictureLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2237,6 +2289,16 @@ export function ownScreen(game: string): Point | undefined {
 export function gameScreen({ path, screen, genre }: Pick<GameEntry, 'path' | 'screen' | 'genre'>): Point {
   const preset = screen ?? (genre ? GAME_GENRES[genre].screen : undefined)
   return roomViewport(path, preset && [preset.width, preset.height])
+}
+
+/** Godot's own gray as its window shows it (0.3 lands on 76) where project.godot names no color. A named one may differ by 1. */
+export function gameClearColor(game: string): string {
+  const file = resolveInside(game, 'project.godot')
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const rendering = text.match(/^\[rendering\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
+  const saved = rendering.match(/^environment\/defaults\/default_clear_color\s*=\s*Color\(([^)]*)\)/m)?.[1].split(',').map(Number) ?? []
+  if (saved.length < 3 || !saved.every(Number.isFinite)) return '#4c4c4c'
+  return `#${saved.slice(0, 3).map((part) => Math.round(Math.min(1, Math.max(0, part)) * 255).toString(16).padStart(2, '0')).join('')}`
 }
 
 const sceneFingerprintFile = '.workbench-generated'
@@ -2498,6 +2560,8 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
     const { problem } = checkRoomPictureLoader(game, map.version)
     if (problem) throw new Error(problem)
   }
+  const valuesProblem = roomValuesProblem(game, map)
+  if (valuesProblem) throw new Error(valuesProblem)
   const file = join(game, 'addons/workbench_play/map.gd')
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkWallLoader(room, loader)
