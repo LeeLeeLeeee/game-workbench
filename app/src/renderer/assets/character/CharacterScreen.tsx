@@ -412,7 +412,11 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const equip = (name: string, at?: WeaponPoint | null): void => {
     save.commit((current) => rules.setWeapon(current, name))
     const on = cutOnShow(), body = on && art?.all.get(on.motion)
-    if (!on || !body || character.motions.some(({ name }) => hands(name).some(Boolean))) return
+    if (!on || !body) return
+    if (character.motions.some(({ name }) => hands(name).some(Boolean))) {
+      if (!hands(on.motion)[on.cut]) setSaid('이 그림에는 손 자리가 없어 무기가 안 보입니다 · 무기를 눌러 맞추세요')
+      return
+    }
     // Nobody marked a hand yet: it goes where the weapon was let go, else on the middle of the body.
     openFitting(on.motion, on.cut)
     const middle = onFrame(on.motion, (body.box.x0 + body.box.x1) / 2, (body.box.y0 + body.box.y1) / 2)

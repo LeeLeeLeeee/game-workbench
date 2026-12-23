@@ -224,6 +224,19 @@ function weapon(name: string, displayName: string, color: [number, number, numbe
 type Hand = { source: string; frames: ({ at: [number, number]; pose: string; layer: string } | null)[] }
 const hand = (motion: string): Hand | undefined => (JSON.parse(readFileSync(join(game, 'assets/characters/hunter/asset.json'), 'utf8')) as { motions: Record<string, { hand?: Hand }> }).motions[motion].hand
 
+test('W176: 서 있는 그림에 손 자리가 없으면 든 무기가 안 보이는 까닭을 알린다', async () => {
+  weapon('pick', '광부 곡괭이', [240, 210, 90])
+  const asset = join(game, 'assets/characters/hunter/asset.json')
+  const made = JSON.parse(readFileSync(asset, 'utf8')) as { motions: Record<string, { hand?: Hand }> }
+  made.motions['공격'].hand = { version: 1, source: 'marked', frames: Array(4).fill({ at: [10, 16], pose: 'held', layer: 'front' }) } as Hand
+  writeFileSync(asset, JSON.stringify(made))
+  await launch()
+  await open('사냥꾼')
+  await drag(button('무기 광부 곡괭이'), stage().locator('.cs-body'))
+  await expect.poll(() => saved('hunter')).toEqual({ weapon: 'pick' })
+  await expect(stage().getByRole('status').filter({ hasText: '이 그림에는 손 자리가 없어' })).toBeVisible()
+})
+
 test('a weapon goes into the hand by dragging, and the hand is put in place cut by cut', async () => {
   weapon('pick', '광부 곡괭이', [240, 210, 90])
   weapon('axe', '도끼', [120, 200, 240])
