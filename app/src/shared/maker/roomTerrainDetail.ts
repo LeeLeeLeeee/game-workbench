@@ -12,8 +12,9 @@ export interface PlacedDetail extends DetailSite {
   bounds: DetailRect
   source: DetailRect
   atlas: RoomImage
+  surface: boolean
 }
-interface Candidate extends PlacedDetail { key: string; priority: number }
+interface Candidate extends PlacedDetail { key: string; priority: number; spacedTop: boolean }
 
 const neighbors: Point[] = [[0, -1], [0, 1], [-1, 0], [1, 0]]
 const cellKey = ([x, y]: Point) => `${x},${y}`
@@ -60,10 +61,13 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
   const seed = map.seed ?? 1
   const level = (x: number, y: number) => Number(map.heights?.[y]?.[x] ?? 0)
   const stairs = new Set(map.stairs?.map(({ cell }) => cellKey(cell)))
+  const outside = (x: number, y: number) => x < 0 || y < 0 || x >= cols || y >= rows
   const same = (x: number, y: number, terrain: string, h: number) =>
     map.terrain[y]?.[x] === terrain && level(x, y) === h && !stairs.has(cellKey([x, y]))
+  const continues = (x: number, y: number, terrain: string, h: number) =>
+    outside(x, y) || same(x, y, terrain, h)
   const edge = (x: number, y: number, terrain: string, h: number) =>
-    neighbors.some(([dx, dy]) => !same(x + dx, y + dy, terrain, h))
+    neighbors.some(([dx, dy]) => !continues(x + dx, y + dy, terrain, h))
   const hidden = new Set(map.terrainDetailEdits?.hidden?.map(siteKey))
   const occupied = rectangleIndex<{ bounds: DetailRect }>(width)
   for (const exit of map.exits ?? []) {
@@ -98,21 +102,30 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
         if (piece.place === 'inside' && edge(cx, cy, terrain, h)) return
       }
     }
-    if (piece.place !== 'inside') {
+    if (piece.place === 'top' && y === 0 || piece.place === 'bottom' && y + d === rows) return
+    if (piece.place !== 'inside') for (let cx = x; cx < x + w; cx++) {
       if (settings.view === 'quarter') {
-        if (piece.place === 'top' && !edge(x, y, terrain, h)) return
+        if (piece.place === 'top' && !edge(cx, y, terrain, h)) return
         if (piece.place === 'bottom' && !([[1, 0], [0, 1]] as Point[]).some(([dx, dy]) => {
-          const outside = map.terrain[y + dy]?.[x + dx] === undefined
-          return outside ? thickness > 0 || h > 0 : level(x + dx, y + dy) < h
+          const bx = cx + dx, by = y + d - 1 + dy
+          if (outside(bx, by)) return false
+          return level(bx, by) < h || (thickness > 0 && !same(bx, by, terrain, h))
         })) return
-      } else if (piece.place === 'top' ? same(x, y - 1, terrain, h) : same(x, y + d, terrain, h)) return
+      } else if (piece.place === 'top' ? same(cx, y - 1, terrain, h) : same(cx, y + d, terrain, h)) return
     }
     const [left, top] = mapCellPosition(settings, x, y)
     const bounds: DetailRect = [left + piece.offset[0], top + piece.offset[1], piece.rect[2], piece.rect[3]]
     if (occupied.some(bounds, () => true)) return
     const key = JSON.stringify([seed, material.tileset, terrain, piece.id, x, y])
     if (!pinned && priority(key + ':chance') % 100 >= piece.chance) return
-    return { ...site, id: piece.id, bounds, source: piece.rect, atlas: material.atlas, pinned, key, priority: priority(key) }
+    const surface = settings.view === 'side' && piece.place !== 'inside' && w > 1 &&
+      piece.offset[1] >= 0 && piece.offset[1] + piece.rect[3] <= d * height
+    // Prefer alternating two- and three-cell starts on each row. Competing drawings still use the hash.
+    const phase = (x + priority(JSON.stringify([seed, material.tileset, terrain, piece.place, y])) % 5) % 5
+    const preferred = surface && (w === 2 && phase === 0 || w === 3 && phase === 2)
+    const spacedTop = settings.view === 'side' && piece.place === 'top' && w === 1 && piece.offset[1] < 0
+    return { ...site, id: piece.id, bounds, source: piece.rect, atlas: material.atlas, pinned, key,
+      surface, spacedTop, priority: priority(key) + (preferred ? 0x100000000 : 0) }
   }
 
   const placed: Candidate[] = []
@@ -128,6 +141,7 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
 
   const candidates: Candidate[] = []
   const index = rectangleIndex<Candidate>(width)
+  const byDrawing = new Map<string, Candidate>()
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const terrain = map.terrain[y][x]
@@ -138,13 +152,32 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
         if (!entry) continue
         candidates.push(entry)
         index.put(entry)
+        if (entry.place === 'inside') byDrawing.set(entry.key, entry)
       }
     }
   }
+  const outranks = (other: Candidate, entry: Candidate) =>
+    other.priority > entry.priority || (other.priority === entry.priority && other.key < entry.key)
   for (const entry of candidates) {
+    const [x, y] = entry.at
+    let repeated = false
+    if (entry.place === 'inside') {
+      for (let dy = -3; dy <= 3 && !repeated; dy++) {
+        for (let dx = -3; dx <= 3 && !repeated; dx++) {
+          const other = byDrawing.get(JSON.stringify([seed, entry.tileset, entry.terrain, entry.id, x + dx, y + dy]))
+          repeated = !!other && outranks(other, entry)
+        }
+      }
+    }
+    if (repeated) continue
+    if (entry.spacedTop) {
+      const [left, top, w, h] = entry.bounds
+      if (index.some([left - 2 * width, top, w + 4 * width, h],
+        other => other.spacedTop && other.terrain === entry.terrain && other.at[1] === y &&
+          Math.abs(other.at[0] - x) < 3 && outranks(other, entry))) continue
+    }
     // A defeated neighbor still participates. An edit cannot ripple through it.
-    if (!index.some(entry.bounds, other => other.priority > entry.priority ||
-      (other.priority === entry.priority && other.key < entry.key))) placed.push(entry)
+    if (!index.some(entry.bounds, other => outranks(other, entry))) placed.push(entry)
   }
   return { depthAt, pieces: placed as PlacedDetail[] }
 }

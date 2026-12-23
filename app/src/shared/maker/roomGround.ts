@@ -608,10 +608,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         bitmask = side === 'upper' ? (set.layout === 47 ? 255 : 15) : (set.layout === 47 ? -1 : 0)
       }
       if (tile) compositeRoomImage(image, tile, left, top, undefined, pick(bitmask), owner(id))
-      const depth = detail?.depthAt(x, y)
-      const atlas = materialsWithDetail.get(id)?.atlas
-      if (depth && atlas) compositeRoomImage(image, cropDetail(atlas, depth.rect), left, top, (dx, dy) =>
-        !!mask[(dy - top) * w + dx - left])
       if (layer47 && id === layerUpper) {
         const blob = layerBlob(x, y)
         if (blob !== 255) compositeRoomImage(image, layer47.tiles[blob], left, top, undefined, pick(blob), owner(id))
@@ -641,6 +637,27 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     stripped.set(tile, result)
     return result
   }
+  const variedBlobs = new Map<RoomImage, Map<RoomImage, RoomImage>>()
+  function sideBlob(set: RoomTiles, frame: RoomTileFrame, tile: RoomImage, x: number, y: number) {
+    if (settings.view !== 'side' || !set.detail?.upper?.baseWeights) return tile
+    const base = upperTile(set, frame)
+    const variant = pureTile(set, frame, 'upper', seed, x, y)
+    if (variant === base) return tile
+    if (tile === base) return variant
+    let byVariant = variedBlobs.get(tile)
+    if (!byVariant) variedBlobs.set(tile, byVariant = new Map())
+    const cached = byVariant.get(variant)
+    if (cached) return cached
+    const data = tile.data.slice()
+    for (let i = 0; i < data.length; i += 4) {
+      if (tile.data[i] !== base.data[i] || tile.data[i + 1] !== base.data[i + 1] ||
+          tile.data[i + 2] !== base.data[i + 2] || tile.data[i + 3] !== base.data[i + 3]) continue
+      data.set(variant.data.subarray(i, i + 4), i)
+    }
+    const result = { ...tile, data }
+    byVariant.set(variant, result)
+    return result
+  }
   for (let y = 0; y < rows && blobPairs.size && !layer47; y++) {
     for (let x = 0; x < cols; x++) {
       const [left, top] = localPosition(x, y)
@@ -655,8 +672,9 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       if (hasHidden) clear(left, top)
       used(set, left, top)
       // A 47-tile blob uses its center cell for the side style.
-      const tile = hasHidden ? stripHidden(set, bitmask) : frameAt(set).tiles[bitmask]
-      compositeRoomImage(image, tile, left, top, undefined, pick(bitmask), owner(own))
+      const frame = frameAt(set)
+      const tile = hasHidden ? stripHidden(set, bitmask) : frame.tiles[bitmask]
+      compositeRoomImage(image, sideBlob(set, frame, tile, x, y), left, top, undefined, pick(bitmask), owner(own))
     }
   }
   // In top-down view a fragment is the part of a cell's tile inside the corner box.
@@ -861,12 +879,27 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
   const blockedReasons = [...blockedNames.keys()].sort()
+  if (detail) {
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const [left, top] = localPosition(x, y)
+        if (options?.bounds && !overlaps(left, top)) continue
+        const id = map.terrain[y][x]
+        if (hidden.has(id)) continue
+        const atlas = materialsWithDetail.get(id)?.atlas
+        const depth = atlas && detail.depthAt(x, y)
+        if (depth) compositeRoomImage(image, cropDetail(atlas, depth.rect), left, top, (dx, dy) =>
+          !!mask[(dy - top) * w + dx - left])
+      }
+    }
+  }
   if (floor) {
     image.floor = floor
     paintSides(image, settings, map, floor, owners && ((i) => order?.[owners[i]]))
   }
-  for (const { bounds: [x, y], source, atlas } of detail?.pieces ?? []) {
-    compositeRoomImage(image, cropDetail(atlas, source), x - originX, y - originY)
+  for (const { bounds: [x, y], source, atlas, surface } of detail?.pieces ?? []) {
+    compositeRoomImage(image, cropDetail(atlas, source), x - originX, y - originY,
+      surface ? (dx, dy) => image.data[(dy * image.width + dx) * 4 + 3] !== 0 : undefined)
   }
   // Painting only needs the still. Resolve diagnostics on demand, using the same cuts as the atlas.
   let motionDiagnostics: { count: number; cells?: MotionOverlapCell[] } | undefined
