@@ -1,6 +1,6 @@
 import { readExitLayer } from '../../shared/maker/topWalls'
 import { validTileSize } from '../../shared/maker/kinds'
-import { isCollisionBox, isPropLight, propPoint, propSizeLabel, readExitFrameFields } from '../../shared/maker/prop'
+import { isCollisionBox, isPropLight, propPoint, propSizeLabel, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
 import { parseEffect, readSheet } from '../../shared/playAssets'
 import { isItemHold, isWeaponPoseSet } from '../../shared/weapon'
 import { isRecord } from '../workbench'
@@ -102,14 +102,23 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
   }
   if (madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
   if (kind === 'prop') {
-    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers']) ||
+    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers', 'states']) ||
         !propFits(json, width, height) || readExitFrameFields(json) === null || readExitLayer(json) === null ||
         json.layers !== undefined && (json.layers !== 1 || json.exitFrame !== undefined)) {
       throw new Error('prop.json의 칸 크기, 기준점, 충돌 영역과 빛을 확인하세요.')
     }
+    const states = readPropStates(json)
+    if (states === null) throw new Error('prop.json의 상태 그림을 확인하세요. 움직이는 소품과 문틀에는 상태를 둘 수 없습니다.')
+    for (const state of states) {
+      const file = propStateFile(state)
+      const bytes = read(file)
+      const size = readImage(bytes, file)
+      if (size.width !== width || size.height !== height) throw new Error(`${file}의 크기가 prop.png와 다릅니다.`)
+      inputs.set(file, bytes)
+    }
     const layered = json.layers === 1
     if (layered) readPropLayers(width, height, read, inputs)
-    const detail = '소품 ' + (propPoint(json.footprint) ? propSizeLabel(json.footprint, [width, height]) : `그림 ${width}×${height}px`) + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '')
+    const detail = '소품 ' + (propPoint(json.footprint) ? propSizeLabel(json.footprint, [width, height]) : `그림 ${width}×${height}px`) + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '') + (states.length ? ` · 상태 그림 ${states.length}` : '')
     return { ...base, kind, json, detail }
   }
   const problems: string[] = []
