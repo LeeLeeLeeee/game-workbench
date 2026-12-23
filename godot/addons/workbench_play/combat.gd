@@ -207,8 +207,8 @@ func shot_start(cast: Dictionary, frame: int, index: int) -> Dictionary:
 	var first = cast.get("way")
 	if first == null:
 		var to := Vector2(cast.aim.x - at.x, 0.0 if side and not mouse else cast.aim.y - at.y)
-		# The pointer between the body and the place shots leave from must not turn the shot back.
-		first = cast.facing if mouse and to.dot(vec(cast.aim) - s) <= 0.0 else direction(to.x, to.y, cast.facing)
+		# An aim between the body and the place shots leave from must not turn the shot back.
+		first = cast.facing if to.dot(vec(cast.aim) - s) <= 0.0 else direction(to.x, to.y, cast.facing)
 	var turn := deg_to_rad(shot_angle(index, shots_of(runtime.combat, d))) * (-1.0 if side and cast.facing.x < 0 else 1.0)
 	return {"at":at,"way":first.rotated(turn) if turn else first,"first":first}
 
