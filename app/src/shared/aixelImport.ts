@@ -551,6 +551,8 @@ export interface AixelGameProfile {
   /** 게임 화풍: the saved style version new assets start from; null when 「고르지 않음」, absent when never set. */
   styleRef?: { styleId: string; version: number } | null
   referenceHeight: number | null
+  /** The game screen's height in pixels from project.godot (W154 D2); absent when the game does not set it. */
+  screenHeight?: number
   /** PNG paths relative to the profile file's folder. */
   characters: { name: string; file: string }[]
   items: { name: string; file: string; grip: { x: number; y: number } }[]
