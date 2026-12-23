@@ -9,10 +9,13 @@ import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
 import type { AixelRoomBatchResult, AixelRoomTarget } from '../../shared/aixelImport'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
+import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
+import { screenRoomSize } from '../../shared/maker/map'
+import { getGameMake, productionSettings } from '../productionFiles'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, changedRoomWalls, createRoom, findAixelRooms, importRoomPicture, incomingExitIds, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, gameScreen, importRoomPicture, incomingExitIds, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -74,6 +77,14 @@ export function registerRoomIpc(ctx: MainContext): void {
     const scripts = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
     const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit, scripts)
     if ((draft || layout || edit) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makerRoomNew', (gameId, from) => {
+    const entry = getGame(gameId)
+    const { view, tileSize = DEFAULT_TILE_SIZE } = getGameMake(productionSettings(entry.path))
+    const result = 'copy' in from ? copyRoom(entry.path, from.copy)
+      : createBlankRoom(entry.path, { view, tileSize, size: screenRoomSize(view, tileSize, gameScreen(entry)) ?? [32, 24] }, from.door)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
   handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter) => {

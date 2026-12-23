@@ -7,17 +7,19 @@ import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
 import type { AixelImportResult, AixelRoomFormatConflict, AixelRoomMaterial, AixelRoomTarget } from '../../shared/aixelImport'
 import { isGameScale } from '../../shared/contracts/assets'
-import type { ActionResult } from '../../shared/contracts/shell'
+import type { ActionResult, GameEntry } from '../../shared/contracts/shell'
+import { GAME_GENRES } from '../../shared/gameGenre'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { blankRoom } from '../../shared/maker/blankRoom'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { roomExitHeightBlocks } from '../../shared/maker/heightGeometry'
 import { isLoweringHeight, mapHeight, paletteHeightFaceColors, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
@@ -948,18 +950,99 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
   return { renamed, problems }
 }
 
-function nextRoomDisplayName(game: string, source: string, files: RoomFiles): string {
-  const original = readAssetInfo(registeredDirectory(game, source)).displayName ?? makeDisplayName(game, source)
+function displayNames(game: string, files: RoomFiles): Set<string> {
   const makerRoot = dirname(resolveInside(game, files.maker))
-  const registeredRoot = dirname(registeredDirectory(game, source))
+  const registeredRoot = dirname(registeredDirectory(game, files.name))
   const names = new Set<string>()
-  for (const entry of readdirSync(makerRoot, { withFileTypes: true })) {
-    if (entry.isDirectory()) names.add(makeDisplayName(game, entry.name))
+  const folders = (root: string) => existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()) : []
+  for (const { name } of folders(makerRoot)) names.add(makeDisplayName(game, name))
+  for (const { name } of folders(registeredRoot)) names.add(readAssetInfo(join(registeredRoot, name)).displayName ?? name)
+  return names
+}
+
+function nextRoomDisplayName(game: string, source: string, files: RoomFiles): string {
+  return numberedRoomName(readAssetInfo(registeredDirectory(game, source)).displayName ?? makeDisplayName(game, source), displayNames(game, files))
+}
+
+/** The first folder name from `base` that no asset of the game uses. */
+function freeRoomName(game: string, base: string): string {
+  const store = createMakeStore(game)
+  const taken = new Set([...store.listChars(), ...registeredAssets(game).assets.map(({ name }) => name)].map((name) => name.toLowerCase()))
+  const stem = base.replace(/(?:_\d+)+$/, '') || base
+  for (let number = 1; ; number++) {
+    const suffix = number === 1 ? '' : `_${number}`
+    const name = stem.slice(0, 32 - suffix.length) + suffix
+    if (!taken.has(name.toLowerCase()) && !existsSync(resolveInside(game, join('art', 'make', name)))) return name
   }
-  for (const entry of readdirSync(registeredRoot, { withFileTypes: true })) {
-    if (entry.isDirectory()) names.add(readAssetInfo(join(registeredRoot, entry.name)).displayName ?? entry.name)
-  }
-  return numberedRoomName(original, names)
+}
+
+/** 게임 지도 「빈 방」 (E1): a room of this size made without AI, saved as a working room. */
+export function createBlankRoom(game: string, format: Pick<MapSettings, 'view' | 'tileSize' | 'size'>, door: 'left' | 'right'): RoomCreated {
+  try {
+    const name = freeRoomName(game, 'room')
+    const settings: MapSettings = { ...format, tilesets: [], props: [], description: '' }
+    const sizeProblem = mapSizeProblem(settings)
+    if (sizeProblem) throw new Error(sizeProblem)
+    if (!isMapSettings(settings)) throw new Error('방 크기는 가로·세로 각각 8–128칸이어야 합니다.')
+    const files = roomFiles(game, name)
+    return inRoom(game, files, () => {
+      const { tiles } = roomResources(game, settings, { terrains: [], tilesets: [], props: [] }, [])
+      const placement = blankRoom(settings, tiles, door)
+      const names = displayNames(game, files)
+      createRoomWork(game, files, name, { ...settings, tilesets: placement.tilesets.map((link) => link.name) }, placement,
+        names.has('새 방') ? numberedRoomName('새 방', names) : '새 방')
+      return { ok: true, room: name }
+    })
+  } catch (error) { return { ok: false, message: errorMessage(error) } }
+}
+
+const COPIED_GROUND_ID = 'copied-ground'
+
+/**
+ * 게임 지도 「복사」 (E1): everything painted and placed, under a new name. The source is only read. The hero, the
+ * campfire and where exits lead stay with the source: a game has one of each, and an exit's way back names one room.
+ */
+export function copyRoom(game: string, source: string): RoomCreated {
+  try {
+    const from = roomFiles(game, source)
+    const { work, inGame, made } = readRoomData(from)
+    if (work === undefined && inGame === undefined && made === undefined) throw new Error('방이 완성되면 복사할 수 있습니다.')
+    const installed = work === undefined && inGame !== undefined
+    const original = inspectRoomLayout(game, source, installed ? 'installed' : 'work')
+    const { resizeChanges, doodleApplied, terrainMigratedFrom, terrainMigrationCount, rest, ...kept } = original.placement
+    const placement: RoomPlacement = {
+      ...kept, actors: kept.actors.filter(({ tag }) => tag !== 'player'),
+      exits: kept.exits.map(({ link, ...exit }) => exit)
+    }
+    const settings = {
+      ...original.settings,
+      tilesets: [...new Set([...original.settings.tilesets, ...placement.tilesets.map((link) => link.name), ...original.unlinked])],
+      wallSets: [...new Set([...(original.settings.wallSets ?? []), ...placement.wallSets.map((set) => set.name)])],
+      props: [...new Set([...original.settings.props, ...roomPropNames(placement)])]
+    }
+    const pictures = (placement.pictures ?? []).map(({ file }) => {
+      const bytes = registrationBytes(game, installed ? from.installedPicture(file) : from.sourcePicture(file))
+      if (!bytes) throw new Error(`방 그림을 읽을 수 없습니다: ${file}`)
+      return { file, bytes }
+    })
+    // A hand-drawn side ground belongs to the installed room, not to its layout: the copy keeps it as a picture.
+    const ground = placement.view === 'side' ? registeredRoomGround(original.settings, original.placement, original.originalGround) : null
+    if (ground) {
+      const file = mapPictureFile(COPIED_GROUND_ID)
+      const png = new PNG({ width: ground.width, height: ground.height })
+      png.data = Buffer.from(ground.data)
+      pictures.push({ file, bytes: PNG.sync.write(png) })
+      const highest = Math.max(-1, ...(placement.pictures ?? []).filter(({ layer }) => layer === 'back').map(({ order }) => order))
+      placement.pictures = [...(placement.pictures ?? []), { id: COPIED_GROUND_ID, file, at: [0, 0], layer: 'back', order: Math.min(3, highest + 1) }]
+      placement.terrains = placement.terrains.map((terrain) => ({ ...terrain, draw: false }))
+    }
+    const name = freeRoomName(game, source)
+    const files = roomFiles(game, name)
+    return inRoom(game, files, () => {
+      createRoomWork(game, files, name, settings, placement, nextRoomDisplayName(game, source, files), pictures)
+      return { ok: true, room: name }
+    })
+  } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
 
 export function createRoom(game: string, source: string, name: string, size: Point, displayName = '', copyPerimeter = false): ActionResult {
@@ -2037,6 +2120,12 @@ export function roomViewport(game: string, fallback: Point = [480, 270]): Point 
     return value > 0 ? value : fallback
   }
   return [dimension('width', fallback[0]), dimension('height', fallback[1])]
+}
+
+/** The screen a game is made for: project.godot's, else what its genre starts with. */
+export function gameScreen({ path, screen, genre }: Pick<GameEntry, 'path' | 'screen' | 'genre'>): Point {
+  const preset = screen ?? (genre ? GAME_GENRES[genre].screen : undefined)
+  return roomViewport(path, preset && [preset.width, preset.height])
 }
 
 const sceneFingerprintFile = '.workbench-generated'

@@ -20,7 +20,7 @@ import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
 import type { RoomCheckMark, RoomStartSet, RoomStartState, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
-import type { RoomSnapshot, RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename } from '../maker/room'
+import type { RoomSnapshot, RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename, RoomCreated } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { AssetSetup, SpecStart } from '../maker/spec'
@@ -153,6 +153,8 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomWalls(gameId: string, room: string, revision?: RoomSnapshot['wallRevision']): Promise<Pick<RoomSnapshot, 'wallSets' | 'wallRevision' | 'wallSetProblems'> | null>
   makerMapCompatibility(gameId: string): Promise<MapCompatibility>
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit?: boolean): Promise<RoomOpen>
+  /** 게임 지도 「빈 방」 and 「복사」 (E1). `door`: the side a blank room's first exit is on. */
+  makerRoomNew(gameId: string, from: { copy: string } | { door: 'left' | 'right' }): Promise<RoomCreated>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
     confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims?: string[], wallRevision?: RoomSnapshot['wallRevision']): Promise<RoomSave>

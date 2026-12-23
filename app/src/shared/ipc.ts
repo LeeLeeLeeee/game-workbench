@@ -107,6 +107,7 @@ export const IPC = {
   makerRoomWalls: 'wb:maker-room-walls',
   makerMapCompatibility: 'wb:maker-map-compatibility',
   makerRoomOpen: 'wb:maker-room-open',
+  makerRoomNew: 'wb:maker-room-new',
   makerRoomCreate: 'wb:maker-room-create',
   makerRoomSave: 'wb:maker-room-save',
   makerRoomImportPicture: 'wb:maker-room-import-picture',

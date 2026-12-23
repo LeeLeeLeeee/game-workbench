@@ -98,6 +98,7 @@ const maker: MakerApi = {
   makerRoomWalls: invoke('makerRoomWalls'),
   makerMapCompatibility: invoke('makerMapCompatibility'),
   makerRoomOpen: invoke('makerRoomOpen'),
+  makerRoomNew: invoke('makerRoomNew'),
   makerRoomCreate: invoke('makerRoomCreate'),
   makerRoomSave: invoke('makerRoomSave'),
   makerRoomImportPicture: invoke('makerRoomImportPicture'),
