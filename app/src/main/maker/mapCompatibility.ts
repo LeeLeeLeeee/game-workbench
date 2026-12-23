@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { projectSection } from '../infra/projectGodot'
 import { isRecord } from '../../shared/validators'
 import { ROOM_LOADER_FEATURES, type MapCompatibility } from '../../shared/maker/mapCompatibility'
 import { sha256 } from '../infra/jsonStore'
@@ -29,7 +30,7 @@ function readOwnRoomLoader(game: string, declaration: unknown, evidence: Map<str
   }
   try {
     const project = read('project.godot')
-    const autoload = /^\[autoload\][^\r\n]*([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(project)?.[1] ?? ''
+    const autoload = projectSection(project, 'autoload').join('\n')
     const autoloaded = [...autoload.matchAll(/^[\w]+\s*=\s*"\*?(res:\/\/[^"\r\n]+)"[ \t]*\r?$/gm)]
       .some(([, path]) => path === script)
     if (!autoloaded) {

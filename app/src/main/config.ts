@@ -7,6 +7,7 @@ import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView, SettingsView } from '../shared/types'
 import { playAddonDir } from './gym/addonFiles'
+import { projectValue } from './infra/projectGodot'
 import { installedAixelProfileCandidate } from './aixel/library'
 import { canonicalFolder, GAME_IDENTITY, identityBelongsHere, readGameIdentity } from './gameIdentity'
 import { registrationPath } from './assets/registrationOutput'
@@ -57,9 +58,9 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
     if (at >= 0) lines[at] = lines[at].replace(/=\s*\d+/, `=${value}`)
     else lines.splice(end++, 0, `window/size/viewport_${key}=${value}`)
   }
-  if (iniSection(text, 'workbench_pixel_screen').some((line) => /^own_size\s*=\s*true$/.test(line))) return lines.join(eol)
-  const pixel = lines.findIndex((line) => /^\s*\[workbench_pixel_screen\]\s*$/.test(line))
-  const on = lines.findIndex((line, index) => index > pixel && /^\s*enabled\s*=\s*true\s*$/.test(line))
+  if (projectValue(text, 'workbench_pixel_screen', 'own_size') === 'true') return lines.join(eol)
+  const pixel = lines.findIndex((line) => /^\s*\[workbench_pixel_screen\]\s*(?:;.*)?$/.test(line))
+  const on = lines.findIndex((line, index) => index > pixel && /^\s*enabled\s*=\s*true\s*(?:;.*)?$/.test(line))
   if (pixelScreenStatus(text) === 'enabled') lines.splice(on + 1, 0, 'own_size=true')
   return lines.join(eol)
 }
@@ -301,18 +302,6 @@ export function godotPathFor(game: GameEntry): string | null {
   return game.godotPath ?? loadConfig().godotPath
 }
 
-/** Lines of one `[section]` of project.godot. */
-function iniSection(text: string, section: string): string[] {
-  const lines: string[] = []
-  let inside = false
-  for (const line of text.split(/\r?\n/)) {
-    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line)
-    if (header) inside = header[1] === section
-    else if (inside) lines.push(line.trim())
-  }
-  return lines
-}
-
 function readProject(gamePath: string): string | null {
   const file = join(gamePath, 'project.godot')
   return existsSync(file) ? readFileSync(file, 'utf8') : null
@@ -320,17 +309,14 @@ function readProject(gamePath: string): string | null {
 
 function pixelScreenStatus(project: string | null): SettingsView['pixelScreen'] {
   if (project === null) return undefined
-  if (iniSection(project, 'workbench_pixel_screen').some((line) => /^enabled\s*=\s*true$/.test(line))) return 'enabled'
+  if (projectValue(project, 'workbench_pixel_screen', 'enabled') === 'true') return 'enabled'
   return /^\s*\[(?:display|workbench_pixel_screen)\]\s*(?:;[^\r\n]*)?$/m.test(project) ? 'custom' : 'available'
 }
 
 /** `config/name` from project.godot, else the folder name. */
 function gameName(gamePath: string, project: string): string {
-  for (const line of iniSection(project, 'application')) {
-    const match = /^config\/name\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(line)
-    if (match) return match[1].replace(/\\(.)/g, '$1')
-  }
-  return basename(gamePath)
+  const name = /^"(.*)"$/.exec(projectValue(project, 'application', 'config/name') ?? '')
+  return name ? name[1].replace(/\\(.)/g, '$1') : basename(gamePath)
 }
 
 /** The game list's 확인 count is 할 일's own (`reviews`, agents/ipc reviewCount), so the two numbers never differ. */

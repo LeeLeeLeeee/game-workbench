@@ -41,6 +41,7 @@ import { withRegistrationLock } from '../assets/registrationTransaction'
 import { hasRoomRegistration, registeredDirectory, registerMake, registrationPreview, requireShadowFreeRoomAddon, RoomShadowAddonError } from '../assets/transfer'
 import { readJsonOptional, sha256, sha256File, writeJsonAtomic } from '../infra/jsonStore'
 import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
+import { projectValue } from '../infra/projectGodot'
 import { readSettings } from '../workbench'
 import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
@@ -1872,16 +1873,14 @@ export function publishRoom(game: string, name: string, revision: string, readLe
 export function roomViewport(game: string, fallback: Point = [480, 270]): Point {
   const file = resolveInside(game, 'project.godot')
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const display = text.match(/^\[display\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
   const dimension = (axis: 'width' | 'height', fallback: number) => {
-    const value = Number(display.match(new RegExp(`^window/size/viewport_${axis}\\s*=\\s*(\\d+)`, 'm'))?.[1])
+    const value = Number(projectValue(text, 'display', `window/size/viewport_${axis}`))
     return value > 0 ? value : fallback
   }
   const own: Point = [dimension('width', fallback[0]), dimension('height', fallback[1])]
   // pixel_screen.gd: a size that holds 480×270 twice or more is the window's, and the game still shows 480×270, unless
   // the person chose it on the game map (own_size).
-  const pixel = text.match(/^\[workbench_pixel_screen\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
-  const on = (key: string) => new RegExp(`^${key}\\s*=\\s*true\\s*$`, 'm').test(pixel)
+  const on = (key: string) => projectValue(text, 'workbench_pixel_screen', key) === 'true'
   return on('enabled') && !on('own_size') && Math.min(own[0] / 480, own[1] / 270) >= 2 ? [480, 270] : own
 }
 
@@ -1901,8 +1900,7 @@ export function gameScreen({ path, screen, genre }: Pick<GameEntry, 'path' | 'sc
 export function gameClearColor(game: string): string {
   const file = resolveInside(game, 'project.godot')
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const rendering = text.match(/^\[rendering\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
-  const saved = rendering.match(/^environment\/defaults\/default_clear_color\s*=\s*Color\(([^)]*)\)/m)?.[1].split(',').map(Number) ?? []
+  const saved = /^Color\(([^)]*)\)/.exec(projectValue(text, 'rendering', 'environment/defaults/default_clear_color') ?? '')?.[1].split(',').map(Number) ?? []
   if (saved.length < 3 || !saved.every(Number.isFinite)) return '#4c4c4c'
   return `#${saved.slice(0, 3).map((part) => Math.round(Math.min(1, Math.max(0, part)) * 255).toString(16).padStart(2, '0')).join('')}`
 }
