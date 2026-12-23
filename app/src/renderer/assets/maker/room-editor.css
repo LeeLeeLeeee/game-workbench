@@ -193,7 +193,7 @@
 
 /* 고른 것 옆의 작은 줄 (W163). 방 그림 위에 떠서 아무것도 밀지 않습니다. */
 .room-popup {
-  position: absolute; z-index: 6; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; overflow: auto; padding: 5px 6px;
+  position: absolute; z-index: 6; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; width: max-content; overflow: auto; padding: 5px 6px;
   border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); box-shadow: 0 6px 20px rgb(0 0 0 / 0.45); font-size: 12px; pointer-events: auto;
 }
 .room-popup:focus { outline: none; }
@@ -213,6 +213,11 @@
 .room-hints { position: absolute; z-index: 4; left: 12px; bottom: 10px; display: grid; justify-items: start; gap: 4px; max-width: calc(100% - 340px); pointer-events: none; }
 .room-hints > * { max-width: 100%; box-sizing: border-box; margin: 0; padding: 2px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.78); color: var(--fog); font-size: 12px; }
 .room-hints > *:empty { display: none; }
+.room-hints > .room-checks { display: grid; gap: 6px; max-width: 460px; max-height: 40vh; overflow: auto; padding: 8px 10px; border: 1px solid var(--iron); border-radius: 8px; background: rgb(0 0 0 / 0.86); color: var(--white); pointer-events: auto; }
+.room-checks > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.room-checks > div:empty { display: none; }
+.room-checks button { min-height: 26px; height: auto; border-radius: 6px; }
+.room-player-attack { min-height: 28px; }
 .room-hints > p { display: flex; gap: 10px; }
 .room-stage[data-panning], .room-stage[data-panning] * { cursor: grabbing !important; }
 .room-actor-body { position: absolute; visibility: hidden; }
@@ -272,3 +277,28 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-held { display: inline-flex; align-items: center; gap: 6px; }
 .room-palette-card:has(.room-palette-why) { width: 168px; }
 .room-screen .room-palette-text .room-palette-why { white-space: normal; }
+
+/* 고른 지형의 이름과 통행 (W163 E2) */
+.room-terrain-bar { position: absolute; z-index: 6; top: 8px; left: 12px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); font-size: 12px; }
+.room-terrain-bar .room-terrain-label { display: flex; align-items: center; margin: 0; }
+.room-terrain-bar .room-terrain-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.room-terrain-bar .room-terrain-label input { width: 130px; height: 28px; }
+.room-stage-shell:has(> .room-terrain-bar) .room-stage-notes { top: 56px; }
+
+/* 등장 위치에서 차례로 나오는 적 (W163 H2) */
+.room-spawn { display: flex; align-items: center; gap: 6px; }
+.room-spawn-line { display: flex; align-items: center; max-width: 260px; padding: 2px 0; overflow-x: auto; }
+.room-spawn-one { display: flex; flex: none; align-items: center; }
+.room-popup .room-spawn-enemy { display: grid; place-items: center; width: 26px; height: 28px; min-height: 28px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: var(--graphite); overflow: hidden; }
+.room-popup .room-spawn-gap { flex: none; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--fog), var(--fog)) center / 100% 2px no-repeat; }
+.room-popup button.room-spawn-gap { min-width: 5px; cursor: ew-resize; background: linear-gradient(var(--room-accent), var(--room-accent)) center / 100% 4px no-repeat; touch-action: none; }
+.room-popup .room-spawn-end { flex: none; width: 12px; height: 28px; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: var(--room-accent); cursor: ew-resize; touch-action: none; }
+.room-spawn-mark { top: calc(100% + 3px); bottom: auto; padding: 2px 6px; }
+
+/* 방 밝기의 해 (W163 I3) */
+.room-sun { position: absolute; z-index: 5; top: 12px; right: 12px; display: grid; justify-items: center; gap: 14px; pointer-events: none; }
+.room-sun > * { pointer-events: auto; }
+.room-sun .room-value { position: static; transform: none; }
+.room-sun-sky { position: relative; width: 4px; margin-top: 12px; border-radius: 2px; background: linear-gradient(#ffd76a, #26304f); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6); }
+.room-sun-disc { position: absolute; left: 50%; width: 24px; height: 24px; min-height: 24px; padding: 0; transform: translate(-50%, -50%); border: 2px solid rgb(0 0 0 / 0.7); border-radius: 50%; background: #ffd76a; cursor: ns-resize; touch-action: none; }
+.room-stage-shell:has(> .room-sun) .room-stage-notes { right: 70px; }

@@ -133,6 +133,18 @@ export interface MapExit {
 export const MAX_MORE_LINKS = 7
 /** Every way a door leads, the first one first. */
 export const exitLinks = ({ link, moreLinks = [] }: Pick<MapExit, 'link' | 'moreLinks'>): RoomExitLink[] => link ? [link, ...moreLinks] : moreLinks
+/** Characters that come in one after another, the same one named as often as it comes. */
+export interface MapSpawn { list: string[]; gapMs: number }
+export const MAX_SPAWNS = 30
+export const SPAWN_GAP = { min: 500, max: 8000, step: 500 } as const
+/** `face`: the character whose picture is the portrait. Missing shows the words only. */
+export interface MapTalk { lines: string[]; face?: string }
+export const MAX_TALK_LINES = 20
+export const MAX_TALK_LENGTH = 200
+export const canTalk = (tag: string): boolean => !['player', 'enemy', 'boss', 'spawn'].includes(tag)
+/** The characters a room needs pictures of: those placed, those that come in later and the portraits. */
+export const roomActorNames = ({ actors = [] }: Partial<Pick<MapV2, 'actors'>>): Set<string> =>
+  new Set(actors.flatMap(({ asset, spawn, talk }) => [asset, ...spawn?.list ?? [], ...talk?.face ? [talk.face] : []]))
 /** The items a room needs pictures of: those placed and those its doors and props give. */
 export const roomItemNames = ({ items = [], exits = [], props = [] }: Partial<Pick<MapV2, 'items' | 'exits' | 'props'>>): Set<string> =>
   new Set([...items.map(({ asset }) => asset), ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
@@ -152,8 +164,10 @@ export interface MapV2 extends MapLayout {
   /**
    * `facing` 'left' draws the picture mirrored. Missing means the picture as drawn (facing right).
    * `override`: this enemy's own values. Missing ones come from the character's settings.
+   * `spawn`, only with the tag 'spawn': enemies come in here one after another; `asset` is then the first of them.
+   * `talk`, not for the hero, enemies and bosses: what this character says.
    */
-  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues }[]
+  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk }[]
   items?: { asset: string; at: Point; order: number; role?: 'key' }[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
@@ -383,6 +397,10 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const propChange = (value: unknown) => isRecord(value) && PROP_STATES.some((state) => state === value.to) &&
     (value.by === undefined || value.by === 'use' || value.by === 'hit') && (value.hp === undefined || (integer(value.hp) && value.hp >= 1 && value.hp <= 99)) &&
     (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
+  const spawnList = (value: unknown) => isRecord(value) && Array.isArray(value.list) && value.list.length >= 1 && value.list.length <= MAX_SPAWNS && value.list.every(name) &&
+    integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0
+  const talk = (value: unknown) => isRecord(value) && Array.isArray(value.lines) && value.lines.length >= 1 && value.lines.length <= MAX_TALK_LINES &&
+    value.lines.every((line) => typeof line === 'string' && line.trim() !== '' && line.length <= MAX_TALK_LENGTH) && (value.face === undefined || name(value.face))
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
@@ -433,7 +451,9 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
-    (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override))) ||
+    (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
+    (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&
+    (a.talk === undefined || (canTalk(a.tag) && talk(a.talk)))) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
     !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order) &&

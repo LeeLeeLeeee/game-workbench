@@ -9,7 +9,7 @@ import { characterMotionsForPlay } from '../characterMotions'
 import { gameConnection, idleMotion } from '../../shared/motionUse'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
-import { mapTileHeight, roomItemNames, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { mapTileHeight, roomActorNames, roomItemNames, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import type { RoomImage } from '../../shared/maker/roomGround'
 import { isCollisionBox, isPropLight, PROP_LAYER_API, PROP_STATE_NAMES, propPoint, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
@@ -151,6 +151,7 @@ export function roomResources(game: string, settings: MapSettings,
   const inferred: MapV2['tilesets'] = []
   const tilesetReviews: string[] = []
   const warnings: string[] = []
+  const notices: string[] = []
   const props: RoomSnapshot['props'] = Object.create(null)
   const unusableProps: NonNullable<RoomSnapshot['unusableProps']> = Object.create(null)
   const actors: RoomSnapshot['actors'] = Object.create(null)
@@ -320,7 +321,7 @@ export function roomResources(game: string, settings: MapSettings,
       })
       if (states.length) props[name].states = states
       for (const state of new Set(map.props.flatMap(({ name: placed, change }) => placed === name && change ? [change.to] : []))) {
-        if (!states.includes(state)) warnings.push(`${props[name].displayName ?? name}에 ${PROP_STATE_NAMES[state]} 그림이 없습니다. 게임에서는 원래 그림으로 보입니다.`)
+        if (!states.includes(state)) notices.push(`${props[name].displayName ?? name}에 ${PROP_STATE_NAMES[state]} 그림이 없습니다. 게임에서는 원래 그림으로 보입니다.`)
       }
       if (installed && props[name].exitSet) {
         try {
@@ -347,7 +348,7 @@ export function roomResources(game: string, settings: MapSettings,
   const imports = new Map(installedAixel(game).filter(entry => entry.kind === 'character' && entry.base === 'import')
     .map(entry => [join(game, entry.dir).normalize('NFC'), entry]))
   const motionNames = characterMotionsForPlay(game)
-  const usedActors = new Set(map.actors?.map(({ asset }) => asset))
+  const usedActors = roomActorNames(map)
   for (const name of new Set([...candidates, ...usedActors])) {
     try {
       const from = registeredSource(name, 'asset.json')
@@ -391,7 +392,9 @@ export function roomResources(game: string, settings: MapSettings,
         file: join(from, `${motion}.png`)
       }
     } catch {
-      if (usedActors.has(name)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
+      if (map.actors?.some(({ asset, spawn }) => asset === name && !spawn)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
+      else if (map.actors?.some(({ spawn }) => spawn?.list.includes(name))) notices.push(`${name} 캐릭터가 없습니다. 게임에서는 차례로 나오는 적에서 빠집니다.`)
+      else if (usedActors.has(name)) notices.push(`초상으로 쓸 ${name} 캐릭터가 없습니다. 게임에서는 대사만 보입니다.`)
     }
   }
   const usedItems = roomItemNames(map)
@@ -408,7 +411,7 @@ export function roomResources(game: string, settings: MapSettings,
   }
   const walls = readRoomWalls(game, settings, undefined, candidates, usedWallNames(map.walls), warnings)
   materialRevisions.wallSets = walls.wallRevisions
-  return { tiles, materials, props, unusableProps, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings }
+  return { tiles, materials, props, unusableProps, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings, notices }
 }
 
 export function readRoomWalls(game: string, settings: MapSettings, known?: RoomSnapshot['wallRevision'],

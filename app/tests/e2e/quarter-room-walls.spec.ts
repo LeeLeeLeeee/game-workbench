@@ -182,6 +182,8 @@ async function launch() {
     env: { ...env, WB_USER_DATA: userData, QUIET_WINDOW: '1' } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+  // The points below are game pixels: the room is shown at 1배 instead of filling the window.
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
 }
 

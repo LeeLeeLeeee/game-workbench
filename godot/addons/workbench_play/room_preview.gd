@@ -8,6 +8,9 @@ const SideFight = preload("side_fight.gd")
 const TopFight = preload("top_fight.gd")
 const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
+const RoomSpawns = preload("room_spawns.gd")
+const RoomTalk = preload("room_talk.gd")
+const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
 const CharacterSettings = preload("character_settings.gd")
@@ -55,6 +58,10 @@ var life: PlayerLife
 var screen_hud: ScreenHud
 ## Pickups and switches (room_objects.gd, W60f).
 var objects: RoomObjects
+## Enemies that come in one after another (room_spawns.gd, W159).
+var spawns := RoomSpawns.new()
+## Talking to the characters of the room (room_talk.gd, W159).
+var talk := RoomTalk.new()
 ## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
 var links: RoomLinks
 ## Rooms seen from above: where touching a hazard cell puts the player back (side rooms keep side_body.start).
@@ -170,6 +177,78 @@ func screen_to_game(window_position: Vector2) -> Vector2:
 	var viewport_position := (window_position - pixel_screen.text.position) / pixel_screen.units()
 	return pixel_screen.world.get_canvas_transform().affine_inverse() * viewport_position
 
+## Draws one character of the room at its mark. Empty when its picture cannot be read.
+func _place_actor(mark: Dictionary, id: String, data: Dictionary) -> Dictionary:
+	var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
+	if asset.is_empty():
+		return {}
+	var texture_path: String = asset.file
+	var texture: Texture2D
+	if ResourceLoader.exists(texture_path, "Texture2D"):
+		texture = load(texture_path) as Texture2D
+	else:
+		var image := Image.load_from_file(texture_path)
+		if not image.is_empty():
+			texture = ImageTexture.create_from_image(image)
+	if texture == null:
+		push_warning("Cannot read character: " + mark.asset)
+		return {}
+	var feet: Dictionary = data.get("feet", {})
+	var room_feet := feet.has(mark.asset)
+	var saved: Array = feet.get(mark.asset, asset.anchor)
+	var anchor := Vector2(saved[0], saved[1])
+	var registration := CharacterMotion._read(texture_path.get_base_dir().path_join("asset.json"))
+	var motions: Variant = registration.get("motions")
+	var entry: Variant = motions.get(texture_path.get_file().get_basename()) if motions is Dictionary else null
+	var box_anchor_y := anchor.y
+	if not room_feet and entry is Dictionary:
+		var base: Variant = motions.get("기준그림")
+		if not base is Dictionary:
+			base = entry
+		anchor = Directions.picture_anchor(entry, base, anchor)
+		# Boxes without groundY were drawn against the original registration, before idle was selected.
+		var registered: Variant = Directions.registered_anchor(base)
+		if registered != null:
+			box_anchor_y = registered.y
+		elif base != entry or Directions.ground_y(base) != null:
+			box_anchor_y = float(base.get("frameHeight", asset.size[1]))
+	var sprite := Sprite2D.new()
+	sprite.name = mark.asset
+	sprite.centered = false
+	sprite.texture = texture
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
+	sprite.offset = -anchor
+	if mark.get("facing", "right") == "left":
+		# The room editor's 「보는 쪽: 왼쪽」: the same picture mirrored about its foot point.
+		sprite.flip_h = true
+		sprite.offset.x = anchor.x - float(asset.size[0])
+	sprite.scale = Vector2.ONE * float(mark.scale)
+	# In a side room the hero is drawn over the enemies, or a big one would hide them. What stands in front stays there.
+	var order := HERO_ORDER if room.view == "side" and mark.tag == "player" else int(mark.order)
+	var actor: Node2D = sprite
+	if heights:
+		# A room with heights: the root keeps the ground point, the picture is lifted (design.md 7-7).
+		actor = Node2D.new()
+		actor.name = mark.asset
+		actor.add_child(sprite)
+		actor.position = Vector2(mark.at[0], mark.at[1])
+		room.add_actor(actor, order, sprite)
+	else:
+		sprite.position = Vector2(mark.at[0], mark.at[1])
+		room.add_actor(sprite, order)
+	if character_settings.get(mark.asset, {}).get("shadow", false):
+		CharacterShadow.new().setup(room, sprite)
+	links.offer_player(actor, mark, asset)
+	return {"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
+		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet}
+
+## An enemy that comes in while the room is played (room_spawns.gd).
+func add_enemy(mark: Dictionary, id: String, data: Dictionary) -> void:
+	var actor := _place_actor(mark, id, data)
+	if not actor.is_empty():
+		fight.add_enemy(actor, data)
+
 func _ready() -> void:
 	var folder := scene_file_path.get_base_dir() if map_folder.is_empty() else map_folder
 	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")) if map_json.is_empty() else map_json)
@@ -219,76 +298,21 @@ func _ready() -> void:
 		var id := RoomLinks.placement_id(mark, seen)
 		if mark.tag != "player" and room_links.gone(id):
 			continue
-		var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
-		if asset.is_empty():
+		if mark.get("spawn") is Dictionary:
+			spawns.add(mark, id, data, room_links)
 			continue
-		var texture_path: String = asset.file
-		var texture: Texture2D
-		if ResourceLoader.exists(texture_path, "Texture2D"):
-			texture = load(texture_path) as Texture2D
-		else:
-			var image := Image.load_from_file(texture_path)
-			if not image.is_empty():
-				texture = ImageTexture.create_from_image(image)
-		if texture == null:
-			push_warning("Cannot read character: " + mark.asset)
+		var actor := _place_actor(mark, id, data)
+		if actor.is_empty():
 			continue
-		var feet: Dictionary = data.get("feet", {})
-		var room_feet := feet.has(mark.asset)
-		var saved: Array = feet.get(mark.asset, asset.anchor)
-		var anchor := Vector2(saved[0], saved[1])
-		var registration := CharacterMotion._read(texture_path.get_base_dir().path_join("asset.json"))
-		var motions: Variant = registration.get("motions")
-		var entry: Variant = motions.get(texture_path.get_file().get_basename()) if motions is Dictionary else null
-		var box_anchor_y := anchor.y
-		if not room_feet and entry is Dictionary:
-			var base: Variant = motions.get("기준그림")
-			if not base is Dictionary:
-				base = entry
-			anchor = Directions.picture_anchor(entry, base, anchor)
-			# Boxes without groundY were drawn against the original registration, before idle was selected.
-			var registered: Variant = Directions.registered_anchor(base)
-			if registered != null:
-				box_anchor_y = registered.y
-			elif base != entry or Directions.ground_y(base) != null:
-				box_anchor_y = float(base.get("frameHeight", asset.size[1]))
-		var sprite := Sprite2D.new()
-		sprite.name = mark.asset
-		sprite.centered = false
-		sprite.texture = texture
-		sprite.region_enabled = true
-		sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
-		sprite.offset = -anchor
-		if mark.get("facing", "right") == "left":
-			# The room editor's 「보는 쪽: 왼쪽」: the same picture mirrored about its foot point.
-			sprite.flip_h = true
-			sprite.offset.x = anchor.x - float(asset.size[0])
-		sprite.scale = Vector2.ONE * float(mark.scale)
+		placed.append(actor)
 		var order := int(mark.order)
-		var actor: Node2D = sprite
-		if heights:
-			# A room with heights: the root keeps the ground point, the picture is lifted (design.md 7-7).
-			actor = Node2D.new()
-			actor.name = mark.asset
-			actor.add_child(sprite)
-			actor.position = Vector2(mark.at[0], mark.at[1])
-			room.add_actor(actor, order, sprite)
-		else:
-			sprite.position = Vector2(mark.at[0], mark.at[1])
-			room.add_actor(sprite, order)
-		if character_settings.get(mark.asset, {}).get("shadow", false):
-			CharacterShadow.new().setup(room, sprite)
-		if room_links != null:
-			room_links.offer_player(actor, mark, asset)
-		placed.append({"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
-			"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet})
 		if mark.tag == "player" and (player == null or order < player_order):
-			player = actor
+			player = actor.node
 			player_order = order
-			player_file = texture_path
-			player_picture = sprite
-			player_top = (CharacterShadow.image_of(sprite).get_used_rect().position.y + sprite.offset.y) * sprite.scale.y
-			player_room_feet = room_feet
+			player_file = data.actorAssets[mark.asset].file
+			player_picture = actor.sprite
+			player_top = (CharacterShadow.image_of(player_picture).get_used_rect().position.y + player_picture.offset.y) * player_picture.scale.y
+			player_room_feet = actor.room_feet
 			player_settings = character_settings.get(mark.asset, {})
 	var player_stats := CharacterSettings.stats("player", player_settings)
 	if player_settings.has("speed"):
@@ -318,6 +342,8 @@ func _ready() -> void:
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
 	game_canvas.add_child(fight)
 	fight.start(self, data, placed)
+	spawns.name = "RoomSpawns"
+	add_child(spawns)
 	var screen_layout := ScreenLayout.read()
 	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss):
 		if life != null and screen_layout.has("health"):
@@ -334,6 +360,12 @@ func _ready() -> void:
 	objects.setup(self, room, data, placed, room_links)
 	if not objects.hint.is_empty():
 		controls += (" · " if not controls.is_empty() else "") + objects.hint
+	talk.name = "RoomTalk"
+	add_child(talk)
+	if player != null:
+		talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top)
+	if not talk.hint.is_empty():
+		controls += (" · " if not controls.is_empty() else "") + talk.hint
 	var lines: Array[String] = []
 	if not controls.is_empty():
 		lines.append(controls)

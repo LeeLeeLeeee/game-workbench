@@ -38,6 +38,10 @@ import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, roomPictureDrag, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
 import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
+import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
+import { ledgePasses, withTerrainPass } from './terrainPaint'
+import { RoomSun } from './RoomSun'
+import { joinSpawn } from './spawnEdit'
 import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
@@ -287,7 +291,6 @@ interface EditorProps {
 }
 
 /** 100% is the room as drawn. Light props show best around 50%. map.json allows any whole percent from 10. */
-const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
 function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
   return JSON.stringify(map)
@@ -612,6 +615,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [exitMode, setExitMode] = useState<'select' | 'move' | 'new'>('new')
   const [exitIndex, setExitIndex] = useState<number | null>(null)
   const [exitDraft, setExitDraft] = useState({ id: '', frame: '', openFrame: '' })
+  /** The rest of the terrain tool: layers, tilesets, what could not be drawn. */
+  const [terrainDetail, setTerrainDetail] = useState(false)
+  /** The brightness shown while the sun is pulled (I3). */
+  const [sunPull, setSunPull] = useState<number | null>(null)
   const [exitDrag, setExitDrag] = useState<{ index: number; cell: Point } | null>(null)
   const [exitPreview, setExitPreview] = useState<RoomExitPreview>()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -716,7 +723,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [resizingRoom, setResizingRoom] = useState(false)
   const [keptPropCount, setKeptPropCount] = useState(0)
   const [focusFooting, setFocusFooting] = useState(false)
-  const footingPassSelect = useRef<HTMLSelectElement>(null)
+  const footingPassSelect = useRef<HTMLButtonElement>(null)
   const footingBrushButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     if (!focusFooting) return
@@ -1227,7 +1234,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (next === current) return
     }
     if (!active) {
-      edit(next, false, remember)
+      if (tool === 'terrain') editGround(next)
+      else edit(next, false, remember)
       return
     }
     const preview = checkedEdit(current, next)
@@ -1237,11 +1245,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setHeightNotice('')
   }
 
+  /** Floors left in the air become ledges to jump onto from below (E2). */
+  function editGround(after: RoomPlacement): boolean {
+    const { platform, block } = ledgePasses(latest.current, after)
+    if (!edit(withCellPass(withCellPass(after, platform, 'platform'), block, 'default'), false, remember)) return false
+    if (platform.length) setHeightNotice(`떠 있는 바닥 ${platform.length}칸 · 아래에서 뛰어오르는 발판`)
+    return true
+  }
+
   function changeTerrainPass(id: string, value: MapPass) {
     const current = latest.current
     if (current.terrains.find((entry) => entry.id === id)?.pass === value) return
-    edit({ ...current, terrains: current.terrains.map((entry) => entry.id === id ? { ...entry, pass: value } : entry) },
-      false, remember)
+    edit(withTerrainPass(current, id, value), false, remember)
   }
 
   /** W93 decision 5: asks once whether the cells that just got a top-down wall should take the room's base floor. */
@@ -1383,11 +1398,32 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setTarget(null)
     return true
   }
+  /** The 등장 위치 under the pointer, for an enemy brought to it (H2). `asset`: the enemy. */
+  function spawnAt(at: Point, asset: string, taken?: number): number | null {
+    const { actors } = latest.current
+    const tag = taken === undefined ? initial.actors[asset]?.role : actors[taken]?.tag
+    if (tag === 'player' || tag === 'spawn') return null
+    const hit = placementAt(at, 'actor')
+    return hit && hit.index !== taken && actors[hit.index]?.tag === 'spawn' ? hit.index : null
+  }
+  function putInSpawn(index: number, asset: string, taken?: number) {
+    const joined = joinSpawn(latest.current, index, asset, taken)
+    if (!joined || !updatePlacement(joined.room)) return false
+    setItem({ kind: 'actor', index: joined.index })
+    setSelectedCell(null)
+    setTarget(null)
+    return true
+  }
   function placeInCell(at: Point, cell: Point, shown?: Point) {
     if (!asset || (asset.kind === 'prop' && map.props.length >= 1024)) return
     const holder = asset.kind === 'item' && shown ? holderAt(shown) : null
     if (holder !== null) {
       if (putInHolder(holder, { asset: asset.name })) setAsset(null)
+      return
+    }
+    const line = asset.kind === 'actor' && shown ? spawnAt(shown, asset.name) : null
+    if (line !== null) {
+      putInSpawn(line, asset.name)
       return
     }
     const { selected, next } = added(latest.current, asset, at, cell)
@@ -1869,7 +1905,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       stroke.current = null
       setStrokeTurn(null)
       setPaintingGround(false)
-      if (active.placement !== latest.current && !edit(active.placement, false, remember)) setMap(latest.current)
+      const { placement } = active
+      if (placement !== latest.current && !(tool === 'terrain' ? editGround(placement) : edit(placement, false, remember))) setMap(latest.current)
       return
     }
     if (!ownsDrag && (drag || event.button !== 0)) return
@@ -1882,6 +1919,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const pickup = movedEnough && drag.item.kind === 'item' ? latest.current.items?.[drag.item.index] : undefined
       const holder = pickup ? holderAt(at) : null
       if (pickup && holder !== null && putInHolder(holder, pickup, drag.item.index)) return
+      const comer = movedEnough && drag.item.kind === 'actor' ? latest.current.actors[drag.item.index] : undefined
+      const line = comer ? spawnAt(at, comer.asset, drag.item.index) : null
+      if (comer && line !== null && putInSpawn(line, comer.asset, drag.item.index)) return
       if (movedEnough && (stageMap.version === 3 || stageHit(at)) && updatePlacement(dragged(latest.current, at, drag))) return
     }
     refreshPlacementHover()
@@ -2350,6 +2390,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [tileDetail.preview, withDoor, ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
   const heldOver = target && (asset?.kind === 'item' || draggedItem?.kind === 'item') ? holderAt(target) : null
+  const comer = asset?.kind === 'actor' ? asset.name : draggedItem?.kind === 'actor' ? map.actors[draggedItem.index]?.asset : undefined
+  const joining = target && comer ? spawnAt(target, comer, draggedItem?.index) : null
   const draggedProp = draggedItem?.kind === 'prop' ? transient.props[draggedItem.index] : undefined
   const draggedActor = draggedItem?.kind === 'actor' ? transient.actors[draggedItem.index] : undefined
   const draggedPickup = draggedItem?.kind === 'item' ? transient.items?.[draggedItem.index] : undefined
@@ -2372,8 +2414,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const frame = { ground: floor.ground, sprites: frameSprites }
   // The room's light reaches the empty space from the first time its brightness is set (W159).
   const ownBackdrop = { backdrop: map.backdrop ?? initial.clearColor }
-  const lit = roomLit(map)
-  const brightness = lit ? map.brightness ?? 100 : 100
+  const lit = roomLit(map) || sunPull !== null
+  const savedBrightness = roomLit(map) ? map.brightness ?? 100 : 100
+  const brightness = sunPull ?? savedBrightness
   const stageLights = useMemo(() => lit ? roomLights(floorSprites, map.view) : noLights, [lit, map.view, floorSprites])
   const [emptyLeft, emptyTop] = cameraPreview ? pictureCamera : roomOrigin
   const [emptyWidth, emptyHeight] = cameraPreview ? initial.viewport : [width, height]
@@ -2703,6 +2746,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   function openTileLink(tile: string) {
     chooseTool('terrain')
+    setTerrainDetail(true)
     setLinkFocus((focus) => ({ name: tile, count: (focus?.count ?? 0) + 1 }))
   }
   const materialChanges = initial.changedMaterials ?? []
@@ -2858,7 +2902,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return pickedCell?.box ?? null
   })()
   // Placing and pictures are done on the room itself; the tools that paint keep their settings beside it.
-  const toolPanel = (tool !== 'place' && tool !== 'picture' && (tool !== 'exit' || !!doodleExit)) || (showDoodle && !!doodleImport)
+  const toolPanel = (tool !== 'place' && tool !== 'picture' && (tool !== 'exit' || !!doodleExit) && (tool !== 'terrain' || terrainDetail)) || (showDoodle && !!doodleImport)
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
   const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
@@ -2901,9 +2945,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
+  const nothingToCheck = !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
       acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
+    {/* While a tried version waits for its result, the line beside this says so; 「알림 없음」 would contradict it. */}
+    {nothingToCheck && (!noPlayer || entered) && !awaitingResult && <span className="room-reason">알림 없음</span>}
+  </>
+  // Over the room rather than in the line under it, where more than one would not fit.
+  const checks = (!nothingToCheck || hasCodeHandoff) && <section className="room-checks" aria-label="확인할 것">
+    {hasCodeHandoff && <div id={compatibilityId}>
+      {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
+      <GameCodeHandoff gameId={gameId} room={name} draft={map} />
+    </div>}
     {blockedEntrances.map(({ id, inner, index, canOpen, heightBlocked }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>
       <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}{heightBlocked && ` · ${exitHeightRepair}`}</span>
@@ -2913,7 +2967,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         changeCellPass(inner, 'walk')
       }}>안쪽 한 칸 열기</Button>}
     </div>)}
-    {passNotice ? <>
+    <div>{passNotice ? <>
       <span className="room-chip" data-warn>알림</span> <span id={passHintId}>{passNotice}</span>
       {problemCells.length > 0 && <Button disabled={locked} onClick={() => showProblemCell()}>칸 보기</Button>}
       {needsFooting && <Button disabled={locked} onClick={() => {
@@ -2940,14 +2994,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <span className="room-chip">알림</span> <span>{placeFirst.join(' · ')}</span>
       {map.actors.length === 0 && !noPlayer && <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>}
       {map.exits.length === 0 && <Button disabled={locked} onClick={() => chooseTool('exit')}>출입구 놓기</Button>}
-      {/* While a tried version waits for its result, the Godot row above says so; 「알릴 것이 없습니다」 would contradict it. */}
-    </> : (!noPlayer || entered) && !awaitingResult && !blockedEntrances.length && <span className="room-reason">알림 없음</span>}
-  </>
+    </> : null}</div>
+  </section>
   const motionProblems = map.tilesets.flatMap(({ name }) => {
     const problem = initial.tiles[name]?.motionProblem
     return problem ? [{ name, problem }] : []
   })
-  const hasInfo = motionProblems.length > 0 || initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || hasCodeHandoff || keptPropCount > 0 ||
+  const hasInfo = motionProblems.length > 0 || initial.warnings.length > 0 || !!initial.notices?.length || initial.tilesetReviews.length > 0 || keptPropCount > 0 ||
     !!initial.recoveryArchive || (!showOriginal && !!initial.originalPreview) || materialChanges.length > 0
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <Button className="room-toggle" aria-pressed={on} disabled={disabled} onClick={() => change(!on)}>{label} {on ? '켬' : '끔'}</Button>
@@ -3100,12 +3153,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       <span className="room-bar-gap" />
       <RoomLayers lighting={<>
-        <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
-          const { brightness: _, ...rest } = map
-          const value = Number(event.target.value)
-          updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
-        }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
-          .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>
         {brightness === 100 && stageLights.length > 0 &&
           <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50, ...ownBackdrop })}>빛 잘 보이게 · 방 밝기 50%</Button>}
       </>} layers={layers} onChange={(next) => {
@@ -3246,45 +3293,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>}
             {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
-          <h2>칠할 지형</h2>
-          <NewTilesetTerrain tiles={initial.tiles} room={map} disabled={locked}
-            onSelect={() => setNotice((current) => typeof current === 'string' ? current : '')} onAdd={(name) => {
-              // M54: a side from an aixel material shares the room's terrain of that material (addTilesetTerrains).
-              const result = addTilesetTerrains(latest.current, name, initial.tiles)
-              if (!result) return
-              if ('problem' in result) {
-                setNotice(result.replacement ? result : result.problem)
-                return result.replacement ? 'conflict' : undefined
-              }
-              if (!edit(result.placement, false, remember)) return
-              setTerrain(result.brush)
-              if (result.status) setNotice(result.status)
-            }} />
-          {(() => {
-            const index = map.terrains.findIndex((entry) => entry.id === terrain)
-            const chosen = map.terrains[index]
-            return <><TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
-              placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
-              onSave={(label) => {
-                remember()
-                const current = latest.current
-                edit({ ...current, terrains: current.terrains.map((item) => {
-                  if (item.id !== terrain) return item
-                  const { label: _old, ...rest } = item
-                  return label ? { ...rest, label } : rest
-                }) })
-              }} />
-              {map.view === 'side' && <label className="room-terrain-draw">
-                <input type="checkbox" checked={chosen?.draw === false} disabled={locked || !chosen} onChange={(event) => {
-                  const draw = !event.target.checked
-                  remember()
-                  const current = latest.current
-                  edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
-                }} />
-                그리지 않음(게임 배경이 보임)
-              </label>}
-            </>
-          })()}
+          <h2>지형 자세히</h2>
           {canShuffleGround && <Button disabled={locked} onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
           {map.tilesets.map(({ name }) => {
             const tiles = initial.tiles[name]
@@ -3303,17 +3312,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const terrainRow = (entry: RoomPlacement['terrains'][number], i: number) => {
               const moving = motionTerrains.has(entry.id)
               return <>
-                <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
-                  aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
-                  <span className="room-swatch" style={{ backgroundColor: entry.color }} />
-                  <span className="room-terrain-name" title={mapTerrainName(entry, i)}>{mapTerrainName(entry, i)}</span>
-                  {map.view === 'side' && !order && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
-                </Button>
-                <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
-                  aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
-                  onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
-                  {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
-                </select>
+                <span className="room-swatch" style={{ backgroundColor: entry.color }} />
+                <span className="room-terrain-name" title={mapTerrainName(entry, i)}>{mapTerrainName(entry, i)}</span>
                 {moving && <div className="room-terrain-motion">
                   <span className="room-tool-hint">움직임 있음</span>
                   {entry.material && <>
@@ -3654,6 +3654,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   : held && <span className="room-held-mark" title={`안에 든 것 · ${roomAssetName(initial, { kind: 'item', name: drop.asset })}`}><RoomThumb image={held} size={20} /></span>}
               </span>
             })}
+            {marksShown && layerOpacity('actor') > 0 && displayed.map((sprite) => {
+              const line = sprite.kind === 'actor' ? visual.actors[sprite.index]?.spawn : undefined
+              if (sprite.kind !== 'actor' || (!line && joining !== sprite.index)) return null
+              const box = placementStageBox(sprite)
+              return box && visibleBox(box) && <span key={`spawn:${sprite.index}`} className="room-holder" data-over={joining === sprite.index || undefined}
+                style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
+                {joining === sprite.index ? <span className="room-holder-note">차례에 넣기</span>
+                  : line && <span className="room-held-mark room-spawn-mark" title="차례로 나오는 적">{line.list.length}마리 · {line.gapMs / 1000}초마다</span>}
+              </span>
+            })}
             {fighterPlain && pickAnchor && pickedActor && item && selectedSprite && (() => {
               const box = placementStageBox(selectedSprite), foot = stageBox(selectedSprite.screenAt[0], selectedSprite.screenAt[1], 0, 0)
               const [zero, across, down] = [[0, 0], [1, 0], [0, 1]].map(([x, y]) => mapCellPosition(stageMap, x, y))
@@ -3762,6 +3772,26 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>
           {/* W84 리뷰: the notes over the stage share one row that wraps, so none covers another, and pointers pass
               through all of it but the offer's button. */}
+          {tool === 'terrain' && !inspectingDoodle && (() => {
+            const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
+            return chosen && <RoomTerrainBar entry={chosen} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
+              detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
+              onDraw={(draw) => {
+                remember()
+                const current = latest.current
+                edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
+              }} label={<TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
+              placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
+              onSave={(label) => {
+                remember()
+                const current = latest.current
+                edit({ ...current, terrains: current.terrains.map((item) => {
+                  if (item.id !== terrain) return item
+                  const { label: _old, ...rest } = item
+                  return label ? { ...rest, label } : rest
+                }) })
+              }} />} />
+          })()}
           {(stageNote || stageOffer || passOpacity > 0) && <div className="room-stage-notes">
             {(stageNote || stageOffer) && <div className="room-stage-notes-left">
               {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
@@ -3820,7 +3850,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </Button>)}
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </section>}
+          {(tool === 'place' || tool === 'picture') && !comparing && <RoomSun brightness={brightness} saved={savedBrightness} disabled={locked} onPull={setSunPull} onChange={(value) => {
+            const { brightness: _, ...rest } = latest.current
+            updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
+          }} />}
           <div className="room-hints">
+            {checks}
             {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
             {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
             {guideActor && !tallOnPurpose && reference !== undefined && placedHeight > reference * 1.5 &&
@@ -3833,7 +3868,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   : cursor && terrainName ? <>칸 {cellLabel(cursor)} · <span title={terrainName}>{terrainShortName}</span> · {hoverPass && passMarks[hoverPass]}</>
                   : '칸 좌표 · 지형 · 통행'}
               </span>
-              
                 {designGround && motionTerrains.size > 0
                   ? <span className="room-motion-status" role="status">손으로 그린 바닥 · 물 멈춤</span>
                   : hasMotionTiles && <span className="room-motion-status" role="status">
@@ -3889,13 +3923,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <h2>알아 둘 것</h2>
           {keptPropCount > 0 && <p role="status">지운 칸 위 소품 {keptPropCount}개 남음</p>}
           {materialChanges.length > 0 && <p>{needsMaterialCheck ? '재료 확인 필요' : '재료 바뀜'} · 다시 넣기 전</p>}
-          {hasCodeHandoff && <div id={compatibilityId}>
-            {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
-            <GameCodeHandoff gameId={gameId} room={name} draft={map} />
-          </div>}
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
-          {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+          {[...initial.warnings, ...initial.notices ?? []].map((line) => <p key={line}>{line}</p>)}
           {motionProblems.map(({ name, problem }) => <p key={name}>{problem}</p>)}
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
         </section>}
@@ -3948,6 +3978,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           setHoverItem(null)
           setTarget(null)
         }} onDragEnd={() => setTarget(null)} /></div>}
+        {tool === 'terrain' && <div className="room-dock" onKeyDown={shortcuts}>
+          <RoomTerrainDock map={map} settings={settings} sets={setData} materials={initial.materials} picked={terrain} disabled={locked} onPick={setTerrain} tiles={initial.tiles} onAdd={(name) => {
+            // M54: a side from an aixel material shares the room's terrain of that material (addTilesetTerrains).
+            const result = addTilesetTerrains(latest.current, name, initial.tiles)
+            if (!result) return
+            if ('problem' in result) {
+              setNotice(result.replacement ? result : result.problem)
+              return
+            }
+            if (!edit(result.placement, false, remember)) return
+            setTerrain(result.brush)
+            if (result.status) setNotice(result.status)
+          }} />
+        </div>}
         {tool === 'exit' && <div className="room-dock" onKeyDown={shortcuts}>
           <RoomDoorDock map={map} choices={frameChoices} props={initial.props} placing={exitMode === 'new'} door={exitDraft} picked={exitIndex} disabled={locked}
             onDoor={(door) => { setDoodleExit(null); setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', ...door }) }}
@@ -4124,25 +4168,6 @@ function TerrainLabelField({ label, placeholder, disabled, onSave }: {
         event.stopPropagation()
         setText(label ?? '')
       }} />
-  </div>
-}
-
-function NewTilesetTerrain({ tiles, room, disabled, onSelect, onAdd }: {
-  tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean; onSelect: () => void; onAdd: (name: string) => 'conflict' | void
-}) {
-  const [selected, setSelected] = useState('')
-  const options = Object.keys(tiles).filter((name) => !room.tilesets.some((link) => link.name === name))
-  const name = options.includes(selected) ? selected : ''
-  if (!options.length) return null
-  return <div className="room-links">
-    <select aria-label="새 지형 타일셋" value={name} disabled={disabled} onChange={(event) => {
-      setSelected(event.target.value)
-      onSelect()
-    }}>
-      <option value="">타일셋 고르기</option>
-      {options.map((id) => <option key={id} value={id}>{tiles[id].displayName ?? id}</option>)}
-    </select>
-    <Button disabled={disabled || !name} onClick={() => { if (onAdd(name) !== 'conflict') setSelected('') }}>타일셋으로 새 지형</Button>
   </div>
 }
 

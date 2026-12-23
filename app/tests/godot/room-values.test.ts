@@ -63,7 +63,8 @@ it('W159 E5: a closed tall door cannot be jumped over, and an old one still can'
   expect(seen.cells).toEqual([6, 7, 8])
 })
 
-it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold and opens their door', () => {
+/** The example knight with a swing on Z. */
+function swinger(): void {
   const knight = join(__dirname, '../../../examples/sprite-lab/assets/characters/knight')
   cpSync(knight, join(root, 'assets/characters/knight'), { recursive: true })
   write('assets/skills/skill-1/skill.json', JSON.stringify({
@@ -73,6 +74,10 @@ it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold an
       knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55, delivery: { kind: 'melee' } },
     hitboxes: [{ id: 'front', from: 1, to: 3, group: 1, box: { x: 0, y: -20, width: 30, height: 18 } }]
   }))
+}
+
+it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold and opens their door', () => {
+  swinger()
   write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
   const [red, green] = [[200, 0, 0, 255], [0, 200, 0, 255]]
   for (const [name, state, width] of [['chest', 'open', 32], ['jar', 'broken', 16], ['bare', 'broken', 16]] as const) {
@@ -132,4 +137,66 @@ it('W159 H1: a jar broken at a cliff leaves the same ways as a room that never h
   expect(seen.before).not.toEqual(seen.without)
   expect(seen.after).toEqual(seen.without)
   expect(seen.gate).toBe('block')
+})
+
+it('W159 H2: brings enemies in one after another and keeps the door shut until the last one fell', () => {
+  png('assets/bat/기준그림.png', 16, 16)
+  const spot = { asset: 'bat', at: [200, 144], tag: 'spawn', scale: 2, order: 1, override: { hp: 7 }, spawn: { list: ['bat', 'gone', 'bat'], gapMs: 500 } }
+  const extra = {
+    actors: [{ asset: 'hero', at: [40, 144], tag: 'player', scale: 1, order: 0 }, spot],
+    actorAssets: Object.fromEntries(['hero', 'bat'].map((name) => [name, { file: `res://assets/${name}/기준그림.png`, size: [16, 16], anchor: [8, 16] }])),
+    exits: [{ id: 'gate', cell: [19, 8], opens: 'enemy-clear' }]
+  }
+  for (const view of ['side', 'top-down']) {
+    const pass = view === 'side' ? {} : { pass: Array<string>(10).fill('.'.repeat(20)) }
+    room(`spawn-${view}`, { view, ...pass, ...extra })
+    room(`spawn-fire-${view}`, { view, ...pass, ...extra, rest: [80, 144] })
+  }
+  const seen = run('spawn')
+  for (const view of ['side', 'top-down']) {
+    expect.soft(seen[view], view).toEqual({
+      start: { here: 0, left: 2, drawn: false, gate: 'block' }, first: { here: 1, left: 1, gate: 'block' }, scale: 2, hp: 7, role: 'enemy',
+      felled: { here: 0, left: 1, gate: 'block' }, second: { here: 1, left: 0, gate: 'block' }, clear: { here: 0, left: 0, gate: 'walk' },
+      again: 2, fire: ['#1'], back: 1
+    })
+  }
+})
+
+it('W159: draws the hero of a side room over enemies, also ones that come in later, and under what stands in front', () => {
+  png('assets/bat/기준그림.png', 16, 16)
+  png('assets/bush/bush.png', 16, 16)
+  write('assets/bush/prop.json', JSON.stringify({ image: 'bush.png', tileSize: 16, footprint: [1, 1], anchor: [8, 16] }))
+  const extra = {
+    props: [{ name: 'bush', x: 2, y: 8, order: 0, front: true }, { name: 'bush', x: 4, y: 8, order: 1 }],
+    actors: [{ asset: 'hero', at: [40, 144], tag: 'player', scale: 1, order: 2 }, { asset: 'bat', at: [44, 144], tag: 'boss', scale: 3, order: 3 },
+      { asset: 'bat', at: [48, 144], tag: 'spawn', scale: 3, order: 4, spawn: { list: ['bat'], gapMs: 500 } }],
+    actorAssets: Object.fromEntries(['hero', 'bat'].map((name) => [name, { file: `res://assets/${name}/기준그림.png`, size: [16, 16], anchor: [8, 16] }]))
+  }
+  room('order-side', { view: 'side', ...extra })
+  room('order-top-down', { view: 'top-down', pass: Array<string>(10).fill('.'.repeat(20)), ...extra })
+  expect(run('order')).toEqual({ side: ['bush', 'bat', 'bat', 'hero', 'bush'], 'top-down': ['bush', 'bush', 'hero', 'bat', 'bat'] })
+})
+
+it('W159 J3: talks beside a character while the game stands still, and the press does nothing else', () => {
+  const extra = {
+    props: [{ name: 'chest', x: 9, y: 8, order: 0, change: { to: 'open' } }],
+    actors: [{ asset: 'knight', at: [40, 144], tag: 'player', scale: 1, order: 1 },
+      { asset: 'bat', at: [160, 144], tag: 'npc', scale: 1, order: 2, talk: { lines: ['안녕하세요.', '문은 '.repeat(60).trim(), '조심하세요.'], face: 'bat' } },
+      { asset: 'bat', at: [250, 144], tag: 'enemy', scale: 1, order: 3 }],
+    actorAssets: { knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] },
+      bat: { file: 'res://assets/bat/기준그림.png', size: [16, 16], anchor: [8, 16] } }
+  }
+  png('assets/bat/기준그림.png', 16, 16)
+  png('assets/chest/chest.png', 16, 16)
+  swinger()
+  write('assets/chest/prop.json', JSON.stringify({ image: 'chest.png', tileSize: 16, footprint: [1, 1], anchor: [8, 16] }))
+  room('talk-side', { view: 'side', ...extra })
+  room('talk-top-down', { view: 'top-down', pass: Array<string>(10).fill('.'.repeat(20)), ...extra })
+  const seen = run('talk')
+  for (const view of ['side', 'top-down']) {
+    expect.soft(seen[view], view).toEqual({
+      far: { line: '', swung: true }, first: '안녕하세요.', stopped: true, stood: true, clear: true, face: true, pages: true, last: '조심하세요.',
+      held: { line: '', paused: true }, after: { paused: false, chest: false, swung: false }, again: '안녕하세요.', left: false
+    })
+  }
 })

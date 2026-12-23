@@ -136,3 +136,115 @@ func _cliff() -> Dictionary:
 	scene.room.change_prop(0)
 	await _frames(2)
 	return {"without": without, "before": before, "after": _ways(), "gate": scene.room.pass_at(Vector2i(10, 7))}
+
+func _enemies() -> Dictionary:
+	return {"here": get_node_count_in_group(&"workbench_enemy"), "left": scene.spawns.left(), "gate": _pass(19)}
+
+func _spawn() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		var seen := {}
+		await _open("spawn-" + view)
+		seen.start = _enemies().merged({"drawn": scene.room.find_child("bat*", true, false) != null})
+		await _frames(50) # The first after 0.8 s, the second half a second later.
+		seen.first = _enemies()
+		var enemy: Dictionary = scene.fight.enemies[0]
+		seen.scale = enemy.sprite.scale.x
+		seen.hp = enemy.hp
+		seen.role = enemy.role
+		scene.fight._defeat(enemy)
+		await _frames(2)
+		seen.felled = _enemies()
+		await _frames(35)
+		seen.second = _enemies()
+		scene.fight._defeat(scene.fight.enemies[0])
+		await _frames(3)
+		seen.clear = _enemies()
+		await _again("spawn-" + view, scene.links._run)
+		seen.again = scene.spawns.left()
+		await _open("spawn-fire-" + view)
+		await _frames(50)
+		scene.fight._defeat(scene.fight.enemies[0])
+		var run: Dictionary = scene.links._run
+		seen.fire = run.felled.values()[0].keys().map(func(id: String) -> String: return id.substr(id.find("#")))
+		await _again("spawn-fire-" + view, run)
+		seen.back = scene.spawns.left()
+		result[view] = seen
+	return result
+
+## The props and characters from back to front, as Godot draws them where their feet are level.
+func _order() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		await _open("order-" + view)
+		await _frames(55)
+		var drawn: Array = scene.room.get_children().filter(func(node: Node) -> bool: return node.has_meta("map_order"))
+		var keys := {}
+		for node: Node2D in drawn:
+			keys[node] = node.z_index * 1000 + node.get_index()
+		drawn.sort_custom(func(a: Node, b: Node) -> bool: return keys[a] < keys[b])
+		result[view] = drawn.map(func(node: Node) -> String:
+			for asset: String in ["hero", "bat"]:
+				if String(node.name).contains(asset) or scene.fight.enemies.any(func(enemy: Dictionary) -> bool: return enemy.node == node and asset == "bat"):
+					return asset
+			return "bush")
+	return result
+
+func _press(code: Key) -> void:
+	_key(code, true)
+	await _frames(2)
+	_key(code, false)
+	await _frames(2)
+
+func _talk() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		var seen := {}
+		await _open("talk-" + view)
+		var talk: Node = scene.talk
+		var swings := []
+		for play: Node in scene.fight.player_plays:
+			play.attack_frame.connect(func(_motion: String, _frame: int, _facing: Vector2) -> void: swings.append(1))
+		await _press(KEY_Z)
+		await _frames(10)
+		seen.far = {"line": talk.line, "swung": not swings.is_empty()}
+		await _frames(90) # A swing under way would hide what the next press does.
+		scene.player.position.x = 140.0
+		scene.fight.player.erase("mark_at")
+		await _frames(2)
+		await _press(KEY_Z)
+		seen.first = talk.line
+		swings.clear()
+		seen.stopped = paused
+		var places := [scene.player.position, scene.fight.enemies[0].node.position]
+		_key(KEY_RIGHT, true)
+		await _frames(30)
+		_key(KEY_RIGHT, false)
+		seen.stood = places == [scene.player.position, scene.fight.enemies[0].node.position]
+		seen.face = talk._face_side() > 0.0
+		# The hero stands 84 px high in a real game: the box keeps out of its whole height.
+		talk._hero_top = -84.0
+		await _press(KEY_UP)
+		var feet: Vector2 = scene.player.get_viewport().get_canvas_transform() * scene.player.global_position
+		seen.clear = not talk._box.get_rect().intersects(Rect2(feet - Vector2(20, 84), Vector2(40, 84)))
+		var long: String = talk.line
+		var presses := 0
+		var pages := ceili(float(talk._label.get_line_count()) / talk._label.max_lines_visible)
+		while talk.line == long and presses < 20:
+			await _press(KEY_UP)
+			presses += 1
+		seen.pages = presses == pages
+		seen.last = talk.line
+		_key(KEY_Z, true)
+		await _frames(10)
+		seen.held = {"line": talk.line, "paused": paused}
+		_key(KEY_Z, false)
+		await _frames(10)
+		seen.after = {"paused": paused, "chest": scene.objects._changing[0].done,
+			"swung": not swings.is_empty()}
+		await _press(KEY_Z)
+		seen.again = talk.line
+		await _open("talk-" + view)
+		seen.left = paused
+		result[view] = seen
+	return result
