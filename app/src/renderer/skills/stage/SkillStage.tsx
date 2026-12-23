@@ -18,7 +18,7 @@ import { MotionThumb, useCharacterArt, type Art } from '../../assets/character/c
 import { Face } from '../../assets/character/CharacterScreen'
 import { arrowKeys, drag, Pop, StageNumber, type PopState } from '../../assets/character/pointer'
 import { drawGround } from '../../assets/character/stagePicture'
-import { useCharacterGame } from '../../assets/character/useCharacterGame'
+import { useCharacterGame, useRoom } from '../../assets/character/useCharacterGame'
 import type { SoundAudio } from '../../assets/sound/useSoundAudio'
 import { combatEffectEvents } from '../../gym/combatPlayback'
 import { useHeldWeapon } from '../../gym/heldWeapon'
@@ -98,6 +98,7 @@ export function SkillStage(props: SkillStageProps) {
   const art = useCharacterArt(attacker), otherArt = useCharacterArt(target)
   const weapon = useHeldWeapon(gameId, item)
   const images = useOwnedBitmaps(props.sheets)
+  const room = useRoom(gameId, skill.character)
   const [draft, setDraft] = useState<SkillFile | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   const [asking, setAsking] = useState<Asking | null>(null)
@@ -191,7 +192,7 @@ export function SkillStage(props: SkillStageProps) {
       ctx.canvas.height = round(size.height * dpr)
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    drawGround(ctx, camera, cell, 0, null, 0)
+    drawGround(ctx, camera, cell, 0, room, home / zoom)
     drawFight(ctx, cast, playhead.t, camera, { testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft })
     if (props.guide) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, stateAt(fight.states, timeOfClock(fight, edit.cutStarts(durations)[props.guide.startFrame] ?? 0)).x - HOME)
     playhead.publish()
@@ -538,8 +539,7 @@ export function SkillStage(props: SkillStageProps) {
       </div>
       <div className="ss-name">
         <button type="button" className="ss-motion" aria-label={`동작 ${now.motion}`} title={now.motion} disabled={locked !== null} onClick={(event) => press({ kind: 'motion' }, '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
-        <div><Words key={`name:${now.name}`} value={now.name} label="스킬 이름" most={40} className="ss-title" locked={locked !== null} onValue={(name) => change((from) => ({ ...from, name }))} />
-          <Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} /></div>
+        <div><Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} /></div>
       </div>
       <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
@@ -604,9 +604,9 @@ function lostTouch(before: SkillFile, next: SkillFile): Asking | null {
 }
 
 /** Words on the picture: pressed, they are typed right there. */
-function Words({ value, empty, label, most, className, locked, onValue }: { value: string; empty?: string; label: string; most: number; className: string; locked: boolean; onValue: (value: string) => void }) {
+export function Words({ value, empty, label, most, className, locked, onValue }: { value: string; empty?: string; label: string; most: number; className: string; locked: boolean; onValue: (value: string) => void }) {
   const [typing, setTyping] = useState(false)
-  if (!typing) return <button type="button" className={className} data-empty={!value || undefined} disabled={locked} aria-label={`${label} ${value || empty}, 눌러서 고치기`} onClick={() => setTyping(true)}>{value || empty}</button>
+  if (!typing) return <button type="button" className={className} data-empty={!value || undefined} disabled={locked} title={`${label} · 눌러서 고치기`} onClick={() => setTyping(true)}>{value || empty}</button>
   const finish = (text: string): void => { setTyping(false); const next = text.trim(); if (next !== value && (next || empty)) onValue(next) }
   return <input className={`${className} ss-typing`} aria-label={label} defaultValue={value} maxLength={most} autoFocus onFocus={(event) => event.target.select()} onBlur={(event) => finish(event.target.value)}
     onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); if (event.key === 'Escape') setTyping(false) }} />

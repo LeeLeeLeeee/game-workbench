@@ -143,13 +143,14 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   drawEffects('front')
 
   ctx.lineWidth = 1 / zoom
-  ctx.strokeStyle = 'rgba(212, 212, 213, 0.5)'
-  ctx.setLineDash([3 / zoom, 3 / zoom])
   for (const shape of state.hurtShapes ?? []) {
     if (shape.kind !== 'rect') continue
     ctx.beginPath()
     shape.corners.forEach(({ x, y }, index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
-    ctx.closePath(); ctx.stroke()
+    ctx.closePath()
+    // Dark under the dashes, so they show on any room.
+    ctx.setLineDash([]); ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)'; ctx.stroke()
+    ctx.setLineDash([3 / zoom, 3 / zoom]); ctx.strokeStyle = 'rgba(224, 224, 226, 0.8)'; ctx.stroke()
   }
   ctx.setLineDash([])
   ctx.fillStyle = 'rgba(255, 179, 92, 0.24)'

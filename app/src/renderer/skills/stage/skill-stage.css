@@ -16,8 +16,8 @@
 .ss-num { position: absolute; z-index: 9; }
 .ss-text { position: absolute; z-index: 7; transform: translateX(-50%); padding: 0 6px; border-radius: 5px; background: #000b; font-size: 12px; line-height: 20px; white-space: nowrap; pointer-events: none; }
 
-.ss-box { position: absolute; padding: 0; border: 1px dashed #e8506a99; background: #e8506a14; cursor: move; }
-.ss-box[data-on] { border: 2px solid #e8506a; }
+.ss-box { position: absolute; padding: 0; border: 1px dashed #ff6b84; background: #e8506a1f; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #000a; cursor: move; }
+.ss-box[data-on] { border: 2px solid #ff6b84; }
 .ss-box[data-live] { background: #e8506a4d; border-style: solid; }
 .ss-box i { position: absolute; left: 3px; top: 1px; font-size: 11px; font-style: normal; text-shadow: 0 0 3px #000; }
 .ss-hurt { position: absolute; z-index: 6; padding: 0; border: 2px solid #8fd0ff; background: #8fd0ff33; cursor: move; }
@@ -32,13 +32,13 @@
 .ss-bar { flex: none; height: 12px; border-radius: 2px; background: linear-gradient(90deg, #d94b4b calc(100% - var(--lost)), #6d2b30 0); box-shadow: 0 0 0 2px #000; }
 .ss-hp .ss-damage { top: 50%; }
 
-.ss-rays { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
-.ss-rays path { fill: none; stroke: #ffb35c99; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.ss-rays { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.ss-rays path { fill: none; stroke: #ffb35ce0; stroke-width: 1.5; stroke-dasharray: 4 4; }
 .ss-rays .ss-wedge { fill: #ffb35c14; stroke: none; }
 .ss-rays .ss-lift { stroke: #fff; }
-.ss-ball { position: absolute; z-index: 6; min-width: 16px; min-height: 16px; padding: 0; border: 2px solid #ffb35c; border-radius: 50%; background: #ffb35c33; transform: translate(-50%, -50%); cursor: nwse-resize; }
+.ss-ball { position: absolute; z-index: 6; min-width: 16px; min-height: 16px; padding: 0; border: 2px solid #ffb35c; border-radius: 50%; background: #ffb35c33; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #000a; transform: translate(-50%, -50%); cursor: nwse-resize; }
 .ss-plus { position: absolute; z-index: 9; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; border: 2px solid #000; border-radius: 50%; background: #ffb35c; color: #000 !important; font-weight: 700 !important; line-height: 20px !important; cursor: pointer; }
-.ss-area { position: absolute; z-index: 4; padding: 0; border: 2px solid #c98af0; border-radius: 50%; background: #c98af026; transform: translate(-50%, -50%); cursor: move; }
+.ss-area { position: absolute; z-index: 4; padding: 0; border: 2px solid #c98af0; border-radius: 50%; background: #c98af026; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #000a; transform: translate(-50%, -50%); cursor: move; }
 .ss-arrow { position: absolute; z-index: 6; height: 22px; padding: 0; border: 0; background: none; cursor: ew-resize; }
 .ss-arrow::before { content: ''; position: absolute; left: 0; right: 10px; top: 9px; height: 4px; border-radius: 2px; background: currentColor; box-shadow: 0 0 0 1px #000; }
 .ss-arrow::after { content: ''; position: absolute; right: 0; top: 3px; border: 8px solid transparent; border-right: 0; border-left: 12px solid currentColor; }
@@ -47,8 +47,17 @@
 .ss-name > div { min-width: 0; display: grid; justify-items: start; }
 .ss-motion { flex: none; width: 50px; height: 50px; display: grid; place-items: center; padding: 3px; border: 1px solid var(--iron); border-radius: 10px; background: #0c0c0c; cursor: pointer; }
 .ss-title, .ss-desc { max-width: 100%; overflow: hidden; padding: 1px 6px; border: 0; border-radius: 6px; background: none; text-align: left; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 0 4px #000; cursor: text; }
-.ss-root .ss-title { font-size: 17px; font-weight: 600; }
-.ss-root .ss-desc { color: var(--pearl); }
+.ss-head .ss-title { padding: 1px 0; border: 0; background: none; color: inherit; font: inherit; text-shadow: none; }
+.ss-head .ss-title:not(:disabled):hover { background: var(--graphite); }
+/* One row, so the stage gets the height. */
+.screen-head:has(.ss-head) { height: 48px; min-height: 0; }
+.screen-head:has(.ss-head) .screen-head-main { flex-direction: row; align-items: baseline; gap: 14px; }
+.screen-head:has(.ss-head) .screen-head-title { flex: 0 1 auto; max-width: 62%; }
+.screen-head:has(.ss-head) .screen-head-title h1 { flex: 0 1 auto; }
+.screen-head:has(.ss-head) .screen-head-meta { flex: none; max-width: none; }
+.screen-head:has(.ss-head) .screen-head-status { flex: 1 1 0; min-width: 0; }
+.view-bar > .sk-head-addon { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ss-root .ss-desc { padding: 2px 9px; background: #000a; color: var(--pearl); }
 .ss-root .ss-desc[data-empty] { color: var(--fog); }
 .ss-name button:not(:disabled):hover { background: #262626cc; }
 .ss-typing { width: 260px; border: 1px solid var(--pick); background: #000; color: var(--white); }

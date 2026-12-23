@@ -44,7 +44,7 @@ import { DELIVERY_KINDS, DELIVERY_WORDS, legacyRepeat, skillEffectsSummary, summ
 import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
 import { AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
-import { SkillStage } from './stage/SkillStage'
+import { SkillStage, Words } from './stage/SkillStage'
 import { StageNumber } from '../assets/character/pointer'
 import { experimentStatus, runEnded } from './experimentStatus'
 import './skills.css'
@@ -562,8 +562,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     onClick={() => { pickView('godot'); setGodotPending(true) }}>{godot.label}</Button>
   // M38: any effect of this skill with layers/ sheets asks for the layer effect add-on.
   const usesLayerEffect = (draft?.effects ?? []).some((ref) => Object.keys(plays.effects.find((item) => item.id === ref.effect)?.layerImages ?? {}).length > 0)
+  // On the stage the add-on is asked for only by a skill that has something an older game cannot play.
+  const usesEffects = draft.effects.length > 0 || !!deliveryOf(draft)?.bodyEffect || !!deliveryOf(draft)?.endEffect
+  const usesAdditions = (['warn', 'trail', 'safe', 'guard', 'shots', 'shotHeight', 'aim'] as const).some((key) => draft.combat?.[key] !== undefined)
+  const locked = side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : null
   const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
-    <PlayAddonUpdate gameId={gameId} feature={usesLayerEffect ? 'effectLayers' : 'effects'} inline />
+    <PlayAddonUpdate gameId={gameId} feature={usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : undefined} install inline />
   </div>
   const openGameNames = (): void => {
     if (onStage) { setNamesOpen(!namesOpen); setGameNameFocus((request) => request + 1); return }
@@ -573,8 +577,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     setGameNameFocus((request) => request + 1)
   }
   const gameNamesButton = <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임에서 안 씀 · 이름 정하기'}</Button>
-  const head = <ScreenHeader back={onClose ? { label: backLabel, onClick: onClose } : undefined} title={draft.name}
-    notice={<>{!decision && !onStage && gameNamesButton}{addonNotice}</>}
+  const head = <ScreenHeader back={onClose ? { label: backLabel, onClick: onClose } : undefined} title={onStage
+    ? <span className="ss-head"><Words key={draft.name} value={draft.name} label="스킬 이름" most={40} className="ss-title" locked={locked !== null} onValue={(name) => put({ ...draft, name })} /></span> : draft.name}
+    notice={onStage ? undefined : <>{!decision && gameNamesButton}{addonNotice}</>}
     meta={`스킬 · ${attackStyle}`} status={status} more={more}
     actions={confirmState ? godotButton : undefined}
     primary={confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>{confirmState.label}</Button> : godotButton} />
@@ -584,6 +589,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <div className="view-tabs" role="group" aria-label="보기">
       {(onStage ? STAGE_VIEWS : VIEWS).map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={!mcp && view === item.id} onClick={() => pickView(item.id)}>{item.label}</button>)}
     </div>
+    {onStage && (usesEffects || usesAdditions) && addonNotice}
     <span className="view-gap" />
     {onStage && gameNamesButton}
     {(!onStage || proposal || (view === 'map' && savedArena)) && compareGroup}
@@ -698,7 +704,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <span className="ss-pop-row"><StageNumber text={`타격음 크기 ${draft.staging.volume}%`} value={draft.staging.volume} label="합성 타격음 크기 %" onValue={(volume) => set({ staging: { ...draft.staging, volume: Math.round(Math.max(0, Math.min(100, volume))) } })} />
       <StageNumber text={`맞고 ${draft.staging.soundOffset / 1000}초 뒤`} value={draft.staging.soundOffset / 1000} label="합성 타격음 시점 초" onValue={(at) => set({ staging: { ...draft.staging, soundOffset: Math.round(Math.max(-60, Math.min(120, at * 1000))) } })} /></span>
   </>
-  const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={shown.skill} locked={side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : null} onChange={put}
+  const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={shown.skill} locked={locked} onChange={put}
     undo={{ can: history.back.length > 0, run: () => step('back', 'forth'), canRedo: history.forth.length > 0, redo: () => step('forth', 'back') }}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
     attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={play.effects} sheets={sheets}
