@@ -62,7 +62,7 @@ export function genreChanges(before: SettingsView, oldMake: GenreMake, after: Se
   if (screen && !after.ownScreen && (!oldScreen || screen.width !== oldScreen.width || screen.height !== oldScreen.height || screen.scale !== oldScreen.scale)) {
     changes.push(`게임 화면 ${screen.width} × ${screen.height}px · ${screen.scale}배`)
   }
-  return changes.length ? `${changes.join(', ')}로 바꿨습니다.` : ''
+  return changes.length ? `바꾼 값: ${changes.join(', ')}` : ''
 }
 
 function tileSizeProblem({ view, tileSize }: MakeForm): string | null {

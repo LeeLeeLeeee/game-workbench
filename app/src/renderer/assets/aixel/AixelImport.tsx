@@ -1230,7 +1230,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
   const edition = plan?.source.exportVersion
   const v = edition === undefined ? '' : aixelBundleLabel(edition)
-  const listedInstall = plan?.status === 'blocked' ? entry?.installed : plan?.installed
+  const listedInstall = plan?.status === 'blocked' || imported ? entry?.installed : plan?.installed
   const nameMissing = plan?.kind === 'character' && plan.status === 'first-install' && !values?.displayName.trim()
   const beforeInstall = plan?.status === 'first-install' && !imported
   const compare = !imported && plan?.status === 'update' && !!plan.installed && plan.source.exportVersion > plan.installed.exportVersion

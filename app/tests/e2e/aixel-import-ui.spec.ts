@@ -486,6 +486,7 @@ test('an open asset gets the new version notice; the update names the values it 
   await shot('4-1-newer-no-choices')
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
+  await expect(page.locator('.ai-lead')).toContainText(/ · 게임 2번째 묶음 /)
   await expect(page.getByText('고른 대로 일부는 새 묶음에서 받고 일부는 게임 것을 남겼습니다', { exact: false })).toHaveCount(0)
   await expect(page.getByText('게임에서 만든 동작')).toBeVisible()
   await expect(page.getByText(/게임 연결 · 대기 idle · 이동 walk/)).toBeVisible()
