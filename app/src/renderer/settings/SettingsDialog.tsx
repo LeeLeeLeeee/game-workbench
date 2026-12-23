@@ -42,7 +42,7 @@ type SettingsTab = 'export' | 'game' | 'agent' | 'palette' | 'style'
 type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string; floorThickness: string }
 type GenreMake = Pick<GameMakeFile, 'view' | 'tileSize' | 'characterHeightRatio'>
 
-function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsView, newMake: GenreMake): string {
+export function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsView, newMake: GenreMake): string {
   const changes: string[] = []
   const oldTile = oldMake.tileSize ?? DEFAULT_TILE_SIZE
   const tile = newMake.tileSize ?? DEFAULT_TILE_SIZE
@@ -58,7 +58,8 @@ function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsV
   }
   const screen = after.screen
   const oldScreen = before.screen
-  if (screen && (!oldScreen || screen.width !== oldScreen.width || screen.height !== oldScreen.height || screen.scale !== oldScreen.scale)) {
+  // A game that says its own screen size keeps it.
+  if (screen && !after.ownScreen && (!oldScreen || screen.width !== oldScreen.width || screen.height !== oldScreen.height || screen.scale !== oldScreen.scale)) {
     changes.push(`게임 화면 ${screen.width} × ${screen.height}px · ${screen.scale}배`)
   }
   return changes.length ? `${changes.join(', ')}로 바꿨습니다.` : ''
