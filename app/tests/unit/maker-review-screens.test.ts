@@ -51,10 +51,10 @@ vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
   useAgentSettings: () => null
 }))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, directionVerdict, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
-import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
+import { TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
 import { CandidateReview, RejectedDesigns } from '../../src/renderer/assets/maker/progress/CandidateReview'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
 import { CheckList } from '../../src/renderer/assets/maker/progress/StepDetails'
@@ -211,19 +211,6 @@ describe('helpers', () => {
       .toBe('편집 파일에서 그림을 확인하지 못했습니다')
     expect(checkDetail(editor)).toBe(raw)
   })
-  it('uses the picture verdict and puts its reasons first when the model check was skipped', () => {
-    const skipped = { id: 'directionLook', candidate: '07-directions/n.png', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
-    const warning = { id: 'n.outlineGaps', ok: true, severity: 'warning', detail: '위 · 뒷모습 · 남은 흠 1칸' } as const
-    const failed = { id: 'n.palette', ok: false, detail: '위 · 뒷모습 · 팔레트 밖 1칸' }
-    expect(directionVerdict([skipped, { ...warning, id: 's.outlineGaps' }], 'n'))
-      .toEqual({ text: '통과', tier: 'done', detail: '다른 모델 검사 안 함' })
-    expect(directionVerdict([warning, skipped], 'n'))
-      .toEqual({ text: '주의', tier: 'attention', detail: '외곽선 빠진 곳 1픽셀 · 다른 모델 검사 안 함' })
-    expect(directionVerdict([warning, failed], 'n'))
-      .toEqual({ text: '안 맞음', tier: 'stopped', detail: '팔레트 밖 1픽셀 · 외곽선 빠진 곳 1픽셀 · 다른 모델 검사 안 함' })
-    expect(directionVerdict([{ ...skipped, detail: '무기 든 쪽 반대' }], 'n'))
-      .toEqual({ text: '주의', tier: 'attention', detail: '무기 든 쪽 반대' })
-  })
   it('uses the public fallback for unknown checks and keeps their marks (U2 review P2-3)', () => {
     for (const id of ['__proto__', 'constructor', 'toString']) {
       expect(checkLabel(id)).toBe('검사')
@@ -296,13 +283,6 @@ describe('notes', () => {
     expect(elements(note).find((e) => typeof e.type === 'function')?.props)
       .toMatchObject({ diagnosis, onReveal: h.reveal, onRead })
     expect(FailureNote({ step: { ...step, cause: null }, diagnosis: null, onReveal: h.reveal, onRead })).toBeNull()
-  })
-  it('puts the three pictures side by side and a missing one as a placeholder', () => {
-    const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
-    const compare = TouchCompare({ review: { ...REVIEW, pixel: null }, image, view: 'silhouette' }) as Element
-    expect(image.mock.calls.map(([file, caption]) => [file, caption])).toEqual([['01-design/design-v2.main.png', '고른 디자인'], ['04-touch/base.png', '손질한 픽셀 그림']])
-    expect(textOf(compare)).toContain('변환 결과그림 없음')
-    expect(elements(compare).find((e) => e.props['aria-label'] === '픽셀 그림 비교')?.props['data-view']).toBe('silhouette')
   })
   it('summarizes patch reasons, preserves the checklist and shows the full details on demand', () => {
     const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)

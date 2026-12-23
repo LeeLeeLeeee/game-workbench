@@ -75,8 +75,6 @@ export function readQuarterWallOutput(raw: unknown) {
 export interface TopWallPieceOutput { index: number; atlas: readonly [number, number]; flipX: boolean }
 export interface TopWallOutput { tileSize: number; frontHeight: 1 | 2; columns: number; pieces: TopWallPieceOutput[]; fallback: number }
 
-export const isTopWallJson = (value: unknown): boolean => isRecord(value) && value.version === 2
-
 /**
  * The v2 set as the bundle spec writes it, or null. One row of pieces in `walls.png`; `frontHeight` missing is 1.
  * A `shape` belongs to version 3: with one, this is not a 「앞면만」 set and is refused, as `wallFormat` refuses it.

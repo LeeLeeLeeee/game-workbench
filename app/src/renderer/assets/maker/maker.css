@@ -971,14 +971,6 @@
 .mk-diagnosis-text p { margin: 0; overflow-wrap: anywhere; }
 .mk-diagnosis-text .mk-diagnosis-head { margin-top: var(--space-1); color: var(--white); font-weight: 600; }
 .mk-diagnosis-text p[data-item='true']::before { content: '· '; }
-.mk-touch-compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
-.mk-touch-compare > .mk-figure { min-width: 0; }
-.mk-touch-compare .mk-img-stage { min-width: 0; padding: var(--space-2); }
-/* 픽셀 그림 보기 on the two pixel pictures (the design, first, stays as drawn): 실루엣 in the colour that stands out on the
-   backdrop (black on light, white on dark), 흑백 keeps only the values. */
-.mk-touch-compare[data-view='silhouette'] > .mk-figure:not(:first-child) .mk-img-stage[data-backdrop='light'] .mk-px { filter: brightness(0); }
-.mk-touch-compare[data-view='silhouette'] > .mk-figure:not(:first-child) .mk-img-stage[data-backdrop='dark'] .mk-px { filter: brightness(0) invert(1); }
-.mk-touch-compare[data-view='gray'] > .mk-figure:not(:first-child) .mk-px { filter: grayscale(1); }
 /* 디자인 고르기 shows the candidates as silhouettes first, in the colour that stands out on the backdrop. */
 .mk-candidates[data-view='silhouette'] .mk-img-stage[data-backdrop='light'] .mk-px { filter: brightness(0); }
 .mk-candidates[data-view='silhouette'] .mk-img-stage[data-backdrop='dark'] .mk-px { filter: brightness(0) invert(1); }
@@ -1040,8 +1032,8 @@
 .mk-check-issues ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: var(--pearl); }
 .mk-check-issues summary { cursor: pointer; color: var(--pearl); }
 .mk-issue-swatch { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 6px; vertical-align: -0.05em; border-radius: 2px; }
-.mk-wall-pieces, .mk-wall-outline { font-size: var(--text-sm); margin-block: var(--space-2); }
-.mk-wall-pieces summary, .mk-wall-outline summary { cursor: pointer; }
+.mk-wall-outline { font-size: var(--text-sm); margin-block: var(--space-2); }
+.mk-wall-outline summary { cursor: pointer; }
 .mk-candidate .mk-wall-outline { align-self: stretch; }
 .review-result[data-kind='wall'] .mk-candidates:has(.mk-wall-outline[open]),
 .review-result[data-kind='wall'] .mk-picture > .mk-wall-outline + .mk-candidates {

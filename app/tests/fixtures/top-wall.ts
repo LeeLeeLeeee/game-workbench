@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import rules from '../../src/shared/maker/topWallRules.json'
-import { TOP_WALL_RAISED, TOP_WALL_REQUIRED, TOP_WALL_ROLES, type ExitSide, type TopWallRole } from '../../src/shared/maker/topWalls'
+import { TOP_WALL_REQUIRED, TOP_WALL_ROLES, type ExitSide, type TopWallRole } from '../../src/shared/maker/topWalls'
 import { fixturePng } from './png'
 
 /**
@@ -23,7 +23,7 @@ const DOT: Rgb = [240, 200, 60], DOOR: Rgb = [140, 90, 50]
 export const TOP_WALL_COLOURS: readonly Rgb[] = [TOP, FRONT, SHADOW, OUTSIDE, DOT, DOOR]
 
 /**
- * One atlas column: where the floor is and how much outside shows. Roles in `TOP_WALL_RAISED` show a front face and
+ * One atlas column: where the floor is and how much outside shows. Roles in `rules.raised` show a front face and
  * fill the whole slot; the others are one cell at its bottom and clear above.
  */
 interface Column { role: TopWallRole; floor: readonly [number, number]; outside: 'edges' | 'corner' }
@@ -46,7 +46,7 @@ const put = (data: Pixels, width: number, x: number, y: number, rgb: Rgb | null)
 
 /** Every coordinate is a whole pixel, for any tile size. */
 function paint(data: Pixels, left: number, width: number, size: number, height: number, { role, floor: [fx, fy], outside }: Column) {
-  const front = TOP_WALL_RAISED.includes(role)
+  const front = rules.raised.includes(role)
   const frontTop = Math.floor(size * 3 / 8), edge = 3, corner = Math.floor(size / 4), cellTop = front ? 0 : height - size
   for (let y = cellTop; y < height; y++) {
     for (let x = 0; x < size; x++) {
@@ -87,7 +87,7 @@ export function topDoorFiles(frontHeight = 1, size = TOP_WALL_TILE): Record<stri
     for (const state of TOP_DOOR_STATES) {
       const name = topDoorName(side, state)
       const wall = column(DOOR_COLUMN[side])
-      const front = TOP_WALL_RAISED.includes(wall.role), quarter = Math.floor(size / 4), middleX = Math.floor(size / 2)
+      const front = rules.raised.includes(wall.role), quarter = Math.floor(size / 4), middleX = Math.floor(size / 2)
       const top = front ? Math.floor(size * 3 / 8) : height - size + quarter, bottom = height - (front ? 1 : quarter)
       files[`assets/${name}/${name}.png`] = fixturePng(size, height, (data) => {
         paint(data, 0, size, size, height, wall)

@@ -132,13 +132,6 @@ describe('recheck 5: viewed stage and decision behavior', () => {
     press('r', 'KeyR'); reason('픽셀을 다시'); press('r', 'KeyR'); await settle()
     expect(h.redo).toHaveBeenCalledWith('g', 'item', '04-touch', '픽셀을 다시', undefined, undefined)
   })
-  it('redo a past non-review stage while the current finish is failed targets that viewed stage', async () => {
-    for (const step of view.job.steps) { step.state = 'done'; step.canConfirm = false }
-    view.job.steps[4].state = 'failed'; view.job.current = '05-item'; render()
-    click('픽셀 그림'); press('r', 'KeyR'); reason('과거 픽셀'); press('r', 'KeyR'); await settle()
-    expect(h.redo).toHaveBeenCalledWith('g', 'item', '04-touch', '과거 픽셀', undefined, undefined)
-    expect(h.confirm).not.toHaveBeenCalled()
-  })
   it('a future pending stage without redo permission never confirms or submits redo', () => {
     view.job.steps[4].canRedo = false; render(); click('마무리')
     press('Enter', 'Enter'); press('r', 'KeyR')

@@ -19,32 +19,6 @@ export interface TouchMarks {
   reason: string | null
 }
 
-/** 픽셀 그림 보기: as drawn, its silhouette (against the backdrop) or its values in grey. */
-export type TouchView = 'original' | 'silhouette' | 'gray'
-export const TOUCH_VIEWS: readonly { id: TouchView; label: string }[] = [{ id: 'original', label: '원래' }, { id: 'silhouette', label: '실루엣' }, { id: 'gray', label: '흑백' }]
-
-/**
- * 픽셀 그림 확정: the chosen design, 02's conversion and 04's touched picture side by side, each fitted and pixelated. `view`
- * turns the two pixel pictures into their silhouette or grey values (maker.css); the design stays as drawn.
- */
-export function TouchCompare({ review, image, view, onView, room, patches }: {
-  review: TouchReview; image: ImageFn; view: TouchView; onView?: (view: TouchView) => void; room?: ReactNode; patches?: TouchPatchRect[]
-}) {
-  const shown: [string | null, string][] = [[review.design, '고른 디자인'], [review.pixel, '변환 결과'], [review.base, '손질한 픽셀 그림']]
-  const compare = <div role="group" aria-label="픽셀 그림 비교" className="mk-touch-compare" data-view={view}>
-    {shown.map(([file, caption], index) => file !== null
-      ? index === 2 ? image(file, caption, 640, false, undefined, false, undefined, patches ?? null) : image(file, caption, 640) : <figure key={caption} className="mk-figure">
-      <figcaption className="caption">{caption}</figcaption>
-      <div className="mk-img-stage mk-image-fit"><span className="caption">그림 없음</span></div>
-    </figure>)}
-  </div>
-  const views = onView && <div role="group" aria-label="픽셀 그림 보기" className="light-views">
-    {TOUCH_VIEWS.map(({ id, label }) => <Button key={id} variant="segment" style={{ minHeight: 36 }} pressed={view === id} onClick={() => onView(id)}>{label}</Button>)}
-  </div>
-  return room ? <>{room}<details className="mk-wall-pieces"><summary>디자인과 변환 결과 비교</summary>{views}{compare}</details></>
-    : <>{views}{compare}</>
-}
-
 function shortReason(reason: string): string {
   const colon = reason.indexOf(':')
   if (colon >= 0) return reason.slice(0, colon).trim() || reason

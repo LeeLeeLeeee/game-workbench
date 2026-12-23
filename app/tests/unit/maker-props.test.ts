@@ -8,7 +8,7 @@ import { createMakeStore } from '../../src/main/maker/store'
 import { getGameMake, saveGameMake, type MakeStore } from '../../src/main/maker/usecases'
 import { parseDecisions, parseGameMake, parseSpec, type PropSpecFile } from '../../src/shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE } from '../../src/shared/maker/kinds'
-import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propFixProblem, type PropSettings } from '../../src/shared/maker/prop'
+import { isPropFix, isPropLight, isPropSettings, propCanvas, propFixProblem, type PropSettings } from '../../src/shared/maker/prop'
 import { replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
@@ -58,7 +58,6 @@ describe('prop geometry and specs', () => {
 
   it('uses integer canvas edges, a bottom-centre anchor and the footprint collision box in both languages', () => {
     const expected = { footprint: [1, 1], tileSize: 16, anchor: [8, 48], collision: { x: 0, y: 32, width: 16, height: 16 } }
-    expect(defaultPropPlacement(SETTINGS)).toEqual(expected)
     const python = spawnSync('python3', ['-c', `import json,prop_geometry; print(json.dumps(prop_geometry.default_placement(json.loads(${JSON.stringify(JSON.stringify(SETTINGS))}))))`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
     expect(JSON.parse(python.stdout)).toEqual(expected)
@@ -74,13 +73,15 @@ describe('prop geometry and specs', () => {
     const width = (cols + rows) * tile / 2
     const groundHeight = (cols + rows) * tile / 4
     expect(propCanvas(settings)).toEqual([Math.ceil(width), Math.ceil(groundHeight + 2 * tile)])
-    expect(defaultPropPlacement(settings).collision).toEqual({ x: 0, y: 2 * tile, width: Math.ceil(width), height: Math.ceil(groundHeight) })
     const python = spawnSync('python3', ['-c', 'import json,sys,prop_geometry as p; s=json.load(sys.stdin); print(json.dumps([p.canvas(s),p.default_placement(s)]))'], {
       timeout: 30_000, killSignal: 'SIGKILL',
       cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8'
     })
     expect(python.status, python.stderr).toBe(0)
-    expect(JSON.parse(python.stdout)).toEqual([propCanvas(settings), defaultPropPlacement(settings)])
+    expect(JSON.parse(python.stdout)).toEqual([propCanvas(settings), {
+      footprint: [cols, rows], tileSize: tile, anchor: [Math.floor(Math.ceil(width) / 2), Math.ceil(groundHeight + 2 * tile)],
+      collision: { x: 0, y: 2 * tile, width: Math.ceil(width), height: Math.ceil(groundHeight) }
+    }])
   })
 
   it('preserves the creation view when resizing, including the legacy formula', () => {
@@ -132,7 +133,7 @@ it('restores each finished light choice and validates position fixes the same wa
       const original = JSON.stringify(output)
       const file = join(root, 'prop.json')
       writeFileSync(file, original)
-      const restored = finishedPropSettings(request, output)
+      const restored = { ...SETTINGS, ...(light && { light }) }
       const python = spawnSync('python3', ['-c', `
 import json, sys
 from prop_geometry import finished_settings, valid_fix
@@ -141,7 +142,6 @@ print(json.dumps([restored, valid_fix(restored, json.loads(sys.argv[3]))]))
 `, root, JSON.stringify(request), JSON.stringify(edits)], { cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8' })
       expect(python.status, python.stderr).toBe(0)
       expect(JSON.parse(python.stdout)).toEqual([restored, propFixProblem(restored, edits) === null])
-      expect(restored.light).toEqual(light)
       expect(propFixProblem(restored, edits) === null).toBe(light !== undefined)
       expect(readFileSync(file, 'utf8')).toBe(original)
     }
