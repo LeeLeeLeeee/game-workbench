@@ -37,6 +37,7 @@ const pixelDisplayOf = ([width, height]: readonly [number, number], times: numbe
   `window/size/window_width_override=${width * times}\nwindow/size/window_height_override=${height * times}\n\n` +
   '[workbench_pixel_screen]\nenabled=true\n'
 const pixelDisplay = pixelDisplayOf([480, 270], 3)
+const newGameDisplay = pixelDisplayOf([960, 540], 1) + 'own_size=true\n'
 
 /** project.godot with these two values in `[display]`, and marked as the game's own size where the pixel screen is on (pixel_screen.gd reads it); every other line kept. */
 export function withScreenSize(text: string, [width, height]: readonly [number, number]): string {
@@ -65,7 +66,7 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
 // project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
 // universal or arm64 export works without changing project settings first.
 export function newGameProject(name: string): string {
-  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${pixelDisplay}\n[rendering]\n` +
+  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${newGameDisplay}\n[rendering]\n` +
     'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n'
 }
 

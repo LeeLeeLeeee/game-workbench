@@ -11,7 +11,7 @@ it('turns on ETC2/ASTC import in a new game so a macOS export works', () => {
 
 it('sets up a native-size window for the managed pixel viewport in a new game', () => {
   const text = newGameProject('lake')
-  expect(text).toContain('[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n')
-  expect(text).toContain('window/size/window_width_override=1440\nwindow/size/window_height_override=810\n')
-  expect(text).toContain('[workbench_pixel_screen]\nenabled=true\n')
+  expect(text).toContain('[display]\nwindow/size/viewport_width=960\nwindow/size/viewport_height=540\n')
+  expect(text).toContain('window/size/window_width_override=960\nwindow/size/window_height_override=540\n')
+  expect(text).toContain('[workbench_pixel_screen]\nenabled=true\nown_size=true\n')
 })
