@@ -37,6 +37,9 @@ export function aixelBundleExportedAt(folder: string, exportedAt: unknown): stri
   }
 }
 
+/** The kinds aixel can send to a game other than the one they were made for. */
+const sentPerGame = (kind: unknown): boolean => kind === 'character' || kind === 'prop'
+
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 
 /** A dedicated bundle can replace the legacy row only when the list can display it. */
@@ -45,7 +48,7 @@ export function listedBundle(raw: unknown, assetId: string, gameId?: string) {
       !aixelUuid(raw.assetId) || raw.assetId !== assetId || !aixelEdition(raw.exportVersion) ||
       !nonempty(raw.name) || !isRecord(raw.files)) return
   const target = raw.targetProfile
-  const targetProfile = gameId && raw.kind === 'character' && isRecord(target) && target.gameId === gameId && aixelEdition(target.version)
+  const targetProfile = gameId && sentPerGame(raw.kind) && isRecord(target) && target.gameId === gameId && aixelEdition(target.version)
     ? { gameId, version: target.version } : undefined
   if (gameId ? !targetProfile : target !== undefined) return
   return { kind: raw.kind, libraryId: raw.libraryId, assetId, exportVersion: raw.exportVersion,
@@ -128,7 +131,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const rig = parseAixelRig(manifest.rig)
   if (!rig) throw new Error('export.json의 리그 요약을 확인하세요.')
   const target = manifest.targetProfile
-  if (target !== undefined && (manifest.kind !== 'character' || !isRecord(target) || !nonempty(target.gameId) || !aixelEdition(target.version))) {
+  if (target !== undefined && (!sentPerGame(manifest.kind) || !isRecord(target) || !nonempty(target.gameId) || !aixelEdition(target.version))) {
     throw new Error('export.json의 받는 게임 ID와 판을 확인하세요.')
   }
   if (target && manifest.creationHeight !== undefined && !isGameScale(manifest.creationHeight)) {
