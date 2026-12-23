@@ -177,6 +177,8 @@ export interface SpriteSheet {
   frameWidth: number
   frameHeight: number
   frameCount: number
+  /** A registered asset's thumbnail only: the height of the drawing in the game's own picture, before it was shrunk. */
+  drawnHeight?: number
 }
 
 export interface CharacterRow {
