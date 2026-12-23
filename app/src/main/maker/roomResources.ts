@@ -8,7 +8,7 @@ import { characterMotionsForPlay } from '../characterMotions'
 import { gameConnection, idleMotion } from '../../shared/motionUse'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
-import { mapTileHeight, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { mapTileHeight, roomItemNames, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import type { RoomImage } from '../../shared/maker/roomGround'
 import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint, readExitFrameFields } from '../../shared/maker/prop'
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
@@ -364,7 +364,7 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedActors.has(name)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     }
   }
-  const usedItems = new Set(map.items?.map(({ asset }) => asset))
+  const usedItems = roomItemNames(map)
   for (const name of new Set([...candidates, ...usedItems])) {
     try {
       const from = registeredSource(name, 'item.json')

@@ -14,7 +14,7 @@ const SAFE_SECONDS := 1.0 # No damage this long after a hit, so one swing does n
 const BLINK_SECONDS := 0.08
 const RESTART_SECONDS := 2.5 # After falling, the room starts again by itself this long after (R does it at once).
 const FALL_MOTIONS := ["쓰러짐", "die", "death", "쓰러지기"]
-const FELL_TEXT := "쓰러졌습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다"
+const FELL_TEXT := "쓰러졌습니다 · R 키를 누르거나 잠시 기다리면 %s에서 다시 시작합니다"
 
 ## Sent once when hp reaches 0.
 signal fell
@@ -48,7 +48,7 @@ func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "", 
 	if arrival.get("path") == host.scene_file_path:
 		_arrival = arrival.duplicate()
 		_arrival.erase(RoomLinks.KEY_RUN)
-		_arrival.erase(RoomLinks.RUN) # Starting again fills the health.
+		_arrival[RoomLinks.RUN] = {"hasRest": false} # A new run with full health; with a campfire rest_arrival replaces this.
 		hp = clampi(int(arrival.get(RoomLinks.RUN, {}).get("hp", max_hp)), 1, max_hp)
 	if _state_motion == null:
 		_fall = _fall_motion(asset_file)
@@ -95,7 +95,8 @@ func _fall_down() -> void:
 		_picture.self_modulate = Color(1, 1, 1, 0.45)
 	var info: Variant = _host.get("info_label")
 	if info is Label:
-		info.text = FELL_TEXT
+		var links: RoomLinks = _host.get("links")
+		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() else "모닥불" if links.rest_passed() else "처음 자리")
 	fell.emit()
 
 func _process(delta: float) -> void:
@@ -118,11 +119,16 @@ func _show_picture(shown: bool) -> void:
 		_picture.self_modulate.a = 1.0 if shown else 0.3
 
 ## Starts the room again as when the hero first came in: a fresh copy of the room scene replaces this one, so enemies,
-## pickups, switches and doors are back as they were; the kept arrival puts the hero at the same exit.
+## pickups, switches and doors are back as they were; the kept arrival puts the hero at the same exit. In a game with a
+## campfire the hero goes back to the last one instead (room_links.gd rest_arrival).
 func restart() -> void:
 	if _restarting:
 		return
-	var path := _host.scene_file_path
+	var links: RoomLinks = _host.get("links")
+	var rest := links.rest_arrival() if links != null else {}
+	if not rest.is_empty():
+		_arrival = rest
+	var path: String = rest.get("path", _host.scene_file_path)
 	if path.is_empty() or not ResourceLoader.exists(path, "PackedScene"):
 		push_warning("Cannot start the room again: no scene file")
 		return

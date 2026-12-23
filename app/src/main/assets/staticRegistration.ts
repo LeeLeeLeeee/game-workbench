@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { missingMotionDirectionsNotice } from '../../shared/animation'
-import { ROOM_FIRST_PUBLISH_NOTICE } from '../../shared/contracts/maker'
+import { ROOM_FIRST_PUBLISH_NOTICE, ROOM_OUTPUT_OLD } from '../../shared/contracts/maker'
 import { directionInfo } from '../../shared/maker/directions'
 import { parseStatus } from '../../shared/maker/files'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
@@ -1443,14 +1443,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           nextAction: 'review-room-passage' } }
       }
       if (roomMap && !isDeepStrictEqual(placement.pass, roomMap.pass)) {
-        throw new Error('제작 화면에서 05를 다시 실행해 확인한 통행을 제작본에 반영하세요.')
+        throw new Error(`${ROOM_OUTPUT_OLD} 확인한 통행을 제작본에 반영하세요.`)
       }
       if (removedPictures && !isDeepStrictEqual(placement.pictures ?? [], roomMap?.pictures ?? [])) {
-        throw new Error('제작 화면에서 05를 다시 실행해 지금 방 그림을 제작본에 반영하세요.')
+        throw new Error(`${ROOM_OUTPUT_OLD} 지금 방 그림을 제작본에 반영하세요.`)
       }
       if (preview.state !== 'repair' && roomMap && (placement.version !== roomMap.version || (placement.brightness ?? 100) !== (roomMap.brightness ?? 100) ||
           !isDeepStrictEqual(mapHeight(placement), mapHeight(roomMap)))) {
-        throw new Error('제작 화면에서 05를 다시 실행해 방의 높이와 밝기를 제작본에 반영하세요.')
+        throw new Error(`${ROOM_OUTPUT_OLD} 방의 높이와 밝기를 제작본에 반영하세요.`)
       }
       checked.set(path, bytes === null ? null : sha256(bytes))
     }

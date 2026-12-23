@@ -22,6 +22,8 @@ var _host: Node2D
 var _room: MapLoader
 var _pickups: Array[Dictionary] = []
 var _total := 0
+## {asset: {file, anchor}} for the room's items and its doors' rewards.
+var item_assets: Dictionary = {}
 var _taken := 0
 ## {id: exit id, prop: Sprite2D}
 var _switches: Array[Dictionary] = []
@@ -45,20 +47,16 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 	process_physics_priority = -1 # Before the fight reads the same press.
 	for entry: Dictionary in placed:
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
-			_pickups.append({"node": entry.node})
-	var item_assets: Dictionary = data.get("itemAssets", {})
-	var key_occurrences := {}
+			_pickups.append({"node": entry.node, "id": entry.id, "asset": entry.mark.asset})
+	item_assets = data.get("itemAssets", {})
+	var seen := {}
 	for item: Dictionary in data.get("items", []):
 		var order := int(item.get("order", -1))
-		var key_id := ""
-		if item.get("role") == "key":
-			# Order can repeat. Even identical placements get a separate occurrence.
-			var placement := JSON.stringify([order, item.get("asset"), item.get("at")])
-			var occurrence: int = key_occurrences.get(placement, 0)
-			key_occurrences[placement] = occurrence + 1
-			key_id = "%s:%d" % [placement, occurrence]
-			if _links.picked_key(key_id):
-				continue
+		# Order can repeat. Even identical placements get a separate occurrence.
+		var id := RoomLinks.placement_id(item, seen)
+		var key_id := id if item.get("role") == "key" else ""
+		if _links.picked_key(key_id) if not key_id.is_empty() else _links.gone(id):
+			continue
 		var sprite := _item_sprite(item, item_assets.get(item.get("asset", ""), {}))
 		if sprite == null:
 			continue
@@ -73,8 +71,9 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 			room.add_actor(point, order, sprite)
 		else:
 			room.add_actor(sprite, order)
-		_pickups.append({"node": point, "key_id": key_id})
-	_total = _pickups.size()
+		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", ""))})
+	_taken = _links.picked_count()
+	_total = _pickups.size() + _taken
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
 		if exit.get("opens") != "switch":
@@ -97,6 +96,7 @@ func attach(info: Label) -> void:
 	if _links != null:
 		for id in _unswitched:
 			_links.open_exit(id)
+		_show_rewards()
 	if _total == 0 and _switches.is_empty():
 		return
 	_label = Label.new()
@@ -107,6 +107,33 @@ func attach(info: Label) -> void:
 		screen.style(_label)
 		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_show()
+
+## The reward pictures above this room's doors, and the reward the hero came through a door for (J1).
+func _show_rewards() -> void:
+	for exit: Dictionary in _links.exits():
+		var reward: Variant = exit.get("reward")
+		if not reward is Dictionary or _links.reward_taken(exit.id):
+			continue
+		var asset: Dictionary = item_assets.get(reward.get("asset", ""), {})
+		var picture := _item_sprite({"asset": reward.get("asset"), "at": [0, 0]}, asset)
+		if picture == null:
+			continue
+		var frame := _room.exit_picture_top(exit.id)
+		picture.name = "Reward_" + str(exit.id)
+		picture.position = Vector2(_room.exit_spot(exit.id).x, minf(frame, _room.exit_spot(exit.id).y - _room.tile_size * 2.0) - 4.0)
+		picture.offset = Vector2(-picture.texture.get_width() / 2.0, -picture.texture.get_height())
+		picture.z_index = 50
+		_room.add_child(picture)
+	if _links.arrival_reward.is_empty():
+		return
+	var spot := _links.reward_spot
+	var given := _item_sprite({"asset": _links.arrival_reward.get("asset"), "at": [spot.x, spot.y]}, _links.arrival_reward)
+	if given == null:
+		return
+	given.name = "ArrivalReward"
+	_room.add_actor(given, 0)
+	_pickups.append({"node": given, "reward": true})
+	_total += 1
 
 func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	var path := str(asset.get("file", ""))
@@ -180,6 +207,10 @@ func _physics_process(delta: float) -> void:
 		var key_id: String = pickup.get("key_id", "")
 		if not key_id.is_empty():
 			_links.take_key(key_id)
+		elif pickup.get("reward", false):
+			_links.take_reward()
+		else:
+			_links.remember_picked(pickup.id, pickup.asset)
 		var fade := create_tween()
 		fade.tween_property(node, "modulate:a", 0.0, 0.15)
 		fade.tween_callback(node.queue_free)

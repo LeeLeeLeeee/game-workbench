@@ -5,8 +5,13 @@ const MapLoader = preload("map.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const ARRIVAL := &"workbench_room_arrival"
 const KEY_RUN := "key_run"
-## What else one run carries between rooms: hp, the health left (player_life.gd).
+## What else one run carries between rooms (W156): hp, the health left (player_life.gd); hasRest, whether a room of the
+## game has a campfire; start, the scene the run began in; rest, the last campfire passed {room, at, path}; routes,
+## which way a door with several went {room: {door: {room, exit}}}; rewards, doors whose reward was taken
+## {room: {door: true}}. Only with a campfire in the game: felled and picked {room: {placement: true}}, counts {asset: n}.
 const RUN := "run"
+const REST_RADIUS_TILES := 1.0
+const REST_NOTICE := "쓰러지면 여기서 다시 시작합니다"
 const KEY_NOTICE_OUTLINE := 4
 const ENEMY := &"workbench_enemy"
 const DOOR_NOTICE_RADIUS_TILES := 0.5
@@ -21,6 +26,13 @@ var _exits: Dictionary = {}
 var _closed: Dictionary = {}
 var _key_run := {"count": 0, "picked": {}, "opened": {}}
 var _run := {}
+var _room_id := ""
+var _rest: Variant
+var _rest_mark: Campfire
+## The reward of the door the hero came through, lying here until picked up: {asset, role, file, anchor, room, exit}.
+var arrival_reward := {}
+## Where to put it: in front of the door the hero came in by.
+var reward_spot := Vector2.ZERO
 var _picked_keys: Dictionary
 var _opened_key_doors: Dictionary
 var _key_notice: Label
@@ -34,6 +46,7 @@ var _arrival_exit := ""
 var _notice := ""
 var _had_enemies := false
 var _open_notice_left := 0.0
+var _rest_notice_left := 0.0
 var _changing := false
 
 func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> void:
@@ -43,9 +56,16 @@ func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> voi
 		_run = arrival.get(RUN, _run)
 	var generated_id := _generated_room_id(path)
 	var room_id := str(data.get("roomId", generated_id if not generated_id.is_empty() else path))
+	_room_id = room_id
+	_rest = data.get("rest")
+	if not _run.has("hasRest"):
+		_run.hasRest = _rest is Array or _game_has_rest()
+		_run.start = path
 	_picked_keys = _merge_room_memory(_key_run.picked, room_id)
 	_opened_key_doors = _merge_room_memory(_key_run.opened, room_id)
-	if arrival.get("path") != path or not arrival.has("mark"):
+	if arrival.get("path") == path:
+		_come_in(data, arrival)
+	if arrival.get("path") != path or arrival.get("mark", {}).is_empty():
 		return
 	for mark: Dictionary in data.get("actors", []):
 		if mark.tag == "player" and not data.get("actorAssets", {}).get(mark.asset, {}).is_empty():
@@ -57,6 +77,97 @@ func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> voi
 	var assets: Dictionary = data.get("actorAssets", {})
 	assets[mark.asset] = arrival.asset
 	data["actorAssets"] = assets
+
+func _come_in(data: Dictionary, arrival: Dictionary) -> void:
+	# The way back through the door just used, when that door has several.
+	var from: Dictionary = arrival.get("from", {})
+	for exit: Dictionary in data.get("exits", []):
+		if exit.id == arrival.get("exit") and _ways(exit).any(func(way: Dictionary) -> bool: return way.room == from.get("room") and way.exit == from.get("exit")):
+			_memory("routes")[exit.id] = from
+	var reward: Dictionary = arrival.get("reward", {})
+	if not reward.is_empty() and not _run.get("rewards", {}).get(reward.room, {}).has(reward.exit):
+		arrival_reward = reward
+
+## This room's part of one of the run's records.
+func _memory(name: String) -> Dictionary:
+	return _run.get_or_add(name, {}).get_or_add(_room_id, {})
+
+## The same name for one placed thing every time its room opens. seen counts identical placements.
+static func placement_id(mark: Dictionary, seen: Dictionary) -> String:
+	var placement := JSON.stringify([int(mark.get("order", -1)), mark.get("asset"), mark.get("at")])
+	var occurrence: int = seen.get(placement, 0)
+	seen[placement] = occurrence + 1
+	return "%s:%d" % [placement, occurrence]
+
+func has_rest() -> bool:
+	return _run.get("hasRest", false)
+
+## An enemy that fell, or a thing picked up, before in this run. Without a campfire in the game nothing is remembered.
+func gone(id: String) -> bool:
+	return has_rest() and (_memory("felled").has(id) or _memory("picked").has(id))
+
+func picked_count() -> int:
+	return _memory("picked").size() if has_rest() else 0
+
+func remember_felled(id: String) -> void:
+	if has_rest():
+		_memory("felled")[id] = true
+
+func remember_picked(id: String, asset: String) -> void:
+	if not has_rest():
+		return
+	_memory("picked")[id] = true
+	var counts: Dictionary = _run.get_or_add("counts", {})
+	counts[asset] = int(counts.get(asset, 0)) + 1
+
+func take_reward() -> void:
+	_run.get_or_add("rewards", {}).get_or_add(arrival_reward.room, {})[arrival_reward.exit] = true
+	if arrival_reward.get("role") == "key":
+		_key_run.count += 1
+	else:
+		var counts: Dictionary = _run.get_or_add("counts", {})
+		counts[arrival_reward.asset] = int(counts.get(arrival_reward.asset, 0)) + 1
+	arrival_reward = {}
+
+func reward_taken(exit_id: String) -> bool:
+	return _run.get("rewards", {}).get(_room_id, {}).has(exit_id)
+
+## Where a fallen hero starts again in a game with a campfire: the last one passed, else where the run began. The
+## enemies are back; keys, pickups, opened doors and chosen ways stay. Empty without a campfire: the room starts again.
+func rest_arrival() -> Dictionary:
+	if not has_rest():
+		return {}
+	var rest: Dictionary = _run.get("rest", {})
+	_run.erase("hp")
+	_run.erase("felled")
+	var arrival := {"path": rest.get("path", _run.get("start", "")), "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run}
+	if rest.has("at"):
+		arrival.at = rest.at
+	return arrival
+
+func rest_passed() -> bool:
+	return _run.has("rest")
+
+func _game_has_rest() -> bool:
+	for room_id in DirAccess.get_directories_at(PUBLISHED_ROOMS) if DirAccess.dir_exists_absolute(PUBLISHED_ROOMS) else PackedStringArray():
+		var path := PUBLISHED_ROOMS.path_join(room_id).path_join("published.tscn")
+		if ResourceLoader.exists(path, "PackedScene") and _scene_map(path).get("rest") is Array:
+			return true
+	return false
+
+## The map data a published room scene keeps, read without starting the room.
+static func _scene_map(path: String) -> Dictionary:
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return {}
+	var state := packed.get_state()
+	for index in state.get_node_property_count(0) if state.get_node_count() > 0 else 0:
+		if state.get_node_property_name(0, index) != &"map_json":
+			continue
+		var text := str(state.get_node_property_value(0, index))
+		var data: Variant = JSON.parse_string(text) if text.contains('"rest"') else null
+		return data if data is Dictionary else {}
+	return {}
 
 # The generated preview and published scene are versions of the same room.
 func _generated_room_id(path: String) -> String:
@@ -102,15 +213,26 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 			room.set_exit_blocked(exit.id, true)
 		else:
 			room.set_exit_open(exit.id, true)
+	if _rest is Array:
+		_rest_mark = Campfire.new()
+		_rest_mark.position = Vector2(float(_rest[0]), float(_rest[1]))
+		_rest_mark.lit = _run.get("rest", {}).get("room") == _room_id
+		room.add_actor(_rest_mark, 0)
 	var tree := get_tree()
 	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
 	if arrival.get("path") != host.scene_file_path:
 		return
 	tree.remove_meta(ARRIVAL)
 	var mover := _player()
-	if mover == null or not _exits.has(arrival.exit):
+	if mover == null:
 		return
-	mover.position = _inside(arrival.exit)
+	if arrival.has("at"):
+		mover.position = Vector2(float(arrival.at[0]), float(arrival.at[1]))
+	elif _exits.has(arrival.get("exit", "")):
+		mover.position = _inside(arrival.exit)
+		reward_spot = _before(arrival.exit, mover.position)
+	else:
+		return
 	_arrival_exit = _exit_at(mover)
 	var side_body: Node = host.get("side_body") if "side_body" in host else null
 	if side_body != null:
@@ -124,6 +246,9 @@ func open_exit(id: String) -> bool:
 	_room.set_exit_open(id, true)
 	_room.set_exit_blocked(id, false)
 	return true
+
+func exits() -> Array:
+	return _exits.values()
 
 func closed_count() -> int:
 	return _closed.size()
@@ -243,6 +368,30 @@ func _inside(id: String) -> Vector2:
 			return spot + Vector2(step.x * _room.tile_size, 0) if _room.view == "side" else _room.cell_center(cell + step)
 	return spot
 
+## Up to two cells further in than where the hero comes in, on the floor: the hero has to walk there.
+func _before(id: String, inside: Vector2) -> Vector2:
+	var up := Vector2(0, 0.001)
+	var from := _room.cell_at(_room.exit_spot(id) - up)
+	var first := _room.cell_at(inside - up)
+	var spot := inside
+	for step in range(1, 3):
+		var cell := first + (first - from) * step
+		if first == from or _room.pass_at(cell) != "walk" or (_room.view == "side" and _room.pass_at(cell + Vector2i(0, 1)) == "walk"):
+			break
+		spot = _room.cell_center(cell) + (Vector2(0, _room.tile_size / 2.0) if _room.view == "side" else Vector2.ZERO)
+	return spot
+
+func _pass_campfire(at: Vector2) -> void:
+	if _rest_mark == null or _rest_mark.lit:
+		return
+	var up := Vector2(0, 0.001)
+	if _room.cell_distance_squared(at - up, _room.cell_at(_rest_mark.position - up)) > REST_RADIUS_TILES * REST_RADIUS_TILES:
+		return
+	_run.rest = {"room": _room_id, "at": _rest, "path": _host.scene_file_path}
+	_rest_mark.lit = true
+	_rest_mark.queue_redraw()
+	_rest_notice_left = OPEN_NOTICE_SECONDS
+
 func _show_exit_text(text: String) -> void:
 	_label.text = text
 	if _label.get_parent() is VBoxContainer:
@@ -271,6 +420,8 @@ func _process(delta: float) -> void:
 	var mover := _player()
 	if not is_instance_valid(mover):
 		return
+	_rest_notice_left = maxf(0.0, _rest_notice_left - delta)
+	_pass_campfire(_room.to_local(mover.global_position))
 	var id := _exit_at(mover)
 	if id != _last_exit:
 		_last_exit = id
@@ -278,10 +429,10 @@ func _process(delta: float) -> void:
 	if id != _arrival_exit:
 		_arrival_exit = ""
 	if _notice.is_empty() and not id.is_empty() and id != _arrival_exit and not _closed.has(id):
-		var link: Variant = _exits[id].get("link")
-		if link is Dictionary:
-			_follow(link)
+		_leave(id)
 	var lines: Array[String] = []
+	if _rest_notice_left > 0.0:
+		lines.append(REST_NOTICE)
 	if _open_notice_left > 0.0:
 		lines.append("문이 열렸습니다")
 	var nearby := _nearby_closed_exit(_room.to_local(mover.global_position))
@@ -323,45 +474,96 @@ static func door_name(id: String) -> String:
 		return "문"
 	return "「%s」 문" % id
 
-func _follow(link: Dictionary) -> void:
+## Every way out of a door: its link first, then moreLinks (J1).
+static func _ways(exit: Dictionary) -> Array[Dictionary]:
+	var ways: Array[Dictionary] = []
+	for way: Variant in [exit.get("link")] + (exit.get("moreLinks") if exit.get("moreLinks") is Array else []):
+		if way is Dictionary:
+			ways.append(way)
+	return ways
+
+## A door with several ways picks one that can be entered, once in a run.
+func _leave(id: String) -> void:
+	var ways := _ways(_exits[id])
+	if ways.is_empty():
+		return
+	if ways.size() == 1:
+		_follow(id, ways[0])
+		return
+	var chosen: Dictionary = _run.get("routes", {}).get(_room_id, {}).get(id, {})
+	var open := ways.filter(func(way: Dictionary) -> bool: return not _destination(way).is_empty())
+	var kept := open.filter(func(way: Dictionary) -> bool: return way.room == chosen.get("room") and way.exit == chosen.get("exit"))
+	if open.is_empty():
+		return # _destination left the notice of the last one.
+	_notice = ""
+	var way: Dictionary = kept[0] if not kept.is_empty() else open.pick_random()
+	_memory("routes")[id] = {"room": way.room, "exit": way.exit}
+	_follow(id, way)
+
+## The scene a link leads to: {path, packed, exit, title}, or empty with the reason in _notice.
+func _destination(link: Dictionary) -> Dictionary:
 	var room_id: String = link.get("room", "")
 	var title: String = link.get("roomTitle", room_id)
 	if str(link.get("exit", "")).is_empty():
 		# The editor saves a chosen room before its arrival exit exists (W60e).
 		_notice = "「%s」에 도착할 출구를 아직 고르지 않았습니다" % title
-		return
+		return {}
 	var path := PUBLISHED_ROOMS.path_join(room_id).path_join("published.tscn")
 	if not room_id.is_valid_identifier() or not ResourceLoader.exists(path, "PackedScene"):
 		_notice = "「%s」가 아직 게임에 없습니다" % title
-		return
+		return {}
 	var packed := load(path) as PackedScene
 	if packed == null:
 		_notice = "「%s」가 아직 게임에 없습니다" % title
-		return
+		return {}
 	var target := packed.instantiate()
 	if target == null:
 		_notice = "「%s」를 열 수 없습니다" % title
-		return
+		return {}
 	var data: Variant = JSON.parse_string(str(target.get("map_json")))
 	var folder := str(target.get("map_folder"))
 	target.free()
 	if not data is Dictionary:
 		_notice = "「%s」를 열 수 없습니다" % title
-		return
+		return {}
 	var ground := folder.path_join(str(data.get("ground", {}).get("file", "map-ground.png")))
 	if not ResourceLoader.exists(ground, "Texture2D") and not FileAccess.file_exists(ground):
 		_notice = "「%s」가 아직 게임에 없습니다" % title
-		return
+		return {}
 	var exit: String = link.get("exit", "")
 	if not data.get("exits", []).any(func(entry: Dictionary) -> bool: return entry.id == exit):
 		_notice = "「%s」에 도착할 %s이 없습니다" % [title, door_name(exit)]
+		return {}
+	return {"path": path, "packed": packed, "exit": exit, "title": title}
+
+func _follow(id: String, link: Dictionary) -> void:
+	var target := _destination(link)
+	if target.is_empty():
 		return
 	var tree := get_tree()
 	var life: Variant = _host.get("life")
 	if life is Object and is_instance_valid(life):
 		_run.hp = life.get("hp")
-	tree.set_meta(ARRIVAL, {"path": path, "exit": exit, "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run})
-	_changing = tree.change_scene_to_packed(packed) == OK
+	var arrival := {"path": target.path, "exit": target.exit, "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run,
+		"from": {"room": _room_id, "exit": id}}
+	var reward: Variant = _exits[id].get("reward")
+	if reward is Dictionary and not reward_taken(id):
+		arrival.reward = reward.merged(_host.objects.item_assets.get(reward.get("asset", ""), {})).merged({"room": _room_id, "exit": id})
+	tree.set_meta(ARRIVAL, arrival)
+	_changing = tree.change_scene_to_packed(target.packed) == OK
 	if not _changing:
 		tree.remove_meta(ARRIVAL)
-		_notice = "「%s」를 열 수 없습니다" % title
+		_notice = "「%s」를 열 수 없습니다" % target.title
+
+## A place to come back to, drawn small with its point between the logs. It burns once the hero passed it.
+class Campfire extends Node2D:
+	var lit := false
+
+	func _draw() -> void:
+		draw_rect(Rect2(-6, -2, 12, 2), Color("5a3b26"))
+		draw_rect(Rect2(-4, -4, 8, 2), Color("7a5233"))
+		if not lit:
+			return
+		draw_rect(Rect2(-3, -8, 6, 4), Color("e8653a"))
+		draw_rect(Rect2(-2, -11, 4, 3), Color("f2a33c"))
+		draw_rect(Rect2(-1, -7, 2, 3), Color("ffe08a"))
