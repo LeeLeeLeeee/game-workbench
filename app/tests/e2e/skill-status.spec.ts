@@ -228,5 +228,5 @@ test('맵에서 싸워 보기와 조건 바꿔 돌리기에도 상태가 걸리�
     for (let i = 0; i < data.length; i += 4) if (data[i + 2] > 150 && data[i + 2] > data[i] + 40) blue++
     return blue
   })).toBeGreaterThan(200)
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
+  if (process.env.W192_SHOT) await page.screenshot({ path: process.env.W192_SHOT })
 })

@@ -2,7 +2,6 @@ import { rmSync, writeFileSync } from 'node:fs'
 import type { SkillFile } from '../../shared/play/types'
 import { readStatusesFile, resolveStatus, STATUSES_FILE, withStatuses, type NamedStatus, type SkillStatus, type StatusesView } from '../../shared/status/status'
 import { writeJsonAtomic } from '../infra/jsonStore'
-import { listSkills } from './playAssets'
 import { registrationBytes, registrationJson, registrationPath } from './registrationOutput'
 
 // <game>/workbench-statuses.json: the statuses several skills share by ID (W192).
@@ -26,18 +25,6 @@ export function statusRule(game: string, skill: SkillFile): { status?: SkillStat
   const status = resolveStatus(skill, typeof skill.combat?.status === 'string' ? readStatuses(game).statuses : {})
   return status ? { status } : {}
 }
-
-function usesOf(game: string): StatusesView['uses'] {
-  const uses: StatusesView['uses'] = {}
-  for (const { skill } of listSkills(game)) {
-    const id = skill?.combat?.status
-    if (skill && typeof id === 'string') (uses[id] ??= []).push({ id: skill.id, name: skill.name })
-  }
-  return uses
-}
-
-export const listStatuses = (game: string): StatusesView => ({ ...readStatuses(game), uses: usesOf(game) })
-export const statusUsers = (game: string, id: string): StatusesView['uses'][string] => usesOf(game)[id] ?? []
 
 /** Writes the changed statuses and returns how to put the file back as it was. */
 export function writeStatuses(game: string, changes: Readonly<Record<string, NamedStatus | null>>): () => void {

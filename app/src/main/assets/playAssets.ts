@@ -18,8 +18,8 @@ import { isDirectionId } from '../../shared/animation'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { deleteSkillPathLink } from './pathStore'
 import { readSkillNames, setSkillProjectileEffect, skillNamesForDeletion } from './skillNames'
-import { statusUsers, readStatuses, writeStatuses } from './statuses'
-import type { NamedStatus } from '../../shared/status/status'
+import { readStatuses, writeStatuses } from './statuses'
+import type { NamedStatus, StatusesView } from '../../shared/status/status'
 import { findNamedMotion, MOTION_NAME_LABEL, MOTION_USES, normalizeMotionName, type MotionNameRules, type MotionNameRulesResult } from '../../shared/motionUse'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
@@ -424,6 +424,18 @@ export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
     }
   }
 }
+
+function usesOf(game: string): StatusesView['uses'] {
+  const uses: StatusesView['uses'] = {}
+  for (const { skill } of listSkills(game)) {
+    const id = skill?.combat?.status
+    if (skill && typeof id === 'string') (uses[id] ??= []).push({ id: skill.id, name: skill.name })
+  }
+  return uses
+}
+
+export const listStatuses = (game: string): StatusesView => ({ ...readStatuses(game), uses: usesOf(game) })
+const statusUsers = (game: string, id: string): StatusesView['uses'][string] => usesOf(game)[id] ?? []
 
 /** `statuses`: the shared statuses that change with it, null for one taken out. Either everything is written or nothing. */
 export function saveSkill(game: string, skill: SkillFile, statuses: Readonly<Record<string, NamedStatus | null>> = {}): PlaySaveResult {
