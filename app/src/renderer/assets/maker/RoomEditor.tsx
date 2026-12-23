@@ -1,7 +1,7 @@
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
-import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type DoorReturns, type PlayerChange, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
+import { roomMaterialNotice, type DoorReturns, type PlayerChange } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
 import { actorEndsGame, DESIGN_BACKGROUND_ID, endsGame, exitLinks, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapExit, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices } from '../../../shared/maker/heightGeometry'
@@ -9,7 +9,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitMention, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightFacesWhy, heightLevel, isLoweringHeight, roomHeightProblem, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
@@ -30,8 +30,7 @@ import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
-import { RoomGodotRow, RoomImportNotices, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
-import { roomChangeCount, roomChangeSummary, roomLayerChange, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
+import { RoomGodotRow, RoomImportNotices, RoomSavedPanel } from './RoomVersionsPanel'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
@@ -42,6 +41,9 @@ import { RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPic
 import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
+import { useRoomPublish } from './useRoomPublish'
+import { RoomPublishDialog } from './RoomPublishDialog'
+import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
 import { blockedExits, passLabels, roomReach, sideFooting } from './roomReach'
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
@@ -53,7 +55,6 @@ import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from '
 import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
 import { afterTerrainPaint } from '../../../shared/maker/roomTerrainDetail'
 import { RoomPopup, RoomViewMenu, StageValue } from './RoomStageParts'
-import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/RegistrationControls'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { PlayStops } from './PlayStops'
@@ -66,7 +67,6 @@ const ROOM_HELP: ScreenHelp = {
   topic: 'room',
   items: ['게임에서 이 방 열기 · 전체 가이드 「방 연결 안내」']
 }
-const startRoomNotice = '게임 시작 방으로 정함 · Godot ▶와 내보낸 게임이 이 방에서 시작'
 const idHint = '영어 소문자로 시작 · 소문자·숫자·_ · 2–32자'
 const zoomLevels = [0.5, 1, 2, 3, 4]
 const compositionModes = [['off', '끔'], ['thirds', '삼등분'], ['golden', '황금비']] as const
@@ -142,6 +142,10 @@ type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean;
  * back off doors of other rooms. */
 type HistoryEntry = { placement: RoomPlacement; keptPropCount: number; playerChange?: string; doorReturns?: string }
 type SaveFailure = { message: string; draft: string }
+export interface RoomSaveQueue {
+  revision: RoomSnapshot['revision']; wallRevision: RoomSnapshot['wallRevision']; base: RoomPlacement
+  pending: EditTask[]; task: Promise<void> | null; running: boolean; blocked: SaveFailure | null; draft: string
+}
 
 function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back = false): string {
   const named = (entries: { name: string; why: string }[]) => entries.map(({ name, why }) => `${name}(${why})`).join(', ')
@@ -274,6 +278,7 @@ interface EditorProps {
   onRoomCreated?: (name: string) => void
 }
 
+/** What a person edits of a room, to see whether the game's one is the same. */
 function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
   return JSON.stringify(map)
 }
@@ -587,9 +592,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     try { window.localStorage.setItem(importNoticeKey, JSON.stringify(next)) } catch { /* Keep the choice for the open room. */ }
   }
   const [comparing, setComparing] = useState(false)
-  const [versions, setVersions] = useState<RoomVersions>(() => initial.versions ?? { versions: [], next: 1 })
-  /** The room of the version in the game, read when the 넣기 window opens, to say what changes there. */
-  const [publishBase, setPublishBase] = useState<RoomPlacement | null>(null)
   const [showWallFallbacks, setShowWallFallbacks] = useState(false)
   const [layers, setLayers] = useState(() => defaultRoomLayers(!!initial.placement.passCheck && !initial.registered))
   const passToggled = useRef(false)
@@ -604,9 +606,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const passOpacity = layerOpacity('pass')
   const groundOpacity = layerOpacity('ground'), outsideOpacity = layerOpacity('outside')
   const lighting = layerOpacity('light'), hatchOpacity = layerOpacity('hatch')
-  const [scene, setScene] = useState(initial.scene)
-  /** False when the newest scene was made from other materials or another add-on than the room has now. */
-  const [sceneFresh, setSceneFresh] = useState(initial.sceneCurrent)
   const addon = usePlayAddon(gameId)
   const ownRoomLoader = compatibility.ownRoomLoader
   const ownSupportsRoom = !!ownRoomLoader && compatibility.maps.includes(map.version)
@@ -614,20 +613,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? !ownSupportsRoom || !ownRoomLoader.features.includes(feature)
     : addon[0] !== null && !addon[0][feature === 'pictures' ? 'roomPictures' : feature]
   const needsPropLayerAddon = missingLoaderFeature('propLayers') && map.props.some(prop => initial.props[prop.name]?.animated)
-  const [outsideFloor, setOutsideFloor] = useState(initial.outsideFloor)
-  /** The outside floor changed with the add-on after the room went into the game: its registered preview is old. */
-  const [outsideSincePublish, setOutsideSincePublish] = useState(false)
-  const [sceneOpening, setSceneOpening] = useState('')
-  const [sceneOpenError, setSceneOpenError] = useState('')
-  const [makingScene, setMakingScene] = useState(false)
-  useEffect(() => {
-    if (!addon[0]) return
-    const next = map.view === 'quarter' && addon[0].outsideFloor
-    if (next === outsideFloor) return
-    setOutsideFloor(next)
-    setSceneFresh(false)
-    setOutsideSincePublish(true)
-  }, [addon[0], map.view, outsideFloor])
   const draggingItem = useRef<{
     pointer: number; item: RoomItem; start: Point; offset: Point; previousItem: RoomItem | null; previousCell: Point | null
   } | null>(null)
@@ -642,24 +627,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [stageSize, setStageSize] = useState<Point>([0, 0])
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<SaveFailure | null>(null)
-  const [publishing, setPublishing] = useState(false)
   const [acknowledgingResize, setAcknowledgingResize] = useState(false)
-  const publishDialog = useRef<HTMLDialogElement>(null)
-  const [published, setPublished] = useState(initial.inGame)
-  const publishedPlacement = useRef<RoomPlacement | null>(initial.inGame ? initial.placement : null)
-  const [justPublished, setJustPublished] = useState<'new' | 'again' | null>(null)
-  const [addonNote, setAddonNote] = useState('')
-  const [registered, setRegistered] = useState(initial.registered)
-  const [startRoom, setStartRoom] = useState<RoomStartState | null>(null)
-  const [startRead, setStartRead] = useState(0)
-  /** Start-room news is said beside the start-room button, not among the urgent notes. */
-  const [startNotice, setStartNotice] = useState('')
-  const [playStops, setPlayStops] = useState<Extract<RoomsPlay, { ok: false }> | null>(null)
-  useEffect(() => {
-    let alive = true
-    window.wb.makerRoomStart(gameId, name).then((state) => { if (alive) setStartRoom(state) }, () => { if (alive) setStartRoom(null) })
-    return () => { alive = false }
-  }, [gameId, name, startRead])
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [resizingRoom, setResizingRoom] = useState(false)
   const [shortPictures, setShortPictures] = useState<ShortPictures | null>(null)
@@ -674,10 +642,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     target?.focus()
     setFocusFooting(false)
   }, [focusFooting])
-  const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
   /** 「연결하기」 from the unlinked-tileset alert: the tileset the link fields should show (count re-shows the same one). */
   const [linkFocus, setLinkFocus] = useState<{ name: string; count: number }>()
-  const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
   const [notice, setNotice] = useState<string | Extract<TilesetTerrainAdd, { problem: string }>>(reloadNotice)
   const noticeText = typeof notice === 'string' ? notice : notice.problem
   const tilesetReplacement = typeof notice === 'string' ? undefined : notice.replacement
@@ -707,7 +673,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     wallSkipped: string[]; directionCell: Point | null; heightNotice: string
   } | null>(null)
   const latest = useRef(initial.placement)
-  const save = useRef({ revision: initial.revision, wallRevision: initial.wallRevision, base: initial.placement, pending: [] as EditTask[], task: null as Promise<void> | null, running: false, blocked: null as SaveFailure | null, draft: '' })
+  const save = useRef<RoomSaveQueue>({ revision: initial.revision, wallRevision: initial.wallRevision, base: initial.placement, pending: [], task: null, running: false, blocked: null, draft: '' })
+  const game = useRoomPublish({ gameId, name, initial, map, pictureSources, addon: addon[0], save, settled, setNotice, setHeightNotice, onReload, adoptRoom,
+    mustAsk: () => hasCodeHandoff || materialChanges.length > 0 || !!footingWarning,
+    reopenFailed: (message) => {
+      save.current.blocked = { message, draft: '' }
+      setFailure(save.current.blocked)
+    } })
+  const { versions, newestVersion, currentVersion, changesSinceVersion, versionPictures, saveVersion, markTried,
+    scene, sceneFresh, sceneOpening, sceneOpenError, makingScene, tryInGodot, playStops, setPlayStops,
+    published, justPublished, registered, publishing, askPublish, askPublishNow, publish, registrationReview, registrationBackups,
+    outsideFloor, outsideSincePublish, addonNote, addonUpdated, startRoom, startNotice, chooseStartRoom, edited, artChanged } = game
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], name, upper, lower }] : []), [initial.tiles, map.tilesets])
@@ -815,8 +791,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     wallPieces: map.wallPieces, exits: map.exits, wallSets: map.wallSets }, initial.wallSets, r), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits, map.wallSets, r])
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
   const frameSetCount = useMemo(() => new Set(Object.values(registeredFrames).map(({ exitSet }) => exitSet)).size, [registeredFrames])
-  const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
-  const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
   const registeredPlayer = useMemo(() => {
     const players = Object.keys(initial.actors).filter((asset) => initial.actors[asset].role === 'player')
     return players.length === 1 ? players[0] : undefined
@@ -954,11 +928,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     latest.current = next
     setMap(next)
     if (exitPreview && !next.exits.some((exit) => exit.id === exitPreview.id)) setExitPreview(undefined)
-    const installed = publishedPlacement.current
-    setPublished(installed !== null && sameRoomPlacementIgnoringTerrainLabels(installed, next, 'game'))
-    setJustPublished(null)
-    setAddonNote('')
-    setRegistrationReview(null)
+    edited(next)
     setHeightNotice('')
     setNotice('')
     setKeptPropCount(propsKept)
@@ -1017,8 +987,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const room = latest.current
       const used = usedWallNames(room.walls, room.version === 3 ? room.heightFaces : undefined)
       if ([...used].some(id => initial.wallRevision?.hashes[id] !== wallRevision?.hashes[id])) {
-        setSceneFresh(false)
-        setOutsideSincePublish(true)
+        artChanged()
       }
       setWallChange('')
     } catch (error) {
@@ -2038,15 +2007,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (passCheck) edit(confirmed, true, () => { confirmedPass.current = confirmed.pass })
   }
 
-  function updateRoomAddon(note: string, supportsOutside: boolean) {
-    setAddonNote(note)
-    const next = map.view === 'quarter' && supportsOutside
-    if (next === outsideFloor) return
-    setOutsideFloor(next)
-    setSceneFresh(false)
-    setOutsideSincePublish(true)
-  }
-
   async function acknowledgeResize(id: string) {
     setAcknowledgingResize(true)
     try {
@@ -2066,190 +2026,30 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     while (queue.running) await queue.task
     if (queue.blocked || queue.pending.length) throw new Error(queue.blocked?.message ?? '방 저장 중 · 저장을 마친 뒤 다시 시도하세요.')
   }
-  async function saveVersion(): Promise<RoomVersions | null> {
-    setNotice('')
-    if (!await settled()) return null
-    try {
-      const result = await window.wb.makerRoomVersionSave(gameId, name, save.current.revision)
-      if (!result.ok) throw new Error(result.message)
-      setVersions(result.versions)
-      return result.versions
-    } catch (error) {
-      setNotice(errorText(error))
-      return null
+  /** The room as it was put into the game, read again: the editor goes on from it. */
+  function adoptRoom(room: RoomSnapshot) {
+    const next = room.placement
+    if (editableLayout(latest.current) !== editableLayout(next)) {
+      history.current = { undo: [], redo: [] }
+      chooseTool('place')
+      setItem(null)
+      setExitIndex(null)
+      setExitMode('new')
+      setKeyboardCell(null)
+      setHover(null)
+      setTerrain(next.terrains[0].id)
     }
-  }
-  /** K1: every changed room goes into the game first, then this room starts. `skip`: rooms left out after the question. */
-  async function tryInGodot(skip?: string[]) {
-    if (makingScene || sceneOpening) return
-    setPlayStops(null)
-    setMakingScene(true)
-    setHeightNotice('')
-    setNotice('')
-    setSceneOpenError('')
-    try {
-      if (!await settled()) return
-      const result = await window.wb.makerRoomVersionTry(gameId, name, save.current.revision)
-      if (!result.ok) throw new Error(result.message)
-      setScene(result.scene)
-      setSceneFresh(true)
-      setVersions(result.versions)
-      const play = await window.wb.makerRoomsPlay(gameId, { room: name, scene: `res://${result.scene.path}` }, skip)
-      if (!play.ok) {
-        if (play.stopped.length) setPlayStops(play)
-        else setNotice(play.message)
-        return
-      }
-      if (play.opened) showPublished(play.opened)
-      if (play.notes.length) setNotice(play.notes.join(' '))
-      setMakingScene(false)
-      setSceneOpening('Godot을 여는 중…')
-      const opened = await window.wb.playGodotScene(gameId, play.scene)
-      if (!opened.ok) {
-        setSceneOpenError(opened.message ?? 'Godot 장면 열기 실패')
-        return
-      }
-      setVersions(await window.wb.makerRoomCheck(gameId, name, result.version, { opened: true }))
-      setStartRead((count) => count + 1)
-      if (result.mainSceneSet) setStartNotice('게임에 시작 장면이 없어 이 방을 시작 장면으로 정함')
-    } catch (error) {
-      setNotice(errorText(error))
-    } finally {
-      setMakingScene(false)
-      setSceneOpening('')
+    if (!Object.hasOwn(room.wallSets, wall)) {
+      const available = Object.keys(room.wallSets).sort()[0] ?? ''
+      setWall(available)
+      setWallBrush(available ? 'high' : 'erase')
     }
-  }
-  async function chooseStartRoom(replaceChosen = false): Promise<void> {
-    setMoreOpen(false)
-    setNotice('')
-    setStartNotice('')
-    try {
-      const result = await window.wb.makerRoomSetStart(gameId, name, replaceChosen)
-      if (result.ok) {
-        setStartRoom(result.state)
-        setStartNotice(startRoomNotice)
-        return
-      }
-      if (result.chosen === undefined || replaceChosen) {
-        setNotice(result.message)
-        return
-      }
-      if (window.confirm(`게임 시작 장면이 따로 있음(${result.chosen}) · 이 방으로 바꿀까요?`)) await chooseStartRoom(true)
-    } catch (error) { setNotice(errorText(error)) }
-  }
-  async function markTried(version: number, mark: RoomCheckMark) {
-    try { setVersions(await window.wb.makerRoomCheck(gameId, name, version, mark)) }
-    catch (error) { setNotice(errorText(error)) }
-  }
-  /** The version is saved when the room goes in, not when the dialog opens (취소 leaves no new version). */
-  async function publishSaved(): Promise<void> {
-    const version = currentVersion?.version ?? (await saveVersion())?.versions.at(0)?.version
-    if (version !== undefined) await publish(undefined, false, version)
-  }
-  const installedTerrain = versions.inGame === undefined ? initial.unnumberedInstalledTerrain : publishBase
-  const installedLayerChange = installedTerrain && roomLayerChange(installedTerrain, map)
-  const installedTilesets = installedTerrain?.tilesets
-  const newCovers = installedTilesets ? map.tilesets.flatMap(({ name, lower }) => {
-    const cover = initial.tiles[name]
-    if (cover?.layout !== 16 || (lower !== null && !cover.lowerEmpty)) return []
-    if (installedTilesets.some((link) => link.name === name)) return []
-    return [cover.displayName ?? name]
-  }) : []
-  function askPublish() {
-    // The game holds only the layout draft 배치 초안 put in and this version was tried without a problem, so
-    // putting the placed room in asks nothing again. Anything the dialog would warn about still opens it.
-    // Props moved or removed since the draft went in still open it.
-    if (initial.inGameDraft && samePreviewProps(initial.inGameDraft.props, map.props) && versions.inGame === undefined &&
-      currentVersion?.check?.tried?.result === 'ok' && !installedLayerChange && !newCovers.length &&
-      !hasCodeHandoff && !materialChanges.length && !footingWarning && !map.resizeChanges?.length) {
-      void publishSaved()
-      return
-    }
-    setPublishBase(null)
-    const inGame = versions.inGame
-    if (inGame !== undefined && inGame !== currentVersion?.version) {
-      void window.wb.makerRoomVersionRead(gameId, name, inGame).then(setPublishBase, () => setPublishBase(null))
-    }
-    publishDialog.current?.showModal()
-  }
-  /** The press waits for the save it may have started, then asks about the room as it is by then. */
-  const askPublishNow = useRef(askPublish)
-  askPublishNow.current = askPublish
-  async function publish(approval?: RoomPublishApproval, afterAddonUpdate = false, version = currentVersion?.version) {
-    if (save.current.running || save.current.blocked) return
-    setPublishing(true)
-    setNotice('')
-    try {
-      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval, afterAddonUpdate, version)
-      if (!result.ok) {
-        if (result.revision) save.current.revision = result.revision
-        setRegistrationReview(result)
-        return
-      }
-      showPublished(result)
-    } catch (error) { setNotice(errorText(error)) }
-    finally { setPublishing(false) }
-  }
-
-  function showPublished(result: Extract<RoomPublishResult, { ok: true }>) {
-    setRegistrationReview(null)
-    if ('room' in result) {
-      setRegistrationBackups(result.backups ?? [])
-      const room = result.room
-      const next = room.placement
-      if (editableLayout(latest.current) !== editableLayout(next)) {
-        history.current = { undo: [], redo: [] }
-        chooseTool('place')
-        setItem(null)
-        setExitIndex(null)
-        setExitMode('new')
-        setKeyboardCell(null)
-        setHover(null)
-        setTerrain(next.terrains[0].id)
-      }
-      if (!Object.hasOwn(room.wallSets, wall)) {
-        const available = Object.keys(room.wallSets).sort()[0] ?? ''
-        setWall(available)
-        setWallBrush(available ? 'high' : 'erase')
-      }
-      latest.current = next
-      save.current.base = next
-      save.current.revision = room.revision
-      setMap(next)
-      save.current.wallRevision = room.wallRevision
-      setSnapshot(room)
-      setScene(room.scene)
-      setSceneFresh(room.sceneCurrent)
-      setOutsideFloor(room.outsideFloor)
-      if (room.versions) setVersions(room.versions)
-      publishedPlacement.current = room.inGame ? next : null
-      setPublished(room.inGame)
-      setOutsideSincePublish(false)
-      setRegistered(room.registered)
-      setJustPublished(registered ? 'again' : 'new')
-      setStartRead((count) => count + 1)
-      if (result.startRoomProblem) setNotice(result.startRoomProblem)
-      else if (result.startRoomSet) setStartNotice(startRoomNotice)
-    } else {
-      save.current.blocked = { message: result.reopenProblem, draft: '' }
-      setRegistered(true)
-      setFailure(save.current.blocked)
-    }
-  }
-
-  async function recoverRegistration(choice?: MaterialRecoveryChoice) {
-    setPublishing(true)
-    try {
-      const result = await window.wb.makerRestoreRegistration(gameId, name, choice)
-      const registration = (await window.wb.makerGet(gameId, name))?.registration
-      if (result.ok && registration?.state !== 'recovery-needed') {
-        onReload(result.message ?? '중단된 등록 복구함')
-      } else {
-        setRegistrationReview({ ok: false, registration,
-          message: result.message ?? registration?.reason ?? '등록 복구 실패' })
-      }
-    } catch (error) { setNotice(errorText(error)) }
-    finally { setPublishing(false) }
+    latest.current = next
+    save.current.base = next
+    save.current.revision = room.revision
+    setMap(next)
+    save.current.wallRevision = room.wallRevision
+    setSnapshot(room)
   }
 
   const gameState = published ? '게임에 넣음' : registered ? '게임에 넣은 것과 다름' : '게임에 넣기 전'
@@ -2269,19 +2069,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const viewportHeight = showComposition ? Math.min(height, initial.viewport[1]) : initial.viewport[1]
   const division = composition === 'golden' ? (3 - Math.sqrt(5)) / 2 : 1 / 3
 
-  const newestVersion = versions.versions.at(0)
-  /** The saved version the working room still is: saving, Godot and the game all speak of this number. */
-  /** Pictures of the room whose file was written over since that version. */
-  const newPictureFiles = (map.pictures ?? []).filter(({ id }) => {
-    const hash = newestVersion?.pictures?.[id]
-    return hash && pictureSources[id]?.hash !== hash
-  }).length
-  const currentVersion = useMemo(() => versions.latest && !newPictureFiles && sameRoomVersion(versions.latest, map) ? newestVersion : undefined,
-    [versions.latest, newestVersion, newPictureFiles, map])
-  const changesSinceVersion = useMemo(() => versions.latest && !currentVersion ? roomChangeCount(versions.latest, map) + newPictureFiles : 0,
-    [versions.latest, currentVersion, newPictureFiles, map])
-  /** That version's own pictures. The files were still its own when it was read, but for `oldPictures`. */
-  const versionPictures = useMemo(() => ({ ...pictureSources, ...versions.oldPictures }), [versions.latest])
   const frameChoices = useMemo(() => {
     const frames: string[] = []
     const props: string[] = []
@@ -2647,10 +2434,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const stageHintId = useId()
   const saveReasonId = useId()
   const compareReasonId = useId()
-  const publishTitleId = useId()
-  const publishCopyId = useId()
-  const publishCompatibilityId = useId()
-  const publishPassId = useId()
   const reloadHintId = useId()
   const reloadHint = '다른 창에서 저장했거나 방 파일을 고친 뒤'
   const compatibilityId = useId()
@@ -2692,7 +2475,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const materialChanges = initial.changedMaterials ?? []
   const needsMaterialCheck = materialChanges.some(({ needsCheck }) => needsCheck)
   const registration = registrationReview?.registration
-  const registrationConflict = registration?.conflict
   const moreId = useId()
   const urgentCard = useRef<HTMLElement>(null)
   const [stagePanel, setStagePanel] = useState<'placed' | 'saved' | 'info' | null>(null)
@@ -2732,7 +2514,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const compareReason = comparing ? undefined : !newestVersion ? '저장한 판 없음'
     : !versions.latest ? `${newestVersion.version}판 읽기 실패` : currentVersion ? `${currentVersion.version}판과 같음` : undefined
   const nothingToPublish = published && !materialChanges.length && !outsideSincePublish
-  const publishTarget = currentVersion?.version ?? versions.next
   const publishAction = nothingToPublish ? undefined : {
     label: currentVersion ? `저장한 방 ${currentVersion.version}판을 게임에 넣기` : `${versions.next}판으로 저장하고 게임에 넣기`,
     disabled: locked || acknowledgingResize || !!publishBlocked, reason: publishBlocked || undefined,
@@ -2743,17 +2524,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishTried = currentVersion?.check?.tried
   const approvalPending = !!(registrationReview?.approval || registration?.fileChoices)
   const publishFirst = publishTried?.result === 'ok' && publishAction && !publishAction.disabled
-  const publishCaution = publishTried?.result === 'problem'
-    ? `${publishTarget}판은 「문제 있음」으로 남긴 판(${publishTried.note}) · 그래도 넣을까요?`
-    : !publishTried ? `${publishTarget}판은 직접 해 본 기록 없음 · 그래도 넣을까요?` : ''
-  // One line under the title, 「게임 2판 → 저장한 3판 · 장면만 열었음」.
-  const publishFrom = !registered ? '게임에 처음 넣음' : versions.inGame === undefined ? '게임에 든 방' : `게임 ${versions.inGame}판`
-  const publishTo = currentVersion ? `저장한 ${publishTarget}판` : `지금 방(넣을 때 ${publishTarget}판으로 저장)`
-  const publishCheck = publishTried ? `직접 해 봄 · ${publishTried.result === 'ok' ? '문제 없음' : '문제 있음'}`
-    : currentVersion?.check?.sceneOpenedAt ? '장면만 열었음' : '확인 전'
-  const publishLine = `${publishFrom} → ${publishTo} · ${publishCheck}`
-  const roleCounts = [...map.actors.reduce((counts, { tag }) => counts.set(tag, (counts.get(tag) ?? 0) + 1), new Map<string, number>())]
-    .map(([tag, count]) => `${roomActorTagName(tag)} ${count}`).join(', ')
   const passCounts = useMemo(() => {
     const all = map.pass.join('')
     return { walk: all.split('.').length - 1, block: all.split('#').length - 1, platform: all.split('=').length - 1, hazard: all.split('!').length - 1 }
@@ -3078,56 +2848,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>{' '}
       <Button disabled={locked} onClick={() => void replaceRoomPlayer(previousPlayers, registeredPlayer, true)}>새 주인공으로 바꾸기</Button>
     </div>}
-    <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
-      <form onSubmit={(event) => {
-        event.preventDefault()
-        if (heightRegistrationProblem) return
-        publishDialog.current?.close()
-        void publishSaved()
-      }}>
-        <h2 className="h-card" id={publishTitleId}>{title ?? name}{registered ? ' 방을 게임에 다시 넣을까요?' : ' 방을 게임에 넣을까요?'}</h2>
-        <p className="caption" id={publishCopyId}>{publishLine}</p>
-        {publishCaution && <p className="room-publish-caution"><span className="room-chip" data-warn>주의</span> <span>{publishCaution}</span></p>}
-        {!publishTried && <Button onClick={() => {
-          publishDialog.current?.close()
-          void tryInGodot()
-        }}>이 판을 Godot에서 해 보기</Button>}
-        <dl className="room-publish-rows">
-          <dt>넣을 것</dt>
-          <dd>{title ?? name} · {currentVersion ? `저장한 방 ${publishTarget}판 (${roomVersionDate(currentVersion.savedAt)})` : `지금 방 · 넣을 때 ${publishTarget}판으로 저장`}</dd>
-          <dt>게임에서 바뀌는 것</dt>
-          <dd>{!registered ? '처음 넣음'
-            : versions.inGame === undefined ? '게임에 든 방을 바꿈'
-              : versions.inGame === publishTarget ? `게임에 든 ${versions.inGame}판을 다시 넣음`
-                : `게임에 든 ${versions.inGame}판을 바꿈${publishBase ? ` · ${versions.inGame}판 뒤로 고친 것: ${roomChangeSummary(publishBase, map)}` : ''}`}
-            {registered && versions.inGame === undefined && installedLayerChange && ` · ${installedLayerChange}`}
-            {registered && newCovers.length > 0 && ` · 새 덮개 타일셋 ${newCovers.map((name) => `「${name}」`).join(', ')}`}
-            {registered && materialChanges.length > 0 && <> · {needsMaterialCheck ? '확인할 재료' : '바뀐 재료'}: {roomMaterialSummary(materialChanges)}</>}</dd>
-          <dt>들어가는 것</dt>
-          <dd>캐릭터 {map.actors.length}{roleCounts && `(${roleCounts})`} · 소품 {map.props.length}개 · {map.exits.length
-            ? `출입구 ${map.exits.length}개` : <strong className="room-publish-warning">출입구 없음</strong>} · 벽 {wallCount}칸 · 그림 {map.pictures?.length ?? 0}장
-            {doodleBlockCount > 0 && ` · 낙서로 막은 통행 ${doodleBlockCount}칸`}</dd>
-          {/* Without a tried record the caution above already says so; the pass row only when it is asked for. */}
-          {publishTried && <><dt>직접 해 봄</dt>
-            <dd>{publishTarget}판 · {roomCheckSummary(currentVersion?.check)}</dd></>}
-          {needsPassCheck && <><dt>통행 확인</dt>
-            <dd>확인 전</dd></>}
-        </dl>
-        {registered && initial.ownCode && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
-        {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
-        {hasCodeHandoff && <div className="room-publish-handoff" id={publishCompatibilityId}>
-          {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
-          <GameCodeHandoff gameId={gameId} room={name} draft={map} />
-        </div>}
-        <div className="mk-manage-footer">
-          <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
-          <Button type="submit" variant="primary" disabled={locked || saving || acknowledgingResize || !!publishBlocked}
-            aria-describedby={[footingWarning && publishPassId, hasCodeHandoff && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
-            {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
-          </Button>
-        </div>
-      </form>
-    </dialog>
+    <RoomPublishDialog game={game} gameId={gameId} name={name} title={title ?? name} room={initial} map={map}
+      disabled={locked || saving || acknowledgingResize || !!publishBlocked} needsPassCheck={needsPassCheck} footingWarning={footingWarning}
+      heightProblem={heightRegistrationProblem} hasCodeHandoff={hasCodeHandoff} compatibilityLine={compatibilityLine} />
     {playStops && <PlayStops gameId={gameId} play={playStops} onClose={() => setPlayStops(null)}
       onSkip={() => void tryInGodot(playStops.stopped.map(({ room }) => room))}
       onOpen={(room) => {
@@ -3169,7 +2892,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <div className="room-addon-slot">
         {showAddonUpdate ?
           <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install anyOld={oldAddon}
-            features={addonFeatures} wallReasons={wallReasons} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)}
+            features={addonFeatures} wallReasons={wallReasons} onUpdated={(note, state) => addonUpdated(note, state.outsideFloor)}
             renderNotice={roomAddonNotice} /> : ownRoomLoader ?
           roomAddonNotice('게임의 방 로더 사용', ownSupportsRoom ?
             <p className="caption">이 게임은 방 형식 {map.version}을 지원합니다.</p> : undefined) : roomAddonNotice()}
@@ -3871,39 +3594,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {comparing && versions.latest && newestVersion &&
             <RoomCompare room={initial} before={versions.latest} after={map} beforePictures={versionPictures} pictures={pictureSources} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
           {/* The review covers the bottom of the stage, so the tool bar above stays where it is. */}
-          {registrationReview && <section className="room-exit-repair room-stage-panel" aria-label="등록 미리보기">
-            <div className="room-stage-panel-head"><h2>등록 미리보기</h2>
-              <Button variant="text" onClick={() => setRegistrationReview(null)}>닫기</Button></div>
-            <p role="status">{registrationReview.message}</p>
-            {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={registrationAddonFeatures} wallReasons={wallReasons} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
-            {registrationReview.conflict && <>
-              <Button aria-describedby={`${reloadHintId}-registration`} onClick={() => onReload()}>최신 방 다시 읽기</Button>
-              <p className="caption" id={`${reloadHintId}-registration`}>{reloadHint}</p>
-            </>}
-            {registration?.dir && <p><code>{registration.dir}</code></p>}
-            {registration?.nextAction === 'find-registration' && <RegistrationFinder gameId={gameId} char={name}
-              previous={registration.registrationSearchPath} onChanged={() => setRegistrationReview(null)} />}
-            {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
-            {registration?.fileChoices && <RegistrationFileChoiceForm key={registration.fileChoices.token} review={registration.fileChoices}
-              disabled={locked || saving || publishing} onApprove={token => void publish({ phase: 'prepared', token })} />}
-            {!registration?.fileChoices && registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>
-              {registration?.state === 'migrate' ? '등록 기록 이전하고 다시 넣기' : registration?.state === 'repair' ? '누락 파일 복구'
-                : registration?.replacesPreserved ? '게임 파일을 보관하고 다시 넣기' : '파일 인수하고 다시 넣기'}
-            </Button>}
-            {registration?.state === 'recovery-needed' && (registrationConflict ? <>
-              <details><summary>파일 위치</summary>
-                <p>게임 경로 <code>{registrationConflict.target}</code></p>
-                <p>편집한 파일 <code>{registrationConflict.current}</code></p>
-                {registrationConflict.original && <p>보관한 원본 <code>{registrationConflict.original}</code></p>}
-              </details>
-              {registrationConflict.cancelRegistration
-                ? <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'archive' })}>편집본 보관하고 등록 취소</Button>
-                : <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'current' })}>편집한 파일 유지</Button>}
-              {registrationConflict.original && <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'original' })}>보관한 원본 복원</Button>}
-            </> : <Button disabled={publishing} onClick={() => void recoverRegistration()}>중단된 등록 복구</Button>)}
-            {registration?.journal && <details><summary>등록 일지 위치</summary><code>{registration.journal}</code></details>}
-            <RegistrationBackups gameId={gameId} backups={registration?.backups ?? []} />
-          </section>}
+          {registrationReview && <RoomRegistrationPanel game={game} review={registrationReview} gameId={gameId} name={name} locked={locked} saving={saving} reloadHint={reloadHint} onReload={onReload}
+            addonUpdate={<PlayAddonUpdate gameId={gameId} addon={addon} features={registrationAddonFeatures} wallReasons={wallReasons} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { addonUpdated(note, addon.outsideFloor); void publish(undefined, true) }} />} />}
         </div>
         <div className="room-under">
         {tool === 'place' && <div className="room-dock"><RoomPalette room={initial} map={map} savedAt={newestVersion?.savedAt} acknowledged={acknowledgedImports} selected={asset} disabled={locked} onSelect={(next) => {
@@ -4015,7 +3707,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         publishNote={versions.inGame !== undefined ? `게임에 ${versions.inGame}판 · 최신` : '게임에 든 방과 같음'}
         // Any view can be the start room (side rooms W60d, the others since W62b).
         startRoom={startRoom?.start ? <p className="room-reason" role="status">{startNotice || '게임 시작 방'}</p> : startRoom && <>
-          <Button disabled={!!startRoom.blocked || locked} onClick={() => void chooseStartRoom()}>게임 시작 방으로 정하기</Button>
+          <Button disabled={!!startRoom.blocked || locked} onClick={() => { setMoreOpen(false); void chooseStartRoom() }}>게임 시작 방으로 정하기</Button>
           <p className="room-reason" role="status">{startNotice || startRoom.blocked}</p>
         </>}
         onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
