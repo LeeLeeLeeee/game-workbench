@@ -445,7 +445,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
               await window.wb.alignPixelScreen(gameId, view.path)
               await load()
             })}>화면 배율 맞추기</Button>}
-            {view.pixelScreen === 'enabled' && <p className="field-help">기준 화면 480 × 270px · 창에 맞춰 정수 배율로 표시</p>}
+            {view.pixelScreen === 'enabled' && <p className="field-help">기준 화면 {(view.ownScreen ?? [480, 270]).join(' × ')}px · 창에 맞춰 정수 배율로 표시</p>}
             {view.pixelScreen === 'custom' && <p className="field-help">project.godot에 지정된 화면 설정을 사용합니다.</p>}
           </div>}
           {aixel.library}
@@ -464,7 +464,9 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
               <Button type="submit" disabled={!nameDraft?.trim() || nameDraft.trim() === view.name}>이름 바꾸기</Button>
             </div>
           </form>
-          {view.screen && <p className="field-help wide">게임 화면 {view.screen.width} × {view.screen.height}px · {view.screen.scale}배</p>}
+          {view.ownScreen && view.ownScreen.join() !== [view.screen?.width, view.screen?.height].join()
+            ? <p className="field-help wide">게임 화면 {view.ownScreen.join(' × ')}px</p>
+            : view.screen && <p className="field-help wide">게임 화면 {view.screen.width} × {view.screen.height}px · {view.screen.scale}배</p>}
           {!help && tab === 'game' && <GameConnectionSettings key={gameId} gameId={gameId} />}
           <CharacterMotionSettings key={gameId + ':' + view.path} gameId={gameId} path={view.path} />
           <div className="field wide">

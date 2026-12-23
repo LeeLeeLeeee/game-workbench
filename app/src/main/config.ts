@@ -23,6 +23,7 @@ import { checkEditor, writeGymProject } from './gym/projectFile'
 import { openEditor, playGodotScene } from './infra/godotRunner'
 import { directoryExists, resolveInside } from './infra/pathGuard'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
+import { ownScreen } from './maker/roomEditor'
 import { assertRoomPixelScreenCompatible, refreshInstalledRoomRuntime } from './maker/roomRuntime'
 import { productionSettings, saveGameMake } from './productionFiles'
 import { PLAY_ADDON_MAPS, writeMapCompatibility } from './maker/mapCompatibility'
@@ -32,9 +33,31 @@ import { saveRegistrationSettings } from './assets/registrationTransaction'
 // App config in app.getPath('userData')/config.json (spec §2) and the app-shell IPC methods.
 
 const DEFAULT_GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-const pixelDisplay = '[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n' +
-  'window/size/window_width_override=1440\nwindow/size/window_height_override=810\n\n' +
+const pixelDisplayOf = ([width, height]: readonly [number, number], times: number): string =>
+  `[display]\nwindow/size/viewport_width=${width}\nwindow/size/viewport_height=${height}\n` +
+  `window/size/window_width_override=${width * times}\nwindow/size/window_height_override=${height * times}\n\n` +
   '[workbench_pixel_screen]\nenabled=true\n'
+const pixelDisplay = pixelDisplayOf([480, 270], 3)
+
+/** project.godot with these two values in `[display]`, every other line kept. */
+export function withScreenSize(text: string, [width, height]: readonly [number, number]): string {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.split(/\r?\n/)
+  let start = lines.findIndex((line) => /^\s*\[display\]\s*(?:;.*)?$/.test(line))
+  if (start < 0) {
+    while (lines.at(-1) === '') lines.pop()
+    start = lines.push('', '[display]', '') - 2
+  }
+  const next = lines.findIndex((line, index) => index > start && /^\s*\[/.test(line))
+  let end = next < 0 ? lines.length : next
+  while (end > start + 1 && lines[end - 1].trim() === '') end--
+  for (const [key, value] of [['width', width], ['height', height]] as const) {
+    const at = lines.findIndex((line, index) => index > start && index < end && new RegExp(`^\\s*window/size/viewport_${key}\\s*=`).test(line))
+    if (at >= 0) lines[at] = lines[at].replace(/=\s*\d+/, `=${value}`)
+    else lines.splice(end++, 0, `window/size/viewport_${key}=${value}`)
+  }
+  return lines.join(eol)
+}
 
 // project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
 // universal or arm64 export works without changing project settings first.
@@ -586,6 +609,7 @@ export function registerConfigIpc(
       genre: game.genre,
       screen: game.screen,
       pixelScreen: pixelScreenStatus(readProject(game.path)),
+      ownScreen: ownScreen(game.path),
       paletteSwatches: palette.palette ?? [],
       paletteIssue: palette.paletteIssue,
       suggestFirstPalette,
@@ -617,6 +641,38 @@ export function registerConfigIpc(
     const eol = text.includes('\r\n') ? '\r\n' : '\n'
     writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + pixelDisplay.replaceAll('\n', eol))
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+  })
+
+  handle('setGameScreen', async (gameId, size) => {
+    if (!size.every((value) => Number.isInteger(value) && value >= 64 && value <= 4096)) throw new Error('화면 크기를 읽을 수 없습니다.')
+    const game = getGame(gameId)
+    const file = resolveInside(game.path, 'project.godot')
+    const original = readFileSync(file)
+    const text = original.toString('utf8')
+    const status = pixelScreenStatus(text)
+    if (status === 'available') {
+      assertRoomPixelScreenCompatible(game.path)
+      const [width, height] = size
+      const times = Math.max(1, Math.floor(Math.min(1440 / width, 810 / height)))
+      const options: MessageBoxOptions = {
+        type: 'question', buttons: ['취소', '배율 적용'], defaultId: 0, cancelId: 0,
+        message: `게임 화면을 ${width} × ${height}px로 정할까요?`,
+        detail: `기준 화면 ${width} × ${height}px를 창 ${width * times} × ${height * times}px에 ${times}배로 표시합니다. 창 크기가 바뀌면 들어가는 정수 배율로 가운데에 표시합니다. 기존 project.godot는 보관합니다.`
+      }
+      const win = ctx.getWindow()
+      const answer = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+      if (answer.response !== 1) return { changed: false }
+      assertRoomPixelScreenCompatible(game.path)
+      refreshInstalledRoomRuntime(game.path, roomScripts())
+      const eol = text.includes('\r\n') ? '\r\n' : '\n'
+      writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + pixelDisplayOf([width, height], times).replaceAll('\n', eol))
+    } else {
+      const next = withScreenSize(text, size)
+      if (next === text) return { changed: false }
+      writeGymProject(game.path, original, next)
+    }
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+    return { changed: true, ...(status === 'custom' && { note: '이 게임에는 배율 설정이 없어 창만 이 크기로 열리고 그림은 커지지 않습니다.' }) }
   })
 
   handle('getCharacterMotions', (gameId) => readCharacterMotions(getGame(gameId).path))

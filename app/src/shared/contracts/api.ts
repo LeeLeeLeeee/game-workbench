@@ -1,3 +1,4 @@
+import type { GameMap, GameMapEdit, GameMapResult } from '../maker/gameMap'
 import type { GameGenre } from '../gameGenre'
 import type { AssetRegistrationMetadata, AssetRole } from './assets'
 import type { Result } from '../maker/result'
@@ -19,7 +20,7 @@ import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
-import type { RoomCheckMark, RoomStartSet, RoomStartState, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
+import type { RoomCheckMark, RoomStartSet, RoomStartState, RoomVersions, RoomVersionSave, RoomVersionTry, RoomsPlay } from '../maker/roomVersions'
 import type { RoomSnapshot, RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename, RoomCreated } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
@@ -60,6 +61,8 @@ export interface ConfigApi {
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
   alignPixelScreen(gameId: string, expectedPath: string): Promise<void>
+  /** What the game shows at once, in project.godot (W156 D1). A game without screen settings asks first. */
+  setGameScreen(gameId: string, size: [number, number]): Promise<{ changed: boolean; note?: string }>
   getCharacterMotions(gameId: string): Promise<CharacterMotionNames>
   saveCharacterMotions(gameId: string, expectedPath: string, names: CharacterMotionNames): Promise<CharacterMotionNames>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
@@ -169,6 +172,13 @@ export interface MakerApi extends RoomDoodleApi {
   /** 「판으로 저장」: keeps the working room as the next numbered version. */
   makerRoomVersionSave(gameId: string, room: string, revision: string): Promise<RoomVersionSave>
   /** 「Godot에서 해 보기」: saves a version when the working room is not one yet, and makes that version's scene. */
+  /** 「해 보기」 (K1): puts every changed room in, then `scene` is what to open. `skip`: rooms the user left out. */
+  /** 게임 지도 (W156): reading writes no file. */
+  makerMap(gameId: string): Promise<GameMap>
+  makerMapEdit(gameId: string, edit: GameMapEdit): Promise<GameMapResult>
+  /** The room's saved map-preview.png as a data URL. */
+  makerMapPicture(gameId: string, room: string): Promise<string | null>
+  makerRoomsPlay(gameId: string, open?: { room: string; scene?: string }, skip?: string[]): Promise<RoomsPlay>
   makerRoomVersionTry(gameId: string, room: string, revision: string): Promise<RoomVersionTry>
   makerRoomVersionRead(gameId: string, room: string, version: number): Promise<RoomPlacement | null>
   /** Writes 「장면 열었음」 or 「직접 해 봄」 for one version into room-checks.json. */

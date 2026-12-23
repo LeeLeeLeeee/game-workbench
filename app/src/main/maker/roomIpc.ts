@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ipc'
@@ -12,10 +13,12 @@ import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
 import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
+import { editGameMap, readGameMap } from './gameMap'
+import { playRooms } from './playRooms'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, gameScreen, importRoomPicture, incomingExitIds, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, gameScreen, importRoomPicture, incomingExitIds, keepRoomDraft, makeRoomScene, mapRoomPicture, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -125,6 +128,26 @@ export function registerRoomIpc(ctx: MainContext): void {
     const game = getGame(gameId).path
     const result = tryRoomVersion(game, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play'))
     return result.ok && adoptRoomMainScene(game, `res://${result.scene.path}`) ? { ...result, mainSceneSet: true as const } : result
+  })
+  handle('makerRoomsPlay', async (gameId, open, skip) => {
+    const result = playRooms(getGame(gameId).path, join(dirname(app.getAppPath()), 'godot/addons/workbench_play'), await legacyPaintReader(), open, skip)
+    if (result.rooms.length) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  const mapOf = (gameId: string) => {
+    const entry = getGame(gameId)
+    return [entry.path, gameScreen(entry)] as const
+  }
+  handle('makerMap', (gameId) => readGameMap(...mapOf(gameId)))
+  handle('makerMapEdit', (gameId, edit) => {
+    const [game, screen] = mapOf(gameId)
+    const result = editGameMap(game, edit, screen)
+    if (result.ok && edit.kind !== 'place') ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makerMapPicture', (gameId, room) => {
+    const picture = mapRoomPicture(getGame(gameId).path, room)
+    return picture ? `data:image/png;base64,${readFileSync(picture).toString('base64')}` : null
   })
   handle('makerRoomVersionRead', (gameId, room, version) => readRoomVersionPlacement(getGame(gameId).path, room, version))
   handle('makerRoomCheck', (gameId, room, version, mark) => {
