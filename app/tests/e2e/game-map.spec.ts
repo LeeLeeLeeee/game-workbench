@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import type { AppConfig } from '../../src/shared/types'
+import type { AppConfig, GameEntry } from '../../src/shared/types'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { registeredRoomPath } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
@@ -42,10 +42,10 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-async function launch(): Promise<void> {
+async function launch(entry: Partial<GameEntry> = {}): Promise<void> {
   const userData = join(root, 'userData')
   mkdirSync(userData, { recursive: true })
-  const config: AppConfig = { games: [{ id: 'map', path: game, name: 'Map', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'map', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'map', path: game, name: 'Map', godotPath: null, ...entry }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'map', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
   app = await electron.launch({ args: [appDir], env: { ...env, WB_USER_DATA: userData } })
@@ -175,10 +175,26 @@ test('asks first when a room was edited in the game, and puts none in', async ()
   await dialog.getByRole('button', { name: '취소' }).click()
   expect(files()).toEqual(before)
   expect(await scenes()).toHaveLength(1)
+
+  await page.getByRole('button', { name: '게임 화면', exact: true }).click()
+  const editor = page.getByRole('region', { name: '게임 화면', exact: true })
+  await editor.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect(dialog).toContainText('새 방 2')
+  await dialog.getByRole('button', { name: '이 방 빼고 해 보기' }).click()
+  await expect.poll(scenes).toEqual(Array(2).fill('res://generated/rooms/room/published.tscn'))
+  expect(readFileSync(join(registeredRoomPath(game, 'room_2'), 'map-ground.png'), 'utf8')).toBe('edited')
 })
 
 test('sets the campfire, the start and the screen on the map, and does it all with the keyboard', async () => {
-  await launch()
+  // A linked aixel library: its profile of this game says how tall the screen is.
+  const library = join(root, 'library')
+  mkdirSync(library)
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: 'lib' }))
+  const screenHeight = () => {
+    const file = join(library, 'profiles/map.json')
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).screenHeight : undefined
+  }
+  await launch({ aixelLibrary: library })
   await blankRoom()
   await blankRoom()
   actor('room', 'hero', [60, 240], 'player')
@@ -228,10 +244,12 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   await dragTo([spot.x + 10, spot.y + 10], [spot.x + 60, spot.y - 20])
   await expect(stage().getByRole('button', { name: '화면 640×360' })).toBeVisible()
   expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain('[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n\n[workbench_pixel_screen]')
+  await expect.poll(screenHeight).toBe(360)
   await shot('09-screen-640')
   await handle.focus()
   await page.keyboard.press('ArrowLeft')
   await expect(stage().getByRole('button', { name: '화면 480×270' })).toBeVisible()
+  await expect.poll(screenHeight).toBe(270)
 
   await page.getByRole('button', { name: 'Godot에서 해 보기' }).click()
   await expect.poll(scenes).toHaveLength(2)
@@ -290,3 +308,128 @@ test('opening the map of a game writes no file', async () => {
   await expect(menu().getByRole('button', { name: '방 열기' })).toBeVisible()
   expect(files()).toEqual(before)
 })
+
+test('places game screen pieces on the room and keeps their anchors when reopened', async ({}, testInfo) => {
+  const fixture = join(appDir, 'tests/fixtures/registration-game/quarter')
+  for (const part of ['assets', 'art', '.workbench/settings.json', 'project.godot']) {
+    cpSync(join(fixture, part), join(game, part), { recursive: true })
+  }
+  const keyDir = join(game, 'assets/characters/key_icon')
+  writeFileSync(join(keyDir, '.workbench-registration'), JSON.stringify({ version: 1, source: { type: 'asset-tool' } }))
+  await launch()
+
+  const screenFile = join(game, 'workbench-screen.json')
+  const saved = () => JSON.parse(readFileSync(screenFile, 'utf8'))
+  const open = () => page.getByRole('button', { name: '게임 화면', exact: true }).click()
+  await page.screenshot({ path: testInfo.outputPath('game-map.png'), animations: 'disabled', scale: 'css' })
+  await open()
+  const editor = page.getByRole('region', { name: '게임 화면', exact: true })
+  const frame = editor.locator('.gs-frame')
+  await expect(frame.locator('.gs-room')).toBeVisible()
+  expect(existsSync(screenFile)).toBe(false)
+  const point = async (x: number, y: number): Promise<[number, number]> => {
+    const box = (await frame.boundingBox())!
+    return [box.x + x * box.width, box.y + y * box.height]
+  }
+  const place = async (piece: string, x: number, y: number) => {
+    const tray = editor.getByRole('button', { name: `${piece} 놓기` })
+    await expect(tray).toBeEnabled()
+    const box = (await tray.boundingBox())!
+    await dragTo([box.x + box.width / 2, box.y + box.height / 2], await point(x, y))
+    await expect(editor.getByRole('button', { name: piece, exact: true })).toBeVisible()
+  }
+  await place('보스 막대', 0.5, 0.11)
+  await expect.poll(() => saved().boss?.at).toEqual({ center: 0, top: expect.any(Number) })
+  const handle = editor.getByRole('button', { name: '보스 막대 길이' })
+  const box = (await handle.boundingBox())!
+  await dragTo([box.x + box.width / 2, box.y + box.height / 2], [box.x + box.width / 2 + 40, box.y + box.height / 2])
+  await expect.poll(() => saved().boss.width).toBeGreaterThan(200)
+  expect(saved().boss.at.center).toBe(0)
+
+  await place('체력', 0.11, 0.09)
+  await editor.getByRole('button', { name: '막대', exact: true }).click()
+  await expect.poll(() => saved().health.style).toBe('bar')
+  await expect(editor.getByLabel('기본 하트')).toHaveCount(0)
+  await place('돈', 0.94, 0.09)
+  await place('열쇠', 0.94, 0.17)
+  await editor.getByRole('button', { name: '그림 고르기' }).click()
+  const image = editor.locator('.gs-icon-options').getByRole('button').filter({ has: page.locator('img') }).first()
+  await image.click()
+  await expect.poll(() => saved().key.image).toBe('assets/characters/key_icon/key_icon.png')
+  await place('미니맵', 0.87, 0.86)
+  const mapRoom = frame.locator('.gs-minimap .current')
+  await expect(mapRoom).toBeVisible()
+  const roomSize = await mapRoom.evaluate(room => [parseFloat((room as HTMLElement).style.width), parseFloat((room as HTMLElement).style.height)])
+  expect(roomSize[0]).toBeLessThanOrEqual(24.001)
+  expect(roomSize[1]).toBeLessThanOrEqual(16.001)
+  await place('피해 숫자', 0.60, 0.50)
+  await expect.poll(() => saved().damageNumbers).toBe(true)
+  const undo = editor.getByRole('button', { name: '되돌리기', exact: true })
+  const redo = editor.getByRole('button', { name: '다시 하기', exact: true })
+  await undo.click()
+  await expect.poll(() => saved().damageNumbers).toBeUndefined()
+  await redo.click()
+  await expect.poll(() => saved().damageNumbers).toBe(true)
+  await editor.getByRole('button', { name: '피해 숫자', exact: true }).press('Control+z')
+  await expect.poll(() => saved().damageNumbers).toBeUndefined()
+  await expect(redo).toBeEnabled()
+  await page.keyboard.press('Meta+Shift+KeyZ')
+  await expect.poll(() => saved().damageNumbers).toBe(true)
+  const before = saved()
+  await page.mouse.click(...await point(0.5, 0.75))
+  await page.screenshot({ path: testInfo.outputPath('game-screen.png'), animations: 'disabled', scale: 'css' })
+
+  await editor.getByRole('button', { name: '게임 지도', exact: true }).click()
+  await expect(stage()).toBeVisible()
+  await size(1180, 760)
+  await open()
+  const boss = editor.getByRole('button', { name: '보스 막대', exact: true })
+  await expect(boss).toBeVisible()
+  const centered = (await boss.boundingBox())!
+  expect(Math.abs(centered.x + centered.width / 2 - (await point(0.5, 0))[0])).toBeLessThan(2)
+  expect(saved()).toEqual(before)
+  await editor.getByRole('button', { name: '체력', exact: true }).click()
+  await editor.getByRole('button', { name: '치우기' }).click()
+  await expect(editor.getByLabel('기본 하트')).toBeVisible()
+
+  await editor.getByRole('button', { name: '게임 지도', exact: true }).click()
+  rmSync(join(keyDir, 'key_icon.png'))
+  await open()
+  await expect(editor.getByTitle('등록 그림을 찾을 수 없습니다')).toBeVisible()
+
+  await editor.getByRole('button', { name: '게임 지도', exact: true }).click()
+  writeFileSync(screenFile, '{"version":7}')
+  await open()
+  await expect(editor.getByRole('alert')).toContainText('게임 화면 배치 파일을 읽을 수 없습니다')
+  await expect(editor.getByRole('button', { name: '미니맵 놓기' })).toBeDisabled()
+  expect(readFileSync(screenFile, 'utf8')).toBe('{"version":7}')
+})
+
+for (const view of ['side', 'top-down']) {
+  test(`a ${view} room entered by a door needs no start of its own, and two starts are pointed out`, async () => {
+    writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 16 }))
+    await launch()
+    await blankRoom()
+    await blankRoom()
+    const [from, to] = [placement('room').exits[0], placement('room_2').exits[0]].map(({ id }) => id)
+    actor('room', 'hero', [60, 100], 'player')
+    actor('room', 'hero', [90, 100], 'player')
+    await page.getByRole('button', { name: '맞춤' }).click()
+    const editor = page.getByRole('region', { name: 'Godot에서 해 보기' })
+    const missing = editor.getByText(/주인공 (시작 )?없음/)
+    await part('room-room_2').dblclick()
+    await expect(missing).toBeVisible()
+    await page.getByRole('button', { name: '게임 지도', exact: true }).click()
+
+    await dragTo(await middle(`door-room-${from}`), await middle(`door-room_2-${to}`))
+    await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+    await part('room-room_2').dblclick()
+    await expect(editor).toBeVisible()
+    await expect(editor.getByText('알림 없음', { exact: true })).toBeVisible()
+    await expect(missing).toHaveCount(0)
+    await page.getByRole('button', { name: '게임 지도', exact: true }).click()
+
+    await part('room-room').dblclick()
+    await expect(editor.getByText(/^주인공 시작 2곳 · 하나만 남기세요/)).toBeVisible()
+  })
+}

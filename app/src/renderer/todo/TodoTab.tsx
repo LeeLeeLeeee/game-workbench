@@ -324,7 +324,7 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenFullRoom, ini
               ? <Button style={{ minHeight: 36 }} onClick={() => item.target.kind === 'make' && onOpenMake(item.target.char)} aria-label={`${item.title} 제작 열기`}>제작 열기</Button>
               : <Button style={{ minHeight: 36 }} onClick={() => select(item.key)} aria-label={`${item.title} 보기`}>보기</Button>}
           </li>)}</ul>
-        </section> : next?.[0] === 'room' && <div className="todo-empty"><p className="caption">방 메뉴 · 새 방 만들기</p></div>}
+        </section> : next?.[0] === 'room' && <div className="todo-empty"><p className="caption">방 메뉴 · 지도에 「방」 놓기</p></div>}
       </TodoFrame>
       : current.target.kind === 'make' ? current.group === 'notice'
         ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}

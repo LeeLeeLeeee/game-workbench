@@ -10,7 +10,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 const godot = requirePrereqs('godot').godot ?? ''
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
 
-function project(view: 'side' | 'top-down', fire: boolean): string {
+function project(view: 'side' | 'top-down', fire: boolean, hud = false): string {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-run-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -35,8 +35,13 @@ function project(view: 'side' | 'top-down', fire: boolean): string {
     itemAssets: Object.fromEntries(['coin', 'gem'].map((name) => [name, { file: `res://assets/${name}/${name}.png`, anchor: [6, 12] }]))
   }
   const floor = side ? 64 : 56
+  const enemy = { asset: 'bat', at: [136, floor], scale: 1, tag: 'enemy', order: 1 }
+  const enemies = hud ? [
+    { ...enemy, tag: 'boss', override: { hp: 5 } },
+    { ...enemy, tag: 'boss', at: [160, floor], order: 2, override: { hp: 8 } },
+  ] : [enemy]
   const rooms: Record<string, object> = {
-    a: { ...base, actors: [{ asset: 'hero', at: [40, floor], scale: 1, tag: 'player', order: 0 }, { asset: 'bat', at: [136, floor], scale: 1, tag: 'enemy', order: 1 }],
+    a: { ...base, actors: [{ asset: 'hero', at: [40, floor], scale: 1, tag: 'player', order: 0 }, ...enemies],
       items: [{ asset: 'coin', at: [72, floor], order: 2 }],
       exits: [
         { id: 'east', cell: [11, 3], link: { room: 'b', exit: 'west' }, reward: { asset: 'gem' } },
@@ -51,20 +56,27 @@ function project(view: 'side' | 'top-down', fire: boolean): string {
     write(`generated/rooms/${id}/published.tscn`, ['[gd_scene load_steps=2 format=3]', '', `[ext_resource type="Script" path="res://${installedRoomRuntime}/room_preview.gd" id="1"]`,
       '', '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', 'map_folder = "res://assets"', `map_json = ${JSON.stringify(JSON.stringify({ ...data, roomId: id }))}`, ''].join('\n'))
   }
-  cpSync(join(__dirname, '../fixtures/room-run.gd'), join(root, 'test.gd'))
+  if (hud) {
+    write('workbench-rooms.json', JSON.stringify({ version: 1, rooms: { a: [0, 0], b: [260, 0], c: [260, 150] } }))
+    write('workbench-screen.json', JSON.stringify({
+      version: 1, health: { at: { left: 8, top: 8 }, style: 'hearts', image: 'assets/missing.png' },
+      coin: { at: { right: 8, top: 30 } }, minimap: { at: { right: 8, bottom: 8 }, width: 84 }, damageNumbers: true,
+    }))
+  }
+  cpSync(join(__dirname, hud ? '../fixtures/game-screen.gd' : '../fixtures/room-run.gd'), join(root, 'test.gd'))
   return root
 }
 
 const roots: Record<string, string> = {}
-const play = (root: string, seed: number) => new Promise<Record<string, unknown>>((done, fail) => {
+const play = (root: string, seed: number, prefix = 'ROOM_RUN ') => new Promise<Record<string, unknown>>((done, fail) => {
   const child = spawn(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--quit-after', '3000', '--script', 'res://test.gd', '--', String(seed)])
   let output = ''
   child.stdout.on('data', (text) => { output += text })
   child.stderr.on('data', (text) => { output += text })
   child.on('close', () => {
-    const line = output.split('\n').find((text) => text.startsWith('ROOM_RUN '))
+    const line = output.split('\n').find((text) => text.startsWith(prefix))
     if (!line || /SCRIPT ERROR|Parse Error/.test(output)) fail(new Error(output))
-    else done(JSON.parse(line.slice('ROOM_RUN '.length)))
+    else done(JSON.parse(line.slice(prefix.length)))
   })
 })
 beforeAll(() => { for (const view of ['side', 'top-down'] as const) for (const fire of [true, false]) roots[`${view} ${fire}`] = project(view, fire) })
@@ -108,4 +120,19 @@ it('keeps one valid way a run and goes back the way it came', async () => {
     expect(returns).toEqual(Array(3).fill(['a', 104])) // On the south door, not the east one (168).
   }
   expect(new Set(runs.flatMap(({ ways }) => ways as string[]))).toEqual(new Set(['c', 'd']))
+}, 60_000)
+
+it('shows configured bosses in engagement order and carries the minimap and counts into the next room', async () => {
+  const game = project('side', false, true)
+  try {
+    const result = await play(game, 1, 'SCREEN_HUD ')
+    expect(result).toEqual({
+      center: [200, 280], invalid: true, attached: true, missing_icon: true,
+      bosses_before: 0, legacy_hidden: true, first_shown: true, next_shown: true, bosses_after: 0,
+      overkill: 5, damage: [2, 2, 3], visited_first: ['a'], rooms: ['a', 'b', 'c', 'd'],
+      coin: 1, gem: 0, visited_next: ['a', 'b'], chosen: 'b',
+    })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
 }, 60_000)

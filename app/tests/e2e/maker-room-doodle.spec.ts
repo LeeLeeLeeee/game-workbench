@@ -9,6 +9,7 @@ import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tilese
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
 import { setGamePalette } from '../fixtures/rooms'
+import { newMapRoom } from '../fixtures/game-map'
 
 const APP_DIR = join(__dirname, '..', '..')
 const TERRAIN_LABEL = '아주 어두운 갱도 배경'
@@ -65,7 +66,7 @@ async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 's
 
 async function openMapForm(page: Page) {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
   const form = page.getByRole('main', { name: '새 방 만들기' })
   await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('doodle_map')
@@ -208,7 +209,7 @@ test('맵의 요청 미리보기에 낙서 첨부를 표시하고 미저장 낙�
     await drawing.click({ position: { x: 24, y: 24 } })
 
     const leave = page.getByRole('dialog', { name: '저장하지 않은 낙서가 있습니다' })
-    await form.getByRole('button', { name: '방 목록', exact: true }).click()
+    await form.getByRole('button', { name: '게임 지도', exact: true }).click()
     await expect(leave).toBeVisible()
     await leave.getByRole('button', { name: '편집 계속' }).click()
     await expect(form.getByRole('button', { name: '낙서 저장', exact: true })).toBeEnabled()
@@ -454,12 +455,12 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
       expect(JSON.parse(read('.room-doodle/rev-1.json')).cells).toEqual([{ x: 25, y: 2, key: 'structure:wall' }])
 
       await drawing.click({ position: { x: 2, y: 2 } })
-      await form.getByRole('button', { name: '방 목록', exact: true }).click()
+      await form.getByRole('button', { name: '게임 지도', exact: true }).click()
       const leave = page.getByRole('dialog', { name: '저장하지 않은 낙서가 있습니다' })
       await expect(leave).toBeVisible()
       await leave.getByRole('button', { name: '편집 계속' }).click()
       await expect(form.getByRole('button', { name: '낙서 저장', exact: true })).toBeEnabled()
-      await form.getByRole('button', { name: '방 목록', exact: true }).click()
+      await form.getByRole('button', { name: '게임 지도', exact: true }).click()
       await leave.getByRole('button', { name: '버리고 진행' }).click()
       await expect(page.getByRole('region', { name: '이 게임의 방' })).toBeVisible()
       expect(existsSync(join(dir, '.room-doodle/rev-2.json'))).toBe(false)

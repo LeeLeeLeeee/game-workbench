@@ -1,5 +1,5 @@
 // 「해 보기」 (K1): the rooms that differ from the game go in together, then the game starts.
-import type { RoomsPlay, RoomStop } from '../../shared/maker/roomVersions'
+import type { RoomsPlay, RoomStop } from '../../shared/contracts/maker'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
@@ -20,7 +20,8 @@ function roomTitle(game: string, room: string): string {
 /**
  * Puts every changed room into the game and answers with the scene to open: `open.room`, or where the game starts. When
  * one room needs an answer first (a file edited in the game, an old add-on, …) no room goes in. Rooms the user then
- * chose to leave out are in `skip`; the opened room plays its tried `scene` in that case.
+ * chose to leave out are in `skip`; the opened room plays its tried `scene` in that case. A room without a registration
+ * record cannot go in at all, so it is left out with a note instead of a question.
  */
 export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, open?: { room: string; scene?: string }, skip: readonly string[] = []): RoomsPlay {
   const from = open?.room
@@ -30,11 +31,13 @@ export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, o
     try { return store.readSpec(name)?.kind === 'map' } catch { return false }
   })
   const stopped: RoomStop[] = []
+  const notes: string[] = []
+  const left = new Set(skip)
   const changed: { room: string; revision: string }[] = []
   const stop = (room: string, message: string, addonOutdated?: true) =>
     stopped.push({ room, title: roomTitle(game, room), message, ...(addonOutdated && { addonOutdated }) })
   for (const room of made) {
-    if (skip.includes(room)) continue
+    if (left.has(room)) continue
     try {
       const state = changedRoom(game, room)
       if (!state) {
@@ -42,6 +45,11 @@ export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, o
         continue
       }
       if (!state.changed) continue
+      if (state.noRecord) {
+        left.add(room)
+        notes.push(`「${roomTitle(game, room)}」은(는) 등록 기록이 없어 게임에 넣지 않았습니다. 이 방으로 새 방을 만들면 넣을 수 있습니다.`)
+        continue
+      }
       const check = publishRoom(game, room, state.revision, legacy, undefined, scripts, false, true)
       if (check.ok) changed.push({ room, revision: state.revision })
       else stop(room, check.message, check.addonOutdated)
@@ -50,7 +58,6 @@ export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, o
   if (stopped.length) return { ok: false, message: '먼저 확인할 방이 있어 아무 방도 게임에 넣지 않았습니다.', stopped, rooms: [] }
 
   const rooms: { room: string; version: number }[] = []
-  const notes: string[] = []
   let opened: Extract<RoomsPlay, { ok: true }>['opened']
   for (const { room, revision } of changed) {
     try {
@@ -84,7 +91,7 @@ export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, o
     for (const room of [...playable.filter((room) => room === start), ...(from && playable.includes(from) ? [from] : []), ...playable]) {
       if (adoptPublishedRoomScene(game, room)) break
     }
-    if (open?.scene && skip.includes(open.room)) return { ok: true, scene: open.scene, rooms, notes }
+    if (open?.scene && left.has(open.room)) return { ok: true, scene: open.scene, rooms, notes }
     const scene = from ? publishedRoomScene(from) : startSceneOf(game)
     if (!scene || !playable.length) return { ok: false, message: '게임에 넣을 수 있는 방이 없습니다.', stopped, rooms }
     const shown = sceneRoom(scene)?.room

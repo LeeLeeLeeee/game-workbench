@@ -14,6 +14,7 @@ import { IPC } from '../../src/shared/ipc'
 import type { MigrationBatchCommand, MigrationEntry, MigrationScreenData, MigrationStatus } from '../../src/shared/migration'
 import { MANUAL_AGENTS } from './agents-off'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
+import { mapRoom, newMapRoom, openMapRoom } from '../fixtures/game-map'
 
 requirePrereqs('python')
 
@@ -201,9 +202,9 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
     const shot = (name: string) => page.screenshot({ scale: 'css', path: testInfo.outputPath(name + '.png') })
     const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
-    const draft = page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: legacyRoom })
+    const draft = mapRoom(page, legacyRoom)
     await roomTab.click()
-    await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+    await newMapRoom(page)
     await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
     const form = page.getByRole('main', { name: '새 방 만들기' })
     await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('m7b_doodle')
@@ -221,7 +222,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
     await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
     await expect.poll(() => existsSync(join(make, 'm7b_doodle/requests/manifest.json'))).toBe(true)
     await roomTab.click()
-    await draft.click()
+    await openMapRoom(draft)
     await expect(page.getByRole('img', { name: '후보 1', exact: true })).toBeVisible()
     await shot('sprite-lab-01')
     await page.getByRole('button', { name: '후보 1 받기 (1)', exact: true }).click()
@@ -230,7 +231,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
     run('pixel.py', room, '--box', '169', '212', '1198', '599')
 
     await roomTab.click()
-    await draft.click()
+    await openMapRoom(draft)
     const terrain = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
     await expect(terrain).toBeVisible()
     await shot('sprite-lab-02')
@@ -244,7 +245,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
     run('map.py', room)
 
     await roomTab.click()
-    await draft.click()
+    await openMapRoom(draft)
     const placement = page.getByRole('region', { name: '방 배치 초안', exact: true })
     await expect(placement).toBeVisible()
     await shot('sprite-lab-05')
@@ -297,7 +298,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
 async function openForm(game: string, page: Page, name: string) {
   const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
   await roomTab.click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
   const form = page.getByRole('main', { name: '새 방 만들기' })
   await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill(name)
@@ -349,7 +350,7 @@ test.describe('방 구성과 배치', () => {
     await form.getByRole('button', { name: '요청문 보기 · 작성 중으로 저장', exact: true }).click()
     await page.getByRole('button', { name: '요청문 닫기', exact: true }).click()
     await roomTab.click()
-    await page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: name }).click()
+    await openMapRoom(mapRoom(page, name))
     await expect(start).toBeDisabled()
 
     const file = 'palettes/room.gpl'
@@ -389,7 +390,7 @@ test.describe('방 구성과 배치', () => {
     writeJson(join(dir, 'status.json'), status)
 
     await roomTab.click()
-    await page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: name }).click()
+    await openMapRoom(mapRoom(page, name))
     await page.locator('.mk-room-redo > summary').click()
     const redo = page.getByRole('region', { name: '다시 요청', exact: true })
     const request = redo.getByRole('button', { name: /^다시 요청/ })
@@ -425,7 +426,7 @@ test.describe('방 구성과 배치', () => {
     }, IPC.makerSend)
     const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
     const fill = async (name: string, description: string) => {
-      await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+      await newMapRoom(page)
       await page.getByLabel('방 이름', { exact: true }).fill(name)
       await page.getByRole('textbox', { name: '어떤 방인가요?', exact: true }).fill(description)
       await page.getByRole('button', { name: '방 콘셉트 요청하기', exact: true }).click()
@@ -508,7 +509,7 @@ test.describe('방 구성과 배치', () => {
       }])) }
     writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
     await roomTab.click()
-    await page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: 'large_colour_map' }).click()
+    await openMapRoom(mapRoom(page, 'large_colour_map'))
     await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^배치 초안/ }).click()
     const result = page.getByRole('region', { name: '방 배치 초안', exact: true })
     await expect(result.getByText('바닥 전체 · 색 블록', { exact: true })).toBeVisible()

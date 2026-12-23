@@ -1,7 +1,6 @@
 // 「저장한 방 N판」: 방 편집기가 판마다 남기는 방 모습.
 // 파일은 방 작업 폴더의 room-versions/index.json과 room-versions/<판>.json이며,
 // room-checks.json처럼 방 작업 내용(revision)에 들어가지 않습니다.
-import type { RoomPublishResult } from '../contracts/maker'
 import { isRecord } from '../validators'
 import type { RoomPlayCheck } from './roomChecks'
 import type { RoomPlacement, RoomScene } from './room'
@@ -50,13 +49,6 @@ export interface RoomStartState {
   blocked?: string
 }
 export type RoomStartSet = { ok: true; state: RoomStartState } | { ok: false; message: string; chosen?: string }
-/** A room 「해 보기」 waits for: its question is answered in the room itself. */
-export interface RoomStop { room: string; title: string; message: string; addonOutdated?: true }
-/** 「해 보기」 (K1): the scene to open and the rooms put into the game for it. */
-export type RoomsPlay = { ok: true; scene: string; rooms: { room: string; version: number }[]; notes: string[]
-    /** `from.room` as it is in the game now, when this play put it in. */
-    opened?: Extract<RoomPublishResult, { ok: true }> }
-  | { ok: false; message: string; stopped: RoomStop[]; rooms: { room: string; version: number }[] }
 export type RoomCheckMark = { opened: true } | { tried: 'ok' } | { tried: 'problem'; note: string }
 
 export const roomVersionsFolder = (room: string): string => `art/make/${room}/room-versions`

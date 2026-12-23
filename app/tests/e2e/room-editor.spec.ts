@@ -32,6 +32,7 @@ import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 import { MANUAL_AGENTS } from './agents-off'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { toAssetPictures } from '../fixtures/asset-pictures'
+import { mapStage, newMapRoom } from '../fixtures/game-map'
 
 const appDir = join(__dirname, '../..')
 const blank = 'second_cave'
@@ -166,14 +167,16 @@ const godotRow = () => room().getByRole('region', { name: 'Godot에서 해 보�
 const godotHeadline = () => godotRow().locator('.room-godot-headline')
 /**
  * 「Godot에서 해 보기」 saves the room as a numbered version, writes its scene and opens Godot. The tests answer the
- * open with success instead of starting Godot; the scene itself is made by the real IPC.
+ * open with success instead of starting Godot; the scene itself is made by the real IPC. The room goes into the game with
+ * the same press (W156 K1); `leaveOut` answers the question about a room that cannot go in yet, such as one whose 통행 is unchecked.
  */
-async function tryInGodot(version: number, action = roomButton('Godot에서 해 보기')) {
+async function tryInGodot(version: number, action = roomButton('Godot에서 해 보기'), leaveOut = false) {
   await app!.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, () => ({ ok: true }))
   }, IPC.playGodotScene)
   await action.click()
+  if (leaveOut) await page.getByRole('dialog', { name: '해 보기 전에 확인할 방' }).getByRole('button', { name: '이 방 빼고 해 보기' }).click()
   await expect(godotHeadline()).toHaveText(new RegExp(`^저장한 방 ${version}판 · 장면만 열었음`))
 }
 const tools = () => room().getByRole('complementary', { name: '도구 설정' })
@@ -471,7 +474,7 @@ test('lists installed wall sets separately from wall sets used in the new room',
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
   await restart()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   const materials = page.locator('.room-list-panel details', { hasText: '쓸 재료' })
   await materials.locator('summary').click()
   const unusedWall = materials.getByRole('button', { name: '벽 세트 · gray_wall · 설치됨 · 이 방에서 사용 안 함', exact: true })
@@ -1274,7 +1277,7 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
   writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
   await restart()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   await page.getByLabel('방 이름', { exact: true }).fill('서고 입구')
   await page.getByLabel('어떤 방인가요?').fill('책장이 늘어선 서고')
   await page.getByRole('spinbutton', { name: '가로', exact: true }).fill('16')
@@ -1300,7 +1303,7 @@ test('할 일 opens a saved room request that is waiting for manual execution', 
   await restart()
   const nav = page.getByRole('navigation', { name: '주 메뉴' })
   await nav.getByRole('button', { name: '방', exact: true }).click()
-  await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+  await newMapRoom(page)
   await page.getByLabel('방 이름', { exact: true }).fill('기다리는 방')
   await page.getByLabel('어떤 방인가요?').fill('책장이 늘어선 서고')
   await page.getByRole('button', { name: '방 콘셉트 요청하기', exact: true }).click()
@@ -1913,9 +1916,7 @@ test('keeps edit history and the Godot scene current when publishing the same ro
   await expect(roomButton('다시 하기')).toBeEnabled()
   await tryInGodot(1)
   const opened = '저장한 방 1판 · 장면만 열었음 · 결과 남기기 전'
-  await publish().click()
-  await confirmPublish().click()
-  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  await expect(godotRow()).toContainText('게임에 1판 · 최신')
   await expect(godotHeadline()).toHaveText(opened)
   await expect(roomButton('되돌리기')).toBeEnabled()
   await roomButton('다시 하기').click()
@@ -2566,9 +2567,8 @@ test('a side room put in the game becomes the start room, named in its header, m
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
   // createRoom titles the copy after its source.
-  const rows = page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row')
-  await expect(rows.filter({ hasText: '시작 방' })).toHaveCount(1)
-  await expect(rows.filter({ hasText: '시작 방' })).toContainText('side_source 2시작 방 · 옆모습')
+  const flag = mapStage(page).getByRole('button', { name: '시작 자리, 「side_source 2」', exact: true })
+  await expect(flag).toBeVisible()
 
   const project = join(game, 'project.godot')
   writeFileSync(project, readFileSync(project, 'utf8').replace(/^run\/main_scene=.*$/m, ''))
@@ -2584,7 +2584,7 @@ test('a side room put in the game becomes the start room, named in its header, m
   await expect(exportPanel).toContainText('시작 방 side_source 2')
   expect(readFileSync(project, 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
   await settings.getByTitle('닫기 (Esc)').click()
-  await expect(rows.filter({ hasText: '시작 방' })).toHaveCount(1)
+  await expect(flag).toBeVisible()
 })
 
 test('hides a side terrain in the editor, Godot review scene, and published ground', async () => {
@@ -2614,9 +2614,7 @@ test('hides a side terrain in the editor, Godot review scene, and published grou
   await tryInGodot(1)
   expect(groundAlpha(join(game, 'generated/rooms', name, '1'))).toEqual([0, 255])
 
-  await publish().click()
-  await confirmPublish().click()
-  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  await expect(godotRow()).toContainText('게임에 1판 · 최신')
   const installed = registeredRoomPath(game, name)
   expect(groundAlpha(installed)).toEqual([0, 255])
   const published = JSON.parse(readFileSync(join(installed, 'map.json'), 'utf8')) as RoomPlacement
@@ -3969,7 +3967,7 @@ test('scatters registered floor variants and matches the saved room and Godot', 
   const quarter: MapSettings = { ...oldSettings, tileSize: 32 }
   await page.mouse.click(...await cell(quarter, [0, 0]))
   await expect.poll(() => readPlacement(game, name).exits.length).toBe(1)
-  await tryInGodot(1)
+  await tryInGodot(1, undefined, true)
   const scene = `generated/rooms/${name}/1`
   const sceneGround = PNG.sync.read(readFileSync(join(game, scene, 'map-ground.png')))
   // The saved ground leaves the outside of the room transparent; the stage and Godot draw the darker outside floor there
@@ -5352,7 +5350,7 @@ test('warns about overlapping motion without blocking room saves', async () => {
   await expect(detail).toContainText(roomTiles)
   await expect(detail).toContainText(cover)
   await expect(detail).toContainText('그대로 저장할 수 있습니다')
-  await tryInGodot(1)
+  await tryInGodot(1, undefined, true)
   expect(existsSync(join(game, 'generated/rooms', name, '1', 'map.json'))).toBe(true)
 })
 
@@ -5385,7 +5383,7 @@ test('draws reordered layers in the editor exactly like the saved ground and its
   await expect.poll(() => saved().terrainOrder).toEqual([floor, grass, lava])
   await expect(ready).toBeVisible()
   await expect.poll(async () => (await editorFrame()).data.equals(before.data)).toBe(false)
-  await tryInGodot(1)
+  await tryInGodot(1, undefined, true)
 
   const scene = join(game, 'generated/rooms', name, '1')
   const ground = PNG.sync.read(readFileSync(join(scene, 'map-ground.png')))
@@ -5447,8 +5445,9 @@ test('offers the add-on update for quarter floor sides and layered props and sti
   await card('make', blank).click()
   await openRoomTab()
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+  // An old add-on is said from the start (W156 B4); what this room would lose joins it later.
   await expect(warning()).toHaveCount(0)
-  await expect(update()).toHaveCount(0)
+  await expect(update()).toBeVisible()
 
   const tile = join(registeredRoomPath(game, roomTiles), 'tileset.json')
   const quarterSides = { left: 80, right: 45, drop: 1, color: '#a47854' }
@@ -5815,12 +5814,14 @@ test('B14 shows a motion-only character import newer than the saved room', async
   await expect(godotRow().getByText(/새로 가져옴/)).toHaveCount(0)
 })
 
-test('keeps what was tried in Godot for each version and warns before putting in an untried or failed one', async () => {
+test('keeps what was tried in Godot for each version and warns before putting in a failed one', async () => {
   copyWallRoom(appDir, game, true)
   // A game that says it reads no app room still gets the code-AI note (W60d: the add-on alone no longer asks for it).
   writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
   const name = 'tried_room'
   expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  // A room whose 통행 is unchecked can be tried but not put in yet.
+  writeFileSync(placementPath(game, name), JSON.stringify({ ...readPlacement(game, name), passCheck: 'needed' }))
   await restart()
   await card('make', name).click()
   await expect(roomCanvas()).toBeVisible()
@@ -5832,19 +5833,14 @@ test('keeps what was tried in Godot for each version and warns before putting in
     ipcMain.handle(channel, () => ({ ok: false, message: 'Godot 실행 파일을 찾을 수 없습니다.' }))
   }, IPC.playGodotScene)
   await roomButton('Godot에서 해 보기').click()
+  await page.getByRole('dialog', { name: '해 보기 전에 확인할 방' }).getByRole('button', { name: '이 방 빼고 해 보기' }).click()
   await expect(godotRow().getByRole('alert')).toContainText('Godot 실행 파일을 찾을 수 없습니다.')
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 확인 전')
   expect(existsSync(join(game, 'generated/rooms', name, '1/room.tscn'))).toBe(true)
   expect(existsSync(join(game, roomChecksPath(name)))).toBe(false)
   await expect(godotRow().getByRole('button', { name: '문제 없음', exact: true })).toHaveCount(0)
 
-  // No record yet: the 넣기 window warns.
-  await publish().click()
-  await expect(publishDialog().locator('.room-publish-caution')).toHaveText('주의 1판은 직접 해 본 기록 없음 · 그래도 넣을까요?')
-  // W65d: without a record only the caution says so; the 「직접 해 봄」 row is left out.
-  await expect(dialogRow(publishDialog(), '직접 해 봄')).toHaveCount(0)
-  await tryInGodot(1, publishDialog().getByRole('button', { name: '이 판을 Godot에서 해 보기' }))
-  await expect(publishDialog()).toHaveCount(0)
+  await tryInGodot(1, undefined, true)
   expect(checks()).toEqual([{ version: 1, sceneOpenedAt: expect.any(String) }])
   await godotRow().getByRole('button', { name: '문제 있음', exact: true }).click()
   const memo = godotRow().getByRole('textbox', { name: '문제 메모' })
@@ -5855,6 +5851,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await expect(godotRow().getByRole('button', { name: '문제 있음', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').first())
     .toContainText('장면 열었음 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
+  await godotRow().getByRole('button', { name: '통행 확인', exact: true }).click()
   await publish().click()
   await expect(publishDialog().locator('.room-publish-caution'))
     .toHaveText('주의 1판은 「문제 있음」으로 남긴 판(문이 안 열림) · 그래도 넣을까요?')
@@ -5886,6 +5883,22 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await expect(godotRow()).toContainText('게임에 1판 · 최신')
 })
 
+test('warns before putting in a version nobody tried, and a try from there puts it in', async () => {
+  copyWallRoom(appDir, game, true)
+  const name = 'untried_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  await restart()
+  await card('make', name).click()
+  await expect(roomCanvas()).toBeVisible()
+  await publish().click()
+  await expect(publishDialog().locator('.room-publish-caution')).toHaveText('주의 1판은 직접 해 본 기록 없음 · 그래도 넣을까요?')
+  // W65d: without a record only the caution says so; the 「직접 해 봄」 row is left out.
+  await expect(dialogRow(publishDialog(), '직접 해 봄')).toHaveCount(0)
+  await tryInGodot(1, publishDialog().getByRole('button', { name: '이 판을 Godot에서 해 보기' }))
+  await expect(publishDialog()).toHaveCount(0)
+  await expect(godotRow()).toContainText('게임에 1판 · 최신')
+})
+
 test('keeps the pass check reachable after an earlier version was tried and the newest scene is open', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'pass_after_try'
@@ -5902,7 +5915,7 @@ test('keeps the pass check reachable after an earlier version was tried and the 
   await resize.getByRole('spinbutton', { name: '가로 칸 수' }).fill('9')
   await resize.getByRole('button', { name: '크기 바꾸기', exact: true }).click()
   await expect.poll(() => readPlacement(game, name).size).toEqual([9, 8])
-  await tryInGodot(2)
+  await tryInGodot(2, undefined, true)
   await expect(godotRow().getByRole('button', { name: '문제 없음', exact: true })).toBeVisible()
   // The earlier version keeps its own record in the version list.
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').nth(1)).toContainText('1판')

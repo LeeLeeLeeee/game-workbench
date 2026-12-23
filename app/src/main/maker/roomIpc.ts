@@ -13,6 +13,7 @@ import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
 import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
+import { gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
 import { editGameMap, readGameMap } from './gameMap'
 import { playRooms } from './playRooms'
 import { importRoomBackground } from './roomBackground'
@@ -145,6 +146,10 @@ export function registerRoomIpc(ctx: MainContext): void {
     const entry = getGame(gameId)
     return [entry.path, gameScreen(entry)] as const
   }
+  handle('gameScreenLayout', (gameId) => gameScreenLayout(getGame(gameId).path))
+  handle('gameScreenSave', (gameId, layout) => saveGameScreenLayout(getGame(gameId).path, layout))
+  handle('gameScreenIcons', (gameId) => gameScreenIcons(getGame(gameId).path))
+  handle('gameScreenIcon', (gameId, path) => gameScreenIcon(getGame(gameId).path, path))
   handle('makerMap', (gameId) => readGameMap(...mapOf(gameId)))
   handle('makerMapEdit', (gameId, edit) => {
     const [game, screen] = mapOf(gameId)
