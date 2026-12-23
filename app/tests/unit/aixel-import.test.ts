@@ -814,6 +814,9 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
     importAixelBundle(bundle, game)
     const skill = skillFile()
     writeFileSync(skill, JSON.stringify({ version: 1, character: shortName, motion: 'attack', hitFrame: 3 }))
+    const settings = join(game, 'workbench-characters.json')
+    const moves = (motion: string) => ({ version: 1, characters: { [shortName]: { hp: 7, motions: { move: motion } } } })
+    writeFileSync(settings, JSON.stringify(moves('attack')))
     writeMotionEdition(2, 'slash', 4)
     const plan = planAixelImport(bundle, game)
     expect(plan.motions).toContainEqual(expect.objectContaining({
@@ -827,6 +830,7 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
       { assetId: fixture.assetId, state: committed ? 'complete' : 'restored' }
     ])
     expect(JSON.parse(readFileSync(skill, 'utf8')).motion).toBe(committed ? 'slash' : 'attack')
+    expect(JSON.parse(readFileSync(settings, 'utf8'))).toEqual(moves(committed ? 'slash' : 'attack'))
     expect(existsSync(join(game, destination, 'attack.png'))).toBe(!committed)
     expect(existsSync(join(game, destination, 'slash.png'))).toBe(committed)
     expect(importAixelBundle(bundle, game)).toMatchObject({ status: phase === 'after-commit' ? 'already-installed' : 'updated' })
@@ -835,6 +839,29 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
     expect(readFileSync(join(game, destination, 'slash.png'))).toEqual(picture)
   }
 )
+
+it('follows a renamed motion in the character game settings and leaves the rest of the file', () => {
+  writeMotionEdition(1, 'attack', 4)
+  importAixelBundle(bundle, game)
+  const settings = join(game, 'workbench-characters.json')
+  const other = { hp: 9, motions: { move: 'attack' } }
+  writeFileSync(settings, JSON.stringify({ version: 1, note: 'mine', characters: {
+    other, [shortName]: { hp: 7, motions: { move: 'attack', idle: 'flinch' }, later: 1 } } }))
+  writeMotionEdition(2, 'slash', 4)
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(settings, 'utf8'))).toEqual({ version: 1, note: 'mine', characters: {
+    other, [shortName]: { hp: 7, motions: { move: 'slash', idle: 'flinch' }, later: 1 } } })
+})
+
+it('imports a renamed motion when the character settings file cannot be read, and leaves that file', () => {
+  writeMotionEdition(1, 'attack', 4)
+  importAixelBundle(bundle, game)
+  const settings = join(game, 'workbench-characters.json')
+  writeFileSync(settings, '{broken')
+  writeMotionEdition(2, 'slash', 4)
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
+  expect(readFileSync(settings, 'utf8')).toBe('{broken')
+})
 
 it('lists lost skill and hurtbox frames and keeps a game-only motion and companion image', () => {
   const { motion, picture } = writeMotionEdition(1, 'attack', 4)

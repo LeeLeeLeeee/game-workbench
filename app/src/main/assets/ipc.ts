@@ -7,6 +7,7 @@ import { saveItemCombat } from './itemCombat'
 import { equipment, saveEquipment, weaponItems } from './equipment'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
+import { readCharacterGame, saveCharacterSettings } from '../characterSettings'
 import { getGame } from '../config'
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { ActionResult } from '../../shared/types'
@@ -53,6 +54,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('weaponItems', (gameId) => weaponItems(getGame(gameId).path))
   handle('saveItemCombat', (gameId, item, combat) => saveItemCombat(getGame(gameId).path, item, combat))
   handle('gameCodeHandoff', (gameId, room, draft) => gameCodeHandoff(getGame(gameId), room, draft))
+  handle('getCharacterGame', (gameId, character) => readCharacterGame(getGame(gameId).path, character))
+  handle('saveCharacterSettings', (gameId, character, settings) => saveCharacterSettings(getGame(gameId).path, character, settings))
   handle('assetSetRole', (gameId, name, role) => setRegisteredAssetMetadata(getGame(gameId).path, name, { role }))
   handle('assetRename', (gameId, name, displayName) => renameRegisteredAsset(getGame(gameId).path, name, displayName))
   handle('assetSharesName', (gameId, name, source) => sharesDisplayName(getGame(gameId).path, name, source === 'registered' ? 'registered' : 'make'))

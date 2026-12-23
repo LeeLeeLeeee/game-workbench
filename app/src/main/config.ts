@@ -12,7 +12,6 @@ import { registrationPath } from './assets/registrationOutput'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
 import type { AgentOrchestrator } from './agents/orchestrator'
 import { readPalette } from './assets/scan'
-import { readCharacterMotions, saveCharacterMotions } from './characterMotions'
 import type { MainContext } from './context'
 import { handle } from './context'
 import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from './gameExport'
@@ -617,14 +616,6 @@ export function registerConfigIpc(
     const eol = text.includes('\r\n') ? '\r\n' : '\n'
     writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + pixelDisplay.replaceAll('\n', eol))
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
-  })
-
-  handle('getCharacterMotions', (gameId) => readCharacterMotions(getGame(gameId).path))
-
-  handle('saveCharacterMotions', (gameId, expectedPath, names) => {
-    const game = getGame(gameId)
-    if (game.path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
-    return saveCharacterMotions(game.path, names)
   })
 
   handle('setGameGenre', (gameId, genre) => {

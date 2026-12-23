@@ -124,6 +124,14 @@ export function gameStartRoom(game: string): { room: string; version?: number } 
   } catch { return null }
 }
 
+/** The start scene when it is not a room of this app; null for a new game without one. */
+export function codeStartScene(game: string): string | null {
+  try {
+    const current = readMainScene(game)?.current ?? null
+    return current !== null && !sceneRoom(current) ? current : null
+  } catch { return null }
+}
+
 /**
  * 「게임 시작 방으로 정하기」: the main scene becomes the room's published scene. A main scene the user chose
  * themselves is replaced only with `replaceChosen`; without it the answer names that scene so the screen can ask.

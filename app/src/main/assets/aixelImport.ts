@@ -8,7 +8,9 @@ import type {
   AixelFileCompare, AixelGameValues, AixelImportAnswer, AixelImportApply,
   AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair
 } from '../../shared/aixelImport'
+import { CHARACTER_SETTINGS_FILE } from '../../shared/characterSettings'
 import { characterMotionsForPlay } from '../characterMotions'
+import { renamedCharacterMotions } from '../characterSettings'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
 import { readPalette, registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
@@ -412,6 +414,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
     notes.push(`보낸 뒤 게임의 시점이 바뀌었습니다 (${bundle.targetCamera} → ${camera}).`)
   }
   if (bundle.targetProfile && !prior && !Number.isInteger(suggestedScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
+  if (motions.some(pair => pair.gameName && pair.bundleName && pair.gameName !== pair.bundleName)) read(CHARACTER_SETTINGS_FILE)
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -852,6 +855,8 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     raw.motion = renames.get(skill.motion) ?? skill.motion
     if (JSON.stringify(raw) !== JSON.stringify(skill.raw)) add(skill.path, registrationJsonBytes(raw), true)
   }
+  const settings = renames.size ? renamedCharacterMotions(read(CHARACTER_SETTINGS_FILE), gameAsset, renames) : undefined
+  if (settings !== undefined) add(CHARACTER_SETTINGS_FILE, registrationJsonBytes(settings), true)
   for (const [hash, bytes] of context.basis) {
     const path = picturePath(maker, hash)
     if (!read(path)) add(path, bytes, true)

@@ -1,3 +1,4 @@
+import type { CharacterMotionNames } from './characterMotions'
 import { FieldReader, PLAY_ID, isRecord } from './validators'
 
 // Per-character game settings, one file per game. Every value is optional: a missing one plays as before.
@@ -26,6 +27,17 @@ export interface CharacterSettings extends FighterValues {
   phases?: CharacterPhase[]
   shadow?: true
   fly?: true
+}
+
+/** What the character screen reads besides the pictures. */
+export interface CharacterGame {
+  settings: CharacterSettings
+  /** Why the settings file cannot be used as it is; nothing is saved over it then. */
+  problem: string | null
+  /** The game-wide names, for a state the character has no motion of its own for. */
+  motionNames: CharacterMotionNames
+  /** The game's start scene when this app did not make it: its own code may not read these settings. */
+  codeStart: string | null
 }
 
 const MAX_ATTACKS = 8
