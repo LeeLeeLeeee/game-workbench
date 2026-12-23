@@ -1,9 +1,11 @@
 extends Node
 
-const Assets = preload("res://addons/workbench_play/assets.gd")
+const Assets = preload("assets.gd")
 
 ## Game animation name -> asset.json motion name. Sprite2D uses "기준그림" as its key.
 var motions: Dictionary = {}
+## The motion the sprite shows until it says which one (workbench_motion).
+var base_motion := "기준그림"
 var _target: Node2D
 var _weapon: Sprite2D
 var _character: Dictionary
@@ -11,6 +13,9 @@ var _poses: Dictionary
 var _hold: Dictionary
 var _size := 0
 var _warned_items: Dictionary = {}
+
+func _init() -> void:
+	process_priority = 50 # After whatever chose this frame's picture.
 
 func setup(sprite: Node2D, character_path: String, item_path: String) -> void:
 	if is_instance_valid(_weapon):
@@ -52,7 +57,13 @@ func set_item(path: String) -> void:
 	if not sheet is String or sheet.get_file() != sheet or not sheet.to_lower().ends_with(".poses.png"):
 		return
 	var texture_path := path.get_base_dir().path_join(sheet)
-	var texture := load(texture_path) as Texture2D if ResourceLoader.exists(texture_path) else null
+	var texture: Texture2D
+	if ResourceLoader.exists(texture_path, "Texture2D"):
+		texture = load(texture_path) as Texture2D
+	elif FileAccess.file_exists(texture_path):
+		var image := Image.load_from_file(texture_path)
+		if not image.is_empty():
+			texture = ImageTexture.create_from_image(image)
 	if texture == null or texture.get_width() != 4 * int(size) or texture.get_height() != int(size):
 		return
 	_weapon.texture = texture
@@ -69,7 +80,7 @@ func _process(_delta: float) -> void:
 	_weapon.hide()
 	if _target is Sprite2D:
 		if _target.texture != null:
-			_place(_target.get_meta(&"workbench_motion", "기준그림"), _target.get_meta(&"workbench_cut", _target.frame),
+			_place(_target.get_meta(&"workbench_motion", base_motion), _target.get_meta(&"workbench_cut", _target.frame),
 				_target.get_rect(), _target.flip_h, _target.flip_v)
 	elif _target is AnimatedSprite2D:
 		var sprite := _target as AnimatedSprite2D
@@ -134,6 +145,7 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	_weapon.region_rect = Rect2(int(cell) * _size, 0, _size, _size)
 	_weapon.flip_h = flip_h
 	_weapon.flip_v = flip_v
+	_weapon.self_modulate = _target.self_modulate
 	_weapon.show_behind_parent = layer == "back"
 	_weapon.show()
 

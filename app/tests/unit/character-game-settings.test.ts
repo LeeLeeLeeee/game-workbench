@@ -57,3 +57,10 @@ it('gives the game-wide motion names written earlier', () => {
   writeFileSync(join(game, 'workbench-character-motions.json'), JSON.stringify({ version: 1, names: { hit: '비틀림' } }))
   expect(readCharacterGame(game, 'hunter').motionNames).toMatchObject({ move: '걷기', hit: '비틀림' })
 })
+
+it('keeps a value this version does not know through a save', () => {
+  writeFileSync(file, JSON.stringify({ version: 1, characters: { hunter: { hp: 5, newer: 'pick' } } }))
+  expect(readCharacterGame(game, 'hunter')).toMatchObject({ settings: { hp: 5 }, problem: null })
+  expect(saveCharacterSettings(game, 'hunter', { hp: 7 })).toEqual({ ok: true })
+  expect(JSON.parse(readFileSync(file, 'utf8')).characters.hunter).toEqual({ hp: 7, newer: 'pick' })
+})

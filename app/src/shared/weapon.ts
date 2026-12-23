@@ -98,6 +98,24 @@ export interface Equipment {
   held: Record<string, string>
 }
 
+/** Who holds what in the app's pictures: the weapon a character starts the game with, else the one picked only for previews. */
+export interface HeldWeapons {
+  held: Record<string, string>
+  previewOnly: Record<string, string>
+}
+
+/** Every cut's hand for this item; a motion without any has none on every cut. */
+export function handFrames(hand: MotionHand | undefined, count: number, hold?: ItemHold): (HandFrame | null)[] {
+  return Array.from({ length: count }, (_, index) => itemHandFrame(hand, index, hold))
+}
+
+/** The hand put on one cut. The first one of a motion goes on all its cuts; a new one takes the pose of the cut before it. */
+export function placeHand(frames: readonly (HandFrame | null)[], cut: number, at: WeaponPoint): (HandFrame | null)[] {
+  if (!frames.some(Boolean)) return frames.map(() => ({ at, pose: 'held', layer: 'front' }))
+  const like = frames[cut] ?? frames.slice(0, cut).findLast(Boolean) ?? { pose: 'held', layer: 'front' }
+  return frames.map((frame, index) => index === cut ? { ...like, at } : frame)
+}
+
 function pixelPoint(value: unknown, width?: number, height?: number): value is WeaponPoint {
   if (!Array.isArray(value) || value.length !== 2) return false
   const [x, y] = value

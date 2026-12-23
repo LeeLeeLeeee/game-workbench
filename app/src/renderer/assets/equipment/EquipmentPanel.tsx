@@ -20,12 +20,14 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   useEffect(() => {
     if (character === null) return
     let active = true
-    void window.wb.equipment(gameId).then((equipment) => {
+    const read = (): void => void window.wb.equipment(gameId).then(({ held }) => {
       if (!active) return
-      setSelection(Object.hasOwn(equipment.held, character) ? equipment.held[character] : null)
+      setSelection(Object.hasOwn(held, character) ? held[character] : null)
       setLoading(false)
     }, () => { if (active) setError('장비 읽기 실패') })
-    return () => { active = false }
+    read()
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'characterSettings') read() })
+    return () => { active = false; off() }
   }, [gameId, character])
 
   const item = items.find((candidate) => candidate.name === selection)
@@ -37,20 +39,6 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   const held = heldFrame(item, bitmap, hand)
   const pad = character === null ? 1 : items.length ? Math.max(...items.map(({ size }) => size)) : 16
 
-  const choose = async (name: string | null) => {
-    if (character === null || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const result = await window.wb.saveEquipment(gameId, character, name)
-      if (result.ok) setSelection(name)
-      else setError(result.message)
-    } catch {
-      setError('무기 저장 실패')
-    } finally {
-      setBusy(false)
-    }
-  }
   const start = () => {
     if (!motion) return
     setDraft({ motion: motion.name, frames: frames?.slice() ?? Array.from({ length: motion.sheet.frameCount }, () => null) })
@@ -77,22 +65,19 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
     }
   }
   const message = weapons === null ? '무기 목록 읽기 실패' : error || (failed ? '무기 그림 읽기 실패' : '')
-  return { items, item, held, pad, loading: loading || weapons === null, busy, error: message, hand, frames, editing, choose, start, pick, setFrame, save, cancel: () => setDraft(null) }
+  return { items, item, held, pad, loading: loading || weapons === null, busy, error: message, hand, frames, editing, start, pick, setFrame, save, cancel: () => setDraft(null) }
 }
 
 export function EquipmentPanel({ equipment, registeredAssets, frame, count, receivedHand, onEdit }: {
   equipment: ReturnType<typeof useEquipment>; frame: number; count: number; receivedHand: boolean; onEdit: () => void
   registeredAssets: CharacterListView['characters']
 }) {
-  const { items, item, loading, busy, error, hand, frames, editing, choose, setFrame, save, cancel } = equipment
+  const { item, loading, busy, error, hand, frames, editing, setFrame, save, cancel } = equipment
   const handCount = frames?.filter(Boolean).length ?? 0
   return <div className="review-side as-side">
     <section className="as-field">
-      <label className="as-field">들 무기<select className="input" value={item?.name ?? ''} disabled={busy || loading}
-        onChange={(event) => void choose(event.target.value || null)}>
-        <option value="">없음</option>
-        {items.map(({ name }) => <option key={name} value={name}>{registeredAssets.find((asset) => asset.name === name)?.displayName ?? name}</option>)}
-      </select></label>
+      <p className="as-section-head">들 무기<span>{loading ? '' : item ? registeredAssets.find((asset) => asset.name === item.name)?.displayName ?? item.name : '빈손'}</span></p>
+      <p className="caption">캐릭터 화면에서 무기를 몸에 끌어 놓아 정합니다.</p>
       <p aria-live="polite" className="caption as-color-line">컷 {frame + 1} · {hand ? `${poseLabel[hand.pose]}, ${layerLabel[hand.layer]}` : '잡는 점 없음'}</p>
       <p className="caption as-color-line">잡는 점 {handCount}/{count}</p>
       {(hand || editing) && <div className="as-section-head">

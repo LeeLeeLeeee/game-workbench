@@ -49,6 +49,8 @@ static func read(raw: Variant) -> Dictionary:
 		result.keys = keys
 	if _skill_id(raw.get("auto")):
 		result.auto = raw.auto
+	if _motion_name(raw.get("weapon")):
+		result.weapon = raw.weapon
 	var attacks: Variant = _attacks(raw.get("attacks"))
 	if attacks != null:
 		result.attacks = attacks

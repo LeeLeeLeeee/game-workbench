@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import type { CharacterSettings, FighterValues } from '../../src/shared/characterSettings'
 
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
@@ -16,6 +17,10 @@ export interface TestGame {
   characters: Record<string, string[]>
   skills?: object[]
   settings?: Record<string, CharacterSettings>
+  /** Where each character's hand is, by motion. */
+  hands?: Record<string, Record<string, object>>
+  /** 16×16 weapons whose four poses are held at [3, 12]. */
+  weapons?: string[]
   /** 16×16 props and exit frames, at res://assets/<name>. */
   props?: string[]
   rooms: Record<string, TestRoom>
@@ -51,9 +56,16 @@ export async function playTestGame(godot: string, game: TestGame, script: string
     copyFileSync(join(__dirname, script), join(root, 'test.gd'))
     const frame = { frameWidth: 16, frameHeight: 16, frameCount: 3, durations: [100, 100, 100], loop: true }
     for (const [name, motions] of Object.entries(game.characters)) {
-      const entries = Object.fromEntries(motions.map((motion) => [motion, motion === '기준그림' ? { ...frame, frameCount: 1, durations: [100] } : frame]))
+      const entries = Object.fromEntries(motions.map((motion) => [motion, {
+        ...(motion === '기준그림' ? { ...frame, frameCount: 1, durations: [100] } : frame), ...(game.hands?.[name]?.[motion] && { hand: game.hands[name][motion] }) }]))
       write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'character', motions: entries }))
       for (const [motion, entry] of Object.entries(entries)) png(`assets/characters/${name}/${motion}.png`, 16 * entry.frameCount, 16)
+    }
+    for (const name of game.weapons ?? []) {
+      write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'item' }))
+      png(`assets/characters/${name}/${name}.poses.png`, 64, 16)
+      write(`assets/characters/${name}/item.json`, JSON.stringify({ size: 16, poseSet: { version: 1, sheet: `${name}.poses.png`, madeFor: 'hero',
+        poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [pose, { cell, grip: [3, 12], tip: [12, 3], angle: WEAPON_POSE_ANGLES[pose] }])) } }))
     }
     for (const skill of game.skills ?? []) write(`assets/skills/${(skill as { id: string }).id}/skill.json`, JSON.stringify(skill))
     for (const prop of game.props ?? []) {

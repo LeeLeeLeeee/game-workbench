@@ -9,6 +9,9 @@ import { edgeColor, type Backdrop } from './stagePicture'
 /** Whatever order the values were written in. */
 const same = (a: CharacterSettings, b: CharacterSettings): boolean => JSON.stringify(readCharacterSettings(a)) === JSON.stringify(readCharacterSettings(b))
 
+export interface OtherStep { back: () => void; forth: () => void }
+type Step = { before: CharacterSettings; after: CharacterSettings } | OtherStep
+
 export interface CharacterSave {
   game: CharacterGame | null
   settings: CharacterSettings
@@ -16,6 +19,8 @@ export interface CharacterSave {
   canUndo: boolean
   canRedo: boolean
   commit: (change: (current: CharacterSettings) => CharacterSettings) => void
+  /** A change kept in another file, put among the steps. */
+  note: (step: OtherStep) => void
   undo: () => void
   redo: () => void
 }
@@ -24,7 +29,7 @@ export interface CharacterSave {
 export function useCharacterGame(gameId: string, character: string): CharacterSave {
   const [game, setGame] = useState<CharacterGame | null>(null)
   const [problem, setProblem] = useState('')
-  const [steps, setSteps] = useState<{ past: CharacterSettings[]; future: CharacterSettings[] }>({ past: [], future: [] })
+  const [steps, setSteps] = useState<{ past: Step[]; future: Step[] }>({ past: [], future: [] })
   const settings = useRef<CharacterSettings>({})
   const saving = useRef(Promise.resolve())
   const pending = useRef(0)
@@ -60,23 +65,26 @@ export function useCharacterGame(gameId: string, character: string): CharacterSa
       void load()
     })
   }
+  const note = (step: Step): void => setSteps(({ past }) => ({ past: [...past.slice(-59), step], future: [] }))
   const locked = !game || game.problem !== null
   const commit: CharacterSave['commit'] = (change) => {
     if (locked) return
     const before = settings.current, next = change(before)
     if (same(before, next)) return
-    setSteps(({ past }) => ({ past: [...past.slice(-59), before], future: [] }))
+    note({ before, after: next })
     store(next)
   }
   const step = (from: 'past' | 'future', to: 'past' | 'future'): void => {
     const next = steps[from].at(-1)
     if (!next || locked) return
-    const before = settings.current
-    setSteps((current) => ({ ...current, [from]: current[from].slice(0, -1), [to]: [...current[to], before] }))
-    store(next)
+    setSteps((current) => ({ ...current, [from]: current[from].slice(0, -1), [to]: [...current[to], next] }))
+    const back = from === 'past'
+    if ('before' in next) store(back ? next.before : next.after)
+    else if (back) next.back()
+    else next.forth()
   }
   return { game, settings: game?.settings ?? {}, problem: game?.problem ?? problem, canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
-    commit, undo: () => step('past', 'future'), redo: () => step('future', 'past') }
+    commit, note, undo: () => step('past', 'future'), redo: () => step('future', 'past') }
 }
 
 export function useSkills(gameId: string): { plays: PlayAssetList | null; reload: () => Promise<void> } {

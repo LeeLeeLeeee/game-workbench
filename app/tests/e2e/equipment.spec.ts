@@ -94,9 +94,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     const side = page.getByRole('complementary', { name: '옆 패널' })
     await side.getByRole('button', { name: '장비', exact: true }).click()
     await expect(side.getByRole('button', { name: '빛', exact: true })).toHaveCount(0)
-    const weapon = side.getByRole('combobox', { name: '들 무기' })
-    await expect(weapon).toBeEnabled()
-    await expect(weapon.locator('option')).toHaveText(['없음', '광부 곡괭이', 'sword'])
+    await expect(side).toContainText('들 무기빈손')
     const player = page.getByRole('main', { name: '그림 작업 공간' })
     await player.getByRole('button', { name: /^컷 1,/ }).click()
     const canvas = player.getByRole('img', { name: /번 컷/ })
@@ -115,14 +113,17 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect.poll(() => pixel(2, 3)).toEqual(body)
     const original = await boxes()
 
-    await weapon.selectOption({ label: '광부 곡괭이' })
+    /** The weapon a character starts with, as its stage writes it. */
+    const start = (weapon: string | undefined) => put(join(game, 'workbench-characters.json'), { version: 1, characters: { hero: { weapon }, imported: { weapon: 'pick' } } })
+    start('pick')
+    await expect(side).toContainText('들 무기광부 곡괭이')
     await expect.poll(() => pixel(2, 3)).toEqual(pick)
     expect(await boxes()).toEqual(original)
-    await weapon.selectOption('sword')
+    // An older choice is only for previews: the one the game starts with goes first.
+    put(join(game, '.workbench/equipment.json'), { version: 1, held: { hero: 'pick' } })
+    start('sword')
     await expect.poll(() => pixel(2, 3)).toEqual(sword)
     expect(await boxes()).toEqual(original)
-    const equipmentFile = join(game, '.workbench/equipment.json')
-    expect(JSON.parse(readFileSync(equipmentFile, 'utf8'))).toEqual({ version: 1, held: { hero: 'sword' } })
 
     await side.getByRole('button', { name: '잡는 점 고치기' }).click()
     await side.getByRole('button', { name: '몸 뒤' }).click()
@@ -151,10 +152,9 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
         { at: [2, 3], pose: 'held', layer: 'back' }, { at: [3, 4], pose: 'raised', layer: 'front' }
       ]
     })
-    await weapon.selectOption('')
+    start('gone')
     await expect.poll(() => pixel(3, 4)).toEqual(body)
     expect(await boxes()).toEqual(original)
-    expect(JSON.parse(readFileSync(equipmentFile, 'utf8'))).toEqual({ version: 1, held: {} })
 
     await page.evaluate(async () => {
       const { wb } = globalThis as unknown as { wb: WorkbenchApi }
@@ -164,7 +164,6 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await toAssetPictures(page)
     await side.getByRole('button', { name: '장비', exact: true }).click({ timeout: 5000 })
     await player.getByRole('button', { name: /^컷 1,/ }).click()
-    await weapon.selectOption({ label: '광부 곡괭이' })
     await expect(side).toContainText('잡는 점 0/2')
     await expect(side.getByRole('button', { name: '잡는 점 선택' })).toBeVisible()
     await expect.poll(() => pixel(2, 3)).toEqual(body)

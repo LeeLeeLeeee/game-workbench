@@ -2,7 +2,8 @@ import { readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { WeaponItem } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/types'
-import { isItemCombat, isItemHold, isWeaponPoseSet, type Equipment } from '../../shared/weapon'
+import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile } from '../../shared/characterSettings'
+import { isItemCombat, isItemHold, isWeaponPoseSet, type Equipment, type HeldWeapons } from '../../shared/weapon'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
@@ -21,12 +22,20 @@ function equipmentFile(file: string): Equipment {
   return { version: 1, held: value.held as Equipment['held'] }
 }
 
-export function equipment(game: string): Equipment {
+function previewOnly(game: string): Equipment['held'] {
+  try { return equipmentFile(resolveInside(game, equipmentPath)).held } catch { return {} }
+}
+
+function startWeapons(game: string): Equipment['held'] {
   try {
-    return equipmentFile(resolveInside(game, equipmentPath))
-  } catch {
-    return { version: 1, held: {} }
-  }
+    return Object.fromEntries(Object.entries(readCharacterSettingsFile(registrationJson(game, CHARACTER_SETTINGS_FILE)))
+      .flatMap(([character, { weapon }]) => weapon === undefined ? [] : [[character, weapon]]))
+  } catch { return {} }
+}
+
+export function equipment(game: string): HeldWeapons {
+  const preview = previewOnly(game)
+  return { held: { ...preview, ...startWeapons(game) }, previewOnly: preview }
 }
 
 function registeredRoot(game: string): string | null {
@@ -90,6 +99,7 @@ export function saveEquipment(game: string, character: string, item: string | nu
     if (item !== null && !weaponItem(game, item)) throw new Error('자세 그림이 등록된 무기를 골라 주세요.')
     const file = resolveInside(game, equipmentPath)
     const current = equipmentFile(file)
+    if (item === null && !Object.hasOwn(current.held, character)) return { ok: true }
     if (item === null) delete current.held[character]
     else current.held = { ...current.held, [character]: item }
     writeJsonAtomic(file, current)
