@@ -2507,6 +2507,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       stage.removeEventListener('scroll', read)
     }
   }, [cameraPreview, picturePadLeft, picturePadTop])
+  // The pad above the room can be taller than what is left beside a fitted room: the room is shown, not the pad.
+  useLayoutEffect(() => {
+    if (zoomChoice === 'fit' && stageRef.current) stageRef.current.scrollTop = stageRef.current.scrollHeight
+  }, [zoomChoice, zoom, cameraPreview, picturePadTop])
 
   const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
   const syncPlacementHover = useEffectEvent(refreshPlacementHover)
