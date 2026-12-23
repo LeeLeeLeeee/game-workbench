@@ -7,6 +7,9 @@ const SETTINGS := "res://workbench-character-motions.json"
 const DEFAULT_NAMES := {"move":"걷기","attack":"쏘기","hit":"맞음","defeat":"쓰러짐"}
 ## The names aixel gives these motions. Looked for after the default name, not after one the person chose.
 const AIXEL_NAMES := {"hit": "맞기", "defeat": "쓰러지기"}
+## In a side view, looked for before 「뛰기」 in the air and for one play on touching the ground.
+const JUMP_NAME := "점프"
+const LAND_NAME := "착지"
 const PRIORITY := {"attack": 1, "hit": 2, "defeat": 3}
 
 var motion := ""
@@ -101,14 +104,23 @@ func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) 
 	if not is_instance_valid(_sprite):
 		return false
 	if state in ["idle", "move", "jump"]:
+		var lands := _side and _travel == "jump" and state != "jump"
 		_travel = state
+		if state == "jump" and _event == "land":
+			_event = ""
 		if way != Vector2.ZERO and way != facing:
 			facing = way
 			if _side and not _attack_sheet.is_empty():
 				_attack_sheet = _pick(_attack_sheet.name, facing)
-			if _side and _event in ["attack", "hit"]:
+			if _side and _event in ["attack", "hit", "land"]:
 				_sheet = _pick(_sheet.name, facing)
 				_place(_sheet.size, _sheet.flip, _sheet.ground)
+		if lands and _event.is_empty():
+			var landing := _pick(LAND_NAME, facing)
+			if not landing.is_empty():
+				_event = "land"
+				_select(landing, true)
+				_show_frame(0)
 		return true
 	if not PRIORITY.has(state) or _event == "defeat":
 		return false
@@ -190,9 +202,9 @@ func _process(delta: float) -> void:
 	_timed_frame(false)
 
 func _show_travel(ms: float) -> void:
-	var sheet := {}
+	var sheet := _pick(JUMP_NAME, facing) if _side and _travel == "jump" else {}
 	var runs: bool = _side and (_travel == "jump" or (_travel == "move" and _names.move == DEFAULT_NAMES.move))
-	if runs and not (_walks and _travel == "move"):
+	if sheet.is_empty() and runs and not (_walks and _travel == "move"):
 		sheet = _pick("뛰기", facing)
 	if sheet.is_empty() and _travel != "idle":
 		sheet = _pick(_names.move, facing)
