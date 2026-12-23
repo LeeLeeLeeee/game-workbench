@@ -116,9 +116,10 @@ function MiniMap({ map, current, size }: { map: GameMap; current?: string; size:
   </span>
 }
 
-function roomPicture(room: GameMapRoom, screen: Point) {
+function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean) {
   const { at, size } = room.picture!
-  const zoom = room.view !== 'top-down' && room.size.every((size, axis) => size * 2 <= screen[axis]) ? 2 : 1
+  // As camera_zoom in pixel_screen.gd.
+  const zoom = !(pixel && screen[0] >= 960 && screen[1] >= 540) && room.view !== 'top-down' && room.size.every((size, axis) => size * 2 <= screen[axis]) ? 2 : 1
   const hero = room.layout?.heroes[0]?.at
   const center = room.size.map((length, axis) => {
     const half = screen[axis] / (2 * zoom)
@@ -445,7 +446,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
       <div className="gs-frame" ref={frame} style={{ width: screen[0] * scale, height: screen[1] * scale }}
         onPointerDown={event => { if (!(event.target as HTMLElement).closest('button')) { setSelected(null); setIconPicker(false) } }}>
         <div className="gs-pixels" style={{ width: screen[0], height: screen[1], transform: `scale(${scale})` }}>
-          {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen)} />
+          {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen, pixel)} />
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
           {shown && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
           {shown && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}

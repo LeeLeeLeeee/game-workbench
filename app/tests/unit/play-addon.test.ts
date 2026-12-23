@@ -71,6 +71,13 @@ it('M38: reads layer effect support from workbench_play.gd', () => {
   expect(readPlayAddon(game, source)).toMatchObject({ bossHands: false })
 })
 
+it('reads from pixel_screen.gd whether a large game screen can be shown', () => {
+  expect(readPlayAddon(game, source)).toMatchObject({ ownScreen: true })
+  const screen = join(addon, 'pixel_screen.gd')
+  writeFileSync(screen, readFileSync(screen, 'utf8').replace(/^const OWN_SCREEN_API := .*\n/m, ''))
+  expect(readPlayAddon(game, source)).toMatchObject({ ownScreen: false, old: ['pixel_screen.gd'] })
+})
+
 it('replaces an add-on from an earlier app version, keeping the whole old folder in the game', () => {
   const old = firstVersion('map.gd')
   expect(old).not.toMatch(/^const LIGHT_API/m)

@@ -228,20 +228,26 @@ describe('where rooms stand', () => {
   })
 
   it('stops the screen frame at the usual sizes and the own one', () => {
-    expect(screenStops([480, 270])).toEqual([[384, 216], [480, 270], [640, 360], [640, 400]])
+    expect(screenStops([480, 270])).toEqual([[384, 216], [480, 270], [640, 360], [640, 400], [960, 540]])
     expect(screenStops([512, 288])).toContainEqual([512, 288])
   })
 })
 
-it('changes only the two size lines of project.godot', () => {
+it('changes only the two size lines of project.godot, and marks the size as the game\'s own', () => {
   const text = '; mine\r\n[display]\r\n\r\nwindow/size/viewport_width = 480 ; wide\r\nwindow/size/window_width_override=1440\r\n\r\n[rendering]\r\nx=1\r\n'
   expect(withScreenSize(text, [640, 360])).toBe('; mine\r\n[display]\r\n\r\nwindow/size/viewport_width =640 ; wide\r\nwindow/size/window_width_override=1440\r\nwindow/size/viewport_height=360\r\n\r\n[rendering]\r\nx=1\r\n')
-  expect(withScreenSize('[workbench_pixel_screen]\nenabled=true\n', [640, 360])).toBe('[workbench_pixel_screen]\nenabled=true\n\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n')
+  expect(withScreenSize('[workbench_pixel_screen]\nenabled=true\n', [640, 360])).toBe('[workbench_pixel_screen]\nenabled=true\nown_size=true\n\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n')
+  const marked = withScreenSize('[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n\n[workbench_pixel_screen]\nenabled=true\n\n[rendering]\nx=1\n', [960, 540])
+  expect(marked).toBe('[display]\nwindow/size/viewport_width=960\nwindow/size/viewport_height=540\n\n[workbench_pixel_screen]\nenabled=true\nown_size=true\n\n[rendering]\nx=1\n')
+  expect(withScreenSize(marked, [960, 540])).toBe(marked)
   const file = join(game, 'project.godot')
   for (const [body, size] of [
     ['[display]\nwindow/size/viewport_width=1920\nwindow/size/viewport_height=1080\n[workbench_pixel_screen]\nenabled=true\n', [480, 270]],
     ['[display]\nwindow/size/viewport_width=1920\nwindow/size/viewport_height=1080\n', [1920, 1080]],
-    ['[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n[workbench_pixel_screen]\nenabled=true\n', [640, 360]]
+    ['[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n[workbench_pixel_screen]\nenabled=true\n', [640, 360]],
+    // 960×540 is a window for 480×270 in a game made before the size could be chosen, and the game's own once it is.
+    ['[display]\nwindow/size/viewport_width=960\nwindow/size/viewport_height=540\n[workbench_pixel_screen]\nenabled=true\n', [480, 270]],
+    [marked, [960, 540]]
   ] as const) {
     writeFileSync(file, body)
     expect(roomViewport(game)).toEqual(size)
