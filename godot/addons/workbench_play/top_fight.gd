@@ -116,7 +116,7 @@ func _physics_process(delta: float) -> void:
 	_read_keys()
 	_settle_hero()
 	for enemy in enemies:
-		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
+		_settle_enemy(enemy)
 		enemy.before = enemy.node.position
 		if not _mind_parts(enemy):
 			_think_top(enemy, delta)
@@ -255,6 +255,6 @@ func _draw() -> void:
 		if not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
 			continue
 		var feet: Vector2 = enemy.sprite.global_position if is_instance_valid(enemy.sprite) else enemy.node.global_position
-		var top: Vector2 = to_local(feet) - Vector2(8, enemy.height + 5)
+		var top: Vector2 = to_local(feet) - Vector2(8, _bar_height(enemy))
 		draw_rect(Rect2(top, Vector2(16, 2)), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(top, Vector2(16.0 * enemy.hp / enemy.max_hp, 2)), Color("d94b4b"))
