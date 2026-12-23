@@ -3,12 +3,15 @@ import { SCREEN_PIECES, screenAnchor, screenPosition, type GameScreen, type Scre
 import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui/Button'
+import { Icon } from '../../ui/Icon'
 import { ScreenHeader } from '../../ui/ScreenHeader'
 import './GameScreenEditor.css'
 
 const LABELS = { health: '체력', boss: '보스 막대', coin: '돈', key: '열쇠', minimap: '미니맵', damageNumbers: '피해 숫자' }
 const STYLES = { hearts: '하트', bar: '막대', number: '숫자' } as const
 const ICONS = { health: '♥', boss: '', coin: '●', key: '⚿', minimap: '▪', damageNumbers: '−3' }
+// In HUD pixels. Matches MAX_ROOM_SIZE in screen_minimap.gd.
+const MAX_ROOM_SIZE: Point = [24, 16]
 type Positional = Exclude<ScreenPiece, 'damageNumbers'>
 type Drag = { key: ScreenPiece; mode: 'place' | 'move' | 'width'; start: Point; origin: Point; changed: boolean }
 type IconOption = { path: string; title: string }
@@ -56,7 +59,9 @@ function MiniMap({ map, current, size }: { map: GameMap; current?: string; size:
   const left = Math.min(...tiles.map(({ at }) => at[0]))
   const width = Math.max(...tiles.map(({ at, room }) => at[0] + room.size[0])) - left
   const height = Math.max(...tiles.map(({ at, room }) => at[1] + room.size[1])) - top
-  const scale = Math.min(Math.max(1, size[0] - 8) / width, Math.max(1, size[1] - 8) / height)
+  const padding = Math.min(4, size[0] / 4, size[1] / 4)
+  const scale = Math.min((size[0] - padding * 2) / width, (size[1] - padding * 2) / height,
+    MAX_ROOM_SIZE[0] / Math.max(...rooms.map(room => room.size[0])), MAX_ROOM_SIZE[1] / Math.max(...rooms.map(room => room.size[1])))
   const boxes = tiles.map(({ room, at }) => {
     const w = Math.max(1, room.size[0] * scale), h = Math.max(1, room.size[1] * scale)
     const x = (at[0] - left) * scale + (size[0] - width * scale) / 2
@@ -101,12 +106,14 @@ export function GameScreenEditor({ gameId, onBack }: { gameId: string; onBack: (
   const [moving, setMoving] = useState<ScreenPiece | null>(null)
   const [snapped, setSnapped] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [history, setHistory] = useState<{ past: GameScreen[]; future: GameScreen[] }>({ past: [], future: [] })
   const [tick, setTick] = useState(0)
   const [scale, setScale] = useState(1)
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const draft = useRef<GameScreen | null>(null)
+  const writing = useRef(false)
   const screen = map?.screen ?? [480, 270]
   const room = map?.rooms.find(room => room.name === roomId)
   const shown = live ?? layout
@@ -161,13 +168,39 @@ export function GameScreenEditor({ gameId, onBack }: { gameId: string; onBack: (
     return () => { active = false }
   }, [gameId, layout, icons, images])
 
-  function save(next: GameScreen): void {
-    if (!layout || saving || JSON.stringify(next) === JSON.stringify(layout)) return
+  function save(next: GameScreen, step?: 'past' | 'future'): void {
+    if (!layout || writing.current || JSON.stringify(next) === JSON.stringify(layout)) return
+    writing.current = true
     setSaving(true)
     setLive(next)
-    void window.wb.gameScreenSave(gameId, next).then(() => { setLayout(next); setProblem('') }, error => setProblem(message(error)))
-      .finally(() => { setSaving(false); setLive(null) })
+    void window.wb.gameScreenSave(gameId, next).then(() => {
+      setLayout(next)
+      setProblem('')
+      setHistory(({ past, future }) => {
+        if (step === 'past') return { past: past.slice(0, -1), future: [...future, layout] }
+        if (step === 'future') return { past: [...past, layout], future: future.slice(0, -1) }
+        return { past: [...past.slice(-59), layout], future: [] }
+      })
+      if (selected && !next[selected]) { setSelected(null); setIconPicker(false) }
+    }, error => setProblem(message(error)))
+      .finally(() => { writing.current = false; setSaving(false); setLive(null) })
   }
+
+  function walkHistory(step: 'past' | 'future'): void {
+    const next = history[step].at(-1)
+    if (next && !drag.current) save(next, step)
+  }
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent): void {
+      if (!(event.metaKey || event.ctrlKey) || event.code !== 'KeyZ' || event.defaultPrevented) return
+      if (document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      walkHistory(event.shiftKey ? 'future' : 'past')
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  })
 
   function select(key: ScreenPiece): void {
     if (!layout || saving) return
@@ -358,6 +391,10 @@ export function GameScreenEditor({ gameId, onBack }: { gameId: string; onBack: (
         {SCREEN_PIECES.map(key => <button key={key} type="button" className={`gs-card ${key}`} aria-label={`${LABELS[key]} 놓기`}
           aria-pressed={!!shown?.[key]} disabled={!layout || saving} {...pointer(key, 'place')}
           onClick={event => { if (event.detail === 0) select(key) }}><i aria-hidden="true">{ICONS[key]}</i><b>{LABELS[key]}</b></button>)}
+        <div className="gs-history" role="group" aria-label="편집 기록">
+          <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={saving || !history.past.length} onClick={() => walkHistory('past')} />
+          <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={saving || !history.future.length} onClick={() => walkHistory('future')} />
+        </div>
       </div>
       <p className="gs-hint">조각을 화면에 끌어 놓으세요. 체력과 돈은 미리 보기 값입니다.</p>
     </div>

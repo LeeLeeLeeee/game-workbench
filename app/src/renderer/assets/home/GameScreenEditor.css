@@ -90,6 +90,7 @@
 .gs-missing { position: absolute; right: 0; top: 0; color: #ffd078; }
 .gs-bottom { position: relative; flex: none; padding: 14px 14px 15px; display: grid; justify-items: center; gap: 8px; border-top: 1px solid #33323b; }
 .gs-tray, .gs-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.gs-history { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid #44434f; }
 .gs-tools { position: absolute; z-index: 2; bottom: calc(100% + 8px); padding: 5px; background: #25242a; border: 1px solid #50505d; border-radius: 8px; box-shadow: 0 5px 14px #0006; }
 .gs-card {
   width: 82px;
