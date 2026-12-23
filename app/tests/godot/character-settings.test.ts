@@ -22,6 +22,9 @@ const wrong: [string, unknown][] = [
   ['phases', [{ belowPercent: 50 }]], ['phases', [1]], ['phases', [{ belowPercent: 50, attacks: [{ skill: 'a', to: 0 }] }]],
   ['keys', {}], ['keys', []], ['keys', { Z: 'skill-1', X: 3, R: 'roll', Shift: 'roll' }], ['keys', { MouseLeft: 'skill-1', MouseRight: 'roll', MouseMiddle: 'roll' }],
   ['weapon', 'pick'], ['weapon', '광부 곡괭이'], ['weapon', ''], ['weapon', '../pick'], ['weapon', 3],
+  ['drops', [{ item: 'coin' }, { item: '빨간 물약', chance: 1 }, { item: 'coin', chance: 100, later: 1 }]], ['drops', []], ['drops', {}], ['drops', ['coin']],
+  ['drops', [{ item: 'coin' }, { chance: 5 }]], ['drops', [{ item: '../coin' }]], ['drops', Array.from({ length: 9 }, () => ({ item: 'coin' }))],
+  ...[0, 101, 1.5, '50', null, true].map((chance): [string, unknown] => ['drops', [{ item: 'coin', chance }]]),
   ['motions', { move: '../뛰기', hit: '맞기', jump: ' 점프', land: '', idle: 'a:b', defeat: '쓰러지기', attack: '쏘기' }], ['motions', 'x']
 ]
 const files: unknown[] = [

@@ -13,6 +13,8 @@ export type SkillKey = typeof SKILL_KEYS[number]
 
 /** `to`: the farthest distance in cells at which this skill is used. */
 export interface CharacterAttack { skill: string; to: number }
+/** What an enemy may leave when it falls. `chance` in percent, each rolled by itself; missing: always. */
+export interface CharacterDrop { item: string; chance?: number }
 export interface CharacterPhase { belowPercent: number; attacks: CharacterAttack[] }
 /** hp, speed in px/s, and how near the hero must be to be noticed, in cells. */
 export interface FighterValues { hp?: number; speed?: number; sight?: number }
@@ -29,6 +31,8 @@ export interface CharacterSettings extends FighterValues {
   fly?: true
   /** The registered item in its hand when the game starts. Missing: none. One picked up in a game is never written here. */
   weapon?: string
+  /** Enemies and bosses only. The same item may be there more than once. */
+  drops?: CharacterDrop[]
 }
 
 /** What the character screen reads besides the pictures. */
@@ -49,6 +53,7 @@ export interface CharacterRoom { image: string; at: [number, number] }
 
 const MAX_ATTACKS = 8
 const MAX_PHASES = 2
+export const MAX_DROPS = 8
 const MAX_CELLS = 99
 const HALF_CELLS = `0.5–${MAX_CELLS} 사이에서 0.5씩이어야 합니다`
 
@@ -102,6 +107,17 @@ function readPhases(raw: unknown, problems: string[]): CharacterPhase[] | undefi
   return problems.length > count ? undefined : phases
 }
 
+function readDrops(raw: unknown, problems: string[]): CharacterDrop[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_DROPS) { problems.push(`drops: 1–${MAX_DROPS}개 목록이어야 합니다`); return undefined }
+  const count = problems.length
+  const drops = raw.map((item: unknown, index): CharacterDrop => {
+    const r = new FieldReader(item, problems, `drops[${index}].`)
+    if (!motionName(r.source.item)) { problems.push(`drops[${index}].item: 이름이 올바르지 않습니다`); return { item: '' } }
+    return { item: r.source.item, ...(r.source.chance !== undefined && { chance: r.int('chance', 1, 100) }) }
+  })
+  return problems.length > count ? undefined : drops
+}
+
 /** hp, speed and sight of a character or of one placed enemy. A wrong value is reported and left out. */
 export function readFighterValues(raw: unknown, problems: string[] = []): FighterValues {
   if (!isRecord(raw)) { problems.push('객체여야 합니다'); return {} }
@@ -129,6 +145,8 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   else if (raw.auto !== undefined) problems.push('auto: 스킬 ID여야 합니다')
   if (motionName(raw.weapon)) result.weapon = raw.weapon
   else if (raw.weapon !== undefined) problems.push('weapon: 이름이 올바르지 않습니다')
+  const drops = raw.drops === undefined ? undefined : readDrops(raw.drops, problems)
+  if (drops) result.drops = drops
   const attacks = raw.attacks === undefined ? undefined : readAttacks(raw.attacks, 'attacks', problems)
   if (attacks) result.attacks = attacks
   const phases = raw.phases === undefined ? undefined : readPhases(raw.phases, problems)
@@ -155,7 +173,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'shadow', 'fly', 'weapon'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'shadow', 'fly', 'weapon', 'drops'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this

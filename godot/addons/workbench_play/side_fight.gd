@@ -880,6 +880,9 @@ func _defeat(enemy: Dictionary) -> void:
 	var links: Variant = _host.get("links") if is_instance_valid(_host) else null
 	if links is Object and is_instance_valid(links):
 		links.remember_felled(enemy.placement)
+	var objects: Variant = _host.get("objects") if is_instance_valid(_host) else null
+	if objects is Object and is_instance_valid(objects):
+		objects.enemy_fell(enemy)
 	for play in player_plays:
 		play.remove_target(enemy.id)
 	for entry: Dictionary in enemy.plays:

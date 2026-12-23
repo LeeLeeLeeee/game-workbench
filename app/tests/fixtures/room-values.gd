@@ -248,3 +248,65 @@ func _talk() -> Dictionary:
 		seen.left = paused
 		result[view] = seen
 	return result
+
+func _left() -> Array:
+	return scene.objects._pickups.filter(func(entry: Dictionary) -> bool: return entry.has("left"))
+
+func _cell_of(entry: Dictionary) -> Array:
+	var side: bool = scene.room.view == "side"
+	var cell: Vector2i = scene.room.cell_at(entry.node.position - Vector2(0, 0.001 if side else 0.0))
+	return [cell.x, cell.y]
+
+## Fells one enemy here and returns what it left.
+func _fell_at(at: Vector2) -> Array:
+	var before := _left()
+	var enemy: Dictionary = scene.fight.enemies[0]
+	enemy.node.position = at
+	scene.fight._defeat(enemy)
+	return _left().filter(func(entry: Dictionary) -> bool: return not entry in before)
+
+func _fell() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down"]:
+		var side := view == "side"
+		await _open("fell-fire-" + view)
+		var places := [Vector2(136, 144), Vector2(200, 80), Vector2(226, 80), Vector2(200, 30), Vector2(165, 144), Vector2(271, 150)] if side \
+			else [Vector2(136, 136), Vector2(200, 120), Vector2(273, 104)]
+		var seen := {"spots": [], "heard": []}
+		for at: Vector2 in places:
+			var left := _fell_at(at)
+			seen.spots.append(_cell_of(left[0]))
+			if seen.has("each"):
+				continue
+			seen.each = left.size()
+			seen.assets = left.map(func(entry: Dictionary) -> String: return entry.asset)
+			var spots := {}
+			for entry: Dictionary in left:
+				spots[entry.node.position] = true
+			seen.apart = spots.size()
+		scene.links.item_received.connect(func(item: String, count: int) -> void: seen.heard.append([item, count]))
+		var one: Dictionary = _left()[0]
+		one.wait = 0.0
+		for entry: Dictionary in _left():
+			if not is_same(entry, one):
+				entry.wait = 99.0
+		scene.player.position = one.node.position
+		await _frames(3)
+		var run: Dictionary = scene.links._run
+		seen.counts = {"coin": scene.links.item_count("coin")}
+		var were := _left().map(func(entry: Dictionary) -> Vector2: return entry.node.position)
+		await _again("fell-fire-" + view, run)
+		seen.back = _left().size()
+		seen.kept = were == _left().map(func(entry: Dictionary) -> Vector2: return entry.node.position)
+		scene.links.rest_arrival()
+		await _again("fell-fire-" + view, run)
+		seen.revived = _left().size()
+		await _open("fell-" + view)
+		_fell_at(places[0])
+		await _again("fell-" + view, scene.links._run)
+		seen.forgotten = _left().size()
+		result[view] = seen
+	seed(7)
+	result.chances = [0, 30, 100].map(func(chance: int) -> int:
+		return range(1000).filter(func(_i: int) -> bool: return not scene.objects.rolled([{"item": "coin", "chance": chance}]).is_empty()).size())
+	return result

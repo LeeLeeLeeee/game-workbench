@@ -10,6 +10,7 @@ const KEYS := {"Q": KEY_Q, "W": KEY_W, "E": KEY_E, "A": KEY_A, "S": KEY_S, "D": 
 const KEY_NAMES := {"MouseLeft": "마우스 왼쪽", "MouseRight": "마우스 오른쪽"}
 const MAX_ATTACKS := 8
 const MAX_PHASES := 2
+const MAX_DROPS := 8
 
 # The numbers used when nothing is set. Speeds are px/s, sights cells of the room.
 const HP := {"player": 5, "enemy": 3, "boss": 10}
@@ -51,6 +52,9 @@ static func read(raw: Variant) -> Dictionary:
 		result.auto = raw.auto
 	if _motion_name(raw.get("weapon")):
 		result.weapon = raw.weapon
+	var drops: Variant = _drops(raw.get("drops"))
+	if drops != null:
+		result.drops = drops
 	var attacks: Variant = _attacks(raw.get("attacks"))
 	if attacks != null:
 		result.attacks = attacks
@@ -128,6 +132,20 @@ static func _attacks(raw: Variant) -> Variant:
 			return null
 		previous = item.to
 		result.append({"skill": item.skill, "to": float(item.to)})
+	return result
+
+## What it may leave when it falls, each by its own chance in percent (W171).
+static func _drops(raw: Variant) -> Variant:
+	if not raw is Array or raw.is_empty() or raw.size() > MAX_DROPS:
+		return null
+	var result: Array = []
+	for item: Variant in raw:
+		if not item is Dictionary or not _motion_name(item.get("item")) or not _whole(item.get("chance", 100), 1, 100):
+			return null
+		var drop := {"item": item.item}
+		if item.has("chance"):
+			drop.chance = int(item.chance)
+		result.append(drop)
 	return result
 
 static func _phases(raw: Variant) -> Variant:
