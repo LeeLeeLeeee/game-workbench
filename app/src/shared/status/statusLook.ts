@@ -48,6 +48,12 @@ export function statusTop(sheet: BodySheet, frame: number, cover: number): numbe
   return body ? (body.feet - body.top) * cover / 100 : 0
 }
 
+/** Two ages with the same key colour the body the same, so a painted cut can be kept. */
+export function bodyColourKey(body: StatusFigure, { kind, cover }: Pick<SkillStatus, 'kind' | 'cover'>, age: number): string {
+  const grown = Math.min(1, age / GROW_MS), beat = kind === 'fire' ? Math.floor(age / 110) : kind === 'shock' ? Math.floor(age / 70) % 3 : 0
+  return `${kind}:${cover}:${Math.ceil((body.feet - body.top) * cover / 100 * grown)}:${grown === 1}:${beat}`
+}
+
 /** The colour a painted cell of the body gets, or -1 to keep its own. `r`, `g`, `b`: 0–255. */
 export function bodyColour(body: StatusFigure, status: Pick<SkillStatus, 'kind' | 'cover'>, age: number, x: number, y: number, r: number, g: number, b: number): number {
   const { kind, cover } = status, all = cover === 100 && age >= GROW_MS
@@ -72,6 +78,15 @@ const part = (value: number): number => value - Math.floor(value)
 const wrap = (value: number, by: number): number => (value % by + by) % by
 
 const ICE_ORDER = [1, 3, 0, 2, 3, 1, 2, 0, 3, 1]
+const ICE_HIGH = [34, 26, 21, 12]
+/** Bodies lower than this would be lost under the pieces, so they get fewer in front. The usual hero is 84 high. */
+const LITTLE = 45
+const USUAL = 84
+
+/** How the character stands, in px of the sheet from its feet, not turned. It keeps the ice and the ground still while the cuts change. */
+export interface StatusStand { middle: number; wide: number; tall: number }
+export const standOf = (body: StatusFigure, left: number): StatusStand =>
+  ({ middle: left + (body.x0 + body.x1) / 2, wide: body.x1 - body.x0, tall: body.feet - body.top })
 
 export interface StatusPlace {
   /** Where the feet are in the sheet: its left edge from them, in px of the sheet. */
@@ -81,9 +96,11 @@ export interface StatusPlace {
   age: number
   /** Since it was over. */
   ended?: number
+  /** Without it the cut on show counts as standing. */
+  stand?: StatusStand
 }
 
-export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip, scale, age, ended }: StatusPlace): StatusLook {
+export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip, scale, age, ended, stand }: StatusPlace): StatusLook {
   const look: StatusLook = { ground: [], back: [], front: [], burst: [], scatter: [] }
   const { kind, layers } = status
   const atX = (x: number): number => (flip ? left + body.width - x - 0.5 : left + x + 0.5) * scale
@@ -92,9 +109,11 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
     if (layers.attach.on && ended < STATUS_END_MS) burst(look, kind, layers.attach.strength, middle, wide, tall, ended)
     return look
   }
-  const full = tall * status.cover / 100, reach = full * Math.min(1, age / GROW_MS)
-  if (layers.ground.on) ground(look, kind, layers.ground.strength, middle, wide, age)
-  if (layers.scatter.on) scatter(look, kind, layers.scatter.strength, middle, wide, tall, age)
+  const reach = tall * status.cover / 100 * Math.min(1, age / GROW_MS)
+  const base = stand ? { middle: (flip ? -stand.middle : stand.middle) * scale, wide: stand.wide * scale, tall: stand.tall * scale } : { middle, wide, tall }
+  const little = base.tall < LITTLE, size = Math.min(2.5, Math.max(0.4, base.tall / USUAL))
+  if (layers.ground.on) ground(look, kind, layers.ground.strength, base.middle, base.wide, age)
+  if (layers.scatter.on) scatter(look, kind, layers.scatter.strength * size, base.middle, base.wide, base.tall, age)
   if (!layers.attach.on) return look
 
   const { strength } = layers.attach
@@ -114,7 +133,7 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
     const cut = (k: number, seed: number): number => Math.floor((age + noise(k, seed, 2) * 480) / 80) % 6
     const put = (k: number, seed: number, x: number, high: number): void => {
       // The root is in the body and two of three are behind it, so it is the body that burns.
-      (wrap(k >> 1, 3) === 0 ? look.front : look.back).push({ name: 'flame', cut: cut(k, seed), x: x - 8, y: round(-high) - 19, flip: noise(k, seed, 3) < 0.5 })
+      (!little && wrap(k >> 1, 3) === 0 ? look.front : look.back).push({ name: 'flame', cut: cut(k, seed), x: x - 8, y: round(-high) - 19, flip: noise(k, seed, 3) < 0.5 })
     }
     for (const side of [-1, 1]) for (let k = 0; ; k++) {
       const high = 2 + k * 3.5 + noise(k, side, 1) * 4
@@ -132,12 +151,12 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
     }
   }
   if (kind === 'ice') {
-    const most = Math.floor((wide / 2 + 6) / 3.5)
+    const most = Math.floor((base.wide / 2 + 6) / 3.5)
     for (let k = -most; k <= most; k++) {
       if (!shown(k, 11, strength) || age < 40 + noise(k, 11, 1) * 160) continue
-      const cut = full < 24 ? 3 : ICE_ORDER[wrap(k >> 1, 10)]
-      const piece: StatusPiece = { name: 'ice', cut, x: round(middle + k * 3.5) - 7, y: 2 - wrap(k, 2) - 36, flip: k < 0 && (cut === 1 || cut === 2) }
-      ;(cut === 0 ? look.back : look.front).push(piece)
+      const want = ICE_ORDER[wrap(k >> 1, 10)], cut = ICE_HIGH[want] > base.tall * Math.min(50, status.cover) / 100 ? 3 : want
+      const piece: StatusPiece = { name: 'ice', cut, x: round(base.middle + k * 3.5) - 7, y: 2 - wrap(k, 2) - 36, flip: k < 0 && (cut === 1 || cut === 2) }
+      ;(cut === 0 || little && wrap(k >> 1, 2) === 1 ? look.back : look.front).push(piece)
     }
     for (let k = -Math.floor(wide / 10); k <= Math.floor(wide / 10); k++) {
       const x = column(k * 5)
@@ -147,7 +166,7 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
         // Only under a part five cells wide with nothing right below it; elsewhere it seems to hang in the air.
         if (![-2, -1, 0, 1, 2].every((i) => body.on(x + i, y)) || [1, 2, 3].some((i) => body.on(x, y + i))) continue
         const high = (body.feet - y) * scale
-        if (high < reach) look.front.push({ name: 'icicle', cut: wrap(k, 3), x: round(atX(x)) - 6, y: round(-high) - 1, flip: wrap(k, 4) < 2 })
+        if (high < reach && high >= 16) look.front.push({ name: 'icicle', cut: wrap(k, 3), x: round(atX(x)) - 6, y: round(-high) - 1, flip: wrap(k, 4) < 2 })
         break
       }
     }
@@ -156,7 +175,7 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
     for (const side of [-1, 1]) for (let k = 0; ; k++) {
       const high = tall * 0.2 + k * 6.5 + noise(k, side, 21) * 4
       if (high >= reach) break
-      const x = shown(k, side + 20, strength) ? edge(side, row(high)) : -1
+      const x = high >= 18 && shown(k, side + 20, strength) ? edge(side, row(high)) : -1
       if (x >= 0) look.front.push({ name: 'drip', cut: Math.floor((age + noise(k, side, 22) * 660) / 110) % 6, x: round(atX(x)) - outward(side) * 2 - 5, y: round(-high) - 1, flip: noise(k, side, 23) < 0.5 })
     }
     for (let i = 0; i < Math.max(1, round(wide * tall * strength / 57800)); i++) {
@@ -167,10 +186,10 @@ export function statusLook(body: StatusFigure, status: SkillStatus, { left, flip
   }
   if (kind === 'shock') {
     const beat = Math.floor(age / 70)
-    for (let i = 0; i < Math.max(1, round(strength * 0.03)); i++) {
+    for (let i = 0; i < Math.max(1, round(strength * 0.03 * (little ? 0.4 : Math.max(1, size)))); i++) {
       const high = noise(i, 31, beat) * reach, x = noise(i, 32, beat) < 0.25 ? -1 : edge(noise(i, 33, beat) < 0.5 ? -1 : 1, row(high))
       if (x < 0) continue
-      const cut = Math.floor(noise(i, 34, beat) * 4), box = drawnBox('bolt', cut)
+      const cut = little ? 3 : Math.floor(noise(i, 34, beat) * 4), box = drawnBox('bolt', cut)
       look.front.push({ name: 'bolt', cut, x: round(atX(x)) - Math.floor((box.x0 + box.x1) / 2), y: Math.min(-box.y1, round(-high) - Math.floor((box.y0 + box.y1) / 2)), flip: noise(i, 35, beat) < 0.5 })
     }
   }

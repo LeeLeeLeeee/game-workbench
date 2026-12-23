@@ -2,6 +2,7 @@ extends Node
 ## Picture-only connection to the game's movement, attack, hit and defeat events.
 
 const Directions = preload("directions.gd")
+const Status = preload("status.gd")
 const SETTINGS := "res://workbench-character-motions.json"
 # Generated from app/src/shared/characterMotionDefaults.json by npm run addon-versions.
 const DEFAULT_NAMES := {"move":"걷기","attack":"쏘기","hit":"맞음","defeat":"쓰러짐"}
@@ -16,6 +17,8 @@ const PRIORITY := {"attack": 1, "hit": 2, "defeat": 3}
 
 var motion := ""
 var facing := Vector2.ZERO
+## The status on this character (status.gd): it stops or slows its motions.
+var status := {}
 
 var _sprite: Sprite2D
 var _asset: Dictionary
@@ -133,6 +136,8 @@ func event_seconds() -> float:
 func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) -> bool:
 	if not is_instance_valid(_sprite):
 		return false
+	if Status.stops(status) and state not in ["attack", "defeat"]:
+		return state != "hit" # It keeps the cut it is in.
 	if state in ["idle", "move", "jump", "fall"]:
 		var airborne := state in ["jump", "fall"]
 		var lands := _side and _travel in ["jump", "fall"] and not airborne
@@ -207,8 +212,9 @@ func attack_pose(skill: String, way: Vector2) -> Dictionary:
 		"frames": sheet.count, "flip": sheet.flip, "entry": _asset.motions[sheet.name]}
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(_sprite):
+	if not is_instance_valid(_sprite) or Status.stops(status):
 		return
+	delta *= Status.rate(status)
 	if _event.is_empty():
 		_show_travel(delta * 1000.0)
 		return

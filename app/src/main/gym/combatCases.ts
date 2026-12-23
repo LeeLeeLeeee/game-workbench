@@ -167,7 +167,8 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
   const damageFor = (group: number): number => itemDamage(damageForGroup(skill, group), rules.itemDamage)
   const groups = [...new Set(boxes.map((entry) => entry.group))]
   const maxDamage = legacyMulti ? damageFor(1) * d.maxHits : sum(groups.map(damageFor)) * count
-  const hp = Math.max(60, maxDamage + 1)
+  const burns = rules.status ? rules.status.damagePerSecond * Math.ceil(scene.durationMs / 1000) : 0
+  const hp = Math.max(60, maxDamage + burns + 1)
   const target = ({ x, y }: ArenaPoint): ArenaTarget => ({ x, y, id: 'A', hp, resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0, facing: targetFacing })
   const hurtAt = (at: number) => activeHurtboxes({ ...target(pointAt(0, 0)), clock: at, hits: 0, lastHit: -1, stunUntil: 0, stopUntil: 0, vx: 0, vy: 0 }, rules)
   const hit = (entry: TimedShape, p: ArenaPoint) => hurtAt(entry.at).some(({ box }) => !!contactPoint(entry.shape, rectangle(box, p, targetFacing, view)))
@@ -187,7 +188,7 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
     const expected: Expectation = many ? { events: [{ kind: 'miss', count: 0 }] } :
       { events: [{ kind: 'hit', targetId: 'A', group: first.group, count: 1 }] }
     if (!many && groups.length === 1) {
-      expected.targets = { A: { damageTaken: damageFor(first.group), hitCount: 1 } }
+      expected.targets = { A: { ...(!burns && { damageTaken: damageFor(first.group) }), hitCount: 1 } }
     }
     add('inside', '앞발 안', { ...scene, targets: [target(inside)] }, expected)
   } else skip('inside', '앞발 안', '장면 안에서 대상의 맞는 상자와 겹치는 첫 배치를 찾을 수 없습니다.')

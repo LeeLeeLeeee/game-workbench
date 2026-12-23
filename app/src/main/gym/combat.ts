@@ -8,8 +8,10 @@ import { parseBundle } from '../../shared/experiments'
 import type { SkillCheckMutation } from '../../shared/gymAgent'
 import { findSkillMotion, canonical, newSkill, parseSkill, skillIssues, type SkillFile } from '../../shared/playAssets'
 import { targetReactions } from '../../shared/play/types'
+import { STATUSES_FILE } from '../../shared/status/status'
 import type { ActionResult } from '../../shared/types'
 import { getCharacter } from '../assets/scan'
+import { statusRule } from '../assets/statuses'
 import { installArenaRuntime, runHeadless, runtimeSkill, sha256, snapshotFiles } from './arenaRuntime'
 import { appActual, checkExpectation, compareActual, defaultSkillCases, readSkillCases } from './combatCases'
 import { skillChecksDir } from './checks'
@@ -62,7 +64,7 @@ function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelec
   const saved = skillCases && checkDir && !selection.defaultOnly && !selection.checks ? readSkillCases(join(checkDir, 'checks.json')) : null
   const fallback = skillCases && canInspect && !saved && !selection.checks ? (() => {
     const target = targetOf(input.target)
-    return defaultSkillCases(skill, input.target, durations, arenaRules(view, sceneForTarget(input.scene, target), target), selection.intent)
+    return defaultSkillCases(skill, input.target, durations, { ...arenaRules(view, sceneForTarget(input.scene, target), target), ...statusRule(game.path, skill) }, selection.intent)
   })() : null
   const source = selection.checks ?? saved ?? fallback
   const cases = (source?.cases ?? []).filter((row) => !selection.caseIds || selection.caseIds.includes(row.id))
@@ -87,7 +89,7 @@ function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelec
       }])), skillFile: raw }
   })()
   const files = snapshotFiles(game.path, [
-    '.workbench/settings.json', checksPath, skillPath,
+    '.workbench/settings.json', checksPath, skillPath, ...(typeof skill.combat?.status === 'string' ? [STATUSES_FILE] : []),
     ...(gameRun ? [playConnectionConfig, 'project.godot', gameRun.scene, ...playRuntimeFiles] : []),
     ...assets.flatMap((asset) => readdirSync(join(game.path, asset.dir)).filter((file) => /\.(png|json)$/.test(file)).map((file) => join(asset.dir, file)))
   ])
@@ -150,7 +152,7 @@ export async function runCombat(game: GymGame, repo: string, input: CombatRunInp
       const scene = sceneForTarget(input.scene, asset)
       const target = gameRun?.targets.get(entry.targetAsset)
       return { ...entry, caseId: entry.id, durations,
-        rules: arenaRules(entry.view, scene, asset),
+        rules: { ...arenaRules(entry.view, scene, asset), ...statusRule(game.path, skill) },
         ...(gameRun && target ? { targetAssetPath: target.path, targetFps: target.fps, attackerFps: gameRun.attackerFps,
           skillFile: gameRun.skillFile, reactions: scene.reactions } : {}) }
     })

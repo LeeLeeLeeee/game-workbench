@@ -11,8 +11,11 @@ const Directions = preload("directions.gd")
 const Assets = preload("assets.gd")
 const BakedEffects = preload("baked_effects.gd")
 const Judgment = preload("judgment_draw.gd")
+const Status = preload("status.gd")
+const StatusLook = preload("status_look.gd")
 const PROJECTILE_PICTURE_API := 1
 const TARGET_BODY_API := 1 # add_target reads options.body.
+const STATUS_API := 1 # A skill can put a status on whom it hits (combat.status, status.gd).
 # M38: baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
 ## 잔상: one copy of the character this often, each gone after this long (combat.trail).
@@ -105,6 +108,8 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	if options.has("floorY"): rules.floorY = options.floorY
 	var item_damage := _item_damage(options.get("item"))
 	if not item_damage.is_empty(): rules.itemDamage = item_damage
+	var status := Status.of_skill(combat)
+	if not status.is_empty(): rules.status = status
 	if not Core.validate_host(self): return false
 	_core = Core.new(self, rules)
 	_attacker = attacker
@@ -159,6 +164,9 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 		"clock":0,"age":0,"motion":resting,"reactions":{}}
 	if options.has("facing"): target.initialFacing = options.facing
 	if options.has("body"): target.body = options.body # The target whose health this one shares.
+	target.statusBody = options.get("status", Status.new_body(options.get("stopLimited", false)))
+	target.statusShared = options.has("status") # Then the one who gave it counts its time, takes its damage and draws it.
+	if options.has("takesStatus"): target.takesStatus = options.takesStatus
 	var defaults: Variant = asset.get("reactions")
 	var reactions: Dictionary = defaults.duplicate() if defaults is Dictionary else {}
 	var overrides: Variant = options.get("reactions")
@@ -168,7 +176,7 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 		if name is String:
 			var motion := Assets.motion(asset, name, motion_fps.get(name, fps))
 			if not motion.is_empty(): target.reactions[kind] = motion
-	_targets[id] = {"node":actor,"data":target,"motion":idle}
+	_targets[id] = {"node":actor,"data":target,"motion":idle,"sprite":actor if actor is Sprite2D or actor is AnimatedSprite2D else options.get("sprite")}
 	if options.has("hurtBoxY"): _core.rules.hurtBoxY[id] = options.hurtBoxY
 	state.targets.append(target)
 	return true
@@ -205,13 +213,17 @@ func target_hp(id: String) -> int:
 func set_target_hp(id: String, hp: int):
 	if _targets.has(id): _targets[id].data.hp = maxi(0, hp)
 
+## The status on the attacker itself (status.gd), which stops or slows its skills.
+func hold_status(body: Dictionary):
+	state.statusBody = body
+
 func can_act(id := "") -> bool:
 	if not _core: return false
 	if id.is_empty():
-		return state.time >= state.stopUntil and (state.casts.is_empty() or state.casts.back().ready)
+		return not Status.stops(state.get("statusBody", {})) and state.time >= state.stopUntil and (state.casts.is_empty() or state.casts.back().ready)
 	if not _targets.has(id): return false
 	var target: Dictionary = _targets[id].data
-	return target.hp > 0 and state.time >= maxi(target.stunUntil, target.stopUntil)
+	return target.hp > 0 and state.time >= maxi(target.stunUntil, target.stopUntil) and not Status.stops(target.statusBody)
 
 func cast(aim: Vector2) -> bool:
 	if _pending_fire or not can_act(): return false
@@ -282,6 +294,7 @@ func _step(input: Dictionary):
 		var id = event.targetId
 		if event.kind in ["hit", "block", "invincible"] and _targets.has(id):
 			hit_received.emit(_targets[id].node, event)
+		if event.kind == "status" and _targets.has(id): _show_status(_targets[id])
 		combat_event.emit(event)
 	for cast_state in casts:
 		var related := events.filter(func(event): return event.castId == cast_state.id)
@@ -305,6 +318,12 @@ func _step(input: Dictionary):
 	_baked.step(self, _core, state.time - 1, events)
 	_leave_ghost(current)
 	if draw_judgment: queue_redraw()
+
+func _show_status(link: Dictionary):
+	if link.data.statusShared or link.has("look") or not (link.sprite is Sprite2D or link.sprite is AnimatedSprite2D): return
+	link.look = StatusLook.new()
+	add_child(link.look)
+	link.look.setup(link.sprite, link.data.statusBody)
 
 ## combat.warn: where the attack on show will land. It is part of the game, unlike the judgment lines.
 func _show_warning():

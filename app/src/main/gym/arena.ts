@@ -6,6 +6,7 @@ import { idleMotion } from '../../shared/motionUse'
 import { DEFAULT_ARENA, deliveryOf, legacyArenaDelivery, simulateArena, type ArenaScene, type ArenaPlayResult } from '../../shared/arena'
 import { combatSceneProblems, type CombatScene, type CombatRunInput, type CombatRunResult } from '../../shared/combat'
 import { arenaRules } from '../../shared/arenaCombat'
+import { statusRule } from '../assets/statuses'
 import { parseBundle } from '../../shared/experiments'
 import type { ActionResult, CharacterView, MotionView } from '../../shared/types'
 import { findSkillMotion, type PlayBundle } from '../../shared/playAssets'
@@ -103,7 +104,7 @@ function stageArena(arena: ArenaInput, repo: string, engine: ArenaEngine, makeCh
   files.push(...installArenaRuntime(repo, dir, engine))
   const runScript = `res://${relative(game.path, dir).replaceAll('\\', '/')}/runtime.gd`
   writeFileSync(join(dir, 'launch.gd'), `extends SceneTree\nfunc _initialize():\n\troot.add_child.call_deferred(load("${runScript}").new())\n`)
-  const payload = { version: modern ? 2 : 1, ...(modern ? { rules: arenaRules(game.view ?? 'side', scene, target) } : {}), bundle, skill, scene: scene.arena, durations, art, map: map?.presentation?.kind === 'map' ? map.presentation.data : null, files, cases, resultPath: join(dir, 'result.json') }
+  const payload = { version: modern ? 2 : 1, ...(modern ? { rules: { ...arenaRules(game.view ?? 'side', scene, target), ...statusRule(game.path, bundle.skill) } } : {}), bundle, skill, scene: scene.arena, durations, art, map: map?.presentation?.kind === 'map' ? map.presentation.data : null, files, cases, resultPath: join(dir, 'result.json') }
   writeFileSync(join(dir, 'input.json'), JSON.stringify(payload, null, 2))
   installArenaRuntime(repo, sceneDir, engine)
   writeFileSync(join(sceneDir, 'launch.gd'), 'extends SceneTree\nfunc _initialize():\n\troot.add_child.call_deferred(load("res://gym/workbench_arena/runtime.gd").new())\n')
