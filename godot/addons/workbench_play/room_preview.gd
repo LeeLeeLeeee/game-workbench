@@ -171,6 +171,25 @@ class HeadRoom extends Node:
 			camera.offset.y = lift
 			camera.force_update_scroll()
 
+## Holds the picture of a hand on a body in a room sorted by y: drawn where it is, sorted just in front of the body.
+class InFront extends Node2D:
+	var room: Node2D
+	var body: Node2D
+	var ahead: float
+	var holder := Node2D.new()
+
+	func _init() -> void:
+		process_priority = 100 # After the fight moved both.
+		add_child(holder)
+
+	func _process(_delta: float) -> void:
+		var hand: Node2D = get_parent()
+		var sort: float = room._actor_sort(hand)
+		if is_instance_valid(body):
+			sort = maxf(sort, room._actor_sort(body) + ahead)
+		position.y = sort - hand.position.y
+		holder.position.y = -position.y
+
 ## Translate a root-window point to world coordinates, including letterboxing and the game camera.
 func screen_to_game(window_position: Vector2) -> Vector2:
 	if pixel_screen == null:
@@ -179,7 +198,8 @@ func screen_to_game(window_position: Vector2) -> Vector2:
 	return pixel_screen.world.get_canvas_transform().affine_inverse() * viewport_position
 
 ## Draws one character of the room at its mark. Empty when its picture cannot be read.
-func _place_actor(mark: Dictionary, id: String, data: Dictionary) -> Dictionary:
+## body: the actor this one is a hand of (character_settings.gd parts), the ahead-th in front of it.
+func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D = null, ahead := 0) -> Dictionary:
 	var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
 	if asset.is_empty():
 		return {}
@@ -228,11 +248,20 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary) -> Dictionary:
 	# In a side room the hero is drawn over the enemies, or a big one would hide them. What stands in front stays there.
 	var order := HERO_ORDER if room.view == "side" and mark.tag == "player" else int(mark.order)
 	var actor: Node2D = sprite
-	if heights:
+	var sorted: bool = body != null and room.view != "side"
+	if heights or sorted:
 		# A room with heights: the root keeps the ground point, the picture is lifted (design.md 7-7).
 		actor = Node2D.new()
 		actor.name = mark.asset
-		actor.add_child(sprite)
+		if sorted:
+			var front := InFront.new()
+			front.room = room
+			front.body = body
+			front.ahead = 0.01 * ahead
+			front.holder.add_child(sprite)
+			actor.add_child(front)
+		else:
+			actor.add_child(sprite)
 		actor.position = Vector2(mark.at[0], mark.at[1])
 		room.add_actor(actor, order, sprite)
 	else:
@@ -250,7 +279,44 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary) -> Dictionary:
 		held.setup(sprite, folder.path_join("asset.json"), folder.get_base_dir().path_join(weapon).path_join("item.json"))
 	links.offer_player(actor, mark, asset)
 	return {"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
-		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet}
+		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet,
+		"parts": _place_parts(mark, id, data, actor) if body == null and mark.tag in SideFight.ENEMY_TAGS else []}
+
+## The hands a person put on this enemy or boss. The room keeps only the body: their pictures come from their own
+## folders beside the body's. An older fight add-on would count one hit twice, so there only the body stands.
+func _place_parts(mark: Dictionary, id: String, data: Dictionary, body: Node2D) -> Array:
+	var placed := []
+	var parts: Array = character_settings.get(mark.asset, {}).get("parts", [])
+	if parts.is_empty() or not ResourceLoader.exists(SideFight.PLAY) or not load(SideFight.PLAY).get_script_constant_map().has("TARGET_BODY_API"):
+		return placed
+	var left: bool = mark.get("facing", "right") == "left"
+	for part: Dictionary in parts:
+		if part.character == mark.asset:
+			continue
+		if not data.actorAssets.has(part.character):
+			var asset := _registered_picture(data.actorAssets[mark.asset].file.get_base_dir().get_base_dir().path_join(part.character))
+			if asset.is_empty():
+				push_warning("Cannot read the hand of %s: %s" % [mark.asset, part.character])
+				continue
+			data.actorAssets[part.character] = asset
+		var from := Vector2(-part.at[0] if left else part.at[0], part.at[1]) * float(mark.scale)
+		var hand := _place_actor({"asset": part.character, "at": [mark.at[0] + from.x, mark.at[1] + from.y], "tag": mark.tag, "scale": mark.scale,
+			"order": mark.order, "facing": "left" if left != part.has("facing") else "right"}, "%s/%d" % [id, placed.size()], data, body, placed.size() + 1)
+		if not hand.is_empty():
+			hand.part = part
+			placed.append(hand)
+	return placed
+
+## The picture a character stands in and its size, as the app writes them into a room (roomResources.ts actorAssets).
+static func _registered_picture(folder: String) -> Dictionary:
+	var motions := Directions.available_motions(CharacterMotion._read(folder.path_join("asset.json")).get("motions"), folder)
+	var name := Directions.idle_name(motions)
+	if name.is_empty() and not motions.is_empty():
+		name = "기준그림" if motions.has("기준그림") else motions.keys()[0]
+	var entry: Dictionary = motions.get(name, {})
+	var width := CharacterMotion._positive_int(entry.get("frameWidth"))
+	var height := CharacterMotion._positive_int(entry.get("frameHeight"))
+	return {"file": folder.path_join(name + ".png"), "size": [width, height], "anchor": [width / 2, height]} if width > 0 and height > 0 else {}
 
 ## An enemy that comes in while the room is played (room_spawns.gd).
 func add_enemy(mark: Dictionary, id: String, data: Dictionary) -> void:
