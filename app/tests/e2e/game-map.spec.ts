@@ -100,6 +100,20 @@ const played = () => app!.evaluate(({ ipcMain }) => {
 })
 const scenes = () => app!.evaluate(() => (globalThis as unknown as { played: string[] }).played)
 
+test('W176: an opened room shows down to its floor', async () => {
+  await launch()
+  await blankRoom()
+  await stage().locator('.gm-room').first().click()
+  await menu().getByRole('button', { name: '방 열기' }).click()
+  const view = page.locator('.room-stage')
+  const board = view.locator('.room-board')
+  await expect(board).toBeVisible()
+  await expect.poll(async () => {
+    const [v, b] = [(await view.boundingBox())!, (await board.boundingBox())!]
+    return b.y >= v.y && b.y + b.height <= v.y + v.height
+  }).toBe(true)
+})
+
 test('makes two rooms, joins their doors by dragging and puts both in the game with one press', async () => {
   await launch()
   await expect(stage().getByText('아직 방이 없습니다')).toBeVisible()
