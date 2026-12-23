@@ -6,7 +6,7 @@ import { DEFAULT_TILE_SIZE, gameReferenceHeight, type CameraView } from '../../s
 import { readAssetInfo } from '../assets/layout'
 import { readPalette } from '../assets/scan'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
-import { roomViewport } from '../maker/roomEditor'
+import { roomViewport } from '../maker/projectScreen'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { isRecord, readSettings } from '../workbench'
 import { readLibraryInfo } from './library'

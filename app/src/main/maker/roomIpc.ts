@@ -23,7 +23,8 @@ import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, gameScreen, importRoomPicture, incomingExitIds, keepRoomDraft, makeRoomScene, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, importRoomPicture, incomingExitIds, keepRoomDraft, makeRoomScene, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { gameScreen } from './projectScreen'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())

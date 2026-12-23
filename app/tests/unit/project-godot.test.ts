@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { withScreenSize } from '../../src/main/config'
 import { gameWindowSize } from '../../src/main/infra/gameWindow'
 import { projectSection, projectValue } from '../../src/main/infra/projectGodot'
-import { gameClearColor, roomViewport } from '../../src/main/maker/roomEditor'
+import { gameClearColor, roomViewport } from '../../src/main/maker/projectScreen'
 import { projectMainScene } from '../../src/main/maker/roomMainScene'
 
 vi.mock('electron', () => ({ app: {}, dialog: {}, ipcMain: { handle: vi.fn() }, shell: {} }))
