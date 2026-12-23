@@ -73,7 +73,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   if (route.view === 'rooms') return <GameMapScreen key={gameId} gameId={gameId} onOpen={openRoom} onCreate={() => onRoute({ view: 'new-room', roomList: true })}
     onCharacter={(name) => onRoute({ view: 'registered', name, location: null, roomList: true })}
     onGameScreen={() => onRoute({ view: 'game-screen', roomList: true })} />
-  if (route.view === 'game-screen') return <GameScreenEditor key={gameId} gameId={gameId} onBack={rooms} />
+  if (route.view === 'game-screen') return <GameScreenEditor key={gameId} gameId={gameId} onBack={rooms} onOpen={openRoom} />
   if (route.view === 'new-room') return <NewRoom key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')} onBack={rooms}
     onImport={() => aixelImport(null, '방에 쓸 재료를 가져오세요.', '새 방으로 돌아가기')}
     onOpen={openRoom}

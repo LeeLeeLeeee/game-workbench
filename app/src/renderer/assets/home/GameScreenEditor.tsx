@@ -5,6 +5,9 @@ import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { ScreenHeader } from '../../ui/ScreenHeader'
+import { useRoomsPlay } from '../maker/useRoomsPlay'
+import { useAssetOverview } from './AssetsHome'
+import { roomsOf } from './RoomList'
 import './GameScreenEditor.css'
 
 const LABELS = { health: '체력', boss: '보스 막대', coin: '돈', key: '열쇠', minimap: '미니맵', damageNumbers: '피해 숫자' }
@@ -91,12 +94,16 @@ function roomPicture(room: GameMapRoom, screen: Point) {
   return { left: screen[0] / 2 + (at[0] - center[0]) * zoom, top: screen[1] / 2 + (at[1] - center[1]) * zoom, width: size[0] * zoom, height: size[1] * zoom }
 }
 
-export function GameScreenEditor({ gameId, onBack }: { gameId: string; onBack: () => void }) {
+export function GameScreenEditor({ gameId, onBack, onOpen }: {
+  gameId: string; onBack: () => void; onOpen: (room: { name: string; registered: boolean; draft?: boolean }) => void
+}) {
+  const { overview } = useAssetOverview(gameId)
   const [map, setMap] = useState<GameMap | null>(null)
   const [layout, setLayout] = useState<GameScreen | null>(null)
   const [roomId, setRoomId] = useState('')
   const [picture, setPicture] = useState<string | null>(null)
   const [problem, setProblem] = useState('')
+  const [notice, setNotice] = useState('')
   const [icons, setIcons] = useState<IconOption[]>([])
   const [images, setImages] = useState<Record<string, string | null>>({})
   const [iconPicker, setIconPicker] = useState(false)
@@ -117,6 +124,19 @@ export function GameScreenEditor({ gameId, onBack }: { gameId: string; onBack: (
   const screen = map?.screen ?? [480, 270]
   const room = map?.rooms.find(room => room.name === roomId)
   const shown = live ?? layout
+
+  const play = useRoomsPlay({
+    gameId, available: !!map?.rooms.some(({ layout, inGame }) => layout || inGame), blocked: saving ? '배치를 저장하는 중' : '',
+    onRoomsChanged: () => { void window.wb.makerMap(gameId).then(setMap, reason => setProblem(message(reason))) },
+    onOpen: name => onOpen((overview && roomsOf(overview).find(row => row.name === name)) ??
+      { name, registered: !!map?.rooms.find(room => room.name === name)?.inGame }),
+    onNotice: setNotice
+  })
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 6000)
+    return () => clearTimeout(timer)
+  }, [notice])
 
   useEffect(() => {
     let active = true
@@ -319,7 +339,9 @@ export function GameScreenEditor({ gameId, onBack }: { gameId: string; onBack: (
         <Button variant="segment" aria-expanded={roomPicker} onClick={() => setRoomPicker(!roomPicker)}>{room?.title ?? '방 고르기'}</Button>
         {roomPicker && <div className="gs-room-options" aria-label="미리 볼 방">{map.rooms.map(room =>
           <Button key={room.name} variant="segment" onClick={() => { setRoomId(room.name); setRoomPicker(false) }}>{room.title}</Button>)}</div>}
-      </div>} />
+      </div>} primary={play.button} />
+    {play.dialog}
+    {notice && <p className="gs-notice" role="status">{notice}</p>}
     {problem && <p className="gs-problem" role="alert">{problem}</p>}
     <div className="gs-stage" ref={stage}>
       <div className="gs-frame" ref={frame} style={{ width: screen[0] * scale, height: screen[1] * scale }}

@@ -113,7 +113,8 @@
 .gs-card.minimap i { color: #ffd078; text-shadow: -9px 4px #9c84ac, 9px 4px #9c84ac; }
 .gs-card.damageNumbers i { color: #ffe7a5; font-size: 20px; }
 .gs-hint { margin: 0; color: #a8a5b0; font-size: 12px; }
-.gs-problem { margin: 0; padding: 8px 16px; color: #ffd49a; background: #382a25; }
+.gs-notice, .gs-problem { margin: 0; padding: 8px 16px; }
+.gs-problem { color: #ffd49a; background: #382a25; }
 .gs-icon-picker, .gs-room-picker { position: relative; }
 .gs-icon-options, .gs-room-options {
   position: absolute;

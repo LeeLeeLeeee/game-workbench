@@ -3,13 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMap, type GameMapDoor, type GameMapEdit, type GameMapEnd, type GameMapRoom } from '../../../shared/maker/gameMap'
 import { ROOM_FIRST_PUBLISH_NOTICE } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
-import type { RoomsPlay } from '../../../shared/maker/roomVersions'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { errorText } from '../../input'
 import { Button, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import { GameCodeHandoff } from '../GameCodeHandoff'
-import { PlayStops } from '../maker/PlayStops'
+import { useRoomsPlay } from '../maker/useRoomsPlay'
 import { useAssetOverview, useThumb } from './AssetsHome'
 import { labelForRoom, ROOM_FILTERS, roomsOf, viewName, type RoomFilter, type RoomRow } from './RoomList'
 import './game-map.css'
@@ -151,7 +150,6 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
-  const [stops, setStops] = useState<Extract<RoomsPlay, { ok: false }> | null>(null)
   const [chosen, setChosen] = useState<{ scene: string; edit: Extract<GameMapEdit, { kind: 'start' }> } | null>(null)
   const [pick, setPick] = useState<string | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -269,6 +267,10 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
   }
 
   const open = (name: string, registered = false) => onOpen(rows.get(name) ?? { name, registered: registered || !!roomOf(name)?.inGame })
+  const play = useRoomsPlay({
+    gameId, available: rooms.some(({ layout, inGame }) => !!(layout || inGame)), blocked: busy,
+    onRoomsChanged: load, onOpen: open, onNotice: setNotice
+  })
   async function link(from: { room: string; exit: string }, to: GameMapEnd): Promise<void> {
     const ways = roomOf(from.room)?.layout?.doors.find(({ id }) => id === from.exit)?.links.length ?? 0
     await change({ kind: 'link', from, to }, ways ? '판마다 둘 중 하나로 갑니다' : '오가는 길을 이었습니다')
@@ -290,23 +292,6 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
       if (!map?.problem) await change({ kind: 'place', rooms: { ...placed, [made.room]: place } }, `「${room.title}」을 만들었습니다`)
       if (door) await change({ kind: 'link', from: door, to: { room: made.room, side } }, '새 방을 만들어 이었습니다')
       setPick(made.room)
-    } catch (reason) { setNotice(errorText(reason)) } finally { setBusy('') }
-  }
-  async function play(skip?: string[]): Promise<void> {
-    setStops(null)
-    setNotice('')
-    setBusy('방을 게임에 넣는 중')
-    try {
-      const result = await window.wb.makerRoomsPlay(gameId, undefined, skip)
-      load()
-      if (!result.ok) {
-        if (result.stopped.length) setStops(result)
-        else setNotice(result.message)
-        return
-      }
-      setBusy('Godot을 여는 중')
-      const opened = await window.wb.playGodotScene(gameId, result.scene)
-      setNotice(opened.ok ? result.notes.join(' ') : opened.message ?? 'Godot 장면 열기 실패')
     } catch (reason) { setNotice(errorText(reason)) } finally { setBusy('') }
   }
   async function saveScreen(size: Point): Promise<void> {
@@ -533,7 +518,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
         </div>
         <Button variant="segment" onClick={onGameScreen}>게임 화면</Button>
         <GameCodeHandoff key={gameId} gameId={gameId} /></>}
-      primary={<Button variant="primary" disabled={!!busy || !rooms.some(({ layout, inGame }) => layout || inGame)} onClick={() => void play()}>{busy || 'Godot에서 해 보기'}</Button>} />
+      primary={play.button} />
     {map?.ownScene !== undefined && <p className="gm-strip" role="status"><b>이 게임은 코드가 정합니다.</b> 여기서 정한 값은 게임에 나오지 않을 수 있습니다. 위의 「코드 AI에게 보낼 글」을 복사해 코드 AI에게 보내세요.</p>}
     <div className="gm-addon"><PlayAddonUpdate gameId={gameId} install={false} addon={addon} /></div>
     {map?.problem && <p className="gm-strip gm-problem" role="alert">{map.problem}</p>}
@@ -698,8 +683,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
         <button type="button" aria-label="크게" onClick={() => zoomBy(1.25)}>＋</button>
       </div>
     </section>
-    {stops && <PlayStops gameId={gameId} play={stops} onClose={() => setStops(null)} onOpen={(room) => open(room)}
-      onSkip={() => void play(stops.stopped.map(({ room }) => room))} />}
+    {play.dialog}
     {chosen && <ChosenStart scene={chosen.scene} onClose={() => setChosen(null)} onChange={() => {
       setChosen(null)
       void change({ ...chosen.edit, replaceChosen: true })

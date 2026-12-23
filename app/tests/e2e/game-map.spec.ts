@@ -175,6 +175,14 @@ test('asks first when a room was edited in the game, and puts none in', async ()
   await dialog.getByRole('button', { name: '취소' }).click()
   expect(files()).toEqual(before)
   expect(await scenes()).toHaveLength(1)
+
+  await page.getByRole('button', { name: '게임 화면', exact: true }).click()
+  const editor = page.getByRole('region', { name: '게임 화면', exact: true })
+  await editor.getByRole('button', { name: 'Godot에서 해 보기' }).click()
+  await expect(dialog).toContainText('새 방 2')
+  await dialog.getByRole('button', { name: '이 방 빼고 해 보기' }).click()
+  await expect.poll(scenes).toEqual(Array(2).fill('res://generated/rooms/room/published.tscn'))
+  expect(readFileSync(join(registeredRoomPath(game, 'room_2'), 'map-ground.png'), 'utf8')).toBe('edited')
 })
 
 test('sets the campfire, the start and the screen on the map, and does it all with the keyboard', async () => {
