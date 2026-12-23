@@ -36,6 +36,15 @@ function readIndexForWrite(game: string, room: string): RoomVersionsFile {
   return parseRoomVersions(raw)
 }
 
+const unreadableChecks = '이 방의 점검 기록(room-checks.json)을 읽을 수 없어 기록을 바꾸지 않았습니다. 그 파일을 고치거나 옮긴 뒤 다시 하세요.'
+
+function readChecksForWrite(game: string, room: string): RoomChecksFile {
+  let raw: unknown
+  try { raw = readJsonOptional(checksPath(game, room)) } catch { throw new Error(unreadableChecks) }
+  if (raw !== undefined && (!isRecord(raw) || raw.schemaVersion !== 1 || !Array.isArray(raw.checks))) throw new Error(unreadableChecks)
+  return parseRoomChecks(raw)
+}
+
 /** Numbers of the stored rooms, `<n>.json`, which outlive an index that was lost or never written. */
 function snapshotVersions(game: string, room: string): number[] {
   const folder = resolveInside(game, roomVersionsFolder(room))
@@ -94,7 +103,7 @@ export function markRoomCheck(game: string, room: string, version: number, mark:
   }
   if (!isRecord(mark)) throw new Error('남길 기록을 읽을 수 없습니다.')
   // Read again right before writing, so a record of another version is not lost.
-  const file = readRoomChecks(game, room)
+  const file = readChecksForWrite(game, room)
   const previous = file.checks.find((check) => check.version === version)
   const next: RoomPlayCheck = { ...previous, version }
   if ('opened' in mark) next.sceneOpenedAt = now

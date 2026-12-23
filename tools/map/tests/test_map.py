@@ -373,6 +373,46 @@ def test_campfire_stays_when_the_room_picture_is_made_again(map_dir):
     assert read(map_dir / "05-map/placement.json")["rest"] == [48, 64]
 
 
+def test_editor_only_choices_stay_when_the_room_picture_is_made_again(map_dir):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    placement = read(path)
+    kept = placement["terrains"][0]["id"]
+    details = {"hidden": [{"tileset": "ground", "terrain": kept, "place": "inside", "at": [1, 1]}],
+               "pinned": [{"tileset": "ground", "terrain": kept, "piece": "stone", "at": [2, 1]}]}
+    editor = {"unusedWallSets": ["old_wall"], "nextOrder": 7, "resizeChanges": [{"added": [2, 0], "anchor": [0, 0]}],
+              "doodleApplied": {"ref": {"revision": 1}, "manifestSha256": "0" * 64, "pass": [], "exits": []}}
+    # The app cannot open a room whose decoration names a terrain the room no longer has.
+    gone = {"tileset": "ground", "terrain": "gone", "place": "inside", "at": [3, 1]}
+    status.write_json_atomic(path, {**placement, **editor, "terrainDetailEdits": {**details, "hidden": [*details["hidden"], gone]}})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+
+    assert map_tool.run(map_dir, no_props=True) == 0
+    work, output = read(path), read(map_dir / "map.json")
+    assert work["terrainDetailEdits"] == output["terrainDetailEdits"] == details
+    assert {key: work.get(key) for key in editor} == editor
+    assert not editor.keys() & output.keys()
+
+
+def test_tileset_taken_out_of_the_room_stays_out_when_the_picture_is_made_again(map_dir):
+    finished_tileset(map_dir, "ground")
+    settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    placement = read(path)
+    assert [link["name"] for link in placement["tilesets"]] == ["ground"]
+    status.write_json_atomic(path, {**placement, "tilesets": [], "unusedTilesets": ["ground"]})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(path)["unusedTilesets"] == ["ground"]
+    assert read(path)["tilesets"] == read(map_dir / "map.json")["tilesets"] == []
+
+
 @pytest.mark.parametrize("low", [True, False])
 def test_quarter_front_wall_preference_survives_redo_before_painting_walls(map_dir, low):
     settings(map_dir, {**SETTINGS, "view": "quarter"})

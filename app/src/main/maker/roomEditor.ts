@@ -15,6 +15,7 @@ import type { ActionResult, GameEntry } from '../../shared/contracts/shell'
 import { GAME_GENRES } from '../../shared/gameGenre'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
+import { readTerrainDetailEdits, type DetailSite, type PinnedDetail } from '../../shared/maker/terrainDetail'
 import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
@@ -551,6 +552,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.rest, b.rest) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
+    isDeepStrictEqual(readTerrainDetailEdits(a.terrainDetailEdits, b.size), readTerrainDetailEdits(b.terrainDetailEdits, b.size)) &&
     (a.brightness ?? 100) === (b.brightness ?? 100) && a.backdrop === b.backdrop
 }
 
@@ -946,7 +948,7 @@ function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean 
     const destination = placement.exits.find(({ id }) => id === link.exit)
     if (!destination || destination.end || exitLinks(destination).length) return false
     destination.link = { room: source.name, exit: exit.id, roomTitle: roomLinkTitle(game, source) }
-    writeJsonAtomic(target.placement, placement)
+    writeJsonAtomic(target.placement, keepLegacyShadowFields(placement, readJsonOptional(target.placement)))
     return true
   })
 }
@@ -977,7 +979,7 @@ function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { 
           paired.push({ exit: mine.id, link: { room: name, exit: exit.id, roomTitle: roomLinkTitle(game, target) } })
           changed = true
         }
-        if (changed) writeJsonAtomic(target.placement, placement)
+        if (changed) writeJsonAtomic(target.placement, keepLegacyShadowFields(placement, readJsonOptional(target.placement)))
       })
     } catch { /* A room that cannot be read keeps its waiting link. */ }
   }
@@ -1019,7 +1021,7 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
           const to = link.room === source.name && link.exit !== undefined ? renames.get(link.exit) : undefined
           if (to) link.exit = to
         }
-        writeJsonAtomic(target.placement, placement)
+        writeJsonAtomic(target.placement, keepLegacyShadowFields(placement, readJsonOptional(target.placement)))
         // In the game at all, whatever its copy there links to (review 1): putting in only this room breaks the pair.
         const inGame = data.inGame !== undefined
         renamed.push(...found.map((exit) => ({ room: name, exit, inGame })))
@@ -1356,6 +1358,15 @@ function reapply<T>(base: T[], draft: T[], current: T[], key: (value: T) => stri
   for (const id of before.keys()) if (!after.has(id)) result.delete(id)
   for (const [id, value] of after) if (!equal(before.get(id), value)) result.set(id, value)
   return [...result.values()]
+}
+
+type TerrainDetailEntry = { kind: 'hidden'; value: DetailSite } | { kind: 'pinned'; value: PinnedDetail }
+function terrainDetails({ terrainDetailEdits: edits }: RoomPlacement): [string, TerrainDetailEntry][] {
+  return [
+    ...(edits?.hidden ?? []).map((value) => ({ kind: 'hidden' as const, value })),
+    ...(edits?.pinned ?? []).map((value) => ({ kind: 'pinned' as const, value }))
+  ].map((entry) => [JSON.stringify([entry.kind, entry.value.tileset, entry.value.terrain,
+    entry.kind === 'hidden' ? entry.value.place : entry.value.piece, ...entry.value.at]), entry])
 }
 
 /** Match unchanged instances first, then use an asset name only when one unmatched pair remains. */
@@ -1696,6 +1707,21 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   }
   let rest = current.rest
   mergeItem('rest', '모닥불', base.rest, current.rest, placement.rest, (at) => at.join(', '), (value) => { rest = value })
+  let lowFrontWalls = !!current.lowFrontWalls
+  mergeItem('lowFrontWalls', '앞벽', !!base.lowFrontWalls, lowFrontWalls, !!placement.lowFrontWalls,
+    (low) => low ? '낮게' : '높게', (value) => { lowFrontWalls = !!value })
+  // Each hidden or pinned piece is its own edit. One whose cell another window painted goes with the old terrain, as painting does.
+  const details = new Map(terrainDetails(current).filter(([, { value: { at: [x, y] } }]) => terrain[y][x] === current.terrain[y][x]))
+  const [oldDetails, draftDetails] = [new Map(terrainDetails(base)), new Map(terrainDetails(placement))]
+  for (const [key, entry] of new Map([...oldDetails, ...draftDetails])) {
+    const id = `detail:${key}`
+    const [x, y] = entry.value.at
+    if (oldDetails.has(key) === draftDetails.has(key) || recovered.has(id) ||
+        conflicts.some((open) => open.id === `terrain:${mapCellKey({ x, y })}`)) continue
+    if (!draftDetails.has(key)) details.delete(key)
+    else if (terrain[y][x] === placement.terrain[y][x]) details.set(key, entry)
+    recovered.add(id)
+  }
   const pictures = new Map((current.pictures ?? []).map((picture) => [picture.id, picture]))
   const draftPictures = new Map((placement.pictures ?? []).map((picture) => [picture.id, picture]))
   const basePictures = new Map((base.pictures ?? []).map((picture) => [picture.id, picture]))
@@ -1739,6 +1765,16 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   if (backdrop) next.backdrop = backdrop
   if (rest) next.rest = rest
   else delete next.rest
+  if (lowFrontWalls !== !!current.lowFrontWalls) {
+    if (lowFrontWalls) next.lowFrontWalls = true
+    else delete next.lowFrontWalls
+  }
+  const detailEdits = readTerrainDetailEdits({
+    hidden: [...details.values()].flatMap((entry) => entry.kind === 'hidden' ? [entry.value] : []),
+    pinned: [...details.values()].flatMap((entry) => entry.kind === 'pinned' ? [entry.value] : [])
+  }, next.size)
+  if (detailEdits) next.terrainDetailEdits = detailEdits
+  else delete next.terrainDetailEdits
   if (!recovered.has('settings')) {
     const before = new Map(base.terrains.map((entry) => [entry.id, entry]))
     const edited = new Map(placement.terrains.map((entry) => [entry.id, entry]))
