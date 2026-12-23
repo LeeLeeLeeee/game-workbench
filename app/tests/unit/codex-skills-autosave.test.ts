@@ -29,6 +29,7 @@ vi.mock('react', () => ({
     })
   }
 }))
+import { flushPendingSaves } from '../../src/renderer/wb/pendingSaves'
 import { saveText, useAutosave, type SaveState } from '../../src/renderer/skills/autosave'
 
 let version: string, dirty: boolean, problems: number
@@ -111,6 +112,34 @@ describe('independent autosave lifecycle and races', () => {
     render(); await vi.advanceTimersByTimeAsync(399)
     unmount(); hooks.slots = []
     await vi.advanceTimersByTimeAsync(1000)
+    expect(save).toHaveBeenCalledOnce()
+  })
+  it('sends a failed save once more on leaving, with the newest value', async () => {
+    save = vi.fn().mockResolvedValueOnce({ ok: false, message: 'disk full' }).mockResolvedValue({ ok: true, id: 'skill-1' })
+    render(); await vi.advanceTimersByTimeAsync(400)
+    unmount(); hooks.slots = []
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+  it('does not send a failed save on leaving once the edit was taken back or made invalid', async () => {
+    save = vi.fn().mockResolvedValue({ ok: false, message: 'disk full' })
+    render(); await vi.advanceTimersByTimeAsync(400)
+    dirty = false; render()
+    unmount(); hooks.slots = []
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(save).toHaveBeenCalledOnce()
+  })
+  it('the app closing writes the waiting edit at once and waits for it', async () => {
+    const written = deferred<PlaySaveResult>()
+    save = vi.fn(() => written.promise)
+    render()
+    let closed = false
+    const flushed = flushPendingSaves().then(() => { closed = true })
+    expect(save).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(closed).toBe(false)
+    written.resolve({ ok: true, id: 'skill-1' })
+    await flushed
     expect(save).toHaveBeenCalledOnce()
   })
 })

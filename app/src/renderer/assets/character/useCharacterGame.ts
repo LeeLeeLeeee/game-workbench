@@ -3,6 +3,7 @@ import { readCharacterSettings, type CharacterGame, type CharacterSettings, type
 import type { CharacterRow, CharacterView, PlayAssetList } from '../../../shared/types'
 import { isCharacter } from '../../../shared/maker/kinds'
 import { errorText } from '../../input'
+import { usePendingSave } from '../../wb/pendingSaves'
 import { dataUrlToBlob } from '../sprite'
 import { edgeColor, type Backdrop } from './stagePicture'
 
@@ -33,6 +34,7 @@ export function useCharacterGame(gameId: string, character: string): CharacterSa
   const settings = useRef<CharacterSettings>({})
   const saving = useRef(Promise.resolve())
   const pending = useRef(0)
+  usePendingSave(() => saving.current)
 
   const load = useCallback(async (): Promise<void> => {
     if (pending.current) return

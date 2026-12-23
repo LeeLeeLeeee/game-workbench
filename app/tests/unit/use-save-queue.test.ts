@@ -2,6 +2,7 @@
 // written after 400 ms of quiet, saves run one after another, leaving writes what still waits, and the state says
 // 저장 중 / 저장됨 / 실패. Runs with a small React stand-in (no DOM) and fake timers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPendingSaves } from '../../src/renderer/wb/pendingSaves'
 import { useSaveQueue } from '../../src/renderer/wb/useSaveQueue'
 
 type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
@@ -89,5 +90,36 @@ describe('useSaveQueue', () => {
     for (const s of hooks.slots) s.cleanup?.()
     await settle()
     expect(writes).toEqual(['kept'])
+  })
+
+  it('the app closing writes what waits; once the screen closed and its save is done nothing is left to wait for', async () => {
+    const writes: string[] = []
+    render().schedule(async () => { writes.push('a') })
+    await flushPendingSaves()
+    expect(writes).toEqual(['a'])
+    render().schedule(async () => { writes.push('b') })
+    for (const slot of hooks.slots) slot.cleanup?.()
+    await settle()
+    expect(writes).toEqual(['a', 'b'])
+    await flushPendingSaves()
+    expect(writes).toEqual(['a', 'b'])
+  })
+
+  it('flush sends a failed save again until it goes through or is discarded', async () => {
+    let fail = true
+    const job = vi.fn(async () => { if (fail) throw new Error('disk full') })
+    render().schedule(job)
+    await expect(render().flush()).rejects.toThrow('disk full')
+    await expect(render().flush()).rejects.toThrow('disk full')
+    fail = false
+    await render().flush()
+    await render().flush()
+    expect(job).toHaveBeenCalledTimes(3)
+    fail = true
+    render().schedule(job)
+    await expect(render().flush()).rejects.toThrow('disk full')
+    render().discard()
+    await render().flush()
+    expect(job).toHaveBeenCalledTimes(4)
   })
 })

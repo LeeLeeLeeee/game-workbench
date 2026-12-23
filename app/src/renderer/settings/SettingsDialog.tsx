@@ -7,6 +7,7 @@ import type { GameSettings, PalettePickResult, SettingsView } from '../../shared
 import { errorText } from '../input'
 import { Button, Icon, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
+import { flushPendingSaves } from '../wb/pendingSaves'
 import { useSaveQueue } from '../wb/useSaveQueue'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
@@ -196,8 +197,17 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     assetFolderRef.current?.focus()
   }, [focusAssetFolder, fieldsReady])
 
+  /** What a second press does, once a save failed: that button pressed again goes on without saving. An edit takes it back. */
+  const refused = useRef<string | null>(null)
+  const edited = (): void => {
+    if (refused.current === null) return
+    refused.current = null
+    setGameProblem(null)
+  }
+
   const update = (patch: Partial<Form>): void => {
     if (!form) return
+    edited()
     setForm(current => current && { ...current, ...patch })
     unsaved.current = { ...unsaved.current, ...patch }
     save.schedule(async () => {
@@ -215,6 +225,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   }
 
   const updateMake = (next: MakeForm): void => {
+    edited()
     setMake(next)
     if (tileSizeProblem(next) || heightProblem(next) || thicknessProblem(next)) return
     makeSave.schedule(async () => {
@@ -285,8 +296,22 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     savedGodotPath.current = picked
   }
 
+  const settled = async (again: string): Promise<boolean> => {
+    if (refused.current === again) {
+      save.discard()
+      makeSave.discard()
+      return true
+    }
+    const results = await Promise.allSettled([commitGodotPath(), save.flush(), makeSave.flush()])
+    const failure = results.find((result) => result.status === 'rejected')
+    if (!failure) return true
+    refused.current = again
+    setGameProblem(`저장하지 못했습니다. ${errorText(failure.reason)} ${again}`)
+    return false
+  }
+
   const pickGamePath = (): Promise<void> => changeGame(async () => {
-    await Promise.allSettled([save.flush(), makeSave.flush()]) // pending edits belong to the current folder
+    if (!await settled('다시 누르면 저장하지 않고 폴더를 바꿉니다.')) return // pending edits belong to the current folder
     const picked = await window.wb.pickGamePath(gameId)
     if (!picked) return
     if ('problem' in picked) {
@@ -319,9 +344,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   const [visitedExport, setVisitedExport] = useState(false)
   const close = (): void => {
     void changeGame(async () => {
-      await commitGodotPath()
-      await Promise.allSettled([save.flush(), makeSave.flush()])
-      onClose()
+      if (await settled('다시 닫으면 저장하지 않고 닫습니다.')) onClose()
     })
   }
   const selectTab = (next: SettingsTab): void => {
@@ -432,7 +455,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 className="input mono"
                 value={godotPath}
                 title={godotPath}
-                onChange={(e) => setGodotPath(e.target.value)}
+                onChange={(e) => { edited(); setGodotPath(e.target.value) }}
                 onBlur={() => void commitGodotPath().catch((error: unknown) => setGameProblem(errorText(error)))}
               />
               <Button onClick={() => void changeGame(pickGodotPath)}>파일 고르기</Button>
@@ -570,7 +593,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
       {view && form && visitedExport && <div className="settings-grid" hidden={help || tab !== 'export'}>
         <GameExport key={gameId + ':' + view.path} gameId={gameId} active={tab === 'export' && !editingRoom}
           onOpenRoom={(name, registered) => void changeGame(async () => {
-            await Promise.all([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()])
+            await flushPendingSaves()
             onOpenRoom(name, registered)
           })} />
         <ExportExclusions key={view.path} gameId={gameId} />

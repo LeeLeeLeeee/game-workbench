@@ -20,6 +20,7 @@ import { lightRoomImage, mixRoomLight, roomBackdrop, roomLights, roomLit, roomOu
 import { newPropChange, propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
+import { registerPendingSave } from '../../wb/pendingSaves'
 import { Button, Icon, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
 import { RoomExitConditionFields, RoomExitEnd, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, RoomThumb, type RoomAsset } from './RoomPlacementPanel'
@@ -192,10 +193,10 @@ function doorReturnsNote({ rooms, skipped }: DoorReturns, back = false): string 
 }
 
 const roomSaves = new Set<Promise<void>>()
-declare global { interface Window { wbFlushRoomSaves?: () => Promise<void> } }
 async function flushRoomSaves(): Promise<void> {
   await Promise.allSettled(roomSaves)
 }
+registerPendingSave(flushRoomSaves)
 
 /** W93 decision 3: wall cells on the room's edge, which 「둘레 벽도 이어받기」 copies. */
 /**
@@ -1049,7 +1050,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     pending.push({ placement: next, confirm, boundary, restorePass, claims, ...(renames.length ? { renames } : {}) })
     if (!queue.running) {
-      window.wbFlushRoomSaves ??= flushRoomSaves
       const running = flush()
       queue.task = running
       roomSaves.add(running)

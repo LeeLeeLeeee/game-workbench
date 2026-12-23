@@ -4,6 +4,7 @@ import type { CriteriaPatch } from '../../../shared/maker/files'
 import { type CameraView } from '../../../shared/maker/kinds'
 import type { MakerView } from '../../../shared/types'
 import { Button, FloatingPanel, Icon, useSideSlot } from '../../ui'
+import { usePendingSave } from '../../wb/pendingSaves'
 import { focusWhenShown } from '../../ui/focusWhenShown'
 import { CriteriaForm } from '../maker/CriteriaForm'
 import { KindPicker, type GameEdit } from '../maker/KindPicker'
@@ -37,6 +38,7 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, onGame, onTil
   const criteriaEdits = useRef<CriteriaPatch>({})
   /** Likewise the game's view and tile size (GameEdit). */
   const gameEdit = useRef<GameEdit>({ unsaved: {}, failed: false, problem: null, typed: null, line: Promise.resolve(true), seq: 0 })
+  usePendingSave(() => gameEdit.current.line)
   useEffect(() => {
     if (saves) saves.current = async () => {
       const criteriaOk = await criteriaSave.current()

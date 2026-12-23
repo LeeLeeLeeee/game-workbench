@@ -6523,7 +6523,7 @@ for (const cancel of [true, false]) test(`roomedit review 8 ${cancel ? 'cancels 
     await form.getByRole('button', { name: '취소' }).click({ timeout: 2000 })
     await expect(form).toHaveCount(0)
   } finally { await release() }
-  await page.evaluate(() => window.wbFlushRoomSaves?.())
+  await page.evaluate(() => window.wbFlushSaves?.())
   expect(existsSync(placementPath(game, 'edge_copy'))).toBe(false)
 })
 

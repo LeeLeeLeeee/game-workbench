@@ -1,4 +1,5 @@
 import type { AssetEffect, EffectSaveResult } from '../../../shared/assetEffects'
+import { registerPendingSave } from '../../wb/pendingSaves'
 
 /** What the screen says about saving: in progress, which targets did not save (with why), and how many saves went through. */
 export interface SaveProgress {
@@ -163,15 +164,4 @@ export function assetEffectQueue(gameId: string, asset: string, folder: string):
   return queue
 }
 
-/** Every queue's saves done, for the app closing (F1 re-review 2 P2-2). */
-export async function flushAllEffectSaves(): Promise<void> {
-  await Promise.all([...queues.values()].map((queue) => queue.whenDone()))
-}
-
-declare global {
-  interface Window {
-    /** The main process runs this before the window closes or the app quits, and waits (a few seconds at most). */
-    wbFlushEffectSaves?: () => Promise<void>
-  }
-}
-if (typeof window !== 'undefined') window.wbFlushEffectSaves = flushAllEffectSaves
+registerPendingSave(() => Promise.all([...queues.values()].map((queue) => queue.whenDone())))
