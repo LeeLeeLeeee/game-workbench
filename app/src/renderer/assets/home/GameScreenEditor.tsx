@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { FIGHTER_DEFAULTS, SKILL_KEYS, type CharacterSettings } from '../../../shared/characterSettings'
 import { SCREEN_PIECES, screenAnchor, screenPosition, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
 import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
@@ -265,7 +265,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
       })
       if (selected && !next[selected]) { setSelected(null); setIconPicker(false) }
     }, error => setProblem(message(error)))
-      .finally(() => { writing.current = false; setSaving(false); setLive(null) })
+      .finally(() => { setSaving(false); setLive(null) })
   }
 
   function walkHistory(step: 'past' | 'future'): void {
@@ -273,7 +273,9 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     if (next && !drag.current) save(next, step)
   }
 
-  useEffect(() => {
+  // Open again only once the saved layout and its history are on screen: a key pressed before that would step from the old ones.
+  useLayoutEffect(() => { writing.current = saving })
+  useLayoutEffect(() => {
     function shortcut(event: KeyboardEvent): void {
       if (!(event.metaKey || event.ctrlKey) || event.code !== 'KeyZ' || event.defaultPrevented) return
       if (document.querySelector('dialog[open]')) return
