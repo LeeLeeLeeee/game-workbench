@@ -35,6 +35,9 @@
 .room-screen .room-workspace { grid-template-columns: minmax(0, 1fr); }
 .room-screen .room-workspace[data-tools] { grid-template-columns: 244px minmax(0, 1fr); }
 /* 아래 줄: 놓을 것을 그림으로 늘어놓습니다. 높이가 늘 같아 무엇을 골라도 방 그림이 움직이지 않습니다. */
+/* 오른쪽 칸은 칸 좌표와 「확인할 것」 자리입니다. 방 그림 위에 두면 그 아래 칸을 칠할 수 없습니다 (W163). */
+.room-under { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 27vw, 380px); }
+.room-under > .room-hints { grid-column: 2; }
 .room-dock { flex: none; height: 116px; box-sizing: border-box; padding: 8px 12px; border-top: 1px solid var(--graphite); background: var(--obsidian); }
 .room-palette { position: relative; display: flex; gap: 12px; height: 100%; min-width: 0; }
 .room-dock-side { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 4px; flex: none; }
@@ -203,20 +206,17 @@
 .room-corner > * { pointer-events: auto; }
 .room-corner .room-card { width: 300px; box-sizing: border-box; max-height: min(320px, 60vh); overflow: auto; border: 1px solid var(--iron); }
 .room-corner .room-placed { height: 240px; }
-.room-hints { position: absolute; z-index: 4; left: 12px; bottom: 10px; display: grid; justify-items: start; gap: 4px; max-width: calc(100% - 340px); pointer-events: none; }
-.room-hints > * { max-width: 100%; box-sizing: border-box; margin: 0; padding: 2px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.78); color: var(--fog); font-size: 12px; }
-.room-hints > *:empty { display: none; }
-.room-hints > .room-checks { display: grid; gap: 6px; max-width: 460px; max-height: 40vh; overflow: auto; padding: 8px 10px; border: 1px solid var(--iron); border-radius: 8px; background: rgb(0 0 0 / 0.86); color: var(--white); pointer-events: auto; }
+.room-hints { display: flex; flex-direction: column; gap: 6px; min-width: 0; height: 116px; box-sizing: border-box; padding: 8px 12px; border-top: 1px solid var(--graphite); border-left: 1px solid var(--graphite); background: var(--obsidian); color: var(--fog); font-size: 12px; }
+.room-hints > p { display: flex; flex-wrap: wrap; column-gap: 10px; flex: none; height: 32px; margin: 0; overflow: hidden; line-height: 16px; }
+.room-hints > p > :last-child { flex: 0 0 100%; }
+.room-hints > p > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-notes { display: grid; align-content: start; gap: 4px; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.room-notes > *:empty { display: none; }
+.room-checks { display: grid; gap: 6px; color: var(--white); }
 .room-checks > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .room-checks > div:empty { display: none; }
 .room-checks button { min-height: 26px; height: auto; border-radius: 6px; }
 .room-player-attack { min-height: 28px; }
-.room-hints > p { display: flex; gap: 10px; }
-/* 등록 미리보기가 아래를 덮는 동안에는 「확인할 것」을 위로 올려 단추를 누를 수 있게 한다 (W163) */
-.room-stage-shell:has(> .room-stage-panel) .room-hints { top: 44px; bottom: auto; }
-.room-stage-shell:has(> .room-stage-panel):has(.room-stage-alerts) .room-hints { left: 324px; }
-/* 펼친 「자세히」가 아래까지 내려오면 단추를 가리지 않게 비킨다 (W163) */
-.room-screen:has(.room-popup [aria-expanded="true"]) .room-hints > p { visibility: hidden; }
 .room-stage[data-panning], .room-stage[data-panning] * { cursor: grabbing !important; }
 .room-actor-body { position: absolute; visibility: hidden; }
 .room-corner-buttons { display: flex; gap: 6px; }

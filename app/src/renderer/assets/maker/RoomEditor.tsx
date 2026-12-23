@@ -3842,29 +3842,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const { brightness: _, ...rest } = latest.current
             updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
           }} />}
-          <div className="room-hints">
-            {checks}
-            {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
-            {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
-            {guideActor && !tallOnPurpose && reference !== undefined && placedHeight > reference * 1.5 &&
-              <span role="status" className="room-height-notice">{guideImage?.displayName || guideActor.asset} · {placedHeight}px · 기준 키의 1.5배 넘음{guideImage?.aixel && ' · 게임 배율은 에셋 → 「aixel에서 가져오기」에서 변경'}</span>}
-            {heightNotice && <span className="room-height-notice" role="status">{heightNotice}</span>}
-            {tool === 'wall' && <span className="room-wall-skipped" role="status" title={wallSkipNotice || undefined}>{wallSkipNotice}</span>}
-            <p>
-              <span className="read-shrink room-read-cell">
-                {dragPosition ? `X ${dragPosition[0]} · Y ${dragPosition[1]}`
-                  : cursor && terrainName ? <>칸 {cellLabel(cursor)} · <span title={terrainName}>{terrainShortName}</span> · {hoverPass && passMarks[hoverPass]}</>
-                  : '칸 좌표 · 지형 · 통행'}
-              </span>
-                {designGround && motionTerrains.size > 0
-                  ? <span className="room-motion-status" role="status">손으로 그린 바닥 · 물 멈춤</span>
-                  : hasMotionTiles && <span className="room-motion-status" role="status">
-                    {motionPending ? '물결 다시 굽는 중' : motionWarning ? `움직임 겹침 ${motionWarning.count}픽셀 · 지형에서 확인`
-                      : motionReady && groundMotion ? '물결 준비됨' : ''}
-                  </span>}
-                <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
-            </p>
-          </div>
           <div className="room-corner">
             {stagePanel === 'placed' && <section className="room-card room-placed" aria-label="방에 놓은 것">
           <h2>방에 놓은 것</h2>
@@ -3918,7 +3895,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
         </section>}
             <div className="room-corner-buttons">
-              {([['placed', `놓은 것 ${allItems.length + map.exits.length}개`], ['saved', '저장한 방'], ...(hasInfo ? [['info', '알아 둘 것'] as const] : [])] as const)
+              {/* On the left, so the buttons already there stay in place when it appears. */}
+              {([...(hasInfo ? [['info', '알아 둘 것'] as const] : []), ['placed', `놓은 것 ${allItems.length + map.exits.length}개`], ['saved', '저장한 방']] as const)
                 .map(([id, label]) => <Button key={id} aria-expanded={stagePanel === id} onClick={() => setStagePanel(stagePanel === id ? null : id)}>{label}</Button>)}
             </div>
           </div>
@@ -3959,6 +3937,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <RegistrationBackups gameId={gameId} backups={registration?.backups ?? []} />
           </section>}
         </div>
+        <div className="room-under">
         {tool === 'place' && <div className="room-dock"><RoomPalette room={initial} map={map} savedAt={newestVersion?.savedAt} acknowledged={acknowledgedImports} selected={asset} disabled={locked} onSelect={(next) => {
           setAsset(next)
           setItem(null)
@@ -4010,6 +3989,32 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               }}>낙서에서 가져오기</Button>}
           </RoomPictureDock>
         </div>}
+          <div className="room-hints">
+            <p>
+              <span className="read-shrink room-read-cell">
+                {dragPosition ? `X ${dragPosition[0]} · Y ${dragPosition[1]}`
+                  : cursor && terrainName ? <>칸 {cellLabel(cursor)} · <span title={terrainName}>{terrainShortName}</span> · {hoverPass && passMarks[hoverPass]}</>
+                  : '칸 좌표 · 지형 · 통행'}
+              </span>
+                {designGround && motionTerrains.size > 0
+                  ? <span className="room-motion-status" role="status">손으로 그린 바닥 · 물 멈춤</span>
+                  : hasMotionTiles && <span className="room-motion-status" role="status">
+                    {motionPending ? '물결 다시 굽는 중' : motionWarning ? `움직임 겹침 ${motionWarning.count}픽셀 · 지형에서 확인`
+                      : motionReady && groundMotion ? '물결 준비됨' : ''}
+                  </span>}
+                <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
+            </p>
+            <div className="room-notes">
+            {checks}
+            {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
+            {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
+            {guideActor && !tallOnPurpose && reference !== undefined && placedHeight > reference * 1.5 &&
+              <span role="status" className="room-height-notice">{guideImage?.displayName || guideActor.asset} · {placedHeight}px · 기준 키의 1.5배 넘음{guideImage?.aixel && ' · 게임 배율은 에셋 → 「aixel에서 가져오기」에서 변경'}</span>}
+            {heightNotice && <span className="room-height-notice" role="status">{heightNotice}</span>}
+            {tool === 'wall' && <span className="room-wall-skipped" role="status" title={wallSkipNotice || undefined}>{wallSkipNotice}</span>}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     <div className="room-bottom-bar">

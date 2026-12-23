@@ -5941,7 +5941,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await openList(/^저장한 방$/)
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').first())
     .toContainText('장면 열었음 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
-  await checks().getByRole('button', { name: '통행 확인', exact: true }).click()
+  await room().getByRole('region', { name: '확인할 것' }).getByRole('button', { name: '통행 확인', exact: true }).click()
   await publish().click()
   await expect(publishDialog().locator('.room-publish-caution'))
     .toHaveText('주의 1판은 「문제 있음」으로 남긴 판(문이 안 열림) · 그래도 넣을까요?')
@@ -6199,7 +6199,7 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {
   // The alert lies over the stage: the room, the bars and the cards stay where they are (W60d review 8).
   await openLegacy()
-  const fixed = () => Promise.all([appBoard(), godotRow(), brushes(), room().getByRole('region', { name: '고른 지형', exact: true }), room().locator('.room-corner-buttons')]
+  const fixed = () => Promise.all([appBoard(), godotRow(), brushes(), room().getByRole('region', { name: '고른 지형', exact: true }), room().getByRole('button', { name: '저장한 방', exact: true })]
     .map((locator) => locator.boundingBox()))
   await openTerrain()
   await lavaBrush().click()
@@ -6225,7 +6225,8 @@ test('shows an urgent alert under the fixed cards without moving them and points
   expect(await godotRow().evaluate((row) => {
     const status = row.querySelector('.room-godot-status')!.getBoundingClientRect()
     const actions = row.querySelector('.room-godot-actions')!.getBoundingClientRect()
-    return actions.top >= status.bottom && actions.right <= row.getBoundingClientRect().right
+    // One line now (W163): beside the status or below it, never over it.
+    return (actions.top >= status.bottom || actions.left >= status.right) && actions.right <= row.getBoundingClientRect().right
   })).toBe(true)
   await expect(room().getByRole('button', { name: /^이름표 / })).toBeVisible()
 })
