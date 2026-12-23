@@ -1435,7 +1435,7 @@ test('할 일 opens a saved room request that is waiting for manual execution', 
   await page.getByLabel('어떤 방인가요?').fill('책장이 늘어선 서고')
   await page.getByRole('button', { name: '방 콘셉트 요청하기', exact: true }).click()
   await expect(page.getByRole('heading', { name: '기다리는 방', exact: true })).toBeVisible()
-  await nav.getByRole('button', { name: '할 일', exact: true }).click()
+  await nav.getByRole('button', { name: /^할 일/ }).click()
   const waiting = page.getByRole('region', { name: '실행을 기다리는 제작 작업' })
   await expect(page.getByRole('button', { name: 'aixel에서 가져오기', exact: true })).toBeVisible()
   await waiting.getByRole('button', { name: '기다리는 방 제작 열기', exact: true }).click()

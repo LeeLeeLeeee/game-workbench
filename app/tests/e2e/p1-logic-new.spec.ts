@@ -118,7 +118,7 @@ test('새 검사 장면은 입력한 이름을 표시하고, 옛 장면은 파�
   await expect(item.getByText('이 장면에 맡긴 요청 2개')).toBeVisible()
   await expect(item.getByText(/^버그 메모 · 점프 시험 ·/)).toBeVisible()
 
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '할 일', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   const todo = page.getByRole('complementary', { name: '할 일 목록' })
   await expect(todo.getByRole('button', { name: /버그 메모 · 점프 시험/ })).toBeVisible()
   await todo.getByRole('button', { name: /점프 시험 고치기/ }).click()
