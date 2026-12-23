@@ -200,3 +200,31 @@ it('W159 J3: talks beside a character while the game stands still, and the press
     })
   }
 })
+
+it('W171 H4: a fallen enemy leaves its items once, where the hero can get to them', () => {
+  for (const name of ['bat', 'coin', 'pistol']) png(`assets/${name}/${name === 'bat' ? '기준그림' : name}.png`, 16, 16)
+  for (const name of ['coin', 'pistol']) write(`assets/${name}/item.json`, '{ "version": 1 }')
+  write('workbench-characters.json', JSON.stringify({ version: 1, characters: {
+    hero: { drops: [{ item: 'coin' }] }, bat: { drops: [{ item: 'coin' }, { item: 'coin' }, { item: 'gone' }, { item: 'pistol', chance: 100 }] } } }))
+  // Two pits in the floor, a spike between them, a platform, and a wall with a floor nobody can get to behind it.
+  const air = `${'.'.repeat(17)}#..`
+  const pass = [...Array<string>(5).fill(air), `${'.'.repeat(12)}==...#..`, air, air, `${'.'.repeat(10)}!${'.'.repeat(6)}#..`, '#####..########..###']
+  const bat = (order: number) => ({ asset: 'bat', at: [136, 144], tag: order === 1 ? 'boss' : 'enemy', scale: 1, order })
+  const extra = {
+    actors: [{ asset: 'hero', at: [40, 140], tag: 'player', scale: 1, order: 0 }, ...[1, 2, 3, 4, 5, 6].map(bat)],
+    actorAssets: Object.fromEntries(['hero', 'bat'].map((name) => [name, { file: `res://assets/${name}/기준그림.png`, size: [16, 16], anchor: [8, 16] }]))
+  }
+  for (const view of ['side', 'top-down']) {
+    const seenFrom = { view, ...extra, pass: view === 'side' ? pass : pass.map((row) => row.replaceAll('=', '.')) }
+    room(`fell-${view}`, seenFrom)
+    room(`fell-fire-${view}`, { ...seenFrom, rest: [80, 144] })
+  }
+  const seen = run('fell')
+  const rest = { counts: { coin: 1 }, heard: [['coin', 1]], kept: true, back: 17, revived: 0, forgotten: 0 }
+  expect(seen).toEqual({
+    // On the ground, on the platform, over its edge, above it, on the spike and in the pit beside the wall.
+    side: { spots: [[8, 8], [12, 4], [13, 4], [12, 4], [9, 8], [14, 8]], each: 3, apart: 3, assets: ['coin', 'coin', 'pistol'], ...rest },
+    'top-down': { spots: [[8, 8], [12, 7], [16, 6]], each: 3, apart: 3, assets: ['coin', 'coin', 'pistol'], ...rest, back: 8 },
+    chances: [0, expect.closeTo(300, -2), 1000]
+  })
+})

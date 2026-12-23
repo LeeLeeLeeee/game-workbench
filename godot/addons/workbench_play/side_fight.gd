@@ -29,6 +29,7 @@ const WALK_HOLD := 0.1 # s an enemy's walking picture stays after a step, so tur
 
 ## The guide line's part for this, empty when the hero has no skill.
 var hint := ""
+var _key_names: Array[String] = []
 var problem := ""
 var enemy_casts := 0
 
@@ -41,6 +42,9 @@ var player_play: Node2D
 var player_keys: Dictionary = {}
 var player_auto: Node2D
 var player_plays: Array[Node2D] = []
+## The skill each weapon puts on Z, by item, and what Z does without one (weapons.gd).
+var _weapon_plays: Dictionary = {}
+var _own_z: Node2D
 var enemies: Array[Dictionary] = []
 var _enemy_count := 0
 var _skills := {}
@@ -126,12 +130,46 @@ func _arm_hero(skills: Dictionary, used: Dictionary) -> void:
 			names.append("Z 공격")
 	if settings.has("auto"):
 		player_auto = _chosen_play(player, skills, settings.auto, plays)
-	hint = " · ".join(names)
+	var weapons := _weapons()
+	if weapons != null:
+		for item: String in weapons.all:
+			var play := _chosen_play(player, skills, weapons.all[item].skill, plays)
+			if play != null:
+				_weapon_plays[item] = play
+				weapons.skills[weapons.all[item].skill] = true
+		weapons.changed.connect(_take_up)
+	_own_z = player_keys.get("Z")
+	_key_names = names
 	for play: Variant in plays.values():
 		if play != null:
 			player_plays.append(play)
 			play.hit_received.connect(_on_enemy_hit.bind(play))
+	_take_up()
+
+func _weapons() -> Node:
+	var weapons: Variant = _host.get("weapons")
+	return weapons if weapons is Node and is_instance_valid(weapons) else null
+
+## Z does what the weapon in the hand does, and every hit of the hero counts its damage.
+func _take_up() -> void:
+	var weapons := _weapons()
+	var play: Node2D = _weapon_plays.get(weapons.held.item) if weapons != null else null
+	var z := play if play != null else _own_z
+	if z != null:
+		player_keys.Z = z
+	else:
+		player_keys.erase("Z")
 	player_play = player_keys.get("Z", player_plays[0] if not player_plays.is_empty() else null)
+	var names := _key_names
+	if play != null:
+		names = names.filter(func(name: String) -> bool: return not name.begins_with("Z "))
+		names.push_front("Z " + str(play.skill.get("name", "")))
+	hint = " · ".join(names)
+	if weapons == null:
+		return
+	for one in player_plays:
+		if one.has_method("hold_item"): # A game's older combat add-on has none.
+			one.hold_item(weapons.item_path())
 
 ## An enemy's skills: the usual ones unless the person set its attacks, and every one a list of theirs names.
 func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Array[Dictionary]:
@@ -538,7 +576,13 @@ func _read_keys() -> void:
 	for key: String in player_keys:
 		var down := CharacterSettings.key_down(key)
 		if down and not _keys_down.get(key, false) and not cast and not (key == "Z" and used):
-			cast = _cast(player_keys[key])
+			var weapons := _weapons() if key == "Z" else null
+			if weapons != null and not weapons.can_fire():
+				weapons.refused()
+			else:
+				cast = _cast(player_keys[key])
+				if cast and weapons != null:
+					weapons.fired()
 		_keys_down[key] = down
 	if player_auto != null:
 		_cast(player_auto)
@@ -546,7 +590,7 @@ func _read_keys() -> void:
 func _settle_hero() -> void:
 	if player_plays.is_empty() or _down():
 		return
-	if not player.settings.has("keys") and player_auto == null:
+	if not player.settings.has("keys") and player_auto == null and _weapon_plays.is_empty():
 		_settle(player, player_plays)
 	elif not player.has("shown") or not _swinging(player.shown):
 		_settle(player, []) # One skill's cooldown must not hold its last picture while others can go.
@@ -1027,6 +1071,9 @@ func _defeat(enemy: Dictionary) -> void:
 	var links: Variant = _host.get("links") if is_instance_valid(_host) else null
 	if links is Object and is_instance_valid(links):
 		links.remember_felled(enemy.placement)
+	var objects: Variant = _host.get("objects") if is_instance_valid(_host) else null
+	if objects is Object and is_instance_valid(objects):
+		objects.enemy_fell(enemy)
 	var all: Array = [enemy] + enemy.parts # The hands go with the body.
 	var seconds := 0.0
 	for one: Dictionary in all:

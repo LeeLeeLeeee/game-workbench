@@ -31,10 +31,12 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
   attack.data.set(body, (3 * 16 + 2) * 4)
   attack.data.set(body, (4 * 16 + 8 + 3) * 4)
   writeFileSync(join(asset, 'attack.png'), PNG.sync.write(attack))
+  // The left and right hands aixel sent, which editing the plain one must keep.
+  const hands = { left: [{ at: [5, 5], pose: 'held', layer: 'back' }, null], right: [{ at: [2, 3], pose: 'held', layer: 'front' }, null] }
   put(manifest, {
     version: 1, kind: 'character', swapWeapon: true,
     motions: { attack: { frameWidth: 8, frameHeight: 8, frameCount: 2, hand: {
-      version: 1, source: 'rig', frames: [{ at: [2, 3], pose: 'held', layer: 'front' }, null]
+      version: 1, source: 'rig', frames: [{ at: [2, 3], pose: 'held', layer: 'front' }, null], hands
     } } }
   })
   const imported = join(registry, 'imported')
@@ -150,7 +152,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     expect(JSON.parse(readFileSync(manifest, 'utf8')).motions.attack.hand).toEqual({
       version: 1, source: 'marked', frames: [
         { at: [2, 3], pose: 'held', layer: 'back' }, { at: [3, 4], pose: 'raised', layer: 'front' }
-      ]
+      ], hands, edited: ['any']
     })
     start('gone')
     await expect.poll(() => pixel(3, 4)).toEqual(body)

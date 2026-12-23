@@ -130,7 +130,7 @@ it('shows configured bosses in engagement order and carries the minimap and coun
       center: [200, 280], invalid: true, attached: true, missing_icon: true,
       bosses_before: 0, legacy_hidden: true, first_shown: true, next_shown: true, bosses_after: 0,
       overkill: 5, damage: [2, 2, 3], visited_first: ['a'], rooms: ['a', 'b', 'c', 'd'],
-      coin: 1, gem: 0, visited_next: ['a', 'b'], chosen: 'b',
+      coin: 1, gem: 1, visited_next: ['a', 'b'], chosen: 'b',
     })
   } finally {
     rmSync(game, { recursive: true, force: true })

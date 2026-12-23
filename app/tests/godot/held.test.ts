@@ -28,8 +28,11 @@ it('plays marked, sided and legacy grips on Sprite2D and AnimatedSprite2D', () =
     const rightOnly = { ...rig, hands: { right: rig.hands.right } }
     const unknown = { ...rightOnly, sideUnknown: [true, false] }
     const legacy = { ...hand, source: 'rig' }
+    // Only the left hand was set in the game: 3,3 behind the body, though this weapon asks to be in front of it.
+    const left = { ...rig, source: 'marked', sideUnknown: [false, true], edited: ['left'],
+      hands: { ...rig.hands, left: [{ at: [3, 3], pose: 'swing_a', layer: 'back' }, null] } }
     writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: {
-      attack: { hand }, rig: { hand: rig }, rightOnly: { hand: rightOnly }, unknown: { hand: unknown }, legacy: { hand: legacy }
+      attack: { hand }, rig: { hand: rig }, rightOnly: { hand: rightOnly }, unknown: { hand: unknown }, legacy: { hand: legacy }, left: { hand: left }
     } }))
     for (const [name, size, grip] of [['pick', 16, [4, 5]], ['sword', 32, [5, 7]]] as const) {
       mkdirSync(join(game, name))
@@ -132,6 +135,19 @@ func _run() -> void:
 			held.set_item("res://pick/item.json")
 			assert(weapon.visible and weapon.position == origin + Vector2(-2, -2))
 			assert(not weapon.show_behind_parent)
+			held.motions = {"swing": "left", "기준그림": "left"}
+			held.set_item("res://pick/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-1, -2) and weapon.show_behind_parent)
+			sprite.frame = 1
+			await process_frame
+			await process_frame
+			assert(not weapon.visible)
+			held.set_item("res://sword/item.json")
+			assert(weapon.visible)
+			sprite.frame = 0
+			await process_frame
+			await process_frame
+			assert(weapon.visible and weapon.position == origin + Vector2(-4, -5) and weapon.show_behind_parent)
 			held.motions = {"swing": "rig", "기준그림": "rig"}
 			held.set_item("res://pick/default.json")
 			assert(weapon.visible and weapon.position == origin + Vector2(-2, -2))

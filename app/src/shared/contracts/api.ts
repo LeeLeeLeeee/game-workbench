@@ -9,6 +9,7 @@ import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRu
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CharacterGame, CharacterRoom, CharacterSettings } from '../characterSettings'
+import type { WeaponArms, WeaponArmsView } from '../weapons'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
@@ -131,6 +132,10 @@ export interface AssetsApi {
   saveEquipment(gameId: string, character: string, item: string | null): Promise<ActionResult>
   weaponItems(gameId: string): Promise<WeaponItem[]>
   saveItemCombat(gameId: string, item: string, combat: ItemCombat): Promise<ActionResult>
+  /** The skill and shots of each weapon (workbench-weapons.json). */
+  weaponArms(gameId: string): Promise<WeaponArmsView>
+  /** null: a plain item again. */
+  saveWeaponArms(gameId: string, item: string, arms: WeaponArms | null): Promise<ActionResult>
 
   listPlayAssets(gameId: string): Promise<PlayAssetList>
   skillNames(gameId: string, includeImports?: boolean): Promise<SkillNamesRead>
@@ -185,6 +190,8 @@ export interface MakerApi extends RoomDoodleApi {
   /** 「해 보기」 (K1): puts every changed room in, then `scene` is what to open. `skip`: rooms the user left out. */
   /** 게임 지도 (W156): reading writes no file. */
   makerMap(gameId: string): Promise<GameMap>
+  /** Items some room of the game uses as a key: placed, in a chest or behind a door. */
+  roomKeyItems(gameId: string): Promise<string[]>
   makerMapEdit(gameId: string, edit: GameMapEdit): Promise<GameMapResult>
   /** The room's saved map-preview.png as a data URL. */
   makerMapPicture(gameId: string, room: string): Promise<string | null>

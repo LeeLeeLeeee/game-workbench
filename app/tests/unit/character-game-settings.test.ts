@@ -47,6 +47,7 @@ it('says why and keeps the file when it cannot be read', () => {
 
 it('refuses a value the game would not read', () => {
   expect(saveCharacterSettings(game, 'hunter', { hp: 0 })).toMatchObject({ ok: false })
+  expect(saveCharacterSettings(game, 'hunter', { drops: [{ item: 'coin', chance: 0 }] })).toMatchObject({ ok: false })
   expect(existsSync(file)).toBe(false)
 })
 
@@ -71,4 +72,12 @@ it('keeps a value this version does not know through a save', () => {
   expect(readCharacterGame(game, 'hunter')).toMatchObject({ settings: { hp: 5 }, problem: null })
   expect(saveCharacterSettings(game, 'hunter', { hp: 7 })).toEqual({ ok: true })
   expect(JSON.parse(readFileSync(file, 'utf8')).characters.hunter).toEqual({ hp: 7, newer: 'pick' })
+})
+
+it('keeps what an enemy leaves, and a chance nobody wrote stays unwritten', () => {
+  const drops = [{ item: 'coin' }, { item: 'pistol', chance: 5 }]
+  writeFileSync(file, JSON.stringify({ version: 1, characters: { slime: { drops } } }))
+  expect(readCharacterGame(game, 'slime').settings).toEqual({ drops })
+  expect(saveCharacterSettings(game, 'slime', { drops, hp: 7 })).toEqual({ ok: true })
+  expect(JSON.parse(readFileSync(file, 'utf8')).characters.slime).toEqual({ drops, hp: 7 })
 })

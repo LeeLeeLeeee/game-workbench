@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { createBlankRoom } from '../../src/main/maker/roomEditor'
 import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
 import type { CharacterSettings } from '../../src/shared/characterSettings'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
@@ -300,6 +301,117 @@ test('a weapon goes into the hand by dragging, and the hand is put in place cut 
   await page.getByRole('button', { name: '빈손으로 두기' }).click()
   await expect.poll(() => saved('hunter')?.weapon).toBeUndefined()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+function item(name: string, displayName: string, color: [number, number, number]): void {
+  const dir = join(game, 'assets/characters', name)
+  mkdirSync(dir, { recursive: true })
+  const png = new PNG({ width: 16, height: 16 })
+  for (let y = 4; y < 16; y++) for (let x = 2; x < 14; x++) if (Math.hypot(x - 7.5, y - 9.5) < 6) png.data.set([...color, 255], (y * 16 + x) * 4)
+  writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind: 'item', displayName }))
+  writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 16, grip: null }))
+}
+
+test('적의 발밑에 아이템을 놓으면 쓰러질 때 떨어뜨리고, 확률은 그림 밑에서 끈다', async () => {
+  weapon('pick', '광부 곡괭이', [240, 210, 90])
+  item('coin', '동전', [250, 200, 60])
+  item('gold_key', '금 열쇠', [230, 170, 40])
+  const room = createBlankRoom(game, { view: 'side', tileSize: 16, size: [30, 17] }, 'left')
+  const placement = join(game, 'art/make', room.ok ? room.room : '', '05-map/placement.json')
+  writeFileSync(placement, JSON.stringify({ ...JSON.parse(readFileSync(placement, 'utf8')), items: [{ asset: 'gold_key', at: [60, 40], order: 0, role: 'key' }] }))
+  await launch()
+  await open('바위 거인')
+  const feet = stage().locator('.cs-feet'), drops = stage().getByRole('group', { name: '쓰러지면 떨어뜨리는 것' })
+  await expect(drops).toContainText('아이템을 발밑에 놓으면')
+  const onto = async (from: Locator): Promise<void> => {
+    const a = (await from.boundingBox())!, body = (await stage().locator('.cs-body').boundingBox())!
+    await drag(from, { dx: body.x + body.width / 2 - (a.x + a.width / 2), dy: body.y + body.height + 30 - (a.y + a.height / 2) })
+    await expect(feet).toHaveCount(0)
+  }
+  await onto(button('아이템 동전'))
+  await expect.poll(() => saved('giant')).toEqual({ drops: [{ item: 'coin' }] })
+  // A weapon goes to the feet as well as into the hand, whichever it is let go on.
+  await onto(button('무기 광부 곡괭이'))
+  await expect.poll(() => saved('giant')).toEqual({ drops: [{ item: 'coin' }, { item: 'pick' }] })
+
+  await drag(button(/^동전 나올 확률 100%, 끌어서/), { dx: -80, dy: 0 })
+  await expect.poll(() => saved('giant')?.drops?.[0]).toEqual({ item: 'coin', chance: 60 })
+  await button(/^광부 곡괭이 나올 확률 100%, 눌러서/).click()
+  await page.keyboard.type('7')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => saved('giant')?.drops?.[1]).toEqual({ item: 'pick', chance: 7 })
+
+  await button('동전, 떨어뜨리는 것 1').click()
+  await page.getByRole('button', { name: '하나 더', exact: true }).click()
+  await expect.poll(() => saved('giant')?.drops?.length).toBe(3)
+  await button('동전, 떨어뜨리는 것 3').click()
+  await page.getByRole('button', { name: '빼기', exact: true }).click()
+  await expect.poll(() => saved('giant')?.drops).toEqual([{ item: 'coin', chance: 60 }, { item: 'pick', chance: 7 }])
+
+  // A key is shown, and why it cannot be left.
+  await expect(stage().getByRole('img', { name: '아이템 금 열쇠' })).toBeVisible()
+  await expect(stage().getByText('열쇠라서 떨어뜨릴 수 없음')).toBeVisible()
+  await onto(stage().getByRole('img', { name: '아이템 금 열쇠' }))
+  expect(saved('giant')?.drops).toHaveLength(2)
+
+  // An item gone from the game says so; the hero leaves nothing.
+  rmSync(join(game, 'assets/characters/coin'), { recursive: true })
+  await app.close()
+  await launch()
+  await open('바위 거인')
+  await expect(stage().getByRole('alert')).toContainText('「coin」 아이템이 이 게임에 없습니다')
+  await stage().getByRole('alert').getByRole('button', { name: '빼기' }).click()
+  await expect.poll(() => saved('giant')?.drops).toEqual([{ item: 'pick', chance: 7 }])
+  await stage().getByRole('button', { name: '주인공', exact: true }).click()
+  await expect(stage().getByRole('group', { name: '쓰러지면 떨어뜨리는 것' })).toHaveCount(0)
+})
+
+test('a skill goes onto a weapon by dragging, and its shots are pulled on the picture', async () => {
+  weapon('pick', '광부 곡괭이', [240, 210, 90])
+  writeFileSync(file(), JSON.stringify({ version: 1, characters: { hunter: { weapon: 'pick' } } }))
+  const made = (): unknown => existsSync(join(game, 'workbench-weapons.json')) ? (JSON.parse(readFileSync(join(game, 'workbench-weapons.json'), 'utf8')) as { weapons: unknown }).weapons : null
+  await launch()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByText('광부 곡괭이', { exact: true }).first().click()
+  const board = page.getByRole('group', { name: '무기 정하기' })
+  await expect(board.getByRole('button', { name: '스킬 베기' })).toBeVisible()
+  // Only the hero's skills: an enemy's hands follow its own attacks.
+  await expect(board.getByRole('button', { name: '스킬 주먹' })).toHaveCount(0)
+  expect(made()).toBeNull()
+  await drag(board.getByRole('button', { name: '스킬 베기' }), board.getByRole('region', { name: '아이템 미리보기' }))
+  await expect.poll(made).toEqual({ pick: { skill: 'slash' } })
+
+  await drag(board.getByRole('button', { name: '탄약 없음, 끌어서 탄창 만들기' }), { dx: 72, dy: 0 })
+  await expect.poll(made).toEqual({ pick: { skill: 'slash', magazine: 6 } })
+  await board.getByRole('button', { name: '탄창 6발, 끌어서 바꾸기' }).press('ArrowLeft')
+  await expect.poll(made).toEqual({ pick: { skill: 'slash', magazine: 5 } })
+  await board.getByRole('button', { name: /^예비탄 예비탄 끝없음, 눌러서/ }).click()
+  await page.keyboard.type('20')
+  await page.keyboard.press('Enter')
+  await expect.poll(made).toEqual({ pick: { skill: 'slash', magazine: 5, reserve: 20 } })
+  await board.getByRole('button', { name: '장전 1초, 끌어서 바꾸기' }).press('Shift+ArrowRight')
+  await expect.poll(made).toEqual({ pick: { skill: 'slash', magazine: 5, reserve: 20, reloadMs: 1500 } })
+  await page.keyboard.press('Meta+z')
+  await expect.poll(made).toEqual({ pick: { skill: 'slash', magazine: 5, reserve: 20 } })
+  await board.getByRole('button', { name: '예비탄 20발, 끌어서 바꾸기' }).click()
+  await page.getByRole('button', { name: '끝없이' }).click()
+  await expect.poll(made).toEqual({ pick: { skill: 'slash', magazine: 5 } })
+
+  // The hero who holds it shows the weapon's skill on Z, and its own Z is kept.
+  await open('사냥꾼')
+  await expect(button('Z 키, 베기, 광부 곡괭이의 스킬')).toBeVisible()
+  expect(saved('hunter')).toEqual({ weapon: 'pick' })
+
+  // A skill that is gone is told, and can be taken off.
+  rmSync(join(game, 'assets/skills/slash'), { recursive: true })
+  await expect(button('Z 키, 비어 있음')).toBeVisible()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByText('광부 곡괭이', { exact: true }).first().click()
+  await expect(board.getByRole('alert')).toContainText('이 무기의 스킬이 없습니다')
+  await board.getByRole('button', { name: '빼기' }).click()
+  await expect(board.getByRole('alert')).toHaveCount(0)
+  await expect.poll(made).toEqual({})
 })
 
 test('손을 목록에서 끌어 보스의 몸에 붙이고, 옮기고, 뒤집고, 뗀다', async () => {

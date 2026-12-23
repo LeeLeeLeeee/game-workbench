@@ -21,9 +21,15 @@ export interface TestGame {
   hands?: Record<string, Record<string, object>>
   /** 16×16 weapons whose four poses are held at [3, 12]. */
   weapons?: string[]
+  /** workbench-weapons.json: the skill and shots of each weapon. */
+  arms?: Record<string, object>
+  /** What each weapon adds to its holder's hits. */
+  damage?: Record<string, { add: number; multiply: number }>
   /** 16×16 props and exit frames, at res://assets/<name>. */
   props?: string[]
   rooms: Record<string, TestRoom>
+  /** Also writes each room as the game's own (generated/rooms), so that doors lead from one to another. */
+  published?: boolean
 }
 
 /** A v2 skill on the 공격 motion: three cuts of 100 ms, striking on the second. */
@@ -63,8 +69,9 @@ export async function playTestGame(godot: string, game: TestGame, script: string
     }
     for (const name of game.weapons ?? []) {
       write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'item' }))
+      png(`assets/characters/${name}/${name}.png`, 16, 16)
       png(`assets/characters/${name}/${name}.poses.png`, 64, 16)
-      write(`assets/characters/${name}/item.json`, JSON.stringify({ size: 16, poseSet: { version: 1, sheet: `${name}.poses.png`, madeFor: 'hero',
+      write(`assets/characters/${name}/item.json`, JSON.stringify({ size: 16, ...(game.damage?.[name] && { combat: { damage: game.damage[name], skills: [] } }), poseSet: { version: 1, sheet: `${name}.poses.png`, madeFor: 'hero',
         poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [pose, { cell, grip: [3, 12], tip: [12, 3], angle: WEAPON_POSE_ANGLES[pose] }])) } }))
     }
     for (const skill of game.skills ?? []) write(`assets/skills/${(skill as { id: string }).id}/skill.json`, JSON.stringify(skill))
@@ -74,6 +81,7 @@ export async function playTestGame(godot: string, game: TestGame, script: string
     }
     write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
     if (game.settings) write('workbench-characters.json', JSON.stringify({ version: 1, characters: game.settings }))
+    if (game.arms) write('workbench-weapons.json', JSON.stringify({ version: 1, weapons: game.arms }))
     for (const [name, room] of Object.entries(game.rooms)) {
       const folder = `rooms/${name}`
       const tile = room.tileSize ?? 16
@@ -85,12 +93,18 @@ export async function playTestGame(godot: string, game: TestGame, script: string
         '[gd_scene load_steps=2 format=3]', '', `[ext_resource type="Script" path="res://${folder}/room_preview.gd" id="1"]`,
         '', '[node name="RoomPreview" type="Node2D"]', 'script = ExtResource("1")', ''
       ].join('\n'))
-      write(`${folder}/map.json`, JSON.stringify({
+      const map = {
         version: 2, size, view: room.view, tileSize: tile, pass: room.pass, ground: { file: 'ground.png', size: ground },
         actors: room.actors.map((actor, order) => ({ scale: 1, order, ...actor })),
         actorAssets: Object.fromEntries(room.actors.map(({ asset }) => [asset, { file: `res://assets/characters/${asset}/기준그림.png`, size: [16, 16], anchor: [8, 16] }])),
         ...room.more
-      }))
+      }
+      write(`${folder}/map.json`, JSON.stringify(map))
+      if (game.published) write(`generated/rooms/${name}/published.tscn`, [
+        '[gd_scene load_steps=2 format=3]', '', '[ext_resource type="Script" path="res://addons/workbench_play/room_preview.gd" id="1"]',
+        '', '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', `map_folder = "res://${folder}"`,
+        `map_json = ${JSON.stringify(JSON.stringify({ ...map, roomId: name }))}`, ''
+      ].join('\n'))
     }
     const output = await new Promise<string>((done) => {
       const run = spawn(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--quit-after', '20000', '--script', 'res://test.gd'], { timeout: 60_000 })

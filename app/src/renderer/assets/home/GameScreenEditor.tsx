@@ -6,22 +6,26 @@ import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { ScreenHeader } from '../../ui/ScreenHeader'
+import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
 import { useSkills } from '../character/useCharacterGame'
 import { useRoomsPlay } from '../maker/useRoomsPlay'
 import { useAssetOverview } from './AssetsHome'
 import { roomsOf } from './RoomList'
 import './GameScreenEditor.css'
 
-const LABELS = { health: '체력', boss: '보스 막대', coin: '돈', key: '열쇠', minimap: '미니맵', damageNumbers: '피해 숫자' }
+const LABELS = { health: '체력', boss: '보스 막대', coin: '돈', key: '열쇠', ammo: '탄약', minimap: '미니맵', damageNumbers: '피해 숫자' }
 const STYLES = { hearts: '하트', bar: '막대', number: '숫자' } as const
-const ICONS = { health: '♥', boss: '', coin: '●', key: '⚿', minimap: '▪', damageNumbers: '−3' }
+const ICONS = { health: '♥', boss: '', coin: '●', key: '⚿', ammo: '▮', minimap: '▪', damageNumbers: '−3' }
 // In HUD pixels. Matches MAX_ROOM_SIZE in screen_minimap.gd.
 const MAX_ROOM_SIZE: Point = [24, 16]
 type Positional = Exclude<ScreenPiece, 'damageNumbers'>
 type Drag = { key: ScreenPiece; mode: 'place' | 'move' | 'width'; start: Point; origin: Point; changed: boolean }
 type IconOption = { path: string; title: string }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
-const isIconPiece = (key: ScreenPiece): key is 'health' | 'coin' | 'key' => key === 'health' || key === 'coin' || key === 'key'
+const isIconPiece = (key: ScreenPiece): key is 'health' | 'coin' | 'key' | 'ammo' => key === 'health' || key === 'coin' || key === 'key' || key === 'ammo'
+// Where the game shows it until it is placed: DEFAULT_AMMO in screen_hud.gd.
+const DEFAULT_AMMO = { at: { right: 8, bottom: 8 } }
+const AMMO_WORDS = '4 / 24'
 
 function addPiece(layout: GameScreen, key: ScreenPiece, screen: Point): GameScreen {
   if (layout[key]) return layout
@@ -30,6 +34,7 @@ function addPiece(layout: GameScreen, key: ScreenPiece, screen: Point): GameScre
     case 'boss': return { ...layout, boss: { at: { left: Math.max(0, Math.round((screen[0] - 200) / 2)), top: 8 }, width: 200 } }
     case 'coin': return { ...layout, coin: { at: { right: 8, top: 30 } } }
     case 'key': return { ...layout, key: { at: { right: 8, top: 50 } } }
+    case 'ammo': return { ...layout, ammo: DEFAULT_AMMO }
     case 'minimap': return { ...layout, minimap: { at: { right: 8, bottom: 8 }, width: 84 } }
     case 'damageNumbers': return { ...layout, damageNumbers: true }
   }
@@ -49,6 +54,7 @@ function pieceSize(layout: GameScreen, key: Positional, screen: Point, maxHp: nu
     if (hp.style === 'hearts' && maxHp <= 12) return [maxHp * 18 - 4, 14]
     return [textWidth(`${maxHp}/${maxHp}`, 11) + (hp.image || hp.style === 'hearts' ? 18 : 0), 14]
   }
+  if (key === 'ammo') return [18 + textWidth(AMMO_WORDS, 11), 14]
   return [25, 14]
 }
 
@@ -146,6 +152,8 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const [pixel, setPixel] = useState(true)
   const [heroSettings, setHeroSettings] = useState<{ asset: string; settings: CharacterSettings }>()
   const { plays } = useSkills(gameId)
+  const { data: arms } = useWorkbenchQuery((wb) => wb.weaponArms(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
+  const countsShots = Object.values(arms?.weapons ?? {}).some(({ magazine }) => magazine !== undefined)
   const frame = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -237,7 +245,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   }, [])
 
   useEffect(() => {
-    const sources = [layout?.health?.image, layout?.coin?.image, layout?.key?.image, ...icons.map(icon => icon.path)]
+    const sources = [layout?.health?.image, layout?.coin?.image, layout?.key?.image, layout?.ammo?.image, ...icons.map(icon => icon.path)]
     const paths = [...new Set(sources)].filter((path): path is string => !!path && !Object.hasOwn(images, path))
     if (!paths.length) return
     let active = true
@@ -368,7 +376,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     save(next)
   }
 
-  function setIcon(key: 'health' | 'key' | 'coin', path?: string): void {
+  function setIcon(key: 'health' | 'key' | 'coin' | 'ammo', path?: string): void {
     const piece = layout?.[key]
     if (!piece || !layout) return
     const next = { ...piece }
@@ -392,7 +400,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
       if (style === 'number' || total > 12) return <span className="gs-counter">{(url || style === 'hearts') && icon}{hp}/{total}</span>
       return <span className="gs-hearts">{Array.from({ length: total }, (_, index) => index).map(index => <i key={index} className={index >= hp ? 'empty' : ''}>{icon}</i>)}</span>
     }
-    return <span className={`gs-counter ${key}`}><i>{icon}</i>{key === 'coin' ? 7 + Math.floor(tick / 3) : 1}</span>
+    return <span className={`gs-counter ${key}`}><i>{icon}</i>{key === 'coin' ? 7 + Math.floor(tick / 3) : key === 'ammo' ? AMMO_WORDS : 1}</span>
   }
 
   return <section className="gs-editor" aria-label="게임 화면">
@@ -413,6 +421,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen)} />
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
           {shown && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
+          {shown && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
           {shown && controls && <span className="gs-controls" style={{ top: controlsTop(shown, screen, controls, pixel, maxHp), fontSize: pixel ? 11 : 16 }}>{controls}</span>}
           {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
           {shown && SCREEN_PIECES.map(key => {
@@ -482,7 +491,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={saving || !history.future.length} onClick={() => walkHistory('future')} />
         </div>
       </div>
-      <p className="gs-hint">조각을 화면에 끌어 놓으세요. 체력과 돈은 미리 보기 값입니다.</p>
+      <p className="gs-hint">조각을 화면에 끌어 놓으세요. 체력과 돈, 탄약은 미리 보기 값입니다.</p>
     </div>
   </section>
 }

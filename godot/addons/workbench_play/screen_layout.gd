@@ -23,7 +23,7 @@ static func parse(raw: Variant) -> Dictionary:
 				if not _whole(piece.get("width"), 1):
 					return {}
 				fields.append("width")
-			"health", "coin", "key":
+			"health", "coin", "key", "ammo":
 				if piece.has("image") and not _image(piece.image):
 					return {}
 				fields.append("image")
