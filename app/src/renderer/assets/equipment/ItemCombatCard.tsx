@@ -36,7 +36,7 @@ export function ItemCombatCard({ gameId, item }: { gameId: string; item: WeaponI
         <input type="checkbox" checked={skills.includes(name)} disabled={busy}
           onChange={(event) => { setEdit(event.target.checked ? [...skills, name] : skills.filter((key) => key !== name)); setSaved(''); setProblem('') }} /> {name}
       </label>)}
-      {!names.length && <p className="caption">{loading ? '스킬 대응표 읽는 중' : error || '등록된 스킬 이름 없음'}</p>}
+      {!names.length && <p className="caption">{loading ? '스킬 대응표 읽는 중' : error || '게임에서 부르는 이름이 붙은 스킬이 없습니다. 스킬 화면의 「코드에서 부를 이름 정하기」에서 이름을 붙이면 여기서 고를 수 있습니다.'}</p>}
     </div>
     <Button disabled={busy || !edit || !!saved} onClick={() => void save()}>전투 값 저장</Button>
     {saved && <p className="caption" role="status">{saved}</p>}
