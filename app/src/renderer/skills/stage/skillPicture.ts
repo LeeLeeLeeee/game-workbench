@@ -1,0 +1,185 @@
+import type { ArenaPoint, ArenaState, CombatEvent } from '../../../shared/arena'
+import { warnShapes } from '../../../shared/arenaCombat'
+import { effectMirrored } from '../../../shared/effectPixels'
+import { castLead, castLength, deliveryOf } from '../../../shared/play/combatPrimitives'
+import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatScene, type CombatView } from '../../../shared/combat'
+import type { EffectFile, EffectPalettes, SkillEffect, SkillFile } from '../../../shared/playAssets'
+import { effectLayers } from '../../../shared/playAssets'
+import { weaponTipPosition } from '../../../shared/weapon'
+import type { Art, CharacterArt } from '../../assets/character/characterArt'
+import { combatCastEnd, combatEffectEvents, combatLayerOptions, feedbackEffects, feedbackFlash, feedbackShake, flashRgb } from '../../gym/combatPlayback'
+import { sprite, type ActorSprite } from '../../gym/effectsDraw'
+import { actorSprite } from '../../gym/heldWeapon'
+import { drawEffect, layerSheetRect, type EffectDrawOptions } from '../../gym/playDraw'
+import { atShot, drawWarning, trailStamps } from '../../gym/skillExtras'
+import { stateAt, testShot, type Fight } from './skillFight'
+
+export interface Camera { width: number; height: number; floor: number; zoom: number; /** The attacker's feet, in screen px. */ home: number; origin: number }
+export interface Cast {
+  skill: SkillFile; durations: number[]; view: CombatView; fight: Fight
+  attack: Art; idle: Art; attacker: CharacterArt
+  target: CharacterArt; targetIdle: Art; reactions: CombatScene['reactions']
+  weapon: Parameters<typeof actorSprite>[2]
+  effects: ReadonlyMap<string, EffectFile>; sheets: ReadonlyMap<string, ImageBitmap>; palettes: EffectPalettes
+}
+
+/** Where an effect of the skill first shows, and how large its picture is. `key` is its place in the skill. */
+export interface EffectSpot { key: string; name: string; x: number; y: number; box: { x: number; y: number; width: number; height: number }; scale: number; time: number }
+
+const footOf = (event: CombatEvent): ArenaPoint => event.anchors.attacker ?? event
+
+function weaponAt(cast: Cast, foot: ArenaPoint, frame: number, left: boolean): ArenaPoint | null {
+  const { motion, feet } = cast.attack, scale = cast.attacker.scale, { frameWidth } = motion.sheet
+  return weaponTipPosition(motion.partRig, frame, { x: foot.x - frameWidth * scale / 2, y: foot.y - feet * scale, width: frameWidth, scale, flip: left })
+}
+const tipOf = (cast: Cast) => (event: CombatEvent): ArenaPoint | null => event.animFrame === null ? null : weaponAt(cast, footOf(event), event.animFrame, event.direction.x < 0)
+
+interface Placed { key: string; ref: SkillEffect; event: CombatEvent; origin: ArenaPoint | null; index: number }
+/** Every effect this cast shows: those tied to the skill, then those of its pieces. */
+function placedEffects(cast: Cast): Placed[] {
+  const { skill, fight } = cast, tip = tipOf(cast)
+  const own = skill.effects.flatMap((ref, index) => combatEffectEvents(skill, ref, fight.events, fight.frames, tip).map(({ event, origin }) => ({ key: `effect:${index}`, ref, event, origin, index })))
+  const pieces = feedbackEffects(fight.events, tip).map(({ ref, event, origin }) => ({ key: `piece:${(skill.feedbacks ?? []).findIndex(({ id }) => id === event.feedback?.id)}`, ref, event, origin, index: skill.effects.length }))
+  return [...own, ...pieces]
+}
+
+export function effectSpots(cast: Cast): EffectSpot[] {
+  const seen = new Set<string>()
+  return placedEffects(cast).flatMap(({ key, ref, event, origin }) => {
+    const effect = cast.effects.get(ref.effect)
+    if (seen.has(key) || !effect || !origin) return []
+    seen.add(key)
+    const rects = effectLayers(effect).flatMap((layer) => layer.style === 'sheet' && !layer.hidden ? [layerSheetRect(layer, ref.scale)] : [])
+    const half = 14 * ref.scale
+    const left = rects.length ? Math.min(...rects.map(({ x }) => x)) : -half, top = rects.length ? Math.min(...rects.map(({ y }) => y)) : -half
+    const right = rects.length ? Math.max(...rects.map(({ x, width }) => x + width)) : half, bottom = rects.length ? Math.max(...rects.map(({ y, height }) => y + height)) : half
+    return [{ key, name: effect.name, x: origin.x, y: origin.y, box: { x: left, y: top, width: right - left, height: bottom - top }, scale: ref.scale, time: event.time }]
+  })
+}
+
+export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { testAt: number | null; targetLeft: boolean }): void {
+  const { skill, durations, view, fight, attack, idle, attacker, target, effects, sheets, palettes, weapon } = cast
+  const combat = skill.combat ?? DEFAULT_COMBAT, lead = castLead(skill), state = stateAt(fight.states, time), events = fight.events.filter((event) => event.time <= state.time)
+  const motionMs = durations.reduce((sum, ms) => sum + ms, 0)
+  const castMs = Math.max(skill.cooldownMs, lead + castLength(skill, durations) + combat.recoveryMs)
+  const shake = feedbackShake(events, state.time, skill.staging.shakeMs, skill.staging.shake)
+  ctx.save()
+  ctx.translate(Math.round(home + shake.x * zoom), Math.round(floor + shake.y * zoom))
+  ctx.scale(zoom, zoom)
+  ctx.translate(-origin, -COMBAT_FLOOR)
+  ctx.imageSmoothingEnabled = false
+
+  const pose = (at: ArenaState): { actor: ActorSprite; frame: number; x: number; y: number; flip: boolean; scale: number } => {
+    const clock = at.clock ?? -lead, casting = clock < motionMs
+    const art = casting ? attack : idle, idleMs = art.ms.reduce((sum, ms) => sum + ms, 0)
+    const { frameWidth } = art.motion.sheet, scale = attacker.scale
+    return { actor: actorSprite(art.bitmap, art.motion, weapon), frame: casting ? frameAt(Math.max(0, clock), durations) : frameAt(at.time % idleMs, art.ms),
+      x: at.x - frameWidth * scale / 2, y: at.y - art.feet * scale, flip: (at.facing?.x ?? 1) < 0, scale }
+  }
+  const put = ({ actor, frame, x, y, flip, scale }: ReturnType<typeof pose>, flash = { strength: 0, color: '#ffffff' }, alpha = 1): void => {
+    ctx.save()
+    ctx.translate(Math.round(x * zoom) / zoom, Math.round(y * zoom) / zoom)
+    ctx.scale(scale, scale)
+    ctx.imageSmoothingEnabled = scale * zoom < 1
+    sprite(ctx, actor, frame, 0, 0, flip, flash.strength, alpha, flashRgb(flash.color))
+    ctx.restore()
+  }
+  const shadow = (x: number, y: number, of: CharacterArt): void => {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
+    ctx.beginPath()
+    ctx.ellipse(x, y, of.shadow.rx, of.shadow.ry, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const at = (when: number): ArenaState => stateAt(fight.states, when)
+  const sample = (when: number, targetId: string | null, shotId?: number) => {
+    const old = at(when), clock = old.clock ?? -lead, frame = frameAt(Math.max(0, clock), durations)
+    return { attacker: old, target: old.targets.find(({ id }) => id === targetId) ?? null, frame,
+      projectile: old.shots.find(({ id }) => id === shotId), weapon: weaponAt(cast, old, frame, (old.facing?.x ?? 1) < 0) }
+  }
+  const trailAt = (from: number) => (age: number) => pose(at(from + age))
+  const tip = tipOf(cast), placed = placedEffects(cast)
+  const drawEffects = (pass: EffectDrawOptions['pass']): void => {
+    for (const { ref, event, origin: base, index } of placed) {
+      const effect = effects.get(ref.effect), from = base ?? (effect?.version === 2 ? event.anchors.attacker : null)
+      if (!effect || !from || event.time > state.time) continue
+      const layers = effect.version === 2 || ref.attach === 'weapon' ? { ...combatLayerOptions(skill, ref, event, events, sample, tip), trailAt: trailAt(event.time) } : {}
+      drawEffect(ctx, effect, state.time - event.time, from, { seed: 42 + index, scale: ref.scale, targetColors: palettes.target ?? [], sheets, pass, palettes,
+        facingX: event.direction.x, flip: effectMirrored(event.direction.x, ref.flip), untilEnd: fight.length - event.time, castEnd: combatCastEnd(event, fight.events, castMs), ...layers })
+    }
+  }
+  const delivery = deliveryOf(skill), body = delivery?.bodyEffect ? effects.get(delivery.bodyEffect) : undefined
+  const drawShots = (pass: EffectDrawOptions['pass']): void => {
+    for (const shot of state.shots) {
+      if (shot.kind === 'area' && body?.version !== 2 || !delivery) continue
+      const age = state.time - shot.born
+      if (!body) {
+        if (pass === 'front') atShot(ctx, skill, view, shot, () => { ctx.beginPath(); ctx.arc(shot.x, shot.y, delivery.radius, 0, Math.PI * 2); ctx.fillStyle = '#d4d4d5'; ctx.fill() })
+        continue
+      }
+      const spawn = events.find((event) => event.kind === 'spawn' && event.attackId === shot.id)
+      const layers = body.version === 2 && spawn ? { ...combatLayerOptions(skill, null, spawn, events, (when, id) => sample(when, id, shot.id), tip), trailAt: trailAt(shot.born) } : {}
+      atShot(ctx, skill, view, shot, () => drawEffect(ctx, body, age, shot, { seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [], sheets,
+        projectileBody: true, pass, palettes, untilEnd: delivery.lifetimeMs, ...layers }))
+    }
+  }
+
+  const victim = state.targets[0]
+  const hurtArt = (victim?.reaction && target.all.get(cast.reactions[victim.reaction] ?? '')) || cast.targetIdle
+  shadow(state.x, state.y, attacker)
+  if (victim) shadow(victim.x, victim.y, target)
+  drawWarning(ctx, warnShapes(state, fight.scene, skill, durations, view), state.time)
+  for (const { pose: old, alpha } of trailStamps(skill, durations, fight.states, state.time, ({ clock }) => clock)) put(pose(old), undefined, alpha)
+  drawShots('behind')
+  drawEffects('behind')
+  if (victim) {
+    const ms = hurtArt.ms.reduce((sum, one) => sum + one, 0), clock = hurtArt === cast.targetIdle ? (victim.clock ?? 0) % ms : Math.min(victim.age ?? 0, ms - 1)
+    const { frameWidth } = hurtArt.motion.sheet
+    put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame: frameAt(clock, hurtArt.ms), x: victim.x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
+      flip: (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, scale: target.scale }, feedbackFlash(events, state.time, victim.id, skill.staging.flash, combat.flashStrength / 100, combat.flashColor), victim.hp > 0 ? 1 : 0.35)
+  }
+  const test = extra.testAt === null ? null : testBall(cast, state, extra.testAt)
+  put(pose(state), test?.outcome === 'hit' && test.after >= 0 && test.after < 220 ? { strength: 0.75, color: '#ff5b5b' } : feedbackFlash(events, state.time, null, 0, 0, combat.flashColor))
+  drawShots('front')
+  drawEffects('front')
+
+  ctx.lineWidth = 1 / zoom
+  ctx.strokeStyle = 'rgba(212, 212, 213, 0.5)'
+  ctx.setLineDash([3 / zoom, 3 / zoom])
+  for (const shape of state.hurtShapes ?? []) {
+    if (shape.kind !== 'rect') continue
+    ctx.beginPath()
+    shape.corners.forEach(({ x, y }, index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
+    ctx.closePath(); ctx.stroke()
+  }
+  ctx.setLineDash([])
+  ctx.fillStyle = 'rgba(255, 179, 92, 0.24)'
+  ctx.strokeStyle = 'rgba(255, 179, 92, 0.85)'
+  for (const shape of state.attackShapes ?? []) {
+    if (shape.kind !== 'circle') continue // The boxes are handles over the picture.
+    ctx.beginPath(); ctx.arc(shape.x, shape.y, shape.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+  }
+  if (test && test.after < 500) {
+    ctx.beginPath(); ctx.arc(test.x, test.y, 4, 0, Math.PI * 2)
+    ctx.fillStyle = test.outcome === 'hit' && test.after >= 0 ? 'rgba(255, 91, 91, 0.7)' : '#ffe08a'
+    ctx.fill()
+  }
+  ctx.restore()
+
+  const contact = events.findLast((event) => event.kind === 'hit' || event.kind === 'block')
+  if (contact && skill.staging.screenFlash > 0 && state.time - contact.time < 90) {
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.fillStyle = `rgba(255, 255, 255, ${skill.staging.screenFlash / 100 * (1 - (state.time - contact.time) / 90)})`
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    ctx.restore()
+  }
+}
+
+const TEST_SPEED = 0.16
+/** 시험 탄: a shot from the front that reaches the body at this moment of the cast. */
+export function testBall({ skill, attacker }: Pick<Cast, 'skill' | 'attacker'>, state: ArenaState, testAt: number): { x: number; y: number; after: number; outcome: ReturnType<typeof testShot> } {
+  const after = (state.clock ?? -castLead(skill)) - testAt, outcome = testShot(skill, testAt)
+  const edge = state.x + attacker.half * 0.3, y = state.y - attacker.tall * 0.55
+  const way = after < 0 || outcome === 'safe' ? -1 : outcome === 'guard' ? 1 : 0
+  return { x: edge + after * TEST_SPEED * way, y, after, outcome }
+}

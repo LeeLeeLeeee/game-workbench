@@ -1,0 +1,122 @@
+import { createArena, deliveryOf, simulateArena, type ArenaRules, type ArenaScene, type ArenaState, type CombatEvent } from '../../../shared/arena'
+import { activeHurtboxes, damageForGroup, singleCast } from '../../../shared/arenaCombat'
+import { attackBoxes, castLead, castLength, shotsOf } from '../../../shared/play/combatPrimitives'
+import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatView, type SkillFile } from '../../../shared/play/types'
+import { cutStarts, muzzleOf, setAim } from '../../../shared/skillStage'
+import type { PreviewResult } from '../../../shared/skillFeedback'
+
+// One cast of the skill at one target on an open floor, run by the game's own rules from start to end. The stage draws
+// any moment of it, so the timeline can be dragged to any time.
+
+/** Where the attacker stands. Far from the walls of the open floor. */
+export const HOME = 4000
+const AREA = { width: HOME * 2, top: -HOME }
+const TAIL_MS = 500, MOST_MS = 15000
+/** The point a hero without a mouse aims at (side_fight.gd `_aim`). */
+const HERO_AIM = 16
+/** How far off an enemy's ground attack is shown. */
+const ENEMY_AREA = 90
+
+export interface Fight {
+  states: ArenaState[]
+  length: number
+  events: CombatEvent[]
+  frames: CombatEvent[]
+  /** What the first touch did; `miss` when nothing was touched. */
+  outcome: PreviewResult
+  /** The first touch, on the cast's own clock. */
+  hitAt: number | null
+  maxHp: number
+  scene: ArenaScene
+}
+
+export function stateAt(states: readonly ArenaState[], time: number): ArenaState {
+  let low = 0, high = states.length - 1
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    if (states[middle].time <= time) low = middle
+    else high = middle - 1
+  }
+  return states[low]
+}
+export const clockOf = (state: ArenaState, lead: number): number => state.clock ?? -lead
+/** The first moment of the fight at which the cast's own clock reads this. */
+export function timeOfClock(fight: Fight, clock: number): number {
+  const at = fight.states.find((state) => state.clock !== undefined && state.clock >= clock)
+  if (at) return at.time
+  const last = fight.states[fight.states.length - 1]
+  // Past the recovery the clock rests while the cooldown and the shots go on.
+  return Math.min(last.time, (fight.states.find((state) => state.clock === last.clock)?.time ?? last.time) + clock - (last.clock ?? 0))
+}
+
+/** The target's front edge from its middle, on the attacker's side. */
+function frontOf(rules: ArenaRules): number {
+  const target = createArena({ attacker: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, durationMs: 0, obstacles: [], inputs: [],
+    targets: [{ id: 'A', x: 0, y: 0, hp: 1, resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0 }] }).targets[0]
+  return Math.max(4, ...activeHurtboxes(target, rules).map(({ box }) => box.x + box.width))
+}
+
+/** How far this skill reaches from where the attacker stands. */
+export function farthest(skill: SkillFile, enemy: boolean): number {
+  const delivery = deliveryOf(skill), combat = skill.combat ?? DEFAULT_COMBAT
+  if (delivery?.kind === 'projectile') return muzzleOf(skill).x + delivery.speed * delivery.lifetimeMs / 1000 + delivery.radius
+  if (delivery?.kind === 'area') return (delivery.origin ? muzzleOf(skill).x : enemy ? ENEMY_AREA : HERO_AIM) + delivery.radius
+  const boxes = Math.max(0, ...attackBoxes(skill).map(({ box }) => box.x + box.width))
+  return boxes + (delivery?.kind === 'dash' ? combat.dashDistance : 0)
+}
+
+/** Where the target stands so that the picked result happens. */
+export function standing(skill: SkillFile, result: PreviewResult, rules: ArenaRules, enemy: boolean): number {
+  const front = frontOf(rules), far = farthest(skill, enemy), delivery = deliveryOf(skill)
+  if (result === 'miss') return Math.round(Math.min(far, 420) + front + 30)
+  if (delivery?.kind === 'projectile') return Math.round(Math.max(muzzleOf(skill).x + front + 20, Math.min(150, far * 0.6)))
+  if (delivery?.kind === 'area') return Math.round(delivery.origin ? muzzleOf(skill).x : enemy ? ENEMY_AREA : HERO_AIM + Math.min(delivery.radius, 30))
+  return Math.max(12, Math.round(far - 3 + front))
+}
+
+/** Where the mouse is, from the attacker's feet: on the target until the stage is pressed. Null when it does not aim. */
+export function mouseOf(skill: SkillFile, view: CombatView, gap: number, enemy: boolean, pointer: ArenaPoint | null): ArenaPoint | null {
+  if (enemy || skill.combat?.aim !== 'mouse' || deliveryOf(skill)?.kind !== 'projectile') return null
+  return pointer ?? { x: gap, y: view === 'side' ? muzzleOf(skill).y : 0 }
+}
+
+export function runFight({ skill: given, durations, view, rules, gap, result, enemy, pointer }: {
+  skill: SkillFile; durations: number[]; view: CombatView; rules: ArenaRules
+  gap: number; result: PreviewResult
+  /** An enemy aims at its target, a hero where it looks. */
+  enemy: boolean
+  /** The mouse, from the attacker's feet. */
+  pointer: ArenaPoint | null
+}): Fight {
+  // An enemy has no mouse: the game lets it aim at the hero as before.
+  const skill = enemy && given.combat?.aim ? setAim(given, false) : given
+  const combat = skill.combat ?? DEFAULT_COMBAT, delivery = deliveryOf(skill), lead = castLead(skill)
+  const groups = [...new Set(attackBoxes(skill).map(({ group }) => group))]
+  const total = (groups.length ? groups : [1]).reduce((sum, group) => sum + damageForGroup(skill, group), 0) * shotsOf(skill).count
+  const maxHp = result === 'kill' ? Math.max(1, damageForGroup(skill, groups[0] ?? 1)) : Math.max(5, total + 1)
+  const at = { x: HOME, y: COMBAT_FLOOR }
+  const mouse = mouseOf(skill, view, gap, enemy, pointer)
+  // A ground attack of an enemy lands where the hero stood, so the hero has walked on when it misses.
+  const ahead = enemy ? delivery?.kind === 'area' && result === 'miss' ? ENEMY_AREA : gap : HERO_AIM
+  const aim = mouse ? { x: HOME + mouse.x, y: COMBAT_FLOOR + mouse.y } : { x: HOME + ahead, y: COMBAT_FLOOR }
+  const { count, gapMs } = shotsOf(skill)
+  const start = cutStarts(durations)[Math.min(skill.activeStart, durations.length)]
+  const flying = delivery?.kind === 'projectile' || delivery?.kind === 'area' ? start + (count - 1) * gapMs + delivery.lifetimeMs : 0
+  const length = Math.min(MOST_MS, lead + Math.max(castLength(skill, durations) + combat.recoveryMs, flying) + skill.staging.hitstop * Math.max(1, groups.length * count) + TAIL_MS)
+  const scene: ArenaScene = { attacker: at, aim, area: AREA, durationMs: length, obstacles: [], inputs: singleCast(aim),
+    targets: [{ id: 'A', x: HOME + gap, y: COMBAT_FLOOR, hp: maxHp, resistance: 0, defense: result === 'block' ? 'block' : 'normal', blockPercent: 75, invincibleMs: 0, facing: { x: gap < 0 ? 1 : -1, y: 0 } }] }
+  const states = simulateArena(skill, combat, scene, durations, rules, false, true)
+  const last = states[states.length - 1], events = last.eventsV2 ?? []
+  const touch = events.find(({ kind }) => kind === 'hit' || kind === 'block')
+  const outcome = !touch ? 'miss' : touch.kind === 'block' ? 'block' : events.some(({ kind }) => kind === 'kill') ? 'kill' : 'hit'
+  return { states, length, events, frames: last.frameEntries ?? [], outcome, hitAt: touch ? stateAt(states, touch.time).clock ?? null : null, maxHp, scene }
+}
+
+/** What a shot that reaches the attacker at this moment of the cast does. */
+export function testShot(skill: SkillFile, clock: number): 'safe' | 'guard' | 'hit' {
+  const inside = (key: 'safe' | 'guard'): boolean => {
+    const window = skill.combat?.[key]
+    return !!window && clock >= window.fromMs && clock < window.toMs
+  }
+  return inside('safe') ? 'safe' : inside('guard') ? 'guard' : 'hit'
+}
