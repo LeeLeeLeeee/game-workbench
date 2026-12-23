@@ -75,6 +75,6 @@ it.each([['side', true], ['side', false], ['top-down', true], ['quarter', true]]
     still: [true, true, false, 1, fire ? '마을에 평화가 왔습니다' : '끝까지 왔습니다'],
     held: true, over: true, known: true,
     fell_first: [false, true], together: [true, true], no_restart: true, together_over: ['c', 5],
-    shut: false, not_boss: false, door: true, own: true, own_over: ['d', false], link_wins: ['a', false], falls_first: true
+    shut: false, not_boss: false, door: true, own: true, own_over: ['d', false], link_wins: ['a', false], falls_first: true, mouse: [true, true, true]
   })
 })
