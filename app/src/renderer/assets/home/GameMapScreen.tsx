@@ -544,7 +544,8 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter }: {
       setMenu(null)
       press(event, { move: (_, dx, dy) => setView({ zoom, x: left + dx, y: top + dy }), click: () => setPick(null) })
     }} onDoubleClick={(event) => { if (event.target === event.currentTarget) askNew(local(event)) }}>
-      {area[0] > 0 && map && <>
+      {/* Opening a room depends on its row (a request still being written opens its form), so the rooms wait for it. */}
+      {area[0] > 0 && map && (overview || overviewError) && <>
         <svg className="gm-wires">
           {lines.map(({ room, door, other, end, both, many }) => {
             const path = wire(inRoom(room, door.at), inRoom(other, end.at), wayOut(door, room), wayOut(end, other))
@@ -670,7 +671,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter }: {
         </figure>}
         {!rooms.length && <p className="gm-empty">아직 방이 없습니다. 「방」을 끌어 놓으세요.</p>}
       </>}
-      {!map && !error && <p className="gm-empty" role="status"><Spinner /> 불러오는 중…</p>}
+      {(!map || !overview) && !error && !overviewError && <p className="gm-empty" role="status"><Spinner /> 불러오는 중…</p>}
       {(error || overviewError) && <p className="gm-empty" role="alert">{error || overviewError}</p>}
       {menu && <MapMenu menu={menu} onClose={closeMenu} />}
       {carried && <span className="gm-ghost" style={{ left: carried.at[0], top: carried.at[1] }}>{carried.kind === 'rest' ? <CampfireIcon /> : <i className="gm-blank" />}</span>}
