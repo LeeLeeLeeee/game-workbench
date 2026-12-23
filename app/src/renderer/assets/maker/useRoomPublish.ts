@@ -4,7 +4,7 @@ import { samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type RoomPict
 import { roomChangeCount, roomLayerChange, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
 import type { usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { errorText } from '../../input'
-import type { RoomSaveQueue } from './RoomEditor'
+import type { RoomSaveQueue } from './useRoomDraft'
 
 const startRoomNotice = '게임 시작 방으로 정함 · Godot ▶와 내보낸 게임이 이 방에서 시작'
 
