@@ -1,41 +1,16 @@
 import { legacyStaticSpec } from '../fixtures/maker'
-import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobStep } from '../../src/shared/maker/job'
 import { ITEM_STEPS } from '../../src/shared/maker/steps'
 import type { MakerView } from '../../src/shared/types'
+import { resetHooks, settleRender, unmountHooks } from '../fixtures/react-hooks'
+import { type Element } from '../fixtures/react-tree'
 
 // Stateful hook harness for the actual page's event handlers; no DOM/focus claims.
-const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
-  deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
-  keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(),
-  run: null as unknown }))
-vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
-  useLayoutEffect: () => undefined,
-  useState: (initial: unknown) => {
-    const at = h.cursor++
-    if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
-    return [h.slots[at], (next: unknown) => {
-      const value = typeof next === 'function' ? next(h.slots[at]) : next
-      if (!Object.is(value, h.slots[at])) { h.slots[at] = value; h.dirty = true }
-    }]
-  },
-  useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
-  useMemo: (fn: () => unknown, deps: readonly unknown[]) => {
-    const at = h.cursor++, old = h.deps.get(at)
-    if (!old || deps.length !== old.length || !deps.every((v, i) => Object.is(v, old[i]))) {
-      h.deps.set(at, deps)
-      h.slots[at] = fn()
-    }
-    return h.slots[at]
-  },
-  useId: () => 'final-test', useContext: () => null, useCallback: (fn: unknown) => fn,
-  useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
-    const at = h.cursor++, old = h.deps.get(at)
-    if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
-    h.deps.set(at, deps)
-    h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
-  }
+const h = vi.hoisted(() => ({ keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), run: null as unknown }))
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns,
+  useLayoutEffect: () => undefined
 }))
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span', ReviewLayout: 'div', ScreenHeader: 'header', useHelp: () => null, useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
@@ -48,31 +23,15 @@ vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await or
 import { DecisionDestination } from '../../src/renderer/ui/AgentDestination'
 import { RunPanel } from '../../src/renderer/assets/maker/RunPanel'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
-import { inner } from './progress-pieces'
+import { elements, textOf } from './progress-pieces'
 
-type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
 let view: MakerView
 let tree: unknown
 const onRegistered = vi.fn(async (_name: string) => undefined)
 const makerRegister = vi.fn()
 function render(): void {
-  for (let n = 0; n < 10; n++) {
-    h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered, layout: 'page' })
-    for (const effect of h.effects.splice(0)) effect()
-    if (!h.dirty) return
-  }
-  throw new Error('hook harness did not settle')
-}
-function elements(root: unknown): Element[] {
-  if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
-  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(inner(root))] : []
-}
-function textOf(root: unknown): string {
-  if (Array.isArray(root)) return root.map(textOf).join('')
-  if (isValidElement<Record<string, unknown>>(root)) return textOf(inner(root))
-  return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
+  tree = settleRender(() => Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered, layout: 'page' }))
 }
 function click(label: string): void {
   const button = elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith(label))
@@ -90,7 +49,7 @@ function reason(value: string): void {
   ;(field.props.onChange as (e: { target: { value: string } }) => void)({ target: { value } }); render()
 }
 beforeEach(() => {
-  h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear(); h.run = null
+  resetHooks(); h.keys.clear(); h.run = null
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
   onRegistered.mockClear(); makerRegister.mockReset().mockResolvedValue({ ok: true })
@@ -105,7 +64,7 @@ beforeEach(() => {
     job: { kind: 'item', char: 'item', sent: true, started: true, updatedAt: new Date().toISOString(), steps, decisions: [], broken: null, stalled: false, current: '04-touch', hint: '' } }
   render()
 })
-afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); for (const cleanup of h.cleanups.values()) cleanup(); vi.unstubAllGlobals() })
+afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); unmountHooks(); vi.unstubAllGlobals() })
 
 const settle = async (): Promise<void> => { for (let n = 0; n < 20; n++) { await Promise.resolve(); render() } }
 it('opens the installed asset from a current preview without invoking registration', async () => {
@@ -145,7 +104,6 @@ describe('recheck 5: viewed stage and decision behavior', () => {
     expect(h.confirm).not.toHaveBeenCalled()
   })
 })
-
 
 it('shows one destination, beside the active decision or in the run panel on a past stage', async () => {
   h.run = { target: { kind: 'make', gameId: 'g', char: 'item' }, state: 'succeeded', denied: [], startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T00:01:00Z' }

@@ -1,5 +1,5 @@
 import { legacyStaticSpec } from '../fixtures/maker'
-import { isValidElement, type ReactElement } from 'react'
+import { isValidElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobStep } from '../../src/shared/maker/job'
 import { newSpec } from '../../src/shared/maker/spec'
@@ -9,31 +9,15 @@ import { agentTargetKey, type AgentRunView, type QueuePosition } from '../../src
 import type { TodoItem } from '../../src/shared/todo'
 import type { MakerView } from '../../src/shared/types'
 import { createSessionMemory, SessionMemoryContext } from '../../src/renderer/wb/SessionMemoryContext'
+import { resetHooks, settleRender, unmountHooks } from '../fixtures/react-hooks'
 
 // Stateful hook harness for the actual page's event handlers; no DOM/focus claims.
-const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
-  deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
-  keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), fix: vi.fn(), openPlacement: vi.fn(),
+const h = vi.hoisted(() => ({ keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), fix: vi.fn(), openPlacement: vi.fn(),
   run: null as unknown, session: null as unknown }))
-vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns,
   useLayoutEffect: () => undefined,
-  useContext: (context: unknown) => context === SessionMemoryContext ? h.session : null,
-  useState: (initial: unknown) => {
-    const at = h.cursor++
-    if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
-    return [h.slots[at], (next: unknown) => {
-      const value = typeof next === 'function' ? next(h.slots[at]) : next
-      if (!Object.is(value, h.slots[at])) { h.slots[at] = value; h.dirty = true }
-    }]
-  },
-  useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
-  useMemo: (fn: () => unknown) => fn(), useCallback: (fn: unknown) => fn, useId: () => 'final-test',
-  useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
-    const at = h.cursor++, old = h.deps.get(at)
-    if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
-    h.deps.set(at, deps)
-    h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
-  }
+  useContext: (context: unknown) => context === SessionMemoryContext ? h.session : null
 }))
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Tooltip: 'span', Spinner: 'span', Icon: 'i', Keycap: 'kbd', ReviewLayout: 'div', ScreenHeader: 'header', ReviewListContext: { Provider: 'div' }, useHelp: () => null, useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
@@ -46,9 +30,8 @@ vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await or
 import { MapOutput } from '../../src/renderer/assets/maker/MapOutput'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { TodoTab } from '../../src/renderer/todo/TodoTab'
-import { inner } from './progress-pieces'
+import { elements, textOf } from './progress-pieces'
 
-type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
 let view: MakerView
 let tree: unknown
@@ -56,24 +39,7 @@ let queued: QueuePosition | null = null
 function render(): void {
   renderComponent(() => Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page', run: { queued } }))
 }
-function renderComponent(component: () => unknown): void {
-  for (let n = 0; n < 10; n++) {
-    h.cursor = 0; h.dirty = false
-    tree = component()
-    for (const effect of h.effects.splice(0)) effect()
-    if (!h.dirty) return
-  }
-  throw new Error('hook harness did not settle')
-}
-function elements(root: unknown): Element[] {
-  if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
-  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(inner(root))] : []
-}
-function textOf(root: unknown): string {
-  if (Array.isArray(root)) return root.map(textOf).join('')
-  if (isValidElement<Record<string, unknown>>(root)) return textOf(inner(root))
-  return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
-}
+function renderComponent(component: () => unknown): void { tree = settleRender(component) }
 function click(label: string): void {
   const button = elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith(label))
   if (!button) throw new Error(`missing ${label}`)
@@ -90,7 +56,7 @@ function reason(value: string): void {
   ;(field.props.onChange as (e: { target: { value: string } }) => void)({ target: { value } }); render()
 }
 beforeEach(() => {
-  h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear(); h.run = null; h.session = createSessionMemory(); queued = null
+  resetHooks(); h.keys.clear(); h.run = null; h.session = createSessionMemory(); queued = null
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
   h.fix.mockReset().mockResolvedValue({ ok: true })
@@ -106,7 +72,7 @@ beforeEach(() => {
     job: { kind: 'item', char: 'item', sent: true, started: true, updatedAt: new Date().toISOString(), steps, decisions: [], broken: null, stalled: false, current: '04-touch', hint: '' } }
   render()
 })
-afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); for (const cleanup of h.cleanups.values()) cleanup(); vi.unstubAllGlobals() })
+afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); unmountHooks(); vi.unstubAllGlobals() })
 
 describe('final asset page historical-stage decisions', () => {
   it('never confirms the active pixel gate while viewing past design', () => {
@@ -205,8 +171,8 @@ function showPlacement(): Parameters<typeof MapOutput>[0] {
 
 describe('map colour table decisions', () => {
   it('keeps the painted map selected in Todo for as long as its row is present', () => {
-    for (const cleanup of h.cleanups.values()) cleanup()
-    h.slots = []; h.deps.clear(); h.cleanups.clear()
+    unmountHooks()
+    resetHooks()
     const item = (char: string): TodoItem => ({ key: `make:${char}`, target: { kind: 'make', gameId: 'g', char }, group: 'review', title: char, task: '', updatedAt: '', run: null })
     const village = item('village'), forest = item('forest')
     const noop = () => undefined
@@ -228,8 +194,8 @@ describe('map colour table decisions', () => {
   })
 
   it('keeps the shown Todo row when a newer result arrives and moves on only when it leaves', () => {
-    for (const cleanup of h.cleanups.values()) cleanup()
-    h.slots = []; h.deps.clear(); h.cleanups.clear()
+    unmountHooks()
+    resetHooks()
     const item = (char: string, updatedAt: string): TodoItem => ({ key: `make:${char}`, target: { kind: 'make', gameId: 'g', char }, group: 'review', title: char, task: '', updatedAt, run: null })
     const moss = item('moss', '2026-12-04T10:00:00Z'), lamp = item('lamp', '2026-12-04T11:00:00Z')
     const noop = () => undefined
@@ -271,8 +237,8 @@ describe('map colour table decisions', () => {
     const edits: MapFix = { terrain: [{ x: 2, y: 0, terrain: 'dirt' }], props: [] }
     showPlacement().onEdits(edits)
     expect(onPlacementPaint).toHaveBeenCalledOnce()
-    for (const cleanup of h.cleanups.values()) cleanup()
-    h.slots = []; h.deps.clear(); h.cleanups.clear()
+    unmountHooks()
+    resetHooks()
     render()
     expect(showPlacement().edits).toEqual(edits)
   })

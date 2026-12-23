@@ -1,40 +1,19 @@
-import { isValidElement, type ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssetsHome } from '../../src/renderer/assets/home/AssetsHome'
 import type { AssetOverview, MakeOverviewRow } from '../../src/shared/overview'
+import { hooks, renderOnce, resetHooks } from '../fixtures/react-hooks'
+import { elements, textOf } from '../fixtures/react-tree'
 
-const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[] }))
-vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
-  useEffect: () => undefined, useMemo: (fn: () => unknown) => fn(),
-  useState: (initial: unknown) => {
-    const at = hooks.cursor++
-    if (!(at in hooks.slots)) hooks.slots[at] = initial
-    return [hooks.slots[at], (value: unknown) => { hooks.slots[at] = value }]
-  },
-  useRef: (initial: unknown) => {
-    const at = hooks.cursor++
-    if (!(at in hooks.slots)) hooks.slots[at] = { current: initial }
-    return hooks.slots[at]
-  }
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns,
+  useEffect: () => undefined
 }))
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', Badge: 'small', ScreenHeader: 'header', HelpSlot: 'aside', useScreenHelp: () => undefined }))
 vi.mock('../../src/renderer/assets/sprite', () => ({ FrameCanvas: 'canvas', fitScale: () => 1, useSheetBitmap: () => null }))
-type Element = ReactElement<Record<string, unknown>>
-function elements(root: unknown): Element[] {
-  if (Array.isArray(root)) return root.flatMap(elements)
-  if (!isValidElement<Record<string, unknown>>(root)) return []
-  return [root, ...elements(root.props.children)]
-}
-function textOf(root: unknown): string {
-  if (Array.isArray(root)) return root.map(textOf).join('')
-  if (isValidElement<Record<string, unknown>>(root)) return textOf(root.props.children)
-  return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
-}
 const open = vi.fn(), draft = vi.fn()
 let tree: unknown
 function render(): void {
-  hooks.cursor = 0
-  tree = AssetsHome({ gameId: 'g', onMake: open, onDraft: draft, onRegistered: open, onOpenSettings: () => undefined })
+  tree = renderOnce(() => AssetsHome({ gameId: 'g', onMake: open, onDraft: draft, onRegistered: open, onOpenSettings: () => undefined }))
 }
 const cards = () => elements(tree).filter((e) => 'row' in e.props)
 const names = () => cards().map((e) => (e.props.row as MakeOverviewRow).char)
@@ -57,7 +36,7 @@ beforeEach(() => {
     { char: 'broken', title: '읽기 실패', kind: null, state: 'stopped' }
   ].map((row) => ({ ...row, stage: null, task: '할 일', updatedAt: '' })) as MakeOverviewRow[]
   const overview: AssetOverview = { gameId: 'g', makes: rows, registered: [], characterDir: 'assets/characters', dirExists: true }
-  hooks.slots = [overview]; hooks.cursor = 0; vi.clearAllMocks(); render()
+  resetHooks(); hooks.slots = [{ value: overview }]; vi.clearAllMocks(); render()
 })
 describe('asset list rendering handlers without a DOM', () => {
   it('renders every maker row once, and combines running and queued in 작업 중', () => {

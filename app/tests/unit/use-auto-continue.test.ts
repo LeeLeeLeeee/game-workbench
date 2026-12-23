@@ -5,42 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettingsView } from '../../src/shared/agents'
 import { useAutoContinue } from '../../src/renderer/ui/useAutoContinue'
 import { createAgentSettingsHub, type AgentSettingsHub } from '../../src/renderer/wb/AgentSettingsContext'
+import { hooks, renderOnce, resetHooks, unmountHooks } from '../fixtures/react-hooks'
 
-type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
-const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], effects: [] as (() => void)[], hub: null as unknown }))
-vi.mock('react', async (original) => {
-  const slot = (): Slot => hooks.slots[hooks.cursor++] ??= {}
-  return { ...await original<typeof import('react')>(),
-    useContext: () => hooks.hub,
-    useState: (initial: unknown) => {
-      const state = slot()
-      if (!('value' in state)) state.value = initial
-      return [state.value, (next: unknown) => { state.value = next }]
-    },
-    useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
-      const state = slot()
-      if (deps && state.deps && deps.length === state.deps.length && deps.every((d, i) => Object.is(d, state.deps![i]))) return
-      state.deps = deps
-      hooks.effects.push(() => { state.cleanup?.(); state.cleanup = fn() || undefined })
-    }
-  }
-})
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns
+}))
 
 const view = (autoContinue: boolean): AgentSettingsView => ({ settings: { ...DEFAULT_AGENT_SETTINGS, autoContinue } } as AgentSettingsView)
 let resolveFirst: (value: AgentSettingsView) => void
-function render(): boolean {
-  hooks.cursor = 0
-  const value = useAutoContinue()
-  for (const effect of hooks.effects.splice(0)) effect()
-  return value
-}
-const unmount = (): void => { for (const s of hooks.slots) s.cleanup?.() }
-const saved = (next: AgentSettingsView): void => { (hooks.hub as AgentSettingsHub).saved(next) }
+const render = (): boolean => renderOnce(useAutoContinue)
+const saved = (next: AgentSettingsView): void => { (hooks.context as AgentSettingsHub).saved(next) }
 
 beforeEach(() => {
-  hooks.slots = []
-  hooks.effects = []
-  hooks.hub = createAgentSettingsHub()
+  resetHooks()
+  hooks.context = createAgentSettingsHub()
   vi.stubGlobal('window', { wb: { getAgentSettings: () => new Promise<AgentSettingsView>((resolve) => { resolveFirst = resolve }) } })
 })
 afterEach(() => { vi.unstubAllGlobals() })
@@ -74,7 +52,7 @@ describe('useAutoContinue', () => {
 
   it('stops listening once the screen closes', () => {
     render()
-    unmount()
+    unmountHooks()
     saved(view(true))
     expect(render()).toBe(false)
   })

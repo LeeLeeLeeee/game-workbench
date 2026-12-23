@@ -2,39 +2,17 @@
 // starts nothing; the old sound is not played again. The page is rendered one level deep with a fake SoundAudio.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
+import { resetHooks, settleRender } from '../fixtures/react-hooks'
 
-type Slot = { deps?: readonly unknown[]; value?: unknown; cleanup?: void | (() => void) }
 interface FakeAudio {
   loading: boolean
   items: Map<string, { detail: unknown; buffer: object | null; analysis: unknown; problem: string | null }>
   unlock: () => void; stop: () => void; play: (...args: unknown[]) => boolean; isPlaying: () => boolean
 }
-const h = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], pending: [] as (() => void)[], updated: false, audio: null as FakeAudio | null }))
-vi.mock('react', async (original) => {
-  const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
-  return { ...await original<typeof import('react')>(),
-    useState: (initial: unknown) => {
-      const at = h.cursor++
-      if (!(at in h.slots)) h.slots[at] = { value: typeof initial === 'function' ? (initial as () => unknown)() : initial }
-      return [h.slots[at].value, (next: unknown) => {
-        const value = typeof next === 'function' ? (next as (old: unknown) => unknown)(h.slots[at].value) : next
-        if (!Object.is(value, h.slots[at].value)) h.updated = true
-        h.slots[at].value = value
-      }]
-    },
-    useRef: (initial: unknown) => {
-      const at = h.cursor++
-      h.slots[at] ??= { value: { current: initial } }
-      return h.slots[at].value
-    },
-    useContext: () => null,
-    useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
-      const at = h.cursor++, old = h.slots[at]
-      if (same(old?.deps, deps)) return
-      h.pending.push(() => { old?.cleanup?.(); h.slots[at] = { deps, cleanup: effect() } })
-    }
-  }
-})
+const h = vi.hoisted(() => ({ audio: null as FakeAudio | null }))
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns
+}))
 vi.mock('../../src/renderer/assets/sound/useSoundAudio', () => ({ useSoundAudio: () => h.audio }))
 import { SoundPage } from '../../src/renderer/assets/sound/SoundPage'
 
@@ -42,13 +20,7 @@ type Node = ReactElement<Record<string, unknown>>
 let tree: ReactNode
 
 function render(): void {
-  for (let n = 0; n < 20; n++) {
-    h.cursor = 0; h.pending = []; h.updated = false
-    tree = SoundPage({ gameId: 'g', id: 'sound-1', onBack: vi.fn() })
-    for (const effect of h.pending) effect()
-    if (!h.updated) return
-  }
-  throw new Error('render did not settle')
+  tree = settleRender(() => SoundPage({ gameId: 'g', id: 'sound-1', onBack: vi.fn() }))
 }
 function nodes(node: ReactNode = tree): Node[] {
   if (Array.isArray(node)) return node.flatMap((child) => nodes(child ?? null))
@@ -65,7 +37,7 @@ const analysis = { durationMs: 800, sampleRate: 48000, channels: 1, leadingMs: 0
 const loaded = (buffer: object) => new Map([['sound-1', { detail: { id: 'sound-1', dir: '', sound, audio: 'data:', problem: null }, buffer, analysis, problem: null }]])
 
 beforeEach(() => {
-  h.slots = []
+  resetHooks()
   h.audio = { loading: false, items: loaded({ name: 'first' }), unlock: vi.fn(), stop: vi.fn(), play: vi.fn(() => true), isPlaying: () => false }
   vi.stubGlobal('requestAnimationFrame', () => 1)
   vi.stubGlobal('cancelAnimationFrame', () => undefined)

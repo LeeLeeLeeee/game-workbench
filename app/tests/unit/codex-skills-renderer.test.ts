@@ -5,53 +5,13 @@ import type { PlayBundle } from '../../src/shared/playAssets'
 import type { BugMemoEntry } from '../../src/shared/bugMemos'
 import type { QueuePosition } from '../../src/shared/agents'
 import type { SoundDetail } from '../../src/shared/sounds'
+import { hooks, resetHooks, settleRender, unmountHooks } from '../fixtures/react-hooks'
 
-type Slot = { deps?: readonly unknown[]; value?: unknown; cleanup?: void | (() => void) }
-const h = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], pending: [] as (() => void)[], updated: false,
-  run: null as null | { state: string }, queued: null as QueuePosition | null, characters: {}, startWhy: null as string | null,
+const h = vi.hoisted(() => ({ run: null as null | { state: string }, queued: null as QueuePosition | null, characters: {}, startWhy: null as string | null,
   owner: null as unknown, hooks: 0 }))
-vi.mock('react', async (original) => {
-  const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
-  return { ...await original<typeof import('react')>(),
-    useState: (initial: unknown) => {
-      const at = h.cursor++
-      if (!(at in h.slots)) h.slots[at] = { value: typeof initial === 'function' ? (initial as () => unknown)() : initial }
-      return [h.slots[at].value, (next: unknown) => {
-        const value = typeof next === 'function' ? (next as (old: unknown) => unknown)(h.slots[at].value) : next
-        if (!Object.is(value, h.slots[at].value)) h.updated = true
-        h.slots[at].value = value
-      }]
-    },
-    useRef: (initial: unknown) => {
-      const at = h.cursor++
-      h.slots[at] ??= { value: { current: initial } }
-      return h.slots[at].value
-    },
-    useMemo: (make: () => unknown, deps: readonly unknown[]) => {
-      const at = h.cursor++
-      if (!same(h.slots[at]?.deps, deps)) h.slots[at] = { deps, value: make() }
-      return h.slots[at].value
-    },
-    useCallback: (fn: unknown, deps: readonly unknown[]) => {
-      const at = h.cursor++
-      if (!same(h.slots[at]?.deps, deps)) h.slots[at] = { deps, value: fn }
-      return h.slots[at].value
-    },
-    useId: () => 'test-id',
-    // No providers here: useWb falls back to window.wb (WP-1.5 WorkbenchClientContext).
-    useContext: () => null,
-    useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
-      const at = h.cursor++, old = h.slots[at]
-      if (same(old?.deps, deps)) return
-      h.pending.push(() => { old?.cleanup?.(); h.slots[at] = { deps, cleanup: effect() } })
-    },
-    useLayoutEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
-      const at = h.cursor++, old = h.slots[at]
-      if (same(old?.deps, deps)) return
-      h.pending.push(() => { old?.cleanup?.(); h.slots[at] = { deps, cleanup: effect() } })
-    }
-  }
-})
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns
+}))
 vi.mock('../../src/renderer/control/appControl', () => ({ useUnsaved: () => undefined }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 vi.mock('../../src/renderer/todo/TodoContext', () => ({ useQueued: () => h.queued }))
@@ -90,15 +50,14 @@ const wb = {
   effectBakeStatus: vi.fn(), bakeEffect: vi.fn()
 }
 function render(): ReactNode {
-  for (let n = 0; n < 20; n++) {
-    h.cursor = 0; h.pending = []; h.updated = false; tree = component()
+  tree = settleRender(() => {
+    const result = component()
     // React throws when one component's hook count changes between renders; this fake React does the same.
-    if (h.owner === component && h.hooks !== h.cursor) throw new Error(`Rendered ${h.cursor > h.hooks ? 'more' : 'fewer'} hooks than during the previous render`)
-    h.owner = component; h.hooks = h.cursor
-    for (const effect of h.pending) effect()
-    if (!h.updated) return tree
-  }
-  throw new Error('render did not settle')
+    if (h.owner === component && h.hooks !== hooks.cursor) throw new Error(`Rendered ${hooks.cursor > h.hooks ? 'more' : 'fewer'} hooks than during the previous render`)
+    h.owner = component; h.hooks = hooks.cursor
+    return result
+  })
+  return tree
 }
 async function flush(): Promise<void> { for (let n = 0; n < 8; n++) await Promise.resolve(); render() }
 // (2026-11-25, ux-redesign U3) The sheet is a ReviewLayout: its head, stage and side panel are props, not children.
@@ -146,7 +105,7 @@ function press(tag: string, extra: Partial<KeyboardEvent> = {}): void {
 }
 beforeEach(() => {
   vi.stubGlobal('HTMLInputElement', class {})
-  vi.useFakeTimers(); h.cursor = 0; h.slots = []; h.pending = []; h.run = null; h.queued = null; h.startWhy = null; changes = new Set(); keys = new Set()
+  vi.useFakeTimers(); resetHooks(); h.run = null; h.queued = null; h.startWhy = null; changes = new Set(); keys = new Set()
   base = { skill: newSkill('skill-1', '시험', 'hero', 'idle', 8, 3, 'melee'), effects: [{ version: 1, id: 'effect-1', name: '고리', description: '', ...TEMPLATES.ring }] }
   base.skill.effects = [{ effect: 'effect-1', at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }]
   const proposed = structuredClone(base); proposed.skill.staging.hitstop = 130
@@ -169,7 +128,7 @@ beforeEach(() => {
   vi.stubGlobal('window', { wb, addEventListener: (name: string, listener: (e: KeyboardEvent) => void) => { if (name === 'keydown') keys.add(listener) },
     removeEventListener: (name: string, listener: (e: KeyboardEvent) => void) => { if (name === 'keydown') keys.delete(listener) } })
 })
-afterEach(() => { for (const slot of h.slots) slot.cleanup?.(); vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { unmountHooks(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('sound and bug memo edits during asynchronous work', () => {
   const field = (label: string) => nodes().find((node) => node.props['aria-label'] === label)!
@@ -306,7 +265,7 @@ describe('independent refine panel actions and keyboard', () => {
     expect(text()).toContain('결과 1 · 멈춤')
     type('다시'); expect(find('다시 요청').props.disabled).toBe(false)
     // 할 일 (실행 handed up): the run area stays too, without its own 실행.
-    for (const slot of h.slots) slot.cleanup?.(); h.slots = []
+    unmountHooks(); resetHooks()
     const run = vi.fn()
     component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: 'a1' }), onChanged: vi.fn(), decision: true, quiet: true, onRun: run }); render()
     const handoff = nodes().find((node) => node.type === AgentHandoff)
@@ -465,7 +424,7 @@ describe('independent experiment decision routing', () => {
   function other(): void {
     const child = tree as Node
     component = () => (child.type as (props: Record<string, unknown>) => ReactNode)(child.props)
-    for (const slot of h.slots) slot.cleanup?.(); h.slots = []; render()
+    unmountHooks(); resetHooks(); render()
     // (V3 lead decision) A staging result hands the frame to StagingReview's layout: the frame is read with empty parts.
     const staged = tree as Node
     if (staged?.type === StagingReview) tree = (staged.props.layout as (parts: StagingParts) => ReactNode)({ view: null, stage: null })
@@ -491,13 +450,13 @@ describe('independent experiment decision routing', () => {
     plays.skills = []; await open(); other()
     const panel = nodes().find((node) => node.type === RefinePanel)!
     expect(panel.props.apply).toBe(false)
-    for (const slot of h.slots) slot.cleanup?.(); h.slots = []
+    unmountHooks(); resetHooks()
     // In its card (no 화면 머리), its line says 확정 records the choice only (audit-r2 59/68).
     component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], quiet: false, onPrimary: undefined, onRun: undefined, onRequest: undefined, footHost: undefined, onChanged: vi.fn() })
     render(); expect(find('결과 선택 기록')).toBeDefined(); expect(text()).not.toContain('스킬에 반영')
     // (V3 review P3) The panel as the screen gives it: 확정 handed up to the 화면 머리 (onPrimary), records the choice only.
     // (The screen's own setters are replaced: this harness keeps one component's hooks at a time.)
-    for (const slot of h.slots) slot.cleanup?.(); h.slots = []
+    unmountHooks(); resetHooks()
     const primary = vi.fn()
     component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], onPrimary: primary, onRun: vi.fn(), onRequest: vi.fn(), onFailure: vi.fn(), onChanged: vi.fn() })
     render()
@@ -520,12 +479,12 @@ describe('independent experiment decision routing', () => {
   })
   it('cleans up decision keys when leaving', () => {
     refine(); expect(keys.size).toBe(1)
-    for (const slot of h.slots) slot.cleanup?.()
+    unmountHooks()
     expect(keys.size).toBe(0)
   })
   it('cleans up experiment and asset file subscriptions when leaving', async () => {
     await open(); expect(changes.size).toBe(2)
-    for (const slot of h.slots) slot.cleanup?.()
+    unmountHooks()
     expect(changes.size).toBe(0)
   })
 })
@@ -636,7 +595,7 @@ describe('skill and effect sheet panels', () => {
     wb.getSound.mockResolvedValue({ id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: null, problem: null })
     component = () => SoundPage({ gameId: 'g', id: 'sound-1', embedded: true }); render(); await flush()
     expect((tree as Node).type).toBe('section'); expect(text()).not.toContain('에셋 목록')
-    for (const slot of h.slots) slot.cleanup?.(); h.slots = []
+    unmountHooks(); resetHooks()
     plays.effects[0].effect = withEffectLayers({ id: 'effect-1', name: '고리', description: '' }, [
       newEffectLayer('layer-1', TEMPLATES.ring)
     ])
