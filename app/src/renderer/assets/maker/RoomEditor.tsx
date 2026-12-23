@@ -4,20 +4,20 @@ import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type DoorReturns, type PlayerChange, type RoomPublishApproval, type RoomPublishResult, type RoomsPlay } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
 import { actorEndsGame, DESIGN_BACKGROUND_ID, endsGame, exitLinks, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapExit, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
-import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
+import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
-import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
+import { heightFacesWhy, heightLevel, isLoweringHeight, roomHeightProblem, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
-import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
+import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallMaterials, roomWallStatus, surroundRoom, usedWallNames, wallReloadProblem, withoutWallSet } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomBackdrop, roomLights, roomLit, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
-import { newPropChange, propLightSummary } from '../../../shared/maker/prop'
+import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { registerPendingSave } from '../../wb/pendingSaves'
@@ -43,6 +43,7 @@ import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
+import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomSun } from './RoomSun'
 import { joinSpawn } from './spawnEdit'
@@ -88,7 +89,6 @@ const noLights: readonly RoomLight[] = []
 type CellScope = 'cell' | 'terrain'
 type RoomTool = 'terrain' | 'pass' | 'place' | 'exit' | 'wall' | 'height' | 'picture'
 const roomOrigin: Point = [0, 0]
-const cellLabel = (cell: Point) => `(${cell.join(', ')})`
 const sameItem = (a: RoomItem | null, b: RoomItem | null) => a?.kind === b?.kind && a?.index === b?.index
 
 function placementBox(sprite: ReturnType<typeof roomSprites>[number], layers?: ReadonlyMap<number, StageBox>): StageBox {
@@ -137,43 +137,6 @@ function placementName(room: RoomSnapshot, map: RoomPlacement, item: RoomItem) {
   return name ? roomAssetName(room, { kind: item.kind, name }) : ''
 }
 
-function withCellPass(current: RoomPlacement, cells: Point[], pass: MapPass | 'default'): RoomPlacement {
-  const editedCells = new Set(cells.map((cell) => cell.join()))
-  const applied = current.doodleApplied
-  const oldSources = applied?.pass.filter((cell) => !editedCells.has(mapCellKey(cell)))
-  const edits = new Map(current.passEdits.map((entry) => [mapCellKey(entry), entry]))
-  let changed = false
-  for (const [x, y] of cells) {
-    const key = `${x},${y}`
-    if (pass === 'default') changed = edits.delete(key) || changed
-    else if (edits.get(key)?.pass !== pass) {
-      edits.set(key, { x, y, pass })
-      changed = true
-    }
-  }
-  if (!changed && oldSources?.length === applied?.pass.length) return current
-  return { ...current, passEdits: [...edits.values()],
-    ...(applied && oldSources && { doodleApplied: { ...applied, pass: oldSources } }) }
-}
-
-function heightCellRise(map: RoomPlacement, cell: Point): number {
-  if (map.version !== 3) return 0
-  const level = heightLevel(map, ...cell)
-  const stair = map.stairs.some(({ cell: at }) => at.join() === cell.join())
-  return level * map.heightStep + (stair ? Math.floor(map.heightStep * (heightRules.treads / 2 + 1) / heightRules.treads + 0.5) : 0)
-}
-
-function roomGroundPixel(map: RoomPlacement, cell: Point, ground: Point): Point {
-  const rounded: Point = [Math.round(ground[0]), Math.round(ground[1])]
-  if (mapCellAt(map, ...rounded)?.join() === cell.join()) return rounded
-  // A visible face ends on the next cell's ground boundary. Round just inside its own cell.
-  const [u, v] = unprojectHeight(map, ground)
-  const inset = 2 / map.tileSize
-  const inside: Point = [Math.max(cell[0] + inset, Math.min(cell[0] + 1 - inset, u)),
-    Math.max(cell[1] + inset, Math.min(cell[1] + 1 - inset, v))]
-  const [x, y] = projectHeight(map, inside)
-  return [Math.round(x), Math.round(y)]
-}
 type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean; restorePass?: RoomPlacement['passEdits']; renames?: RoomExitRename[]; claims: string[] }
 /** `playerChange`: the step that also changed the hero in other rooms and its values. `doorReturns`: the one that took ways
  * back off doors of other rooms. */
@@ -737,8 +700,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [gameId, name, startRead])
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [resizingRoom, setResizingRoom] = useState(false)
-  /** Pictures that ended at the edge the room was just widened past, and where they end now. */
-  const [shortPictures, setShortPictures] = useState<{ map: RoomPlacement; ids: string[]; box: StageBox } | null>(null)
+  const [shortPictures, setShortPictures] = useState<ShortPictures | null>(null)
   const [edgePull, setEdgePull] = useState<EdgePull | null>(null)
   const [keptPropCount, setKeptPropCount] = useState(0)
   const [focusFooting, setFocusFooting] = useState(false)
@@ -1211,29 +1173,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setTarget(null)
       setActivePicture(null)
     }, propsKept)
-    if (changed) setShortPictures(endingPictures(before, latest.current))
+    if (changed) setShortPictures(endingPictures(before, latest.current, pictureSources))
     return changed
   }
-  function endingPictures(before: RoomPlacement, after: RoomPlacement): typeof shortPictures {
-    const ends = (map: RoomPlacement, id: string) => {
-      const picture = map.pictures?.find((entry) => entry.id === id), image = pictureSources[id]?.image
-      if (!picture || !image || picture.repeat) return null
-      const { x, width } = roomPictureRect(picture, image, roomOrigin)
-      return { left: x, right: x + width - mapCanvas(map)[0] }
-    }
-    const [width, height] = mapCanvas(after)
-    let box: StageBox | null = null
-    const ids = (after.pictures ?? []).flatMap(({ id }) => {
-      const was = ends(before, id), now = ends(after, id)
-      if (!was || !now) return []
-      const right = was.right >= 0 && now.right < 0
-      if (!right && !(was.left <= 0 && now.left > 0)) return []
-      box ??= right ? { x: width + now.right, y: 0, width: -now.right, height } : { x: 0, y: 0, width: now.left, height }
-      return [id]
-    })
-    return box && { map: after, ids, box }
-  }
-
   const exitNames = useMemo(() => roomExitNames(map), [map])
   /** An exit on the stage and in 「고른 것」: 「오른쪽 문」 for a name the editor gave, 「출입구 · 정문」 for a typed one. */
   const exitTitle = (id: string, index: number): string => isEditorExitName(id) ? exitNames[index] : `출입구 · ${id}`
@@ -1274,71 +1216,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (edgePull?.side === 'bottom') stageRef.current?.scrollTo({ top: stageRef.current.scrollHeight })
   }, [growing, edgePull?.cells])
 
-  function wallOccupancy(current: RoomPlacement, skipped: Set<string>) {
-    return ([x, y]: Point) => {
-      let occupied = false
-      for (const prop of current.props) {
-        const [width, height] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
-        if (x < prop.x || y < prop.y || x >= prop.x + width || y >= prop.y + height) continue
-        skipped.add(initial.props[prop.name]?.displayName || prop.name)
-        occupied = true
-      }
-      for (const actor of current.actors) {
-        const cell = cellAt(actor.at)
-        if (cell?.[0] !== x || cell[1] !== y) continue
-        skipped.add(initial.actors[actor.asset]?.displayName || actor.asset)
-        occupied = true
-      }
-      return occupied
-    }
-  }
-
-  function paintHeight(current: RoomPlacement, cells: Point[]): RoomPlacement | null {
-    if (!validFaces && (heightBrush === 'stair' || (heightBrush !== 0 && current.version !== 3))) return null
-    if (heightBrush === 0 && current.version !== 3) return null
-    const prior = mapHeight(current)
-    const heights = prior?.heights.slice() ?? current.terrain.map((row) => '0'.repeat(row.length))
-    const stairs = new Map(prior?.stairs.map((stair) => [stair.cell.join(), stair]))
-    // A room keeps its level; only a room's first raised cell takes it from the side-face set.
-    const colors = prior ? prior.heightFaceColors : initial.heightFaceColors
-    const height = { heightStep: prior?.heightStep ?? initial.wallSets[faceName].lowHeight, heights,
-      stairs: [...stairs.values()], heightFaces: faceName, ...(colors && { heightFaceColors: colors }) }
-    let choiceCell: Point | null = null
-    let changed = false
-    for (const cell of cells) {
-      const [x, y] = cell, key = cell.join()
-      if (heightBrush === 'stair') {
-        const choices = stairChoices({ ...current, ...height, stairs: [...stairs.values()] }, cell)
-        if (!choices.length) {
-          setHeightNotice(`${cellLabel(cell)}에 계단 못 놓음 · 뒤쪽(북, 서)으로 오르는 계단만, 층 앞 평지 한 칸 필요`)
-          return null
-        }
-        const existing = stairs.get(key)
-        if (choices.length > 1) choiceCell = cell
-        if (existing) continue
-        stairs.set(key, { cell, up: choices[0] })
-        changed = true
-        continue
-      }
-      const row = heights[y]
-      const level = String(heightBrush)
-      if (row[x] === level && !stairs.has(key)) continue
-      heights[y] = row.slice(0, x) + level + row.slice(x + 1)
-      stairs.delete(key)
-      changed = true
-    }
-    setDirectionCell(choiceCell)
-    return changed ? withMapHeight(current, { ...height, stairs: [...stairs.values()] }) : null
-  }
-
   function paint(cells: Point[]) {
     const active = stroke.current
     const current = active?.placement ?? latest.current
     let next: RoomPlacement
     if (tool === 'height') {
-      const height = paintHeight(current, cells)
+      const height = paintHeight(current, cells, heightBrush, { faceName, validFaces, wallSets: initial.wallSets, heightFaceColors: initial.heightFaceColors })
       if (!height) return
-      next = height
+      if ('problem' in height) return setHeightNotice(height.problem)
+      setDirectionCell(height.choiceCell)
+      if (!height.next) return
+      next = height.next
     } else if (tool === 'terrain') {
       next = paintRoomTerrain(current, cells, terrain)
       if (next === current) return
@@ -1347,7 +1235,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const key = wallBrush === 'erase' ? null
         : wallBrush === 'low' && current.view === 'quarter' && !isQuarterBoxSet(initial.wallSets[wall]) ? `${wall}:low` : wall
       const skipped = new Set<string>()
-      next = paintRoomWalls(current, cells, key, initial.wallSets, wallOccupancy(current, skipped))
+      next = paintRoomWalls(current, cells, key, initial.wallSets, wallOccupancy(current, skipped, initial, footprints))
       if (!stroke.current) setWallSkipped([...skipped])
       else if (skipped.size) setWallSkipped((names) => [...new Set([...names, ...skipped])])
       if (next === current) return
@@ -1592,7 +1480,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       putInSpawn(line, asset.name)
       return
     }
-    const { selected, next } = added(latest.current, asset, at, cell)
+    const { selected, next } = added(latest.current, asset, at, cell, snap, initial, footprints)
     if (!updatePlacement(next)) return
     setItem(selected)
     setSelectedCell(null)
@@ -1601,67 +1489,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setJustPlaced(asset.kind === 'prop' ? null : selected)
     setTarget(null)
   }
-  function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean) {
-    const pixel: Point = [Math.round(at[0]), Math.round(at[1])]
-    if (selected.kind === 'actor') {
-      const actor = current.actors[selected.index]
-      if (!actor || (snap && !cell)) return current
-      const nextAt = current.view === 'side'
-        ? snapSideRoomFoot(current, snap && cell ? [roomCellFoot(current, cell)[0], pixel[1]] : pixel)
-        : snap && cell ? roomCellFoot(current, cell) : pixel
-      if (actor.at[0] === nextAt[0] && actor.at[1] === nextAt[1]) return current
-      return { ...current, actors: current.actors.map((entry, i) => i === selected.index ? { ...entry, at: nextAt } : entry) }
-    }
-    if (selected.kind === 'item') {
-      const entry = current.items?.[selected.index]
-      if (!entry || (snap && !cell)) return current
-      const nextAt = snap && cell ? roomCellFoot(current, cell) : pixel
-      if (entry.at[0] === nextAt[0] && entry.at[1] === nextAt[1]) return current
-      return { ...current, items: current.items?.map((item, i) => i === selected.index ? { ...item, at: nextAt } : item) }
-    }
-    const prop = current.props[selected.index]
-    if (!prop || (snap && !cell)) return current
-    const footprint: Point = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
-    const [fx, fy] = roomPropFoot(current, [0, 0], footprint)
-    const [cx, cy] = roomCellFoot(current, [0, 0])
-    const [x, y] = cell && (snap || current.version === 3) ? cell : cellAt([pixel[0] - fx + cx, pixel[1] - fy + cy]) ?? cell ?? [prop.x, prop.y]
-    const [px, py] = roomPropFoot(current, [x, y], footprint)
-    const offset: Point = snap ? [0, 0] : [pixel[0] - px, pixel[1] - py]
-    if (x === prop.x && y === prop.y && offset.every((n, i) => n === (prop.offset?.[i] ?? 0))) return current
-    return { ...current, props: current.props.map((entry, i) => i === selected.index ? { ...entry, x, y,
-      ...(offset.some((n) => n !== 0) || entry.offset ? { offset } : {}) } : entry) }
-  }
-
-  function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell: Point) {
-    const order = roomNextOrder(current)
-    // Only a prop placed from now on opens or breaks by itself; those already in rooms stay as they were.
-    const change = asset.kind === 'prop' ? newPropChange(initial.props[asset.name]?.states) : undefined
-    if (asset.kind === 'item') {
-      const items = current.items ?? []
-      const selected = { kind: asset.kind, index: items.length }
-      const next = { ...current, items: [...items, { asset: asset.name, at: roomCellFoot(current, cell), order }] }
-      return { selected, next: moved(next, selected, at, cell, snap) }
-    }
-    const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
-    const next: RoomPlacement = asset.kind === 'actor'
-      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: initial.actors[asset.name]?.gameScale ?? 1, tag: initial.actors[asset.name]?.role ?? '', order }] }
-      : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
-        ...(change && { change }) }] }
-    if (asset.kind === 'prop' && current.version === 3 && !snap) {
-      const footprint: Point = footprints[asset.name] ?? [1, 1]
-      const [fx, fy] = roomPropFoot(current, cell, footprint)
-      const [cx, cy] = roomCellFoot(current, cell)
-      at = [at[0] + fx - cx, at[1] + fy - cy]
-    }
-    if (asset.kind === 'actor' && current.view === 'side') {
-      const [x, y] = roomCellFoot(current, cell)
-      const foot = snapSideRoomFoot(current, [snap ? x : Math.round(at[0]), y - current.tileSize], snap ? [x, y] : [Math.round(at[0]), Math.round(at[1])])
-      next.actors[selected.index] = { ...next.actors[selected.index], at: foot }
-      return { selected, next }
-    }
-    return { selected, next: moved(next, selected, at, cell, snap) }
-  }
-
   function dropAsset(at: Point) {
     const hit = stageHit(at)
     if (hit) placeInCell(hit.ground, hit.cell, at)
@@ -2027,33 +1854,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     active.point = point
     active.screen = at
   }
-  function dragged(current: RoomPlacement, at: Point, drag: NonNullable<typeof draggingItem.current>) {
-    const [dx, dy] = drag.offset
-    const foot: Point = [at[0] + dx, at[1] + dy]
-    let shift: Point = [0, 0]
-    if (drag.item.kind === 'prop') {
-      const prop = current.props[drag.item.index]
-      if (!prop) return current
-      const [fx, fy] = roomPropFoot(current, [0, 0], footprints[prop.name] ?? [1, 1])
-      const [cx, cy] = roomCellFoot(current, [0, 0])
-      shift = [fx - cx, fy - cy]
-    }
-    if (r && drag.item.kind === 'prop') {
-      const prop = current.props[drag.item.index]
-      if (!prop) return current
-      const hit = unturnPropFoot(current, foot, r, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1])
-      return moved(current, drag.item, hit?.foot ?? unturnRoomPixel(current, foot, r), hit?.cell ?? null, snap)
-    }
-    if (r) {
-      const saved = unturnRoomPixel(current, foot, r)
-      return moved(current, drag.item, saved, cellAt(saved), snap)
-    }
-    const anchor: Point = [foot[0] - shift[0], foot[1] - shift[1] - (current.view === 'side' ? 0.5 : 0)]
-    const hit = stageHit(anchor)
-    if (stageMap.version !== 3) return moved(current, drag.item, foot, hit?.cell ?? null, snap)
-    if (!hit) return current
-    return moved(current, drag.item, [hit.ground[0] + shift[0], hit.ground[1] + shift[1]], hit.cell, snap)
-  }
+  const dragView = { r, raised: stageMap.version === 3, snap, footprints, stageHit }
 
   function end(event: PointerEvent<HTMLCanvasElement>) {
     if (turning.current?.pointer === event.pointerId) {
@@ -2089,7 +1890,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const comer = movedEnough && drag.item.kind === 'actor' ? latest.current.actors[drag.item.index] : undefined
       const line = comer ? spawnAt(at, comer.asset, drag.item.index) : null
       if (comer && line !== null && putInSpawn(line, comer.asset, drag.item.index)) return
-      if (movedEnough && (stageMap.version === 3 || stageHit(at)) && updatePlacement(dragged(latest.current, at, drag))) return
+      if (movedEnough && (stageMap.version === 3 || stageHit(at)) && updatePlacement(dragged(latest.current, at, drag, dragView))) return
     }
     refreshPlacementHover()
   }
@@ -2559,7 +2360,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const ghost = useMemo(() => {
     if (!asset || !target || (asset.kind === 'prop' && map.props.length >= 1024)) return null
     const hit = stageHit(target)
-    return hit ? added(map, asset, hit.ground, hit.cell) : null
+    return hit ? added(map, asset, hit.ground, hit.cell, snap, initial, footprints) : null
   }, [asset, target, map, stageMap, heightTiles, settings, footprints, initial.actors, snap])
   const doorCell = tool === 'exit' && exitMode === 'new' && exitDraft.frame && !doodleExit && hover && !map.exits.some(({ cell }) => cell.join() === hover.join()) ? hover : null
   const doorKey = exitDrag ? `${exitDrag.index}:${exitDrag.cell.join()}` : doorCell ? `new:${doorCell.join()}:${exitDraft.frame}` : ''
@@ -2567,7 +2368,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (exitDrag) return { ...map, exits: map.exits.map((entry, index) => index === exitDrag.index ? { ...entry, cell: exitDrag.cell } : entry) }
     return doorCell && { ...map, exits: [...map.exits, { id: 'door', cell: doorCell, frame: exitDraft.frame, ...(map.view === 'top-down' && { framePosition: 'cell' as const }) }] }
   }, [doorKey, map])
-  const transient = useMemo(() => tileDetail.preview || withDoor || (ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map)),
+  const transient = useMemo(() => tileDetail.preview || withDoor || (ghost?.next ?? (drag && moving && target ? dragged(map, target, drag, dragView) : map)),
     [tileDetail.preview, withDoor, ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
   const heldOver = target && (asset?.kind === 'item' || draggedItem?.kind === 'item') ? holderAt(target) : null
@@ -3026,14 +2827,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setSelectedCell(cell)
     setCellScope('cell')
   }
-  function itemCell(current: RoomPlacement, entry: RoomItem): Point | null {
-    if (entry.kind === 'prop') {
-      const prop = current.props[entry.index]
-      return prop ? [prop.x, prop.y] : null
-    }
-    const at = (entry.kind === 'actor' ? current.actors : current.items)?.[entry.index]?.at
-    return at ? cellAt([at[0], at[1] - (current.view === 'side' ? 0.5 : 0)]) : null
-  }
   function nudge(dx: number, dy: number) {
     if (!item || locked) return
     const current = latest.current
@@ -3041,7 +2834,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!from) return
     const cell: Point = [from[0] + dx, from[1] + dy]
     if (cell[0] < 0 || cell[1] < 0 || cell[0] >= current.size[0] || cell[1] >= current.size[1]) return
-    updatePlacement(moved(current, item, roomCellFoot(current, cell), cell, true))
+    updatePlacement(moved(current, item, roomCellFoot(current, cell), cell, true, footprints))
   }
   const pickedItemCell = item ? itemCell(map, item) : null
   const pickedOffCentre = useMemo((): Point | null => {
@@ -3229,7 +3022,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               onClick={() => {
                 const current = latest.current
                 const skipped = new Set<string>()
-                const next = surroundRoom(current, wall, initial.wallSets, wallOccupancy(current, skipped))
+                const next = surroundRoom(current, wall, initial.wallSets, wallOccupancy(current, skipped, initial, footprints))
                 updatePlacement(current.view === 'top-down' ? withBaseFloorUnderWalls(current, next) : next)
                 setWallSkipped([...skipped])
               }}>방 둘레에 벽 두르기</Button>
@@ -3902,7 +3695,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               label="고른 것" onKeyDown={shortcuts}>
               {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
-            move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))} nudge={nudge}
+            move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false, footprints))} nudge={nudge}
             change={updateActors} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
             placedNote={item.kind === 'actor' && lostEnd === item.index ? '「쓰러뜨리면 게임 끝」 지워짐 · 놓은 적이나 보스에만 정할 수 있음' : justPlaced?.kind === item.kind && justPlaced.index === item.index
               ? '방에 놓음' : undefined} flies={fighterPlain?.fly} onPlayer={(from, to, everyRoom) => void replaceRoomPlayer([from], to, everyRoom)} />
