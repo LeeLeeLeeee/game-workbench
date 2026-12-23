@@ -461,29 +461,6 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
       </div>
     </div>
     <div className="gs-bottom">
-      {selected && shown?.[selected] && <div className="gs-tools" aria-label={`${LABELS[selected]} 편집`}>
-        {selected === 'health' && layout?.health && Object.entries(STYLES).map(([style, label]) =>
-          <Button key={style} variant="segment" disabled={saving} aria-pressed={layout.health?.style === style} onClick={() => {
-            if (!layout.health) return
-            const health = { ...layout.health, style: style as keyof typeof STYLES }
-            if (style === 'bar') health.width ??= 80
-            else delete health.width
-            save({ ...layout, health })
-          }}>{label}</Button>)}
-        {isIconPiece(selected) && <div className="gs-icon-picker">
-          <Button variant="segment" disabled={saving} aria-expanded={iconPicker} onClick={() => {
-            setIconPicker(!iconPicker)
-            if (!iconPicker) void window.wb.gameScreenIcons(gameId).then(setIcons, error => setProblem(message(error)))
-          }}>그림 고르기</Button>
-          {iconPicker && <div className="gs-icon-options" aria-label="등록 그림">
-            <Button variant="segment" onClick={() => setIcon(selected)}>기본 그림</Button>
-            {icons.map(({ path, title }) => <Button key={path} variant="segment" aria-pressed={layout?.[selected]?.image === path} onClick={() => setIcon(selected, path)}>
-              {images[path] && <img src={images[path]!} alt="" />}{title}
-            </Button>)}
-          </div>}
-        </div>}
-        <Button variant="segment" disabled={saving} onClick={() => remove(selected)}>치우기</Button>
-      </div>}
       <div className="gs-tray" aria-label="화면에 놓을 조각">
         {SCREEN_PIECES.map(key => <button key={key} type="button" className={`gs-card ${key}`} aria-label={`${LABELS[key]} 놓기`}
           aria-pressed={!!shown?.[key]} disabled={!layout || saving} {...pointer(key, 'place')}
@@ -493,7 +470,32 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={saving || !history.future.length} onClick={() => walkHistory('future')} />
         </div>
       </div>
-      <p className="gs-hint">조각을 화면에 끌어 놓으세요. 체력과 돈, 탄약은 미리 보기 값입니다.</p>
+      <div className="gs-foot">
+        {selected && shown?.[selected] ? <div className="gs-tools" aria-label={`${LABELS[selected]} 편집`}>
+          {selected === 'health' && layout?.health && Object.entries(STYLES).map(([style, label]) =>
+            <Button key={style} variant="segment" disabled={saving} aria-pressed={layout.health?.style === style} onClick={() => {
+              if (!layout.health) return
+              const health = { ...layout.health, style: style as keyof typeof STYLES }
+              if (style === 'bar') health.width ??= 80
+              else delete health.width
+              save({ ...layout, health })
+            }}>{label}</Button>)}
+          {isIconPiece(selected) && <div className="gs-icon-picker">
+            <Button variant="segment" disabled={saving} aria-expanded={iconPicker} onClick={() => {
+              setIconPicker(!iconPicker)
+              if (!iconPicker) void window.wb.gameScreenIcons(gameId).then(setIcons, error => setProblem(message(error)))
+            }}>그림 고르기</Button>
+            {iconPicker && <div className="gs-icon-options" aria-label="등록 그림">
+              <Button variant="segment" onClick={() => setIcon(selected)}>기본 그림</Button>
+              {icons.map(({ path, title }) => <Button key={path} variant="segment" aria-pressed={layout?.[selected]?.image === path} onClick={() => setIcon(selected, path)}>
+                {images[path] && <img src={images[path]!} alt="" />}{title}
+              </Button>)}
+            </div>}
+          </div>}
+          <Button variant="segment" disabled={saving} onClick={() => remove(selected)}>치우기</Button>
+        </div>
+          : <p className="gs-hint">조각을 화면에 끌어 놓으세요. 체력과 돈, 탄약은 미리 보기 값입니다.</p>}
+      </div>
     </div>
   </section>
 }

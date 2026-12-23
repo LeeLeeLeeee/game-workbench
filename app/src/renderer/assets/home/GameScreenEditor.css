@@ -104,7 +104,9 @@
 .gs-bottom { position: relative; flex: none; padding: 14px 14px 15px; display: grid; justify-items: center; gap: 8px; border-top: 1px solid #33323b; }
 .gs-tray, .gs-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .gs-history { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid #44434f; }
-.gs-tools { position: absolute; z-index: 2; bottom: calc(100% + 8px); padding: 5px; background: #25242a; border: 1px solid #50505d; border-radius: 8px; box-shadow: 0 5px 14px #0006; }
+/* Under the pieces, never over the screen; as high with the hint as with the buttons, so the screen keeps its size. */
+.gs-foot { display: grid; place-items: center; min-height: 38px; }
+.gs-tools { padding: 2px; background: #25242a; border: 1px solid #50505d; border-radius: 8px; }
 .gs-card {
   width: 82px;
   min-height: 66px;
