@@ -4,6 +4,8 @@ extends Node
 ## The usual screen: hearts and text are drawn once their usual size for each of these a screen holds (hud_units).
 const BASE := Vector2i(480, 270)
 const MARGIN := 8.0
+## Reads workbench_pixel_screen/own_size, so a screen of BASE twice over or more can be the game's own.
+const OWN_SCREEN_API := 1
 
 ## What the game shows at once, from project.godot (D1).
 var base := _own_screen()
@@ -14,11 +16,15 @@ var _picture := SubViewportContainer.new()
 var _old_minimum: Vector2i
 var _scale := 1
 
-## A size that holds BASE twice or more is the window's (Godot's own 1152×648 when none is written), as before D1.
+## The size the person chose on the game map (own_size). Without that mark a size that holds BASE twice or more is the
+## window's (Godot's own 1152×648 when none is written), as before D1.
 static func _own_screen() -> Vector2i:
 	var own := Vector2i(int(ProjectSettings.get_setting("display/window/size/viewport_width")),
 		int(ProjectSettings.get_setting("display/window/size/viewport_height")))
-	return BASE if mini(own.x / BASE.x, own.y / BASE.y) >= 2 else own
+	return BASE if _holds_twice(own) and not ProjectSettings.get_setting("workbench_pixel_screen/own_size", false) else own
+
+static func _holds_twice(screen: Vector2i) -> bool:
+	return mini(screen.x / BASE.x, screen.y / BASE.y) >= 2
 
 func _ready() -> void:
 	var layer := CanvasLayer.new()
@@ -90,5 +96,7 @@ static func large_screen_zoom(bounds: Rect2) -> int:
 	var large := own.x >= BASE.x * 4 and own.y >= BASE.y * 4
 	return 1 if large and (bounds.size.x * 2.0 > own.x or bounds.size.y * 2.0 > own.y) else 2
 
+## 2 for a room that fits the screen twice. On a screen this large such rooms are ordinary ones, and every room keeps the
+## same pixels.
 func camera_zoom(bounds: Rect2) -> int:
-	return 2 if bounds.size.x * 2.0 <= base.x and bounds.size.y * 2.0 <= base.y else 1
+	return 2 if not _holds_twice(base) and bounds.size.x * 2.0 <= base.x and bounds.size.y * 2.0 <= base.y else 1

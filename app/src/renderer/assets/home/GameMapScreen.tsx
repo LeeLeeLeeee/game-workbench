@@ -549,7 +549,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
         <GameCodeHandoff key={gameId} gameId={gameId} /></>}
       primary={play.button} />
     {map?.ownScene !== undefined && <p className="gm-strip" role="status"><b>이 게임은 코드가 정합니다.</b> 여기서 정한 값은 게임에 나오지 않을 수 있습니다. 위의 「코드 AI에게 보낼 글」을 복사해 코드 AI에게 보내세요.</p>}
-    <div className="gm-addon"><PlayAddonUpdate gameId={gameId} install={false} addon={addon} /></div>
+    <div className="gm-addon"><PlayAddonUpdate gameId={gameId} features={map && map.screen[0] >= 960 && map.screen[1] >= 540 ? ['ownScreen'] : []} anyOld install={false} addon={addon} /></div>
     {map?.problem && <p className="gm-strip gm-problem" role="alert">{map.problem}</p>}
     {lost.length > 0 && <p className="gm-strip gm-problem" role="alert">{lost.map(({ title }) => `「${title}」`).join(', ')} 방에 게임의 끝이 있지만 시작 방에서 갈 수 없습니다. 문을 이어 주세요.</p>}
     <section ref={stage} className="gm-stage" aria-label="이 게임의 방" onKeyDown={(event) => {
