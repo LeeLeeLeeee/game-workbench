@@ -276,7 +276,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     setSaving(true)
     setMessage('')
     try {
-      const result = await window.wb.gym.saveSkillChecks(gameId, skillId, {
+      const result = await window.wb.saveSkillChecks(gameId, skillId, {
         kind: 'adopt', caseId: entry.id, skillSha256: agentReport.skillSha256, proposedAt: agentReport.checks.createdAt
       })
       if (result.ok) {

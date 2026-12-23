@@ -460,17 +460,8 @@ export interface AixelApi {
   aixelInstalledSummary(gameId: string, dir: string): Promise<import('../aixelScreen').AixelFolderSummary | null>
 }
 
-export type WorkbenchMethods = ConfigApi & AssetsApi & MakerApi & GymApi & AgentsApi & EventsApi & AixelApi
-
-export interface WorkbenchApi extends WorkbenchMethods {
-  config: ConfigApi
-  assets: AssetsApi
-  maker: MakerApi
-  gym: GymApi
-  agents: AgentsApi
-  events: EventsApi
-  aixel: AixelApi
-}
+/** `window.wb`: every method by its own name. */
+export interface WorkbenchApi extends ConfigApi, AssetsApi, MakerApi, GymApi, AgentsApi, EventsApi, AixelApi {}
 
 export interface RoomDoodleApi {
   /** Reads the saved draft by default, or the fixed copy sent with the current request. */
