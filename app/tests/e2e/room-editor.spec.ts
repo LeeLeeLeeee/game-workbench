@@ -4511,6 +4511,26 @@ test('keeps confirmed resize guidance folded across registration and reopening',
   await expect(history().getByRole('heading', { name: '10×8칸 방', exact: true })).toBeVisible()
 })
 
+test('W176: Esc stops placing after a card was dragged in or only picked', async () => {
+  await openLegacy()
+  await roomButton('놓기').click()
+  await palette().getByRole('button', { name: /^소품 \d+$/ }).click()
+  const prop = palette().getByRole('button', { name: 'extra_rock', exact: true })
+  const [x, y] = await cell(oldSettings, [3, 2])
+  const box = (await prop.boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(x - 5, y, { steps: 5 })
+  await page.mouse.move(x, y, { steps: 3 })
+  await page.mouse.up()
+  for (let round = 0; round < 2; round++) {
+    await expect(prop).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Escape')
+    await expect(prop).toHaveAttribute('aria-pressed', 'false')
+    if (round === 0) await prop.click()
+  }
+})
+
 test('keeps a wide prop until it moves inside the new boundary', async () => {
   const name = 'extra_rock'
   const propFile = join(registeredRoomPath(game, name), 'prop.json')

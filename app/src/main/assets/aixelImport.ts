@@ -399,14 +399,16 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const walks = !!findMotionFor(gameMotions, 'walk')
   const role = bundle.goal === 'move' && walks ? 'player' : 'enemy'
   // The hero is a person of this game: whole steps keep the pixels even. Others keep their proportion to a person.
-  const hero = !prior && role === 'player' && bodyHeightRatio === 1 && sized?.measure !== 'length'
-  if (hero) {
+  const other = { gameScale: suggestedScale, ...(scaleWhy && suggestedScale !== 1 ? { why: scaleWhy } : {}) }
+  let hero: typeof other = other
+  if (!prior && bodyHeightRatio === 1 && sized?.measure !== 'length') {
     try {
       const reference = gameHeight()
-      suggestedScale = Math.max(1, Math.round(reference / height))
-      scaleWhy = `그림 키 ${height}px · 이 게임 기준 키 ${reference}px에 가장 가까운 ${suggestedScale}배`
+      const gameScale = Math.max(1, Math.round(reference / height))
+      hero = { gameScale, why: `그림 키 ${height}px · 이 게임 기준 키 ${reference}px에 가장 가까운 ${gameScale}배` }
     } catch { /* Older games may not have usable room settings: keep the suggestion above. */ }
   }
+  const size = role === 'player' ? hero : other
   const registered = prior ? null : registeredAssets(game)
   const players = registered?.assets.filter(({ kind, name }) => {
     if (kind !== 'character' || registered.characterDir === null) return false
@@ -422,7 +424,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   if (camera && bundle.targetCamera && bundle.targetCamera !== camera) {
     notes.push(`보낸 뒤 게임의 시점이 바뀌었습니다 (${bundle.targetCamera} → ${camera}).`)
   }
-  if (bundle.targetProfile && !prior && !Number.isInteger(suggestedScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
+  if (bundle.targetProfile && !prior && !Number.isInteger(size.gameScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   if (motions.some(pair => pair.gameName && pair.bundleName && pair.gameName !== pair.bundleName)) read(CHARACTER_SETTINGS_FILE)
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
@@ -444,9 +446,9 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       ? '이번 묶음에만 발밑 그림자가 있습니다. 가져오면 그림자가 있는 그림으로 교체하고 발 줄도 함께 바꿉니다.'
       : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
     ...(notes.length ? { notes } : {}),
-    ...(!prior && scaleWhy && (hero || suggestedScale !== 1) ? { scaleWhy } : {}),
+    ...(!prior ? { ...(size.why && { scaleWhy: size.why }), roleScales: { player: hero, other } } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
-    suggested: prior ? null : { displayName: bundle.name, role, gameScale: suggestedScale }
+    suggested: prior ? null : { displayName: bundle.name, role, gameScale: size.gameScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
     ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))].sort((a, b) => a.path.localeCompare(b.path))

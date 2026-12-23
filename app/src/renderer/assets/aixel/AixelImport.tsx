@@ -758,6 +758,8 @@ export interface AixelImportProps {
 
 type ValueField = keyof AixelGameValues
 const FIELD_LABEL: Record<ValueField, string> = { displayName: '이름', role: '역할', gameScale: '게임 배율' }
+const scaleFor = (plan: AixelImportPlan, role: AssetRole | null) =>
+  plan.roleScales?.[role === 'player' ? 'player' : 'other'] ?? { gameScale: plan.suggested?.gameScale ?? 1, why: plan.scaleWhy }
 const sourceKey = (gameId: string, source: AixelSource): string => JSON.stringify([gameId, source.libraryId, source.assetId])
 
 export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills }: AixelImportProps) {
@@ -920,7 +922,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       const nextKey = sourceKey(gameId, next.source)
       const chosen = next.status === 'first-install' ? editedValues.current.get(nextKey) : undefined
       if (next.installed) editedValues.current.delete(nextKey)
-      const start = next.suggested ? { ...next.suggested, ...chosen }
+      const start = next.suggested ? { ...next.suggested, gameScale: scaleFor(next, chosen?.role === undefined ? next.suggested.role : chosen.role).gameScale, ...chosen }
         : next.gameKeeps ? { displayName: next.gameKeeps.displayName, role: next.gameKeeps.role, gameScale: next.gameKeeps.gameScale } : null
       setValues(start)
       setSaved(next.gameKeeps ? start : null)
@@ -1236,6 +1238,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     if (beforeInstall && selectedSource) {
       const prior = editedValues.current.get(selectedSource)
       editedValues.current.set(selectedSource, { ...prior, [field]: next[field] })
+      // The suggested scale follows the role until the person sets one.
+      if (field === 'role' && plan && prior?.gameScale === undefined) next = { ...next, gameScale: scaleFor(plan, next.role).gameScale }
     } else if (field !== 'displayName' && next[field] !== values?.[field]) {
       void saveInstalled(next, field)
       return
@@ -1342,7 +1346,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             <GameValuesPanel values={values} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined}
-              scaleWhy={beforeInstall && values.gameScale === plan.suggested?.gameScale ? plan.scaleWhy : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
+              scaleWhy={beforeInstall && values.gameScale === scaleFor(plan, values.role).gameScale ? scaleFor(plan, values.role).why : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
               roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={ratio !== null && ratio > 1.5 && values.role !== 'enemy' && values.role !== 'boss' ? '기준 키의 1.5배 초과' : null}
               onNameDone={beforeInstall ? undefined : nameDone} onChange={changeValues} />
             {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">

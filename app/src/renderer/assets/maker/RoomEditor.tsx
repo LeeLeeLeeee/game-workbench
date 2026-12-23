@@ -3094,6 +3094,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </>
   return <div className="review-screen room-screen" role="region" aria-label="방 편집" onKeyDown={(event) => {
     if (event.key === 'Escape' && moreOpen) setMoreOpen(false)
+    // A card keeps the focus after it is picked or dragged; Esc stops placing from there too.
+    else if (event.key === 'Escape' && tool === 'place' && asset && !shortcutsDisabled(event)) {
+      setAsset(null)
+      setTarget(null)
+    }
   }}>
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
       meta={`${startRoom?.start ? '시작 방 · ' : startRoom?.tried ? `시작 방(${startRoom.tried}판 해 보기 장면) · ` : ''}${viewName} · ${roomDimensionLabel(map).replace(' / ', ' · ')} · 한 칸 ${map.tileSize}px${reference ? ` · 캐릭터 기준 키 ${reference}px` : ''} · 캐릭터 ${map.actors.length} · 출입구 ${map.exits.length} · 소품 ${map.props.length}`}
@@ -3555,6 +3560,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   }} onDragLeave={() => { setHover(null); setTarget(null) }} onDrop={(event) => {
                     if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
                     event.preventDefault()
+                    event.currentTarget.focus({ preventScroll: true })
                     dropAsset(mapPoint(event))
                   }} />
                 {(layers.viewport.visible || showComposition) && <span className="room-viewport" aria-hidden="true" style={{
