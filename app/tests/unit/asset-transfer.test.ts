@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
-import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
+import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { productionProgress } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
@@ -141,13 +141,13 @@ describe('finished maker asset registration', () => {
     expect(registerMake(game, char).ok).toBe(true)
     writeFileSync(join(destination(), 'attack.png'), 'made motion')
     const manifest = readFileSync(join(destination(), 'asset.json'))
-    expect(registeredCurrent(game, char, '06-parts')).toBe(true)
+    expect(registrationPreview(game, char)?.state).toBe('current')
     writeFileSync(join(make(), '06-parts/rig.json'), JSON.stringify({ ...rig, ground_y: 81 }))
-    expect(registeredCurrent(game, char, '06-parts')).toBe(false)
+    expect(registrationPreview(game, char)?.state).toBe('update')
     expect(registerMake(game, char)).toEqual({ ok: true })
     expect(JSON.parse(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8'))).toMatchObject({ ground_y: 81 })
     expect([readFileSync(join(destination(), 'attack.png'), 'utf8'), readFileSync(join(destination(), 'asset.json'))]).toEqual(['made motion', manifest])
-    expect(registeredCurrent(game, char, '06-parts')).toBe(true)
+    expect(registrationPreview(game, char)?.state).toBe('current')
     expect(readdirSync(destination()).filter((f) => f.startsWith('.'))).toEqual(['.workbench-registration'])
     const touched = JSON.stringify({ ...rig, ground_y: 82 })
     writeFileSync(join(destination(), '06-parts/rig.json'), touched)

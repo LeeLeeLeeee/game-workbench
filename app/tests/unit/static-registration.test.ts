@@ -5,7 +5,7 @@ import { deflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
-import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
+import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { tilesetCanvas, tileEntries, type TilesetOutput } from '../../src/shared/maker/tileset'
@@ -69,13 +69,12 @@ describe.each(fixtures)('tileset registration in %s', (source, asset) => {
     expect(previous.kind).toBe('tileset')
     expect(Object.keys(previous.files).sort()).toEqual(tilesetFiles)
     expect(previous.assetJsonFields).toHaveLength(6)
-    expect(registeredCurrent(f.game, asset, '05-tileset')).toBe(true)
+    expect(f.preview()?.state).toBe('current')
 
     const edited = 'lower.png'
     revisePng(join(f.production, edited))
     const next = readFileSync(join(f.production, edited))
     expect(f.preview()?.state).toBe('update')
-    expect(registeredCurrent(f.game, asset, '05-tileset')).toBe(false)
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [edited]: next })
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
@@ -487,7 +486,7 @@ describe.each(items)('item registration in %s', (source, asset) => {
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
       files: { [`${asset}.png`]: { sha256: sha256(next) } } })
     expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
-    expect(registeredCurrent(f.game, asset, '05-item')).toBe(true)
+    expect(f.preview()?.state).toBe('current')
   })
 
   it('installs only the contract roots and generated registration metadata', () => {
@@ -850,7 +849,7 @@ describe.each(props)('prop registration in %s', (source, asset) => {
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
       files: { [picture]: { sha256: sha256(next) } } })
     expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
-    expect(registeredCurrent(f.game, asset, '05-prop')).toBe(true)
+    expect(f.preview()?.state).toBe('current')
   })
 
   it('installs only the three contract roots and generated registration metadata', () => {

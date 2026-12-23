@@ -13,9 +13,6 @@ export interface ReviewJob { by: ReviewAgentId; model: string; effort: string | 
 export interface ReviewOutput { text: string; log: string; returncode: number | null }
 export type Reviewer = (job: ReviewJob) => Promise<ReviewOutput>
 
-/** The fixed review commands: Codex read-only with the pictures, Claude reading only. */
-export const reviewArgs = (job: ReviewJob): string[] => providerOf(job.by).buildReviewArgs(job)
-
 /** Runs the review as the account chosen in 설정, as an agent run would; the answer text, its log and exit code. */
 export const runReview: Reviewer = async (job) => {
   const settings = agentSettings()

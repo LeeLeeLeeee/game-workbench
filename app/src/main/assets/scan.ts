@@ -5,7 +5,7 @@ import { PNG } from 'pngjs'
 import { idleMotion } from '../../shared/motionUse'
 import { characterMotionSummary } from '../../shared/animation'
 import { isMotionHand } from '../../shared/weapon'
-import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
+import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import { within } from '../infra/pathGuard'
 import { pngThumbnail } from '../infra/pngThumb'
 import {
@@ -476,30 +476,6 @@ export function registeredHandoffAssets(gamePath: string) {
       !picture.startsWith('기준그림-') && !isCompanion(picture, pictures, '_n') && !isCompanion(picture, pictures, '_albedo'))
     return { name, dir, kind, info, motions }
   })
-}
-
-/** Count instances from the rooms installed in the game, including v1 rooms. */
-export function registeredPropRooms(gamePath: string, prop: string): NonNullable<MakerView['propRooms']> {
-  const { characterDir } = readSettings(gamePath)
-  if (characterDir === null) return []
-  const root = resolve(gamePath, characterDir)
-  try {
-    if (!within(realpathSync(root), realpathSync(gamePath))) return []
-    return characterNames(gamePath, root).flatMap(name => {
-      const dir = join(root, name)
-      const info = readAssetInfo(dir)
-      if ((info.kind ?? assetKind(gamePath, name)) !== 'map') return []
-      const room = readPresentation(dir, 'map')
-      if (room?.kind !== 'map' || room.data.view !== 'quarter') return []
-      const { data } = room
-      const placements = data.props.filter(placement => placement.name === prop).length
-      const doors = data.version === 1 ? 0 : data.exits.filter(exit => [exit.frame, exit.openFrame, exit.lockedFrame].includes(prop)).length
-      const count = placements + doors
-      return count ? [{ name: info.displayName ?? name, count, version: data.version }] : []
-    })
-  } catch {
-    return []
-  }
 }
 
 /**

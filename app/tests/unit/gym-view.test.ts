@@ -6,7 +6,6 @@ import { paths } from '../../src/main/gym/store'
 import {
   attemptRows,
   gymItemView,
-  gymListKinds,
   gymListRow,
   IDLE,
   latestPair,
@@ -190,7 +189,7 @@ describe('item page', () => {
     expect(v.config.summary.map((p) => p.text).join('')).toBe('맵 ledge_small · 배치 hero.tscn → hero_start · 확인 값 3 · 판정 코드 있음')
     expect(v.config.rows.find((r) => r.id === 'values')?.chips).toEqual(['is_on_floor', 'velocity_y', 'frames_since_floor'])
     expect((await view('r1')).result?.runId).toBe('r1')
-    expect(await gymListKinds(game)).toEqual(['fail'])
+    expect((await gymListRow(game, 'coyote_time', IDLE))?.kind).toBe('fail')
   })
 
   it('a pair that disagrees is not reproduced', async () => {
