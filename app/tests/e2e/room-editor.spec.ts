@@ -31,6 +31,7 @@ import { copyRegistrationSnapshot, copyV1RegistrationGame } from '../fixtures/re
 import { useOwnRoomLoader } from '../fixtures/own-room-loader'
 import { MANUAL_AGENTS } from './agents-off'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
+import { toAssetPictures } from '../fixtures/asset-pictures'
 
 const appDir = join(__dirname, '../..')
 const blank = 'second_cave'
@@ -618,7 +619,7 @@ test('room and asset screens share motion names and show errors even with a save
   asset.motions['attack-s'].of = 'STRIKE'
   asset.motions['attack-e'].of = 'STRIKE'
   writeFileSync(manifest, JSON.stringify(asset))
-  const rules = { idle: ['idle'], walk: ['stride'], attack: [' sTrIkE '], shoot: ['shoot'] }
+  const rules = { ...JSON.parse(readFileSync(file, 'utf8')), idle: ['idle'], walk: ['stride'], attack: [' sTrIkE '], shoot: ['shoot'] }
   writeFileSync(file, JSON.stringify(rules))
   await openSentDoodleRoom(cwd)
   await expect(attackButton()).toHaveText('공격 스킬 만들기')
@@ -626,6 +627,7 @@ test('room and asset screens share motion names and show errors even with a save
   await expect(attackStatus()).toHaveText('공격 있음')
   await list()
   await card('registered', 'knight').click()
+  await toAssetPictures(page)
   const summary = () => page.getByText(/^게임이 쓰는 동작 ·/)
   await expect(summary()).toHaveText('게임이 쓰는 동작 · 대기 있음, 걷기 없음, 공격 있음')
 
@@ -637,6 +639,7 @@ test('room and asset screens share motion names and show errors even with a save
   await attackRow().screenshot({ path: testInfo.outputPath('saved-skill-invalid-motion-names.png') })
   await list()
   await card('registered', 'knight').click()
+  await toAssetPictures(page)
   await expect(summary()).toHaveText('게임이 쓰는 동작 · ' + reason)
   await summary().screenshot({ path: testInfo.outputPath('asset-invalid-motion-names.png') })
 })
