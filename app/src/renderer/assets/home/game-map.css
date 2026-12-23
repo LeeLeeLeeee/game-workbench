@@ -57,7 +57,8 @@
 .gm-extra { opacity: .8; }
 .gm-extra path[fill='#58c478'] { fill: #e9c277; }
 .gm-flag .gm-words { left: 26px; bottom: 18px; transform: none; }
-.gm-fall { position: absolute; z-index: 2; transform: translateX(-100%); color: var(--todo-stopped); font-size: var(--text-sm); white-space: nowrap; pointer-events: none; }
+.gm-fall { position: absolute; z-index: 2; transform: translateX(-100%); color: var(--fog); font-size: var(--text-sm); white-space: nowrap; pointer-events: none; }
+.gm-fall[data-lost] { color: var(--todo-stopped); }
 
 .gm-frame { position: absolute; z-index: 6; border: 2px solid #f2c94c; pointer-events: none; }
 .gm-frame span { position: absolute; left: -2px; top: calc(100% + 3px); padding: 0 6px; border-radius: 4px; background: #f2c94c; color: #000; font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }

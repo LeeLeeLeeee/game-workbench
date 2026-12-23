@@ -349,7 +349,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     const goal = conditions?.target ?? (target && tMotion ? { ...target, motion: tMotion.name } : null)
     if (!bundle || !goal) { setHeadNotice('캐릭터 읽기 전 · 실험 만들기 안 됨'); return }
     setHeadNotice('')
-    onExperiment({ name, kind: 'staging', targetLabel: skill ? `스킬 ${skill.name}` : `${bundle.skill.character} ${bundle.skill.motion}`, importedFrom,
+    onExperiment({ name, kind: 'staging', targetLabel: skill ? `스킬 ${skill.name}` : `${label(rows, bundle.skill.character)} ${bundle.skill.motion}`, importedFrom,
       staging: { bundle, conditions: { target: goal, attackerFacesLeft: conditions?.attacker.facesLeft ?? actor?.facesLeft ?? false, scene: conditions?.scene ?? scene, seed: conditions?.seed ?? seed } } })
   }
 
@@ -388,7 +388,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
 
   const aTitle = actor ? label(rows, actor.name) : ''
   const tTitle = target ? label(rows, target.name) : ''
-  const skillProblem = skillId && !skill ? (skillEntry?.problem ?? '스킬 파일 없음') : skill && !aMotion && actor && actor.name in views ? `스킬의 캐릭터·동작(${skill.character} ${skill.motion}) 없음` : null
+  const skillProblem = skillId && !skill ? (skillEntry?.problem ?? '스킬 파일 없음') : skill && !aMotion && actor && actor.name in views ? `스킬의 캐릭터·동작(${label(rows, skill.character)} ${skill.motion}) 없음` : null
   const missingEffects = skillEntry?.missing ?? []
   const waiting = skillProblem ?? (aView === null && actor && actor.name in views ? `${aTitle} 읽기 실패` : null)
   const validSkills = (plays?.skills ?? []).filter((entry) => entry.skill)

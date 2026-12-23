@@ -50,6 +50,8 @@ export function readGameMap(game: string, screen: Point): GameMap {
   let saved: Saved = { version: 1, rooms: {} }
   let problem: string | undefined
   try { saved = readSaved(game) } catch (error) { problem = brokenMap(error) }
+  const { assets } = registeredAssets(game)
+  const titles = new Map(assets.map(({ name, title }) => [name, title]))
   const rooms = mapRooms(game).map(({ name, title, settings, inGame, layout, picture, problem }): GameMapRoom => ({
     name, title, inGame, size: settings ? mapCanvas(layout ?? settings) : UNKNOWN_SIZE, view: settings?.view ?? 'side',
     layout: layout && {
@@ -59,7 +61,7 @@ export function readGameMap(game: string, screen: Point): GameMap {
       })),
       heroes: [...layout.actors].filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order).map(({ asset, at }) => ({ asset, at })),
       ...(layout.rest && { rest: layout.rest }),
-      characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))],
+      characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))].map((asset) => ({ name: asset, title: titles.get(asset) ?? asset })),
       pass: layout.pass
     },
     ...(picture && { picture }), ...(problem && { problem })
@@ -75,7 +77,7 @@ export function readGameMap(game: string, screen: Point): GameMap {
     positions: Object.fromEntries(Object.entries(saved.rooms).filter((entry): entry is [string, Point] => point(entry[1]))),
     start: start === undefined ? null : { room: start, ...(pending !== undefined && { pending: true as const }) },
     ...(scene !== null && !main && { ownScene: scene }),
-    items: registeredAssets(game).assets.filter(({ kind, hasPictures }) => kind === 'item' && hasPictures).map(({ name, title }) => ({ name, title })),
+    items: assets.filter(({ kind, hasPictures }) => kind === 'item' && hasPictures).map(({ name, title }) => ({ name, title })),
     ...(problem && { problem })
   }
 }

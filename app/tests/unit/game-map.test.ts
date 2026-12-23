@@ -57,6 +57,20 @@ it('reads the map without writing anything', () => {
   expect(files()).toEqual(before)
 })
 
+it('names the characters of a room as the app shows them, and by folder only without a name', () => {
+  const room = blank('right')
+  hero(room, [40, 240])
+  const file = join(game, 'art/make', room, '05-map/placement.json')
+  const placement = JSON.parse(readFileSync(file, 'utf8'))
+  placement.actors[0].tag = 'enemy'
+  writeFileSync(file, JSON.stringify(placement))
+  const characters = () => read().rooms[0].layout?.characters
+  expect(characters()).toEqual([{ name: 'hero', title: 'hero' }])
+  const info = join(game, 'assets/characters/hero/asset.json')
+  writeFileSync(info, JSON.stringify({ ...JSON.parse(readFileSync(info, 'utf8')), displayName: '창병' }))
+  expect(characters()).toEqual([{ name: 'hero', title: '창병' }])
+})
+
 it('reads the rooms of an old game without writing anything', () => {
   rmSync(join(game, '.workbench'), { recursive: true })
   copyRoomExample(resolve('.'), game)
