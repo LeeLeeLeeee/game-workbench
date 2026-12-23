@@ -132,9 +132,8 @@ async function setFlat(on: boolean) {
   await expect(flatToggle()).toHaveAttribute('aria-pressed', String(on))
 }
 async function setBrightness(level: string) {
-  await openLayers()
-  await layerDock().getByLabel('방 밝기', { exact: true }).selectOption(level)
-  await closeLayers()
+  await roomButton('놓기').click()
+  await setValue('방 밝기', Number(level))
 }
 /** Turn off the cell grid and name tags, which draw over the room, before reading its pixels. */
 async function plainView() {

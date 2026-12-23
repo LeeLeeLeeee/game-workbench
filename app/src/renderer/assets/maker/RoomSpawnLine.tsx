@@ -24,7 +24,7 @@ export function RoomSpawnLine({ spawn, room, disabled, change }: {
   const longer = (dx: number) => spawnCount(spawn, spawn.list.length + dx / (THUMB + spawn.gapMs / SPAWN_GAP.step * HALF))
   const apart = (dx: number) => spawnGap(spawn, spawn.gapMs + dx / HALF * SPAWN_GAP.step)
   const seconds = `${shown.gapMs / 1000}초`
-  return <div className="room-popup-row room-spawn" role="group" aria-label="차례로 나오는 적">
+  return <div className="room-spawn" role="group" aria-label="차례로 나오는 적">
     <div className="room-spawn-line">
       {shown.list.map((name, at) => {
         const image = room.actors[name]?.image, title = roomAssetName(room, { kind: 'actor', name })

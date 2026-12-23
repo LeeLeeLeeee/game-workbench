@@ -40,6 +40,7 @@ import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
+import { RoomSun } from './RoomSun'
 import { joinSpawn } from './spawnEdit'
 import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
@@ -289,7 +290,6 @@ interface EditorProps {
 }
 
 /** 100% is the room as drawn. Light props show best around 50%. map.json allows any whole percent from 10. */
-const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
 function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
   return JSON.stringify(map)
@@ -616,6 +616,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [exitDraft, setExitDraft] = useState({ id: '', frame: '', openFrame: '' })
   /** The rest of the terrain tool: layers, tilesets, what could not be drawn. */
   const [terrainDetail, setTerrainDetail] = useState(false)
+  /** The brightness shown while the sun is pulled (I3). */
+  const [sunPull, setSunPull] = useState<number | null>(null)
   const [exitDrag, setExitDrag] = useState<{ index: number; cell: Point } | null>(null)
   const [exitPreview, setExitPreview] = useState<RoomExitPreview>()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -2386,8 +2388,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const frame = { ground: floor.ground, sprites: frameSprites }
   // The room's light reaches the empty space from the first time its brightness is set (W159).
   const ownBackdrop = { backdrop: map.backdrop ?? initial.clearColor }
-  const lit = roomLit(map)
-  const brightness = lit ? map.brightness ?? 100 : 100
+  const lit = roomLit(map) || sunPull !== null
+  const savedBrightness = roomLit(map) ? map.brightness ?? 100 : 100
+  const brightness = sunPull ?? savedBrightness
   const stageLights = useMemo(() => lit ? roomLights(floorSprites, map.view) : noLights, [lit, map.view, floorSprites])
   const [emptyLeft, emptyTop] = cameraPreview ? pictureCamera : roomOrigin
   const [emptyWidth, emptyHeight] = cameraPreview ? initial.viewport : [width, height]
@@ -3124,12 +3127,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       <span className="room-bar-gap" />
       <RoomLayers lighting={<>
-        <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
-          const { brightness: _, ...rest } = map
-          const value = Number(event.target.value)
-          updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
-        }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
-          .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>
         {brightness === 100 && stageLights.length > 0 &&
           <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50, ...ownBackdrop })}>빛 잘 보이게 · 방 밝기 50%</Button>}
       </>} layers={layers} onChange={(next) => {
@@ -3824,6 +3821,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </Button>)}
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </section>}
+          {(tool === 'place' || tool === 'picture') && !comparing && <RoomSun brightness={brightness} saved={savedBrightness} disabled={locked} onPull={setSunPull} onChange={(value) => {
+            const { brightness: _, ...rest } = latest.current
+            updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
+          }} />}
           <div className="room-hints">
             {checks}
             {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
