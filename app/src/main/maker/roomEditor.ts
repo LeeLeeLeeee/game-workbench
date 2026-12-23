@@ -1267,7 +1267,20 @@ function flowRoomPicture(game: string, prop: string, placement: RoomPlacement): 
   return PNG.sync.write(png)
 }
 
-/** `source`: a PNG path, an aixel background's bytes (`pixel`: drawn at the game's own size, so placed at 1× in any room), a prop with flowing layers, the whole design ('concept'), or null for the design cut to the room. */
+/** Drawn dot by dot: few colours and no half-clear edges. A painting has thousands of colours. */
+function isPixelDrawing(data: Uint8Array): boolean {
+  const colors = new Set<number>()
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3]
+    if (alpha === 0) continue
+    if (alpha < 255) return false
+    colors.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2])
+    if (colors.size > 256) return false
+  }
+  return true
+}
+
+/** `source`: a PNG path (one drawn dot by dot is placed at 1× too), an aixel background's bytes (`pixel`: drawn at the game's own size, so placed at 1× in any room), a prop with flowing layers, the whole design ('concept'), or null for the design cut to the room. */
 export function importRoomPicture(game: string, name: string, source: string | null | { bytes: Buffer; pixel?: true } | { prop: string }): RoomPictureImport {
   try {
     const files = roomFiles(game, name)
@@ -1299,7 +1312,7 @@ export function importRoomPicture(game: string, name: string, source: string | n
       writeFileSync(target, bytes, { flag: source === null ? 'w' : 'wx' })
       const [roomWidth, roomHeight] = mapCanvas(placement)
       const fit = Math.max(image.image.width / roomWidth, image.image.height / roomHeight)
-      const dots = source !== null && typeof source !== 'string' && 'bytes' in source && source.pixel
+      const dots = file ? isPixelDrawing(image.image.data) : source !== null && typeof source !== 'string' && 'bytes' in source && source.pixel
       const resolution = concept?.resolution ?? (dots ? 1 : Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10))
       const picture: MapPicture = { id, file: copy, at: concept?.at ?? [0, 0], layer: 'back', order: 0, lit: true,
         ...(flow ? { prop: flow } : resolution > 1 && { display: 'smooth', resolution }) }

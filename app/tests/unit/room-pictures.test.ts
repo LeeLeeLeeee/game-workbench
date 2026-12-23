@@ -63,6 +63,25 @@ it('W175: a background larger than the room is shrunk to it, and one drawn in pi
   expect(placed.ok && placed.picture).not.toHaveProperty('resolution')
 })
 
+it('W190: a pixel drawing a little larger than the room stays at 1×, and a painting is shrunk to it', () => {
+  const place = (picture: Buffer) => {
+    const source = join(root, 'ground.png')
+    writeFileSync(source, picture)
+    const placed = importRoomPicture(game, room, source)
+    if (!placed.ok) throw new Error(placed.message)
+    return placed.picture
+  }
+  // The room is 640×320.
+  const dots = place(png(640, 360, (x, y) => y < 40 ? [0, 0, 0, 0] : [(x % 16) * 16, (y % 16) * 16, 40, 255]))
+  expect(dots).toMatchObject({ at: [0, 0], layer: 'back' })
+  expect(dots).not.toHaveProperty('display')
+  expect(dots).not.toHaveProperty('resolution')
+  const shrunk = { display: 'smooth', resolution: 1.2 }
+  expect(place(png(640, 360, (x, y) => [x % 256, y % 256, 40, 255]))).toMatchObject(shrunk)
+  // Few colours, but partly see-through: not drawn dot by dot.
+  expect(place(png(640, 360, (x) => [90, 120, 60, x % 2 ? 255 : 128]))).toMatchObject(shrunk)
+})
+
 it('W159: a background is not an asset to import, so the list and its count leave it out', () => {
   send(MINE, 'mine')
   expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'mine' })).toMatchObject({ state: 'ready', entries: [] })

@@ -27,6 +27,7 @@ const ROUSED := 8.0 # s a hit keeps an enemy after a hero out of its sight: half
 const ROUSED_NEAR := 1.0 # s of that left once the hero is in its sight. After it an enemy loses the hero as before.
 const FLASH := Color(1, 0.35, 0.35)
 const WALK_SHOWN := 8.0 # px/s from which an enemy counts as walking; one waiting its turn behind another stands.
+const BAR_GAP := 5.0 # px between an enemy and the health bar over it.
 const WALK_HOLD := 0.1 # s an enemy's walking picture stays after a step, so turning round at a wall does not blink.
 
 ## The guide line's part for this, empty when the hero has no skill.
@@ -532,15 +533,15 @@ func _cast(play: Node2D) -> bool:
 func _swings_other(play: Node2D) -> bool:
 	return player_plays.any(func(other: Node2D) -> bool: return other != play and other != player_auto and _swinging(other))
 
-## In the skill's motion or its recovery; a cooldown left after that does not count.
-static func _swinging(play: Node2D) -> bool:
+## In the skill's motion or its recovery; a cooldown left after that does not count. recovers: false for the motion alone.
+static func _swinging(play: Node2D, recovers := true) -> bool:
 	if play.state.casts.is_empty() or play.state.casts.back().ready:
 		return false
 	var length: float = play.durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
 	if play.combat.get("shots") is Dictionary and _kind(play.skill) == "projectile": # The last shot can leave after the motion.
 		var start: float = play.durations.slice(0, play.skill.activeStart).reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0)
 		length = maxf(length, start + (play.combat.shots.count - 1) * play.combat.shots.get("gapMs", 0))
-	return play.state.casts.back().clock < length + play.combat.recoveryMs or play.state.time < play.state.stopUntil
+	return play.state.casts.back().clock < length + (play.combat.recoveryMs if recovers else 0) or play.state.time < play.state.stopUntil
 
 func _aim(play: Node2D) -> Vector2:
 	if _by_mouse(play):
@@ -616,7 +617,7 @@ func _physics_process(delta: float) -> void:
 	_read_keys()
 	_settle_hero()
 	for enemy in enemies:
-		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
+		_settle_enemy(enemy)
 		if not enemy.fly:
 			enemy.body.step(delta, 0, false)
 		enemy.before = enemy.node.position
@@ -826,7 +827,7 @@ func _notices(enemy: Dictionary) -> bool:
 ## reaches for the hero over floors and walls, strikes and comes back.
 func _move_parts(enemy: Dictionary, delta: float) -> void:
 	for part: Dictionary in enemy.parts:
-		_settle(part, part.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
+		_settle_enemy(part)
 		part.before = part.node.position
 		if _busy(part) or _clock < part.rest_until and not enemy.calls_back:
 			part.away = true
@@ -1253,6 +1254,11 @@ func _picture_x(fighter: Dictionary, width: float, flip: bool) -> float:
 func _picture_ground(fighter: Dictionary, picture: Dictionary) -> float:
 	return fighter.anchor.y if fighter.room_feet else float(picture.get("groundY", fighter.anchor.y))
 
+## An enemy stands again as soon as its attack has been shown, not held on the last cut while it rests (W190).
+func _settle_enemy(enemy: Dictionary) -> void:
+	if not enemy.plays.any(func(entry: Dictionary) -> bool: return _swinging(entry.play, false)):
+		_settle(enemy, [])
+
 ## Back to the placed picture once the swing and its cooldown are over.
 func _settle(fighter: Dictionary, plays: Array) -> void:
 	if plays.any(func(play: Node2D) -> bool: return not play.can_act()):
@@ -1323,6 +1329,42 @@ func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
 			return true
 	return false
 
+## How far over the feet the health bar is: over the body, not over the canvas it is drawn on (W190).
+func _bar_height(enemy: Dictionary) -> float:
+	if not enemy.has("body_height"):
+		enemy.body_height = _body_height(enemy)
+	return enemy.body_height + BAR_GAP
+
+func _body_height(enemy: Dictionary) -> float:
+	var painted := _painted_height(enemy)
+	if enemy.height - painted <= BAR_GAP:
+		return enemy.height # The picture fills its canvas, so the bar was over it already.
+	# From above the boxes lie on the floor under the body, so only a side room's say how tall it is.
+	var hurt := _hurt_height(enemy) if room.view == "side" else 0.0
+	return hurt if hurt > 0.0 else painted
+
+func _painted_height(enemy: Dictionary) -> float:
+	var image: Image = enemy.base.texture.get_image() if enemy.has("base") else null
+	if image == null or image.is_empty() or image.is_compressed() and image.decompress() != OK:
+		return enemy.height
+	var used := image.get_region(Rect2i(enemy.base.rect)).get_used_rect()
+	return (enemy.anchor.y - used.position.y) * float(enemy.mark.get("scale", 1.0)) if used.has_area() else enemy.height
+
+## The top of the boxes the standing enemy can be hit in, 0 without any. They are saved at the character's own game scale.
+func _hurt_height(enemy: Dictionary) -> float:
+	var own: Variant = enemy.asset.get("gameScale")
+	var ratio: float = float(enemy.mark.get("scale", 1.0)) / (float(own) if (own is int or own is float) and own > 0 else 1.0)
+	var motions := Directions.available_motions(enemy.motions, enemy.folder)
+	for name: String in [Directions.idle_name(motions), "기준그림"]:
+		var entry: Variant = motions.get(name)
+		if not entry is Dictionary or not entry.get("hurtboxes") is Array:
+			continue
+		var top := 0.0
+		for hurt: Dictionary in entry.hurtboxes:
+			top = maxf(top, -float(hurt.box.y) * ratio - _box_delta_y(enemy, hurt.box, enemy.anchor.y))
+		return top
+	return 0.0
+
 ## A small health bar over each enemy.
 func _draw() -> void:
 	_draw_shots()
@@ -1330,6 +1372,6 @@ func _draw() -> void:
 	for enemy in enemies:
 		if not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
 			continue
-		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8, enemy.height + 5)
+		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8, _bar_height(enemy))
 		draw_rect(Rect2(top, Vector2(16, 2)), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(top, Vector2(16.0 * enemy.hp / enemy.max_hp, 2)), Color("d94b4b"))
