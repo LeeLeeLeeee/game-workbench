@@ -235,6 +235,7 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 			room.set_exit_open(exit.id, true)
 	if _rest is Array:
 		_rest_mark = Campfire.new()
+		_rest_mark.times = maxi(1, roundi(room.tile_size / 16.0))
 		_rest_mark.position = Vector2(float(_rest[0]), float(_rest[1]))
 		_rest_mark.lit = _run.get("rest", {}).get("room") == _room_id
 		room.add_actor(_rest_mark, 0)
@@ -578,10 +579,16 @@ func _follow(id: String, link: Dictionary) -> void:
 ## A place to come back to, drawn small with its point between the logs. It burns once the hero passed it.
 class Campfire extends Node2D:
 	var lit := false
+	## Drawn for cells of 16 px; larger cells show it this many times as large.
+	var times := 1
 
 	func _draw() -> void:
-		draw_rect(Rect2(-6, -2, 12, 2), Color("5a3b26"))
-		draw_rect(Rect2(-4, -4, 8, 2), Color("7a5233"))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * times)
+		draw_rect(Rect2(-7, -5, 14, 5), Color("1f1510"))
+		draw_rect(Rect2(-6, -2, 12, 2), Color("9a6238"))
+		draw_rect(Rect2(-4, -4, 8, 2), Color("c98a52"))
+		for x: float in [-8.0, 6.0]:
+			draw_rect(Rect2(x, -3, 2, 3), Color("a9adb8"))
 		if not lit:
 			return
 		draw_rect(Rect2(-3, -8, 6, 4), Color("e8653a"))
