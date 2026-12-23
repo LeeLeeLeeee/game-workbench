@@ -43,13 +43,20 @@ export function arenaRules(view: CombatView, scene: CombatScene, target?: { moti
       death: data(motions.find((m) => m.name === scene.reactions.death)) } }
 }
 
-export function activeHurtboxes(target: ArenaVictim, rules: ArenaRules): { id: string; box: CombatBox }[] {
+export function activeHurtboxes(target: Partial<ArenaVictim>, rules: ArenaRules): { id: string; box: CombatBox }[] {
   const reaction = target.reaction && rules.reactions?.[target.reaction]
   const motion = reaction || rules.idle
   if (!motion?.hurtboxes) return [{ id: rules.view === 'side' ? 'default-side' : 'default-top', box: rules.view === 'side' ? rules.hurtbox : TOP_HURTBOX }]
   const duration = total(motion.durations), clock = reaction ? target.age ?? 0 : target.clock ?? 0
   const frame = frameAt(motion.loop ?? !reaction ? clock % duration : clock, motion.durations)
   return motion.hurtboxes.filter((box) => box.from <= frame && frame <= box.to)
+}
+
+/** How high above the feet the middle of a standing target is, by the largest box the game hits it in. */
+export function hurtMiddle(rules: ArenaRules): number {
+  const area = ({ width, height }: CombatBox): number => width * height
+  const [box] = activeHurtboxes({}, rules).map((entry) => entry.box).sort((a, b) => area(b) - area(a))
+  return box ? -(box.y + box.height / 2) : Infinity
 }
 
 export function groundAt(skill: SkillFile, frame: number, anchor = 'ground'): ArenaPoint | null {

@@ -143,6 +143,17 @@ test('W182: 만든 스킬을 바로 되돌리고 다시 하며, 고친 스킬은
   expect(made()?.damage).toBe(7)
 })
 
+test('W182: 큰 보스가 쏘기로 만든 스킬의 탄은 주인공이 맞는 높이로 나간다', async () => {
+  character('giant', '바위 거인', 'boss', 264, { 기준그림: 1, 쏘기: 4 }, [90, 110, 90])
+  await launch()
+  await open('바위 거인')
+  await expect(button('상대 사냥꾼, 끌어서 옮기기')).toBeVisible()
+  await button(/새 스킬/).click()
+  await page.getByRole('button', { name: '쏘기', exact: true }).last().click()
+  // The hunter has no saved hurt box, so the game hits it in the usual one, 30 px high.
+  await expect.poll(() => skillFiles().find(({ motion }) => motion === '쏘기')?.anchors?.muzzle?.[0]).toMatchObject({ x: 0, y: -15 })
+})
+
 test('W176: 주인공의 상대는 보스보다 적이 먼저다', async () => {
   character('spear', '창병', 'enemy', 42, { 기준그림: 1, 공격: 4 }, [80, 90, 160])
   await launch()

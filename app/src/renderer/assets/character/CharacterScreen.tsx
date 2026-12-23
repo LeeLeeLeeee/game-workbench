@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { arenaRules } from '../../../shared/arenaCombat'
+import { arenaRules, hurtMiddle } from '../../../shared/arenaCombat'
 import { targetReactions, DEFAULT_SCENE, type CombatView, type SkillFile } from '../../../shared/play/types'
 import { CHARACTER_MOTION_DEFAULTS } from '../../../shared/characterMotions'
 import { FIGHTER_DEFAULTS, MAX_DROPS, SKILL_KEYS, fighterStats, phaseHp, type CharacterPart, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from '../../../shared/characterSettings'
@@ -492,7 +492,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   }
   const newSkillOf = (motion: CharacterView['motions'][number]): SkillFile => {
     const made = rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView))
-    const at = shotStartOf(art, motion.name, made.activeStart, weapon?.item.hold)
+    const at = shotStartOf(art, motion.name, made.activeStart, weapon?.item.hold, side && other ? hurtMiddle(other.rules) : undefined)
     return at ? startShot(made, at, combatView) : made
   }
   /** Saves a new skill; undoing takes it away again unless something in it has changed since. */
