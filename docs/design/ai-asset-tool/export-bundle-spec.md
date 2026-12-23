@@ -187,12 +187,14 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 
 | 파일 | 내용 |
 | --- | --- |
-| `asset.json` | `{"version": 1, "kind": "background"}` |
+| `asset.json` | `{"version": 1, "kind": "background"}`. 게임 화면 크기에 도트로 그린 배경이면 `"pixel": true`를 더 적습니다. |
 | `background.png` | 확정한 그림을 원래 크기로 합친 RGBA 한 장. 한 변은 1–4096px입니다. |
 
 `export.json.motions`와 리그 요약은 비우고, `profile`은 다른 종류처럼 적거나 `null`로 둡니다. Workbench는 두 파일의 SHA-256, 종류와 버전, PNG 크기를 확인합니다.
 
 배경은 게임 에셋으로 설치하지 않습니다. 방에 놓을 때 확인한 PNG를 그 방의 `pictures/`에 그대로 복사하고, 옆으로 이을지, 어디를 잘라 쓸지는 방의 `map.json`에 적습니다. 그래서 「aixel에서 가져오기」 목록과 새 묶음 수에는 배경이 나오지 않습니다. aixel에서 배경을 다시 보내도 이미 방에 놓은 그림은 바뀌지 않습니다.
+
+방보다 큰 배경은 방에 맞게 매끄럽게 줄여 놓습니다. `pixel`이 `true`인 배경은 방보다 커도 줄이지 않고 1배로 놓습니다. 이 값을 모르는 옛 Workbench는 값을 무시하고 다른 배경처럼 줄입니다.
 
 ## v2 재질, 타일셋, 벽 세트
 
