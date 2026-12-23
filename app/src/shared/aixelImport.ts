@@ -148,8 +148,8 @@ export type AixelLibraryView =
       profile: { gameId: string; version: number; summary: string } | null
       /** Entries made with this game's profile or with no profile, newest export first. */
       entries: AixelLibraryEntry[]
-      /** Bundles made with another game's profile; not listed with the others, named in the foot (1-2). */
-      otherProfiles: { assetId: string; name: string; kind: AixelAssetKind; profile: string }[]
+      /** Bundles made with another game's profile; not listed with the others, named in the foot (1-2). `sendable`: aixel can send it to this game too. */
+      otherProfiles: { assetId: string; name: string; kind: AixelAssetKind; profile: string; sendable?: true }[]
       /** Registered assets with no aixel source (left column foot). */
       gameOnly: { count: number; names: string[] }
       /** Imports finished by recovery when this view was read (설치 중 끊긴 것을 이어서 끝냄). */

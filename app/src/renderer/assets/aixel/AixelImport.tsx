@@ -9,7 +9,7 @@ import { findMotionFor, MOTION_USE_LABEL, motionUse } from '../../motionUse'
 import { aixelBundleLabel, usesAixelRoomFormat } from '../../../shared/aixelImport'
 import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
-import { AixelRecoveryNotice } from './entry'
+import { AixelOpenButton, AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { formatGameScale } from '../assetScale'
@@ -1298,8 +1298,9 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         <footer>
           {view.otherProfiles.length > 0 && <details className="ai-others">
             <summary><b>다른 게임 프로필 · {view.otherProfiles.length}개</b></summary>
-            <span className="ai-sub">aixel에서 이 게임 프로필로 보낸 묶음을 가져올 수 있습니다.</span>
-            <ul>{view.otherProfiles.map((other) => <li key={other.assetId}>{other.name} <span className="ai-sub">{KIND_LABEL[other.kind]} · {other.profile} 프로필</span></li>)}</ul>
+            <span className="ai-sub">aixel에서 이 게임으로 보내면 가져올 수 있습니다.</span>
+            <ul>{view.otherProfiles.map((other) => <li key={other.assetId}>{other.name} <span className="ai-sub">{KIND_LABEL[other.kind]} · {other.profile} 프로필</span>
+              {other.sendable && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: other.assetId, sendHere: true }} label="aixel에서 열어 이 게임으로 보내기" />}</li>)}</ul>
           </details>}
           {view.gameOnly.count > 0 && <><b>게임에만 있는 것 {view.gameOnly.count}개 · {view.gameOnly.names.slice(0, 3).join(', ')}{view.gameOnly.count > 3 ? ' 외' : ''}</b></>}
         </footer>
@@ -1309,7 +1310,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         {!entry && (entries.length === 0
           ? view?.state === 'ready' && view.otherProfiles.length > 0
             ? <p className="ai-empty-line">{otherProfilesLine(view.otherProfiles)}
-              <span className="ai-sub" style={{ display: 'block' }}>그 게임에서 쓰려면 위 「게임」에서 바꾸기 · 이 게임에 쓰려면 aixel에서 이 게임 프로필로 만들어 「게임에 보내기」</span></p>
+              <span className="ai-sub" style={{ display: 'block' }}>그 게임에서 쓰려면 위 「게임」에서 바꾸기 · 이 게임에 쓰려면 왼쪽 「다른 게임 프로필」에서 「aixel에서 열어 이 게임으로 보내기」</span></p>
             : <p className="ai-empty-line">가져올 에셋 없음 · aixel에서 「게임에 보내기」</p>
           : <p className="ai-empty-line">{rows.length === 0 ? '해당 에셋 없음' : '에셋 선택 필요'}{' '}
             {filter !== 'all' && <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={() => pickFilter('all')}>모두 {counts.all} 보기</button>}</p>)}
