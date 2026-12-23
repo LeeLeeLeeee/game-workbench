@@ -563,6 +563,8 @@ func _physics_process(delta: float) -> void:
 		if not enemy.fly:
 			enemy.body.step(delta, 0, false)
 		enemy.before = enemy.node.position
+		if _mind_parts(enemy):
+			continue
 		if enemy.fly:
 			_think_flying(enemy, delta)
 		elif enemy.body.on_floor:
@@ -733,15 +735,41 @@ func _reach_for(enemy: Dictionary, to: Vector2, cells: float) -> String:
 func cells_between(a: Vector2, b: Vector2) -> float:
 	return a.distance_to(b) / room.tile_size
 
+## A body with hands stands and looks at the hero while it or one of them notices the hero. Their places swap when it
+## turns, so it calls them back first. True when it does nothing else meanwhile.
+func _mind_parts(enemy: Dictionary) -> bool:
+	if enemy.parts.is_empty():
+		return false
+	enemy.minds = _notices(enemy)
+	var out: bool = enemy.parts.any(func(part: Dictionary) -> bool: return part.away)
+	var dx: float = player.node.position.x - enemy.node.position.x
+	enemy.calls_back = enemy.minds and dx != 0.0 and (dx < 0.0) != enemy.left
+	if not enemy.minds or not enemy.calls_back:
+		return out and not enemy.minds
+	if out or _busy(enemy):
+		return true
+	enemy.calls_back = false
+	enemy.dir = signf(dx)
+	enemy.way = Vector2(dx, 0)
+	_face(enemy, dx < 0.0)
+	return false
+
+func _notices(enemy: Dictionary) -> bool:
+	return not _down() and (cells_between(enemy.node.position, player.node.position) <= enemy.stats.sight
+		or enemy.parts.any(func(part: Dictionary) -> bool:
+			return cells_between(_part_home(enemy, part), player.node.position) <= part.stats.sight))
+
 ## The hands on a body: each goes where the body goes until the hero is within its sight of its own place there, then
 ## reaches for the hero over floors and walls, strikes and comes back.
 func _move_parts(enemy: Dictionary, delta: float) -> void:
 	for part: Dictionary in enemy.parts:
 		_settle(part, part.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		part.before = part.node.position
-		if _busy(part) or _clock < part.rest_until:
+		if _busy(part) or _clock < part.rest_until and not enemy.calls_back:
 			part.away = true
-		elif not _reach_out(part, _part_home(enemy, part), delta) and part.away:
+		elif enemy.calls_back or not _reach_out(part, _part_home(enemy, part), delta):
+			if not part.away:
+				continue
 			# As fast as the body on top of its own speed, or it would never catch up with one walking off.
 			var step: float = part.stats.speed * delta + enemy.node.position.distance_to(enemy.parts_from)
 			part.node.position = part.node.position.move_toward(_part_home(enemy, part), step)
@@ -884,6 +912,8 @@ func _whole(one: Dictionary) -> Dictionary:
 
 ## Back and forth near the enemy's own spot, turning at the range's ends, at walls and at the floor's edges.
 func _patrol(enemy: Dictionary, delta: float) -> void:
+	if enemy.get("minds", false):
+		return
 	var range: float = PATROL_TILES * room.tile_size
 	var x: float = enemy.node.position.x
 	if x < enemy.home.x - range:

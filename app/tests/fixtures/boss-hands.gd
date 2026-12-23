@@ -108,6 +108,26 @@ func _run() -> void:
 	await _frames(240)
 	_check(boss.parts.all(func(part: Dictionary) -> bool: return not part.away), "back in place")
 
+	# While it or a hand notices the hero, the body stands and looks at it, and turns only with its hands in place.
+	for side: float in [-130.0, 130.0, -130.0]:
+		var turned := {"last": boss.left, "bad": 0, "walked": 0.0}
+		var stood: Vector2 = boss.node.position
+		hero.position = stood + Vector2(side, 0)
+		for i in 240:
+			life._safe_left = 1.0
+			var out: bool = boss.parts.any(func(part: Dictionary) -> bool: return part.away)
+			await physics_frame
+			if boss.left != turned.last and out:
+				turned.bad += 1
+			turned.last = boss.left
+			turned.walked = maxf(turned.walked, stood.distance_to(boss.node.position))
+		_check(boss.left == (side < 0.0), "looks at the hero at %.0f" % side)
+		_check(turned.bad == 0, "never turns with a hand out: %d" % turned.bad)
+		_check(turned.walked < 1.0, "does not patrol: %.1f" % turned.walked)
+		_check(boss.parts.any(func(part: Dictionary) -> bool: return part.away), "a hand is out again")
+	hero.position = Vector2(40, boss.home.y)
+	await _frames(240)
+
 	# The hero leaves in the middle of a swing.
 	life._safe_left = 0.0
 	hero.position = Vector2(boss.home.x - 130, boss.home.y)
