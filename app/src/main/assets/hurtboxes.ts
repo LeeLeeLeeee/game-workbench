@@ -3,6 +3,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import type { FrameBox } from '../../shared/combat'
 import { MAX_BOX } from '../../shared/play/types'
 import type { ActionResult } from '../../shared/types'
+import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { makeDir } from '../productionFiles'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
@@ -11,7 +12,7 @@ import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 const plain = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
 const int = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
 
-/** S2: replaces motions.<motion>.hurtboxes in <characterDir>/<character>/asset.json, keeping every other field. */
+/** Replaces motions.<motion>.hurtboxes in <characterDir>/<character>/asset.json, keeping every other field. */
 export function saveHurtboxes(gamePath: string, character: string, motion: string, hurtboxes: FrameBox[]): ActionResult {
   if (!plain(character) || !motion) return { ok: false, message: '캐릭터나 동작 이름이 올바르지 않습니다.' }
   try {
@@ -20,6 +21,7 @@ export function saveHurtboxes(gamePath: string, character: string, motion: strin
     const configured = relative(gamePath, destination)
     return withRegistrationLock(gamePath, maker, configured, () => {
       if (hurtboxDirectory(gamePath, character) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다. 새 폴더를 확인한 뒤 다시 시도하세요.')
+      if (migrationReservation(gamePath, { maker, dir: configured })) throw new Error(migrationBusyText)
       const pending = pendingRegistration(gamePath, maker, configured)
       if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
       return saveHurtboxFile(gamePath, character, motion, join(destination, 'asset.json'), hurtboxes)

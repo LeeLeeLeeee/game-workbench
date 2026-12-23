@@ -1,7 +1,7 @@
 extends Node
 ## Side-view moves for one character in a map.gd room whose view is "side": ← → walk, gravity, Space or ↑ jump from the
 ## ground. "block" cells stop the body on every side (a jump bumps its head), "platform" cells only hold it from above, so
-## it jumps up through them and stands on top. Falling out of the bottom of the room, or touching a hazard cell (W60g),
+## it jumps up through them and stands on top. Falling out of the bottom of the room, or touching a hazard cell,
 ## puts it back where it started. With player_input off nothing reads the keys: side_fight.gd steps enemies itself.
 ## The moved node keeps the feet at its position; the body is a box above them. While its picture is a Sprite2D cut from
 ## a sheet (region_enabled), the body turns it to the side it walks and plays 「뛰기」 (or 「걷기」) and 「대기」 from asset.json.

@@ -13,6 +13,7 @@ import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
 import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
+import { playAddonDir } from '../gym/addonFiles'
 import { gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
 import { cutDoorReturns, editGameMap, readGameMap, settleRoomPlaces, stepDoorReturns } from './gameMap'
 import { changePlayer, stepPlayerChange } from './playerChange'
@@ -22,7 +23,8 @@ import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, gameScreen, importRoomPicture, incomingExitIds, keepRoomDraft, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, importRoomPicture, incomingExitIds, keepRoomDraft, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { gameScreen } from './projectScreen'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -59,13 +61,15 @@ function applyAixelRoomBatch(game: string, targets: AixelRoomTarget[], apply: (t
   return result
 }
 
+const roomScripts = (): string => playAddonDir(dirname(app.getAppPath()))
+
 export function registerRoomIpc(ctx: MainContext): void {
   handle('aixelAffectedRooms', (gameId, materials) => findAixelRooms(getGame(gameId).path, materials))
   handle('aixelPlacedActors', (gameId, asset) => findAixelRooms(getGame(gameId).path, [], asset))
   handle('aixelRepublishRooms', async (gameId, targets, confirmed) => {
     const game = getGame(gameId).path
     const legacy = await legacyPaintReader()
-    const scripts = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    const scripts = roomScripts()
     const result = applyAixelRoomBatch(game, targets, (target) => refreshAixelRoom(game, target, confirmed, legacy, scripts))
     ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
@@ -73,7 +77,7 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('aixelScalePlacedActors', async (gameId, asset, scale, targets) => {
     const game = getGame(gameId).path
     const legacy = await legacyPaintReader()
-    const scripts = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    const scripts = roomScripts()
     const result = applyAixelRoomBatch(game, targets, (target) => scaleAixelRoomActors(game, target, asset, scale, legacy, scripts))
     ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
@@ -81,7 +85,7 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomWalls', (gameId, room, revision) => changedRoomWalls(getGame(gameId).path, room, revision))
   handle('makerMapCompatibility', (gameId) => readMapCompatibility(getGame(gameId).path))
   handle('makerRoomOpen', async (gameId, room, draft, choice, layout, edit) => {
-    const scripts = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    const scripts = roomScripts()
     const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit, scripts)
     if ((draft || layout || edit) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
@@ -133,11 +137,11 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomVersionSave', (gameId, room, revision) => saveRoomVersion(getGame(gameId).path, room, revision))
   handle('makerRoomVersionTry', (gameId, room, revision) => {
     const game = getGame(gameId).path
-    const result = tryRoomVersion(game, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play'))
+    const result = tryRoomVersion(game, room, revision, roomScripts())
     return result.ok && adoptRoomMainScene(game, `res://${result.scene.path}`) ? { ...result, mainSceneSet: true as const } : result
   })
   handle('makerRoomsPlay', async (gameId, open, skip) => {
-    const result = playRooms(getGame(gameId).path, join(dirname(app.getAppPath()), 'godot/addons/workbench_play'), await legacyPaintReader(), open, skip)
+    const result = playRooms(getGame(gameId).path, roomScripts(), await legacyPaintReader(), open, skip)
     if (result.rooms.length) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
@@ -193,8 +197,8 @@ export function registerRoomIpc(ctx: MainContext): void {
       catch (error) { stale = error instanceof Error ? error.message : String(error) }
       if (stale) return { ok: false, message: stale }
     }
-    // Right after the add-on was replaced, every add-on file is checked again, not only map.gd (astra review 2, item 8).
-    const addon = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    // Right after the add-on was replaced, every add-on file is checked again, not only map.gd.
+    const addon = roomScripts()
     const problem = afterAddonUpdate ? addonProblem(getGame(gameId).path, addon) : undefined
     if (problem) return { ok: false, message: problem, addonOutdated: true }
     const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval, addon)

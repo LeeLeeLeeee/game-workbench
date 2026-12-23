@@ -1,5 +1,5 @@
 extends Node2D
-## 「해 보기」 in a side room: Z swings the hero's skill, enemies patrol, chase and strike back (W59c).
+## 「해 보기」 in a side room: Z swings the hero's skill, enemies patrol, chase and strike back.
 ## room_preview.gd makes one after placing the characters and calls start(). The combat itself is workbench_play.gd,
 ## one node per attacker skill, as README.md 「공격 시작과 피격 처리」 shows.
 
@@ -345,7 +345,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.pictures_node = _enemy_motion(enemy)
 	enemy.plays = []
 	enemy.fly = enemy.settings.get("fly", false)
-	# Enemies stand on the floor and fall like the hero (W60g); _walk moves them left and right.
+	# Enemies stand on the floor and fall like the hero; _walk moves them left and right.
 	enemy.body = SideBody.new()
 	enemy.body.player_input = false
 	add_child(enemy.body)
@@ -477,8 +477,8 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	# keeps characters on their floor instead.
 	play.terrain_mask = 0
 	# Shots (울림 탄) still end in the room's block cells and outside the room.
-	# A shot made at the feet sits on the floor's top edge: like the feet, the edge counts as the cell above (review 2).
-	# A game's older combat add-on has no shot_test: its shots pass walls as they always did (review 1).
+	# A shot made at the feet sits on the floor's top edge: like the feet, the edge counts as the cell above.
+	# A game's older combat add-on has no shot_test: its shots pass walls as they always did.
 	if "shot_test" in play:
 		play.shot_test = func(x: float, y: float, _radius: float) -> bool:
 			return room.pass_at(room.cell_at(room.to_local(Vector2(x, y)) - Vector2(0, 0.001))) == "block"
@@ -561,7 +561,7 @@ func enemy_hp(node: Node2D) -> int:
 			return enemy.hp
 	return 0
 
-## False while an enemy's hit still holds the hero (W59a can stop walking with this too).
+## False while an enemy's hit still holds the hero.
 func player_can_act() -> bool:
 	for enemy in _with_parts():
 		for entry: Dictionary in enemy.plays:
@@ -1055,7 +1055,7 @@ func _patrol(enemy: Dictionary, delta: float) -> void:
 	_face(enemy, enemy.dir < 0)
 
 ## Moves along the floor the enemy stands on; false (and no move) at a wall or the floor's end.
-## Gravity and landing come from the enemy's side_body.gd (W60g).
+## Gravity and landing come from the enemy's side_body.gd.
 func _walk(enemy: Dictionary, dx: float) -> bool:
 	if dx == 0.0:
 		return true
@@ -1112,7 +1112,7 @@ func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null) -
 	if enemy.hp <= 0:
 		_defeat(enemy)
 
-## A thing of the room the hero's attacks can hit, a jar or a crate (room_objects.gd, W159). It stays where it is.
+## A thing of the room the hero's attacks can hit, a jar or a crate (room_objects.gd). It stays where it is.
 ## box: where it can be hit, from the node. hit: called with the health it has left.
 func add_thing(id: String, node: Node2D, file: String, box: Rect2, hp: int, hit: Callable) -> void:
 	for play in player_plays:
@@ -1141,12 +1141,12 @@ func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 func _screen_hud() -> Node:
 	return _host.get("screen_hud") if is_instance_valid(_host) and "screen_hud" in _host else null
 
-## room_preview.gd's player_life.gd (W62a), or null.
+## room_preview.gd's player_life.gd, or null.
 func _life() -> Object:
 	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
 	return life if life is Object and is_instance_valid(life) else null
 
-## The hero just fell (W62a review 2): out of every enemy swing at once, so a push under way stops where it is and a
+## The hero just fell: out of every enemy swing at once, so a push under way stops where it is and a
 ## swing still going lands nothing more; the hero's own swing (a dash too) stops. The fresh room starts them again.
 func _let_go_of_hero() -> void:
 	Status.end(player.status, player.status.clock)
@@ -1160,7 +1160,7 @@ func _let_go_of_hero() -> void:
 func _down() -> bool:
 	return _life() != null and _life().down
 
-## Out of the enemy group at once (W59b's exits count it), then its falling picture if it has one, a short fade and gone.
+## Out of the enemy group at once (exits count it), then its falling picture if it has one, a short fade and gone.
 func _defeat(enemy: Dictionary) -> void:
 	enemies.erase(enemy)
 	enemy.node.remove_from_group(GROUP)
@@ -1213,7 +1213,7 @@ func _flash(fighter: Dictionary) -> void:
 	fighter.tween = create_tween()
 	fighter.tween.tween_property(sprite, "modulate", Color.WHITE, 0.15)
 
-## W59a's side_body.gd (room_preview.side_body) knows which way the hero faces; otherwise the picture does.
+## side_body.gd (room_preview.side_body) knows which way the hero faces; otherwise the picture does.
 func _body() -> Object:
 	var body: Variant = _host.get("side_body") if is_instance_valid(_host) else null
 	return body if body is Object and is_instance_valid(body) else null
@@ -1332,7 +1332,7 @@ func _picture_x(fighter: Dictionary, width: float, flip: bool) -> float:
 func _picture_ground(fighter: Dictionary, picture: Dictionary) -> float:
 	return fighter.anchor.y if fighter.room_feet else float(picture.get("groundY", fighter.anchor.y))
 
-## An enemy stands again as soon as its attack has been shown, not held on the last cut while it rests (W190).
+## An enemy stands again as soon as its attack has been shown, not held on the last cut while it rests.
 func _settle_enemy(enemy: Dictionary) -> void:
 	if not enemy.plays.any(func(entry: Dictionary) -> bool: return _swinging(entry.play, false)):
 		_settle(enemy, [])
@@ -1407,7 +1407,7 @@ func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
 			return true
 	return false
 
-## How far over the feet the health bar is: over the body, not over the canvas it is drawn on (W190).
+## How far over the feet the health bar is: over the body, not over the canvas it is drawn on.
 func _bar_height(enemy: Dictionary) -> float:
 	if not enemy.has("body_height"):
 		enemy.body_height = _body_height(enemy)

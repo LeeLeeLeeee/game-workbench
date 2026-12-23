@@ -1,5 +1,5 @@
 extends RefCounted
-## How a status a skill puts on a body runs (W192), a millisecond at a time. The app's statusRules.ts has the same numbers
+## How a status a skill puts on a body runs, a millisecond at a time. The app's statusRules.ts has the same numbers
 ## and order. A body is one Dictionary, shared by everything that can hit it: `status` is the one on it, `clock` its time in
 ## ms, and `stopLimit` is there for a boss and the hero only.
 

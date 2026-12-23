@@ -1,6 +1,4 @@
-import { execFileSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { GymEnableResult } from '../../shared/contracts/gym'
 import type { GymPlayConnection, GymPlayConnectionResult, PlayVerified } from '../../shared/gymPlayConnection'
@@ -10,6 +8,7 @@ import { isRecord, writeJsonAtomic } from '../workbench'
 import { reimportGodot } from '../infra/godotRunner'
 import { within } from '../infra/pathGuard'
 import { runHeadless } from './arenaRuntime'
+import { playRuntimeScripts } from './addonFiles'
 import { openWiringExperiment } from './experiments'
 import { gymAddonFilesPresent } from './item'
 import { checkEditor, writeGymProject } from './projectFile'
@@ -18,9 +17,8 @@ import { enableGymInProject, hasEnabledGym } from './tscn'
 import type { GymGame } from './service'
 
 const runtime = 'addons/workbench_play'
-const runtimeScripts = ['assets.gd', 'baked_effects.gd', 'check.gd', 'combat.gd', 'directions.gd', 'judgment_draw.gd', 'workbench_play.gd']
 export const playConnectionConfig = '.workbench/play-connection.json'
-export const playRuntimeFiles = runtimeScripts.map((name) => `${runtime}/${name}`)
+export const playRuntimeFiles = playRuntimeScripts.map((name) => `${runtime}/${name}`)
 
 interface Setup { scene: string | null; verified: PlayVerified | null; legacyWired?: boolean }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)

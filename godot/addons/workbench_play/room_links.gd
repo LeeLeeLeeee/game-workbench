@@ -1,14 +1,14 @@
 extends Node
-## Exits use the installed scene even if the current room is a preview. Side rooms since W59b, every view since W60g.
+## Exits use the installed scene even if the current room is a preview.
 
-## One more of an item was picked up, wherever it lay, and how many that makes in this run (W171). Keys are counted apart.
+## One more of an item was picked up, wherever it lay, and how many that makes in this run. Keys are counted apart.
 signal item_received(item: String, count: int)
 
 const MapLoader = preload("map.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const ARRIVAL := &"workbench_room_arrival"
 const KEY_RUN := "key_run"
-## What else one run carries between rooms (W156): hp, the health left (player_life.gd); hasRest, whether a room of the
+## What else one run carries between rooms: hp, the health left (player_life.gd); hasRest, whether a room of the
 ## game has a campfire; start, the scene the run began in; rest, the last campfire passed {room, at, path}; routes,
 ## which way a door with several went {room: {door: {room, exit}}}; rewards, doors whose reward was taken
 ## {room: {door: true}}; waiting, rewards left lying in a room {room: {door: reward and at}}; chests, props that changed and drops taken from them {room: {placement: true}}; counts {asset: n}.
@@ -422,7 +422,7 @@ func _player() -> Node2D:
 	var primary: Node2D = _host.get("player")
 	return primary if is_instance_valid(primary) else _fallback_player
 
-## A fallen hero leaves by no exit (W62a review 2): player_life.gd starts this room again instead.
+## A fallen hero leaves by no exit: player_life.gd starts this room again instead.
 func _hero_down() -> bool:
 	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
 	return life is Object and is_instance_valid(life) and life.get("down") == true
@@ -554,7 +554,7 @@ func _locked_notice(id: String, enemies: int) -> String:
 			return "스위치 필요 · %s" % door_name(id)
 	return door_name(id)
 
-## How play text names an exit's door (W60f review 8): 「「west」 문」 for a 「출구 이름」 typed in the editor, plain 「문」
+## How play text names an exit's door: 「「west」 문」 for a 「출구 이름」 typed in the editor, plain 「문」
 ## for a name the editor gave (exit_1), which players never see.
 static func door_name(id: String) -> String:
 	if id.is_empty() or RegEx.create_from_string("^exit_[0-9]+$").search(id) != null:
@@ -595,7 +595,7 @@ func _destination(link: Dictionary) -> Dictionary:
 	var room_id: String = link.get("room", "")
 	var title: String = link.get("roomTitle", room_id)
 	if str(link.get("exit", "")).is_empty():
-		# The editor saves a chosen room before its arrival exit exists (W60e).
+		# The editor saves a chosen room before its arrival exit exists.
 		_notice = "「%s」에 도착할 출구를 아직 고르지 않았습니다" % title
 		return {}
 	var path := PUBLISHED_ROOMS.path_join(room_id).path_join("published.tscn")

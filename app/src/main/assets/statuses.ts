@@ -4,7 +4,7 @@ import { readStatusesFile, resolveStatus, STATUSES_FILE, withStatuses, type Name
 import { writeJsonAtomic } from '../infra/jsonStore'
 import { registrationBytes, registrationJson, registrationPath } from './registrationOutput'
 
-// <game>/workbench-statuses.json: the statuses several skills share by ID (W192).
+// <game>/workbench-statuses.json: the statuses several skills share by ID.
 
 function readFile(game: string): unknown {
   try { return registrationJson(game, STATUSES_FILE) } catch { throw new Error(`${STATUSES_FILE}을 읽을 수 없습니다. 파일은 그대로 두었습니다.`) }

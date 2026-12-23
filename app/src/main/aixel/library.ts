@@ -312,7 +312,7 @@ function effectThumbnail(folder: string, effect: EffectFile, hasFile: (file: str
 const SET_PICTURE_ORDER = ['hit', 'cast', 'travel', 'end'] as const
 
 /**
- * M53: an effect the list draws with the asset list's effect thumbnail, for an effect bundle with no sheet picture
+ * An effect the list draws with the asset list's effect thumbnail, for an effect bundle with no sheet picture
  * (value layers) and for a 스킬 그림 묶음 (its hit effect, else the first phase it fills).
  */
 function bundleEffect(bundle: LibraryBundle): AixelLibraryEntry['effect'] | null {
@@ -351,7 +351,7 @@ export interface LibraryReadOptions {
   readAt?: Date
   recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
   rolledBack?: AixelRolledBack[]
-  /** W93 review 6: the formats of the game's rooms, read only when a wall set differs from the make settings. */
+  /** The formats of the game's rooms, read only when a wall set differs from the make settings. */
   roomFormats?: () => AixelRoomFormat[]
 }
 
@@ -362,7 +362,7 @@ function gameRoomFormat(game: string): AixelRoomFormat | null {
   } catch { return null }
 }
 
-/** W99 g3 (B14): a wall set's 「높이 옆면 가능 · 한 단 Npx / 못 씀」, read from its `wall.json` when it matches the bundle's hash. */
+/** A wall set's 「높이 옆면 가능 · 한 단 Npx / 못 씀」, read from its `wall.json` when it matches the bundle's hash. */
 function bundleHeightFaces(bundle: LibraryBundle): string | undefined {
   if (bundle.kind !== 'wall' || !bundle.files['wall.json']) return
   try {
@@ -434,7 +434,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   }
 }
 
-/** The game name a profile carries (M42), or its ID. */
+/** The game name a profile carries, or its ID. */
 function profileName(library: string, gameId: string): string {
   const profile = readJson(join(library, 'profiles', `${gameId}.json`))
   return isRecord(profile) && text(profile.name) ? profile.name : gameId

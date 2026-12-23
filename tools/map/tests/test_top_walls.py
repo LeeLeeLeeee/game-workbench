@@ -22,7 +22,7 @@ def app_contract(tmp_path, script, payload=None, args=()):
     setup = """
 import { createServer } from 'vite'
 import { readFileSync } from 'node:fs'
-const server = await createServer({ configFile: false, cacheDir: process.argv[1], server: { middlewareMode: true, watch: null } })
+const server = await createServer({ configFile: false, logLevel: 'silent', cacheDir: process.argv[1], server: { middlewareMode: true, watch: null } })
 try {
 """
     result = subprocess.run(["node", "--input-type=module", "-e", setup + script + "\n} finally { await server.close() }",

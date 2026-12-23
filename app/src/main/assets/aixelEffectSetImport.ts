@@ -1,4 +1,4 @@
-import { AIXEL_SET_PHASES, aixelBundleLabel, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelSetPhases, type AixelSource } from '../../shared/aixelImport'
+import { AIXEL_SET_PHASES, aixelBundleLabel, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelSetPhases } from '../../shared/aixelImport'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { aixelEffectName, type AixelBundle } from './aixelBundle'
 import type { AixelInstallResult } from './aixelFiles'

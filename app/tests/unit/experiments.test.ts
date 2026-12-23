@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { experimentTarget } from '../../src/main/gym/experimentTarget'
 import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, deleteExperimentAttempt, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { createEffect, createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
 import { effectDefinition, newSkill, skillDefinition, TEMPLATES, withDelivery, type PlayBundle } from '../../src/shared/playAssets'
@@ -60,6 +61,33 @@ function result(dir: string, hitstop: number, summary: string): void {
 }
 
 describe('gym experiments', () => {
+  it('can request again after an attempt could not be written, and says why an experiment cannot be made', () => {
+    const { id, dir } = start()
+    const request = { want: '더 늘리기', keep: '', problem: '' }
+    const metadata = join(game, 'gym/experiments', id, 'experiment.json')
+    // The attempt's files are written, then the experiment that lists it cannot be.
+    mkdirSync(join(game, 'gym/experiments', id, 'attempts'), { recursive: true })
+    chmodSync(join(game, 'gym/experiments', id), 0o500)
+    try { expect(saveRequest(game, REPO, id, request, null)).toMatchObject({ ok: false }) } finally { chmodSync(join(game, 'gym/experiments', id), 0o700) }
+    expect(existsSync(dir('a1'))).toBe(false)
+    expect(JSON.parse(readFileSync(metadata, 'utf8')).attempts).toEqual([])
+    expect(saveRequest(game, REPO, id, request, null)).toMatchObject({ ok: true, id: 'a1' })
+
+    const root = join(game, 'gym/experiments')
+    chmodSync(root, 0o500)
+    try {
+      const made = createExperiment(game, { name: 'x', kind: 'logic', targetLabel: 'x', scene: 'item', importedFrom: null, staging: null })
+      expect(made).toMatchObject({ ok: false, message: expect.stringContaining('EACCES') })
+    } finally { chmodSync(root, 0o700) }
+  })
+
+  it('keeps the rest of 할 일 when the experiments folder cannot be read', () => {
+    mkdirSync(join(game, 'gym'), { recursive: true })
+    writeFileSync(join(game, 'gym/experiments'), 'not a folder')
+    const items = experimentTarget.collectTodoItems('g', game, { repo: REPO, runOf: () => null, queued: () => null } as unknown as Parameters<typeof experimentTarget.collectTodoItems>[2])
+    expect(items).toMatchObject([{ title: '실험', short: '읽을 수 없음', task: expect.stringContaining('실험 폴더를 읽을 수 없습니다') }])
+  })
+
   it('trashes only the latest attempt, restoring the earlier attempt and clearing adoption', async () => {
     const { id, dir } = start()
     const trash = async (path: string): Promise<void> => rmSync(path, { recursive: true })

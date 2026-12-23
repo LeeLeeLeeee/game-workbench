@@ -15,7 +15,7 @@ export const claudeProvider: ReviewProvider = {
   buildRunArgs: claudeRunArgs,
   buildManualCommand: claudeCommand,
   prepareReview: () => undefined,
-  /** The fixed review command of tools/make/model_review.py: Claude reading only. */
+  /** The fixed review command: Claude reading only. */
   buildReviewArgs: (job) => {
     const ask = `${job.prompt}\n\n그림: ${job.pictures.join(', ')} (Read로 엽니다). 답은 아래 모양의 JSON 하나만 씁니다.\n${JSON.stringify(job.schema)}`
     return ['-p', ask, '--model', job.model, '--output-format', 'json', '--permission-mode', 'dontAsk', '--allowedTools', 'Read', '--add-dir', job.dir,

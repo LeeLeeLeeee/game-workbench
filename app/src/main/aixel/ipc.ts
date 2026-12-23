@@ -49,7 +49,7 @@ function pngSize(bytes: Buffer): { width: number; height: number } | null {
 
 /**
  * A picture read off the main process's turn. A whole sheet (frame 0×0, no thumbnail: the import list's effect sheets)
- * takes its size from the header, so the main process does not decode it while an import plan waits (M53 review).
+ * takes its size from the header, so the main process does not decode it while an import plan waits.
  */
 async function sheet(path: string, frameWidth: number, frameHeight: number, frameCount: number, thumb: boolean): Promise<SpriteSheet | null> {
   try {
@@ -81,7 +81,7 @@ function recoverInto(gameId: string, gamePath: string): RecoveredImport[] {
   return found
 }
 
-/** The profile this game last wrote to the library (W66 L4): 게임 설정 names it again when the dialog is opened later. */
+/** The profile this game last wrote to the library: 게임 설정 names it again when the dialog is opened later. */
 function writtenProfile(library: string | null | undefined, gameId: string): { version: number; writtenAt: string | null } | null {
   if (!library) return null
   try {
@@ -253,7 +253,7 @@ export function registerAixelIpc(ctx: MainContext): void {
   // 게임 화풍: the library's current version of a style (also 「N판으로 갱신」), or null for 「고르지 않음」. The profile is
   // written right away when it writes by itself, so aixel's new-asset screen and its delete check see the choice.
   // Under aixel's style lock: the version is checked and the reference left (profile or pending record) before aixel
-  // can delete it (W79 plan 1절).
+  // can delete it.
   handle('aixelUseStyle', async (gameId, styleId) => {
     const game = getGame(gameId)
     const library = game.aixelLibrary
@@ -338,7 +338,7 @@ export function registerAixelIpc(ctx: MainContext): void {
       }
       const result = await writeGameProfile(game, game.aixelLibrary)
       if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
-      // An open 설정 reads the new version and time (W66e review 5). The unwrapped emit does not start another write.
+      // An open 설정 reads the new version and time. The unwrapped emit does not start another write.
       if (result.status === 'written') emit(EVENTS.changed, { gameId, scope: 'settings' })
     }, PROFILE_DEBOUNCE_MS))
   }

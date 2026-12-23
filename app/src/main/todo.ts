@@ -1,5 +1,5 @@
 // 할 일: what waits for the user, what an agent is working on and what stopped, for one game, read from the same files
-// and rules as the asset, animation and experiment screens. One unreadable target never hides another: it is listed
+// and rules as the asset and experiment screens. One unreadable target never hides another: it is listed
 // under 멈춘 것 with its reason. Each kind of target lists its own lines (agents/targetRegistry).
 import type { AgentTarget } from '../shared/agents'
 import type { TodoGroup, TodoView } from '../shared/todo'

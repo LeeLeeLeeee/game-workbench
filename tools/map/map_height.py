@@ -56,7 +56,7 @@ def height_face_colors(palette):
 def read_height(settings, layout):
     step, rows, stairs, faces = (layout.get(name) for name in FIELDS)
     w, h = settings["size"]
-    # W99 g3 (B14): one level is the heightFaces set's low piece (checked against it in check_height), at most one cell.
+    # One level is the heightFaces set's low piece (checked against it in check_height), at most one cell.
     if (settings["view"] != "quarter" or type(step) is not int or not RULES["treads"] <= step <= settings["tileSize"]
             or not isinstance(faces, str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,31}", faces)
             or not isinstance(rows, list) or len(rows) != h

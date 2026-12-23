@@ -5,14 +5,12 @@ import { DEFAULT_COMBAT } from '../../shared/combat'
 import type { SkillFile } from '../../shared/playAssets'
 import { runGodotHeadless } from '../infra/godotRunner'
 import { sha256 } from '../infra/jsonStore'
+import { arenaScripts, playAddonDir } from './addonFiles'
 
 const runtimeFiles = [
   ['tools/gym/arena_view.gd', 'arena_view.gd'],
-  ['godot/addons/workbench_play/combat.gd', 'combat.gd'],
-  ['godot/addons/workbench_play/judgment_draw.gd', 'judgment_draw.gd'],
-  ['godot/addons/workbench_play/status.gd', 'status.gd'],
-  ['godot/addons/workbench_play/status_art.gd', 'status_art.gd'],
-] as const
+  ...arenaScripts.map((name) => [playAddonDir('') + '/' + name, name] as const)
+]
 export { sha256 }
 export function snapshotFiles(root: string, paths: string[]) {
   return [...new Set(paths)].sort().map((path) => ({ path, sha256: existsSync(join(root, path)) ? sha256(readFileSync(join(root, path))) : null }))

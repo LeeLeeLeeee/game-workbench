@@ -43,6 +43,7 @@ type Ipc = AgentOrchestrator
 // The line lives in the module: each test loads it fresh.
 let continueAgent: Ipc['continueAfterDecision']
 let queuedOf: Ipc['queuedOf']
+let shutdown: Ipc['shutdown']
 
 const target = (n: number): AgentTarget => ({ kind: 'make', gameId: 'g', char: `room_${n}` })
 const settle = async () => { for (let n = 0; n < 20; n++) await Promise.resolve() }
@@ -74,6 +75,7 @@ beforeEach(async () => {
   const ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: () => { throw new Error('not used') }, productionProgress: () => undefined })
   continueAgent = ipc.continueAfterDecision
   queuedOf = ipc.queuedOf
+  shutdown = ipc.shutdown
   h.todo = []
   h.decisions.clear()
   h.findAgent.mockReset().mockResolvedValue({ path: '/fake/agent', problem: null })
@@ -123,6 +125,19 @@ describe('automatic runs over the limit wait in line', () => {
     expect(h.start).toHaveBeenCalledTimes(AUTO_RUN_LIMIT + 1)
     expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(AUTO_RUN_LIMIT))
     expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toEqual({ game: 1, total: 1 })
+  })
+
+  it('starts nothing more once the app is quitting', async () => {
+    for (let n = 0; n < AUTO_RUN_LIMIT + 1; n++) await continueAgent(target(n))
+    h.todo = [idle(target(AUTO_RUN_LIMIT))]
+    await continueAgent(target(0)) // decided again while it runs
+    h.decisions.set(agentTargetKey(target(0)), { decisionId: 'd2', decisionAt: '2026-11-14T08:30:00Z', stepId: '01-design', nextStepId: '02-pixel' })
+    expect(h.start).toHaveBeenCalledTimes(AUTO_RUN_LIMIT)
+    await shutdown()
+    end(target(0))
+    end(target(1))
+    await settle()
+    expect(h.start).toHaveBeenCalledTimes(AUTO_RUN_LIMIT)
   })
 
   it('멈추기 on a waiting target takes it out of line; 자동 이어서 실행 turned off drops the line', async () => {

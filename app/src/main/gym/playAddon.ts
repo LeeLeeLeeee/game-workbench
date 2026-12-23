@@ -10,16 +10,15 @@ import versions from './playAddonVersions.json'
 import gymVersions from './gymAddonVersions.json'
 
 export type AddonName = 'workbench_play' | 'gym'
+/**
+ * Written before the old add-on moves out; removed only once the new add-on, or the old one put back, passes the full
+ * check. While it is there, reading only reports it and the user puts the old add-on back.
+ */
 const addonJournal = (addon: AddonName) => addon === 'gym' ? '.workbench/addon-update-gym.json' : '.workbench/addon-update.json'
 
 export const addonBackups = '.workbench/addon-backups'
-/**
- * Written before the old add-on moves out; removed only once the new add-on, or the old one put back, passes the full
- * check. While it is there, reading only reports it and the user puts the old add-on back (lead design, review 2).
- */
 /** Created exclusively while an update or a put-back runs, so two windows never move the same folders. */
 const lock = '.workbench/addon-update.lock'
-/** SHA-256 of every app version of each add-on file (scripts/addon-versions.mjs), so the check does not need git. */
 const changedMessage = '확인한 뒤 애드온 파일이 바뀌었습니다. 바뀐 목록을 다시 보고 누르세요.'
 const stoppedMessage = '애드온 바꾸기가 중간에 멈췄습니다.'
 const lockedMessage = `다른 창이 애드온을 바꾸는 중입니다. 그런 창이 없으면 ${lock}을 지운 뒤 다시 누르세요.`
@@ -36,12 +35,12 @@ export function addonApi(text: string, name: string): number {
 
 export const supportsOutsideFloor = (loader: string): boolean => addonApi(loader, 'OUTSIDE_API') >= OUTSIDE_API
 export const PICTURE_API = 1
-/** Values a room can hold since W159; map.gd without the marker would draw the room as if they were missing. */
+/** Values a newer room can hold; map.gd without the marker would draw the room as if they were missing. */
 export const supportsRoomValues = (loader: string): boolean => addonApi(loader, 'ROOM_VALUES_API') >= 1
 export const supportsRoomPictures = (loader: string): boolean => addonApi(loader, 'PICTURE_API') >= PICTURE_API
 
 const supportsPropLayers = (loader: string): boolean => addonApi(loader, 'PROP_LAYER_API') >= PROP_LAYER_API
-/** M38: baked_effects.gd plays layer effects (layers/ sheets, lasts, blend); the marker sits in workbench_play.gd. */
+/** baked_effects.gd plays layer effects (layers/ sheets, lasts, blend); the marker sits in workbench_play.gd. */
 export const EFFECT_LAYER_API = 1
 const supportsEffectLayers = (main: string): boolean => addonApi(main, 'EFFECT_LAYER_API') >= EFFECT_LAYER_API
 const supportsOwnScreen = (screen: string): boolean => addonApi(screen, 'OWN_SCREEN_API') >= 1
@@ -58,7 +57,7 @@ function olderMarkers(mine: string, app: string): boolean {
   return [...app.matchAll(/^[ \t]*const[ \t]+(\w+_API)[ \t]*:=/gm)].some(([, name]) => addonApi(mine, name) < addonApi(app, name))
 }
 
-/** Scripts first, then the rest, each by name (Opus review P3-2). */
+/** Scripts first, then the rest, each by name. */
 const ordered = (files: string[]) => [...files].sort((a, b) =>
   Number(!a.endsWith('.gd')) - Number(!b.endsWith('.gd')) || (a < b ? -1 : a > b ? 1 : 0))
 
@@ -71,7 +70,7 @@ function addonFiles(dir: string, prefix = ''): string[] {
   })
 }
 
-/** lstat, or null only when nothing is there; any other error stops the caller before it writes (astra P2-7). */
+/** lstat, or null only when nothing is there; any other error stops the caller before it writes. */
 function look(path: string): Stats | null {
   try { return lstatSync(path) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
@@ -80,7 +79,7 @@ function look(path: string): Stats | null {
 }
 
 /**
- * A folder below the game root whose every part is a real folder, not a link to somewhere else (astra P1-1). With
+ * A folder below the game root whose every part is a real folder, not a link to somewhere else. With
  * `create`, missing parts are made one at a time under a checked parent; without it, null when one is missing.
  */
 export function gameDir(game: string, folder: string, create: boolean): string | null {
@@ -99,7 +98,7 @@ export function gameDir(game: string, folder: string, create: boolean): string |
   return path
 }
 
-/** The registered game folder is still there and is a Godot project (astra P3-9). */
+/** The registered game folder is still there and is a Godot project. */
 export function checkGame(game: string): void {
   if (!look(game) || !statSync(game).isDirectory()) throw new Error('게임 폴더를 찾을 수 없습니다. 게임을 옮겼다면 설정에서 다시 고르세요.')
   if (!look(join(game, 'project.godot'))?.isFile()) throw new Error('게임 폴더에 project.godot가 없어 애드온을 바꾸지 않습니다.')
@@ -144,7 +143,7 @@ interface Journal { staging: string; backup: string | null; before: Tree | null 
 /** A stopped update as the journal tells it; `problem` when it cannot be trusted, and then nothing may be moved. */
 interface Stop { journal?: Journal; backup?: string; problem?: string }
 
-/** A folder the journal names: every part from the game root a real folder (review 2 P1); its absence is allowed. */
+/** A folder the journal names: every part from the game root a real folder; its absence is allowed. */
 function journalFolder(game: string, folder: string, required: boolean): string | undefined {
   let path = game
   for (const part of folder.split('/')) {
@@ -206,7 +205,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
     const missingSkillPath = addon === 'workbench_play' && file === 'assets.gd' && !skillPath && hasSkillPath(appScript)
     if (missingSkillPath || olderMarkers(readFileSync(join(target!, file), 'utf8'), appScript)) old.push(file)
   }
-  // What the user is shown, files only the game has included, so the update can tell when it changed (review 2 P2-3).
+  // What the user is shown, files only the game has included, so the update can tell when it changed.
   const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
   const screen = target && tree?.['pixel_screen.gd'] ? readFileSync(join(target, 'pixel_screen.gd'), 'utf8') : ''
@@ -229,7 +228,7 @@ export function addonProblem(game: string, source: string): string | undefined {
   return different.length ? `게임의 애드온 파일이 앱 것과 다릅니다: ${different.join(', ')}` : undefined
 }
 
-/** Runs `work` holding the game's update lock, created exclusively (review 2 P2-4). */
+/** Runs `work` holding the game's update lock, created exclusively. */
 export function withAddonLock<T>(game: string, work: () => T): T {
   const path = join(gameDir(game, '.workbench', true)!, 'addon-update.lock')
   try { writeFileSync(path, `${process.pid}\n`, { flag: 'wx' }) } catch (error) {
@@ -282,7 +281,7 @@ export function updateAddonFiles(game: string, source: string, token: string, ad
       rmSync(staging, { recursive: true, force: true })
       return { ok: false, message: changedMessage, state: readPlayAddon(game, source, addon) }
     }
-    // A new folder for every update, so two updates never share one (astra P2-6).
+    // A new folder for every update, so two updates never share one.
     backup = before ? mkdtempSync(join(backups, `${addon}-${new Date().toISOString().replace(/[:.]/g, '-')}-`)) : undefined
     writeJsonAtomic(join(game, journal), { version: 1, staging: gamePath(game, staging), backup: backup ? gamePath(game, backup) : null, before })
   } catch (error) {
@@ -304,7 +303,7 @@ export function updateAddonFiles(game: string, source: string, token: string, ad
   }
   renameSync(staging, target)
   staging = undefined
-  // The journal goes only when the add-on is exactly what this update meant to put there (review 2 P2-2, P2-8).
+  // The journal goes only when the add-on is exactly what this update meant to put there.
   if (!sameTree(gameTree(target), expected)) {
     return { ok: false, message: `${stoppedMessage} 새 애드온이 기대와 다릅니다. 되돌리기를 누르세요.`, state: readPlayAddon(game, source, addon) }
   }
@@ -318,7 +317,7 @@ export function updateAddonFiles(game: string, source: string, token: string, ad
 /**
  * Puts the old add-on of a stopped update back, only when asked: a folder standing in the add-on's place moves aside
  * into the backup folder first. Staging, the moved-aside app copy and the journal are removed only after the old add-on
- * matches what the journal recorded. A journal that cannot be trusted moves nothing (review 2 P1, P2-1).
+ * matches what the journal recorded. A journal that cannot be trusted moves nothing.
  */
 export function restorePlayAddon(game: string, source: string, addon: AddonName = 'workbench_play'): PlayAddonUpdateResult {
   const journal = addonJournal(addon)

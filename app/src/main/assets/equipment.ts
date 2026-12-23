@@ -82,11 +82,6 @@ export function weaponItems(game: string): WeaponItem[] {
   }
 }
 
-export function equippedWeapon(game: string, character: string): WeaponItem | null {
-  const { held } = equipment(game)
-  return Object.hasOwn(held, character) ? weaponItem(game, held[character]) : null
-}
-
 export function saveEquipment(game: string, character: string, item: string | null): ActionResult {
   try {
     if (!plain(character)) throw new Error('캐릭터 이름을 확인해 주세요.')

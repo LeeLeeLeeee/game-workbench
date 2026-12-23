@@ -9,6 +9,7 @@ import { listPlayAssets } from '../assets/playAssets'
 import { listCharacters } from '../assets/scan'
 import { readSkillNames } from '../assets/skillNames'
 import { writeJsonAtomic } from '../workbench'
+import { playAddonDir } from './addonFiles'
 import { runCombat } from './combat'
 import { attemptDir, createExperiment, getExperiment, openWiringExperiment, saveRequest, updateExperiment } from './experiments'
 import { readPlayAddon } from './playAddon'
@@ -30,7 +31,7 @@ export function requestWiring(game: GymGame, repo: string, request: WiringReques
       throw new Error('게임 폴더 안의 전투 장면(.tscn)을 고르세요.')
     }
     if (Object.keys(readSkillNames(game.path).table.skills).length) {
-      const problem = skillNamesAddonProblem(readPlayAddon(game.path, join(repo, 'godot/addons/workbench_play')))
+      const problem = skillNamesAddonProblem(readPlayAddon(game.path, playAddonDir(repo)))
       if (problem) throw new Error(problem)
     }
     const open = openWiringExperiment(game.path)

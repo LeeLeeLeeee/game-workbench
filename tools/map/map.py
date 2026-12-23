@@ -705,8 +705,11 @@ def layout_problem(s, layout, terrains):
     return f"프롭 위치는 X 0–{w - 1}, Y 0–{h - 1}의 정수 칸이어야 합니다."
 
 
-# What only the room editor reads. It stays in 05-map/placement.json and out of map.json.
-EDITOR_FIELDS = ("unusedWallSets", "nextOrder", "resizeChanges", "doodleApplied")
+ROOM_FIELDS = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomFields.json").read_text(encoding="utf-8"))
+# What only the room editor reads. It stays in 05-map/placement.json and out of map.json. run() decides the ones left out itself.
+EDITOR_FIELDS = [key for key, kind in ROOM_FIELDS.items() if kind == "editor" and key not in (
+    "passCheck", "terrainEdits", "terrainMigratedFrom", "terrainMigrationCount", "terrainReviewSettings", "designBackground",
+    "unusedTilesets", "propPassageMigrated")]
 
 
 def kept_terrain_details(layout, terrain_ids):
@@ -856,9 +859,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 folder = d / STEP / "pictures"
                 folder.mkdir(exist_ok=True)
                 write_png_atomic(folder / "design-background.png", design_image)
+            work_bytes = path.read_bytes() if path.exists() else None
             try:
-                previous_work = json.loads(path.read_bytes())
-            except (FileNotFoundError, ValueError):
+                previous_work = json.loads(work_bytes or b"")
+            except ValueError:
                 previous_work = None
             for target, previous in ((work_output, previous_work), (output, previous_map)):
                 if isinstance(previous, dict):
@@ -875,6 +879,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             else:
                 replace_bytes(motion_path, ground_motion_png(motion_image))
             write_png_atomic(d / "map-preview.png", preview)
+            # The app does not know this lock, and the pictures take a while.
+            if (path.read_bytes() if path.exists() else None) != work_bytes:
+                raise status.Stop("만드는 동안 방 편집기에서 배치가 바뀌어 덮지 않았습니다. 다시 요청하면 바뀐 배치로 만듭니다.")
             status.write_json_atomic(path, work_output)
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha})
 
@@ -981,8 +988,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     raise ValueError(f"{name}: 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.")
                 scene_sets.append({**tileset, **link})
             if s["view"] == "side" and design_back and not old_terrains:
-                # W60d: a side room shown over its concept leaves its linked 하늘(빈 곳) undrawn, so the concept shows. Only
-                # the room's first layout draft: an existing room's sky drew before and keeps drawing (W60d review 4).
+                # A side room shown over its concept leaves its linked 하늘(빈 곳) undrawn, so the concept shows. Only
+                # the room's first layout draft: an existing room's sky drew before and keeps drawing.
                 fresh = {ts["lower"] for ts in scene_sets}
                 for terrain in layers:
                     if terrain["id"] in fresh and "draw" not in old_terrains.get(terrain["id"], {}):

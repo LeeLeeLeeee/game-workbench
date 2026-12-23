@@ -108,7 +108,7 @@ export function aixelCutIds(raw: unknown, count: number): string[] | undefined {
 }
 
 /**
- * W75 size: aixel fitted this character by its body plan's game size — its side `measure` (키 or 몸길이) is `times` the
+ * aixel fitted this character by its body plan's game size — its side `measure` (키 or 몸길이) is `times` the
  * game's person height. Absent in every bundle before it and in every other character.
  */
 export interface AixelBodySize { measure: 'height' | 'length'; times: number }
@@ -174,7 +174,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
   const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
-  // W75 size 두 번째 리뷰 2: bodySize only when the bundle has one, so every bundle before it keeps its hash.
+  // bodySize only when the bundle has one, so every bundle before it keeps its hash.
   const bodySize = parseBodySize(manifest.bodySize)
   const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, ...destination, ...(bodySize ? { bodySize } : {}) }
   const layout = read('asset.json')
@@ -290,8 +290,8 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const cutIds = manifest.version === 2
     ? Object.fromEntries([...motions].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, { cutIds }]) => [name, cutIds]))
     : null
-  // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
-  // W75 size 두 번째 리뷰 7: a changed body size is different content under the same edition.
+  // Keep the first format's digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
+  // A changed body size is different content under the same edition.
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, ...destination, files: hashes,
     ...('bodySize' in common ? { bodySize: common.bodySize } : {}),
     ...(cutIds ? { cutIds } : {}) }))

@@ -6,6 +6,8 @@ import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel
 import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView, SettingsView } from '../shared/types'
+import { playAddonDir } from './gym/addonFiles'
+import { projectValue } from './infra/projectGodot'
 import { installedAixelProfileCandidate } from './aixel/library'
 import { canonicalFolder, GAME_IDENTITY, identityBelongsHere, readGameIdentity } from './gameIdentity'
 import { registrationPath } from './assets/registrationOutput'
@@ -22,7 +24,7 @@ import { checkEditor, writeGymProject } from './gym/projectFile'
 import { openEditor, playGodotScene } from './infra/godotRunner'
 import { directoryExists, resolveInside } from './infra/pathGuard'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
-import { ownScreen } from './maker/roomEditor'
+import { ownScreen } from './maker/projectScreen'
 import { assertRoomPixelScreenCompatible, refreshInstalledRoomRuntime } from './maker/roomRuntime'
 import { productionSettings, saveGameMake } from './productionFiles'
 import { PLAY_ADDON_MAPS, writeMapCompatibility } from './maker/mapCompatibility'
@@ -56,9 +58,9 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
     if (at >= 0) lines[at] = lines[at].replace(/=\s*\d+/, `=${value}`)
     else lines.splice(end++, 0, `window/size/viewport_${key}=${value}`)
   }
-  if (iniSection(text, 'workbench_pixel_screen').some((line) => /^own_size\s*=\s*true$/.test(line))) return lines.join(eol)
-  const pixel = lines.findIndex((line) => /^\s*\[workbench_pixel_screen\]\s*$/.test(line))
-  const on = lines.findIndex((line, index) => index > pixel && /^\s*enabled\s*=\s*true\s*$/.test(line))
+  if (projectValue(text, 'workbench_pixel_screen', 'own_size') === 'true') return lines.join(eol)
+  const pixel = lines.findIndex((line) => /^\s*\[workbench_pixel_screen\]\s*(?:;.*)?$/.test(line))
+  const on = lines.findIndex((line, index) => index > pixel && /^\s*enabled\s*=\s*true\s*(?:;.*)?$/.test(line))
   if (pixelScreenStatus(text) === 'enabled') lines.splice(on + 1, 0, 'own_size=true')
   return lines.join(eol)
 }
@@ -238,7 +240,7 @@ export function setGameAixel(gameId: string, patch: Pick<GameEntry, 'aixelLibrar
   return next
 }
 
-/** M36a: the aixel app folder set in 설정 › aixel (app-wide), else null. */
+/** The aixel app folder set in 설정 › aixel (app-wide), else null. */
 export function configuredAixelApp(): string | null {
   const value: unknown = loadConfig().aixelApp
   return typeof value === 'string' && value ? value : null
@@ -300,18 +302,6 @@ export function godotPathFor(game: GameEntry): string | null {
   return game.godotPath ?? loadConfig().godotPath
 }
 
-/** Lines of one `[section]` of project.godot. */
-function iniSection(text: string, section: string): string[] {
-  const lines: string[] = []
-  let inside = false
-  for (const line of text.split(/\r?\n/)) {
-    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line)
-    if (header) inside = header[1] === section
-    else if (inside) lines.push(line.trim())
-  }
-  return lines
-}
-
 function readProject(gamePath: string): string | null {
   const file = join(gamePath, 'project.godot')
   return existsSync(file) ? readFileSync(file, 'utf8') : null
@@ -319,17 +309,14 @@ function readProject(gamePath: string): string | null {
 
 function pixelScreenStatus(project: string | null): SettingsView['pixelScreen'] {
   if (project === null) return undefined
-  if (iniSection(project, 'workbench_pixel_screen').some((line) => /^enabled\s*=\s*true$/.test(line))) return 'enabled'
+  if (projectValue(project, 'workbench_pixel_screen', 'enabled') === 'true') return 'enabled'
   return /^\s*\[(?:display|workbench_pixel_screen)\]\s*(?:;[^\r\n]*)?$/m.test(project) ? 'custom' : 'available'
 }
 
 /** `config/name` from project.godot, else the folder name. */
 function gameName(gamePath: string, project: string): string {
-  for (const line of iniSection(project, 'application')) {
-    const match = /^config\/name\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(line)
-    if (match) return match[1].replace(/\\(.)/g, '$1')
-  }
-  return basename(gamePath)
+  const name = /^"(.*)"$/.exec(projectValue(project, 'application', 'config/name') ?? '')
+  return name ? name[1].replace(/\\(.)/g, '$1') : basename(gamePath)
 }
 
 /** The game list's 확인 count is 할 일's own (`reviews`, agents/ipc reviewCount), so the two numbers never differ. */
@@ -383,7 +370,7 @@ function setGodotPath(gameId: string | null, path: string | null): void {
   saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, godotPath } : entry) })
 }
 
-const roomScripts = () => resolve(app.getAppPath(), '..', 'godot/addons/workbench_play')
+const roomScripts = () => playAddonDir(resolve(app.getAppPath(), '..'))
 
 async function launchGodot(game: GameEntry, launch: (godot: string, gamePath: string) => Promise<void>): Promise<ActionResult> {
   const godot = godotPathFor(game)
@@ -400,10 +387,6 @@ async function launchGodot(game: GameEntry, launch: (godot: string, gamePath: st
   return { ok: true }
 }
 
-/**
- * getState, addGame, renameGame, removeGame, setLast, setOpenGame, pickGodotPath, setGodotPath, pickGamePath,
- * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
- */
 /**
  * `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it).
  * `installGym` is gym/playConnection's enableGym, handed over by main/index.ts so config.ts does not import the gym.
@@ -508,7 +491,7 @@ export function registerConfigIpc(
         addonProblems.push(`${addon.label}을 넣지 못했습니다. ${addon.area}에서 다시 시도하세요. ${reason}`)
       }
     }
-    // W60d review 1: only a game the app made opens the app's rooms for sure; an existing one keeps the code handoff.
+    // Only a game the app made opens the app's rooms for sure; an existing one keeps the code handoff.
     if (playAddonAdded) writeMapCompatibility(folder, project === null ? PLAY_ADDON_MAPS : [])
     changed()
     return { game: await view(game), warning: addonProblems.length ? addonProblems.join(' ') : undefined }
@@ -588,6 +571,8 @@ export function registerConfigIpc(
     if (project === null) return { problem: `${folder} · project.godot를 찾을 수 없습니다.` }
     const current = loadConfig()
     const game = getGame(gameId)
+    const canonical = canonicalFolder(folder)
+    if (current.games.some((entry) => entry !== game && canonicalFolder(entry.path) === canonical)) return { problem: `${basename(folder)} · 이미 추가한 게임의 폴더` }
     const next = { ...game, path: folder, name: gameName(folder, project),
       suggestFirstPalette: folder === game.path ? game.suggestFirstPalette : undefined }
     saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })
