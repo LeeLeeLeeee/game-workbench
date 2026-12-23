@@ -454,7 +454,7 @@ test('places game screen pieces on the room and keeps their anchors when reopene
   await expect.poll(() => saved().damageNumbers).toBeUndefined()
   await redo.click()
   await expect.poll(() => saved().damageNumbers).toBe(true)
-  await expect(undo).toBeEnabled() // A key pressed before the save is done is left out.
+  // The save may still be running: the key waits for it, as the button does.
   await editor.getByRole('button', { name: '피해 숫자', exact: true }).press('Control+z')
   await expect.poll(() => saved().damageNumbers).toBeUndefined()
   await expect(redo).toBeEnabled()

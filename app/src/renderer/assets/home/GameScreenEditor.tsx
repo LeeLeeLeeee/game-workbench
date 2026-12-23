@@ -341,7 +341,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
       if (!(event.metaKey || event.ctrlKey) || event.code !== 'KeyZ' || event.defaultPrevented) return
       if (document.querySelector('dialog[open]')) return
       event.preventDefault()
-      walkHistory(event.shiftKey ? 'future' : 'past')
+      pressStep(event.shiftKey ? 'future' : 'past')
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
