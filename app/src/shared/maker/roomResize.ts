@@ -12,7 +12,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-type RemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+type RemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '모닥불' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -84,7 +84,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
   const keeps = ([x, y]: Point) => horizontal.keeps(x) && vertical.keeps(y)
   const move = ([x, y]: Point): Point => [horizontal.move(x), vertical.move(y)]
   const inside = ([x, y]: Point) => x >= 0 && y >= 0 && x < room.size[0] && y < room.size[1]
-  function pixels([x, y]: Point, kind: '캐릭터' | '아이템' | '방 그림', name: string): Point | null {
+  function pixels([x, y]: Point, kind: '캐릭터' | '아이템' | '방 그림' | '모닥불', name?: string): Point | null {
     const t = room.tileSize
     const quarter = room.view === 'quarter'
     const u = quarter ? (x + 2 * y - room.size[1] * t / 2) / t : x / t
@@ -170,8 +170,10 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) propsKept.push(`${propName(entry.name)} (${x}, ${y})`)
     return anchorStays ? [{ ...entry, x, y }] : []
   })
+  const { rest: savedRest, ...kept } = room
+  const rest = savedRest && pixels(savedRest, '모닥불')
   const next = {
-    ...room, size, passCheck: 'needed' as const,
+    ...kept, ...(rest && { rest }), size, passCheck: 'needed' as const,
     resizeChanges: [...(room.resizeChanges ?? []), change],
     ...(room.doodleApplied && { doodleApplied: { ...room.doodleApplied, pass: [], exits: [] } }),
     terrain: grid((x, y) => room.terrain[y]?.[x] ?? fill),

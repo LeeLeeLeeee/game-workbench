@@ -139,7 +139,7 @@ it('turns a W96 room with its walls, door frames and placements, and only such a
   const crate = { footprint: [2, 1] as [number, number] }
   const { room: closed } = paintedRoom(cases[0].rows)
   const room = { ...reframeExits(closed, { ...closed, exits: [] }, frames, sets), lowFrontWalls: true,
-    props: [{ name: 'crate', x: 3, y: 2 }], actors: [{ asset: 'hero', at: roomCellFoot(closed, [4, 5]), scale: 1, tag: 'player', order: 0 }] }
+    props: [{ name: 'crate', x: 3, y: 2 }], actors: [{ asset: 'hero', at: roomCellFoot(closed, [4, 5]), scale: 1, tag: 'player', order: 0 }], rest: roomCellFoot(closed, [4, 5]) }
   expect(canTurnRoom(room, sets)).toBe(true)
   expect(canTurnRoom({ ...room, walls: room.walls.map((row, y) => y ? row : [ 'old:low', ...row.slice(1)]) }, sets)).toBe(false)
   expect(turnedRoom(room, 0, sets, frames)).toBe(room)
@@ -148,6 +148,7 @@ it('turns a W96 room with its walls, door frames and placements, and only such a
     const view = turnedRoom(room, r, sets, { ...frames, crate })
     const expected = quarterBoxWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box' } }, r)
     expect(view.size).toEqual(expected.size)
+    expect(view.rest).toEqual(view.actors[0].at)
     expect(view.wallPieces).toEqual(expected.pieces)
     expect(view.actors[0].at).toEqual(roomCellFoot(view, quarterViewCell([4, 5], room.size, r)))
     const top = view.exits.find(({ id }) => id === 'exit-7-0')!

@@ -470,7 +470,7 @@ export function withDelivery(skill: SkillFile, kind: Delivery['kind'], view: Com
     (['x', 'y', 'width', 'height'] as const).every(key => skill.hitbox[key] === DEFAULT_BOX[key])
   const previousBox = top && placeholder ? defaultAttackBox(view) : { ...skill.hitbox }
   return { ...skill, version: 2, combat, effects: skill.effects.map(retime), sounds: skill.sounds?.map(retime),
-    hitboxes: kind === 'projectile' || kind === 'area' ? [] : boxes.length ? boxes : [{ id: 'attack', from: skill.activeStart, to: skill.activeEnd, group: 1, box: previousBox }] }
+    hitboxes: kind === 'projectile' || kind === 'area' ? [] : boxes.length || (kind === 'dash' && previous?.kind === 'dash') ? boxes : [{ id: 'attack', from: skill.activeStart, to: skill.activeEnd, group: 1, box: previousBox }] }
 }
 
 /** The single-box preview is derived when v2 is read and is not part of the v2 disk format. */
@@ -510,7 +510,7 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
     const combatProblems = combatSettingsProblems(value.combat, version)
     problems.push(...combatProblems)
     if (!combatProblems.length) skill.combat = version === 2
-      ? { ...DEFAULT_COMBAT, ...structuredClone(value.combat) as CombatSettings }
+      ? { ...DEFAULT_COMBAT, ...structuredClone(value.combat) as NonNullable<SkillFile['combat']> }
       : structuredClone(value.combat) as CombatSettings
   }
   if (version === 2) {
@@ -527,7 +527,8 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
       problems.push(...b.problems)
       return { id, from, to, group, box }
     })
-    if ((kind === 'melee' || kind === 'dash') && !skill.hitboxes.length) problems.push('hitboxes: 공격 상자를 한 개 이상 지정하세요')
+    // A dash without a box hits nobody: a roll.
+    if (kind === 'melee' && !skill.hitboxes.length) problems.push('hitboxes: 공격 상자를 한 개 이상 지정하세요')
     if ((kind === 'projectile' || kind === 'area') && skill.hitboxes.length) problems.push('hitboxes: 투사체와 장판은 빈 배열을 사용합니다')
     skill.hitbox = skill.hitboxes[0]?.box ?? skill.hitbox
     if (value.anchors !== undefined) {
@@ -793,7 +794,7 @@ export function mergeChanges<T>(base: T, mine: T, theirs: T, onlyConflicts = fal
 }
 
 /**
- * The attack kind, its settings and its boxes go together: a projectile or an area has no boxes, a melee or a dash needs
+ * The attack kind, its settings and its boxes go together: a projectile or an area has no boxes, a melee needs
  * one. When `current` and `proposal` hold different kinds and both changed them (the settings, or the boxes for the kind
  * each holds), the three are one conflict and `current` keeps them; field by field they could mix into an invalid skill.
  */
@@ -804,7 +805,10 @@ export function skillDeliveryConflict(base: SkillFile, current: SkillFile, propo
   if (now?.kind === offered?.kind) return false
   const boxes = (skill: SkillFile) => ({ hitbox: skill.hitbox, hitboxes: skill.hitboxes })
   const bothReboxed = !sameValue(boxes(base), boxes(current)) && !sameValue(boxes(base), boxes(proposal))
-  return bothReboxed || (now?.kind !== before?.kind && !sameValue(before, offered))
+  // One side took the dash's boxes away and the other made it a melee, which needs one.
+  const unboxed = before?.kind === 'dash' && !!base.hitboxes?.length && [now, offered].some((delivery) => delivery?.kind === 'melee') &&
+    [current, proposal].some((skill) => skill.combat?.delivery?.kind === 'dash' && !skill.hitboxes?.length)
+  return bothReboxed || unboxed || (now?.kind !== before?.kind && !sameValue(before, offered))
 }
 
 export function mergeSkillChanges(base: SkillFile, current: SkillFile, proposal: SkillFile, onlyConflicts = false): SkillFile {

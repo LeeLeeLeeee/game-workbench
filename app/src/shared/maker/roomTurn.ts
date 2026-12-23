@@ -98,6 +98,7 @@ export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSe
     ...rest, ...ground,
     exits: room.exits.map((exit) => ({ ...exit, cell: cell(exit.cell) })),
     actors: room.actors.map((actor) => ({ ...actor, at: rounded(turnRoomPixel(room, actor.at, r)) })),
+    ...(room.rest && { rest: rounded(turnRoomPixel(room, room.rest, r)) }),
     ...(room.items && { items: room.items.map((item) => ({ ...item, at: rounded(turnRoomPixel(room, item.at, r)) })) }),
     props: room.props.map((prop) => {
       const [cols, rows] = Object.hasOwn(props, prop.name) ? props[prop.name].footprint : [1, 1]
