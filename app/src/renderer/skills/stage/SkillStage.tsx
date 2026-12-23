@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { arenaRules, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
 import { attackBoxes, castLead, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
-import { DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatView, type FrameBox } from '../../../shared/play/types'
+import { DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatBox, type CombatView, type FrameBox } from '../../../shared/play/types'
 import type { EffectFile, SkillEffect, SkillFile } from '../../../shared/playAssets'
 import { attackBoxToFeet, drawnAtBodyHeight, findSkillMotion, hurtBoxToFeet } from '../../../shared/playAssets'
 import { idleMotion } from '../../../shared/motionUse'
@@ -16,7 +16,7 @@ import { errorText, isEditableTarget } from '../../input'
 import { ignoreKey } from '../../gym/keys'
 import { controlTarget } from '../../ui/decisionKeys'
 import { Button, Icon, Spinner } from '../../ui'
-import { MotionThumb, useCharacterArt, type Art } from '../../assets/character/characterArt'
+import { MotionThumb, attackBoxOf, useCharacterArt, type Art } from '../../assets/character/characterArt'
 import { Face } from '../../assets/character/CharacterScreen'
 import { arrowKeys, drag, Pop, StageNumber, type PopState } from '../../assets/character/pointer'
 import { drawGround } from '../../assets/character/stagePicture'
@@ -62,7 +62,7 @@ export interface SkillStageProps {
   locked: string | null
   onChange: (next: SkillFile) => void
   undo: { can: boolean; run: () => void; canRedo: boolean; redo: () => void }
-  onWay: (kind: 'melee' | 'dash' | 'projectile' | 'area') => void
+  onWay: (kind: 'melee' | 'dash' | 'projectile' | 'area', box?: CombatBox) => void
   onMotion: (character: string, motion: string) => void
   onRequestMotion?: () => void
   attacker: CharacterView | null; target: CharacterView | null; item: WeaponItem | null
@@ -287,7 +287,7 @@ export function SkillStage(props: SkillStageProps) {
   }
   const pressBox = (entry: AttackBox, at: Element, index: number): void => { setBox(entry.id); press({ kind: 'box', id: entry.id }, `때리는 상자 ${index + 1}`, at) }
   const cutBox = (id: string): void => change((from) => edit.removeBox(from, id))
-  const boxLayer = byBox && <div className="ss-moving">
+  const boxLayer = byBox && <><div className="ss-moving">
     {boxes.map((entry, index) => {
       const { x, y, width, height } = entry.box, on = entry.id === selected, name = many ? `때리는 상자 ${index + 1}` : '때리는 상자'
       return <div key={entry.id}>
@@ -299,12 +299,16 @@ export function SkillStage(props: SkillStageProps) {
             if (event.key === 'Delete' || event.key === 'Backspace') { cutBox(entry.id); return }
             arrowKeys((dx, dy) => change((from) => shift(entry)(from, dx, dy)))(event)
           }}>{many && <i>{index + 1}</i>}</button>
-        {on && [[0, 0], [1, 0], [1, 1], [0, 1]].map(([cx, cy]) => knob(`corner-${cx}${cy}`, X(x + cx * width), Y(y + cy * height), `${name} ${cy ? '아래' : '위'} ${cx ? '오른쪽' : '왼쪽'} 모서리`,
-          (from, dx, dy) => reshape(entry, cx, cy)(from, round(dx / zoom), round(dy / zoom)), reshape(entry, cx, cy), { cursor: cx === cy ? 'nwse-resize' : 'nesw-resize', look: boxLook(entry), className: 'ss-still ss-corner' }))}
         {on && way === 'melee' && <span className="ss-text" style={{ left: X(x + width / 2), top: Y(y) - 24 }}>{cells(x + width)}칸까지</span>}
       </div>
     })}
   </div>
+  {/* Over the target's hit points: where the two meet, a covered corner could not be pulled. */}
+  <div className="ss-moving ss-corners">{boxes.filter(({ id }) => id === selected).map((entry) => {
+    const { x, y, width, height } = entry.box, name = many ? `때리는 상자 ${boxes.indexOf(entry) + 1}` : '때리는 상자'
+    return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([cx, cy]) => knob(`corner-${cx}${cy}`, X(x + cx * width), Y(y + cy * height), `${name} ${cy ? '아래' : '위'} ${cx ? '오른쪽' : '왼쪽'} 모서리`,
+      (from, dx, dy) => reshape(entry, cx, cy)(from, round(dx / zoom), round(dy / zoom)), reshape(entry, cx, cy), { cursor: cx === cy ? 'nwse-resize' : 'nesw-resize', look: boxLook(entry), className: 'ss-still ss-corner' }))
+  })}</div></>
 
   // ── Shots, ground, dash ──
   const muzzle = edit.muzzleOf(now), mx = X(muzzle.x), my = Y(muzzle.y), shots = shotsOf(now)
@@ -397,9 +401,11 @@ export function SkillStage(props: SkillStageProps) {
   const knock = now.staging.knockback, wide = Math.max(zoom, 2)
   const setKnock = (from: SkillFile, px: number): SkillFile => ({ ...from, staging: { ...from.staging, knockback: clamp(round(px), 0, 40) } })
   const hits = byBox ? boxes.length > 0 : true
-  const targetTop = Y(-(otherArt?.tall ?? 40))
+  const tall = otherArt?.tall ?? 40, targetTop = Y(-tall)
+  // The smaller of the target and the attack's box is on top, so both can be pressed where they meet.
+  const small = byBox && boxes.some(({ box: { width, height } }) => width * height > tall * tall * 0.6)
   const targetLayer = <>
-    <button type="button" className="ss-target" aria-label={`맞는 쪽 ${range.target.title}`} style={{ left: tx, top: floor, width: (otherArt?.tall ?? 40) * 0.6 * zoom, height: (otherArt?.tall ?? 40) * zoom }}
+    <button type="button" className="ss-target" aria-label={`맞는 쪽 ${range.target.title}`} style={{ left: tx, top: floor, width: tall * 0.6 * zoom, height: tall * zoom, zIndex: small ? 4 : undefined }}
       onPointerDown={(event) => {
         const node = event.currentTarget
         drag(event, { move: (dx) => props.onGap(clamp(round(stands + dx / zoom), -40, round((size.width - home - 20) / zoom))), click: () => press({ kind: 'target' }, '맞는 쪽', node) })
@@ -560,7 +566,7 @@ export function SkillStage(props: SkillStageProps) {
         <button type="button" className="ss-motion" aria-label={`동작 ${now.motion}`} title={now.motion} disabled={locked !== null} onClick={(event) => press({ kind: 'motion' }, '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
         <div><Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} /></div>
       </div>
-      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind) } }}><WayIcon kind={kind} />{label}</button>)}</div>
+      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
       {!enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
         {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}
@@ -582,7 +588,7 @@ export function SkillStage(props: SkillStageProps) {
       guide={props.guide} meter={props.meter(fight.outcome !== 'miss')} sweep={props.sweep}
       change={change} pull={pull} press={press} seek={seek} picked={open?.what ?? null} box={many ? box : null} onBox={setBox}
       test={now.combat?.safe || now.combat?.guard ? { at: test, set: setTestAt } : null} onNewEvent={setNewEvent}
-      newBox={() => attack && art ? edit.boxForBody(edit.paintedReach(attack.box, attack.motion.sheet.frameWidth, attack.feet, art.scale), view) : { x: 2, y: side ? -28 : -12, width: 24, height: 24 }}
+      newBox={() => attackBoxOf(art, attack?.motion.name ?? '', view) ?? { x: 2, y: side ? -28 : -12, width: 24, height: 24 }}
       bar={<>
         <button type="button" className="ss-play" aria-label={playing ? '멈추기' : '재생'} onClick={() => setPlaying(!playing)}>{playing ? '❚❚' : '▶'}</button>
         <button type="button" aria-pressed={slow} onClick={() => setSlow(!slow)}>느리게</button>

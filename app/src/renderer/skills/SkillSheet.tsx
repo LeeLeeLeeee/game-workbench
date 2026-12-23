@@ -11,6 +11,8 @@ import { AixelOpenButton } from '../assets/aixel/entry'
 import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathGuide'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import type { CombatBox } from '../../shared/play/types'
+import { withNewBox } from '../../shared/skillStage'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
 import { SKILL_FIELD_HELP, SkillBasicFields, SkillBundleFields, SkillDamageFields, SkillEffectFields, SkillSoundFields, SkillStagingFields, SkillTimingFields } from '../assets/play/SkillFields'
 import { SoundPage } from '../assets/sound/SoundPage'
@@ -358,7 +360,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const set = (patch: Partial<SkillFile>): void => put({ ...draft, ...patch })
   /** Values are changed on the picture. An old or undecided skill keeps the form until it can be saved. */
   const onStage = !decision && draft.version === 2 && way !== null
-  const changeWay = (kind: Delivery['kind']): void => {
+  const changeWay = (kind: Delivery['kind'], box?: CombatBox): void => {
     const boxes = draft.version === 2 ? draft.hitboxes ?? [] : []
     const objectWay = kind === 'projectile' || kind === 'area'
     if (objectWay && boxes.length) keptBoxes.current = boxes
@@ -368,6 +370,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     const back = kept.filter((b) => b.from >= next.activeStart && b.to <= next.activeEnd)
     const lost = kept.filter((b) => !back.includes(b))
     if (back.length) next = { ...next, hitboxes: back, hitbox: back[0].box }
+    else if (box && !boxes.length) next = withNewBox(next, box)
     set(next)
     if (objectWay && boxes.length) { setNotice(`공격 범위 ${boxes.length}개는 ${DELIVERY_WORDS[kind].name}에 안 씀 · 저장하면 빠짐 · 닫기 전에 직접 때림이나 돌진으로 돌아오면 되살림`); return }
     if (objectWay && draft.version === 1) { setNotice(`옛 형식 공격 범위는 ${DELIVERY_WORDS[kind].name}에 안 씀 · 저장하면 빠지고 되살릴 수 없음`); return }

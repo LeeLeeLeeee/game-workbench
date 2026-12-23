@@ -203,6 +203,9 @@ export function boxForBody({ front, top, bottom }: PaintedReach, view: CombatVie
   return { x, y, width, height: clamp(Math.round(bottom - inset / 2) - y, 8, MAX_BOX) }
 }
 
+/** A skill just given its first box hits with this one instead of the small default. */
+export const withNewBox = (skill: SkillFile, box: CombatBox): SkillFile => skill.hitboxes?.length === 1 ? { ...skill, hitbox: box, hitboxes: [{ ...skill.hitboxes[0], box }] } : skill
+
 /** The same from a painted box in sheet px: the middle of the cut stands on the feet, and the picture is drawn `scale` times. */
 export const paintedReach = (box: { x1: number; y0: number; y1: number }, frameWidth: number, feet: number, scale: number): PaintedReach =>
   ({ front: (box.x1 - frameWidth / 2) * scale, top: (box.y0 - feet) * scale, bottom: (box.y1 - feet) * scale })

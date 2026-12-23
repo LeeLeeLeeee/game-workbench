@@ -4,8 +4,9 @@ import { FIGHTER_DEFAULTS, SKILL_KEYS, phaseHp, type CharacterAttack, type Chara
 import type { MotionView, SkillEntry } from './types'
 import { findNamedMotion } from './motionUse'
 import motionNames from './motionNames.json'
+import { withNewBox } from './skillStage'
 import { deliveryOf } from './play/combatPrimitives'
-import type { CombatView, Delivery, SkillFile } from './play/types'
+import type { CombatBox, CombatView, Delivery, SkillFile } from './play/types'
 import { defaultHitFrame, newSkill } from './playAssets'
 
 // What the character screen shows and saves. The picks below follow character_motion.gd and side_fight.gd.
@@ -209,12 +210,13 @@ export function motionWay(name: string): Delivery['kind'] | 'roll' {
   return THROW.test(text) ? 'projectile' : 'melee'
 }
 
-/** The skill a motion becomes. A dash is safe while it moves; 구르기 and 회피 hit nothing. */
-export function skillFromMotion(character: string, motion: StageMotion, view: CombatView): SkillFile {
+/** The skill a motion becomes. A dash is safe while it moves; 구르기 and 회피 hit nothing. `box`: what a close attack hits, as large as the body. */
+export function skillFromMotion(character: string, motion: StageMotion, view: CombatView, box?: CombatBox): SkillFile {
   const way = motionWay(motion.name)
   const count = motion.sheet.frameCount
-  const skill = newSkill('new', [...motion.name].slice(0, 40).join(''), character, motion.name, count, way === 'roll' ? 0 : defaultHitFrame(count, motion.frameIntents),
+  const made = newSkill('new', [...motion.name].slice(0, 40).join(''), character, motion.name, count, way === 'roll' ? 0 : defaultHitFrame(count, motion.frameIntents),
     way === 'roll' ? 'dash' : way, view)
+  const skill = box ? withNewBox(made, box) : made
   if (!skill.combat || way !== 'roll' && way !== 'dash') return skill
   const durations = motionMs(motion)
   if (way === 'dash') {

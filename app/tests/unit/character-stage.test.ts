@@ -59,6 +59,13 @@ describe('changing the settings', () => {
     expect(stage.setMotion({ motions: { move: '뛰기' } }, 'move', null)).toEqual({})
     expect(stage.setFlag({ shadow: true }, 'shadow', false)).toEqual({})
   })
+  it('gives a new close attack the box of the body, and a roll or a shot none', () => {
+    const box = { x: 2, y: -260, width: 209, height: 258 }
+    const made = (name: string): SkillFile => stage.skillFromMotion('giant', motion(name), 'side', box)
+    expect(made('내려치기').hitboxes?.map((entry) => entry.box)).toEqual([box])
+    expect(made('구르기').hitboxes).toEqual([])
+    expect(made('쏘기').hitboxes).toEqual([])
+  })
   it('keeps the bands in order and never past their neighbours', () => {
     const bands = [{ skill: 'a', to: 2 }, { skill: 'b', to: 6 }]
     expect(stage.moveDistance(bands, 0, 9)[0].to).toBe(5.5)

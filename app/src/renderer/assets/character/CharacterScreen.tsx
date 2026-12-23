@@ -15,7 +15,7 @@ import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from '../aixel/
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { RenameDialog } from '../maker/MakerActions'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
-import { MotionThumb, basePicture, useCharacterArt, type Art, type CharacterArt } from './characterArt'
+import { MotionThumb, attackBoxOf, basePicture, useCharacterArt, type Art, type CharacterArt } from './characterArt'
 import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
 import { drawAttacks, drawBody, drawGround, pictureOf, type PictureClock, type StageLayout, type StatePictures } from './stagePicture'
 import { useCharacterGame, useOpponent, useRoom, useSkills } from './useCharacterGame'
@@ -296,7 +296,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     const motion = character.motions.find((entry) => entry.name === name)
     if (!motion) return null
     try {
-      const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView))
+      const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView)))
       if (!made.ok) { setNotice(made.message); return null }
       await reloadSkills()
       setSaid(`「${name}」 스킬이 생겼습니다 · ${WAY_WORD[rules.motionWay(name)]}`)
@@ -419,7 +419,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       const motion = character.motions.find((entry) => entry.name === name)
       if (!motion) return
       try {
-        const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView))
+        const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView)))
         if (!made.ok) { setNotice(made.message); return }
         await reloadSkills()
         setPicked(made.id)
