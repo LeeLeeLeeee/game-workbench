@@ -148,6 +148,7 @@
 .ai-list li.ai-group { display: flex; flex-direction: column; gap: 2px; padding: 10px 6px 2px; font-size: 13px; }
 .ai-others summary { cursor: pointer; }
 .ai-others ul { gap: 2px; margin-top: 4px; }
+.ai-others li .aixel-open { display: flex; margin: 2px 0 6px; }
 /* M53: the bundle's motions played before install; the stage and the lines keep their size while playing. */
 .ai-effect-thumb { background: var(--midnight); }
 .ai-play-body { display: flex; gap: 16px; align-items: flex-start; }
