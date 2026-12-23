@@ -35,8 +35,8 @@ const enemies = {
   acting: { rows: 20, idle: true }
 }
 
-// W190: the health bar is over the body, and an enemy stands again when its attack's picture is over.
-it('puts the health bar over the body and lets an enemy stand once its attack has been shown, in three views', () => {
+// W190: the health bar and the damage numbers are over the body, and an enemy stands again when its attack's picture is over.
+it('puts the health bar and the damage numbers over the body and lets an enemy stand once its attack has been shown, in three views', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-enemy-feel-'))
   const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -62,6 +62,7 @@ it('puts the health bar over the body and lets an enemy stand once its attack ha
       for (const [motion, entry] of Object.entries(motions)) png(`assets/characters/${name}/${motion}.png`, WIDTH * entry.frameCount, HEIGHT, made.rows)
       write(`assets/skills/skill-${name}/skill.json`, JSON.stringify(skill(`skill-${name}`, name)))
     }
+    write('workbench-screen.json', JSON.stringify({ version: 1, health: { at: { left: 8, top: 8 }, style: 'bar' }, damageNumbers: true }))
     write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
     for (const [name, room] of Object.entries(views)) {
       for (const [enemy, scale] of [...Object.keys(enemies).map((key) => [key, 1] as const), ['spear', 2] as const]) {
