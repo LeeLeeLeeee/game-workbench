@@ -1,15 +1,15 @@
 // 게임 지도 (W156): reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
 // rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import type { GameMap, GameMapEdit, GameMapEnd, GameMapResult, GameMapRoom } from '../../shared/maker/gameMap'
+import { separateRooms, type GameMap, type GameMapEdit, type GameMapEnd, type GameMapResult, type GameMapRoom } from '../../shared/maker/gameMap'
 import { exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, type MapExit, type RoomExitLink } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { roomCellFoot, roomNextOrder, snapSideRoomFoot, type RoomPlacement } from '../../shared/maker/room'
+import { roomCellFoot, roomExitNames, roomNextOrder, snapSideRoomFoot, type RoomPlacement } from '../../shared/maker/room'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { registeredAssets } from '../assets/scan'
 import { writeJsonAtomic } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
-import { editMapRoom, incomingRoomLinks, mapRooms } from './roomEditor'
+import { editMapRoom, gameClearColor, incomingRoomLinks, mapRooms } from './roomEditor'
 import { mainSceneChosen, sceneRoom, startSceneOf } from './roomMainScene'
 
 const FILE = 'workbench-rooms.json'
@@ -52,20 +52,23 @@ export function readGameMap(game: string, screen: Point): GameMap {
   try { saved = readSaved(game) } catch (error) { problem = brokenMap(error) }
   const { assets } = registeredAssets(game)
   const titles = new Map(assets.map(({ name, title }) => [name, title]))
-  const rooms = mapRooms(game).map(({ name, title, settings, inGame, layout, picture, problem }): GameMapRoom => ({
-    name, title, inGame, size: settings ? mapCanvas(layout ?? settings) : UNKNOWN_SIZE, view: settings?.view ?? 'side',
-    layout: layout && {
-      doors: layout.exits.map((exit) => ({
-        id: exit.id, at: roomCellFoot(layout, exit.cell), links: exitLinks(exit).map(({ room, exit: to }) => ({ room, ...(to !== undefined && { exit: to }) })),
-        ...(exit.opens && { opens: exit.opens }), ...(exit.reward && { reward: exit.reward })
-      })),
-      heroes: [...layout.actors].filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order).map(({ asset, at }) => ({ asset, at })),
-      ...(layout.rest && { rest: layout.rest }),
-      characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))].map((asset) => ({ name: asset, title: titles.get(asset) ?? asset })),
-      pass: layout.pass
-    },
-    ...(picture && { picture }), ...(problem && { problem })
-  }))
+  const rooms = mapRooms(game).map(({ name, title, settings, inGame, layout, picture, problem }): GameMapRoom => {
+    const doorNames = layout ? roomExitNames(layout) : []
+    return {
+      name, title, inGame, size: settings ? mapCanvas(layout ?? settings) : UNKNOWN_SIZE, view: settings?.view ?? 'side',
+      layout: layout && {
+        doors: layout.exits.map((exit, index) => ({
+          id: exit.id, name: doorNames[index], at: roomCellFoot(layout, exit.cell), links: exitLinks(exit).map(({ room, exit: to }) => ({ room, ...(to !== undefined && { exit: to }) })),
+          ...(exit.opens && { opens: exit.opens }), ...(exit.reward && { reward: exit.reward })
+        })),
+        heroes: [...layout.actors].filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order).map(({ asset, at }) => ({ asset, at })),
+        ...(layout.rest && { rest: layout.rest }),
+        characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))].map((asset) => ({ name: asset, title: titles.get(asset) ?? asset })),
+        pass: layout.pass
+      },
+      ...(layout?.backdrop && { backdrop: layout.backdrop }), ...(picture && { picture }), ...(problem && { problem })
+    }
+  })
   const scene = startSceneOf(game)
   const main = scene === null ? null : sceneRoom(scene)?.room
   const pending = saved.start !== undefined && saved.start !== main && rooms.some(({ name }) => name === saved.start) ? saved.start : undefined
@@ -73,13 +76,24 @@ export function readGameMap(game: string, screen: Point): GameMap {
   const start = pending ?? main ?? (scene === null ? rooms.find(({ layout }) => layout?.heroes.length)?.name : undefined)
   const { undo, redo } = historyOf(game)
   return {
-    rooms, screen, canUndo: undo.length > 0, canRedo: redo.length > 0,
+    rooms, screen, clearColor: gameClearColor(game), canUndo: undo.length > 0, canRedo: redo.length > 0,
     positions: Object.fromEntries(Object.entries(saved.rooms).filter((entry): entry is [string, Point] => point(entry[1]))),
     start: start === undefined ? null : { room: start, ...(pending !== undefined && { pending: true as const }) },
     ...(scene !== null && !main && { ownScene: scene }),
     items: assets.filter(({ kind, hasPictures }) => kind === 'item' && hasPictures).map(({ name, title }) => ({ name, title })),
     ...(problem && { problem })
   }
+}
+
+/** The game's own small map reads the same file: once a room that grew is in the game, the rooms it lies over are moved there too. */
+export function settleRoomPlaces(game: string): void {
+  let saved: Saved
+  // The map says so itself when its file cannot be read.
+  try { saved = readSaved(game) } catch { return }
+  const places = Object.fromEntries(Object.entries(saved.rooms).filter((entry): entry is [string, Point] => point(entry[1])))
+  const sizes = new Map(mapRooms(game).flatMap(({ name, settings, layout }): [string, Point][] => settings ? [[name, mapCanvas(layout ?? settings)]] : []))
+  const apart = separateRooms(places, sizes)
+  if (Object.keys(places).some((name) => apart[name].join() !== places[name].join())) writeSaved(game, { ...saved, rooms: { ...saved.rooms, ...apart } })
 }
 
 /** The start room waiting for its rooms to go into the game, or undefined. */

@@ -5,7 +5,7 @@ import { registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readMakeDisplayName } from './management'
 import { changedRoom, currentRoomVersion, mapRooms, publishRoom, recordRoomInGame, writeRegisteredRoomScene } from './roomEditor'
-import { clearPendingStart, pendingStartRoom } from './gameMap'
+import { clearPendingStart, pendingStartRoom, settleRoomPlaces } from './gameMap'
 import { adoptPublishedRoomScene, publishedRoomScene, sceneRoom, setGameStartRoom, startSceneOf } from './roomMainScene'
 import { refreshInstalledRoomRuntime } from './roomRuntime'
 import { createMakeStore } from './store'
@@ -78,6 +78,7 @@ export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, o
   try {
     const playable = [...new Set([...inGame, ...rooms.map(({ room }) => room)])]
     refreshInstalledRoomRuntime(game, scripts)
+    settleRoomPlaces(game)
     // The start flag was moved on the map: the user already answered about a main scene of their own there.
     const pending = pendingStartRoom(game)
     if (pending !== undefined && playable.includes(pending)) {

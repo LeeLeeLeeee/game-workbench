@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { canTalk, type MapExit, type MapFacing, type MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
-import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
 import { exitPictureFits, exitPicturesNote } from '../../../shared/maker/roomWalls'
@@ -350,7 +350,7 @@ export function RoomExitFields({ exit, label, view, choices, props, condition, p
   flip?: { value: boolean; change: (value: boolean) => void }
   onId: (id: string) => void; onFrame: (key: RoomExitPicture, name: string) => void; onNewProp?: () => void
 }) {
-  // A name the editor gave (exit_1) stays out of the field, or leaving it would rename the exit to 「출구 1」.
+  // A name the editor gave (exit_1) stays out of the field, or leaving it would rename the exit to 「오른쪽 문」.
   const { id } = exit
   const shown = isEditorExitName(id) ? '' : id
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
@@ -432,7 +432,7 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: 
     <div className="room-pick-line"><span>도착할 출입구</span>
       <RoomPicks label="도착할 출입구" value={gone ? '' : exit.link?.exit ?? ''} disabled={disabled || !room?.exits.length}
         picks={[{ value: '', label: gone ? '도착 문 사라짐' : room && !room.exits.length ? '놓인 출입구 없음' : '고르기 전' },
-          ...(room?.exits ?? []).map((id, index) => ({ value: id, label: roomExitLabel(id, index) }))]}
+          ...(room?.exits ?? []).map((id, index) => ({ value: id, label: room!.exitNames[index] }))]}
         onPick={(value) => { if (room) change({ link: { room: room.name, roomTitle: room.title, ...(value && { exit: value }) } }) }} />
     </div>
     {missing && <p className="room-tool-hint">그 방을 읽을 수 없음 · 연결은 저장된 그대로 · 다른 방이나 잇지 않음 고르기</p>}

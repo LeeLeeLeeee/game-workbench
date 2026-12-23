@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMap, type GameMapDoor, type GameMapEdit, type GameMapEnd, type GameMapRoom } from '../../../shared/maker/gameMap'
 import { ROOM_FIRST_PUBLISH_NOTICE, type RoomsPlay } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
+import { isEditorExitName } from '../../../shared/maker/room'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { errorText } from '../../input'
 import { Button, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
@@ -24,6 +25,7 @@ const OPENS = { 'enemy-clear': '적을 다 잡으면', key: '열쇠', switch: '�
 const REACH = 22
 const arrowOf = (key: string): Point | null => ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, Point>)[key] ?? null
 const noteOf = ({ note }: RoomRow): string => note === ROOM_FIRST_PUBLISH_NOTICE ? '해 보기를 누르면 게임에 들어감' : note
+const doorName = (door?: GameMapDoor): string => !door ? '문' : isEditorExitName(door.id) ? door.name : `문 「${door.name}」`
 /** Which way a line leaves a door: out over the nearest edge, and only sideways in a room seen from the side. */
 function wayOut({ at: [x, y] }: GameMapDoor, { size: [width, height], view }: GameMapRoom): Point {
   const side: Point = x < width / 2 ? [-1, 0] : [1, 0]
@@ -368,7 +370,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
     const [x, y] = inRoom(room, door.at)
     const here = { room: room.name, exit: door.id }
     const opens = (value: 'enemy-clear' | 'key' | null) => () => void change({ kind: 'opens', ...here, opens: value })
-    setMenu({ at: [x, y + 20], label: `${room.title} 문`, from: `door-${room.name}-${door.id}`, items: <>
+    setMenu({ at: [x, y + 20], label: `${room.title} ${doorName(door)}`, from: `door-${room.name}-${door.id}`, items: <>
       {act('늘 열림', opens(null), { pressed: !door.opens })}
       {act(OPENS['enemy-clear'], opens('enemy-clear'), { pressed: door.opens === 'enemy-clear' })}
       {act(OPENS.key, opens('key'), { pressed: door.opens === 'key' })}
@@ -495,12 +497,13 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
 
   const sizes = map ? screenStops(map.screen) : []
   const frameRoom = startRoom ?? rooms.find(({ layout }) => layout)
-  const frame = sizing && frameRoom ? (() => {
+  // Without a room the frame stands where the first one will.
+  const frame = sizing && (!frameRoom ? { at: [0, 0] as Point, size: sizing } : (() => {
     const feet = hero?.at ?? [0, frameRoom.size[1]]
     const inside = (value: number, room: number, shown: number) => room <= shown ? (room - shown) / 2 : Math.max(0, Math.min(room - shown, value))
     const y = frameRoom.view === 'side' ? feet[1] + 32 - sizing[1] : feet[1] - sizing[1] / 2
     return { at: [inside(feet[0] - sizing[0] / 2, frameRoom.size[0], sizing[0]), inside(y, frameRoom.size[1], sizing[1])] as Point, size: sizing }
-  })() : null
+  })())
   function pullScreen(event: PointerEvent): void {
     const from = sizing!
     let last = from
@@ -561,7 +564,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
           return <div key={room.name} className="gm-room" data-room={room.name} data-making={makes || undefined} data-dim={dim || undefined} data-picked={pick === room.name || undefined}
             data-target={(drawn?.end?.room === room.name || newDoor === room.name) || undefined}
             style={{ left: x, top: y, width: room.size[0] * zoom, height: room.size[1] * zoom }}>
-            <button type="button" className="gm-card" data-map-id={`room-${room.name}`} aria-label={`${room.title} 방${makes && row ? `, ${row.stage}, ${row.state}` : ''}`}
+            <button type="button" className="gm-card" style={makes ? undefined : { background: room.backdrop ?? map.clearColor }} data-map-id={`room-${room.name}`} aria-label={`${room.title} 방${makes && row ? `, ${row.stage}, ${row.state}` : ''}`}
               onPointerDown={(event) => press(event, {
                 click: () => askRoom(room),
                 move: (_, dx, dy) => { setMenu(null); setMoved({ name: room.name, at: [placed[room.name][0] + dx / zoom, placed[room.name][1] + dy / zoom] }) },
@@ -601,7 +604,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
           return <button key={`${room.name}-${door.id}`} type="button" className="gm-door" data-map-id={`door-${room.name}-${door.id}`} data-linked={door.links.length > 0 || undefined} data-shut={!!door.opens || undefined}
             data-small={(pick !== room.name && room.size[0] * zoom < 320) || undefined}
             data-hot={(hot?.room === room.name && hot.exit === door.id) || undefined} style={{ left: x, top: y }}
-            aria-label={`${room.title} 문 ${door.id}${words ? `, ${words}` : ''}${aim?.from === `${room.name}-${door.id}` ? `, 「${roomOf(aim.to.room)?.title}」 ${aim.to.exit} 고름` : ''}`}
+            aria-label={`${room.title} ${doorName(door)}${words ? `, ${words}` : ''}${aim?.from === `${room.name}-${door.id}` ? `, 「${roomOf(aim.to.room)?.title}」 ${doorName(roomOf(aim.to.room)?.layout?.doors.find(({ id }) => id === aim.to.exit))} 고름` : ''}`}
             onPointerDown={(event) => pullDoor(event, room, door)} onClick={(event) => { if (!event.detail) askDoor(room, door) }}
             onKeyDown={(event) => doorKey(event, room, door)} onBlur={() => { if (aim) setAim(null) }}>
             {words && <span className="gm-words">{words}</span>}
@@ -643,8 +646,8 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
           const [x, y] = inRoom(room, room.size)
           return <span className="gm-fall" data-lost={falls === null || undefined} style={{ left: x, top: y + 6 }}>{fallWords}</span>
         })()}
-        {frame && frameRoom && (() => {
-          const [x, y] = inRoom(frameRoom, frame.at)
+        {frame && (() => {
+          const [x, y] = frameRoom ? inRoom(frameRoom, frame.at) : px(frame.at)
           const own = sizes.findIndex((size) => size.join() === frame.size.join())
           return <div className="gm-frame" style={{ left: x, top: y, width: frame.size[0] * zoom, height: frame.size[1] * zoom }}>
             <span>{frame.size.join('×')}</span>
@@ -660,7 +663,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
         })()}
         {frame && frameRoom && <figure className="gm-window">
           <div style={{ aspectRatio: `${frame.size[0]} / ${frame.size[1]}` }}>
-            <div style={{ left: `${-frame.at[0] / frame.size[0] * 100}%`, top: `${-frame.at[1] / frame.size[1] * 100}%`,
+            <div style={{ background: frameRoom.backdrop ?? map.clearColor, left: `${-frame.at[0] / frame.size[0] * 100}%`, top: `${-frame.at[1] / frame.size[1] * 100}%`,
               width: `${frameRoom.size[0] / frame.size[0] * 100}%`, height: `${frameRoom.size[1] / frame.size[1] * 100}%` }}><RoomPicture gameId={gameId} room={frameRoom} /></div>
           </div>
           <figcaption>게임에서 한 번에 보이는 만큼 · {frame.size.join('×')}</figcaption>
@@ -680,7 +683,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
           if (to) putRest(to)
           else setNotice('모닥불은 방 안에 놓으세요')
         })} onClick={(event) => { if (!event.detail) addRest() }}><CampfireIcon />모닥불</button>
-        <button type="button" aria-pressed={!!sizing} disabled={!frameRoom} onClick={() => setSizing(sizing ? null : map!.screen)}>화면 {map?.screen.join('×')}</button>
+        <button type="button" aria-pressed={!!sizing} disabled={!map} onClick={() => setSizing(sizing ? null : map!.screen)}>화면 {map?.screen.join('×')}</button>
         <button type="button" data-map-id="imported" onClick={() => setMenu({ at: [area[0] / 4, area[1] - 130], label: '이 게임에 가져온 것', from: 'imported', items: <dl>
           {([['map', '방'], ['tileset', '타일셋'], ['material', '재질'], ['wall', '벽 세트'], ['prop', '소품']] as const).map(([kind, label]) =>
             <div key={kind}><dt>{label}</dt><dd>{imported.filter((asset) => asset.kind === kind).length}개</dd></div>)}</dl> })}>가져온 것</button>

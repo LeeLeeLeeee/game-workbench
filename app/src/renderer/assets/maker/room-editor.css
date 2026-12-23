@@ -348,3 +348,4 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-edge-note ul { margin: 2px 0 0; padding: 0; list-style: none; }
 .room-edge-note .lost { color: #ff9088; }
 .room-edge-note .stuck { color: #ffc24d; }
+.room-campfire { position: absolute; pointer-events: none; }

@@ -186,7 +186,7 @@ it('does not undo over a change made elsewhere', () => {
 
 describe('where rooms stand', () => {
   const room = (name: string, to: string[] = [], rest?: [number, number]): GameMapRoom => ({ name, title: name, size: [480, 270], view: 'side', inGame: true,
-    layout: { doors: to.map((target, index) => ({ id: `d${index}`, at: [0, 0], links: [{ room: target, exit: 'x' }] })), heroes: [], characters: [], pass: [], ...(rest && { rest }) } })
+    layout: { doors: to.map((target, index) => ({ id: `d${index}`, name: `d${index}`, at: [0, 0], links: [{ room: target, exit: 'x' }] })), heroes: [], characters: [], pass: [], ...(rest && { rest }) } })
   const start = { room: 'a' }
 
   it('follows the doors to the right and keeps rooms apart', () => {
@@ -202,6 +202,22 @@ describe('where rooms stand', () => {
     // Saved places stay, and a room without one goes to a free place.
     expect(arrangeRooms({ rooms, positions: { a: [10, 10], b: [20, 900] }, start })).toMatchObject({ a: [10, 10], b: [20, 900], c: [650, 10] })
     expect(freePlace([30, 30], [100, 100], [{ at: [0, 0], size: [480, 270] }])).toEqual([30, 470])
+  })
+
+  it('moves the rooms a grown room lies over further on, and only those (W181)', () => {
+    const wide = { ...room('a', ['b']), size: [900, 270] as [number, number] }
+    const rooms = [wide, room('b', ['c']), room('c'), room('d'), room('e')]
+    const positions = { a: [0, 0], b: [640, 0], c: [1200, 0], d: [100, 200], e: [0, 2000] } as Record<string, [number, number]>
+    const at = arrangeRooms({ rooms, positions, start })
+    expect(at.a).toEqual([0, 0])
+    expect(at.e).toEqual([0, 2000])
+    expect(at.b[0]).toBeGreaterThanOrEqual(900)
+    expect(at.d[1]).toBeGreaterThanOrEqual(270)
+    const over = rooms.flatMap((one, index) => rooms.slice(index + 1).filter((other) => [0, 1].every((axis) =>
+      at[one.name][axis] < at[other.name][axis] + other.size[axis] && at[other.name][axis] < at[one.name][axis] + one.size[axis])).map((other) => [one.name, other.name]))
+    expect(over).toEqual([])
+    // Rooms that only touch, or stand close, stay.
+    expect(arrangeRooms({ rooms: [room('a'), room('b')], positions: { a: [0, 0], b: [480, 0] }, start })).toEqual({ a: [0, 0], b: [480, 0] })
   })
 
   it('says where a fall starts again', () => {

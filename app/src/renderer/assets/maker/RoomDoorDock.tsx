@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { CameraView } from '../../../shared/maker/kinds'
-import { roomExitLabel, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { roomExitNames, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { exitPictureFits } from '../../../shared/maker/roomWalls'
 
 import { RoomThumb } from './RoomPlacementPanel'
@@ -23,10 +23,11 @@ export function roomDoors(view: CameraView, choices: { frames: string[]; props: 
 
 /** W163 E5: doors are placed like everything else, from pictures under the room. */
 export function RoomDoorDock({ map, choices, props, placing, door, picked, disabled, onDoor, onPick, children }: {
-  map: Pick<RoomPlacement, 'view' | 'exits'>; choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
+  map: Pick<RoomPlacement, 'view' | 'exits' | 'size'>; choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
   placing: boolean; door: RoomDoor; picked: number | null; disabled: boolean
   onDoor: (door: RoomDoor) => void; onPick: (index: number) => void; children?: ReactNode
 }) {
+  const names = roomExitNames(map)
   return <section className="room-palette" aria-label="놓을 문">
     <div className="room-palette-list">
       <button type="button" className="room-palette-card" disabled={disabled} aria-label="새 출입구" aria-pressed={placing && !door.frame} onClick={() => onDoor(NO_DOOR)}>
@@ -44,10 +45,10 @@ export function RoomDoorDock({ map, choices, props, placing, door, picked, disab
       {map.exits.length > 0 && <span className="room-dock-line">놓은 출입구</span>}
       {map.exits.map((entry, index) => {
         const image = entry.frame && props[entry.frame]?.image
-        const label = `${roomExitLabel(entry.id, index)} · 칸 (${entry.cell.join(', ')})`
+        const label = `${names[index]} · 칸 (${entry.cell.join(', ')})`
         return <button key={entry.id} type="button" className="room-palette-card" disabled={disabled} aria-label={label} aria-pressed={picked === index} onClick={() => onPick(index)}>
           {image ? <RoomThumb image={image} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">그림 없음</span>}
-          <span className="room-palette-text"><strong>{roomExitLabel(entry.id, index)}</strong><span>칸 ({entry.cell.join(', ')})</span></span>
+          <span className="room-palette-text"><strong>{names[index]}</strong><span>칸 ({entry.cell.join(', ')})</span></span>
         </button>
       })}
     </div>
