@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { parseSpec, type MaterialSpecFile } from '../../src/shared/maker/files'
 import { ASSET_KINDS } from '../../src/shared/maker/kinds'
 import { isMaterialFix, isMaterialSettings, materialEdges, readMaterialOutput, type MaterialOutput, type MaterialSettings } from '../../src/shared/maker/material'
-import { replaceMaterial, sendProblems, setCriteria } from '../../src/shared/maker/spec'
+import { sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 requirePrereqs('python')
@@ -61,11 +61,8 @@ describe('material settings and output contract', () => {
     expect(JSON.parse(python.stdout)).toBe(true)
   })
 
-  it('preserves the game snapshot, locks the grid and outline, and clears equipment', () => {
+  it('locks the grid and outline, and clears equipment', () => {
     const spec = materialSpec({ ...SETTINGS, view: 'quarter' })
-    expect(replaceMaterial(spec, { tileSize: 32, repeat: 'vertical', variants: 4, view: 'side' })).toMatchObject({ ok: true, value: {
-      material: { tileSize: 16, repeat: 'vertical', variants: 4, view: 'quarter' }, criteria: { grid: { cols: 32, rows: 32 } }
-    } })
     expect(setCriteria(spec, { ...spec.criteria, grid: { cols: 16, rows: 16 } })).toMatchObject({ ok: false, problems: [{ field: 'criteria.grid' }] })
     expect(setCriteria(spec, { ...spec.criteria, outline: 'darkest' })).toMatchObject({ ok: false, problems: [{ field: 'criteria.outline' }] })
     expect(setCriteria(spec, { ...spec.criteria, equipment: ['sword'] })).toMatchObject({ ok: true, value: { criteria: { equipment: [] } } })

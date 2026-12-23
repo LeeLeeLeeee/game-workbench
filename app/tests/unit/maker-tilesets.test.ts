@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseSpec, type TilesetSpecFile } from '../../src/shared/maker/files'
 import type { CameraView } from '../../src/shared/maker/kinds'
-import { replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
+import { sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilesetCanvas, tilesetMasks, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
@@ -52,14 +52,13 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(JSON.parse(python.stdout)).toEqual([tilesetCanvas(settings), tileDimensions(settings), tileEntries(settings)])
   })
 
-  it('clips diamond corners and keeps the derived grid and game snapshot', () => {
+  it('clips diamond corners and keeps the derived grid', () => {
     expect(diamondPixel(0, 0, 16, 8)).toBe(false)
     expect(diamondPixel(7, 3, 16, 8)).toBe(true)
     const s = spec({ ...SETTINGS, view: 'quarter' })
     expect(islandSize(16)).toEqual([13, 13])
     expect(parseSpec(s)).toEqual({ ok: true, value: s })
     expect(s).not.toHaveProperty('skeleton')
-    expect(replaceTileset(s, { ...SETTINGS, tileSize: 32, layout: 47 })).toMatchObject({ ok: true, value: { tileset: { tileSize: 16, view: 'quarter', layout: 47, variantPatch: true }, criteria: { grid: { cols: 304, rows: 112 } } } })
     expect(setCriteria(s, { ...s.criteria, grid: { cols: 16, rows: 16 } }).ok).toBe(false)
     expect(setCriteria(s, { ...s.criteria, outline: 'darkest' }).ok).toBe(false)
   })
@@ -72,7 +71,7 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(JSON.parse(python.stdout)).toBe(false)
   })
 
-  it.each([16, 47] as const)('reads old odd-quarter layout %i files but refuses new requests and setup changes', (layout) => {
+  it.each([16, 47] as const)('reads old odd-quarter layout %i files but refuses new requests', (layout) => {
     const settings: TilesetSettings = { ...SETTINGS, layout, view: 'quarter', tileSize: 15 }
     const old = { ...spec(), tileset: settings }
     expect(isTilesetSettings(settings)).toBe(false)
@@ -80,7 +79,6 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(isTilesetSettings({ ...settings, tileSize: 16 })).toBe(true)
     expect(parseSpec(old)).toEqual({ ok: true, value: old })
     expect(sendProblems(old)).toContainEqual({ field: 'tileset', message: tilesetSizeProblem(settings) })
-    expect(replaceTileset(old, SETTINGS).ok).toBe(false)
   })
 
   it('reads exact masks, atlas positions, source positions and finite mismatch records', () => {

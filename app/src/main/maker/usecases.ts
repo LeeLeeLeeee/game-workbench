@@ -14,8 +14,6 @@ import {
   parseSpec,
   patchCriteria,
   previewFile,
-  SKETCH_MAX_BYTES,
-  SKETCH_MAX_SIDE,
   type CandidatePreview,
   type StepCheck,
   type CriteriaPatch,
@@ -23,22 +21,20 @@ import {
   type DecisionsFile,
   type FixEdits,
   type CharacterSpecFile,
-  type ItemSettings,
+  type MapSpecFile,
   type SpecFile,
   type SpecByKind,
   type SpecOptions
 } from '../../shared/maker/files'
 import * as Job from '../../shared/maker/job'
 import { applyBoneOps, jointBoneOps } from '../../shared/maker/review'
-import { DEFAULT_TILE_SIZE, kindOf, singlePixelArt, type CameraView, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { DEFAULT_TILE_SIZE, kindOf, singlePixelArt, type CameraView } from '../../shared/maker/kinds'
 import { buildManifest, buildRequests, mustKeepText } from '../../shared/maker/mapRequests'
 import type { Problem, Result } from '../../shared/maker/result'
-import { mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
-import { type PropSettings } from '../../shared/maker/prop'
-import { readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
-import { type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
-import type { WallSettings } from '../../shared/maker/wall'
-import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { newSpec, replaceMap, sendProblems, setCriteria, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
+import { readMaterialOutput } from '../../shared/maker/material'
+import { type FinishedMaterial } from '../../shared/maker/tileset'
+import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
 import type { StepId } from '../../shared/maker/steps'
 import { WEAPON_POSES } from '../../shared/weapon'
@@ -78,6 +74,7 @@ const OK: MakerActionResult = { ok: true }
 const MISSING: Problem = { field: 'char', message: '없는 에셋입니다.' }
 const LOCKED: Problem = { field: 'char', message: '에이전트가 시작한 뒤에는 뼈대와 기준을 바꿀 수 없습니다.' }
 const isCharacterSpec = (spec: SpecFile): spec is CharacterSpecFile => spec.kind === undefined || spec.kind === 'character'
+const ROOMS_ONLY: Problem = { field: 'kind', message: '이 앱에서는 방을 만듭니다.' }
 const TAKEN: Problem = { field: 'name', message: '이미 있는 이름입니다.' }
 
 const refuse = (problems: Problem[]): Extract<MakerActionResult, { ok: false }> => ({ ok: false, problems })
@@ -113,73 +110,63 @@ export function createAsset(
 ): MakerActionResult {
   return guarded(() => {
     if (store.listChars().includes(char)) return refuse([{ ...TAKEN, field: 'char' }])
-    if (options.sketch !== undefined) return refuse([{ field: 'sketch', message: '캐릭터 초안을 만든 뒤 내 그림을 저장하세요.' }])
     const styleProblem = styleRefProblem(store, options.styleRef)
     if (styleProblem !== null) return refuse([styleProblem])
     // Only rooms are made here; characters, items, props, materials, tilesets and walls are made in aixel.
-    if (!('kind' in start) || start.kind !== 'map') return refuse([{ field: 'kind', message: '이 앱에서는 방을 만듭니다.' }])
+    if (!('kind' in start) || start.kind !== 'map') return refuse([ROOMS_ONLY])
     const game = getGameMake(store)
     const spec = newSpec(char, { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }, now)
     if (!spec.ok) return spec
-    const optioned = setOptions(spec.value, options)
-    if (!optioned.ok) return optioned
-    const ready = tilesetPalette(store, optioned.value)
+    const ready = tilesetPalette(store, { ...spec.value, ...(options.styleRef === undefined ? {} : { styleRef: options.styleRef }) })
     if (!ready.ok) return ready
     store.writeSpec(char, ready.value)
     return OK
   })
 }
 
+function parseRoom(value: unknown): Result<MapSpecFile> {
+  const file = parseSpec(value)
+  if (!file.ok) return file
+  return file.value.kind === 'map' ? { ok: true, value: file.value } : refuse([ROOMS_ONLY])
+}
+
 /**
- * Both 기준 saves. Refused once status.json exists: a rule across spec and job, so the use case keeps it (§1-4). The
+ * The 기준 and option saves. Refused once status.json exists: a rule across spec and job, so the use case keeps it (§1-4). The
  * input came over IPC, so it is parsed as part of spec.json first, then changed, and the result must read back too.
  * `input` is made from the spec read here, in the same call that writes it.
  */
 function saveSpec(
   store: SpecWriter,
   char: string,
-  input: (spec: SpecFile) => Pick<CharacterSpecFile, 'skeleton'> | Pick<SpecFile, 'criteria'> | { item: ItemSettings } | { prop: PropSettings } | { material: MaterialSettings } | { tileset: TilesetSettings } | { wall: WallSettings } | { map: MapSettings },
-  change: (spec: SpecFile, checked: SpecFile) => Result<SpecFile>
+  input: (spec: MapSpecFile) => Partial<Pick<MapSpecFile, 'criteria' | 'map' | 'styleRef'>>,
+  change: (spec: MapSpecFile, checked: MapSpecFile) => Result<MapSpecFile>
 ): MakerActionResult {
   return guarded(() => {
     const spec = store.readSpec(char)
     if (spec === null) return refuse([MISSING])
     if (store.readStatus(char) !== null) return refuse([{ ...LOCKED, message: specFacts(spec).lockedMessage }])
-    const checked = parseSpec({ ...spec, ...input(spec) })
+    if (spec.kind !== 'map') return refuse([ROOMS_ONLY])
+    const checked = parseRoom({ ...spec, ...input(spec) })
     if (!checked.ok) return checked
     const next = change(spec, checked.value)
     if (!next.ok) return next
-    const file = parseSpec(next.value)
+    const file = parseRoom(next.value)
     if (!file.ok) return file
     store.writeSpec(char, file.value)
     return OK
   })
 }
 
-const SETUP_SAVERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], checked: SpecByKind[K]) => Result<SpecByKind[K]> } = {
-  character: (spec, checked) => replaceSkeleton(spec, checked.skeleton),
-  item: (spec, checked) => replaceItem(spec, checked.item),
-  prop: (spec, checked) => replaceProp(spec, checked.prop),
-  material: (spec, checked) => replaceMaterial(spec, checked.material),
-  tileset: (spec, checked) => replaceTileset(spec, checked.tileset),
-  wall: (spec, checked) => replaceWall(spec, checked.wall),
-  map: (spec, checked) => replaceMap(spec, checked.map)
-}
-
 export function saveSetup(store: SpecWriter & AssetSources & Pick<MakeLibraryRepo, 'readPalette'>, char: string, setup: AssetSetup): MakerActionResult {
-  const { kind, ...input } = setup
-  return saveSpec(store, char, () => input, (spec, checked) => {
-    if (kindOf(spec) !== kind) return refuse([{ field: 'kind', message: '이 에셋의 설정이 아닙니다.' }])
-    // Both specs were parsed with this asset's kind above.
-    const change = SETUP_SAVERS[kind] as (spec: SpecFile, checked: SpecFile) => Result<SpecFile>
-    const next = change(spec, checked)
+  if (setup.kind !== 'map') return refuse([ROOMS_ONLY])
+  return saveSpec(store, char, () => ({ map: setup.map }), (spec, checked) => {
+    const next = replaceMap(spec, checked.map)
     return next.ok ? tilesetPalette(store, next.value, droppedTilesetColors(store, spec, next.value)) : next
   })
 }
 
 /** The colours of the tilesets a room picked before and not now, other than its palette file's. */
-function droppedTilesetColors(store: AssetSources & Pick<MakeLibraryRepo, 'readPalette'>, before: SpecFile, after: SpecFile): Set<string> {
-  if (before.kind !== 'map' || after.kind !== 'map') return new Set()
+function droppedTilesetColors(store: AssetSources & Pick<MakeLibraryRepo, 'readPalette'>, before: MapSpecFile, after: MapSpecFile): Set<string> {
   const gone = before.map.tilesets.filter((name) => !after.map.tilesets.includes(name))
   if (!gone.length) return new Set()
   const tilesets = listMapAssets(store).tilesets
@@ -194,17 +181,10 @@ function droppedTilesetColors(store: AssetSources & Pick<MakeLibraryRepo, 'readP
 
 /**
  * Only the fields in `patch` go over the 기준 on disk, read in this same call: what another window or an agent changed
- * meanwhile stays. A whole Criteria is a patch of every field. A patch with 꼭 남길 디테일 must keep a character's palette
- * colour among them (mustKeepProblem); other saves (설명, 팔레트 …) go through without it.
+ * meanwhile stays. A whole Criteria is a patch of every field.
  */
 export function saveCriteria(store: SpecWriter & AssetSources, char: string, patch: CriteriaPatch): MakerActionResult {
-  return saveSpec(store, char, (spec) => ({ criteria: patchCriteria(spec.criteria, patch) }), (spec, checked) => {
-    if (checked.kind === 'map') return tilesetPalette(store, checked)
-    const next = setCriteria(spec, checked.criteria)
-    if (!next.ok || patch.mustKeep === undefined) return next
-    const problem = mustKeepProblem(next.value)
-    return problem === null ? next : refuse([problem])
-  })
+  return saveSpec(store, char, (spec) => ({ criteria: patchCriteria(spec.criteria, patch) }), (_, checked) => tilesetPalette(store, checked))
 }
 
 /** Why styleRef cannot be used: it names no registered asset with a confirmed picture in this game. null = it can. */
@@ -224,51 +204,11 @@ export function listStyleRefs(store: Pick<StyleRefPort, 'listStyleRefs'>): Style
 }
 
 const PNG_DATA_PREFIX = 'data:image/png;base64,'
-const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 
-function sketchBytes(image: unknown): Buffer | null {
-  if (typeof image !== 'string' || !image.startsWith(PNG_DATA_PREFIX)) return null
-  const data = image.slice(PNG_DATA_PREFIX.length)
-  if (data.length > Math.ceil(SKETCH_MAX_BYTES / 3) * 4) return null
-  const bytes = Buffer.from(data, 'base64')
-  if (bytes.length < 33 || bytes.length > SKETCH_MAX_BYTES || bytes.toString('base64') !== data
-    || !bytes.subarray(0, 8).equals(PNG_SIGNATURE) || bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') return null
-  const width = bytes.readUInt32BE(16)
-  const height = bytes.readUInt32BE(20)
-  if (width < 1 || height < 1 || width > SKETCH_MAX_SIDE || height > SKETCH_MAX_SIDE) return null
-  try {
-    const { data } = PNG.sync.read(bytes)
-    return data.some((channel, index) => index % 4 === 3 && channel !== 0) ? bytes : null
-  } catch {
-    return null
-  }
-}
-
-export function saveOptions(store: SpecWriter & Pick<StyleRefPort, 'listStyleRefs'> & Pick<MakeMediaPort, 'writeSketch'>, char: string, options: SpecOptions): MakerActionResult {
-  return guarded(() => {
-    const spec = store.readSpec(char)
-    if (spec === null) return refuse([MISSING])
-    if (store.readStatus(char) !== null) return refuse([{ ...LOCKED, message: specFacts(spec).lockedMessage }])
-    const next = setOptions(spec, options)
-    if (!next.ok) return next
-    const styleProblem = styleRefProblem(store, options.styleRef)
-    if (styleProblem !== null) return refuse([styleProblem])
-    const file = parseSpec(next.value)
-    if (!file.ok) return file
-    if (options.sketch !== undefined) {
-      if (!isCharacterSpec(file.value)) return refuse([{ field: 'sketch', message: '내 그림은 캐릭터에만 붙일 수 있습니다.' }])
-      if (options.sketch === null) {
-        delete file.value.sketchSha256
-      } else {
-        const bytes = sketchBytes(options.sketch)
-        if (bytes === null) return refuse([{ field: 'sketch', message: '내 그림은 512×512px, 1MiB 이하의 비어 있지 않은 PNG여야 합니다.' }])
-        const digest = sha256(bytes)
-        store.writeSketch(char, digest, bytes)
-        file.value.sketchSha256 = digest
-      }
-    }
-    store.writeSpec(char, file.value)
-    return OK
+export function saveOptions(store: SpecWriter & Pick<StyleRefPort, 'listStyleRefs'>, char: string, { styleRef }: SpecOptions): MakerActionResult {
+  return saveSpec(store, char, () => (styleRef === undefined ? {} : { styleRef }), (_, checked) => {
+    const problem = styleRefProblem(store, styleRef)
+    return problem === null ? { ok: true, value: checked } : refuse([problem])
   })
 }
 
@@ -315,35 +255,22 @@ function tilesetProblems(store: MaterialSources, spec: SpecFile): Problem[] {
  * `dropped`: colours of tilesets the room no longer picks, taken out again. A colour the palette file has
  * stays; colours the person edited stay too, as the swatches change colours and keep the file.
  */
-function tilesetPalette(store: AssetSources, spec: SpecFile, dropped: ReadonlySet<string> = new Set()): Result<SpecFile> {
-  if (spec.kind === 'map') {
-    const problems = mapProblems(store, spec)
-    if (problems.length) return refuse(problems)
-    const assets = listMapAssets(store)
-    const terrains = new Map<string, MapTerrain>()
-    for (const name of spec.map.tilesets) for (const terrain of assets.tilesets.find((a) => a.name === name)?.terrains ?? []) {
-      if (!terrains.has(terrain.id)) terrains.set(terrain.id, terrain)
-    }
-    const base = spec.criteria.palette.colors.filter((color) => !dropped.has(color.trim().toLowerCase()))
-    const colors = [...new Set([...base, ...[...terrains.values()].map((t) => t.color)].map((color) => color.trim().toLowerCase()))]
-    if (colors.length > 64) return refuse([{ field: 'criteria.palette', message: '고른 지형과 현재 팔레트의 색을 합치면 64색을 넘습니다. 팔레트를 줄여 주세요.' }])
-    const palette = { file: spec.criteria.palette.file, colors }
-    // A monochrome tileset can seed an incomplete draft; request saving still requires two colours.
-    const next = setCriteria(spec, { ...spec.criteria, palette: { ...palette, colors: colors.length === 1 ? [] : colors } })
-    if (!next.ok) return next
-    return { ok: true, value: { ...next.value, criteria: { ...next.value.criteria, palette } } }
+function tilesetPalette(store: AssetSources, spec: MapSpecFile, dropped: ReadonlySet<string> = new Set()): Result<MapSpecFile> {
+  const problems = mapProblems(store, spec)
+  if (problems.length) return refuse(problems)
+  const assets = listMapAssets(store)
+  const terrains = new Map<string, MapTerrain>()
+  for (const name of spec.map.tilesets) for (const terrain of assets.tilesets.find((a) => a.name === name)?.terrains ?? []) {
+    if (!terrains.has(terrain.id)) terrains.set(terrain.id, terrain)
   }
-  if (spec.kind !== 'tileset') return { ok: true, value: spec }
-  const materials = listFinishedMaterials(store)
-  const colors = [...spec.criteria.palette.colors]
-  for (const choice of [spec.tileset.upper, spec.tileset.lower]) {
-    if (choice.source !== 'asset') continue
-    const found = materials.find((m) => m.name === choice.name && m.tileSize === spec.tileset.tileSize)
-    if (!found) return refuse([{ field: 'tileset', message: `${choice.name} 재질이 다시 제작 중이거나 삭제되었거나 크기가 다릅니다. 완성한 같은 크기의 재질을 다시 고르거나 말로 설명으로 바꿔 주세요.` }])
-    colors.push(...found.colors)
-  }
-  if (new Set(colors.map((color) => color.toLowerCase())).size > 64) return refuse([{ field: 'criteria.palette', message: '두 재질과 현재 팔레트의 색을 합치면 64색을 넘습니다. 색이 적은 재질을 고르거나 팔레트를 줄여 주세요.' }])
-  return setCriteria(spec, { ...spec.criteria, palette: { file: spec.criteria.palette.file, colors } })
+  const base = spec.criteria.palette.colors.filter((color) => !dropped.has(color.trim().toLowerCase()))
+  const colors = [...new Set([...base, ...[...terrains.values()].map((t) => t.color)].map((color) => color.trim().toLowerCase()))]
+  if (colors.length > 64) return refuse([{ field: 'criteria.palette', message: '고른 지형과 현재 팔레트의 색을 합치면 64색을 넘습니다. 팔레트를 줄여 주세요.' }])
+  const palette = { file: spec.criteria.palette.file, colors }
+  // A monochrome tileset can seed an incomplete draft; request saving still requires two colours.
+  const next = setCriteria(spec, { ...spec.criteria, palette: { ...palette, colors: colors.length === 1 ? [] : colors } })
+  if (!next.ok) return next
+  return { ok: true, value: { ...next.value, criteria: { ...next.value.criteria, palette } } }
 }
 
 // ───────────────────────── 요청 ─────────────────────────
@@ -442,7 +369,9 @@ export function sendToAgent(store: RequestWriter, char: string, now: string): Ma
     const saved = store.readSpec(char)
     if (saved === null) return refuse([MISSING])
     if (store.readStatus(char) !== null) return refuse([{ ...LOCKED, message: specFacts(saved).lockedMessage }])
-    const ready = saved.kind === 'map' ? tilesetPalette(store, saved) : { ok: true as const, value: saved }
+    // An old draft of another kind keeps its requests as they were written.
+    if (saved.kind !== 'map') return refuse([ROOMS_ONLY])
+    const ready = tilesetPalette(store, saved)
     if (!ready.ok) return ready
     return writeRequestFiles(store, char, ready.value, now)
   })
@@ -456,9 +385,7 @@ function requestStyle(store: Pick<StyleRefPort, 'readStyleRef'>, styleName: stri
 }
 
 /** decisions.json, the reference pictures, style-ref.png and requests/ for `spec`; spec.json is written already. */
-function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, now: string): MakerActionResult {
-  // Only rooms are made here; an old draft of another kind keeps its requests as they were written.
-  if (spec.kind !== 'map') return refuse([{ field: 'kind', message: '이 앱에서는 방을 만듭니다.' }])
+function writeRequestFiles(store: RequestWriter, char: string, spec: MapSpecFile, now: string): MakerActionResult {
   const camera = spec.map.view
   const problems = sendBlockers(store, spec)
   if (problems.length > 0) return refuse(problems)

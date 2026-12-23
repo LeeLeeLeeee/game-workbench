@@ -23,14 +23,6 @@ const tidy = (x: number, places: number): number => {
 /** Coordinates are kept to 2 decimals (architecture §1-4). */
 export const round2 = (v: Vec3): Vec3 => [tidy(v[0], 100), tidy(v[1], 100), tidy(v[2], 100)]
 
-/** Rotation by `deg` degrees around `axis` (right-handed: counter-clockwise looking down the axis). */
-export function quatFromAxisAngle(axis: Vec3, deg: number): Quat {
-  const n = length(axis)
-  const half = (deg * Math.PI) / 360
-  const s = Math.sin(half) / n
-  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(half)]
-}
-
 /** a · b: turn by b, then by a. */
 export function quatMul(a: Quat, b: Quat): Quat {
   const [ax, ay, az, aw] = a
@@ -42,9 +34,6 @@ export function quatMul(a: Quat, b: Quat): Quat {
     aw * bw - ax * bx - ay * by - az * bz
   ]
 }
-
-/** The opposite turn of a length-1 rotation. */
-export const quatConj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]]
 
 export function quatNormalize(q: Quat): Quat {
   const n = Math.hypot(...q)
@@ -58,11 +47,4 @@ export function rotate(q: Quat, v: Vec3): Vec3 {
   const ty = 2 * (z * v[0] - x * v[2])
   const tz = 2 * (x * v[1] - y * v[0])
   return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)]
-}
-
-/** Length 1, w ≥ 0 (q and −q are the same turn), 6 decimals. */
-export function roundQuat(q: Quat): Quat {
-  const n = quatNormalize(q)
-  const sign = n[3] < 0 ? -1 : 1
-  return [tidy(n[0] * sign, 1e6), tidy(n[1] * sign, 1e6), tidy(n[2] * sign, 1e6), tidy(n[3] * sign, 1e6)]
 }

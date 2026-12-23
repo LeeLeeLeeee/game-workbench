@@ -9,7 +9,7 @@ import { getGameMake, saveGameMake, type MakeStore } from '../../src/main/maker/
 import { parseDecisions, parseGameMake, parseSpec, type PropSpecFile } from '../../src/shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE } from '../../src/shared/maker/kinds'
 import { isPropFix, isPropLight, isPropSettings, propCanvas, propFixProblem, type PropSettings } from '../../src/shared/maker/prop'
-import { replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
+import { sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 requirePrereqs('python')
@@ -49,9 +49,7 @@ describe('prop geometry and specs', () => {
     expect(parseSpec({ ...propSpec(), prop }).ok).toBe(false)
   })
 
-  it('always updates the grid with the footprint and refuses an independent grid', () => {
-    const next = { ...SETTINGS, footprint: [2, 3] as [number, number], heightAllowance: 1 }
-    expect(replaceProp(propSpec(), next)).toMatchObject({ ok: true, value: { prop: next, criteria: { grid: { cols: 32, rows: 64 } } } })
+  it('refuses a grid of its own and a request without a description', () => {
     expect(setCriteria(propSpec(), { ...propSpec().criteria, grid: { cols: 32, rows: 32 } })).toMatchObject({ ok: false, problems: [{ field: 'criteria.grid' }] })
     expect(sendProblems({ ...propSpec(), criteria: { ...propSpec().criteria, description: '' } })[0].message).toBe('소품 설명을 한 줄 이상 적습니다.')
   })
@@ -82,16 +80,6 @@ describe('prop geometry and specs', () => {
       footprint: [cols, rows], tileSize: tile, anchor: [Math.floor(Math.ceil(width) / 2), Math.ceil(groundHeight + 2 * tile)],
       collision: { x: 0, y: 2 * tile, width: Math.ceil(width), height: Math.ceil(groundHeight) }
     }])
-  })
-
-  it('preserves the creation view when resizing, including the legacy formula', () => {
-    const settings = { ...SETTINGS, view: 'quarter' as const }
-    expect(replaceProp(propSpec(settings), { ...SETTINGS, footprint: [2, 1], view: 'side' })).toMatchObject({ ok: true, value: {
-      prop: { view: 'quarter', footprint: [2, 1] }, criteria: { grid: { cols: 24, rows: 44 } }
-    } })
-    const legacy = replaceProp(propSpec(), settings)
-    expect(legacy).toMatchObject({ ok: true, value: { criteria: { grid: { cols: 16, rows: 48 } } } })
-    if (legacy.ok) expect(legacy.value.prop).not.toHaveProperty('view')
   })
 })
 
