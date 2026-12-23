@@ -262,6 +262,8 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
       await expect(editor.or(roomTool)).toBeVisible()
       if (await editor.isVisible()) await editor.click()
       await expect(roomTool.getByLabel('방 칸 편집')).toBeVisible()
+      await roomTool.getByRole('button', { name: '1배', exact: true }).click()
+      await roomTool.getByRole('button', { name: /^놓은 것 \d+개$/ }).click()
       const board = await roomTool.locator('.room-board').boundingBox()
       if (!board) throw new Error('The room board is missing')
       const settings = { size: [16, 12] as [number, number], view: 'quarter' as const, tileSize: 16 }

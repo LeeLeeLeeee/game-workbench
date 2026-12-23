@@ -105,15 +105,20 @@ test('W159: aixel에서 보낸 배경을 방에 놓고 이어 그리면 편집 �
     env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined)), WB_USER_DATA: userData } })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))
   expect(await page.evaluate((id) => window.wb.makerRoomBackgrounds(id), GAME)).toMatchObject([{ assetId: asset, name: '배경 1' }])
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
   const room = page.getByRole('region', { name: '방 편집', exact: true })
   await room.getByRole('button', { name: '방 그림', exact: true }).click()
-  await room.getByLabel('카메라 미리보기').check()
+  await room.getByRole('button', { name: '게임 화면으로 보기', exact: true }).click()
   for (const [index, corner] of [0, 500].entries()) {
-    await room.getByRole('spinbutton', { name: '카메라 X' }).fill(String(corner))
+    if (corner) {
+      await room.getByRole('button', { name: /^화면 X · / }).click()
+      await room.getByRole('textbox', { name: '화면 X' }).fill(String(corner))
+      await room.getByRole('textbox', { name: '화면 X' }).press('Enter')
+    }
     const file = join(root, `app-${index}.png`)
-    await room.getByRole('img', { name: '카메라 미리보기' }).screenshot({ path: file, scale: 'css' })
+    await room.getByRole('img', { name: /^게임 화면 · / }).screenshot({ path: file, scale: 'css' })
     if (process.env.W159_SHOTS) {
       cpSync(file, join(process.env.W159_SHOTS, `background-app-${index}.png`))
       cpSync(join(root, `at-${index}.png`), join(process.env.W159_SHOTS, `background-game-${index}.png`))

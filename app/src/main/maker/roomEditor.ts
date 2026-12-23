@@ -2201,7 +2201,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { wallPieceOverrides, ...refreshed } = refreshRoomWalls(data, room.wallSets)
       const map = writeMapOutput(refreshed, roomFootprints(room.props))
       requireRegistrableRoom(game, map)
-      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
+      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], name, upper, lower }] : [])
       const ground = renderRoomGround(room.settings, map, sets, undefined, room.materials)
       const original = map.view === 'side' ? registeredRoomGround(room.settings, room.placement, room.originalGround, ground.image) : null
       const image = original ?? ground.image
@@ -2719,7 +2719,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const actorAssets = roomActorAssets(map, room.actors)
       const itemAssets = roomItemAssets(map, room.items)
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
-      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
+      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], name, upper, lower }] : [])
       const original = registeredRoomGround(room.settings, room.placement, room.originalGround)
       const ground = original ?? renderRoomGround(room.settings, map, sets, undefined, room.materials).image
       const motion = original ? null : roomGroundMotion(room.settings, map,

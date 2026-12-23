@@ -19,6 +19,14 @@ func _capture() -> void:
 		(life.get("_hearts") as CanvasItem).visible = false
 	await process_frame
 	await process_frame
+	# The camera goes up when the hero's head leaves the room (HeadRoom); the app's board has no camera, so put it back.
+	var camera := root.get_camera_2d()
+	if camera != null and camera.offset.y < 0.0:
+		for child in preview.get_children():
+			if child.get("camera") == camera:
+				child.set_process(false)
+		camera.offset.y = 0.0
+		camera.force_update_scroll()
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
 	var saved := image.save_png(args[1])

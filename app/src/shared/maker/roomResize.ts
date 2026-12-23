@@ -170,10 +170,15 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) propsKept.push(`${propName(entry.name)} (${x}, ${y})`)
     return anchorStays ? [{ ...entry, x, y }] : []
   })
-  const { rest: savedRest, ...kept } = room
+  const { rest: savedRest, terrainDetailEdits, ...kept } = room
+  const moveDetail = <T extends { at: Point }>(entries: readonly T[] = []) =>
+    entries.filter(({ at }) => keeps(at)).map(entry => ({ ...entry, at: move(entry.at) }))
+  const hidden = moveDetail(terrainDetailEdits?.hidden)
+  const pinned = moveDetail(terrainDetailEdits?.pinned)
   const rest = savedRest && pixels(savedRest, '모닥불')
   const next = {
-    ...kept, ...(rest && { rest }), size, passCheck: 'needed' as const,
+    ...kept, ...(rest && { rest }),
+    ...((hidden.length || pinned.length) && { terrainDetailEdits: { hidden, pinned } }), size, passCheck: 'needed' as const,
     resizeChanges: [...(room.resizeChanges ?? []), change],
     ...(room.doodleApplied && { doodleApplied: { ...room.doodleApplied, pass: [], exits: [] } }),
     terrain: grid((x, y) => room.terrain[y]?.[x] ?? fill),

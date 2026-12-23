@@ -1,3 +1,4 @@
+import { detailRects, fitsDetailImage, readTerrainDetail, TERRAIN_DETAIL_PNG } from '../../shared/maker/terrainDetail'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
@@ -242,6 +243,20 @@ export function roomResources(game: string, settings: MapSettings,
         decoded.motionProblem = `『${decoded.displayName ?? name}』 물결 그림을 읽지 못해 멈춘 채로 보입니다.`
       }
       if (lowerEmpty) decoded.lowerEmpty = true
+      const detail = readTerrainDetail(raw, [w, h],
+        { upper: meta.variants?.upper ?? 0, lower: meta.variants?.lower ?? 0 }, lowerEmpty)
+      if (detail === null) throw new Error()
+      if (detail) {
+        const rects = detailRects(detail)
+        decoded.detail = detail
+        if (rects.length) {
+          const detailBytes = readFileSync(file(from, TERRAIN_DETAIL_PNG))
+          const atlas = PNG.sync.read(detailBytes)
+          if (!fitsDetailImage(rects, atlas)) throw new Error()
+          decoded.detailAtlas = pixels(atlas)
+          bytes.push(detailBytes)
+        }
+      }
       tiles[name] = decoded
       materialRevisions.tilesets[name] = hashRoomMaterial(...bytes)
       if (state === 'needs_review') tilesetReviews.push(name)
