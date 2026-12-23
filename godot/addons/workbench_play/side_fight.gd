@@ -1024,7 +1024,7 @@ func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 		if hud != null and enemy.hp < before:
 			hud.engaged(enemy)
 			var feet: Vector2 = one.sprite.global_position if is_instance_valid(one.sprite) else one.node.global_position
-			hud.damaged(feet - Vector2(0, one.height), before - maxi(0, enemy.hp))
+			hud.damaged(feet - Vector2(0, _bar_height(one)), before - maxi(0, enemy.hp))
 		for each: Dictionary in [enemy] + enemy.parts:
 			each.hp = enemy.hp
 			for other in player_plays:

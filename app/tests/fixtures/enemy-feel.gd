@@ -1,5 +1,5 @@
 extends SceneTree
-## W190: where an enemy's health bar is, and how it stands after its attack (tests/godot/enemy-feel.test.ts).
+## W190: where an enemy's health bar and its damage numbers are, and how it stands after its attack (tests/godot/enemy-feel.test.ts).
 
 const GAP := 5 # px between the body and the bar over it.
 const MOTION_MS := 300
@@ -29,6 +29,23 @@ func _bar(room: String, over_feet: int) -> void:
 	if fight.has_method("_bar_height"):
 		up = fight._bar_height(enemy)
 	_check(is_equal_approx(up, over_feet + GAP), "%s: the bar is %.1f over the feet, not %d" % [room, up, over_feet + GAP])
+	var numbers: Array = []
+	for i in 300:
+		scene.get("life").hp = 5
+		if "facing" in fight:
+			fight.facing = (enemy.node.position - fight.player.node.position).normalized()
+		fight.player_attack()
+		await physics_frame
+		# The enemy strikes back, and what the hero loses has its own number.
+		numbers = scene.get("screen_hud")._damage.filter(func(entry: Dictionary) -> bool:
+			return absf(entry.point.x - enemy.sprite.global_position.x) < 1.0)
+		if enemy.hp < enemy.max_hp:
+			break
+	_check(numbers.size() == 1, "%s: one hit shows one number over the enemy, not %d" % [room, numbers.size()])
+	if numbers.size() == 1:
+		var over: Vector2 = enemy.sprite.global_position - numbers[0].point
+		_check(is_equal_approx(over.y, over_feet + GAP),
+			"%s: the number starts %.1f over the feet, not %d" % [room, over.y, over_feet + GAP])
 	scene.free()
 
 ## The attack's picture while it is played, the standing one after it, and the next attack no sooner than before.
