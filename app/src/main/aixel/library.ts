@@ -428,7 +428,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
     entries, otherProfiles: bundles.filter((bundle) => !madeForGame(bundle, options.gameId)).map((bundle) => ({
       assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind, profile: profileName(library, bundle.profile?.gameId ?? ''),
-      ...(sentPerGame(bundle.kind) && !bundle.doorSet && { sendable: true as const })
+      ...(sentPerGame(bundle.kind) && bundle.kind !== 'effect' && bundle.kind !== 'effect-set' && !bundle.doorSet && { sendable: true as const })
     })), gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
     rolledBack: options.rolledBack ?? [], reference: referenceCharacter(game.path, installed, profile)
   }

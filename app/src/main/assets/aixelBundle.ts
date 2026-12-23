@@ -39,7 +39,7 @@ export function aixelBundleExportedAt(folder: string, exportedAt: unknown): stri
 }
 
 /** The kinds aixel can send to a game other than the one they were made for. */
-const PER_GAME: readonly unknown[] = ['character', 'prop', 'item', 'material', 'tileset', 'wall', 'background']
+const PER_GAME: readonly unknown[] = ['character', 'prop', 'item', 'material', 'tileset', 'wall', 'background', 'effect', 'effect-set']
 export const sentPerGame = (kind: unknown): boolean => PER_GAME.includes(kind)
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
@@ -320,6 +320,11 @@ export function readAixelBundle(folder: string, manifest: unknown = registration
       !isRecord(manifest.motions) || Object.keys(manifest.motions).length || !isRecord(files)) {
     throw new Error('스킬 그림 묶음의 export.json을 확인하세요.')
   }
+  const target = manifest.targetProfile
+  if (target !== undefined && (!isRecord(target) || !nonempty(target.gameId) || !aixelEdition(target.version))) {
+    throw new Error('export.json의 받는 게임 ID와 판을 확인하세요.')
+  }
+  const destination = target ? { targetProfile: { gameId: target.gameId, version: target.version } } : {}
   const manifestFiles = files
   const hashes: Record<string, string> = {}
   function read(path: string) {
@@ -347,7 +352,8 @@ export function readAixelBundle(folder: string, manifest: unknown = registration
     const childFolder = join(folder, prefix)
     const child: unknown = JSON.parse(read(prefix + '/export.json').toString('utf8'))
     const effect = readBasicBundle(childFolder, child)
-    if (effect.kind !== 'effect' || effect.source.assetId !== id || effect.source.libraryId !== libraryId) {
+    if (effect.kind !== 'effect' || effect.source.assetId !== id || effect.source.libraryId !== libraryId ||
+        (target && (effect.targetProfile ?? effect.profile)?.gameId !== target.gameId)) {
       throw new Error('스킬 그림 묶음과 이펙트의 출처를 확인하세요.')
     }
     for (const path of Object.keys(effect.hashes)) read(prefix + '/' + path)
@@ -357,9 +363,9 @@ export function readAixelBundle(folder: string, manifest: unknown = registration
     throw new Error('스킬 그림 묶음에 들어 있는 이펙트와 파일 목록을 확인하세요.')
   }
   const source = { type: 'asset-tool', libraryId, assetId, exportVersion } as const
-  const hash = sha256(JSON.stringify({ source, name: name.trim(), hashes }))
+  const hash = sha256(JSON.stringify({ source, name: name.trim(), hashes, ...destination }))
   return { kind: 'effect-set' as const, name: name.trim(), source, exportedAt: aixelBundleExportedAt(folder, manifest.exportedAt),
-    profile: null, phases, members, hash }
+    profile: null, ...destination, phases, members, hash }
 }
 
 export type AixelBundle = ReturnType<typeof readAixelBundle>
