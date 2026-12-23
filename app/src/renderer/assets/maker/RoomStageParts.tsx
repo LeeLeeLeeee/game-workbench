@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { StageBounds, StageBox } from '../../ui/StageOverlay'
 import type { Point } from '../../../shared/maker/projection'
 
@@ -43,6 +43,32 @@ export function RoomPopup({ box, bounds, label, onKeyDown, children }: {
   const [left, top] = popupPlace(box, size ?? { width: 0, height: 0 }, bounds, list)
   return <section ref={ref} className="room-popup" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}
     style={{ left, top, maxHeight: bounds.height - 8, maxWidth: bounds.width - 8, visibility: size ? undefined : 'hidden' }}>{children}</section>
+}
+
+/** 「보기」: its list lies over the stage, so it closes as soon as the pointer or the focus goes elsewhere. */
+export function RoomViewMenu({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const away = (event: Event) => {
+      const menu = ref.current
+      if (menu?.open && !(event.target instanceof Node && menu.contains(event.target))) menu.open = false
+    }
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('focusin', away, true)
+    return () => {
+      document.removeEventListener('pointerdown', away, true)
+      document.removeEventListener('focusin', away, true)
+    }
+  }, [])
+  return <details ref={ref} className="room-view-menu" onKeyDown={(event) => {
+    if (event.key !== 'Escape' || !event.currentTarget.open) return
+    event.stopPropagation()
+    event.currentTarget.open = false
+    event.currentTarget.querySelector('summary')?.focus()
+  }}>
+    <summary>보기</summary>
+    <div className="room-view-options">{children}</div>
+  </details>
 }
 
 /** A grip on the stage: dragged by the pointer, or moved with the arrow keys. */
