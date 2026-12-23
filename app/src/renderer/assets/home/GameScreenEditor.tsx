@@ -173,6 +173,8 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const [moving, setMoving] = useState<ScreenPiece | null>(null)
   const [snapped, setSnapped] = useState(false)
   const [saving, setSaving] = useState(false)
+  const saveTask = useRef<Promise<boolean> | null>(null)
+  const pressedStep = useRef<'past' | 'future' | null>(null)
   const [history, setHistory] = useState<{ past: GameScreen[]; future: GameScreen[] }>({ past: [], future: [] })
   const [ending, setEnding] = useState(false)
   const [tick, setTick] = useState(0)
@@ -224,7 +226,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   }, [gameId, asset])
 
   const play = useRoomsPlay({
-    gameId, available: !!map?.rooms.some(({ layout, inGame }) => layout || inGame), blocked: saving ? '배치를 저장하는 중' : '',
+    gameId, available: !!map?.rooms.some(({ layout, inGame }) => layout || inGame), settled: savedNow,
     onRoomsChanged: () => { void window.wb.makerMap(gameId).then(setMap, reason => setProblem(errorText(reason))) },
     onOpen: name => onOpen((overview && roomsOf(overview).find(row => row.name === name)) ??
       { name, registered: !!map?.rooms.find(room => room.name === name)?.inGame }),
@@ -291,7 +293,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     writing.current = true
     setSaving(true)
     setLive(next)
-    void window.wb.gameScreenSave(gameId, next).then(() => {
+    saveTask.current = window.wb.gameScreenSave(gameId, next).then(() => {
       setLayout(next)
       setProblem('')
       setHistory(({ past, future }) => {
@@ -300,8 +302,25 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
         return { past: [...past.slice(-59), layout], future: [] }
       })
       if (selected && !next[selected]) { setSelected(null); setIconPicker(false) }
-    }, error => setProblem(errorText(error)))
+      return true
+    }, error => {
+      setProblem(errorText(error))
+      pressedStep.current = null
+      return false
+    })
       .finally(() => { setSaving(false); setLive(null) })
+  }
+
+  /** A button pressed right after typing starts the save itself: it stays on and its work waits here. A failure stops one press. */
+  async function savedNow(): Promise<boolean> {
+    const task = saveTask.current
+    saveTask.current = null
+    return await task ?? true
+  }
+
+  function pressStep(step: 'past' | 'future'): void {
+    if (writing.current) pressedStep.current = step
+    else walkHistory(step)
   }
 
   function walkHistory(step: 'past' | 'future'): void {
@@ -310,7 +329,13 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   }
 
   // Open again only once the saved layout and its history are on screen: a key pressed before that would step from the old ones.
-  useLayoutEffect(() => { writing.current = saving })
+  useLayoutEffect(() => {
+    writing.current = saving
+    const step = pressedStep.current
+    if (saving || !step) return
+    pressedStep.current = null
+    walkHistory(step)
+  })
   useLayoutEffect(() => {
     function shortcut(event: KeyboardEvent): void {
       if (!(event.metaKey || event.ctrlKey) || event.code !== 'KeyZ' || event.defaultPrevented) return
@@ -497,8 +522,8 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           onClick={event => { if (event.detail === 0) select(key) }}><i aria-hidden="true">{ICONS[key]}</i><b>{LABELS[key]}</b></button>)}
         <button type="button" className="gs-card end" aria-pressed={ending} disabled={!layout} onClick={() => { setEnding(!ending); setSelected(null); setIconPicker(false) }}><i aria-hidden="true">🏁</i><b>끝 화면</b></button>
         <div className="gs-history" role="group" aria-label="편집 기록">
-          <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={saving || !history.past.length} onClick={() => walkHistory('past')} />
-          <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={saving || !history.future.length} onClick={() => walkHistory('future')} />
+          <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!history.past.length} onClick={() => pressStep('past')} />
+          <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!history.future.length} onClick={() => pressStep('future')} />
         </div>
       </div>
       <div className="gs-foot">
