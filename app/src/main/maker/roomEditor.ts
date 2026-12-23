@@ -2392,14 +2392,18 @@ export function currentRoomVersion(game: string, name: string, revision: string)
   })
 }
 
-/** Whether 「게임에 넣기」 would change the game: null without a finished working room. Reads only. */
-export function changedRoom(game: string, name: string): { revision: string; changed: boolean } | null {
+/**
+ * Whether 「게임에 넣기」 would change the game: null without a finished working room. `noRecord`: an old room in the game
+ * without a registration record, which never goes in under its name. Reads only.
+ */
+export function changedRoom(game: string, name: string): { revision: string; changed: boolean; noRecord: boolean } | null {
   const files = roomFiles(game, name)
   if (!existsSync(files.placement)) return null
   const view = getMake(createMakeStore(game), name, new Date().toISOString())
   if (!view || view.fileProblem || view.stale || view.job.broken || view.job.steps.some((entry) => entry.state !== 'done' || entry.waiting !== null)) return null
   const room = inspectRoomLayout(game, name, 'work')
-  return { revision: room.revision, changed: !room.registered || !room.inGame || !!room.changedMaterials?.length }
+  return { revision: room.revision, changed: !room.registered || !room.inGame || !!room.changedMaterials?.length,
+    noRecord: room.registered && readRegistration(game, files.maker, name, files.registered).state === 'none' }
 }
 
 export function readRoomVersionPlacement(game: string, name: string, version: number): RoomPlacement | null {

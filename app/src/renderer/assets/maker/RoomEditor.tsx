@@ -2642,18 +2642,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     urgentCard.current?.focus()
   }}>알림 보기</Button>
   const noPlayer = map.view !== 'side' && playerCount === 0
+  // A room another room's door leads to gets its hero from there; only a try of this room alone needs a start (B3, W156).
+  const entered = !!initial.linksHere?.length
   // W65d: 「콘셉트 배경」 for the design background, 「그림 1」 by order for imported ones, never the file id.
   const pictureName = (id: string): string => id === DESIGN_BACKGROUND_ID ? '콘셉트 배경'
     : `그림 ${(map.pictures ?? []).filter((entry) => entry.id !== DESIGN_BACKGROUND_ID).findIndex((entry) => entry.id === id) + 1}`
   // W65d: what a room still needs after its layout is confirmed (a top-down room's missing player start has its own line).
-  const placeFirst = [map.actors.length === 0 && !noPlayer && '주인공 없음', map.exits.length === 0 && '출입구 없음']
+  const placeFirst = [map.actors.length === 0 && !noPlayer && !entered && '주인공 없음', map.exits.length === 0 && '출입구 없음']
     .filter((line): line is string => !!line)
   const awaitingResult = !!currentVersion?.check?.sceneOpenedAt && !currentVersion.check.tried
   const playerStart = map.actors.filter(({ asset, tag }) => tag === 'player' && initial.actors[asset])
     .sort((a, b) => a.order - b.order)[0]
   const playerStartAlert = noPlayer ? <div className="room-godot-line room-player-start">
-    <span className="room-chip">알림</span>
-    <span>주인공 시작 없음 · 통행은 출입구에서 셈</span>
+    {!entered && <span className="room-chip">알림</span>}
+    <span>{entered ? '다른 방에서 들어오는 방' : '주인공 시작 없음'} · 통행은 출입구에서 셈</span>
     {map.actors.length === 0 ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
       : choosePlayer ? <select className="input" autoFocus aria-label="주인공 시작 캐릭터" value="" disabled={locked}
         onChange={(event) => {
@@ -2707,15 +2709,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </> : hasUrgent ? <>
       <span className="room-chip" data-warn>알림</span> <span>급한 알림 · 오른쪽 아래 「알림」</span>
       {showUrgent}
-    </> : map.view !== 'side' && playerCount > 1 ? <>
+    </> : playerCount > 1 ? <>
       <span className="room-chip">알림</span>
-      <span>주인공 시작 {playerCount}곳 · 통행은 {playerCount}곳 모두에서 셈</span>
+      <span>주인공 시작 {playerCount}곳 · 하나만 남기세요 · 통행은 {playerCount}곳 모두에서 셈</span>
     </> : placeFirst.length ? <>
       <span className="room-chip">알림</span> <span>{placeFirst.join(' · ')}</span>
       {map.actors.length === 0 && !noPlayer && <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>}
       {map.exits.length === 0 && <Button disabled={locked} onClick={() => chooseTool('exit')}>출입구 놓기</Button>}
       {/* While a tried version waits for its result, the Godot row above says so; 「알릴 것이 없습니다」 would contradict it. */}
-    </> : !noPlayer && !awaitingResult && !blockedEntrances.length && <span className="room-reason">알림 없음</span>}
+    </> : (!noPlayer || entered) && !awaitingResult && !blockedEntrances.length && <span className="room-reason">알림 없음</span>}
   </>
   const motionProblems = map.tilesets.flatMap(({ name }) => {
     const problem = initial.tiles[name]?.motionProblem

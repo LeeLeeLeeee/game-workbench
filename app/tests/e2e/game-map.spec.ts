@@ -300,3 +300,32 @@ test('opening the map of a game writes no file', async () => {
   await expect(menu().getByRole('button', { name: '방 열기' })).toBeVisible()
   expect(files()).toEqual(before)
 })
+
+for (const view of ['side', 'top-down']) {
+  test(`a ${view} room entered by a door needs no start of its own, and two starts are pointed out`, async () => {
+    writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 16 }))
+    await launch()
+    await blankRoom()
+    await blankRoom()
+    const [from, to] = [placement('room').exits[0], placement('room_2').exits[0]].map(({ id }) => id)
+    actor('room', 'hero', [60, 100], 'player')
+    actor('room', 'hero', [90, 100], 'player')
+    await page.getByRole('button', { name: '맞춤' }).click()
+    const editor = page.getByRole('region', { name: 'Godot에서 해 보기' })
+    const missing = editor.getByText(/주인공 (시작 )?없음/)
+    await part('room-room_2').dblclick()
+    await expect(missing).toBeVisible()
+    await page.getByRole('button', { name: '게임 지도', exact: true }).click()
+
+    await dragTo(await middle(`door-room-${from}`), await middle(`door-room_2-${to}`))
+    await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+    await part('room-room_2').dblclick()
+    await expect(editor).toBeVisible()
+    await expect(editor.getByText('알림 없음', { exact: true })).toBeVisible()
+    await expect(missing).toHaveCount(0)
+    await page.getByRole('button', { name: '게임 지도', exact: true }).click()
+
+    await part('room-room').dblclick()
+    await expect(editor.getByText(/^주인공 시작 2곳 · 하나만 남기세요/)).toBeVisible()
+  })
+}

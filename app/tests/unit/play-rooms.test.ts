@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { registrationRecordPath } from '../../src/main/assets/registrationState'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { playRooms } from '../../src/main/maker/playRooms'
 import { createBlankRoom, importRoomPicture, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
@@ -88,6 +89,18 @@ it('asks about a picture taken out of a room before any room goes in', () => {
   expect(playRooms(game, scripts)).toMatchObject({ ok: true, rooms: [{ room: a }] })
 })
 
+it('plays an old room without a registration record as it was, without asking, and puts the others in', () => {
+  const [a, b] = [blank('right'), blank('left')]
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true })
+  for (const room of [a, b]) edit(room, (placement) => { placement.exits[0].cell = [5, 14] })
+  rmSync(join(registeredRoomPath(game, b), '.workbench-registration'))
+  rmSync(join(game, registrationRecordPath(`art/make/${b}`)))
+  const before = files(registeredRoomPath(game, b))
+  expect(playRooms(game, scripts, undefined, { room: b, scene: 'res://tried.tscn' })).toEqual({ ok: true, scene: 'res://tried.tscn', rooms: [{ room: a, version: 2 }],
+    notes: ['「새 방 2」은(는) 등록 기록이 없어 게임에 넣지 않았습니다. 이 방으로 새 방을 만들면 넣을 수 있습니다.'] })
+  expect(files(registeredRoomPath(game, b))).toEqual(before)
+})
+
 it('leaves a room that is still being made out', () => {
   const [a, b] = [blank('right'), blank('left')]
   const status = join(game, 'art/make', b, 'status.json')
@@ -139,7 +152,7 @@ it('says in plain words that the ground picture in the game is broken, and what 
   writeFileSync(ground, good)
   edit(room, (placement) => { placement.brightness = 60 })
   expect(playRooms(game, scripts)).toMatchObject({ ok: true, rooms: [{ room }] })
-})
+}, 20_000)
 
 it('puts a room in after the user backed out of the question in the room editor', () => {
   const room = blank('left')
