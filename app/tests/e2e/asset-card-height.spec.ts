@@ -1,12 +1,12 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
-const APP_DIR = join(__dirname, '../..')
 
 /** A `width`×`height` body with 5 empty cells above and beside it. */
 function standing(width: number, height: number): Buffer {
@@ -35,8 +35,7 @@ test('W154: 키 42와 264인 캐릭터 카드의 높이 선이 같은 축척이�
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'heights', path: game, name: 'Heights', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'heights', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  const app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  const app = await launchApp(userData)
   try {
     const page = await app.firstWindow()
     const card = (name: string) => page.locator(`[data-card="registered:${name}"]`)

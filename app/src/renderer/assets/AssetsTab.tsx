@@ -576,7 +576,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     const problem = effects.problem ?? failure ?? material.openError
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head(fxStatus, makeMaterial)} view={fxView} stage={fxStage} read={fxRead}
-        notice={problem || failed.length > 0 || effects.saveDropped.size > 0 ? <div className="animation-error ae-notice">
+        notice={problem || failed.length > 0 || effects.saveDropped.size > 0 ? <div className="sk-problem ae-notice">
           {problem && <p>{problem}</p>}
           {failure && material.failureDetail && <details><summary>오류 자세히</summary>{material.failureDetail}</details>}
           {failed.map(([target, why]) => <p key={target}>{target}의 효과를 저장하지 못했습니다. 화면의 목록은 파일과 다릅니다. {why}</p>)}

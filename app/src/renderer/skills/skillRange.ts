@@ -1,4 +1,4 @@
-import type { CombatBox, FrameBox } from '../../shared/combat'
+import type { CombatBox } from '../../shared/combat'
 import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
 import { TOP_HURTBOX } from '../../shared/play/types'
 import { deliveryOf, type Delivery } from '../../shared/arena'
@@ -150,12 +150,6 @@ export function groundAt(skill: SkillFile, frame: number): AnchorKey & { set: bo
 export function setGround(skill: SkillFile, key: AnchorKey): Record<string, AnchorKey[]> {
   const keys = (skill.anchors?.ground ?? []).filter((k) => k.frame !== key.frame)
   return { ...skill.anchors, ground: [...keys, key].sort((a, b) => a.frame - b.frame) }
-}
-
-/** Hurt boxes of a target motion at a frame, or the default when the motion has none. */
-export function hurtAt(hurtboxes: readonly FrameBox[] | undefined, frame: number, view: CombatView = 'side'): { box: CombatBox; fallback: boolean }[] {
-  if (!hurtboxes) return [{ box: defaultHurtbox(view), fallback: true }]
-  return hurtboxes.filter((b) => frame >= b.from && frame <= b.to).map((b) => ({ box: b.box, fallback: false }))
 }
 
 const overlap = (a: CombatBox, b: CombatBox): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height

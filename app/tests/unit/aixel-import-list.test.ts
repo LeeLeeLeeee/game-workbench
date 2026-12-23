@@ -68,6 +68,9 @@ describe('s2 가져오기 화면 (W99 g1)', () => {
     const empty = pickInFilter(entries, 'newer', 'spider', 'spider')
     expect(empty).toBeNull()
     expect(pickInFilter(entries, 'same', empty, 'spider')).toBe('spider')
+    // A row still in the filter stays picked; one the filter leaves out gives way to the first row.
+    expect(pickInFilter(entries, 'all', 'spider')).toBe('spider')
+    expect(pickInFilter([row('root', 'same'), row('spider', 'new')], 'new', 'root')).toBe('spider')
     expect(pickInFilter(entries, 'all', null, 'gone')).toBe('root')
     // Review b3: a row a filter picked by itself does not take the place of the one picked on purpose.
     expect(pickInFilter(entries, 'all', 'root', 'spider')).toBe('spider')

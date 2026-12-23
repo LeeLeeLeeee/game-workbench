@@ -1,7 +1,7 @@
 // 게임 설정 › 게임 화풍 (W79 plan 1절, GwStyle·GwStyleOpen·GwStyleEmpty): link a library with no style, pick a saved
 // version, update it when aixel saves a newer one, clear it, write the profile by hand when automatic writing is off,
 // and keep the saved name and version when the library loses the style, across an app restart.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 const json = (file: string, value: unknown): void => {
   mkdirSync(join(file, '..'), { recursive: true })
@@ -69,12 +70,7 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     const file = join(library, 'profiles/fresh.json')
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   }
-
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  }
-  const launch = (): Promise<ElectronApplication> => electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: userData } })
+  const launch = (): Promise<ElectronApplication> => launchApp(userData)
   const openStyleTab = async (page: Page) => {
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await page.getByRole('button', { name: '게임 설정', exact: true }).click()

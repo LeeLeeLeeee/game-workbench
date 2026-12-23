@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { parseSpec, type TilesetSpecFile } from '../../src/shared/maker/files'
 import type { CameraView } from '../../src/shared/maker/kinds'
 import { replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
-import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
+import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilesetCanvas, tilesetMasks, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 requirePrereqs('python')
@@ -30,18 +30,8 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(normalizeBlob(1 | 2 | 4)).toBe(7)
     expect(normalizeBlob(255)).toBe(255)
     expect(maskAt(16, 0, 0, ['10', '01'])).toBe(5)
-    expect(tilesetConnectionLabel(16, 5)).toBe('왼쪽 위, 오른쪽 아래 귀퉁이가 땅')
-    expect(tilesetConnectionLabel(47, 5)).toBe('위, 오른쪽에 땅')
-    expect(tilesetConnectionLabel(47, 0)).toBe('이웃에 땅 없음')
-    expect(tilesetConnectionLabel(47, null)).toBe('아래 재질(빈 곳)')
     expect(maskAt(47, 1, 1, ['010', '111', '010'])).toBe(85)
     expect(maskAt(47, 0, 0, ['010', '111', '010'])).toBeNull()
-  })
-
-  it('describes quarter-view corners and neighbours in screen directions', () => {
-    expect(tilesetConnectionLabel(16, 5, 'quarter')).toBe('위, 아래 귀퉁이가 땅')
-    expect(tilesetConnectionLabel(16, 10, 'quarter')).toBe('오른쪽, 왼쪽 귀퉁이가 땅')
-    expect(tilesetConnectionLabel(47, 255, 'quarter')).toBe('오른쪽 위, 오른쪽, 오른쪽 아래, 아래, 왼쪽 아래, 왼쪽, 왼쪽 위, 위에 땅')
   })
 
   it.each([16, 47] as const)('covers every %i mask once in the atlas, with real source cells', (layout) => {

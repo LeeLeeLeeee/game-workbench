@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 
 test('게임 설정 diagnoses export presets and copies an exact filter without changing the game', async () => {
   const scratch = mkdtempSync(join(tmpdir(), 'wb-export-diagnosis-'))
@@ -28,10 +29,7 @@ test('게임 설정 diagnoses export presets and copies an exact filter without 
     version: 1, asset: 'hero', dir: 'assets/characters/hero',
     files: { 'checks.json': createHash('sha256').update(original).digest('hex') }
   }))
-  const env = Object.fromEntries(Object.entries(process.env).filter(
-    (entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined
-  ))
-  const app = await electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: userData } })
+  const app = await launchApp(userData)
   try {
     const page = await app.firstWindow()
     await page.getByRole('button', { name: '게임 설정', exact: true }).click()

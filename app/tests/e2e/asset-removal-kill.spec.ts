@@ -1,10 +1,11 @@
 // W184: the app really dies (SIGKILL) while folders move; the next start puts the game back to where it was.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { copyRoomExample } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -17,9 +18,7 @@ let userData = ''
 let app: ElectronApplication | null = null
 
 async function start(): Promise<Page> {
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   return page

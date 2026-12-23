@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 
 // W8-H1: in a top (quarter) view game the skill screen draws attack and hurt boxes as floor footprints at the feet,
 // says when a box was drawn at body height (G-012, G-014) and moves it to the feet with one button; the skill saves by
@@ -58,9 +59,7 @@ test.beforeAll(async () => {
   const config: AppConfig = { games: [{ id: 'quarter', path: game, name: 'Quarter', godotPath: null }], godotPath: null,
     agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: false, notify: false }, last: { gameId: 'quarter', tab: 'skills', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-    entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   page.on('dialog', (dialog) => void dialog.accept())
   await page.waitForLoadState('domcontentloaded')

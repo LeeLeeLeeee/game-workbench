@@ -1,14 +1,14 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { aixelAssetName } from '../../src/main/assets/aixelIdentity'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { TILE_LIBRARY, tileImage, tileJson, wallFiles } from '../fixtures/aixel-tiles'
 import { TOP_WALL_SET, topWallSetFiles } from '../fixtures/top-wall'
 
-const appDir = join(__dirname, '..', '..')
 const nextStep = 'aixel에서 고쳐 다시 보내기'
 
 function publish(library: string, kind: 'wall' | 'prop', name: string, reason: string, outputs: Record<string, Buffer>,
@@ -82,9 +82,7 @@ for (const mode of ['single', 'batch', 'named update', 'new edition after listin
       godotPath: null, last: { gameId: 'map', tab: 'assets', item: null }
     }
     writeFileSync(join(userData, 'config.json'), tileJson(config))
-    const env = Object.fromEntries(Object.entries(process.env).filter(
-      (entry): entry is [string, string] => entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-    const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+    const app = await launchApp(userData, { args: [`--user-data-dir=${userData}`] })
     try {
       const page = await app.firstWindow()
       await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()

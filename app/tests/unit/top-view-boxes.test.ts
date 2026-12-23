@@ -3,7 +3,7 @@ import { hurtList, initialRange, withHurtEdit } from '../../src/renderer/skills/
 import { firstHitFrame, type HitTarget } from '../../src/renderer/skills/skillSweep'
 import { receivedHurt } from '../../src/renderer/skills/AgentBoxProposal'
 import type { MotionView } from '../../src/shared/types'
-import { DEFAULT_HURTBOX, defaultHurtbox, facingBack, firstContact, hurtAt } from '../../src/renderer/skills/skillRange'
+import { DEFAULT_HURTBOX, defaultHurtbox, facingBack, firstContact } from '../../src/renderer/skills/skillRange'
 import { contactPoint, rectangle } from '../../src/shared/arenaGeometry'
 import type { CombatBox } from '../../src/shared/combat'
 import { TOP_HURTBOX } from '../../src/shared/play/types'
@@ -113,7 +113,6 @@ describe('top-view attack and hurt boxes', () => {
   it('uses the feet default for a target with no hurt box, in the editor', () => {
     expect(defaultHurtbox('top')).toEqual(TOP_HURTBOX)
     expect(defaultHurtbox()).toEqual(DEFAULT_HURTBOX)
-    expect(hurtAt(undefined, 0, 'top')).toEqual([{ box: TOP_HURTBOX, fallback: true }])
     const target = { character: 'bat', title: '박쥐', motion: null }
     expect(hurtList(target, initialRange(melee(defaultAttackBox('top'))), 'top').boxes[0].box).toEqual(TOP_HURTBOX)
   })

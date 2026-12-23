@@ -175,6 +175,7 @@ describe('user stages over the make protocol', () => {
 
   it('only marks completion after the last confirm has been handled', () => {
     expect(stages(job(status('gate2'), 6)).map((s) => s.state)).toEqual(['done', 'done', 'done', 'agent_turn', 'waiting'])
+    expect(stageTask(active(job(status('gate2'), 6)))).toContain('게임에 넣지 못했습니다')
     const j = job(status('done'), 6)
     expect(stages(j).map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done'])
     expect(active(j).id).toBe('complete')

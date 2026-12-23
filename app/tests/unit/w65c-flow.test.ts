@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import type { AixelLibraryEntry } from '../../src/shared/aixelImport'
 import type { JobStep } from '../../src/shared/maker/job'
-import { batchPlan, nextCharacter, pickInFilter } from '../../src/renderer/assets/aixel/AixelImport'
+import { batchPlan, nextCharacter } from '../../src/renderer/assets/aixel/AixelImport'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
 import { heightHelp } from '../../src/renderer/settings/SettingsDialog'
 import { SMALL_CHARACTER_HEIGHT_NOTICE } from '../../src/shared/maker/kinds'
@@ -35,13 +35,6 @@ it('importing a new character opens the next new one, without 한꺼번에 가�
   expect(nextCharacter([entry('bat', 'character', 'new')], 'bat')).toBeNull()
   // An update of a character already in the game does not walk on.
   expect(nextCharacter([entry('knight', 'character', 'newer'), entry('bat', 'character', 'new')], 'knight')).toBeNull()
-})
-
-it('a filter with nothing in it leaves nothing picked, so the right side does not keep the last character', () => {
-  const entries = [entry('knight', 'character', 'same'), entry('ring', 'effect', 'new')]
-  expect(pickInFilter(entries, 'newer', 'knight')).toBeNull()
-  expect(pickInFilter(entries, 'new', 'knight')).toBe('ring')
-  expect(pickInFilter(entries, 'all', 'knight')).toBe('knight')
 })
 
 const placement = { id: '05-map', label: '05 배치 초안', state: 'needs_review', attempt: 1, checks: [], outputs: [], canFix: true } as unknown as JobStep

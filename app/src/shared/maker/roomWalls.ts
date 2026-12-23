@@ -234,10 +234,6 @@ export function quarterMixedWalls(walls: MapV2['walls'], boxes: ReadonlySet<stri
   return cells
 }
 
-export function roomWallFallbacks(room: Parameters<typeof roomWallStatus>[0], sets: RoomWallSets): Point[] {
-  return roomWallStatus(room, sets).fallbacks
-}
-
 /** Refreshes derived box wall output without changing a room that only uses legacy sets. */
 export function refreshBoxWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
   if (room.view === 'quarter') return withQuarterBoxPieces(room, sets)

@@ -3,7 +3,7 @@ import { readMapOutput, writeMapOutput, type MapOutput, type MapSettings } from 
 import { roomSprites, roomWallAddonMissing, roomWallSprites, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import {
-  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, pickClosedFrame, reframeExits, resolveRoomWalls, roomWallFallbacks,
+  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, pickClosedFrame, reframeExits, resolveRoomWalls, roomWallStatus,
   surroundRoom, topRoomWallPieces, topWallGrid, type RoomWallSets
 } from '../../src/shared/maker/roomWalls'
 import { TOP_WALL_REQUIRED, topWallPieces, type ExitSide } from '../../src/shared/maker/topWalls'
@@ -77,7 +77,7 @@ describe('top-down room walls', () => {
     const room = painted(rows)
     expect(room.wallPieces).toEqual(contract(room))
     // T junctions have no piece in this set: they are drawn with the straight one and counted (「대신 그린 벽 조각」).
-    expect(roomWallFallbacks(room, sets)).toEqual(fallbacks)
+    expect(roomWallStatus(room, sets).fallbacks).toEqual(fallbacks)
   })
 
   it('surrounds a room with set names only, never :low, and refuses a :low brush', () => {

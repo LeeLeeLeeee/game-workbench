@@ -1,6 +1,6 @@
 // W93 ③: a top-down wall set from aixel goes into a room: import, wall tool, surround (with the base floor question),
 // partitions and L rooms drawn by the contract, door frames picked by the wall, and the new-room perimeter copy.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { openPickedDetail, pickFrom } from './room-picks'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,6 +14,7 @@ import type { RoomPlacement } from '../../src/shared/maker/room'
 import { topWallGrid } from '../../src/shared/maker/roomWalls'
 import { TOP_WALL_REQUIRED, topWallPieces } from '../../src/shared/maker/topWalls'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileJson } from '../fixtures/aixel-tiles'
 import { copyRoomExample, placementPath, readPlacement, registeredRoomPath } from '../fixtures/rooms'
 import { TOP_DOOR_STATES, topDoorFiles, topDoorName, topWallSetFiles, TOP_WALL_SET, TOP_WALL_TILE } from '../fixtures/top-wall'
@@ -95,10 +96,7 @@ async function launch() {
   const config: AppConfig = { games: [{ id: 'top', path: game, name: 'Top walls', godotPath: null }], godotPath: null,
     agents: MANUAL_AGENTS, last: { gameId: 'top', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-    entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '.'], cwd: appDir,
-    env: { ...env, WB_USER_DATA: userData, QUIET_WINDOW: '1' } })
+  app = await launchApp(userData, { args: [`--user-data-dir=${userData}`], env: { QUIET_WINDOW: '1' } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   // The points below are game pixels: the room is shown at 1배 instead of filling the window.

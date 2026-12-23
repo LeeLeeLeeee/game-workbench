@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { PNG } from 'pngjs'
-import { _electron as electron, expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type ElectronApplication } from '@playwright/test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { launchApp } from '../fixtures/launch'
 import { copyLegacyRoomMake, copyRoomExample, legacyRoom, registeredRoomPath, setGamePalette } from '../fixtures/rooms'
 import { mapCanvas, mapCellPosition, mapTileHeight, type MapOutput } from '../../src/shared/maker/map'
 import type { DecisionsFile, MapSpecFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
@@ -24,7 +25,7 @@ const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.str
 
 test('an old making link explains how to migrate an item to aixel', async ({}, testInfo) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-m7b-legacy-'))
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let app: ElectronApplication | undefined
   try {
     const game = join(root, 'game')
     copyRoomExample(APP_DIR, game)
@@ -37,8 +38,7 @@ test('an old making link explains how to migrate an item to aixel', async ({}, t
       agents: MANUAL_AGENTS, last: { gameId: 'example', tab: 'assets', item: null }
     }
     writeJson(join(userData, 'config.json'), config)
-    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
-    app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+    app = await launchApp(userData)
     const page = await app.firstWindow()
     const overview = await page.evaluate(() => window.wb.assetOverview('example'))
     expect(overview.makes.some((row) => row.char === char)).toBe(false)
@@ -160,7 +160,7 @@ test('an old making link explains how to migrate an item to aixel', async ({}, t
 
 test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({}, testInfo) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-m7b-replay-'))
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let app: ElectronApplication | undefined
   try {
     const game = join(root, 'game')
     copyRoomExample(APP_DIR, game)
@@ -196,8 +196,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
       agents: MANUAL_AGENTS, last: { gameId: 'example', tab: 'assets', item: null }
     }
     writeJson(join(userData, 'config.json'), config)
-    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
-    app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+    app = await launchApp(userData)
     const page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
     const shot = (name: string) => page.screenshot({ scale: 'css', path: testInfo.outputPath(name + '.png') })
@@ -312,7 +311,7 @@ async function openForm(game: string, page: Page, name: string) {
 test.describe('방 구성과 배치', () => {
   let root: string
   let game: string
-  let app: Awaited<ReturnType<typeof electron.launch>>
+  let app: ElectronApplication
   let page: Page
 
   test.beforeEach(async () => {
@@ -329,8 +328,7 @@ test.describe('방 구성과 배치', () => {
       godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'example', tab: 'assets', item: null }
     }
     writeJson(join(userData, 'config.json'), config)
-    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
-    app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+    app = await launchApp(userData)
     page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
   })

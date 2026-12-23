@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
+import { launchApp } from '../fixtures/launch'
 import { openAssetPictures } from '../fixtures/asset-pictures'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -33,8 +34,7 @@ test.beforeEach(async () => {
   mkdirSync(join(root, 'user'))
   writeFileSync(join(root, 'user/config.json'), JSON.stringify({ games: [{ id: 'fixture', path: game, name: '시험', godotPath: '/usr/bin/true' }], godotPath: null,
     agents: MANUAL_AGENTS, last: { gameId: 'fixture', tab: 'assets', item: null } }))
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: join(root, 'user') } })
+  app = await launchApp(join(root, 'user'))
   page = await app.firstWindow()
   await expect(page.getByRole('navigation', { name: '주 메뉴' })).toBeVisible()
 })
@@ -46,7 +46,7 @@ test.afterEach(async () => {
 const menu = (name: string) => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name, exact: true }).click()
 const fail = (channel: string) => app.evaluate(({ ipcMain }, [name, why]) => {
   ipcMain.removeHandler(name)
-  ipcMain.handle(name, () => { throw new Error(why) })
+  ipcMain.handle(name, () => { ipcMain.emit('test:failed'); throw new Error(why) })
 }, [channel, WHY])
 const touchSkill = (name: string): void => {
   const file = join(game, 'assets/skills/slash/skill.json')
@@ -58,8 +58,9 @@ test('a failed skill list keeps the open skill and the list read before, and say
   await page.getByRole('button', { name: /베기/ }).first().click()
   await expect(page.locator('.ss-root')).toBeVisible()
   await fail(IPC.listPlayAssets)
+  const failed = app.evaluate(({ ipcMain }) => new Promise<void>((resolve) => ipcMain.once('test:failed', () => resolve())))
   touchSkill('다른 이름')
-  await page.waitForTimeout(1500)
+  await failed
   await expect(page.locator('.ss-root')).toBeVisible()
   await page.getByRole('button', { name: '스킬·이펙트', exact: true }).last().click()
   await expect(page.getByRole('button', { name: /베기/ }).first()).toBeVisible()

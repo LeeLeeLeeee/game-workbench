@@ -4,40 +4,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPendingSaves } from '../../src/renderer/wb/pendingSaves'
 import { useSaveQueue } from '../../src/renderer/wb/useSaveQueue'
+import { renderOnce, resetHooks, unmountHooks } from '../fixtures/react-hooks'
 
-type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
-const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], effects: [] as (() => void)[] }))
-vi.mock('react', async (original) => {
-  const slot = (): Slot => hooks.slots[hooks.cursor++] ??= {}
-  const same = (a?: readonly unknown[], b?: readonly unknown[]): boolean => !!a && !!b && a.length === b.length && a.every((d, i) => Object.is(d, b[i]))
-  return { ...await original<typeof import('react')>(),
-    useState: (initial: unknown) => {
-      const state = slot()
-      if (!('value' in state)) state.value = initial
-      return [state.value, (next: unknown) => { state.value = typeof next === 'function' ? (next as (v: unknown) => unknown)(state.value) : next }]
-    },
-    useRef: (initial: unknown) => { const s = slot(); return s.value ??= { current: initial } },
-    useCallback: (fn: unknown, deps: readonly unknown[]) => { const s = slot(); if (!same(s.deps, deps)) { s.deps = deps; s.value = fn } return s.value },
-    useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
-      const state = slot()
-      if (same(deps, state.deps)) return
-      state.deps = deps
-      hooks.effects.push(() => { state.cleanup?.(); state.cleanup = fn() || undefined })
-    }
-  }
-})
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns
+}))
 
-function render(): ReturnType<typeof useSaveQueue> {
-  hooks.cursor = 0
-  const value = useSaveQueue()
-  for (const effect of hooks.effects.splice(0)) effect()
-  return value
-}
+const render = (): ReturnType<typeof useSaveQueue> => renderOnce(useSaveQueue)
 const settle = async (): Promise<void> => { for (let n = 0; n < 5; n++) await Promise.resolve() }
 
 beforeEach(() => {
-  hooks.slots = []
-  hooks.effects = []
+  resetHooks()
   vi.useFakeTimers()
   vi.stubGlobal('window', { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout })
 })
@@ -87,7 +64,7 @@ describe('useSaveQueue', () => {
   it('writes what still waits when the screen closes', async () => {
     const writes: string[] = []
     render().schedule(async () => { writes.push('kept') })
-    for (const s of hooks.slots) s.cleanup?.()
+    unmountHooks()
     await settle()
     expect(writes).toEqual(['kept'])
   })
@@ -98,7 +75,7 @@ describe('useSaveQueue', () => {
     await flushPendingSaves()
     expect(writes).toEqual(['a'])
     render().schedule(async () => { writes.push('b') })
-    for (const slot of hooks.slots) slot.cleanup?.()
+    unmountHooks()
     await settle()
     expect(writes).toEqual(['a', 'b'])
     await flushPendingSaves()

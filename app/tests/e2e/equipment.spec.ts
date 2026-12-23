@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,9 +7,9 @@ import { IPC } from '../../src/shared/ipc'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import { MANUAL_AGENTS } from './agents-off'
+import { launchApp } from '../fixtures/launch'
 import { toAssetPictures } from '../fixtures/asset-pictures'
 
-const APP = join(__dirname, '../..')
 
 test('equipment swaps and edits a moving grip without moving the stage', async () => {
   const root = mkdtempSync(join(tmpdir(), 'w19-3b-equipment-'))
@@ -69,9 +69,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'equipment', tab: 'assets', item: 'hero' }
   }
   put(join(userData, 'config.json'), config)
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  const app = await electron.launch({ args: ['.'], cwd: APP, env: { ...env, WB_USER_DATA: userData } })
+  const app = await launchApp(userData)
   try {
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 960 })

@@ -7,7 +7,6 @@ import {
   parseCandidatePreview,
   parseDecisions,
   parseManifest,
-  parseSkeleton,
   parseSpec,
   parseStatus,
   previewFile
@@ -21,7 +20,6 @@ const statuses = readdirSync(FIXTURE).filter((f) => /^status\..+\.json$/.test(f)
 
 const PARSERS: [string, (v: unknown) => Result<unknown>][] = [
   ['spec.json', parseSpec],
-  ['skeleton.json', parseSkeleton],
   ['requests/manifest.json', parseManifest],
   ['decisions.json', parseDecisions],
   ...statuses.map((f): [string, (v: unknown) => Result<unknown>] => [f, parseStatus])

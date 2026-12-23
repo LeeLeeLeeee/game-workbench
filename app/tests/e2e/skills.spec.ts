@@ -1,12 +1,13 @@
 import { effectDefinition, effectLayers, newEffectLayer, newSkill, parseEffect, skillDefinition, skillEffectIds, withDelivery, withEffectLayers, TEMPLATES, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { type SkillPathLink, type TimedPath } from '../../src/shared/paths'
+import { launchApp } from '../fixtures/launch'
 import { writePathFixture } from '../fixtures/paths'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 import type { AppConfig } from '../../src/shared/types'
@@ -117,9 +118,7 @@ test.beforeAll(async () => {
     agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: true, notify: false }, last: { gameId: 'sprite-lab', tab: 'skills', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   nextRun(0)
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
-    entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, FAKE_AGENT_SCRIPT: join(root, 'agent.json') } })
+  app = await launchApp(userData, { env: { FAKE_AGENT_SCRIPT: join(root, 'agent.json') } })
   page = await app.firstWindow()
   page.on('dialog', (dialog) => void dialog.accept())
   await page.waitForLoadState('domcontentloaded')

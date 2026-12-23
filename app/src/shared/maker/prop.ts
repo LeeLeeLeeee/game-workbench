@@ -104,11 +104,6 @@ export function propCanvas(prop: FinishedPropSettings): Point {
   if (prop.view === 'quarter') return [Math.ceil((cols + rows) * prop.tileSize / 2), Math.ceil((cols + rows) * prop.tileSize / 4 + prop.heightAllowance * prop.tileSize)]
   return [cols * prop.tileSize, (rows + prop.heightAllowance) * prop.tileSize]
 }
-export function defaultPropPlacement(prop: PropSettings): PropPlacement {
-  const [width, height] = propCanvas(prop)
-  const top = prop.heightAllowance * prop.tileSize
-  return { footprint: prop.footprint, tileSize: prop.tileSize, anchor: [Math.floor(width / 2), height], collision: { x: 0, y: top, width, height: height - top } }
-}
 
 export function propFixProblem(prop: FinishedPropSettings, fix: PropFix): string | null {
   const [width, height] = propCanvas(prop)
@@ -119,11 +114,6 @@ export function propFixProblem(prop: FinishedPropSettings, fix: PropFix): string
   const box = fix.collision
   if (box && (box.width < 1 || box.height < 1 || box.x < 0 || box.y < prop.heightAllowance * prop.tileSize || box.x + box.width > width || box.y + box.height > height)) return '부딪히는 영역은 차지하는 칸 안에 놓으세요.'
   return null
-}
-
-/** The light prop.json stores for these settings, shining from `at` in the prop picture. */
-export function propLight(light: PropLightSettings, at: Point): PropLight {
-  return { color: lightRules.lightColors[light.color], radius: lightRules.lightRanges[light.range], at }
 }
 
 function propLightPresets(light: PropLight) {
@@ -137,18 +127,6 @@ function propLightPresets(light: PropLight) {
 export function propLightSettings(light: PropLight): PropLightSettings | null {
   const { color, range } = propLightPresets(light)
   return color && range ? { color, range } : null
-}
-
-/**
- * The prop settings as the last finishing run made them. The finishing screen may have turned the light on or off
- * (`glow`), so the light in the saved prop.json counts over the request's setting; with no saved output the request decides.
- */
-export function finishedPropSettings(prop: PropSettings, output: unknown): FinishedPropSettings {
-  if (!object(output)) return prop
-  const { light, ...rest } = prop
-  if (!isPropLight(output.light)) return rest
-  const { color, range } = propLightPresets(output.light)
-  return { ...rest, light: { color: color ?? light?.color ?? 'warm', range: range ?? output.light.radius } }
 }
 
 /** W93 door frame fields of a `prop.json` with `exitFrame: true` (export-bundle-spec.md 「문틀 소품」). */

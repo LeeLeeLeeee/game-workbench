@@ -1,64 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlaySaveResult } from '../../src/shared/types'
+import { resetHooks, settleRender, unmountHooks } from '../fixtures/react-hooks'
 
-type EffectSlot = { deps: readonly unknown[]; cleanup: void | (() => void) }
-const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], pending: [] as (() => void)[], updated: false }))
 // A lifecycle harness: effects clean up on dependency changes and unmount, promises remain real.
-vi.mock('react', () => ({
-  useState: (initial: unknown) => {
-    const at = hooks.cursor++
-    if (!(at in hooks.slots)) hooks.slots[at] = initial
-    return [hooks.slots[at], (value: unknown) => {
-      const next = typeof value === 'function' ? (value as (old: unknown) => unknown)(hooks.slots[at]) : value
-      if (!Object.is(next, hooks.slots[at])) hooks.updated = true
-      hooks.slots[at] = next
-    }]
-  },
-  useRef: (initial: unknown) => {
-    const at = hooks.cursor++
-    if (!(at in hooks.slots)) hooks.slots[at] = { current: initial }
-    return hooks.slots[at]
-  },
-  useEffect: (effect: () => void | (() => void), deps: readonly unknown[]) => {
-    const at = hooks.cursor++
-    const old = hooks.slots[at] as EffectSlot | undefined
-    if (old && deps.length === old.deps.length && deps.every((value, n) => Object.is(value, old.deps[n]))) return
-    hooks.pending.push(() => {
-      old?.cleanup?.()
-      hooks.slots[at] = { deps, cleanup: effect() } satisfies EffectSlot
-    })
-  }
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns
 }))
 import { flushPendingSaves } from '../../src/renderer/wb/pendingSaves'
 import { saveText, useAutosave, type SaveState } from '../../src/renderer/skills/autosave'
 
 let version: string, dirty: boolean, problems: number
 let save: () => Promise<PlaySaveResult>
-function render(): SaveState {
-  for (let n = 0; n < 20; n++) {
-    hooks.cursor = 0; hooks.pending = []; hooks.updated = false
-    const state = useAutosave(version, dirty, problems, save)
-    for (const effect of hooks.pending) effect()
-    if (!hooks.updated) return state
-  }
-  throw new Error('hook did not settle')
-}
-function unmount(): void {
-  for (const slot of hooks.slots) {
-    if (typeof slot === 'object' && slot !== null && 'cleanup' in slot) (slot as EffectSlot).cleanup?.()
-  }
-}
+const render = (): SaveState => settleRender(() => useAutosave(version, dirty, problems, save))
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((done) => { resolve = done })
   return { promise, resolve }
 }
 beforeEach(() => {
-  vi.useFakeTimers(); hooks.slots = []; hooks.pending = []; hooks.updated = false
+  vi.useFakeTimers(); resetHooks()
   version = 'one'; dirty = true; problems = 0
   save = vi.fn(async (): Promise<PlaySaveResult> => ({ ok: true, id: 'skill-1' }))
 })
-afterEach(() => { unmount(); vi.useRealTimers() })
+afterEach(() => { unmountHooks(); vi.useRealTimers() })
 
 describe('independent autosave lifecycle and races', () => {
   it('debounces rapid edits and saves only the latest input', async () => {
@@ -110,14 +74,14 @@ describe('independent autosave lifecycle and races', () => {
   })
   it.each(['뒤로 가기', '다른 스킬로 이동'])('preserves the last edit on %s before 400 ms', async () => {
     render(); await vi.advanceTimersByTimeAsync(399)
-    unmount(); hooks.slots = []
+    unmountHooks(); resetHooks()
     await vi.advanceTimersByTimeAsync(1000)
     expect(save).toHaveBeenCalledOnce()
   })
   it('sends a failed save once more on leaving, with the newest value', async () => {
     save = vi.fn().mockResolvedValueOnce({ ok: false, message: 'disk full' }).mockResolvedValue({ ok: true, id: 'skill-1' })
     render(); await vi.advanceTimersByTimeAsync(400)
-    unmount(); hooks.slots = []
+    unmountHooks(); resetHooks()
     await vi.advanceTimersByTimeAsync(1000)
     expect(save).toHaveBeenCalledTimes(2)
   })
@@ -125,7 +89,7 @@ describe('independent autosave lifecycle and races', () => {
     save = vi.fn().mockResolvedValue({ ok: false, message: 'disk full' })
     render(); await vi.advanceTimersByTimeAsync(400)
     dirty = false; render()
-    unmount(); hooks.slots = []
+    unmountHooks(); resetHooks()
     await vi.advanceTimersByTimeAsync(1000)
     expect(save).toHaveBeenCalledOnce()
   })

@@ -5,7 +5,7 @@ import { isWallSettings, type WallSettings } from './wall'
 import { WEAPON_POSES, type WeaponPose } from '../weapon'
 import { isRecord } from '../validators'
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
-import type { IkChain, Point, SideBone, SideRest, Slot } from './projection'
+import type { Point } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
 import {
   BODY_KINDS,
@@ -14,9 +14,6 @@ import {
   BONE_SIDES,
   validateSkeleton,
   withBoneDefaults,
-  type BodyKind,
-  type BoneGroup,
-  type BoneSide,
   type Skeleton,
   type StoredBone,
   type StoredSkeleton
@@ -175,46 +172,6 @@ export type SpecFile = SpecByKind[ReadyAssetKind]
 export function forSpec<T>(spec: SpecFile, handlers: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => T }): T {
   const handle = handlers[kindOf(spec)] as (spec: SpecFile) => T
   return handle(spec)
-}
-
-/**
- * A skeleton.json bone: rig.json's {name, parent, pivot}, plus its flesh, the part its pixels join, and its side and group
- * so the tools need not guess them from the name. Files written before side and group are still read (both left out).
- */
-export interface SkeletonFileBone extends Pick<SideBone, 'name' | 'parent' | 'pivot' | 'part'> {
-  /** Flesh half-thickness, whole px. */
-  radius: number
-  side?: BoneSide
-  group?: BoneGroup
-}
-
-interface QuarterCharacterGeometry {
-  canvas: Point
-  bounds: [left: number, top: number, width: number, height: number]
-  feet: Point[]
-  tileSize: number
-}
-
-/**
- * skeleton.json — app only, the side view (projectSide) as sent. bones / ik / slots keep the keys and meaning of rig2d.py's
- * rig.json and add their own (radius, part, slot bones); rest is the unposed view 05's stand preview turns to.
- */
-export interface SkeletonFile {
-  version: 1
-  char: string
-  body: BodyKind
-  /** [w, h]. */
-  canvas: Point
-  ground_y: number
-  /** Top joint above the ground, px: the height the 01 prompt asks for and 02 checks. */
-  height: number
-  /** Parents first; pivot = the joint pixel in the reference (assembly) pose. A girdle may sit on its parent's pixel. */
-  bones: SkeletonFileBone[]
-  ik: Record<string, IkChain>
-  /** One per part, back to front; the 05 step names the parts after these and cuts each from its `bones`. */
-  slots: Slot[]
-  rest: SideRest
-  quarter?: QuarterCharacterGeometry
 }
 
 export interface ManifestStep {
@@ -695,28 +652,6 @@ export function parseSpec(v: unknown): Result<SpecFile> {
   }
   return SPEC_PARSERS[kind](v)
 }
-
-export const parseSkeleton = (v: unknown): Result<SkeletonFile> =>
-  parseFile<SkeletonFile>(v, {
-    version: VERSION,
-    char: isStr,
-    body: oneOf(BODY_KINDS),
-    canvas: isPoint,
-    ground_y: isInt,
-    height: isInt,
-    bones: arrayOf(
-      shape<SkeletonFileBone>({ name: isStr, parent: nullable(isStr), pivot: isPoint, radius: isInt, part: isStr, side: optional(oneOf(BONE_SIDES)), group: optional(oneOf(BONE_GROUPS)) })
-    ),
-    ik: recordOf(shape<IkChain>({ bones: pair(isStr, isStr), end: isPoint, bend: oneOf([1, -1] as const) })),
-    slots: arrayOf(shape<Slot>({ name: isStr, bone: isStr, part: nullable(isStr), bones: arrayOf(isStr) })),
-    rest: shape<SideRest>({ pivots: recordOf(isPoint), ends: recordOf(isPoint) }),
-    quarter: optional(shape<QuarterCharacterGeometry>({
-      canvas: isPoint,
-      bounds: (v): v is QuarterCharacterGeometry['bounds'] => Array.isArray(v) && v.length === 4 && v.every(isInt),
-      feet: arrayOf(isPoint),
-      tileSize: validTileSize
-    }))
-  })
 
 /** A file of the old 05-split request names that step: refused as a whole, before its shape is read. */
 const OLD_SPLIT: Problem = { field: 'steps', message: OLD_REQUEST }

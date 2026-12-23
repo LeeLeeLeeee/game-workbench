@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { aixelAssetName } from '../../src/main/assets/aixelIdentity'
 import type { AppConfig } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileImage, tileJson, tilesetFiles, tilesetRoom, wallFiles } from '../fixtures/aixel-tiles'
 
 test('warns about tile formats and asks before replacing a room tileset through Electron', async ({}, testInfo) => {
@@ -11,7 +12,6 @@ test('warns about tile formats and asks before replacing a room tileset through 
   const game = join(root, 'game')
   const library = join(root, 'library')
   const userData = join(root, 'userData')
-  const appDir = join(__dirname, '..', '..')
   const shot = process.env.AIXEL_TILE_SHOT ?? testInfo.outputPath('tileset-import.png')
   mkdirSync(join(game, '.workbench'), { recursive: true })
   mkdirSync(join(game, 'art', 'make'), { recursive: true })
@@ -30,9 +30,7 @@ test('warns about tile formats and asks before replacing a room tileset through 
     godotPath: null, last: { gameId: 'map', tab: 'assets', item: null }
   }
   writeFileSync(join(userData, 'config.json'), tileJson(config))
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  const app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+  const app = await launchApp(userData)
   try {
     const page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))

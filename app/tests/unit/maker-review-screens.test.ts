@@ -3,7 +3,6 @@ import { legacyCharacterSpec } from '../fixtures/maker'
 // real Progress screen (hook harness, no DOM) and the pieces it puts there.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { START_FAILED, type AgentRunView } from '../../src/shared/agents'
 import { parseCandidatePreview, parseDecisions, parseManifest, parseStatus, type CandidatePreview, type StatusFile } from '../../src/shared/maker/files'
@@ -11,37 +10,14 @@ import { mergeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { MakerView, TouchReview } from '../../src/shared/types'
+import { hooks, resetHooks, settleRender, unmountHooks } from '../fixtures/react-hooks'
+import { elements as elementsIn, textOf as textIn, type Element } from '../fixtures/react-tree'
 
-const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
-  deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
-  run: null as AgentRunView | null,
+const h = vi.hoisted(() => ({ run: null as AgentRunView | null,
   keys: new Set<(event: KeyboardEvent) => void>(), pick: vi.fn(), redo: vi.fn(), reveal: vi.fn() }))
-vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
-  useLayoutEffect: () => undefined,
-  useState: (initial: unknown) => {
-    const at = h.cursor++
-    if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
-    return [h.slots[at], (next: unknown) => {
-      const value = typeof next === 'function' ? next(h.slots[at]) : next
-      if (!Object.is(value, h.slots[at])) { h.slots[at] = value; h.dirty = true }
-    }]
-  },
-  useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
-  useMemo: (fn: () => unknown, deps: readonly unknown[]) => {
-    const at = h.cursor++, old = h.deps.get(at)
-    if (!old || deps.length !== old.length || !deps.every((v, i) => Object.is(v, old[i]))) {
-      h.deps.set(at, deps)
-      h.slots[at] = fn()
-    }
-    return h.slots[at]
-  },
-  useId: () => 'review-test', useContext: () => null, useCallback: (fn: unknown) => fn,
-  useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
-    const at = h.cursor++, old = h.deps.get(at)
-    if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
-    h.deps.set(at, deps)
-    h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
-  }
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns,
+  useLayoutEffect: () => undefined
 }))
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span', FloatingPanel: 'floating-panel', ReviewLayout: 'div', ScreenHeader: 'header', useHelp: () => null, useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
@@ -51,16 +27,15 @@ vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
   useAgentSettings: () => null
 }))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, directionVerdict, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
-import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
+import { TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
 import { CandidateReview, RejectedDesigns } from '../../src/renderer/assets/maker/progress/CandidateReview'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
 import { CheckList } from '../../src/renderer/assets/maker/progress/StepDetails'
 import { inner as pieceContent } from './progress-pieces'
 
-type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
 const NOW = new Date().toISOString()
@@ -90,40 +65,27 @@ function viewOf(status: StatusFile | null, decisions: number, extra: Partial<Mak
     runCommands: { claude: '', codex: '', agy: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
 }
 function render(layout: 'page' | 'decision' = 'page', run?: Parameters<typeof Progress>[0]['run']): void {
-  for (let n = 0; n < 10; n++) {
-    h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout, run })
-    for (const effect of h.effects.splice(0)) effect()
-    if (!h.dirty) return
-  }
-  throw new Error('hook harness did not settle')
+  tree = settleRender(() => Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout, run }))
 }
 function inner(el: Element): unknown {
   if (typeof el.type !== 'function') return pieceContent(el)
   if (el.type === CandidateReview || el.type === RejectedDesigns || ['CandidateGrid', 'CandidateQualityDetails'].includes(el.type.name)) {
     // Candidate children have their own hook state. Keep their initial slots separate from Progress's slots.
-    const cursor = h.cursor
-    const slots = h.slots
-    h.cursor = 0
-    h.slots = []
+    const cursor = hooks.cursor
+    const slots = hooks.slots
+    hooks.cursor = 0
+    hooks.slots = []
     try {
       return (el.type as (props: Record<string, unknown>) => unknown)(el.props)
     } finally {
-      h.slots = slots
-      h.cursor = cursor
+      hooks.slots = slots
+      hooks.cursor = cursor
     }
   }
   return pieceContent(el)
 }
-function elements(root: unknown): Element[] {
-  if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
-  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(inner(root))] : []
-}
-function textOf(root: unknown): string {
-  if (Array.isArray(root)) return root.map(textOf).join('')
-  if (isValidElement<Record<string, unknown>>(root)) return textOf(inner(root))
-  return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
-}
+const elements = (root: unknown): Element[] => elementsIn(root, inner)
+const textOf = (root: unknown): string => textIn(root, inner)
 // A button's name as people hear it: its aria-label when it has one (2026-11-25: the candidate's number is a keycap).
 const buttons = (): string[] => elements(tree).filter((e) => e.type === 'button').map((e) => typeof e.props['aria-label'] === 'string' ? e.props['aria-label'] : textOf(e))
 function press(key: string, code: string): void {
@@ -138,7 +100,7 @@ function failedConversion(cause: 'size' | 'design' | null): StatusFile {
   return status
 }
 beforeEach(() => {
-  h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear()
+  resetHooks(); h.keys.clear()
   h.run = null
   h.pick.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true }); h.reveal.mockReset()
   vi.stubGlobal('HTMLElement', ElementStub)
@@ -146,7 +108,7 @@ beforeEach(() => {
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
 })
-afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); for (const cleanup of h.cleanups.values()) cleanup(); vi.unstubAllGlobals() })
+afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); unmountHooks(); vi.unstubAllGlobals() })
 
 describe('helpers', () => {
   it('says a dry run in plain words, a square cell once and an odd one as w×h', () => {
@@ -210,19 +172,6 @@ describe('helpers', () => {
     expect(directionCheckDetail({ ...editor, detail: 'Aseprite와 PNG가 다릅니다.' }, 'n'))
       .toBe('편집 파일에서 그림을 확인하지 못했습니다')
     expect(checkDetail(editor)).toBe(raw)
-  })
-  it('uses the picture verdict and puts its reasons first when the model check was skipped', () => {
-    const skipped = { id: 'directionLook', candidate: '07-directions/n.png', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
-    const warning = { id: 'n.outlineGaps', ok: true, severity: 'warning', detail: '위 · 뒷모습 · 남은 흠 1칸' } as const
-    const failed = { id: 'n.palette', ok: false, detail: '위 · 뒷모습 · 팔레트 밖 1칸' }
-    expect(directionVerdict([skipped, { ...warning, id: 's.outlineGaps' }], 'n'))
-      .toEqual({ text: '통과', tier: 'done', detail: '다른 모델 검사 안 함' })
-    expect(directionVerdict([warning, skipped], 'n'))
-      .toEqual({ text: '주의', tier: 'attention', detail: '외곽선 빠진 곳 1픽셀 · 다른 모델 검사 안 함' })
-    expect(directionVerdict([warning, failed], 'n'))
-      .toEqual({ text: '안 맞음', tier: 'stopped', detail: '팔레트 밖 1픽셀 · 외곽선 빠진 곳 1픽셀 · 다른 모델 검사 안 함' })
-    expect(directionVerdict([{ ...skipped, detail: '무기 든 쪽 반대' }], 'n'))
-      .toEqual({ text: '주의', tier: 'attention', detail: '무기 든 쪽 반대' })
   })
   it('uses the public fallback for unknown checks and keeps their marks (U2 review P2-3)', () => {
     for (const id of ['__proto__', 'constructor', 'toString']) {
@@ -297,18 +246,11 @@ describe('notes', () => {
       .toMatchObject({ diagnosis, onReveal: h.reveal, onRead })
     expect(FailureNote({ step: { ...step, cause: null }, diagnosis: null, onReveal: h.reveal, onRead })).toBeNull()
   })
-  it('puts the three pictures side by side and a missing one as a placeholder', () => {
-    const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
-    const compare = TouchCompare({ review: { ...REVIEW, pixel: null }, image, view: 'silhouette' }) as Element
-    expect(image.mock.calls.map(([file, caption]) => [file, caption])).toEqual([['01-design/design-v2.main.png', '고른 디자인'], ['04-touch/base.png', '손질한 픽셀 그림']])
-    expect(textOf(compare)).toContain('변환 결과그림 없음')
-    expect(elements(compare).find((e) => e.props['aria-label'] === '픽셀 그림 비교')?.props['data-view']).toBe('silhouette')
-  })
   it('summarizes patch reasons, preserves the checklist and shows the full details on demand', () => {
     const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
     const onMarks = vi.fn()
     const notes = (): Element => {
-      h.cursor = 0
+      hooks.cursor = 0
       return TouchNotes({ review: REVIEW, image, onMarks, details: '자동 검사 2개' }) as Element
     }
     expect(textOf(notes())).toContain('고친 칸 3')

@@ -41,14 +41,6 @@ export const STAGE_STATES: Record<MakerStageState, string> = {
   waiting: '대기'
 }
 
-/** Detail shown beside the status badge. */
-export const STAGE_NOTES: Partial<Record<MakerStageState, string>> = {
-  before_run: '실행 전',
-  agent_turn: '에이전트 차례',
-  stale: '응답 없음',
-  failed: '실패'
-}
-
 /**
  * What I do at a stage once the agent is done with it (에셋 한 장's 다음에 내가 할 일). `last`: it is the last confirm, as
  * the pixel picture is for a character made without parts.

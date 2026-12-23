@@ -1,6 +1,6 @@
 // aixel에서 가져오기 화면 (M3-import-ui, shots 4-*): empty, first install, same version, new version, and the merge
 // choices. Until M3-merge is linked the choice plans are served by overriding the plan/apply IPC in the main process.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
@@ -13,6 +13,7 @@ import type { AixelImportPlan, AixelImportResult } from '../../src/shared/aixelI
 import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
+import { appEnv, launchApp } from '../fixtures/launch'
 import { motionTilesetFiles, TILE_MATERIALS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
 import { captureDir } from '../fixtures/test-run'
 import { toAssetPictures } from '../fixtures/asset-pictures'
@@ -109,9 +110,7 @@ test.beforeAll(async () => {
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   mkdirSync(SHOTS, { recursive: true })
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
@@ -156,14 +155,13 @@ test('W176: changing the cell size in the settings shows in the open import scre
 
 test('B14 external open uses the connected library and shows the requested bundle state', async () => {
   const child = app.process()
-  const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
   const handoff = (source: string, exportVersion: number, userData = join(root, 'userData')) =>
     promisify(execFile)(child.spawnfile, ['.'], {
-      cwd: APP_DIR, timeout: 10000, env: {
-        ...env, QUIET_WINDOW: '1', WB_USER_DATA: userData, GW_OPEN_HANDOFF: '1',
+      cwd: APP_DIR, timeout: 10000, env: appEnv(userData, {
+        QUIET_WINDOW: '1', GW_OPEN_HANDOFF: '1',
         GW_OPEN: JSON.stringify({ screen: 'aixel-import', library: source, assetId: ASSET_ID, exportVersion,
           gameId: 'sprite-lab', folder: join(root, 'ignored-folder') })
-      }
+      })
     })
   const picture = readFileSync(join(SOURCE, '기준그림.png'))
   await handoff(library, 3)
@@ -201,10 +199,7 @@ test('B14 external open uses the connected library and shows the requested bundl
   await expect(page.getByText('요청한 1번째보다 새 묶음이 있음')).toHaveCount(0)
 
   await app.close()
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: {
-    ...env, WB_USER_DATA: join(root, 'userData'),
-    GW_OPEN: JSON.stringify({ screen: 'aixel-import', library, assetId: ASSET_ID, exportVersion: 1 })
-  } })
+  app = await launchApp(join(root, 'userData'), { env: { GW_OPEN: JSON.stringify({ screen: 'aixel-import', library, assetId: ASSET_ID, exportVersion: 1 }) } })
   page = await app.firstWindow()
   await expect(page.locator('.ai-list').getByText('aixel 1번째 묶음 · 게임에 없음')).toBeVisible()
   await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()

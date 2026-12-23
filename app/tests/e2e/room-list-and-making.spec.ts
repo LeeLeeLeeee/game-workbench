@@ -1,7 +1,8 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test, type ElectronApplication } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { launchApp } from '../fixtures/launch'
 import { copyLegacyRoomMake, copyRoomExample, legacyRoom, registeredRoomPath } from '../fixtures/rooms'
 import type { StatusFile } from '../../src/shared/maker/files'
 import type { AppConfig } from '../../src/shared/types'
@@ -14,7 +15,7 @@ const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.str
 
 test('lists rooms, reviews their three making steps and accepts prop-only edits', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-list-'))
-  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  let app: ElectronApplication | undefined
   try {
     const game = join(root, 'game')
     copyRoomExample(APP_DIR, game)
@@ -66,8 +67,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
     symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
     symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
-    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
-    app = await electron.launch({ args: ['.'], cwd: testApp, env: { ...env, WB_USER_DATA: userData } })
+    app = await launchApp(userData, { cwd: testApp })
     const page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 960))
     const capture = async (name: string): Promise<void> => {

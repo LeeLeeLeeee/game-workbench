@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS } from '../../src/shared/agents'
 import { ATTEMPT_LABEL, EXPERIMENT_LABEL } from '../../src/shared/experiments'
-import { STAGE_NOTES, STAGE_STATES, STAGE_TIERS, type MakerStageState } from '../../src/shared/maker/stages'
+import { STAGE_STATES, STAGE_TIERS, type MakerStageState } from '../../src/shared/maker/stages'
 import { nextReview, type TodoItem } from '../../src/shared/todo'
 import { readTab } from '../../src/shared/types'
 
@@ -37,14 +37,14 @@ describe('independent saved configuration compatibility', () => {
 })
 
 describe('independent complete state-word and badge matrix', () => {
-  const rows: [MakerStageState, string, string, string | undefined][] = [
-    ['before_run', '실행 기다림', 'stopped', '실행 전'], ['agent_turn', '실행 기다림', 'stopped', '에이전트 차례'],
-    ['running', '작업 중', 'review', undefined], ['stale', '멈춤', 'stopped', '응답 없음'],
-    ['review', '내 차례', 'attention', undefined], ['done', '완료', 'done', undefined],
-    ['failed', '멈춤', 'stopped', '실패'], ['waiting', '대기', 'notyet', undefined]
+  const rows: [MakerStageState, string, string][] = [
+    ['before_run', '실행 기다림', 'stopped'], ['agent_turn', '실행 기다림', 'stopped'],
+    ['running', '작업 중', 'review'], ['stale', '멈춤', 'stopped'],
+    ['review', '내 차례', 'attention'], ['done', '완료', 'done'],
+    ['failed', '멈춤', 'stopped'], ['waiting', '대기', 'notyet']
   ]
-  it.each(rows)('maps maker state %s consistently', (state, word, tier, note) => {
-    expect(STAGE_STATES[state]).toBe(word); expect(STAGE_TIERS[state]).toBe(tier); expect(STAGE_NOTES[state]).toBe(note)
+  it.each(rows)('maps maker state %s consistently', (state, word, tier) => {
+    expect(STAGE_STATES[state]).toBe(word); expect(STAGE_TIERS[state]).toBe(tier)
   })
   it('covers every declared maker state and keeps review and stopped badges distinct', () => {
     expect(Object.keys(STAGE_STATES).sort()).toEqual(rows.map(([state]) => state).sort())

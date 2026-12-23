@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -8,6 +8,7 @@ import type { AppConfig } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import type { CombatScene } from '../../src/shared/combat'
 import { IPC } from '../../src/shared/ipc'
+import { launchApp } from '../fixtures/launch'
 import { PREREQS } from '../fixtures/test-prereqs'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { captureDir } from '../fixtures/test-run'
@@ -38,8 +39,7 @@ test.beforeEach(async () => {
   const godotPath = PREREQS.godot.value(process.env)
   const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath }], godotPath, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && e[0] !== 'ELECTRON_RENDERER_URL'))
-  app = await electron.launch({ cwd: APP, args: ['.'], env: { ...env, WB_USER_DATA: userData } }); page = await app.firstWindow()
+  app = await launchApp(userData); page = await app.firstWindow()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
 })
 test.afterEach(async () => { await app?.close(); if (root) rmSync(root, { recursive: true, force: true }) })

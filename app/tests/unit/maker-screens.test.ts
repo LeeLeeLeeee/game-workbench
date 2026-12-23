@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import {
   checkLabel,
   checkSummary,
-  gateName,
   hexToHsv,
   hsvToHex,
   pixelScale,
@@ -51,14 +50,7 @@ describe('hexToHsv / hsvToHex (the palette colour picker)', () => {
   })
 })
 
-describe('gateName and checkLabel', () => {
-  it('names confirms by the user stage', () => {
-    expect(gateName('04-touch')).toBe('픽셀 그림 확정')
-    expect(gateName('05-joints')).toBe('관절 확정')
-    expect(gateName('06-parts')).toBe('부위 확정')
-    expect(gateName('05-item')).toBe('마무리 확정')
-    expect(gateName('02-pixel')).toBeNull()
-  })
+describe('checkLabel', () => {
   it('keeps unknown check ids', () => {
     expect(checkLabel('recompose')).toBe('합친 그림 = 기준 그림')
     expect(checkLabel('new_check')).toBe('검사')

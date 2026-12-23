@@ -1,13 +1,14 @@
 // Electron smoke test of the plan-v1 completion criteria against the built app and real Godot:
 // asset tab checks + keyboard judgment, then the gym loop (play session → save → reproduced failure → fix → R → pass)
 // and a no-input item. A human cannot play in CI, so the play session is seeded on disk as the add-on writes it.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig, AssetManifest, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
+import { launchApp } from '../fixtures/launch'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { captureDir } from '../fixtures/test-run'
 import { toAssetPictures } from '../fixtures/asset-pictures'
@@ -94,10 +95,7 @@ test.beforeAll(async () => {
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   mkdirSync(SHOTS, { recursive: true })
-
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchApp(userData)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })

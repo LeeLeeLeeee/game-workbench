@@ -1,49 +1,22 @@
 // W65c: linking an aixel library in 게임 설정 tells the dialog (so the 게임 팔레트 tab reads again) and says what the
 // automatic profile write did, with its version or why it failed. The component runs with a small hook stand-in (no DOM).
-import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAixelSettings } from '../../src/renderer/settings/AixelSettings'
+import { renderOnce, resetHooks } from '../fixtures/react-hooks'
+import { elements, textOf } from '../fixtures/react-tree'
 
-type Slot = { value?: unknown; deps?: readonly unknown[] }
-const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], effects: [] as (() => void)[] }))
-vi.mock('react', async (original) => {
-  const slot = (): Slot => hooks.slots[hooks.cursor++] ??= {}
-  return { ...await original<typeof import('react')>(),
-    useId: () => 'a',
-    useState: (initial: unknown) => {
-      const state = slot()
-      if (!('value' in state)) state.value = initial
-      return [state.value, (next: unknown) => { state.value = typeof next === 'function' ? (next as (v: unknown) => unknown)(state.value) : next }]
-    },
-    useRef: (initial: unknown) => {
-      const state = slot()
-      if (!('value' in state)) state.value = { current: initial }
-      return state.value
-    },
-    useEffect: (fn: () => void, deps?: readonly unknown[]) => {
-      const state = slot()
-      if (deps && state.deps && deps.every((d, i) => Object.is(d, state.deps![i]))) return
-      state.deps = deps
-      hooks.effects.push(fn)
-    }
-  }
-})
+vi.mock('react', async (original) => ({
+  ...await original<typeof import('react')>(), ...(await import('../fixtures/react-hooks')).hookStandIns
+}))
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button' }))
 
-type Element = ReactElement<Record<string, unknown>>
 let onLinked: ReturnType<typeof vi.fn<() => void>>
 let tree: unknown
 const render = (): void => {
-  hooks.cursor = 0
-  const parts = useAixelSettings({ gameId: 'g', gameName: '녹슨 종탑', onLinked })
+  const parts = renderOnce(() => useAixelSettings({ gameId: 'g', gameName: '녹슨 종탑', onLinked }))
   tree = [parts.library, parts.details]
-  for (const effect of hooks.effects.splice(0)) effect()
 }
 const settle = async (): Promise<void> => { for (let n = 0; n < 5; n++) { await Promise.resolve(); render() } }
-const elements = (root: unknown): Element[] => Array.isArray(root) ? root.flatMap(elements)
-  : isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children)] : []
-const textOf = (root: unknown): string => Array.isArray(root) ? root.map(textOf).join('')
-  : isValidElement<Record<string, unknown>>(root) ? textOf(root.props.children) : typeof root === 'string' || typeof root === 'number' ? String(root) : ''
 const status = (): string => textOf(elements(tree).find((e) => e.props.role === 'status'))
 const details = (): string => textOf((tree as unknown[])[1])
 const pressPick = async (): Promise<void> => {
@@ -57,7 +30,7 @@ const api = {
   onChanged: () => () => undefined
 }
 beforeEach(() => {
-  hooks.slots = []; hooks.effects = []; onLinked = vi.fn()
+  resetHooks(); onLinked = vi.fn()
   vi.stubGlobal('window', { wb: api })
 })
 afterEach(() => vi.unstubAllGlobals())

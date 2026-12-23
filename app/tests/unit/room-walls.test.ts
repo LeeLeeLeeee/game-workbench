@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
-import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, roomWallPiece, surroundRoom, wallReloadProblem, type RoomWallSets } from '../../src/shared/maker/roomWalls'
+import { paintRoomWalls, resolveRoomWalls, roomWallPiece, roomWallStatus, surroundRoom, wallReloadProblem, type RoomWallSets } from '../../src/shared/maker/roomWalls'
 
 const six = { masks: { 68: 0, 17: 1, 20: 2, 65: 3, 64: 4, 1: 5 }, fallback: 3 }
 const ten = { ...six, masks: { ...six.masks, 5: 6, 80: 7, 4: 8, 16: 9 } }
@@ -28,7 +28,7 @@ it('updates adjacent pieces for framed exits and same-height walls while keeping
   const low = paintRoomWalls(high, [[2, 1]], 'gray_wall:low', wallSets)
   const first = resolveRoomWalls(low, wallSets, blank)
   expect(first.wallPieces[2][2]).toBe(3)
-  expect(roomWallFallbacks(first, wallSets)).toHaveLength(3)
+  expect(roomWallStatus(first, wallSets).fallbacks).toHaveLength(3)
   first.wallPieces[7][7] = 0
 
   const withFrame = resolveRoomWalls({ ...first, exits: [{ id: 'gate', cell: [2, 1], openFrame: 'frame' }] }, wallSets, first)
@@ -36,10 +36,10 @@ it('updates adjacent pieces for framed exits and same-height walls while keeping
   expect(withFrame.wallPieces[1][2]).toBe(-1)
   expect(withFrame.wallPieces[2][2]).toBe(5)
   expect(withFrame.wallPieces[7][7]).toBe(0)
-  expect(roomWallFallbacks(withFrame, wallSets)).toEqual([])
+  expect(roomWallStatus(withFrame, wallSets).fallbacks).toEqual([])
   const gap = resolveRoomWalls({ ...withFrame, exits: [{ id: 'gate', cell: [2, 1] }] }, wallSets, withFrame)
   expect(gap.wallPieces[2][2]).toBe(3)
-  expect(roomWallFallbacks(gap, wallSets)).toHaveLength(1)
+  expect(roomWallStatus(gap, wallSets).fallbacks).toHaveLength(1)
 })
 
 it('surrounds a fresh room with six pieces without needing a fallback', () => {
@@ -47,7 +47,7 @@ it('surrounds a fresh room with six pieces without needing a fallback', () => {
   const bordered = resolveRoomWalls(surroundRoom(blank, 'gray_wall', wallSets), wallSets, blank)
   expect(bordered.wallPieces[0][0]).toBe(2)
   expect(bordered.wallPieces[7][7]).toBe(3)
-  expect(roomWallFallbacks(bordered, wallSets)).toEqual([])
+  expect(roomWallStatus(bordered, wallSets).fallbacks).toEqual([])
 })
 
 it.each(['top-down', 'quarter'] as const)('refuses a smaller %s variant bank without altering the placed wall', (view) => {

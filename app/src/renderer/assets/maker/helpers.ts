@@ -5,7 +5,7 @@ import type { JobStep } from '../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { directionView, type DrawDirection } from '../../../shared/maker/directions'
 import { jointEndName } from '../../../shared/maker/review'
-import { ALL_STEPS, stepById, type FailureCause, type StepId } from '../../../shared/maker/steps'
+import { ALL_STEPS, type FailureCause, type StepId } from '../../../shared/maker/steps'
 import { stageLabel } from '../../../shared/maker/stages'
 import type { WeaponPose } from '../../../shared/weapon'
 
@@ -100,11 +100,6 @@ function translatedPartLabel(name: string): string | null {
   const numbers = /(?:_\d+)+$/.exec(stem)?.[0] ?? ''
   const word = partWord(stem.slice(0, stem.length - numbers.length))
   return word === null ? null : `${side}${word}${numbers.replaceAll('_', ' ')}`
-}
-
-/** Name the user's stage at each confirmation point. */
-export function gateName(id: StepId, kind?: ReadyAssetKind): string | null {
-  return stepById(id, kind).gate ? `${stageLabel(id, kind)} 확정` : null
 }
 
 const CHECK_LABELS: Readonly<Record<string, string>> = {
@@ -332,27 +327,6 @@ function pictureCheckReason(id: string, detail: string): string {
   if (id === 'palette') return detail.replace(/^팔레트 밖 (\d+)칸/, '팔레트 밖 $1픽셀')
   if (Object.hasOwn(OUTLINE_REASONS, id)) return detail.replace(/^남은 흠 (\d+)칸$/, `${OUTLINE_REASONS[id]} $1픽셀`)
   return detail
-}
-
-export function directionVerdict(checks: readonly StepCheck[], direction: DrawDirection) {
-  const review = checks.find(check => check.id === 'directionLook' && check.candidate === `07-directions/${direction}.png`)
-  const skipped = !review || review.detail === MODEL_LOOK_SKIPPED
-  const prefix = `${direction}.`
-  const { failures, warnings } = automaticChecks(checks.filter(check => check.id.startsWith(prefix)))
-  const failed = failures.length > 0
-  const passed = skipped ? warnings.length === 0 : review.severity === 'pass'
-  const reasons = failures.map(check => directionCheckDetail(check, direction))
-  if (skipped) {
-    reasons.push(...warnings.map(check => directionCheckDetail(check, direction)))
-    reasons.push(MODEL_LOOK_SKIPPED)
-  } else if (!failed) {
-    reasons.push(review.detail)
-  }
-  return {
-    text: failed ? '안 맞음' : passed ? '통과' : '주의',
-    tier: failed ? 'stopped' : passed ? 'done' : 'attention',
-    detail: reasons.filter(Boolean).join(' · ')
-  } as const
 }
 
 function checkReason(check: StepCheck, kind?: ReadyAssetKind): string {

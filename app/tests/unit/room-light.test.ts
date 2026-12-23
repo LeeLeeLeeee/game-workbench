@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import rules from '../../src/shared/maker/roomLightRules.json'
 import type { MapPicture } from '../../src/shared/maker/map'
 import { roomImage } from '../../src/shared/maker/roomGround'
-import { finishedPropSettings, isPropFix, isPropSettings, propFixProblem, propLight, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
+import { isPropFix, isPropSettings, propFixProblem, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
 import { ROOM_LIGHT_API, lightRoomImage, mixRoomLight, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
@@ -23,7 +23,7 @@ it('keeps the copied Godot addon on the shared room light constants', () => {
 
 // W60f: side rooms light their props too, as a circle (map.gd scales the PointLight2D by 1, not LIGHT_FLATTEN).
 it('lights a side room with circles and a quarter room with flat ellipses', () => {
-  const sprite = { kind: 'prop', x: 0, y: 0, width: 4, prop: { image: roomImage(4, 4), light: propLight({ color: 'white', range: 'small' }, [2, 2]) } }
+  const sprite = { kind: 'prop', x: 0, y: 0, width: 4, prop: { image: roomImage(4, 4), light: { color: '#ffffff', radius: 64, at: [2, 2] as [number, number] } } }
   const [side] = roomLights([sprite], 'side')
   const [quarter] = roomLights([sprite])
   expect(side.flatten).toBe(1)
@@ -46,7 +46,7 @@ it('dims a room and lights a flat ellipse around a light prop', () => {
   expect(lightRoomImage(floor, 0, 0, [], 100)).toBe(floor)
   const dim = lightRoomImage(floor, 0, 0, [], 50)
   expect([...dim.data.subarray(0, 4)]).toEqual([100, 50, 20, 255])
-  const sprite = { kind: 'prop', x: 0, y: 0, width: 4, prop: { image: roomImage(4, 4), light: propLight({ color: 'white', range: 'small' }, [2, 2]) } }
+  const sprite = { kind: 'prop', x: 0, y: 0, width: 4, prop: { image: roomImage(4, 4), light: { color: '#ffffff', radius: 64, at: [2, 2] as [number, number] } } }
   // Door frames on show give their light too (W6-B review P2-8); walls and actors never do.
   expect(roomLights([{ ...sprite, kind: 'exit' }])).toHaveLength(1)
   expect(roomLights([{ ...sprite, kind: 'wall' }])).toEqual([])
@@ -291,14 +291,4 @@ it.each([10, 55, 70, 100])('keeps all channel values byte-for-byte with no light
   for (let value = 0; value < 256; value++) image.data.set([value, 255 - value, value, 255], value * 4)
   const expected = image.data.map((value, i) => i % 4 === 3 ? value : Math.round(255 * (value / 255 * (brightness / 100))))
   expect(lightRoomImage(image, 0, 0, [], brightness).data).toEqual(expected)
-})
-
-it('checks a finishing fix against the light the last finishing run made, not only the request', () => {
-  const settings = { footprint: [1, 1] as [number, number], tileSize: 16, heightAllowance: 2, shadow: false, view: 'quarter' as const }
-  const lit = finishedPropSettings(settings, { anchor: [8, 48], light: { color: '#ffffff', radius: 64, at: [8, 4] } })
-  expect(lit.light).toEqual({ color: 'white', range: 'small' })
-  expect(propFixProblem(lit, { light: [8, 6] })).toBeNull()
-  // Turned off on the finishing screen: the saved prop.json has no light even though the request had one.
-  expect(finishedPropSettings({ ...settings, light: { color: 'warm', range: 'large' } }, { anchor: [8, 48] }).light).toBeUndefined()
-  expect(finishedPropSettings(settings, null)).toBe(settings)
 })
