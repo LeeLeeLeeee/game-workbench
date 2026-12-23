@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { playRooms } from '../../src/main/maker/playRooms'
 import { createBlankRoom, importRoomPicture, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
-import { gameMainScene } from '../../src/main/maker/roomMainScene'
+import { startSceneOf } from '../../src/main/maker/roomMainScene'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { tileImage } from '../fixtures/aixel-tiles'
 import { registeredRoomPath } from '../fixtures/rooms'
@@ -52,7 +52,7 @@ it('puts two linked rooms in at once, then only the one that changed', () => {
   expect(playRooms(game, scripts, undefined, { room: b })).toMatchObject({ ok: true, scene: `res://generated/rooms/${b}/published.tscn`, notes: [], rooms: [{ room: b, version: 2 }],
     opened: { room: { inGame: true, versions: { inGame: 2 } } } })
   expect(files(registeredRoomPath(game, a))).toEqual(before)
-  expect(gameMainScene(game)).toBe(`res://generated/rooms/${a}/published.tscn`)
+  expect(startSceneOf(game)).toBe(`res://generated/rooms/${a}/published.tscn`)
 })
 
 it.each(['map.json', 'map-ground.png'])('puts no room in when %s of one was edited in the game', (file) => {

@@ -12,7 +12,6 @@ import { registrationPath } from './assets/registrationOutput'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
 import type { AgentOrchestrator } from './agents/orchestrator'
 import { readPalette } from './assets/scan'
-import { readCharacterMotions, saveCharacterMotions } from './characterMotions'
 import type { MainContext } from './context'
 import { handle } from './context'
 import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from './gameExport'
@@ -673,14 +672,6 @@ export function registerConfigIpc(
     }
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
     return { changed: true, ...(status === 'custom' && { note: '이 게임에는 배율 설정이 없어 창만 이 크기로 열리고 그림은 커지지 않습니다.' }) }
-  })
-
-  handle('getCharacterMotions', (gameId) => readCharacterMotions(getGame(gameId).path))
-
-  handle('saveCharacterMotions', (gameId, expectedPath, names) => {
-    const game = getGame(gameId)
-    if (game.path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
-    return saveCharacterMotions(game.path, names)
   })
 
   handle('setGameGenre', (gameId, genre) => {

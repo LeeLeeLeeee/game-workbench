@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { trialLayout } from '../../src/renderer/assets/play/newSkillLayout'
 import { hurtList, initialRange, withHurtEdit } from '../../src/renderer/skills/RangeEditor'
 import { firstHitFrame, type HitTarget } from '../../src/renderer/skills/skillSweep'
 import { receivedHurt } from '../../src/renderer/skills/AgentBoxProposal'
 import type { MotionView } from '../../src/shared/types'
 import { DEFAULT_HURTBOX, defaultHurtbox, facingBack, firstContact, hurtAt } from '../../src/renderer/skills/skillRange'
-import { deliveryOf } from '../../src/shared/arena'
 import { contactPoint, rectangle } from '../../src/shared/arenaGeometry'
 import type { CombatBox } from '../../src/shared/combat'
 import { TOP_HURTBOX } from '../../src/shared/play/types'
 import { attackBoxToFeet, defaultAttackBox, drawnAtBodyHeight, hurtBoxToFeet, newSkill, withDelivery, type SkillFile } from '../../src/shared/playAssets'
 
 // W8-H1: in a top (quarter) view a box is a floor footprint at the feet, not a height on the body. The app's defaults,
-// the skill screen's contact line and the first-skill trial follow the game's judgement (W8-H0, G-012, G-014).
+// the skill screen's contact line follow the game's judgement (W8-H0, G-012, G-014).
 
 /** The game's judgement for a target standing `distance` px straight ahead, facing back (arenaCombat and combat.gd). */
 function gameTouches(box: CombatBox, hurt: CombatBox, distance: number): boolean {
@@ -112,7 +110,7 @@ describe('top-view attack and hurt boxes', () => {
     expect(side(hurtBoxToFeet({ x: -12, y: -31, width: 24, height: 30 }), -50)).toBe(false)
   })
 
-  it('uses the feet default for a target with no hurt box, from the editor to the trial', () => {
+  it('uses the feet default for a target with no hurt box, in the editor', () => {
     expect(defaultHurtbox('top')).toEqual(TOP_HURTBOX)
     expect(defaultHurtbox()).toEqual(DEFAULT_HURTBOX)
     expect(hurtAt(undefined, 0, 'top')).toEqual([{ box: TOP_HURTBOX, fallback: true }])
@@ -137,14 +135,5 @@ describe('top-view attack and hurt boxes', () => {
     }
     expect(hits).toBeGreaterThan(100)
     expect(misses).toBeGreaterThan(100)
-  })
-
-  it('stands the first-skill trial’s targets in and out of reach with the feet boxes', () => {
-    const skill = newSkill('new', '시험', 'actor', 'attack', 8, 4, 'melee', 'top')
-    const layout = trialLayout(skill, deliveryOf(skill)!, { frameWidth: 80, frameHeight: 64 }, null, 200, 'top')
-    expect(layout.attacks).toEqual([{ x: 8, y: -14, width: 24, height: 28 }])
-    expect(layout.targets.map((target) => target.hit)).toEqual([true, false])
-    // The side trial would have stood the body box at body height, where the game never touches it.
-    for (const target of layout.targets) expect(gameTouches(layout.attacks[0], TOP_HURTBOX, target.foot)).toBe(target.hit)
   })
 })

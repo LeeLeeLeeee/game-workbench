@@ -10,7 +10,6 @@ import { PaletteColors } from '../ui/PaletteColors'
 import { useSaveQueue } from '../wb/useSaveQueue'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
-import { CharacterMotionSettings } from './CharacterMotionSettings'
 import { ExportExclusions } from './ExportExclusions'
 import { GameExport } from './GameExport'
 import { profileWriteText, useAixelSettings } from './AixelSettings'
@@ -468,7 +467,6 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
             ? <p className="field-help wide">게임 화면 {view.ownScreen.join(' × ')}px</p>
             : view.screen && <p className="field-help wide">게임 화면 {view.screen.width} × {view.screen.height}px · {view.screen.scale}배</p>}
           {!help && tab === 'game' && <GameConnectionSettings key={gameId} gameId={gameId} />}
-          <CharacterMotionSettings key={gameId + ':' + view.path} gameId={gameId} path={view.path} />
           <div className="field wide">
             <label htmlFor={`${id}-folder`} className="field-label">
               게임 폴더 <span className="field-required">필수</span>

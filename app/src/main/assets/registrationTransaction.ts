@@ -7,6 +7,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { directoryExists } from '../infra/pathGuard'
+import { CHARACTER_SETTINGS_FILE } from '../../shared/characterSettings'
 import { isMapPictureFile } from '../../shared/maker/map'
 import { isEffectLayerPath } from '../../shared/playAssets'
 import { isPropLayerPath } from '../../shared/maker/prop'
@@ -115,7 +116,9 @@ function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalF
       !Object.hasOwn(record.aixelTransactionFiles, file.path) || !validHash(file.after) ||
       record.aixelTransactionFiles[file.path] !== file.after) return false
   return file.path === maker + '/pictures/' + file.after + '.png' ||
-    (record.kind === 'character' && file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)))
+    (record.kind === 'character' && (file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)) ||
+      // Only the motion names in it follow an import, so there is always one before.
+      file.path === CHARACTER_SETTINGS_FILE && file.before !== null))
 }
 
 function aixelEffectFile(record: RegistrationV2, maker: string, file: JournalFile) {
@@ -878,13 +881,13 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     const parent = dirname(target)
     checkParents(game, publishParents)
     createTargetFolder(parent)
-    const folder = registrationPath(game, parent)
     checkParents(game, publishParents)
     const staged = publicationSlot(work, index, file)
     checkHash(game, staged, file.after)
     if (index === 0) verify()
-    linkSync(registrationPath(game, staged).path, registrationPath(game, target).path)
-    syncFile(folder.path)
+    const published = registrationPath(game, target).path
+    linkSync(registrationPath(game, staged).path, published)
+    syncFile(dirname(published))
   }
   checkpoint?.('after-publish')
   checkpoint?.('before-commit')

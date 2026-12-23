@@ -1,4 +1,5 @@
 import { AssetRoleSelect } from './AssetRoleSelect'
+import { CharacterScreen } from './character/CharacterScreen'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
 import { DIRECTION_LABELS, characterMotionSummary, directionReference, isBasePicture, missingMotionDirectionsNotice } from '../../shared/animation'
@@ -7,7 +8,7 @@ import { errorText, isEditableTarget, positiveInt } from '../input'
 import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from './aixel/entry'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget } from '../ui/decisionKeys'
-import { ASSET_KINDS } from '../../shared/maker/kinds'
+import { ASSET_KINDS, isCharacter } from '../../shared/maker/kinds'
 import { combatMotionLine } from '../motionUse'
 import { RenameDialog } from './maker/MakerActions'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, staticFileLabel, useStaticState, type StaticView } from './StaticAssetPreview'
@@ -59,6 +60,9 @@ interface AssetsTabProps {
   onMigration?: () => void
   /** `at`: the motion, cut and side tab shown, to come back to (W99 g3). */
   onAixelImport?: (assetId: string | null, at?: AssetLocation) => void
+  onShowCharacter?: (name: string) => void
+  onOpenSkill?: (id: string, character: string) => void
+  onRequestMotion?: RequestMotion
   /** W60d: the asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
   onRoomShown?: () => void
 }
@@ -79,7 +83,7 @@ function supportsEquipment(view: CharacterView): boolean {
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration, onRoomShown }: AssetsTabProps) {
+export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration, onRoomShown, onShowCharacter, onOpenSkill, onRequestMotion }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -87,6 +91,8 @@ export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, 
   const [weapons, setWeapons] = useState<WeaponItem[] | null>(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  /** 「그림 살피기」 of a character, on this motion: its frames, checks and colours. Null: its stage. */
+  const [inspected, setInspected] = useState<AssetLocation | null>(initialLocation ?? null)
 
   const loadList = useCallback(async () => {
     try {
@@ -147,11 +153,17 @@ export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, 
   if (list && list.characters.length === 0) return frame(<p className="caption">등록 에셋을 찾을 수 없습니다.</p>)
   if (error) return frame(<p role="alert">{error}</p>)
   if (!list || !character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
+  const isStage = isCharacter(character) && character.motions.some((motion) => !motion.unregistered)
+  if (isStage && !inspected && !(registrationMigrated && character.name === initialCharacter)) return <CharacterScreen key={JSON.stringify([gameId, character.name])} gameId={gameId}
+    character={character} characters={list.characters} backLabel={backLabel} onBack={onLibrary} onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
+    onInspect={(motion) => setInspected({ name: character.name, motion: motion ?? '', frame: 0 })} onShow={onShowCharacter ?? setSelected} onOpenSkill={onOpenSkill && ((id) => onOpenSkill(id, character.name))}
+    onRequestMotion={onRequestMotion} onAixelImport={onAixelImport && ((assetId) => onAixelImport(assetId))} onMigration={onMigration}
+    onGym={(motion) => onGym({ name: character.name, motion, frame: 0 })} />
   return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} weapons={weapons}
-    registeredAssets={list.characters} initialLocation={initialLocation ?? null}
+    registeredAssets={list.characters} initialLocation={isStage ? inspected : initialLocation ?? null}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
-    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onAixelImport={onAixelImport} onMigration={onMigration} />
+    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={isStage ? () => setInspected(null) : onLibrary} backLabel={isStage ? '캐릭터 무대' : backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onAixelImport={onAixelImport} onMigration={onMigration} />
 }
 
 /** A failing check's words for the 상태 한 줄: how many fail across the asset, then the first one. */

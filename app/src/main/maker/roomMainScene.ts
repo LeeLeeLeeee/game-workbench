@@ -116,9 +116,6 @@ export function adoptPublishedRoomScene(game: string, room: string): boolean {
   return true
 }
 
-/** The scene Godot's ▶ starts, or null without one. */
-export const gameMainScene = (game: string): string | null => readMainScene(game)?.current ?? null
-
 /** The user set the main scene themselves: the app asks before it changes that. */
 export const mainSceneChosen = (game: string): boolean => {
   const main = readMainScene(game)
@@ -131,6 +128,16 @@ export function gameStartRoom(game: string): { room: string; version?: number } 
     const current = readMainScene(game)?.current
     return current ? sceneRoom(current) : null
   } catch { return null }
+}
+
+export function startSceneOf(game: string): string | null {
+  try { return readMainScene(game)?.current ?? null } catch { return null }
+}
+
+/** The start scene when it is not a room of this app; null for a new game without one. */
+export function codeStartScene(game: string): string | null {
+  const current = startSceneOf(game)
+  return current !== null && !sceneRoom(current) ? current : null
 }
 
 /**

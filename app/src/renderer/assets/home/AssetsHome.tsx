@@ -190,9 +190,19 @@ export function useThumb(gameId: string, source: 'make' | 'registered', name: st
   return thumb
 }
 
-function Thumb({ sheet, label }: { sheet: SpriteSheet | null; label: string }) {
+/** Kinds that stand in a room, where one asset's height means something beside another's. */
+const HEIGHT_KINDS: readonly ReadyAssetKind[] = ['character', 'item', 'prop']
+/** Every card's height line has this one scale, so lines compare across cards: 264 cells is the full 88 px. */
+const HEIGHT_LINE = { pxPerCell: 1 / 3, max: 88 }
+
+function HeightLine({ cells }: { cells: number }) {
+  const height = Math.max(1, Math.round(cells * HEIGHT_LINE.pxPerCell))
+  return <span className="ah-height"><i data-cut={height > HEIGHT_LINE.max || undefined} style={{ height: Math.min(height, HEIGHT_LINE.max) }} />{cells}px</span>
+}
+
+function Thumb({ sheet, label, height }: { sheet: SpriteSheet | null; label: string; height?: number }) {
   const bitmap = useSheetBitmap(sheet?.image ?? null)
-  return <span className="ah-thumb" aria-hidden="true">{sheet ? <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 116)} /> : <span className="ah-placeholder">{label.slice(0, 1)}</span>}</span>
+  return <span className="ah-thumb" aria-hidden="true">{sheet ? <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 116)} /> : <span className="ah-placeholder">{label.slice(0, 1)}</span>}{height ? <HeightLine cells={height} /> : null}</span>
 }
 
 /** W96 clip: the card's one task line puts the next step first, so a long state (changed materials) is what gets cut. */
@@ -219,8 +229,9 @@ function MakeCard({ gameId, row, onOpen }: { gameId: string; row: MakeOverviewRo
 function RegisteredCard({ gameId, row, aixel, onOpen }: { gameId: string; row: RegisteredOverviewRow; aixel?: number; onOpen: () => void }) {
   const thumb = useThumb(gameId, 'registered', row.name, '')
   const kind = kindLabel(row.kind)
-  return <button type="button" className="ah-card" data-state="registered" data-card={`registered:${row.name}`} title={`${row.title} · ${kind} · ${row.detail}`} onClick={onOpen}>
-    <Thumb sheet={thumb} label={kind} />
+  const height = HEIGHT_KINDS.includes(row.kind) ? thumb?.drawnHeight : undefined
+  return <button type="button" className="ah-card" data-state="registered" data-card={`registered:${row.name}`} title={`${row.title} · ${kind} · ${row.detail}${height ? ` · 그림 높이 ${height}px` : ''}`} onClick={onOpen}>
+    <Thumb sheet={thumb} label={kind} height={height} />
     <span className="ah-name">{row.title}</span>
     <span className="ah-meta"><span className="caption">{kind} · {row.detail}</span>{row.reviews > 0 && <b className="ah-state">새 동작 확인 {row.reviews}</b>}
       {aixel !== undefined && <b className="ah-state">aixel {aixelBundleLabel(aixel)}</b>}

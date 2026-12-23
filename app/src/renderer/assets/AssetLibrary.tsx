@@ -21,7 +21,7 @@ const HELP: ScreenHelp = {
 }
 
 interface Props {
-  /** 새 스킬. Effects and paths are made in aixel. */
+  /** 새 스킬: opens a character's stage. Effects and paths are made in aixel. */
   onNew: () => void
   /** 자유 실험, a hit-feel trial on any registered actors without a skill file. */
   onFree?: () => void

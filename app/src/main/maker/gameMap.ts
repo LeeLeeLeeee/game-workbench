@@ -10,7 +10,7 @@ import { registeredAssets } from '../assets/scan'
 import { writeJsonAtomic } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { editMapRoom, incomingRoomLinks, mapRooms } from './roomEditor'
-import { gameMainScene, mainSceneChosen, sceneRoom } from './roomMainScene'
+import { mainSceneChosen, sceneRoom, startSceneOf } from './roomMainScene'
 
 const FILE = 'workbench-rooms.json'
 /** Shown for a room that has no size yet. */
@@ -64,7 +64,7 @@ export function readGameMap(game: string, screen: Point): GameMap {
     },
     ...(picture && { picture }), ...(problem && { problem })
   }))
-  const scene = (() => { try { return gameMainScene(game) } catch { return null } })()
+  const scene = startSceneOf(game)
   const main = scene === null ? null : sceneRoom(scene)?.room
   const pending = saved.start !== undefined && saved.start !== main && rooms.some(({ name }) => name === saved.start) ? saved.start : undefined
   // Without a main scene the first 「해 보기」 starts in a room that has the hero.
@@ -238,7 +238,7 @@ function edit(game: string, map: GameMap, request: Exclude<GameMapEdit, { kind: 
         room(request.room, (placement) => { placement.actors = placement.actors.filter(({ tag }) => tag !== 'player') })
         return changes
       case 'start': {
-        const scene = gameMainScene(game)
+        const scene = startSceneOf(game)
         const moves = map.start?.room !== request.room
         if (moves && scene !== null && mainSceneChosen(game) && !request.replaceChosen) return { chosen: scene }
         const from = map.start?.room

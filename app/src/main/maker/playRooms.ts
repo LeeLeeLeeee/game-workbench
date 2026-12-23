@@ -6,7 +6,7 @@ import { registeredDirectory } from '../assets/transfer'
 import { readMakeDisplayName } from './management'
 import { changedRoom, currentRoomVersion, mapRooms, publishRoom, recordRoomInGame, writeRegisteredRoomScene } from './roomEditor'
 import { clearPendingStart, pendingStartRoom } from './gameMap'
-import { adoptPublishedRoomScene, gameMainScene, publishedRoomScene, sceneRoom, setGameStartRoom } from './roomMainScene'
+import { adoptPublishedRoomScene, publishedRoomScene, sceneRoom, setGameStartRoom, startSceneOf } from './roomMainScene'
 import { refreshInstalledRoomRuntime } from './roomRuntime'
 import { createMakeStore } from './store'
 
@@ -79,13 +79,13 @@ export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, o
       clearPendingStart(game)
     }
     // The start room first: it may still name an old tried scene of itself. Without one, the room with the hero.
-    const start = sceneRoom(gameMainScene(game) ?? '')?.room ??
+    const start = sceneRoom(startSceneOf(game) ?? '')?.room ??
       mapRooms(game).find(({ name, layout }) => playable.includes(name) && layout?.actors.some(({ tag }) => tag === 'player'))?.name
     for (const room of [...playable.filter((room) => room === start), ...(from && playable.includes(from) ? [from] : []), ...playable]) {
       if (adoptPublishedRoomScene(game, room)) break
     }
     if (open?.scene && skip.includes(open.room)) return { ok: true, scene: open.scene, rooms, notes }
-    const scene = from ? publishedRoomScene(from) : gameMainScene(game)
+    const scene = from ? publishedRoomScene(from) : startSceneOf(game)
     if (!scene || !playable.length) return { ok: false, message: '게임에 넣을 수 있는 방이 없습니다.', stopped, rooms }
     const shown = sceneRoom(scene)?.room
     const problem = shown && !rooms.some(({ room }) => room === shown) && writeRegisteredRoomScene(game, shown, scripts)

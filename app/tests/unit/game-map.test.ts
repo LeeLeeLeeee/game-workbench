@@ -8,7 +8,7 @@ import { sha256File } from '../../src/main/infra/jsonStore'
 import { editGameMap, readGameMap } from '../../src/main/maker/gameMap'
 import { playRooms } from '../../src/main/maker/playRooms'
 import { createBlankRoom, openRoom, roomViewport } from '../../src/main/maker/roomEditor'
-import { gameMainScene } from '../../src/main/maker/roomMainScene'
+import { startSceneOf } from '../../src/main/maker/roomMainScene'
 import { arrangeRooms, freePlace, returnsTo, screenStops, type GameMapEdit, type GameMapRoom } from '../../src/shared/maker/gameMap'
 import { copyRoomExample, readPlacement } from '../fixtures/rooms'
 
@@ -129,7 +129,7 @@ it('moves the start to another room, from the next 해 보기 on', () => {
   expect(readPlacement(game, b)).toMatchObject({ actors: [{ asset: 'hero', at: [120, 240], tag: 'player' }], feet: { hero: [6, 12] } })
   expect(readFileSync(join(game, 'project.godot'), 'utf8')).toBe(project)
   expect(playRooms(game, scripts)).toMatchObject({ ok: true, scene: `res://generated/rooms/${b}/published.tscn` })
-  expect(gameMainScene(game)).toBe(`res://generated/rooms/${b}/published.tscn`)
+  expect(startSceneOf(game)).toBe(`res://generated/rooms/${b}/published.tscn`)
   expect(read().start).toEqual({ room: b })
   // Moved back before trying it: nothing waits.
   edit({ kind: 'start', room: a })
@@ -146,7 +146,7 @@ it('asks before it replaces a main scene the user set', () => {
   expect(files()).toEqual(before)
   expect(edit({ kind: 'start', room, replaceChosen: true }).start).toEqual({ room, pending: true })
   expect(playRooms(game, scripts)).toMatchObject({ ok: true, notes: [] })
-  expect(gameMainScene(game)).toBe(`res://generated/rooms/${room}/published.tscn`)
+  expect(startSceneOf(game)).toBe(`res://generated/rooms/${room}/published.tscn`)
 })
 
 it('keeps unknown names in workbench-rooms.json and leaves a broken one alone', () => {

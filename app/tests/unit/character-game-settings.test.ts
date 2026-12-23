@@ -1,0 +1,59 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { readCharacterGame, saveCharacterSettings } from '../../src/main/characterSettings'
+
+let game: string
+let file: string
+
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'wb-character-settings-'))
+  file = join(game, 'workbench-characters.json')
+})
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+it('makes no file for a game where nothing is set', () => {
+  expect(readCharacterGame(game, 'hunter')).toMatchObject({ settings: {}, problem: null, codeStart: null })
+  expect(saveCharacterSettings(game, 'hunter', {})).toEqual({ ok: true })
+  expect(existsSync(file)).toBe(false)
+})
+
+it('writes only the changed values of one character and takes them back out', () => {
+  writeFileSync(file, JSON.stringify({ version: 1, note: 'mine', characters: { giant: { hp: 20, later: 1 } } }))
+  expect(saveCharacterSettings(game, 'hunter', { hp: 7, keys: { Shift: 'roll' } })).toEqual({ ok: true })
+  expect(readCharacterGame(game, 'hunter').settings).toEqual({ hp: 7, keys: { Shift: 'roll' } })
+  expect(saveCharacterSettings(game, 'giant', {})).toEqual({ ok: true })
+  expect(saveCharacterSettings(game, 'hunter', {})).toEqual({ ok: true })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, note: 'mine', characters: { giant: { later: 1 } } })
+})
+
+it('says why and keeps the file when it cannot be read', () => {
+  for (const text of ['{"version":2,"characters":{}}', '{broken']) {
+    writeFileSync(file, text)
+    expect(readCharacterGame(game, 'hunter')).toMatchObject({ settings: {}, problem: expect.any(String) })
+    expect(saveCharacterSettings(game, 'hunter', { hp: 7 })).toMatchObject({ ok: false })
+    expect(readFileSync(file, 'utf8')).toBe(text)
+  }
+})
+
+it('refuses a value the game would not read', () => {
+  expect(saveCharacterSettings(game, 'hunter', { hp: 0 })).toMatchObject({ ok: false })
+  expect(existsSync(file)).toBe(false)
+})
+
+it('names the start scene only when the game starts in one this app did not make', () => {
+  const start = (scene: string) => writeFileSync(join(game, 'project.godot'), `[application]\nrun/main_scene="${scene}"\n`)
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="new"\n')
+  expect(readCharacterGame(game, 'hunter').codeStart).toBeNull()
+  start('res://generated/rooms/lake/published.tscn')
+  expect(readCharacterGame(game, 'hunter').codeStart).toBeNull()
+  start('res://scenes/main.tscn')
+  expect(readCharacterGame(game, 'hunter').codeStart).toBe('res://scenes/main.tscn')
+})
+
+it('gives the game-wide motion names written earlier', () => {
+  mkdirSync(game, { recursive: true })
+  writeFileSync(join(game, 'workbench-character-motions.json'), JSON.stringify({ version: 1, names: { hit: '비틀림' } }))
+  expect(readCharacterGame(game, 'hunter').motionNames).toMatchObject({ move: '걷기', hit: '비틀림' })
+})

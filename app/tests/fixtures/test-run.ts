@@ -8,7 +8,7 @@ import { join } from 'node:path'
  * never overwrites an earlier run's pictures and two runs never mix.
  */
 export const CAPTURE_DIRS = [
-  'AIXEL_SHOTS', 'QUARTER_WALL_SHOTS', 'RFROOM_SHOTS', 'ROOMUI_SHOTS', 'TOP_WALL_SHOTS', 'W85GW_SHOTS', 'WB_CAPS',
+  'AIXEL_SHOTS', 'QUARTER_WALL_SHOTS', 'RFROOM_SHOTS', 'ROOMUI_SHOTS', 'TOP_WALL_SHOTS', 'W154_SHOTS', 'W85GW_SHOTS', 'WB_CAPS',
   'WB_FLOW2_CAPS', 'WB_SHOTS', 'WB_TOP_WALL_CAPTURES', 'WB_W156_SHOTS', 'WB_W2_SHOTS', 'WROOM_SHOTS'
 ] as const
 

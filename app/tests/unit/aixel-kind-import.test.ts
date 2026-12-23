@@ -656,6 +656,15 @@ it('requires a palette for a held item and an effect with multiple frames', () =
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('제작 팔레트가 필요합니다') })
 })
 
+it('installs a multi-cut 2D drawing without a palette, with its cuts, times and anchor', () => {
+  const cuts = { ...sheet(512, 5), frameHeight: 512, durations: [90, 60, 120, 90, 200], loop: false, anchor: { x: 256, y: 400 }, display: 'smooth' }
+  publish('effect', 1, { 'asset.json': data({ version: 1, kind: 'effect' }), 'effect.json': data({ sheet: cuts }), 'sheet.png': image(512 * 5, 512) })
+  const { dir } = importAixelBundle(bundle, game)
+  expect(read(join(game, dir, 'effect.json')).layers[0].sheet).toEqual(cuts)
+  publish('effect', 2, { 'asset.json': data({ version: 1, kind: 'effect' }), 'effect.json': data({ sheet: { ...cuts, frameCount: 4, durations: [90, 90, 90, 90] } }), 'sheet.png': image(512 * 5, 512) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('프레임 크기와 수') })
+})
+
 it('installs and updates the bundle display without changing the other effect layers', () => {
   const publishDisplay = (version: number, display: string) => publish('effect', version, {
     'asset.json': data({ version: 1, kind: 'effect' }),

@@ -44,17 +44,8 @@
 .pa-ref-head b { font-size: 13px; font-weight: 500; }
 .pa-ref-body { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
 .pa-flip { align-self: end; height: 28px; }
-.pa-new { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
 .al-thumb-dark { background: #0b0f15; }
 
-/* S1 새 스킬: 공격 방식이 첫 선택. 고름 표시는 선택과 관계없이 너비를 차지한다. */
-.pa-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.pa-way { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 36px; padding: 10px 12px; border: 1px solid var(--graphite); border-radius: 10px; background: transparent; color: var(--white); text-align: left; cursor: pointer; }
-.pa-way b { font-size: 13px; font-weight: 600; }
-.pa-way-picked { visibility: hidden; white-space: nowrap; }
-.pa-way[aria-checked='true'] .pa-way-picked { visibility: visible; }
-.pa-way[aria-checked='true'] { border-color: var(--white); background: var(--charcoal); }
-@media (max-width: 1023px) { .pa-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* S5 스킬 표(스킬·이펙트 목록의 '목록' 보기). 줄 높이 40px 고정, 입력칸 열만 입력칸 모양, 계산 열은 글자. 색으로 상태를 말하지 않음. */
 /* W96 clip: below the width every column needs (input digits, header words, the 이름 정하기 button) only the table scrolls sideways. */
@@ -85,38 +76,7 @@
 .st-problem { color: var(--white); }
 .st-foot { min-height: 18px; margin: 0; color: var(--white); }
 
-/* 새 스킬 (ux-redesign Skill-New.dc.html): 화면 머리, the form with the first trial layout under it, 옆 패널 만든 뒤. */
-.pa-new-screen { flex: 1; min-width: 0; height: calc(100vh - 44px); display: flex; flex-direction: column; overflow: hidden; }
-.pa-new-body { flex: 1; min-height: 0; display: flex; }
-.pa-new-form { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 20px; }
-.pa-new-form > .pa-new { flex: 1; min-height: 0; max-width: none; }
-.pa-step { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 14px; font-weight: 600; }
-.pa-step > span { color: var(--fog); font-weight: 400; }
-.pa-trio.pa-trio-name { grid-template-columns: minmax(0, 220px) minmax(0, 220px) minmax(0, 1fr); gap: 12px; }
-.pa-trio-name .xp-field { display: flex; flex-direction: column; gap: 6px; }
-.pa-new-delivery { min-height: 52px; }
-.pa-preview { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; border-radius: 10px; background: var(--charcoal); overflow: hidden; }
-.pa-preview-bar { margin: 0; padding: 10px 14px; color: var(--fog); font-size: 12px; }
-.pa-preview-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.pa-preview-stage canvas { max-width: 100%; max-height: 100%; }
-.pa-after { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
-.pa-after li { display: flex; align-items: baseline; gap: 10px; }
-.pa-after li > span:last-child { margin-left: auto; color: var(--fog); }
-.pa-after-n { width: 14px; color: var(--fog); text-align: right; }
-.pa-new-body > .side-panel { width: 360px; }
 
-.pa-trial { background: #0b0f15; }
-.pa-trial svg { display: block; }
-.pa-trial image { image-rendering: pixelated; }
-.pa-trial line, .pa-trial rect, .pa-trial circle, .pa-trial path { vector-effect: non-scaling-stroke; }
-.pa-floor { stroke: var(--iron); }
-.pa-dash, .pa-wall { stroke: var(--pearl); stroke-width: 4px; }
-.pa-flight { stroke: var(--pearl); fill: var(--pearl); }
-.pa-flight line:first-child { stroke-dasharray: 5 4; }
-.pa-area { fill: var(--iron); stroke: var(--pearl); }
-.pa-attack-box { fill: none; stroke: var(--white); stroke-width: 2px; }
-.pa-target-boxes { fill: none; stroke: var(--fog); }
-.pa-foot { fill: none; stroke: var(--white); }
 
 .pa-effect-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pa-effect-picker .pa-row { flex: 1 1 160px; }

@@ -116,7 +116,7 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
       <div className="guide-routes" aria-label="하고 싶은 작업">
         <button type="button" onClick={() => setTopic('make')}><b>aixel에서 그림 만들기</b><span>aixel에서 게임에 보내기 → 에셋 → aixel에서 가져오기</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('motion')}><b>동작 확인·추가</b><span>에셋 → 캐릭터 카드 → 동작 · 컷이 하는 일</span><span aria-hidden="true">→</span></button>
-        <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>aixel에서 이펙트 만들기 → aixel에서 가져오기 → 새 스킬</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>aixel에서 이펙트 만들기 → aixel에서 가져오기 → 캐릭터 무대에서 키에 놓기</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('gym')}><b>타격감 다듬기</b><span>스킬 화면 → 에이전트와 다듬기 → 스킬에 반영</span><span aria-hidden="true">→</span></button>
       </div>
       <p className="caption">게임 없음 → 위 게임 선택의 「게임 추가…」</p>
@@ -152,7 +152,7 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
       <p className="guide-lead">이펙트 = 여러 스킬이 다시 쓰는 모양 · 스킬 = 공격 동작 + 맞는 순간 + 이펙트</p>
       <Walkthrough steps={[
         { title: '이펙트 가져오기', screen: 'effect', action: 'aixel에서 이펙트 만들기 → 게임에 보내기 → 에셋 → “aixel에서 가져오기”', result: '“스킬·이펙트” 목록에 나옴 · 모양 고치기는 aixel에서 고쳐 다시 보내기' },
-        { title: '스킬에 연결', screen: 'skill', action: '“새 스킬” → 공격 방식·캐릭터·동작 → “스킬 만들기” → 옆 “값” 탭: 모든 값 › 발동에서 맞는 컷, “붙인 이펙트” → “이펙트 붙이기”', result: '공격 동작의 어느 순간, 어느 위치에 이펙트가 나올지 정해짐' },
+        { title: '스킬에 연결', screen: 'skill', action: '에셋 → 캐릭터 → 동작을 키나 거리 띠에 끌어 놓으면 스킬이 생김 → 그 스킬을 눌러 “스킬 열기” → 옆 “값” 탭: 모든 값 › 발동에서 맞는 컷, “붙인 이펙트” → “이펙트 붙이기”', result: '공격 동작의 어느 순간, 어느 위치에 이펙트가 나올지 정해짐' },
         { title: '맞혀 보기', screen: 'skill-preview', action: '“앱에서 미리 보기”로 공격자와 피격자 재생 · “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봄', result: '타격 정지·밀림·피해량은 “값” 탭에서 바로 · 에이전트에게 맡기려면 “에이전트” 탭 · 앱 미리보기는 실제 충돌 계산 아님, 실제 판정은 “Godot 검사”와 “맵에서 싸워 보기”' }
       ]} />
       <Section title="저장한 것들은 이렇게 연결됩니다"><SkillDiagram /></Section>

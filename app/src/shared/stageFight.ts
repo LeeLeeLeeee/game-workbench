@@ -1,0 +1,266 @@
+import { stepCombatArena } from './arenaCombat'
+import { createArena, type ArenaRules, type ArenaState } from './arena'
+import { attackAt, attacksAt, type CharacterSettings, type FighterStats, type FighterTag } from './characterSettings'
+import { motionMs, plainAttacks, skillReach, type StageMotion } from './characterStage'
+import { deliveryOf } from './play/combatPrimitives'
+import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaInput, type ArenaScene, type CombatView, type SkillFile } from './play/types'
+import { attackBoxToFeet, drawnAtBodyHeight } from './playAssets'
+
+// The character screen's stage: one hero and one enemy on a flat floor, stepped a millisecond at a time. Hits, dashes and
+// shots are stepCombatArena, as in the skill screen; walking and choosing an attack follow side_fight.gd, side_body.gd and
+// player_life.gd, whose numbers are named here.
+
+const PATROL_TILES = 2
+const SAME_HEIGHT_TILES = 1.5
+const REST_MS = 600
+const SAFE_MS = 1000
+const DOWN_MS = 2500
+const JUMP_CELLS = 3.25
+const RISE_SECONDS = 0.4
+const FALL_CELLS = 20
+const EDGE = 12
+const OPEN_TOP = -100000
+
+export interface StageFighter {
+  tag: FighterTag
+  settings: CharacterSettings
+  stats: FighterStats
+  skills: SkillFile[]
+  motions: StageMotion[]
+  /** How this body is hit (arenaRules of its view). */
+  rules: ArenaRules
+  /** How long its own pictures of landing, being hit and falling take; 0 without one. */
+  lengths: { land: number; hit: number; defeat: number }
+}
+
+/** `auto` goes by itself, beside whatever the keys do. */
+export interface StageCast { auto: boolean; skill: SkillFile; durations: number[]; scene: ArenaScene; state: ArenaState; fired: boolean }
+export interface StageBody {
+  fighter: StageFighter
+  x: number
+  /** 0 on the floor, less in the air. */
+  y: number
+  vy: number
+  facing: 1 | -1
+  hp: number
+  casts: StageCast[]
+  event: { kind: 'land' | 'hit' | 'defeat'; ms: number } | null
+  moving: boolean
+  flashMs: number
+  safeMs: number
+  restMs: number
+  home: number
+  /** Where a flying enemy was put, and goes back to. */
+  homeY: number
+  dir: 1 | -1
+  /** An enemy that sees the hero. */
+  sees: boolean
+}
+export interface StageInput { dx: number; jump: boolean; skill: string | null }
+export interface StageWorld {
+  view: CombatView; tile: number; width: number; hero: StageBody; enemy: StageBody
+  /** False: the enemy only stands, so the hero's keys can be set in peace. */
+  awake: boolean
+  /** The enemy does not walk its round, so its handles hold still under the pointer. */
+  still: boolean
+}
+
+export function stageBody(fighter: StageFighter, x: number, facing: 1 | -1): StageBody {
+  return { fighter, x, y: 0, vy: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
+    safeMs: 0, restMs: 0, home: x, homeY: 0, dir: facing, sees: false }
+}
+
+const total = (durations: number[]): number => durations.reduce((sum, ms) => sum + ms, 0)
+const settingsOf = (skill: SkillFile): NonNullable<SkillFile['combat']> => skill.combat ?? DEFAULT_COMBAT
+const current = (cast: StageCast) => cast.state.casts?.at(-1)
+const swinging = (cast: StageCast): boolean => {
+  const at = current(cast)
+  return !cast.fired || at !== undefined && at.clock < total(cast.durations) + settingsOf(cast.skill).recoveryMs
+}
+const ready = (cast: StageCast): boolean => cast.fired && current(cast)?.ready !== false
+
+/** The cast whose motion is on show, and its frame. */
+export function swingOf(body: StageBody): { skill: SkillFile; frame: number } | null {
+  const shown = body.casts.filter((entry) => { const at = current(entry); return at !== undefined && at.clock < total(entry.durations) })
+  const cast = shown.findLast((entry) => !entry.auto) ?? shown.at(-1)
+  return cast ? { skill: cast.skill, frame: current(cast)?.animFrame ?? 0 } : null
+}
+
+/** Inside the skill's 안 맞음 time. */
+export function isSafe(body: StageBody): boolean {
+  return body.casts.some((cast) => {
+    const safe = settingsOf(cast.skill).safe, clock = current(cast)?.clock
+    return safe !== undefined && clock !== undefined && clock < total(cast.durations) && clock >= safe.fromMs && clock < safe.toMs
+  })
+}
+
+/** Skills drawn at body height are put on the floor in a view from above (top_fight.gd _facing_boxes). */
+const forView = (skill: SkillFile, view: CombatView): SkillFile => view === 'side' ? skill
+  : { ...skill, hitboxes: skill.hitboxes?.map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: attackBoxToFeet(entry.box) } : entry) }
+
+/** Starts a skill unless a swing or its own cooldown is still going. */
+export function castSkill(world: StageWorld, body: StageBody, id: string, auto = false): boolean {
+  const skill = body.fighter.skills.find((entry) => entry.id === id)
+  const motion = skill && body.fighter.motions.find(({ name }) => name === skill.motion)
+  if (!skill || !motion || body.event?.kind === 'defeat') return false
+  if (body.casts.some((cast) => cast.auto === auto && swinging(cast) || cast.skill.id === id && !ready(cast))) return false
+  const other = body === world.hero ? world.enemy : world.hero
+  const at = { x: body.x, y: COMBAT_FLOOR + body.y }
+  const scene: ArenaScene = { attacker: at, aim: { x: body.x + body.facing * 1000, y: at.y }, area: { width: world.width, top: OPEN_TOP }, durationMs: 0, obstacles: [], inputs: [],
+    targets: [{ id: 'A', x: other.x, y: COMBAT_FLOOR + other.y, hp: Math.max(1, other.hp), resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0, facing: { x: other.facing, y: 0 } }] }
+  body.casts.push({ auto, skill: forView(skill, world.view), durations: motionMs(motion), scene, state: createArena(scene), fired: false })
+  return true
+}
+
+function hurt(target: StageBody, damage: number, hpAfter: number): void {
+  if (target.fighter.tag === 'player') {
+    if (target.safeMs > 0 || damage <= 0) return
+    target.hp = Math.max(0, target.hp - damage)
+    target.safeMs = SAFE_MS
+  } else target.hp = hpAfter
+  const kind = target.hp > 0 ? 'hit' : 'defeat'
+  target.event = { kind, ms: 0 }
+  if (target.fighter.lengths[kind] === 0) target.flashMs = 300
+  if (kind === 'defeat') target.casts = []
+}
+
+function stepCasts(world: StageWorld, body: StageBody, target: StageBody): void {
+  for (const cast of [...body.casts]) {
+    const { state, scene } = cast
+    const victim = state.targets[0]
+    state.x = body.x
+    state.y = COMBAT_FLOOR + body.y
+    victim.x = target.x
+    victim.y = COMBAT_FLOOR + target.y
+    victim.facing = { x: target.facing, y: 0 }
+    victim.hp = target.event?.kind === 'defeat' ? 0 : target.fighter.tag === 'player' ? Number.MAX_SAFE_INTEGER : target.hp
+    victim.defense = isSafe(target) ? 'invincible' : 'normal'
+    victim.invincibleMs = Number.MAX_SAFE_INTEGER
+    const seen = state.eventsV2?.length ?? 0
+    const input: ArenaInput = { time: state.time, dx: 0, dy: 0, fire: !cast.fired, aimX: body.x + body.facing * 1000, aimY: state.y }
+    stepCombatArena(state, scene, cast.skill, settingsOf(cast.skill), cast.durations, input, target.fighter.rules)
+    cast.fired = true
+    body.x = state.x
+    target.x = victim.x
+    for (const event of state.eventsV2?.slice(seen) ?? []) {
+      if (event.kind === 'hit') hurt(target, event.damage ?? 0, event.hpAfter ?? target.hp)
+    }
+    if (ready(cast) && !state.shots.length) body.casts = body.casts.filter((entry) => entry !== cast)
+  }
+}
+
+/** Held by the other's hit. */
+const held = (by: StageBody): boolean => by.casts.some(({ state }) => state.time < Math.max(state.targets[0].stunUntil, state.targets[0].stopUntil))
+
+function stepHero(world: StageWorld, input: StageInput): void {
+  const { hero, tile, width } = world
+  if (hero.event?.kind === 'defeat') {
+    if (hero.event.ms >= DOWN_MS) Object.assign(hero, { hp: hero.fighter.stats.hp, event: null, safeMs: SAFE_MS })
+    return
+  }
+  hero.moving = input.dx !== 0
+  if (input.dx) {
+    hero.facing = input.dx > 0 ? 1 : -1
+    hero.x = Math.max(EDGE, Math.min(width - EDGE, hero.x + hero.facing * hero.fighter.stats.speed / 1000))
+  }
+  if (world.view === 'side') {
+    const gravity = 2 * JUMP_CELLS * tile / RISE_SECONDS ** 2
+    if (input.jump && hero.y === 0) hero.vy = -gravity * RISE_SECONDS
+    if (hero.vy || hero.y) {
+      hero.vy = Math.min(hero.vy + gravity / 1000, FALL_CELLS * tile)
+      hero.y += hero.vy / 1000
+      if (hero.y >= 0) {
+        hero.y = 0
+        hero.vy = 0
+        if (!hero.event && hero.fighter.lengths.land > 0) hero.event = { kind: 'land', ms: 0 }
+      } else if (hero.event?.kind === 'land') hero.event = null
+    }
+  }
+  const free = !held(world.enemy)
+  if (input.skill && free) castSkill(world, hero, input.skill)
+  if (hero.fighter.settings.auto && world.awake && free) castSkill(world, hero, hero.fighter.settings.auto, true)
+}
+
+export type EnemyPlan = { act: 'strike'; skill: string } | { act: 'come' } | { act: 'patrol' }
+
+/** What an enemy does at this distance (side_fight.gd _think, with the distances of storage.md). */
+export function enemyPlan(fighter: StageFighter, hp: number, distance: number, tile: number): EnemyPlan {
+  const { settings, stats, skills } = fighter
+  const set = attacksAt(settings, hp, stats.hp)
+  if (set) {
+    if (!set.length || distance > stats.sight * tile) return { act: 'patrol' }
+    const attack = attackAt(set, distance / tile)
+    return attack ? { act: 'strike', skill: attack.skill } : { act: 'come' }
+  }
+  const plain = plainAttacks(skills, fighter.tag)
+  const thrown = plain.findLast((skill) => deliveryOf(skill)?.kind === 'projectile')
+  const near = plain[0]
+  if (near && near !== thrown && distance <= stats.sight * tile) {
+    return distance > skillReach(near, tile) ? { act: 'come' } : { act: 'strike', skill: near.id }
+  }
+  return thrown && distance <= stats.thrownSight * tile ? { act: 'strike', skill: thrown.id } : { act: 'patrol' }
+}
+
+function stepEnemy(world: StageWorld): void {
+  const { enemy, hero, tile, width } = world
+  // Seen from above a flying enemy walks like the others.
+  const flies = world.view === 'side' && enemy.fighter.settings.fly === true
+  enemy.moving = false
+  if (enemy.event?.kind === 'defeat') {
+    enemy.y = Math.min(0, enemy.y + FALL_CELLS * tile / 2000)
+    if (enemy.event.ms >= Math.max(1200, enemy.fighter.lengths.defeat + 600)) {
+      Object.assign(enemy, { hp: enemy.fighter.stats.hp, event: null, x: enemy.home, y: flies ? enemy.homeY : 0 })
+    }
+    return
+  }
+  if (!flies) enemy.y = 0
+  enemy.restMs = Math.max(0, enemy.restMs - 1)
+  const to = hero.x - enemy.x, rise = flies ? hero.y - enemy.y : 0
+  const level = flies || world.view === 'top' || Math.abs(hero.y) <= SAME_HEIGHT_TILES * tile
+  const plan: EnemyPlan = level && world.awake && hero.event?.kind !== 'defeat'
+    ? enemyPlan(enemy.fighter, enemy.hp, Math.hypot(to, rise), tile) : { act: 'patrol' }
+  enemy.sees = plan.act !== 'patrol'
+  if (held(hero) || enemy.restMs > 0 || enemy.casts.some((cast) => !ready(cast))) return
+  const go = (dx: number, dy: number, speed: number): void => {
+    const length = Math.hypot(dx, dy)
+    if (length === 0) return
+    const step = Math.min(length, speed / 1000)
+    if (dx) enemy.facing = dx > 0 ? 1 : -1
+    enemy.x = Math.max(EDGE, Math.min(width - EDGE, enemy.x + dx / length * step))
+    enemy.y = Math.min(0, enemy.y + dy / length * step)
+    enemy.moving = true
+  }
+  if (plan.act === 'patrol') {
+    if (!world.awake || world.still) return
+    const { patrolSpeed, speed } = enemy.fighter.stats
+    const range = PATROL_TILES * tile
+    if (flies && (enemy.y !== enemy.homeY || Math.abs(enemy.x - enemy.home) > range)) { go(enemy.home - enemy.x, enemy.homeY - enemy.y, speed); return }
+    if (enemy.x <= Math.max(EDGE, enemy.home - range)) enemy.dir = 1
+    if (enemy.x >= Math.min(width - EDGE, enemy.home + range)) enemy.dir = -1
+    go(enemy.dir * tile, 0, patrolSpeed)
+    return
+  }
+  enemy.facing = to < 0 ? -1 : 1
+  if (plan.act === 'come') go(to, rise, enemy.fighter.stats.speed)
+  else if (castSkill(world, enemy, plan.skill)) enemy.restMs = REST_MS
+}
+
+function stepClock(body: StageBody): void {
+  body.flashMs = Math.max(0, body.flashMs - 1)
+  body.safeMs = Math.max(0, body.safeMs - 1)
+  if (!body.event) return
+  body.event.ms++
+  if (body.event.kind !== 'defeat' && body.event.ms >= Math.max(1, body.fighter.lengths[body.event.kind])) body.event = null
+}
+
+/** One millisecond. `input.jump` and `input.skill` are asked for once. */
+export function stepStage(world: StageWorld, input: StageInput): void {
+  const { hero, enemy } = world
+  stepClock(hero)
+  stepClock(enemy)
+  stepHero(world, input)
+  stepEnemy(world)
+  stepCasts(world, hero, enemy)
+  stepCasts(world, enemy, hero)
+}
+

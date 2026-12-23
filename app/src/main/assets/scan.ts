@@ -571,6 +571,19 @@ export function styleRefOptions(gamePath: string): StyleRefOption[] {
 }
 
 /** A registered asset's card picture: the first frame of its idle, reference or first motion, at most 64 px. */
+/** Rows from the first to the last painted one in the top-left `width`×`height`; 0 when nothing is painted. */
+function drawnHeight(source: PNG, width: number, height: number): number {
+  let top = -1
+  let bottom = -1
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (source.data[(y * source.width + x) * 4 + 3] === 0) continue
+    if (top < 0) top = y
+    bottom = y
+    break
+  }
+  return top < 0 ? 0 : bottom - top + 1
+}
+
 export function registeredThumb(gamePath: string, name: string): SpriteSheet | null {
   if (!isPlainName(name)) return null
   const settings = readSettings(gamePath)
@@ -589,7 +602,9 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
     const layout = motions[motion]
     const frameWidth = layout?.frameWidth ?? source.width
     const frameHeight = layout?.frameHeight ?? source.height
-    return pngThumbnail(source, Math.min(frameWidth, source.width), Math.min(frameHeight, source.height))
+    const width = Math.min(frameWidth, source.width)
+    const height = Math.min(frameHeight, source.height)
+    return { ...pngThumbnail(source, width, height), drawnHeight: drawnHeight(source, width, height) }
   } catch {
     return null
   }
