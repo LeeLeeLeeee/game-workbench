@@ -235,8 +235,9 @@ function claim(game: string, kind: PlayKind, prefix: string): { id: string; dir:
     try {
       mkdirSync(dir)
       return { id, dir }
-    } catch {
+    } catch (error) {
       // taken meanwhile: try the next number
+      if (!isRecord(error) || error.code !== 'EEXIST') throw error
     }
   }
   throw new Error('새 ID를 만들 수 없습니다.')

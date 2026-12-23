@@ -4,6 +4,7 @@ import type { ActionResult } from '../../shared/types'
 import { isMotionHand, type MotionHand } from '../../shared/weapon'
 import { readJsonOptional, sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
+import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { makeDir } from '../productionFiles'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { parseMotionLayout } from './layout'
@@ -21,6 +22,7 @@ export function saveHand(game: string, character: string, motion: string, hand: 
       if (!readSettings(game).characterDir || registeredDirectoryForWrite(game, character) !== destination) {
         throw new Error('등록 폴더 설정이 바뀌었습니다.')
       }
+      if (migrationReservation(game, { maker, dir: configured })) throw new Error(migrationBusyText)
       const pending = pendingRegistration(game, maker, configured)
       if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
       const file = resolveInside(game, join(configured, 'asset.json'), { mustBeFile: true, label: 'asset.json' })

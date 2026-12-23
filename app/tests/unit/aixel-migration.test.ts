@@ -9,6 +9,11 @@ import { createMigration, migrationView, type MigrationCli } from '../../src/mai
 import { migrationReplay, migrationReplaySites } from '../../src/main/aixel/migrationReplay'
 import { assetOverview } from '../../src/main/assets/overview'
 import { migrationReservation } from '../../src/main/aixel/migrationFiles'
+import { saveHand } from '../../src/main/assets/hand'
+import { saveHurtboxes } from '../../src/main/assets/hurtboxes'
+import { saveItemCombat } from '../../src/main/assets/itemCombat'
+import { saveReactions } from '../../src/main/assets/reactions'
+import { renameMake } from '../../src/main/maker/management'
 import type { MigrationCommandResult, MigrationCompareRequest, MigrationEntry, MigrationEntrySource, MigrationPlan, MigrationPlannedCheck, MigrationPrepareRequest, MigrationReleaseRequest } from '../../src/shared/migration'
 import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, registeredRoomPath, roomTiles } from '../fixtures/rooms'
@@ -387,6 +392,19 @@ describe('aixel migration', () => {
       const [{ entryId }] = plan.entries
       await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
       expect(migrationReservation(game, { maker })).toBe(true)
+      // While it waits, nothing of the asset is changed under it.
+      mkdirSync(join(game, 'assets/characters/sword'), { recursive: true })
+      saveRegistrationSettings(game, { characterDir: 'assets/characters' })
+      const asset = join(game, 'assets/characters/sword/asset.json')
+      writeFileSync(asset, JSON.stringify({ version: 1, motions: { idle: { frameWidth: 8, frameHeight: 8, frameCount: 1, fps: 1 } } }))
+      const before = readFileSync(asset, 'utf8')
+      const busy = expect.stringContaining('일괄 이전 진행 중')
+      for (const save of [() => saveHand(game, 'sword', 'idle', null), () => saveHurtboxes(game, 'sword', 'idle', []),
+        () => saveItemCombat(game, 'sword', { damage: { add: 0, multiply: 1 }, skills: [] }), () => saveReactions(game, 'sword', {})]) {
+        expect(save()).toEqual({ ok: false, message: busy })
+      }
+      expect(renameMake(game, 'sword', '새 검')).toMatchObject({ ok: false, problems: [{ message: busy }] })
+      expect(readFileSync(asset, 'utf8')).toBe(before)
       const dropped = await migration.run(game, plan.planId, 'abandon', [], entryId)
       expect(dropped.entries[0].abandonedAt).toEqual(expect.any(String))
       expect(migrationReservation(game, { maker })).toBe(false)

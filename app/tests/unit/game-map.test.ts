@@ -1,8 +1,9 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { withScreenSize } from '../../src/main/config'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { cutDoorReturns, editGameMap, readGameMap, stepDoorReturns } from '../../src/main/maker/gameMap'
@@ -323,4 +324,20 @@ it('finds the ends no door leads to from the start', () => {
   const copy = copyRoom(game, b)
   if (!copy.ok) throw new Error(copy.message)
   expect(readPlacement(game, copy.room).actors[0]).not.toHaveProperty('end')
+})
+
+it('undoes whole files or nothing, and waits for a registration of a room', () => {
+  const [a, b] = [blank('right'), blank('left')]
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, exit: 'exit_1' } })
+  const linked = files()
+  const placement = join(game, 'art/make', b, '05-map/placement.json')
+  const inode = statSync(placement).ino
+  const busy = withRegistrationLock(game, `art/make/${b}`, `assets/characters/${b}`, () => editGameMap(game, { kind: 'undo' }, [480, 270]))
+  expect(busy.ok).toBe(false)
+  expect(files()).toEqual(linked)
+  edit({ kind: 'undo' })
+  expect(readPlacement(game, a).exits[0].link).toBeUndefined()
+  expect(readPlacement(game, b).exits[0].link).toBeUndefined()
+  // Renamed over, never cut short in place.
+  expect(statSync(placement).ino).not.toBe(inode)
 })

@@ -588,6 +588,8 @@ export function registerConfigIpc(
     if (project === null) return { problem: `${folder} · project.godot를 찾을 수 없습니다.` }
     const current = loadConfig()
     const game = getGame(gameId)
+    const canonical = canonicalFolder(folder)
+    if (current.games.some((entry) => entry !== game && canonicalFolder(entry.path) === canonical)) return { problem: `${basename(folder)} · 이미 추가한 게임의 폴더` }
     const next = { ...game, path: folder, name: gameName(folder, project),
       suggestFirstPalette: folder === game.path ? game.suggestFirstPalette : undefined }
     saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })

@@ -1,7 +1,7 @@
 // 게임 지도 (W156): reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
 // rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { separateRooms, type GameMap, type GameMapEdit, type GameMapEnd, type GameMapResult, type GameMapRoom } from '../../shared/maker/gameMap'
 import { actorEndsGame, endsGame, exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, type MapExit, type RoomExitLink } from '../../shared/maker/map'
 import type { DoorReturns, DoorReturnsResult } from '../../shared/contracts/maker'
@@ -9,9 +9,9 @@ import type { Point } from '../../shared/maker/projection'
 import { roomCellFoot, roomExitNames, roomNextOrder, snapSideRoomFoot, type RoomPlacement } from '../../shared/maker/room'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { registeredAssets } from '../assets/scan'
-import { writeJsonAtomic } from '../infra/jsonStore'
+import { writeFileAtomic, writeJsonAtomic } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
-import { editMapRoom, gameClearColor, incomingRoomLinks, mapRooms } from './roomEditor'
+import { editMapRoom, gameClearColor, incomingRoomLinks, inRooms, mapRooms } from './roomEditor'
 import { mainSceneChosen, sceneRoom, startSceneOf } from './roomMainScene'
 
 const FILE = 'workbench-rooms.json'
@@ -35,7 +35,7 @@ function readSaved(game: string): Saved {
 const brokenMap = (error: unknown): string => `${FILE}을 읽을 수 없어 방을 저절로 늘어놓았습니다. 옮긴 자리는 저장되지 않습니다. ${errorMessage(error)}`
 
 /** One change of the map: each file as it was and as it became. null: no file. */
-type Change = { file: string; before: string | null; after: string | null }[]
+type Change = { room?: string; file: string; before: string | null; after: string | null }[]
 const history = new Map<string, { undo: Change[]; redo: Change[] }>()
 const historyOf = (game: string) => history.get(game) ?? { undo: [], redo: [] }
 const contents = (file: string): string | null => existsSync(file) ? readFileSync(file, 'utf8') : null
@@ -203,7 +203,7 @@ function edit(game: string, map: GameMap, request: Exclude<GameMapEdit, { kind: 
     }
   }
   const titleOf = (name: string) => map.rooms.find((entry) => entry.name === name)?.title ?? name
-  const back = () => { for (const { file, before } of changes.reverse()) if (before !== null) writeFileSync(file, before) }
+  const back = () => { for (const { file, before } of changes.reverse()) if (before !== null) writeFileAtomic(file, Buffer.from(before)) }
   try {
     switch (request.kind) {
       case 'place': {
@@ -324,15 +324,17 @@ function step(game: string, kind: 'undo' | 'redo'): void {
   const change = log[kind].at(-1)
   if (!change) return
   const [now, then] = kind === 'undo' ? ['after', 'before'] as const : ['before', 'after'] as const
-  if (change.some((entry) => contents(entry.file) !== entry[now])) {
-    history.delete(game)
-    throw new Error('그 사이 방이 바뀌어 되돌릴 수 없습니다.')
-  }
-  for (const entry of change) {
-    const text = entry[then]
-    if (text === null) rmSync(entry.file)
-    else writeFileSync(entry.file, text)
-  }
+  inRooms(game, [...new Set(change.flatMap(({ room }) => room ?? []))], () => {
+    if (change.some((entry) => contents(entry.file) !== entry[now])) {
+      history.delete(game)
+      throw new Error('그 사이 방이 바뀌어 되돌릴 수 없습니다.')
+    }
+    for (const entry of change) {
+      const text = entry[then]
+      if (text === null) rmSync(entry.file)
+      else writeFileAtomic(entry.file, Buffer.from(text))
+    }
+  })
   log[kind].pop()
   log[kind === 'undo' ? 'redo' : 'undo'].push(change)
 }

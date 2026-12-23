@@ -284,6 +284,22 @@ it('does not replace hand edits or launch Godot when their backup cannot be writ
   expect(readFileSync(preview, 'utf8')).toBe('# my preview\n')
 })
 
+it('does not point a game at the folder of another one', async () => {
+  const [mine, other] = ['mine', 'other'].map((id) => ({ id, path: join(h.dir, id), name: id }))
+  for (const { path } of [mine, other]) {
+    mkdirSync(path)
+    writeFileSync(join(path, 'project.godot'), '[application]\nconfig/name="Game"\n')
+  }
+  writeFileSync(file, JSON.stringify({ games: [mine, other] }))
+  const { getGame, invoke } = await register()
+  vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: [join(other.path, '.')] })
+  expect(await invoke('pickGamePath', 'mine')).toEqual({ problem: 'other · 이미 추가한 게임의 폴더' })
+  expect(getGame('mine').path).toBe(mine.path)
+  // Its own folder again is no problem.
+  vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: [mine.path] })
+  expect(await invoke('pickGamePath', 'mine')).toMatchObject({ id: 'mine' })
+})
+
 it('keeps the game path, name and watched folders if the settings backup fails', async () => {
   const game = { id: 'mine', path: join(h.dir, 'old'), name: 'Old' }
   const original = JSON.stringify({ games: [game, null] })

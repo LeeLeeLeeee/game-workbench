@@ -859,9 +859,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 folder = d / STEP / "pictures"
                 folder.mkdir(exist_ok=True)
                 write_png_atomic(folder / "design-background.png", design_image)
+            work_bytes = path.read_bytes() if path.exists() else None
             try:
-                previous_work = json.loads(path.read_bytes())
-            except (FileNotFoundError, ValueError):
+                previous_work = json.loads(work_bytes or b"")
+            except ValueError:
                 previous_work = None
             for target, previous in ((work_output, previous_work), (output, previous_map)):
                 if isinstance(previous, dict):
@@ -878,6 +879,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             else:
                 replace_bytes(motion_path, ground_motion_png(motion_image))
             write_png_atomic(d / "map-preview.png", preview)
+            # The app does not know this lock, and the pictures take a while.
+            if (path.read_bytes() if path.exists() else None) != work_bytes:
+                raise status.Stop("만드는 동안 방 편집기에서 배치가 바뀌어 덮지 않았습니다. 다시 요청하면 바뀐 배치로 만듭니다.")
             status.write_json_atomic(path, work_output)
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha})
 

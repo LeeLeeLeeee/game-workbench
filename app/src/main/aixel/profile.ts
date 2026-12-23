@@ -132,18 +132,24 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
       return { status: 'written', path, version: previousVersion }
     }
 
-    const version = previousVersion + 1
+    // aixel must not see a lower version than before, even when the JSON that had it cannot be read.
+    const version = (previousVersion || (existsSync(path) ? newestVersion(join(profiles, gameId)) : 0)) + 1
     const folder = join(profiles, gameId, `v${version}`)
     const fresh = join(profiles, gameId, `.v${version}.${process.pid}.${Date.now()}.tmp`)
     mkdirSync(fresh, { recursive: true })
-    for (const [file, source] of files) {
-      const target = join(fresh, file)
-      mkdirSync(join(target, '..'), { recursive: true })
-      copyFileSync(source, target)
+    try {
+      for (const [file, source] of files) {
+        const target = join(fresh, file)
+        mkdirSync(join(target, '..'), { recursive: true })
+        copyFileSync(source, target)
+      }
+      // A v<version> folder no JSON points at yet (a write stopped before its JSON) is replaced.
+      rmSync(folder, { recursive: true, force: true })
+      renameSync(fresh, folder)
+    } catch (error) {
+      rmSync(fresh, { recursive: true, force: true })
+      throw error
     }
-    // A v<version> folder no JSON points at yet (a write stopped before its JSON) is replaced.
-    rmSync(folder, { recursive: true, force: true })
-    renameSync(fresh, folder)
     const place = (file: string): string => `${gameId}/v${version}/${file}`
     writeJsonAtomic(path, {
       ...profile, ...(gameName ? { name: gameName } : {}), folderName, ...(screenHeight ? { screenHeight } : {}), version, fingerprint: print, writtenAt: new Date().toISOString(),
@@ -155,6 +161,11 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
   } catch (error) {
     return { status: 'failed', why: error instanceof Error ? error.message : String(error) }
   }
+}
+
+function newestVersion(root: string): number {
+  if (!existsSync(root)) return 0
+  return Math.max(0, ...readdirSync(root).map((name) => Number(/^v(\d+)$/.exec(name)?.[1] ?? 0)))
 }
 
 /** Removes version folders older than KEEP_VERSIONS back. */

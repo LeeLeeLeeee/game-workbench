@@ -791,7 +791,7 @@ export function roomKeyItems(game: string): string[] {
 }
 
 /** 게임 지도: changes a room's working layout, opening one first for a room that is only in the game. */
-export function editMapRoom(game: string, name: string, change: (placement: RoomPlacement) => void): { file: string; before: string; after: string } | null {
+export function editMapRoom(game: string, name: string, change: (placement: RoomPlacement) => void): { room: string; file: string; before: string; after: string } | null {
   const files = roomFiles(game, name)
   return inRoom(game, files, () => {
     const { work, made, inGame } = readRoomData(files)
@@ -804,8 +804,14 @@ export function editMapRoom(game: string, name: string, change: (placement: Room
     if (equal(next, placement)) return null
     checkPlacement(next, settings, legacyExitCells)
     writeJsonAtomic(files.placement, keepLegacyShadowFields(next, JSON.parse(before)))
-    return { file: files.placement, before, after: readFileSync(files.placement, 'utf8') }
+    return { room: name, file: files.placement, before, after: readFileSync(files.placement, 'utf8') }
   })
+}
+
+/** Holds every one of the rooms at once, so what changes in several is checked and written together. */
+export function inRooms<T>(game: string, names: readonly string[], action: () => T): T {
+  const [name, ...rest] = names
+  return name === undefined ? action() : inRoom(game, roomFiles(game, name), () => inRooms(game, rest, action))
 }
 
 /** W93 review 6: the cell size and view of each room of the game, so a wall set that fits one can be placed there. */
