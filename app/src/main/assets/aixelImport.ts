@@ -398,6 +398,15 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const motionNames = characterMotionsForPlay(game)
   const walks = !!findMotionFor(gameMotions, 'walk')
   const role = bundle.goal === 'move' && walks ? 'player' : 'enemy'
+  // The hero is a person of this game: whole steps keep the pixels even. Others keep their proportion to a person.
+  const hero = !prior && role === 'player' && bodyHeightRatio === 1 && sized?.measure !== 'length'
+  if (hero) {
+    try {
+      const reference = gameHeight()
+      suggestedScale = Math.max(1, Math.round(reference / height))
+      scaleWhy = `그림 키 ${height}px · 이 게임 기준 키 ${reference}px에 가장 가까운 ${suggestedScale}배`
+    } catch { /* Older games may not have usable room settings: keep the suggestion above. */ }
+  }
   const registered = prior ? null : registeredAssets(game)
   const players = registered?.assets.filter(({ kind, name }) => {
     if (kind !== 'character' || registered.characterDir === null) return false
@@ -435,7 +444,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       ? '이번 묶음에만 발밑 그림자가 있습니다. 가져오면 그림자가 있는 그림으로 교체하고 발 줄도 함께 바꿉니다.'
       : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
     ...(notes.length ? { notes } : {}),
-    ...(!prior && scaleWhy && suggestedScale !== 1 ? { scaleWhy } : {}),
+    ...(!prior && scaleWhy && (hero || suggestedScale !== 1) ? { scaleWhy } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: suggestedScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
