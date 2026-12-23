@@ -47,7 +47,7 @@ export interface HitTarget { name: string; durations?: number[]; fps: number; sh
 /**
  * The attacker frame of the first hit on a target standing `distance` px ahead, by the app's combat judgement (the same
  * run as the table above): the target's hurt boxes follow its animation and a dash moves the attacker, as in the game.
- * `hurtboxes` overrides the motion's own (an unsaved edit); null = no hit (W8-H1 review P2-2).
+ * `hurtboxes` overrides the motion's own (an unsaved edit); null = no hit.
  */
 export function firstHitFrame(skill: SkillFile, durations: number[], distance: number, view: CombatView, target: HitTarget | null, hurtboxes: FrameBox[] | undefined): number | null {
   return previewCombat(skill, durations, distance, view, target, hurtboxes).contacts?.find((event) => event.kind === 'hit')?.animFrame ?? null

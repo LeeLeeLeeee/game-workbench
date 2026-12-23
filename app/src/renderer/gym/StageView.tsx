@@ -351,7 +351,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     const owner = target?.closest('[data-stage]')?.getAttribute('data-stage') ?? null
     if (owner !== null ? owner !== stageId : openStages.at(-1) !== stageId) return
     if (event.key === ' ') {
-      // A focused control keeps Space (V2 review P2-5: 모든 값's summary; a timeline frame moves there), except the play
+      // A focused control keeps Space (모든 값's summary; a timeline frame moves there), except the play
       // button, where Space plays and pauses.
       if (controlTarget(target) && target?.closest('.fx-play') === null) return
       event.preventDefault()
@@ -388,7 +388,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{aMotion && scaleNote(aScale)}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.displayName ?? attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}{tMotion && scaleNote(tScale)}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
-        {/* W77 review: the warning stays on every stage, 스킬 화면's too, so a chosen 맞음 is not read as a real hit. */}
+        {/* The warning stays on every stage, 스킬 화면's too, so a chosen 맞음 is not read as a real hit. */}
         <span className="fx-tag">앱 미리보기 · 실제 충돌 계산 아님</span>
         {layout && <span>화면 {formatGameScale(scale)}</span>}
       </div>

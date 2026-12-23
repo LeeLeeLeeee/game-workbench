@@ -71,7 +71,7 @@ export interface GameEntry extends GameGenreSettings {
   suggestFirstPalette?: boolean
   /** Per-game Godot override; null → AppConfig.godotPath. */
   godotPath: string | null
-  /** aixel library folder this game imports from and writes its profile to (M3). */
+  /** aixel library folder this game imports from and writes its profile to. */
   aixelLibrary?: string | null
   /** Rewrite the game profile when settings change or a character is registered; missing → on. */
   aixelProfileAuto?: boolean
@@ -91,7 +91,7 @@ export interface AppConfig {
   last: LastLocation
   /** Agent runner: default agent and CLI paths (missing in older configs → defaults). */
   agents?: AgentSettings
-  /** M36a: the aixel app folder (its package.json) 「aixel에서 열기」 starts; missing → `aixel` beside this repository. */
+  /** The aixel app folder (its package.json) 「aixel에서 열기」 starts; missing → `aixel` beside this repository. */
   aixelApp?: string | null
 }
 

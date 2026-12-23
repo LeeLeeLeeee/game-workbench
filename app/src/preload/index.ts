@@ -86,7 +86,6 @@ const assets: AssetsApi = {
   getSound: invoke('getSound'),
   saveSound: invoke('saveSound'),
   effectBakeStatus: invoke('effectBakeStatus'),
-  bakeEffect: invoke('bakeEffect'),
   createSkill: invoke('createSkill'),
   roomPlayerAttack: invoke('roomPlayerAttack'),
   createRoomPlayerAttack: invoke('createRoomPlayerAttack'),
@@ -113,7 +112,6 @@ const maker: MakerApi = {
   makerRoomBackgrounds: invoke('makerRoomBackgrounds'),
   makerRoomLinkedIds: invoke('makerRoomLinkedIds'),
   makerRoomDraft: (...args) => ipcRenderer.sendSync(IPC.makerRoomDraft, ...args) as InvokeResult<'makerRoomDraft'>,
-  makerRoomScene: invoke('makerRoomScene'),
   makerRoomAcknowledgeResize: invoke('makerRoomAcknowledgeResize'),
   makerRoomPublish: invoke('makerRoomPublish'),
   makerRoomVersionSave: invoke('makerRoomVersionSave'),
@@ -229,8 +227,6 @@ const gym: GymApi = {
   saveExperimentRequest: invoke('saveExperimentRequest'),
   addExperimentFeedback: invoke('addExperimentFeedback'),
   setExperimentVerdict: invoke('setExperimentVerdict'),
-  updateExperiment: invoke('updateExperiment'),
-  duplicateExperiment: invoke('duplicateExperiment'),
   applyExperimentAttempt: invoke('applyExperimentAttempt'),
   adoptExperimentAttempt: invoke('adoptExperimentAttempt')
 }

@@ -3,7 +3,7 @@ import { REMOVAL_KIND_LABELS, canRemove, type AssetUse, type RemovalPlace, type 
 import type { SpriteSheet } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Icon, Spinner } from '../../ui'
-import { useThumb } from '../home/AssetsHome'
+import { useThumb } from '../useThumb'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './removal.css'
 
@@ -13,7 +13,7 @@ const RemovalContext = createContext<Remove | null>(null)
 export const useAssetRemoval = (): Remove | null => useContext(RemovalContext)
 
 /**
- * 게임에서 빼기 (W184): kept above the screens, so that taking one out can be undone from the screen it leads to. An asset
+ * 게임에서 빼기: kept above the screens, so that taking one out can be undone from the screen it leads to. An asset
  * nothing uses goes at once; one in use shows where, and each place opens where it is cleared.
  */
 export function AssetRemovalProvider({ gameId, onOpen, children }: { gameId: string; onOpen: (place: RemovalPlace) => void; children: ReactNode }) {

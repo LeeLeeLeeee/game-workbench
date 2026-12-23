@@ -54,7 +54,7 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, onGame, onTil
   const take = slot?.take
   useEffect(() => (open && take ? take() : undefined), [open, take])
   /**
-   * Focus as the floating panel did (U2 review P1): into the editors when they open or are asked for again, and back to
+   * Focus as the floating panel did: into the editors when they open or are asked for again, and back to
    * what opened them when they close (the 에셋 관리 button for its menu), so the next Enter decides nothing by itself.
    */
   const panel = useRef<HTMLElement>(null)

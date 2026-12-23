@@ -792,10 +792,10 @@ const isCandidatePreview = shape<CandidatePreview>({
   }))
 })
 
-/** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */
 /** A step's checks.json (01: every candidate's checks, by `candidate`): the readable checks, cleaned; [] for anything else. */
 export const parseChecks = (v: unknown): StepCheck[] => Array.isArray(v) ? v.filter(isStepCheck).map(cleanCheck) : []
 
+/** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */
 export const parseCandidatePreview = (v: unknown): CandidatePreview | null => {
   if (!isCandidatePreview(v)) return null
   return v.checks === undefined ? v : { ...v, checks: v.checks.map(cleanCheck) }

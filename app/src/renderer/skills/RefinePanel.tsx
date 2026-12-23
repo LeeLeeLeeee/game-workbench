@@ -28,7 +28,7 @@ export const currentAttempt = (view: ExperimentView | null, attempt: string | nu
 const BUSY_STATES: ReadonlySet<AttemptView['state']> = new Set(['waiting', 'working'])
 
 /**
- * 에이전트와 다듬기 (Skill.dc.html): my requests and the agent's results as one history, 이 값으로 확정 (adopt and,
+ * 에이전트와 다듬기: my requests and the agent's results as one history, 이 값으로 확정 (adopt and,
  * for a skill, write it to the skill file in the same step), 더 고칠 점 + 다시 요청, 제안 버리기. 할 일 decides an
  * experiment with this same panel. A request starts the agent as 자동 이어서 실행 says, 대기 included.
  */
@@ -94,7 +94,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   const inFlight = useRef(false)
   const attempt = currentAttempt(view, attemptId)
   const experiment = view?.experiment ?? null
-  // 확정 writes the skill first and records the adoption after (V3 review P1): one that failed is still a proposal.
+  // 확정 writes the skill first and records the adoption after: one that failed is still a proposal.
   const proposal = attempt?.state === 'review'
   const applies = apply && experiment?.kind === 'staging' && Boolean(attempt?.result?.bundle) && Boolean(experiment.target.skill)
   // No skill to write (none named, or it is gone): 확정 records the choice only, before a result as after (audit-r2 59/68).
@@ -123,7 +123,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     onRun?.(runnable ? { disabled: busy || startRun.agent === null, start: () => {
       setMessage('')
       failureRef.current?.('')
-      // A 실행 from the 화면 머리 that is refused is told at the side panel's top (rule 4, V3 review P2).
+      // A 실행 from the 화면 머리 that is refused is told at the side panel's top (rule 4).
       void startRef.current().then((why) => { if (why !== null) { if (failureRef.current) failureRef.current(why); else setMessage(why) } })
     } } : null)
   }, [onRun, runnable, busy, startRun.agent])
@@ -155,7 +155,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   const confirm = (): void => {
     if (!experiment || !attempt || !proposal || running || confirmBlocked || attempt.adoptBlock !== null) return
     const chosen = attempt.record.id
-    // One call: the skill file first, then the adoption (V3 review P1), so a skill that did not change is not adopted.
+    // One call: the skill file first, then the adoption, so a skill that did not change is not adopted.
     void act(() => window.wb.adoptExperimentAttempt(gameId, experiment.id, chosen, applies),
       (result) => [applies ? '스킬에 반영함' : '결과 선택 기록함', result.message].filter(Boolean).join(' '), onFailure !== undefined)
       .then(({ ok, message }) => {
@@ -213,7 +213,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       if (e.key === 'Enter' && proposal && !running && attempt?.adoptBlock === null) { e.preventDefault(); confirm(); return }
       if (e.code !== 'KeyR') return
       e.preventDefault()
-      // R as on 제작 확인 (V3 review P2): with a reason written it asks again, as the button does; otherwise the cursor goes there.
+      // R as on 제작 확인: with a reason written it asks again, as the button does; otherwise the cursor goes there.
       if (text.trim() !== '') { request(); return }
       const more = (): void => { document.getElementById(`${id}-more`)?.focus() }
       if (onReveal) { onReveal(); window.setTimeout(more, 0) } else more()
@@ -225,7 +225,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   // 더 고칠 점 and 다시 요청: in the card, or in the side panel's foot (footHost).
   const form: ReactNode = experiment?.kind === 'wiring' && !asked ? null : <>
     <label className="sk-label" htmlFor={`${id}-more`}>{asked ? '더 고칠 점이 있다면' : '에이전트에게 맡길 것'}</label>
-    {/* Before the first request on a page whose 화면 머리 has 요청 (V3 re-review P2), Enter in the field sends nothing. */}
+    {/* Before the first request on a page whose 화면 머리 has 요청, Enter in the field sends nothing. */}
     <input id={`${id}-more`} className="input" value={text}
       onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!firstAsk) request() } }} />
     <div className="sk-row">

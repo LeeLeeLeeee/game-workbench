@@ -8,7 +8,7 @@ export type SaveState = { kind: 'saved' } | { kind: 'saving' } | { kind: 'invali
 const DELAY_MS = 400
 
 /**
- * 값 직접 고치기 saves by itself (Skill.dc.html shows only 저장됨). A valid change says 저장 중 at once and is written
+ * 값 직접 고치기 saves by itself (the screen shows only 저장됨). A valid change says 저장 중 at once and is written
  * shortly after the last edit; one with problems waits and says how many. Saves run one at a time, the newest last,
  * and leaving the screen before the delay, or after a save that failed, writes the last valid value right away.
  */

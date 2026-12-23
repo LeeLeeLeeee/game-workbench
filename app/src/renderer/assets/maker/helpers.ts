@@ -266,7 +266,7 @@ export const checkLabel = (id: string, kind?: ReadyAssetKind): string => {
   if (kind === 'material' && id === 'alpha') return '빈 칸 없음'
   if (kind === 'tileset' && id === 'alpha') return '투명 칸'
   if ((kind === 'tileset' || kind === 'map') && id === 'fits') return '크기'
-  // Own names only: a check id is the agent's text, and `__proto__` must not reach the inherited object (U2 review P2-3).
+  // Own names only: a check id is the agent's text, and `__proto__` must not reach the inherited object.
   return Object.hasOwn(CHECK_LABELS, id) ? CHECK_LABELS[id] : '검사'
 }
 

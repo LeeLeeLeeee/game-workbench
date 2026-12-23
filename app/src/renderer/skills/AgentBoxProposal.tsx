@@ -23,7 +23,7 @@ interface ProposalState {
 }
 const initial: ProposalState = { opened: false, busy: false, message: '', frames: [], changed: false, display: 'proposal', takeHurt: false, hurtToFeet: true }
 
-/** The hurt box that taking the proposal would save: moved to the feet when that is chosen (W8-H1 close check 2 P2-1). */
+/** The hurt box that taking the proposal would save: moved to the feet when that is chosen. */
 export function receivedHurt(box: CombatBox, state: Pick<ProposalState, 'takeHurt' | 'hurtToFeet'>, view: CombatView): CombatBox {
   return view === 'top' && state.takeHurt && state.hurtToFeet && drawnAtBodyHeight(box) ? hurtBoxToFeet(box) : box
 }
@@ -207,7 +207,7 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view =
   }
   const hasChanges = frames.length > 0
   // Parts sit on the picture, so a proposal is a height on the body; a top view reads y as the floor to the right of the
-  // aim. Say so before taking it, and how many proposals lie wholly above the feet line (W8-H1 review P2-5).
+  // aim. Say so before taking it, and how many proposals lie wholly above the feet line.
   const raised = frames.filter((row) => hasAttack && row.attack && drawnAtBodyHeight(row.attack)).length
   return <section className="sk-card" aria-label={hasChanges ? '바뀐 곳' : title}>
     <div className="sk-card-head"><h2 className="sk-card-title">{hasChanges ? `바뀐 곳 · ${title}` : title}</h2>

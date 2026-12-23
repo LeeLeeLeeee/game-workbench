@@ -65,7 +65,7 @@ export function useTodo(gameId: string | null, open: boolean) {
       states.set(run.key, `${run.state}/${run.stopping}`)
       load()
     })]
-    // Coming back to the window reads the list again, as the detail does: a part file saved in Aseprite is not watched (W30-2).
+    // Coming back to the window reads the list again, as the detail does: a part file saved in Aseprite is not watched.
     window.addEventListener('focus', load)
     return () => {
       alive = false
@@ -199,7 +199,7 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenFullRoom, ini
   const autoContinue = useAutoContinue()
   const waiting = items.flatMap((item) => item.group === 'idle' && item.target.kind === 'make'
     ? [{ item, char: item.target.char }] : [])
-  // Work already under way or stopped comes before 「다음」: suggesting a new room then would start a second one (review 3).
+  // Work already under way or stopped comes before 「다음」: suggesting a new room then would start a second one.
   const inFlight = items.filter((item) => item.group === 'running' || item.group === 'stopped')
   const targets = todo?.gameId === gameId ? todo.items.filter((item) => item.enqueueable).map((item) => item.target) : []
   const batch = useRunBatch(gameId, targets, refresh)
@@ -425,8 +425,8 @@ function Head({ item }: { item: TodoItem }) {
 
 /** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
 function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onFullRoom, onOpenMaterial, onOpenSettings, onRegistrationReceipt, onRegistrationMigrated }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
-  /** A pick, a confirm or 다시 요청 keeps this item on screen (G-103, W29): it leaves 내 차례, so the list's first review item would take its place.
-   *  Its own key, not the one picked before, which may have left the list (T7 review P2-6). */
+  /** A pick, a confirm or 다시 요청 keeps this item on screen (G-103): it leaves 내 차례, so the list's first review item would take its place.
+   *  Its own key, not the one picked before, which may have left the list. */
   onRegistrationReceipt: (view: MakerView, backups: MakerRegistrationBackup[], notice?: string) => void
   onRegistrationMigrated: (char: string) => void
   onRequested: (key: string) => void; onOpen: () => void; onFullRoom: () => void; onOpenMaterial: (name: string) => void; onOpenSettings: () => void }) {

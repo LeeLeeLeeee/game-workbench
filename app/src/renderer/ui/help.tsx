@@ -10,7 +10,7 @@ export interface ScreenHelp { items: readonly string[]; topic: GuideTopic }
 
 interface HelpState {
   open: boolean
-  /** `fromKeyboard`: the help takes the focus once open (its keys stay in it, U1 review). */
+  /** `fromKeyboard`: the help takes the focus once open (its keys stay in it). */
   toggle: (fromKeyboard?: boolean) => void
   close: () => void
   /** What the screen's parts gave (their sentences together; the guide topic of the last one, the screen opened last),
@@ -50,7 +50,7 @@ export function useHelpState(fallback: ScreenHelp, openGuide: (topic: GuideTopic
   }, [open])
   const close = useCallback(() => setOpen(false), [])
   // The close button goes away with the help: without this the focus fell to the page, where the next Enter was the
-  // screen's 확정 (U0 review P1).
+  // screen's 확정.
   useEffect(() => {
     if (open || !wasOpen.current) { wasOpen.current = open; return }
     wasOpen.current = false

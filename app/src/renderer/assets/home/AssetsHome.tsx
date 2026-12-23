@@ -9,11 +9,12 @@ import { errorText } from '../../input'
 import { Button, ScreenHeader, Spinner } from '../../ui'
 import { AixelImportButton, AixelPaletteNotice, AixelRecoveryNotice, useAixelNotices } from '../aixel/entry'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
+import { useThumb } from '../useThumb'
 import { useAssetRemoval } from '../removal/AssetRemoval'
 import './home.css'
 
 const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음', '작성 중', 'aixel로 옮김'] as const
-/** Kind filters of Assets.dc.html: 재질 and 타일셋 share one. */
+/** Kind filters: 재질 and 타일셋 share one. */
 const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetKind[] }[] = [
   { id: 'character', label: '캐릭터', kinds: ['character'] },
   { id: 'item', label: '아이템', kinds: ['item'] },
@@ -74,7 +75,7 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
 }
 
 /**
- * 에셋 (Assets.dc.html): every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중) and the
+ * 에셋: every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중) and the
  * ones already in the game. A made asset opens as one page; a registered one opens its player.
  */
 export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory, onAixelImport, onMigration }: {
@@ -180,17 +181,6 @@ function SoundCard({ row, onOpen }: { row: SoundEntry; onOpen: () => void }) {
   </button>
 }
 
-/** A card picture read on its own (64 px), so the list itself reads no images. */
-export function useThumb(gameId: string, source: 'make' | 'registered', name: string, version: string): SpriteSheet | null {
-  const [thumb, setThumb] = useState<SpriteSheet | null>(null)
-  useEffect(() => {
-    let alive = true
-    window.wb.assetThumb(gameId, source, name).then((next) => { if (alive) setThumb(next) }, () => undefined)
-    return () => { alive = false }
-  }, [gameId, source, name, version])
-  return thumb
-}
-
 /** Kinds that stand in a room, where one asset's height means something beside another's. */
 const HEIGHT_KINDS: readonly ReadyAssetKind[] = ['character', 'item', 'prop']
 /** Every card's height line has this one scale, so lines compare across cards: 264 cells is the full 88 px. */
@@ -206,7 +196,7 @@ function Thumb({ sheet, label, height }: { sheet: SpriteSheet | null; label: str
   return <span className="ah-thumb" aria-hidden="true">{sheet ? <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 116)} /> : <span className="ah-placeholder">{label.slice(0, 1)}</span>}{height ? <HeightLine cells={height} /> : null}</span>
 }
 
-/** W96 clip: the card's one task line puts the next step first, so a long state (changed materials) is what gets cut. */
+/** The card's one task line puts the next step first, so a long state (changed materials) is what gets cut. */
 function nextFirst({ task, next }: Pick<MakeOverviewRow, 'task' | 'next'>): string {
   const suffix = next ? ` · ${next}` : ''
   if (!next || !task.endsWith(suffix)) return task

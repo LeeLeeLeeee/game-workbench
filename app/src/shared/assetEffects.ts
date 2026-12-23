@@ -59,7 +59,7 @@ export interface AssetEffectsRead {
   problem: string | null
   /**
    * The asset folder's real path when it was read; saves carry it, so an edit made before the game's asset folder moved
-   * never lands in another folder's asset of the same name (F1 re-review 2 P2-1). null when the asset is not found.
+   * never lands in another folder's asset of the same name. null when the asset is not found.
    */
   folder: string | null
 }
@@ -159,7 +159,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/
 const ID = /^[A-Za-z0-9_-]{1,40}$/
 
 /**
- * A value inside its field's range and on its step (F1 review 8: a hand-written fog speed of 15.05 made the fog jump
+ * A value inside its field's range and on its step (a hand-written fog speed of 15.05 made the fog jump
  * when Godot's clock wraps at 3600 s; whole steps do not).
  */
 const clampNumber = (value: unknown, field: NumberField, fallback: number): number => {

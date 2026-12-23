@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { flushSync } from 'react-dom'
 
 type Flush = () => Promise<unknown>
 
@@ -10,8 +11,18 @@ export function registerPendingSave(flush: Flush): () => void {
   return () => { pending.delete(flush) }
 }
 
+const typing = new Set<() => void>()
+
+/** `commit` hands a value still being typed to its screen; returns how to take it off the list. */
+export function registerTyping(commit: () => void): () => void {
+  typing.add(commit)
+  return () => { typing.delete(commit) }
+}
+
 /** Sends every edit not saved yet and waits. A save that fails holds nobody up: its own screen says why. */
 export async function flushPendingSaves(): Promise<void> {
+  // The screens take the typed values and render first, so their saves carry them.
+  if (typing.size > 0) flushSync(() => { for (const commit of typing) commit() })
   await Promise.allSettled([...pending].map((flush) => flush()))
 }
 

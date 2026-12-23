@@ -3,7 +3,7 @@ import type { CameraView } from '../../../shared/maker/kinds'
 import { roomExitNames, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { exitPictureFits } from '../../../shared/maker/roomWalls'
 
-import { RoomThumb } from './RoomPlacementPanel'
+import { RoomThumb } from './RoomThumb'
 
 export interface RoomDoor { frame: string; openFrame: string }
 export const NO_DOOR: RoomDoor = { frame: '', openFrame: '' }
@@ -21,7 +21,7 @@ export function roomDoors(view: CameraView, choices: { frames: string[]; props: 
   return [...frames.sort((a, b) => Number(b.fits) - Number(a.fits)), ...choices.props.map((name) => ({ name, fits: true }))]
 }
 
-/** W163 E5: doors are placed like everything else, from pictures under the room. */
+/** Doors are placed like everything else, from pictures under the room. */
 export function RoomDoorDock({ map, choices, props, placing, door, picked, disabled, onDoor, onPick, children }: {
   map: Pick<RoomPlacement, 'view' | 'exits' | 'size'>; choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
   placing: boolean; door: RoomDoor; picked: number | null; disabled: boolean

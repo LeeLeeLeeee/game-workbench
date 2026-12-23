@@ -22,7 +22,7 @@ import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, gameScreen, importRoomPicture, incomingExitIds, keepRoomDraft, makeRoomScene, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, gameScreen, importRoomPicture, incomingExitIds, keepRoomDraft, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -130,8 +130,6 @@ export function registerRoomIpc(ctx: MainContext): void {
     }
     event.returnValue = result
   })
-  handle('makerRoomScene', (gameId, room, revision) =>
-    makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
   handle('makerRoomVersionSave', (gameId, room, revision) => saveRoomVersion(getGame(gameId).path, room, revision))
   handle('makerRoomVersionTry', (gameId, room, revision) => {
     const game = getGame(gameId).path

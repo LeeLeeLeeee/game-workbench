@@ -8,10 +8,10 @@ import { exitWallCompass, exitWallSide, exitWallSides, legacyQuarterFrame, TOP_W
 import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
-  /** W93: a top-down set (wall.json v2). `high` holds its pieces by index, already mirrored where `flipX`; `masks` and `low`
+  /** A top-down set (wall.json v2). `high` holds its pieces by index, already mirrored where `flipX`; `masks` and `low`
    * are empty and `lowHeight` equals `height` (the piece height). Missing: a quarter set. */
   view?: 'top-down'
-  /** A box set's piece rows. The first row is also in high. A quarter (W96) set has no `view`:
+  /** A box set's piece rows. The first row is also in high. A quarter set has no `view`:
    * its rows are the high bank then the low bank (`quarterBoxAtlas`). */
   box?: { variants: Record<number, RoomImage>[] }
   displayName?: string
@@ -31,7 +31,7 @@ const neighbors = [[0, -1, 1], [1, 0, 4], [0, 1, 16], [-1, 0, 64]]
 const cellKey = ([x, y]: Point) => `${x},${y}`
 const wallName = (key: string) => key.split(':')[0]
 
-/** W96: a quarter box set (`wall.json` version 3, view quarter). */
+/** A quarter box set (`wall.json` version 3, view quarter). */
 export const isQuarterBoxSet = (set: RoomWallSet | undefined): boolean => !!set && set.view === undefined && !!set.box
 
 /** The `map.json` `wallSets` entry of a loaded set; a W96 set names its shape. */
@@ -46,7 +46,7 @@ export function quarterBoxNames(room: Pick<MapV2, 'view' | 'wallSets'>, sets: Ro
 }
 
 /**
- * W96: the box walls of a quarter room seen after `r` clockwise turns (view coordinates): pieces of the W96 cells (−1
+ * The box walls of a quarter room seen after `r` clockwise turns (view coordinates): pieces of the W96 cells (−1
  * elsewhere), unfit and unclosed cells. Every wall and exit closes the room.
  */
 export function quarterRoomWallPieces(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits' | 'wallSets'>, sets: RoomWallSets, r: QuarterTurn = 0) {
@@ -75,7 +75,7 @@ function withQuarterBoxPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlac
 const BACK_ROLES: ReadonlySet<number> = new Set(['top', 'left', 'outer-top-left', 'inner-top-left'].map((role) => TOP_WALL_ROLES.indexOf(role as typeof TOP_WALL_ROLES[number])))
 
 /**
- * W96: the door frame an exit in a W96 wall wants, read on the grid as given (a turned view passes its own grid), or
+ * The door frame an exit in a W96 wall wants, read on the grid as given (a turned view passes its own grid), or
  * null for an exit beside no W96 wall, beside an older wall, or one whose wall the person decides. `mixed`: with the
  * front walls low, a front door touching a back wall along its line (「높이 이음 없는 문」), which takes the high frame.
  */
@@ -167,7 +167,7 @@ const ALL_TOP_PIECES: ReadonlySet<number> = new Set(TOP_WALL_ROLES.keys())
 const NO_PIECE = -2
 
 /**
- * W93: every piece of a top-down room, as `topWallPieces` picks them (the room's inside decides each cell, so any change
+ * Every piece of a top-down room, as `topWallPieces` picks them (the room's inside decides each cell, so any change
  * may change any piece), with the cells drawn by another piece (「대신 그린 벽 조각」): those whose piece differs from what a
  * set with every piece would draw. A cell whose set is not loaded keeps its saved piece unless the contract hides it (−1).
  */
@@ -200,7 +200,7 @@ function withTopWallPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlaceme
   return changed ? { ...room, wallPieces } : room
 }
 
-/** `unfit` and `unclosed` of a quarter room are view cells of turn `r` (W96: the pieces follow the screen). */
+/** `unfit` and `unclosed` of a quarter room are view cells of turn `r` (the pieces follow the screen). */
 export function roomWallStatus(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'wallPieces' | 'exits'> & Partial<Pick<MapV2, 'wallSets'>>,
   sets: RoomWallSets, r: QuarterTurn = 0) {
   if (room.view === 'top-down') {
@@ -359,7 +359,7 @@ export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSe
   isOccupied?: (cell: Point) => boolean): RoomPlacement {
   if (!wallRoom(room, name, sets)) return room
   // Older quarter sets keep the two front sides low; W96 sets join all four high (the room's 「앞벽 낮게」 lowers them);
-  // top-down pieces show their own faces (W93).
+  // top-down pieces show their own faces.
   const low = room.view === 'quarter' && !sets[name].box ? `${name}:low` : name
   const [cols, rows] = room.size
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
@@ -477,7 +477,7 @@ export function registeredExitFrameProps(props: Readonly<Record<string, FramePro
   return Object.fromEntries(Object.entries(props).filter(([, prop]) => prop.folder && prop.exitSet))
 }
 
-/** W93: the set a door frame prop belongs to, or the room's only set when `frame` is empty. */
+/** The set a door frame prop belongs to, or the room's only set when `frame` is empty. */
 export function exitFrameSet(props: FrameProps, frame?: string): string | undefined {
   if (frame) return Object.hasOwn(props, frame) ? props[frame].exitSet : undefined
   const sets = frameSets(props)
@@ -487,7 +487,7 @@ export function exitFrameSet(props: FrameProps, frame?: string): string | undefi
 type ExitFrames = { frame: string } & Pick<WallExit, 'openFrame' | 'lockedFrame' | 'frameFlip'>
 
 /**
- * W93: the frames of `set` for one side of a wall, or null without a closed frame of that side. A missing locked frame
+ * The frames of `set` for one side of a wall, or null without a closed frame of that side. A missing locked frame
  * uses the closed one; a missing open frame leaves `openFrame` out (the editor says 「열린 그림 없음」).
  */
 export function exitSideFrames(props: FrameProps, set: string, side: string | undefined, height?: QuarterFrame['height']): Omit<ExitFrames, 'frameFlip'> | null {
@@ -501,7 +501,7 @@ export function exitSideFrames(props: FrameProps, set: string, side: string | un
   return { frame, lockedFrame: named('locked') ?? frame, ...(openFrame ? { openFrame } : {}) }
 }
 
-/** W96: a closed frame selects the whole height group. Only a missing group permits the W93 fallback. */
+/** A closed frame selects the whole height group. Only a missing group permits the W93 fallback. */
 export function quarterBoxExitFrames(props: FrameProps, set: string, choice: QuarterFrame): ExitFrames | null {
   return exitSideFrames(props, set, choice.side, choice.height) ?? choiceFrames(props, set, legacyQuarterFrame(choice.side))
 }
@@ -562,7 +562,7 @@ function roomFrameSet(room: RoomPlacement, exit: WallExit, props: FrameProps): s
 }
 
 /**
- * W96: what the editor says about the frames of an exit in a W96 wall, or null for any other exit. Empty when nothing
+ * What the editor says about the frames of an exit in a W96 wall, or null for any other exit. Empty when nothing
  * is missing; otherwise short notes joined by 「 · 」.
  */
 export function quarterExitFrameNote(room: RoomPlacement, exit: WallExit, props: FrameProps, sets: RoomWallSets): string | null {
@@ -583,7 +583,7 @@ const DOOR_PICTURE_STATE: Record<DoorPicture, NonNullable<RoomPropImage['exitSta
 const DOOR_STATE_LABEL: Record<NonNullable<RoomPropImage['exitState']>, string> = { closed: '닫힘', open: '열림', locked: '잠김' }
 
 /**
- * B21 (W99): whether a door frame fits the picture of one state of an exit in a room of `view`: drawn for that state (a
+ * Whether a door frame fits the picture of one state of an exit in a room of `view`: drawn for that state (a
  * locked picture may be the closed frame, 「잠김 그림 없음」), and drawn for the room's view (`frameView`). An older frame
  * without these fields fits any.
  */
@@ -599,10 +599,10 @@ function exitStateFits(picture: DoorPicture, prop: FrameViewFields): boolean {
 }
 
 type FrameViewFields = Pick<RoomPropImage, 'exitState' | 'exitWallHeight' | 'exitLayer'>
-/** The view a frame is drawn for: a quarter box wall frame has `exitWallHeight`, a top-down floor frame `exitLayer: floor` (review 11). */
+/** The view a frame is drawn for: a quarter box wall frame has `exitWallHeight`, a top-down floor frame `exitLayer: floor`. */
 const frameView = (prop: FrameViewFields): CameraView | null => prop.exitWallHeight ? 'quarter' : prop.exitLayer === 'floor' ? 'top-down' : null
 
-/** B21 (W99): what does not fit in the pictures picked for an exit (`exitPictureFits`), short notes joined by 「 · 」. */
+/** What does not fit in the pictures picked for an exit (`exitPictureFits`), short notes joined by 「 · 」. */
 export function exitPicturesNote(view: CameraView, exit: Pick<WallExit, DoorPicture | 'opens'>,
   props: Readonly<Record<string, FrameViewFields & Pick<RoomPropImage, 'doorSetLockRemoved'>>>): string {
   const pictures = (['frame', 'openFrame', ...(exit.opens === 'key' ? ['lockedFrame' as const] : [])] as DoorPicture[])
@@ -621,7 +621,7 @@ export function exitPicturesNote(view: CameraView, exit: Pick<WallExit, DoorPict
 const sameChoice = (a: ExitFrameChoice | null, b: ExitFrameChoice | null) => a === b || (!!a && !!b && a.side === b.side && a.flip === b.flip)
 
 /**
- * W93 review 1, 2: after any edit (walls painted or erased, an exit placed or moved), the exits whose wall side changed
+ * After any edit (walls painted or erased, an exit placed or moved), the exits whose wall side changed
  * from `before` take the frames of their set (`exitFrameSet`) for the new side, with nothing of the old pictures left.
  * An exit whose side stays keeps its pictures, the person's choice included. A cell match is for a renamed exit;
  * a new top-down one can also take the room's choice or a set matching the wall's layer.
@@ -640,7 +640,7 @@ export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | '
       before.exits.find(({ id, cell: [x, y] }) => !currentIds.has(id) && x === exit.cell[0] && y === exit.cell[1])
     const box = boxes.size ? quarterExitChoice(room, now, exit.cell, boxes) : null
     if (box) {
-      // W96: the frame follows the wall's side and height (「앞벽 낮게」); no frame of them keeps the person's pictures.
+      // The frame follows the wall's side and height (「앞벽 낮게」); no frame of them keeps the person's pictures.
       const old = previous && boxesBefore.size ? quarterExitChoice(before, then, previous.cell, boxesBefore) : null
       if (old && old.choice.side === box.choice.side && old.choice.height === box.choice.height) return exit
       const set = exitFrameSet(props, exit.frame) ?? (!previous && !exit.frame ? roomFrameSet(room, exit, props) : undefined)
@@ -668,7 +668,7 @@ export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | '
 }
 
 /**
- * W93 review 3, 4: the exit after the person picks its closed frame. A frame of a set brings that set's open and locked
+ * The exit after the person picks its closed frame. A frame of a set brings that set's open and locked
  * frames of the same side and drops pictures of any other set (a missing open frame stays empty). The mirroring follows
  * the wall when the frame is one the wall asks for (`exitWallSides`: a right wall takes `side-right` as it is and
  * `side` mirrored, so a `side-right` frame picked over a mirrored `side` one loses the mirroring); otherwise it stays

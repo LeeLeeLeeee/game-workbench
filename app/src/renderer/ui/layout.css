@@ -36,14 +36,14 @@
 .review-screen { flex: 1; min-width: 0; height: calc(100vh - 44px); display: flex; flex-direction: column; overflow: hidden; }
 .stage-area { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
 .view-bar .view-gap { flex: 1; }
-/* One line (U2 review): the groups in it never wrap onto a second line over the 화면 머리 or under the stage. */
-.view-bar > *, .view-bar .mk-view-tabs, .view-bar .light-views { flex-wrap: nowrap; white-space: nowrap; }
+/* One line: the groups in it never wrap onto a second line over the 화면 머리 or under the stage. */
+.view-bar > *, .view-bar .light-views { flex-wrap: nowrap; white-space: nowrap; }
 .view-bar .more-menu-list { left: auto; right: 0; }
 .read-bar > * { margin: 0; flex: none; }
 .read-bar .read-gap { flex: 1; }
 /* A line that may not fit gives way first (its whole text is its title). */
 .read-bar > .read-shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* W96 clip: a secondary line (the next change) gives way before the line it explains (the selected cut's pose). */
+/* A secondary line (the next change) gives way before the line it explains (the selected cut's pose). */
 .read-bar > .read-shrink.read-first { flex-shrink: 100000; }
 
 /* ── 본문: 목록 칸 · 작업 무대 (보기 줄 40px, 읽는 줄 36px) ── */
@@ -103,4 +103,3 @@
 .review-redo textarea { height: 64px; resize: none; }
 .review-redo-joint-hint { min-block-size: 1lh; }
 .review-redo-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.review-confirm { white-space: nowrap; }

@@ -80,7 +80,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   if (!view || !data.plays) return frame(<p className="sk-meta" role="status"><Spinner />결과 읽는 중…</p>)
   const skill = view.experiment.kind === 'staging' && view.experiment.target.skill ? data.plays.skills.find((entry) => entry.id === view.experiment.target.skill) ?? null : null
   const attempt = attemptId ?? view.attempts.at(-1)?.record.id ?? ''
-  // The target skill's file cannot be read (V3 review P2): why and where, inside the frame (할 일 keeps its list and head).
+  // The target skill's file cannot be read: why and where, inside the frame (할 일 keeps its list and head).
   if (skill && !skill.skill) return frame(<>
     <p role="alert" className="sk-problem">대상 스킬 파일 읽기 실패 · {skill.problem}</p>
     <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${skill.dir}/skill.json`)}>폴더 열기</Button></div>
@@ -188,7 +188,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
     <RefinePanel gameId={gameId} view={view} attemptId={attemptId} plan={() => ({ experiment: experiment.id, from: attemptId || null })} apply={false} decision={decision}
       quiet onPrimary={setConfirmState} onFailure={setNotice} onRun={setRunState} footHost={footHost} onRequest={setRequestState} onChanged={onChanged} onDecided={onDecided} onLogic={onLogic} />
   </div>
-  // A staging result that cannot be confirmed (its pictures changed): why, at the side panel's top (V3 review P2).
+  // A staging result that cannot be confirmed (its pictures changed): why, at the side panel's top.
   const blockedWhy = !logic && attempt?.state === 'review' ? attempt.adoptBlock : null
   const notices = [blockedWhy, notice].filter((text): text is string => Boolean(text))
   const frame = (parts: StagingParts): ReactNode => <ReviewLayout rootLabel={decision ? undefined : '실험 화면'} label={decision ? '결정' : '실험 무대'} head={head}

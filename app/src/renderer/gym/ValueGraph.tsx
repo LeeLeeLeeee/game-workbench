@@ -357,9 +357,9 @@ export function CombatHpGraph({ targets, events, selected, time, total }: {
 
 export function CombatEvents({ events, selected, onSelect, compare, quiet = false, effects = [], motionEvents = [] }: {
   events: CombatEvent[]; selected: CombatEvent | null; onSelect: (event: CombatEvent) => void; compare?: CombatCheck
-  /** The skill's effects: an effect piece's line names it instead of its ID (W66 T4-d). */
+  /** The skill's effects: an effect piece's line names it instead of its ID. */
   effects?: readonly { id: string; name: string }[]
-  /** The skill's motion events: a named one reads by its name, not its ID (W66e review 6). */
+  /** The skill's motion events: a named one reads by its name, not its ID. */
   motionEvents?: readonly MotionEvent[]
   /** 스킬 화면 (Skill-Map.dc.html): the lines under the chips stay, empty until an event is picked; their guide is in "?". */
   quiet?: boolean

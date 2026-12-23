@@ -351,7 +351,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       reveal: () => canvas.current?.scrollIntoView({ block: 'nearest' }), seek: (t) => playhead.seek(t),
       paint: () => paintRef.current(), png: () => canvas.current?.toDataURL('image/png').split(',')[1] ?? null })
   }, [control, replay, replayEnd, playhead, a, idle, aBitmap, images, map, mapBitmap, prop, propBitmap, bundle, loop, speed, effectCues])
-  // 스킬·피격 실험 (V4a review P3): Space plays and pauses unless a control has the focus (its play button excepted).
+  // 스킬·피격 실험: Space plays and pauses unless a control has the focus (its play button excepted).
   const keysRef = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (!layout) return

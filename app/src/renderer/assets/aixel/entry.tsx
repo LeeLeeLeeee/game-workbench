@@ -19,7 +19,7 @@ function useOnChange(gameId: string, read: () => void, poll = false, enabled = t
       window.removeEventListener('focus', read)
       window.clearInterval(timer)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read is rebuilt each render; gameId decides what it reads
+    // `read` is rebuilt each render; gameId decides what it reads
   }, [gameId, poll, enabled])
 }
 

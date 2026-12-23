@@ -3,6 +3,7 @@ import { FIGHTER_DEFAULTS, SKILL_KEYS, type CharacterSettings } from '../../../s
 import { DEFAULT_END_TEXT, END_AGAIN, MAX_END_TEXT, SCREEN_PIECES, screenAnchor, screenPosition, withEndText, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
 import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
 import type { Point } from '../../../shared/maker/projection'
+import { errorText } from '../../input'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { ScreenHeader } from '../../ui/ScreenHeader'
@@ -21,7 +22,6 @@ const MAX_ROOM_SIZE: Point = [24, 16]
 type Positional = Exclude<ScreenPiece, 'damageNumbers'>
 type Drag = { key: ScreenPiece; mode: 'place' | 'move' | 'width'; start: Point; origin: Point; changed: boolean }
 type IconOption = { path: string; title: string }
-const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 const isIconPiece = (key: ScreenPiece): key is 'health' | 'coin' | 'key' | 'ammo' => key === 'health' || key === 'coin' || key === 'key' || key === 'ammo'
 // Where the game shows it until it is placed: DEFAULT_AMMO in screen_hud.gd.
 const DEFAULT_AMMO = { at: { right: 8, bottom: 8 } }
@@ -130,7 +130,7 @@ function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean) {
   return { left: screen[0] / 2 + (at[0] - center[0]) * zoom, top: screen[1] / 2 + (at[1] - center[1]) * zoom, width: size[0] * zoom, height: size[1] * zoom }
 }
 
-/** The end screen (W183) where room_end.gd draws it. The line is changed by pressing it. */
+/** The end screen where room_end.gd draws it. The line is changed by pressing it. */
 function EndScreen({ text, screen, pixel, disabled, onChange }: { text: string; screen: Point; pixel: boolean; disabled: boolean; onChange: (text: string) => void }) {
   const [words, setWords] = useState(text)
   // As hud_units in pixel_screen.gd.
@@ -225,7 +225,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
 
   const play = useRoomsPlay({
     gameId, available: !!map?.rooms.some(({ layout, inGame }) => layout || inGame), blocked: saving ? '배치를 저장하는 중' : '',
-    onRoomsChanged: () => { void window.wb.makerMap(gameId).then(setMap, reason => setProblem(message(reason))) },
+    onRoomsChanged: () => { void window.wb.makerMap(gameId).then(setMap, reason => setProblem(errorText(reason))) },
     onOpen: name => onOpen((overview && roomsOf(overview).find(row => row.name === name)) ??
       { name, registered: !!map?.rooms.find(room => room.name === name)?.inGame }),
     onNotice: setNotice
@@ -244,7 +244,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
       setLayout(nextLayout)
       setRoomId(nextMap.rooms.find(room => room.name === nextMap.start?.room && room.picture)?.name ??
         nextMap.rooms.find(room => room.picture)?.name ?? nextMap.start?.room ?? nextMap.rooms[0]?.name ?? '')
-    }, error => { if (active) setProblem(message(error)) })
+    }, error => { if (active) setProblem(errorText(error)) })
     return () => { active = false }
   }, [gameId])
 
@@ -252,7 +252,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     setPicture(null)
     if (!roomId) return
     let active = true
-    void window.wb.makerMapPicture(gameId, roomId).then(next => { if (active) setPicture(next) }, error => { if (active) setProblem(message(error)) })
+    void window.wb.makerMapPicture(gameId, roomId).then(next => { if (active) setPicture(next) }, error => { if (active) setProblem(errorText(error)) })
     return () => { active = false }
   }, [gameId, roomId])
 
@@ -300,7 +300,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
         return { past: [...past.slice(-59), layout], future: [] }
       })
       if (selected && !next[selected]) { setSelected(null); setIconPicker(false) }
-    }, error => setProblem(message(error)))
+    }, error => setProblem(errorText(error)))
       .finally(() => { setSaving(false); setLive(null) })
   }
 
@@ -514,7 +514,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           {isIconPiece(selected) && <div className="gs-icon-picker">
             <Button variant="segment" disabled={saving} aria-expanded={iconPicker} onClick={() => {
               setIconPicker(!iconPicker)
-              if (!iconPicker) void window.wb.gameScreenIcons(gameId).then(setIcons, error => setProblem(message(error)))
+              if (!iconPicker) void window.wb.gameScreenIcons(gameId).then(setIcons, error => setProblem(errorText(error)))
             }}>그림 고르기</Button>
             {iconPicker && <div className="gs-icon-options" aria-label="등록 그림">
               <Button variant="segment" onClick={() => setIcon(selected)}>기본 그림</Button>

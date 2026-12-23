@@ -39,7 +39,7 @@ export function experimentStatus({ view, attempt, run, queued, changes }: {
       return attempt.adoptBlock ? { word: '검사 필요', rest: '다음: 전투 장면 다시 검사', live: true }
         : { word: '내 차례', rest: '다음: 결과 선택 기록', live: true }
     }
-    // The pictures it was made with changed (V3 review P2): it cannot be confirmed; why is in the side panel's notice.
+    // The pictures it was made with changed: it cannot be confirmed; why is in the side panel's notice.
     if (attempt.adoptBlock) return { word: '그림 바뀜', rest: '다음: 지금 그림으로 다시 요청', live: true }
     return { word: '내 차례', rest: `다음: 재생해 보고 고르기${changes ? ` · 바뀐 곳 ${changes}개` : ''}`, live: true }
   }

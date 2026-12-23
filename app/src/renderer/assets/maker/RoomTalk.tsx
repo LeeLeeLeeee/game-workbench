@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { MAX_TALK_LENGTH, MAX_TALK_LINES, type MapTalk } from '../../../shared/maker/map'
 import type { RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
-import { roomAssetName, RoomThumb } from './RoomPlacementPanel'
+import { roomAssetName, RoomThumb } from './RoomThumb'
 import { withLine } from './talkEdit'
 
-/** W163 J3: what the picked character says, written in its own speech bubble. Undefined: it says nothing. */
+/** What the picked character says, written in its own speech bubble. Undefined: it says nothing. */
 export function RoomTalk({ talk, asset, room, disabled, change }: {
   talk: MapTalk | undefined; asset: string; room: RoomSnapshot; disabled: boolean; change: (next: MapTalk | undefined) => void
 }) {

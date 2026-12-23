@@ -14,7 +14,7 @@ const SlotRegister = createContext<{ setElement: (el: HTMLElement | null) => voi
 export function SideSlotHost({ children }: { children: ReactNode }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
   const [counts, setCounts] = useState({ fixed: 0, expanded: 0 })
-  // An editor opened while "?" is open would be hidden behind the help: the help closes (U2 review).
+  // An editor opened while "?" is open would be hidden behind the help: the help closes.
   const closeHelp = useHelp()?.close
   const take = useCallback<SideSlot['take']>(({ keepWidth } = {}) => {
     closeHelp?.()
@@ -42,7 +42,7 @@ export function SidePanel({ label, children, head, notice, footer, wide = false,
   /** Anything done in the panel: a press, a key, the focus, a wheel or a scroll of its body (스킬 화면 keeps its tab). */
   onUse?: () => void
   /**
-   * Rule 4 (U2·U3 re-review): what the screen's header actions report (실행 or 확정 failing, a conflict before 확정, 복제
+   * Rule 4: what the screen's header actions report (실행 or 확정 failing, a conflict before 확정, 복제
    * failing) sits at the top of the panel, seen over the help, an editor and any tab. Editors stay open under it.
    */
   notice?: ReactNode

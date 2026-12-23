@@ -37,7 +37,7 @@ export interface TopWallGrid {
 }
 
 /**
- * Inside and outside of a top-down room, decided by walls and exits only (W93 review). Walls of every set and every
+ * Inside and outside of a top-down room, decided by walls and exits only. Walls of every set and every
  * exit close the room. Open cells reached from the map edge without crossing them are outside; the other open cells
  * are inside. A frameless exit is floor for the walls beside it.
  *
@@ -230,8 +230,8 @@ const isBox = (set: TopWallSet | undefined): set is TopBoxWallSet => !!set && 's
 /**
  * `wallPieces` for a top-down map: −1 for no wall and for hidden cells, else the chosen index of the cell's set.
  * A set missing from `sets` draws nothing. Each cell follows the rule of its own set, so one room may mix both shapes.
- * - 「앞면만」 cells (W93): `topWallRole`; `substituted` counts the cells drawn with another piece.
- * - 「상자 안」 cells (W95): `boxWallChoice` on `TopWallRoom.boxCell`. `unfit` lists the cells no piece fits in a closed
+ * - 「앞면만」 cells: `topWallRole`; `substituted` counts the cells drawn with another piece.
+ * - 「상자 안」 cells: `boxWallChoice` on `TopWallRoom.boxCell`. `unfit` lists the cells no piece fits in a closed
  *   room (「그릴 수 없는 벽 칸」) and `unclosed` the drawn cells that touch no room inside (「닫히지 않은 벽」); both
  *   are still drawn.
  */
@@ -265,9 +265,9 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
 
 /**
  * The `*_API` markers of `map.gd` a room needs, as the lowest number of each (0: not needed), so the app asks for an
- * addon by what the room really uses (W95 review 12). `boxSets` are the room's box wall sets and `floorFrames` the door
+ * addon by what the room really uses. `boxSets` are the room's box wall sets and `floorFrames` the door
  * frame props with `exitLayer: "floor"`.
- * - `TOP_WALL_API` 1: a top-down room with a 「앞면만」 wall cell, or an exit with `frameFlip` in any view (W93).
+ * - `TOP_WALL_API` 1: a top-down room with a 「앞면만」 wall cell, or an exit with `frameFlip` in any view.
  * - `BOX_WALL_API` 1: a box wall cell or an exit whose closed frame is drawn on the floor layer
  *   (an exit's open and locked pictures share the layer of its closed frame, so only that one decides).
  * - `BOX_WALL_API` 2: a quarter box cell.
@@ -316,7 +316,7 @@ export function readExitLayer(raw: Record<string, unknown>): 'floor' | undefined
  *
  * Top-down: north `up`, south `down`, west `side`, east `side` mirrored. Quarter has two picture pairs mirrored across
  * the screen: north (upper right edge) `up` and west (upper left) `up` mirrored, south (lower left) `down` and east
- * (lower right) `down` mirrored. Side view is not covered (W93).
+ * (lower right) `down` mirrored. Side view is not covered.
  */
 export function exitWallSide(view: CameraView, cell: TopWallCell): ExitFrameChoice | null {
   return exitWallSides(view, cell).at(-1) ?? null
@@ -339,7 +339,7 @@ export function exitWallCompass(cell: TopWallCell): 'top' | 'right' | 'bottom' |
 }
 
 /**
- * W95: every door frame picture that suits the exit, the best first; the app takes the first one whose set has a closed
+ * Every door frame picture that suits the exit, the best first; the app takes the first one whose set has a closed
  * frame. A top-down right wall wants `side-right` as drawn, then `side` mirrored (the W93 choice, always last, so sets
  * made before W95 are picked as before). Empty where `exitWallSide` is null.
  */

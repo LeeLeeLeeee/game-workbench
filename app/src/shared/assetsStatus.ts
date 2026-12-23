@@ -4,9 +4,6 @@ import { badge, unchecked } from './statusBadge'
 
 // ───────────────────────── Asset statuses (spec §3) ─────────────────────────
 
-/** aixel owns the sheet of an imported effect's `aixel` layer (contract 6-4); the next version replaces it. */
-export const AIXEL_EFFECT_SHEET_BLOCK = 'aixel에서 관리하는 시트입니다. 프레임 크기, 프레임 수, 프레임 시간, 반복, 기준점은 aixel에서 고칩니다. 다음 묶음을 가져오면 aixel 값으로 바뀝니다.'
-
 export function partRigLabel({ body, hasPartRig }: Pick<CharacterView, 'body' | 'hasPartRig'>): string {
   if (!hasPartRig) return '부위 리그 없음'
   if (!body) return '부위 리그'
@@ -21,14 +18,14 @@ const CHECK_BADGES: Record<CheckStatus, BadgeView> = {
   no_baseline: { text: '기준 없음', tier: 'review' }
 }
 
-/** Check badge: pass → 통과 (done), fail → 실패 (attention), warn → 다시 확인 (review), no_baseline → 기준 없음 (review). */
+/** Check badge: pass → 통과 (done), fail → 실패 (attention), warn → 다시 확인, no_baseline → 기준 없음. */
 export function checkBadge(status: CheckStatus): BadgeView {
   return { ...CHECK_BADGES[status] }
 }
 
 /**
- * 자동 검사 cell: `실패 n` (attention, n = failed checks) if any fail; else 다시 확인 (review) if any warn;
- * else 통과 (done) if any pass; else 기준 없음 (review). warn and no_baseline checks never count as failures.
+ * 자동 검사 cell: `실패 n` (attention, n = failed checks) if any fail; else 다시 확인 if any warn;
+ * else 통과 (done) if any pass; else 기준 없음. warn and no_baseline checks never count as failures.
  */
 export function assetAutoBadge(checks: CheckStatus[]): BadgeView {
   const failed = checks.filter((c) => c === 'fail').length
@@ -38,7 +35,7 @@ export function assetAutoBadge(checks: CheckStatus[]): BadgeView {
   return badge('기준 없음', 'review')
 }
 
-/** 판단 cell: changed → 바뀜 (review); good → 좋음 (done); fix → 수정 필요 (attention); none → 미확인 (notyet). */
+/** 판단 cell: changed → 바뀜; good → 좋음 (done); fix → 수정 필요 (attention); none → 미확인 (notyet). */
 export function assetJudgmentBadge(verdict: Verdict | null, changed: boolean): BadgeView {
   if (changed) return badge('바뀜', 'review')
   if (verdict === 'good') return badge('좋음', 'done')

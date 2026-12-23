@@ -51,7 +51,7 @@ export function IntentPanel({ playhead, tl, profile, motion, windows, phase, ski
 }
 
 /**
- * The three cells of IntentPanel as words under the play line (Skill-Sheet.dc.html, U3 review): the first line is the
+ * The three cells of IntentPanel as words under the play line (Skill-Sheet.dc.html): the first line is the
  * phase, what happens now and the 연출 playing; the second the next change, so a long first line never pushes it out.
  * A line too long for its place ends in "…"; it takes the keyboard focus and is named by its whole words.
  */

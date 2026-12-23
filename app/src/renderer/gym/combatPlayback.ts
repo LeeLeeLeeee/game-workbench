@@ -96,8 +96,8 @@ export const eventName: Record<CombatEvent['kind'], string> = {
 }
 
 /**
- * `effects`: the skill's effects, so an effect piece is named, not shown by its ID (W66 T4-d). `motionEvents`: the skill's
- * motion events, so one named on the skill screen reads by that name (W66e review 6).
+ * `effects`: the skill's effects, so an effect piece is named, not shown by its ID. `motionEvents`: the skill's
+ * motion events, so one named on the skill screen reads by that name.
  */
 export function eventTitle(event: CombatEvent, effects: readonly { id: string; name: string }[] = [], motionEvents: readonly MotionEvent[] = []): string {
   const motion = event.motionId ? motionEvents.find((item) => item.id === event.motionId) : undefined

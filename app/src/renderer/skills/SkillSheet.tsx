@@ -130,7 +130,7 @@ function useGodotReady(gameId: string): boolean | null {
 interface Step { skill: SkillFile; statuses: StatusEdits }
 
 /**
- * 스킬 한 장 (Skill.dc.html): the stage with 앱 / Godot / 맵 views and 지금 값 / 에이전트 제안 / 번갈아 보기, 바뀐 곳,
+ * 스킬 한 장: the stage with 앱 / Godot / 맵 views and 지금 값 / 에이전트 제안 / 번갈아 보기, 바뀐 곳,
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
@@ -269,7 +269,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mapTargetName = (savedArena && mapStaging?.conditions.target.name) || shownStage.target
   const loadedViews = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', mapStaging?.bundle.skill.character ?? '', shownStage.target, mapTargetName, mapName, mapPropName])
   // Hurt boxes saved from the range card ("character/motion"): laid over the loaded characters so the condition table,
-  // the replays and the card all judge with the saved box before the sheet reopens (W8-H1 review P2-3).
+  // the replays and the card all judge with the saved box before the sheet reopens.
   const [savedHurt, setSavedHurt] = useState<Record<string, FrameBox[]>>({})
   const views = useMemo(() => Object.fromEntries(Object.entries(loadedViews).map(([name, view]) => [name, view && {
     ...view, motions: view.motions.map((m) => savedHurt[`${name}/${m.name}`] ? { ...m, hurtboxes: savedHurt[`${name}/${m.name}`] } : m) }])), [loadedViews, savedHurt])
@@ -287,9 +287,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     return result
   })
   useScreenHelp(decision ? DECISION_HELP : SHEET_HELP)
-  // Rule 2 (U3 review): the side panel changes its tab only for what the person did. Opened with a request still under
+  // Rule 2: the side panel changes its tab only for what the person did. Opened with a request still under
   // way, it starts on 에이전트; an agent's state changing later (작업 중 → 결과 도착) leaves the tab the person is on.
-  // Before that first read lands, a tab picked or a field in the side panel in use is the person's choice (re-review P2).
+  // Before that first read lands, a tab picked or a field in the side panel in use is the person's choice.
   const tabChosen = useRef(false)
   const choose = (tab: SideTab): void => { tabChosen.current = true; setSideTab(tab) }
   useEffect(() => {
@@ -301,7 +301,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // Rule 3: what the side panel newly has to show (a value asked for from the timeline, a failed 복제) closes the help.
   const closeHelp = useHelp()?.close
   const tell = (text: string): void => { setNotice(text); if (text) closeHelp?.() }
-  // A timeline pick shows its values: on 값, over the help (rule 3), each time it is asked for (re-review P2).
+  // A timeline pick shows its values: on 값, over the help (rule 3), each time it is asked for.
   const showValues = useCallback(() => { tabChosen.current = true; closeHelp?.(); setSideTab('values') }, [closeHelp])
   const confirmFor = attempt?.record.id ?? ''
   useEffect(() => setConfirmProblem(''), [confirmFor])
@@ -324,7 +324,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const missingItemSkill = itemSkills.length > 0 && !entry.gameNames?.some((name) => itemSkills.includes(name))
   // A projectile or an area attack has no attack boxes, and the file then drops them. This screen keeps the last ones
   // until it closes, so turning the skill back into a melee or dash brings them back even after the draft was saved and
-  // read again (W8-H1 close check P1-2). The notice says so when they leave the file.
+  // read again. The notice says so when they leave the file.
   // Above the early return: a file fixed while the sheet is open must not change the hook count.
   const keptBoxes = useRef<AttackBox[] | null>(null)
 
@@ -340,7 +340,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
 
   const reverts = offered && from ? bundleDiff(current, mergeBundles(from, current, offered, true)) : []
   // What the header's 이 값으로 확정 writes: the latest attempt's result (a proposal; one whose write failed is still one,
-  // V3 review P1), whichever past result is being compared (U2·U3 re-review P1). Its conflict is warned of.
+  // V3 review P1), whichever past result is being compared. Its conflict is warned of.
   const confirmBundle = confirmState ? attempt?.result?.bundle ?? null : null
   const confirmFrom = !confirmBundle || !attempt ? null : attempt.mergeBase !== undefined ? attempt.mergeBase
     : known ? proposalBase(known.experiment, (id) => known.attempts.find((item) => item.record.id === id)?.input?.staging?.bundle ?? null, attempt.record.id).bundle : null
@@ -390,7 +390,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     let next = withDelivery(draft, kind, combatView)
     if (shotAt) next = startShot(next, shotAt, combatView)
     const kept = !objectWay && !boxes.length ? keptBoxes.current ?? [] : []
-    // A kept box comes back only whole inside the judgement frames as they are now (W8-H1 close check 2: say which did not).
+    // A kept box comes back only whole inside the judgement frames as they are now (say which did not).
     const back = kept.filter((b) => b.from >= next.activeStart && b.to <= next.activeEnd)
     const lost = kept.filter((b) => !back.includes(b))
     if (back.length) next = { ...next, hitboxes: back, hitbox: back[0].box }
@@ -453,7 +453,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     return `다시 요청 바탕 · 현재 값(결과 ${n}에서 반영)`
   }
 
-  // The agent's state in a word for the state line (re-review: the line keeps room for what comes next); the agent tab
+  // The agent's state in a word for the state line (the line keeps room for what comes next); the agent tab
   // says the rest.
   const badge = attempt === null ? null : attempt.state === 'review' ? { text: '내 차례', tone: 'turn' }
     : attempt.state === 'working' || run?.state === 'running' ? { text: '에이전트 작업 중', tone: 'work' }
@@ -463,7 +463,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const pickView = (next: View): void => {
     tabChosen.current = true
     playhead.seek(0); setMcp(null); setView(next)
-    // A start asked from the header waits for the Godot view's plan; leaving the view drops it (U3 review).
+    // A start asked from the header waits for the Godot view's plan; leaving the view drops it.
     if (next !== 'godot') setGodotPending(false)
     if (next === 'range') setSideTab('range')
     else if (sideTab === 'range') setSideTab('values')
@@ -556,7 +556,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const summary = summaryParts.join(' · ')
   const [badgeWord, ...badgeRest] = badge?.text.split(' · ') ?? []
   // Rule 5: 굵은 상태 · 다음: … · 요약. The line is cut at its end, so what turns things on comes before the summary.
-  // 옛 형식 always says first that edits are not saved, the agent's state after it (U3 review).
+  // 옛 형식 always says first that edits are not saved, the agent's state after it.
   const legacy = draft.version === 1
   const savedMap = focus?.justSavedMap && view === 'map' && !attempt
   const saving = save.kind === 'saving'
@@ -594,7 +594,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     : { label: 'Godot로 검사', disabled: godotReady !== true, reason: godotReady === false ? 'Godot 실행 파일 없음 · 게임 설정에서 정하기' : null }
   const godotButton = <Button variant={confirmState ? 'ghost' : 'primary'} disabled={godot.disabled} title={godot.reason ?? undefined}
     onClick={() => { pickView('godot'); setGodotPending(true) }}>{godot.label}</Button>
-  // M38: any effect of this skill with layers/ sheets asks for the layer effect add-on.
+  // Any effect of this skill with layers/ sheets asks for the layer effect add-on.
   const usesLayerEffect = (draft?.effects ?? []).some((ref) => Object.keys(plays.effects.find((item) => item.id === ref.effect)?.layerImages ?? {}).length > 0)
   // On the stage the add-on is asked for only by a skill that has something an older game cannot play.
   const usesEffects = draft.effects.length > 0 || !!deliveryOf(draft)?.bodyEffect || !!deliveryOf(draft)?.endEffect
@@ -695,7 +695,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       : <><p className="sk-meta">저장 안 됨 · 새 형식으로 옮기기</p>
         <Button onClick={() => { set(withDelivery(draft, way, combatView)); setNotice(`공격 방식 ${DELIVERY_WORDS[way].name} · 새 형식으로 저장`) }}>새 형식으로 옮기기</Button></>}
   </section> : null
-  // Anything done in the side panel before the request list is first read keeps its tab, a scroll included (re-review P2).
+  // Anything done in the side panel before the request list is first read keeps its tab, a scroll included.
   const touched = (): void => { tabChosen.current = true }
   const agentCards = <>
     {diffCard}
@@ -755,7 +755,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {SIDE_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => { if (item.id === 'values' && godotStage) pickView('app'); choose(item.id) }}>{item.label}</button>)}
   </div>
   // Rule 4: what the header's actions report, in the side panel's notice above the help, an editor and any tab. The
-  // conflict before 확정 is RefinePanel's warning, moved here with its words (re-review P1).
+  // conflict before 확정 is RefinePanel's warning, moved here with its words.
   const conflict = confirmReverts.length > 0
   const deliveryConflict = confirmBundle && confirmFrom && skillDeliveryConflict(confirmFrom.skill, current.skill, confirmBundle.skill)
   // A past result is on the stage while the header confirms the latest one: say which one 확정 writes.
@@ -763,7 +763,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const latestExperiment = known?.experiment.id ?? null
   const pastOther = past !== null && past.experiment !== latestExperiment
   const which = confirmState !== null && pastAttempt !== null && attempt !== null && (pastOther || pastAttempt.record.id !== attempt.record.id)
-  // 할 일: a result made with pictures that changed since cannot be confirmed; why is said here (V3 review P2).
+  // 할 일: a result made with pictures that changed since cannot be confirmed; why is said here.
   const blocked = decision && attempt?.state === 'review' ? attempt.adoptBlock : null
   const draftProblems = dirty && issues.length > 0
   const sideNotice = draftProblems || save.kind === 'error' || notice || confirmProblem || conflict || deliveryConflict || which || blocked || missingItemSkill ? <>

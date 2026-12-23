@@ -3,7 +3,7 @@ import screens from './screens/screens.json'
 
 export type ScreenName = keyof typeof screens
 
-/** A chosen button says so in words; the word keeps its place when not chosen, so nothing moves (W77: no color-only state). */
+/** A chosen button says so in words; the word keeps its place when not chosen, so nothing moves (no color-only state). */
 export function Mark({ on, word }: { on: boolean; word: string }) {
   return <span className="guide-mark" aria-hidden="true" style={{ visibility: on ? 'visible' : 'hidden' }}>{word}</span>
 }
@@ -52,29 +52,6 @@ export function Walkthrough({ steps }: { steps: WalkStep[] }) {
     <div className="guide-action" aria-live="polite"><b>{step.action}</b><span>→ {step.result}</span></div>
     <div className="guide-walk-footer"><button type="button" disabled={index === 0} onClick={() => setIndex(index - 1)}>← 이전</button><span>{index + 1} / {steps.length}</span><button type="button" disabled={index === steps.length - 1} onClick={() => setIndex(index + 1)}>다음 →</button></div>
   </section>
-}
-
-/** 직접 실행하기: the diagram distinguishes copying, executing and reviewing. */
-export function HandoffDiagram() {
-  return <figure className="guide-diagram"><svg viewBox="0 0 760 230" role="img" aria-label="에셋 화면의 직접 실행하기에서 지시를 복사해 Codex나 Claude 대화에서 실행한 뒤, 할 일이나 에셋 화면에서 결과를 보고 확정하거나 다시 요청합니다.">
-    <path d="M226 97H270M490 97H534" className="guide-arrow" /><path d="m261 90 9 7-9 7m264-14 9 7-9 7" className="guide-arrow" />
-    <rect x="8" y="22" width="218" height="154" rx="12" className="guide-drawing-window" />
-    <text x="26" y="47" className="guide-svg-muted">WORKBENCH · 에셋 화면</text>
-    <rect x="27" y="64" width="49" height="55" rx="5" fill="#3b4145" /><path d="M39 108 49 80 62 108M44 97H58" stroke="#91dfbd" fill="none" strokeWidth="3" />
-    <path d="M89 74H199M89 88H188M89 102H169" stroke="#626a70" strokeWidth="5" />
-    <rect x="26" y="132" width="181" height="27" rx="6" fill="#91dfbd" /><text x="116" y="151" textAnchor="middle" fill="#102c22" fontSize="13">지시 복사</text>
-    <rect x="270" y="22" width="220" height="154" rx="12" className="guide-drawing-window" />
-    <text x="287" y="47" className="guide-svg-muted">CODEX / CLAUDE · 대화</text>
-    <path d="M289 62H469V112H323L307 124V112H289Z" fill="#2c433a" />
-    <text x="304" y="84" className="guide-svg-main">붙여 넣고 실행 요청</text><path d="M305 97H448" stroke="#91dfbd" strokeWidth="3" />
-    <circle cx="303" cy="143" r="5" fill="#91dfbd" /><text x="317" y="148" className="guide-svg-muted">에이전트가 작업</text>
-    <rect x="534" y="22" width="218" height="154" rx="12" className="guide-drawing-window" />
-    <text x="551" y="47" className="guide-svg-muted">WORKBENCH · 할 일</text>
-    <rect x="552" y="62" width="62" height="58" rx="5" fill="#30383d" /><path d="m570 92 10 10 19-23" stroke="#91dfbd" fill="none" strokeWidth="4" />
-    <text x="626" y="88" className="guide-svg-main">결과 확인</text><text x="626" y="109" className="guide-svg-muted">후보·그림·부위</text>
-    <rect x="552" y="132" width="181" height="27" rx="6" fill="#30383d" /><text x="642" y="151" textAnchor="middle" className="guide-svg-main">확정 · 다시 요청</text>
-    <text x="117" y="207" textAnchor="middle" className="guide-svg-muted">복사만 하면 아직 대기</text><text x="643" y="207" textAnchor="middle" className="guide-svg-muted">확인 지점마다 반복</text>
-  </svg></figure>
 }
 
 export function SkillDiagram() {

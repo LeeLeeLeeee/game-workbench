@@ -5,7 +5,7 @@ import { Button } from '../ui'
 
 /** What a profile write did, in the game's name: the version aixel now reads, or why nothing was written. */
 export function profileWriteText(result: AixelProfileWrite, gameName: string): string {
-  // B01·B02 (W99): aixel cannot make assets for the game until its palette is picked again or let go.
+  // Aixel cannot make assets for the game until its palette is picked again or let go.
   const palette = 'paletteProblem' in result && result.paletteProblem ? ` · ${result.paletteProblem} · 게임 팔레트 다시 고르기` : ''
   if (result.status === 'written') return `${gameName} 프로필 ${result.version}판 · aixel에 저장됨${palette}`
   if (result.status === 'unchanged') return `${gameName} 프로필 ${result.version}판 · 변경 없음${palette}`
@@ -39,7 +39,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   const [appMessage, setAppMessage] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [profileProblem, setProfileProblem] = useState<string | null>(null)
-  /** The profile the library holds for this game, read when the dialog opens (W66 L4: the pick's line goes with the dialog). */
+  /** The profile the library holds for this game, read when the dialog opens (the pick's line goes with the dialog). */
   const [written, setWritten] = useState<{ version: number; writtenAt: string | null } | null>(null)
   useEffect(() => {
     window.wb.aixelSettings(gameId).then((settings) => {

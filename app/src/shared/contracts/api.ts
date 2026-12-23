@@ -16,7 +16,7 @@ import type { RemovalPlan, RemovalResult, RemovalTarget, RemovedAssets } from '.
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
 import type { GameExportApproval, GameExportResult, GameExportState, GameExportUpdate } from '../gameExport'
-import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
+import type { EffectBakeInput, EffectBakeStatus } from '../effectBake'
 import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { LabDraft } from '../lab'
 import type { CriteriaPatch, FixEdits, SpecOptions } from '../maker/files'
@@ -25,7 +25,7 @@ import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
 import type { RoomCheckMark, RoomStartSet, RoomStartState, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
-import type { RoomSnapshot, RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomBackground, RoomPictureFrom, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename, RoomCreated } from '../maker/room'
+import type { RoomSnapshot, RoomDraftResult, RoomLayoutChoice, RoomBackground, RoomPictureFrom, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename, RoomCreated } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { AssetSetup, SpecStart } from '../maker/spec'
@@ -65,7 +65,7 @@ export interface ConfigApi {
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
   alignPixelScreen(gameId: string, expectedPath: string): Promise<void>
-  /** What the game shows at once, in project.godot (W156 D1). A game without screen settings asks first. */
+  /** What the game shows at once, in project.godot. A game without screen settings asks first. */
   setGameScreen(gameId: string, size: [number, number]): Promise<{ changed: boolean; note?: string }>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
   saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
@@ -118,14 +118,11 @@ export interface AssetsApi {
   assetOverview(gameId: string): Promise<AssetOverview>
   /** One card picture (64 px at most), or null. */
   assetThumb(gameId: string, source: 'make' | 'registered', name: string): Promise<SpriteSheet | null>
-  /** One request (할 일): another request's unreadable files do not hide it. */
-  /** The preserved draft before a partial request, for a redrawn cut of the checked sheet `sheetSha256`. Rejects otherwise. */
-  /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */
   /** 정리 (2026-11-24): folders the agents' work left that nothing reads again. */
   cleanupList(gameId: string): Promise<CleanupView>
   /** The chosen 정리 items to the trash; only ones a fresh scan still lists. */
   cleanupTrash(gameId: string, picks: CleanupPick[]): Promise<CleanupResult>
-  /** 게임에서 빼기 (W184): where the game uses the asset. Rejects when it is not in the game. */
+  /** 게임에서 빼기: where the game uses the asset. Rejects when it is not in the game. */
   assetRemovalPlan(gameId: string, target: RemovalTarget): Promise<RemovalPlan>
   /** Takes it out if nothing uses it, looked up again; `withSkills`: the character's own skills go too. */
   assetRemove(gameId: string, target: RemovalTarget, withSkills: boolean): Promise<RemovalResult>
@@ -155,7 +152,6 @@ export interface AssetsApi {
   getSound(gameId: string, id: string): Promise<SoundDetail>
   saveSound(gameId: string, sound: SoundFile): Promise<PlaySaveResult>
   effectBakeStatus(gameId: string, input: EffectBakeInput): Promise<EffectBakeStatus>
-  bakeEffect(gameId: string, input: EffectBakeInput): Promise<EffectBakeResult>
   /** Refused while a skill references it. */
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
   roomPlayerAttack(gameId: string, character: string): Promise<RoomPlayerAttackStatus>
@@ -185,7 +181,6 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomBackgrounds(gameId: string): Promise<RoomBackground[]>
   makerRoomLinkedIds(gameId: string, room: string): Promise<{ ok: true; ids: string[] } | { ok: false; message: string }>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
-  makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
   makerRoomAcknowledgeResize(gameId: string, room: string, id: string): Promise<RoomResizeReceipt[]>
   /** `afterAddonUpdate`: the editor puts the room in right after replacing the add-on; the whole add-on is checked first. */
   /** `version`: the saved version that goes in. The working room must still be that version; it is then marked as the one in the game. */
@@ -198,7 +193,7 @@ export interface MakerApi extends RoomDoodleApi {
   gameScreenIcon(gameId: string, path: string): Promise<string | null>
   /** 「Godot에서 해 보기」: saves a version when the working room is not one yet, and makes that version's scene. */
   /** 「해 보기」 (K1): puts every changed room in, then `scene` is what to open. `skip`: rooms the user left out. */
-  /** 게임 지도 (W156): reading writes no file. */
+  /** 게임 지도: reading writes no file. */
   makerMap(gameId: string): Promise<GameMap>
   /** Items some room of the game uses as a key: placed, in a chest or behind a door. */
   roomKeyItems(gameId: string): Promise<string[]>
@@ -269,19 +264,14 @@ export interface MakerApi extends RoomDoodleApi {
   makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean, retry?: StrongerRetry): Promise<MakerActionResult>
   /** Joint moves or painted cells → append-only decisions.json. */
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
-  /** 부위 고치기: checks the scratch cut before recording the fix. */
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
   makerPick(gameId: string, char: string, step: StepId, choice: string, fromRejected?: true): Promise<MakerActionResult>
-  /** art/make/_presets/*.json, sorted by name. */
-  /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */
   /** art/make/_game.json: the game's view (side when missing). */
   makerGameSettings(gameId: string): Promise<GameMakeFile>
   /** 새 에셋's starting 그림체와 색 and the game's view and tile size. */
   makerDefaults(gameId: string): Promise<NewAssetDefaults>
   /** 이 게임의 시점 → art/make/_game.json. */
   makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number, characterHeightRatio?: number | null, floorThickness?: number): Promise<MakerActionResult>
-  /** art/make/_presets/poses/*.json (내 자세), sorted by label. */
-  /** 내 자세로 저장 → art/make/_presets/poses/pose_<hash of the label>.json (the same label replaces it). */
   /** A maker image, or a registered prop's own PNG when requested, as a data URL. */
   makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
   /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */
@@ -376,11 +366,9 @@ export interface GymApi {
   saveExperimentRequest(gameId: string, id: string, request: ExperimentRequest, from: string | null, evidence?: import('./gym').GymRunSelection): Promise<PlaySaveResult>
   addExperimentFeedback(gameId: string, id: string, attempt: string, item: Omit<ExperimentNote, 'id' | 'at'>): Promise<PlaySaveResult>
   setExperimentVerdict(gameId: string, id: string, attempt: string, verdict: ExperimentVerdict): Promise<PlaySaveResult>
-  updateExperiment(gameId: string, id: string, patch: { name?: string; archived?: boolean }): Promise<PlaySaveResult>
-  duplicateExperiment(gameId: string, id: string): Promise<PlaySaveResult>
   /** Writes the attempt's proposed skill to the target skill or a new skill (`name`); never changes shared effects. */
   applyExperimentAttempt(gameId: string, id: string, attempt: string, mode: 'skill' | 'new', name: string): Promise<PlaySaveResult>
-  /** 확정: the skill file first when `apply`, then the adoption (V3 review P1). */
+  /** 확정: the skill file first when `apply`, then the adoption. */
   adoptExperimentAttempt(gameId: string, id: string, attempt: string, apply: boolean): Promise<PlaySaveResult>
 }
 
@@ -426,17 +414,16 @@ export interface EventsApi {
   onAgentRun(listener: (run: AgentRunView) => void): () => void
 }
 
-/** Flat methods retained while callers migrate to domain namespaces. */
 /** aixel library: import screen, new-version notices, game profile, migration lock (M3, import-contract.md). */
 export interface AixelApi {
   /** `app`: the aixel app folder 「aixel에서 열기」 starts (설정, else found beside this repository), null when none. */
-  /** `profile`: the version this game last wrote to the library's profiles folder (W66 L4), null when none. */
+  /** `profile`: the version this game last wrote to the library's profiles folder, null when none. */
   aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean; app: string | null; profile?: { version: number; writtenAt: string | null } | null }>
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   /** `profile` is the automatic profile write right after the pick; absent when this game writes it only by hand. */
-  /** `palette` (B01·B02, W99): the game's palette reference does not fit the picked library (`paletteRefProblem`). */
+  /** `palette`: the game's palette reference does not fit the picked library (`paletteRefProblem`). */
   aixelPickLibrary(gameId: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite; palette?: string } | { problem: string } | null>
-  /** M36a: folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */
+  /** Folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */
   aixelPickApp(): Promise<{ app: string } | { problem: string } | null>
   /** M36a 「aixel에서 열기」: aixel opens the target's screen (started first when it is not running). */
   aixelOpen(gameId: string, target: import('../aixelOpen').AixelOpenTarget): Promise<import('../aixelOpen').AixelOpenResult>
@@ -457,7 +444,7 @@ export interface AixelApi {
   aixelPalettes(gameId: string): Promise<import('../aixelImport').AixelPaletteChoices>
   /** Copies the library's current version of a palette into the game and links it; also 「게임 팔레트 갱신」. */
   aixelUsePalette(gameId: string, paletteId: string): Promise<import('../aixelImport').AixelPaletteUse>
-  /** B01 (W99) 「참조 해제 (GPL 유지)」: the game stops naming an aixel palette; its .gpl copy stays. */
+  /** B01 「참조 해제 (GPL 유지)」: the game stops naming an aixel palette; its .gpl copy stays. */
   aixelUnlinkPalette(gameId: string): Promise<void>
   /** 게임 설정 › 게임 화풍: the library's styles and the saved version this game names (W79 plan 1절). */
   aixelStyles(gameId: string): Promise<import('../aixelImport').AixelStyleChoices>

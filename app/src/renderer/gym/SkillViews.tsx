@@ -321,7 +321,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     {!primary && venueRow}
     {preparation}
     {runRow}
-    {/* Rule 1 (U3 review): the 상황 and 배치 tables scroll in their own box; the replay and the rows of buttons stay in view. */}
+    {/* Rule 1: the 상황 and 배치 tables scroll in their own box; the replay and the rows of buttons stay in view. */}
     <div className="combat-check-tables">
     {primary && common()}
     {outdated && <b role="status">스킬을 고친 뒤의 결과가 아님 · 다시 검사</b>}

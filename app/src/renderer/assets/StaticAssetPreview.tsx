@@ -29,7 +29,7 @@ export function useStaticState(): StaticState {
   return { actual, setActual, guides, setGuides, repeat, setRepeat, variant, setVariant, scale, setScale }
 }
 
-/** The words for a known image file of a non-character asset (W66 A4-3: `tiles`, `lower` are file names); others keep their name. */
+/** The words for a known image file of a non-character asset (`tiles`, `lower` are file names); others keep their name. */
 export function staticFileLabel(kind: ReadyAssetKind, name: string): string {
   if (name === 'tiles') return kind === 'material' ? '재질 그림' : '타일 시트'
   if (name === 'lower') return '아래 바탕'
@@ -137,7 +137,7 @@ export function StaticProps({ view }: { view: StaticView }) {
   </section>
 }
 
-/** The sentences the static stage used to show, for "?". */
+/** The sentences the static stage shows in "?". */
 export const STATIC_HELP = [
   '소품 기준선 · 십자는 바닥 기준점, 주황 영역은 충돌 범위'
 ]

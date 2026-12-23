@@ -145,7 +145,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const firstSide = focus ? (focus.show === 'result' ? 'mine' : 'other') : mine ? 'mine' : 'other'
   const [compare, setCompare] = useState<string>(firstCompare)
   const [side, setSide] = useState<'mine' | 'other'>(firstSide)
-  // A new result (or a replay Workbench MCP asked for) starts the stage over (V3 re-review P2): in a frame only the stage
+  // A new result (or a replay Workbench MCP asked for) starts the stage over: in a frame only the stage
   // is keyed by it, so the side panel and the foot keep what is being written.
   const stageKey = `${attempt.record.id}:${attempt.result?.savedAt ?? 'waiting'}:${focus?.nonce ?? 0}`
   const seen = useRef(stageKey)

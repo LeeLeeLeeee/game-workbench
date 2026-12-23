@@ -5,7 +5,7 @@ import { saveHurtboxes } from './hurtboxes'
 import { saveHand } from './hand'
 import { saveItemCombat } from './itemCombat'
 import { equipment, saveEquipment, weaponItems } from './equipment'
-import { bakeEffect, effectBakeStatus } from './effectBake'
+import { effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { characterRoom } from '../characterRoom'
 import { readCharacterGame, saveCharacterSettings } from '../characterSettings'
@@ -103,7 +103,6 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   })
   handle('listPlayAssets', (gameId) => listPlayAssets(getGame(gameId).path))
   handle('effectBakeStatus', (gameId, input) => effectBakeStatus(getGame(gameId).path, input))
-  handle('bakeEffect', (gameId, input) => bakeEffect(getGame(gameId).path, input))
   handle('labList', (gameId) => labList(getGame(gameId).path))
   handle('labSave', (gameId, draft) => labSave(getGame(gameId).path, draft))
   handle('labDelete', (gameId, id) => labDelete(getGame(gameId).path, id, (path) => shell.trashItem(path)))

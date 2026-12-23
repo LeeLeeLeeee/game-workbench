@@ -19,18 +19,18 @@ const stateFilter: Record<MakeOverviewState, RoomFilter> = {
 const stageName = (stage: string | null): string => {
   if (stage === '디자인') return '방 콘셉트'
   if (stage === '픽셀 그림' || stage === '지형 칸') return '칸 색상표'
-  // A finished make now carries 완성 from agentTarget.ts (W66 T4-e); no stage is a request not started yet.
+  // A finished make now carries 완성 from agentTarget.ts; no stage is a request not started yet.
   return stage ?? '방 콘셉트'
 }
 export const viewName = (view: MapSettings['view']): string => CAMERA_VIEWS.find((item) => item.id === view)?.label ?? view
 const checkWords = (check: RoomPlayCheck | null): string => !check?.tried && !check?.sceneOpenedAt ? '아직 안 해 봄'
   : check.tried?.result === 'ok' ? '직접 해 봄, 문제 없음'
     : check.tried?.result === 'problem' ? `문제 있음${check.tried.note ? ` · ${check.tried.note}` : ''}` : '장면만 열었음'
-/** 「Godot에서 확인한 판」: the version in the game when it is not the last one tried (W60d), else the last one tried. */
+/** 「Godot에서 확인한 판」: the version in the game when it is not the last one tried, else the last one tried. */
 export const labelForRoom = (room?: RoomOverview): string => {
   const check = room?.check
   const inGame = room?.inGame
-  // W65d: a version saved after the one in the game.
+  // A version saved after the one in the game.
   if (inGame && room?.latest !== undefined && room.latest > inGame.version) {
     return `게임 ${inGame.version}판 · 저장 ${room.latest}판${check?.version === room.latest ? ` · ${checkWords(check)}` : ''}`
   }
@@ -51,7 +51,7 @@ export interface RoomRow {
 }
 
 export function roomsOf(overview: AssetOverview): RoomRow[] {
-  // W65d: a draft is a request still being written, not a room at its concept stage.
+  // A draft is a request still being written, not a room at its concept stage.
   const makes = overview.makes.filter((row) => row.kind === 'map').map((row): RoomRow => ({
     name: row.char, title: row.title, stage: row.state === 'draft' ? '요청 작성 중' : stageName(row.stage), state: stateFilter[row.state],
     note: row.state === 'draft' ? '요청 전' : row.task, room: row.room, draft: row.state === 'draft', registered: false, version: row.updatedAt,

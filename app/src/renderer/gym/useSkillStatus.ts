@@ -5,7 +5,7 @@ import { resolveStatus, type NamedStatus, type SkillStatus } from '../../shared/
 export type NamedStatuses = Readonly<Record<string, NamedStatus>>
 
 /**
- * What a hit of the skill puts on its target, for the rules of a replay: Godot's check counts it too (W192). `named` is
+ * What a hit of the skill puts on its target, for the rules of a replay: Godot's check counts it too. `named` is
  * the game's named statuses as the screen has them, edits not saved yet included; without it they are read from the file.
  */
 export function useSkillStatus(gameId: string | undefined, skill: SkillFile, named?: NamedStatuses): SkillStatus | undefined {

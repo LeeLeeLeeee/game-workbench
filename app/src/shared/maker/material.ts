@@ -8,7 +8,6 @@ export const REPEAT_DIRECTIONS = [
 export type RepeatDirection = (typeof REPEAT_DIRECTIONS)[number]['id']
 export const MATERIAL_EDGES = ['left', 'right', 'top', 'bottom'] as const
 export type MaterialEdge = (typeof MATERIAL_EDGES)[number]
-export const EDGE_LABELS: Record<MaterialEdge, string> = { left: '왼쪽', right: '오른쪽', top: '위쪽', bottom: '아래쪽' }
 
 export interface MaterialSettings {
   tileSize: number

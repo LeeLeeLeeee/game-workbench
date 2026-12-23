@@ -19,7 +19,7 @@ import { actorSprite, useHeldWeapon } from '../gym/heldWeapon'
 
 // S2 공격 범위: 그림 위에서 프레임별 공격 상자, 피격자의 맞는 범위, 바닥점을 고친다. 공격 = 흰 실선, 맞는 범위 = pearl 실선,
 // 바닥점 = 흰 십자, 늘 글자를 붙인다 (design.md 2-5 결정 1). 위보기(쿼터뷰) 게임에서는 상자가 몸 높이가 아니라 발밑 바닥 자리다:
-// y는 겨눈 쪽의 오른편(오른쪽을 겨누면 화면 아래), 피격자는 공격자를 보고 서서 상자가 앞뒤와 위아래 모두 뒤집힌다 (W8-H0).
+// y는 겨눈 쪽의 오른편(오른쪽을 겨누면 화면 아래), 피격자는 공격자를 보고 서서 상자가 앞뒤와 위아래 모두 뒤집힌다.
 
 export type RangeTool = 'attack' | 'hurt' | 'ground'
 export interface RangeState {
@@ -29,7 +29,7 @@ export interface RangeState {
   onion: boolean
   /**
    * Hurt boxes edited but not saved to the targets' asset.json, by character and motion (`hurtKey`): an edit stays with
-   * the target it was made on while another target is shown or edited (W8-H1 review P1-1, close check P1).
+   * the target it was made on while another target is shown or edited.
    */
   hurt: Record<string, FrameBox[]>
   note: string
@@ -81,8 +81,8 @@ interface Layout { width: number; height: number; floor: number; ax: number; tx:
 interface Reach { back: number; front: number; tBack: number; tFront: number }
 /**
  * `above` and `below`: how far boxes reach over and under the feet line (a top view's floor boxes reach both ways), so the
- * stage keeps room for them beside the pictures (W8-H1 review P3-3). `reach`: how far boxes reach behind and ahead of each
- * foot, the attacker's attack boxes and the target's hurt boxes as drawn (W56c review 1: a scaled-down picture no longer
+ * stage keeps room for them beside the pictures. `reach`: how far boxes reach behind and ahead of each
+ * foot, the attacker's attack boxes and the target's hurt boxes as drawn (a scaled-down picture no longer
  * covers them). `aScale` and `tScale`: the pictures' game scales.
  */
 function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, reach: Reach, circle: RadiusCircle | null | undefined, item: WeaponItem | null,
@@ -131,7 +131,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   const legacy = skill.version === 1
   const boxless = way === 'projectile' || way === 'area'
   const top = view === 'top'
-  // A top view's v1 box is judged centred on the aim line (arenaCombat); draw and count it there too (W8-H1 review P2-1).
+  // A top view's v1 box is judged centred on the aim line (arenaCombat); draw and count it there too.
   const boxes = editableBoxes(skill).map((b) => legacy && top ? { ...b, box: { ...b.box, y: -b.box.height / 2 } } : b)
   const frame = Math.min(state.frame, (attacker?.sheet.frameCount ?? 1) - 1)
   const hurt = hurtList(target, state, view)
@@ -176,7 +176,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   // World → screen: attack boxes from the attacker's foot (+x forward), hurt boxes from the target's foot, mirrored (it faces back;
   // from above it turns half a circle, so up and down swap too).
   const attackRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.ax + b.x, y: l.floor + attackY(b), width: b.width, height: b.height })
-  // The target's box in screen terms is the judgement's own turn (facingBack); it undoes itself, so it maps back too (review P3-1).
+  // The target's box in screen terms is the judgement's own turn (facingBack); it undoes itself, so it maps back too.
   const turned = (b: CombatBox): CombatBox => ({ ...b, ...facingBack(b, 0, view) })
   const hurtRect = (b: CombatBox, l: Layout): CombatBox => {
     const t = turned({ ...b, y: hurtY(b) })
@@ -334,7 +334,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     if (!next) { setState({ ...state, note: '판정 구간은 양 끝에서만 늘리고 줄임' }); return }
     set(next)
   }
-  // The first hit as the combat judgement finds it: the target's boxes frame by frame and a dash included (review P2-2).
+  // The first hit as the combat judgement finds it: the target's boxes frame by frame and a dash included.
   // A skill with no way of attacking cannot run it and keeps the still picture's count.
   // A skill with a way of attacking runs the combat judgement, v1 too (close check P2-2); without one the still picture counts.
   const shownBoxes = top ? boxes : boxes.map((b) => ({ ...b, box: { ...b.box, y: attackY(b.box) } }))
@@ -394,7 +394,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
 export function RangeCard({ gameId, skill, set, target, state, setState, onTool, view = 'side', onHurtSaved }: {
   gameId: string; skill: SkillFile; set: Patch; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; onTool: (tool: RangeTool) => void
   view?: CombatView
-  /** A saved hurt box: the sheet keeps it so the table, the replays and this card all judge with it (W8-H1 review P2-3). */
+  /** A saved hurt box: the sheet keeps it so the table, the replays and this card all judge with it. */
   onHurtSaved?: (character: string, motion: string, boxes: FrameBox[]) => void
 }) {
   const [saving, setSaving] = useState(false)
@@ -406,7 +406,7 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
   const own = target.motion?.hurtboxes
   const changed = edit !== null && JSON.stringify(edit) !== JSON.stringify(own ?? null)
   const first = hurt.boxes[0]?.box
-  // A top view judges on the floor at the feet; a box wholly above the feet line was likely drawn on the body (W8-H0).
+  // A top view judges on the floor at the feet; a box wholly above the feet line was likely drawn on the body.
   const bodyHurt = top && !hurt.fallback && hurt.boxes.some((b) => drawnAtBodyHeight(b.box))
   const save = async (): Promise<void> => {
     const motion = target.motion
