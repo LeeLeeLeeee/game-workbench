@@ -48,9 +48,12 @@ export function statusTop(sheet: BodySheet, frame: number, cover: number): numbe
   return body ? (body.feet - body.top) * cover / 100 : 0
 }
 
+/** A whole body may not flash more than three times a second (WCAG 2.3.1): three of these are one flash. */
+const SHOCK_MS = 120
+
 /** Two ages with the same key colour the body the same, so a painted cut can be kept. */
 export function bodyColourKey(body: StatusFigure, { kind, cover }: Pick<SkillStatus, 'kind' | 'cover'>, age: number): string {
-  const grown = Math.min(1, age / GROW_MS), beat = kind === 'fire' ? Math.floor(age / 110) : kind === 'shock' ? Math.floor(age / 70) % 3 : 0
+  const grown = Math.min(1, age / GROW_MS), beat = kind === 'fire' ? Math.floor(age / 110) : kind === 'shock' ? Math.floor(age / SHOCK_MS) % 3 : 0
   return `${kind}:${cover}:${Math.ceil((body.feet - body.top) * cover / 100 * grown)}:${grown === 1}:${beat}`
 }
 
@@ -62,7 +65,7 @@ export function bodyColour(body: StatusFigure, status: Pick<SkillStatus, 'kind' 
   const light = r * 30 + g * 59 + b * 11, i = Math.min(4, Math.floor(light * 62 / 255000))
   if (kind === 'poison') return i
   if (kind === 'shock') {
-    const beat = Math.floor(age / 70) % 3
+    const beat = Math.floor(age / SHOCK_MS) % 3
     return beat === 2 ? -1 : beat === 1 ? 4 - i : Math.min(4, i + 1)
   }
   const edge = !body.on(x - 1, y) || !body.on(x + 1, y) || !body.on(x, y - 1)

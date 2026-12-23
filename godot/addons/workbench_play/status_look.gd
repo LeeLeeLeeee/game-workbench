@@ -51,7 +51,7 @@ void fragment() {
 			else if (spark > 3994319585u) i = min(4, i + 2);
 		}
 		if (kind == 3) {
-			int beat = age / 70 % 3;
+			int beat = age / 120 % 3; // At most three flashes a second.
 			i = beat == 2 ? -1 : beat == 1 ? 4 - i : min(4, i + 1);
 		}
 		if (i >= 0) own.rgb = ramp[i].rgb;
