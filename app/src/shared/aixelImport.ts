@@ -3,6 +3,7 @@
 
 import type { AixelRolledBack } from './aixelScreen'
 import type { AssetRole, DirectionId } from './contracts/assets'
+import type { FrameBox } from './play/types'
 import type { EffectFile } from './playAssets'
 
 // ───────────────────────── Shared pieces ─────────────────────────
@@ -359,6 +360,8 @@ export interface AixelImportPlan {
   scaleWhy?: string
   /** First install only: the scale suggested for a hero of this game, and for anyone else (who keeps the proportion to a person). */
   roleScales?: Record<'player' | 'other', { gameScale: number; why?: string }>
+  /** A game seen from the side, first install (later for a motion that is new): where each motion can be hit, in px of the picture (bodyBox.ts). */
+  bodyBoxes?: Record<string, FrameBox[]>
   /** First install only: suggested name, role, and scale. */
   suggested: AixelGameValues | null
 }
