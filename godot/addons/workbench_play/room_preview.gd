@@ -54,6 +54,7 @@ var fight: SideFight
 ## The hero's health, falling and starting the room again, in every view (player_life.gd, W62a).
 const ScreenLayout = preload("screen_layout.gd")
 const ScreenHud = preload("screen_hud.gd")
+const Weapons = preload("weapons.gd")
 
 var life: PlayerLife
 var screen_hud: ScreenHud
@@ -61,6 +62,8 @@ var screen_hud: ScreenHud
 var objects: RoomObjects
 ## Enemies that come in one after another (room_spawns.gd, W159).
 var spawns: RoomSpawns
+## The hero's weapon and its shots (weapons.gd, W168).
+var weapons: Weapons
 ## Talking to the characters of the room (room_talk.gd, W159).
 var talk: RoomTalk
 ## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
@@ -271,12 +274,7 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 		CharacterShadow.new().setup(room, sprite)
 	var weapon: String = character_settings.get(mark.asset, {}).get("weapon", "")
 	if not weapon.is_empty():
-		var held := Held.new()
-		held.name = "Held"
-		held.base_motion = texture_path.get_file().get_basename()
-		sprite.add_child(held)
-		var folder := texture_path.get_base_dir()
-		held.setup(sprite, folder.path_join("asset.json"), folder.get_base_dir().path_join(weapon).path_join("item.json"))
+		_put_in_hand(sprite, texture_path, texture_path.get_base_dir().get_base_dir().path_join(weapon).path_join("item.json"))
 	links.offer_player(actor, mark, asset)
 	return {"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
 		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet,
@@ -317,6 +315,32 @@ static func _registered_picture(folder: String) -> Dictionary:
 	var width := CharacterMotion._positive_int(entry.get("frameWidth"))
 	var height := CharacterMotion._positive_int(entry.get("frameHeight"))
 	return {"file": folder.path_join(name + ".png"), "size": [width, height], "anchor": [width / 2, height]} if width > 0 and height > 0 else {}
+
+## picture_file: a picture next to the character's asset.json.
+func _put_in_hand(sprite: Sprite2D, picture_file: String, item_path: String) -> void:
+	var held := sprite.get_node_or_null("Held") as Held
+	if held != null:
+		held.set_item(item_path)
+		return
+	if item_path.is_empty():
+		return
+	held = Held.new()
+	held.name = "Held"
+	held.base_motion = picture_file.get_file().get_basename()
+	sprite.add_child(held)
+	held.setup(sprite, picture_file.get_base_dir().path_join("asset.json"), item_path)
+
+## The hero took another weapon: its picture, and what Z does now in the keys line.
+func _show_weapon(sprite: Sprite2D, picture_file: String) -> void:
+	_put_in_hand(sprite, picture_file, weapons.item_path())
+	var before := controls
+	controls = _keys_line()
+	if not before.is_empty() and info_label.text.begins_with(before):
+		info_label.text = controls + info_label.text.trim_prefix(before)
+
+func _keys_line() -> String:
+	return " · ".join(["← → 이동 · Space 점프" if side_body != null else "", fight.hint, objects.hint, talk.hint].filter(
+		func(hint: String) -> bool: return not hint.is_empty()))
 
 ## An enemy that comes in while the room is played (room_spawns.gd).
 func add_enemy(mark: Dictionary, id: String, data: Dictionary) -> void:
@@ -408,7 +432,6 @@ func _ready() -> void:
 		side_body.setup(room, player)
 		side_body.state_motion = character_motion
 		side_body.facing = -1 if player_picture.flip_h else 1
-		controls = "← → 이동 · Space 점프"
 	if player != null:
 		life = PlayerLife.new()
 		life.name = "PlayerLife"
@@ -416,33 +439,42 @@ func _ready() -> void:
 		life.hp = life.max_hp
 		add_child(life)
 		life.setup(self, hud, player_picture, player_file, character_motion)
+	if player != null:
+		weapons = Weapons.new()
+		weapons.name = "Weapons"
+		add_child(weapons)
+		weapons.setup(room_links.weapon(player_settings.get("weapon", "")), player_file.get_base_dir().get_base_dir())
+		_put_in_hand(player_picture, player_file, weapons.item_path())
 	fight = SideFight.new() if room.view == "side" else TopFight.new()
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
 	game_canvas.add_child(fight)
 	fight.start(self, data, placed)
+	if weapons != null:
+		weapons.changed.connect(_show_weapon.bind(player_picture, player_file))
 	var screen_layout := ScreenLayout.read()
-	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss):
+	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \
+			or (weapons != null and weapons.all.values().any(func(weapon: Dictionary) -> bool: return weapon.has("magazine"))):
 		if life != null and screen_layout.has("health"):
 			life.hide_default_hearts()
 		screen_hud = ScreenHud.new()
 		screen_hud.name = "ScreenHud"
+		screen_hud.weapons = weapons
 		screen_hud.setup(screen_layout, room_links, life, pixel_screen != null, data)
 		hud.add_child(screen_hud)
-	if not fight.hint.is_empty():
-		controls += (" · " if not controls.is_empty() else "") + fight.hint
 	objects = RoomObjects.new()
 	objects.name = "RoomObjects"
 	add_child(objects)
+	objects.hero_picture = player_picture
+	objects.hero_top = player_top
 	objects.setup(self, room, data, placed, room_links)
-	if not objects.hint.is_empty():
-		controls += (" · " if not controls.is_empty() else "") + objects.hint
+	if side_body != null:
+		side_body.up_taken = objects.takes_up
 	talk = RoomTalk.new()
 	talk.name = "RoomTalk"
 	add_child(talk)
 	if player != null:
 		talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top)
-	if not talk.hint.is_empty():
-		controls += (" · " if not controls.is_empty() else "") + talk.hint
+	controls = _keys_line()
 	var lines: Array[String] = []
 	if not controls.is_empty():
 		lines.append(controls)

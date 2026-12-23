@@ -9,6 +9,7 @@ import { DEFAULT_TILE_SIZE, isCharacter } from '../../../shared/maker/kinds'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
 import { WEAPON_POSES, editHand, handFrames, placeHand, type HandFrame, type MotionHand, type WeaponPoint, type WeaponPose } from '../../../shared/weapon'
 import { errorText, isEditableTarget } from '../../input'
+import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
 import { controlTarget } from '../../ui/decisionKeys'
 import { Button, Icon, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp } from '../../ui'
 import { useCombatView } from '../../gym/combatPlayback'
@@ -97,6 +98,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
 }) {
   const save = useCharacterGame(gameId, character.name)
   const { plays, reload: reloadSkills } = useSkills(gameId)
+  const { data: arms } = useWorkbenchQuery((wb) => wb.weaponArms(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
   const combatView = useCombatView(gameId)
   const side = combatView === 'side'
   const [tag, setTag] = useState<FighterTag>(character.role === 'enemy' || character.role === 'boss' ? character.role : 'player')
@@ -150,6 +152,12 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const skillOf = (id: string): SkillFile | undefined => skills.find((skill) => skill.id === id)
   const plainKeys = rules.plainKeys(skills)
   const keys = settings.keys ?? plainKeys
+  /** The skill the weapon in the hand puts on Z in the game, over the character's own (weapons.gd). */
+  const armedSkill = (holder: CharacterSettings, own: readonly SkillFile[]): string | undefined => {
+    const id = holder.weapon !== undefined && arms && Object.hasOwn(arms.weapons, holder.weapon) ? arms.weapons[holder.weapon].skill : undefined
+    return own.some((skill) => skill.id === id) ? id : undefined
+  }
+  const armed = hero ? armedSkill(settings, skills) : undefined
   const plainAttacks = rules.plainDistances(skills, tag, cell)
   const phases = tag === 'boss' ? settings.phases ?? [] : []
   const shownPhase = Math.min(phase, phases.length)
@@ -475,6 +483,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     const id = await skillIdOf(piece)
     if (!id) return
     if (place === 'key') save.commit((current) => rules.putOnKey(current, plain, at as SkillKey, id))
+    if (place === 'key' && at === 'Z' && armed && weapon) setSaid(`「${weaponName(weapon)}」을 든 동안에는 무기의 스킬이 Z로 나갑니다`)
     if (place === 'body') { save.commit((current) => rules.setAuto(current, plain, id)); awakeUntil.current = time.current.now + 6000 }
     if (place !== 'band') return
     const index = Number(at)
@@ -546,6 +555,14 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         : rules.setDistances(current, shownPhase, rules.distancesOf(current, shownPhase, plainAttacks).filter((attack) => attack.skill !== id))))}
     </>, true)
     setPicked(id)
+  }
+  const pressArmed = (id: string, node: Element): void => {
+    useSkill(id)
+    openPop(node, skillOf(id)?.name ?? '', <>
+      <span className="cs-pop-text">{weapon && weaponName(weapon)}의 스킬</span>
+      {act('무기에서 바꾸기', () => onShow(settings.weapon ?? ''))}
+      {onOpenSkill && act('스킬 열기', () => onOpenSkill(id))}
+    </>, true)
   }
   const pickKey = (key: SkillKey): void => {
     if (!picked) return
@@ -633,8 +650,9 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       if (!event.repeat && side) { preview.current = null; asked.current.jump = true }
       return
     }
-    const heroKeys = hero ? keys : opponent ? opponent.settings.keys ?? rules.plainKeys(rules.ownSkills(plays?.skills ?? [], opponent.view.name)) : {}
-    const skill = key && heroKeys[key]
+    const theirs = opponent ? rules.ownSkills(plays?.skills ?? [], opponent.view.name) : []
+    const heroKeys = hero ? keys : opponent ? opponent.settings.keys ?? rules.plainKeys(theirs) : {}
+    const skill = key && ((key === 'Z' && (hero ? armed : opponent && armedSkill(opponent.settings, theirs))) || heroKeys[key])
     if (skill && !event.repeat) { event.preventDefault(); preview.current = null; asked.current.skill = skill }
   }
   useEffect(() => {
@@ -906,17 +924,18 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
           <div>{settings.auto && skillPiece(settings.auto, 'cs-mini', { miss: () => save.commit((current) => rules.takeOff(current, plainKeys, settings.auto ?? '')) })}{free.map(({ id }) => skillPiece(id, 'cs-mini'))}{newPiece}</div></div>
         {[KEY_ROWS, [Object.keys(MOUSE_KEYS) as SkillKey[]]].map((rows, board) => <div key={board} className={board ? 'cs-board cs-mouse' : 'cs-board'} role="group" aria-label={board ? '마우스' : '키보드'}>{board > 0 && <small>마우스</small>}{rows.map((row, index) => <div key={index}>{row.map((key) => {
           const label = MOUSE_KEYS[key] ? `마우스 ${MOUSE_KEYS[key]} 단추` : `${key} 키`
-          const id = keys[key], skill = id === undefined ? undefined : skillOf(id)
-          const press = (node: Element): void => { if (picked && picked !== id) pickKey(key); else if (id) pressSkill(id, node) }
-          return <button key={key} type="button" className="cs-key" data-key={key} data-drop={`key:${key}`} data-full={id !== undefined || undefined} data-plain={id !== undefined && !settings.keys || undefined}
-            data-picked={id !== undefined && picked === id || undefined} aria-label={`${label}, ${id === undefined ? '비어 있음' : skill?.name ?? '없는 스킬'}`} title={skill?.name}
+          const mine = key !== 'Z' || !armed
+          const id = mine ? keys[key] : armed, skill = id === undefined ? undefined : skillOf(id)
+          const press = (node: Element): void => { if (picked && (!mine || picked !== id)) pickKey(key); else if (id && !mine) pressArmed(id, node); else if (id) pressSkill(id, node) }
+          return <button key={key} type="button" className="cs-key" data-key={key} data-drop={`key:${key}`} data-full={id !== undefined || undefined} data-plain={mine && id !== undefined && !settings.keys || undefined}
+            data-picked={mine && id !== undefined && picked === id || undefined} aria-label={`${label}, ${id === undefined ? '비어 있음' : skill?.name ?? '없는 스킬'}${mine || !weapon ? '' : `, ${weaponName(weapon)}의 스킬`}`} title={skill?.name}
             onPointerDown={(event) => {
               const node = event.currentTarget
-              if (id === undefined) drag(event, { click: () => press(node) })
+              if (id === undefined || !mine) drag(event, { click: () => press(node) })
               else carry(event, { kind: 'skill', id }, { click: () => press(node), miss: () => save.commit((current) => rules.takeOff(current, plainKeys, id)) })
             }}
             onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
-            <span>{MOUSE_KEYS[key] ?? key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}</button>
+            <span>{MOUSE_KEYS[key] ?? key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}{!mine && weapon && <em><WeaponThumb weapon={weapon} size={20} /></em>}</button>
         })}</div>)}</div>)}
         <div className="cs-board cs-moves" aria-hidden="true">
           <div><span className="cs-key cs-space"><span>Space</span><MotionThumb art={side ? pictures?.jump : null} width={compact ? 32 : 40} height={compact ? 28 : 36} /></span></div>

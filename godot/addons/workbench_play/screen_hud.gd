@@ -7,13 +7,16 @@ const PixelScreen = preload("pixel_screen.gd")
 const PlayerLife = preload("player_life.gd")
 const CharacterSettings = preload("character_settings.gd")
 const RoomLinks = preload("room_links.gd")
+const Weapons = preload("weapons.gd")
 const DAMAGE_SECONDS := 0.65
 const DAMAGE_FONT_SIZE := 16
+const DEFAULT_AMMO := {"at": {"right": 8, "bottom": 8}}
 const DEFAULT_BOSS := {"at": {"center": 0, "top": 8}, "width": 200}
 
 var layout: Dictionary
 var links: RoomLinks
 var life: PlayerLife
+var weapons: Weapons
 var pixel_screen := false
 var _units := 1
 var _screen := Vector2.ZERO
@@ -32,7 +35,7 @@ func setup(config: Dictionary, room_links: RoomLinks, player_life: PlayerLife, p
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_damage_font.base_font = ThemeDB.fallback_font
 	_damage_font.variation_embolden = 0.65
-	for key: String in ["health", "coin", "key"]:
+	for key: String in ["health", "coin", "key", "ammo"]:
 		var path: String = layout.get(key, {}).get("image", "")
 		var resource := "res://" + path
 		if not path.is_empty() and (ResourceLoader.exists(resource) or FileAccess.file_exists(resource)):
@@ -83,6 +86,8 @@ func _draw() -> void:
 		_counter("coin", links.hud_coin_count(), Color("#f5c66d"))
 	if layout.has("key"):
 		_counter("key", links.hud_key_count(), Color("#9ed9f2"))
+	if _shows_ammo():
+		_draw_ammo()
 	if _minimap != null:
 		_minimap.draw(self, _minimap_box(), links.hud_visited(), links.hud_routes(), _units)
 	for entry: Dictionary in _damage:
@@ -97,7 +102,7 @@ func _draw() -> void:
 		_text(at.round(), words, color, DAMAGE_FONT_SIZE, _damage_font)
 
 func has_placed_pieces() -> bool:
-	return ["health", "boss", "coin", "key", "minimap"].any(func(key: String) -> bool: return layout.has(key))
+	return ["health", "boss", "coin", "key", "ammo", "minimap"].any(func(key: String) -> bool: return layout.has(key))
 
 ## Boxes of placed pieces in HUD pixels, before magnification.
 func placed_boxes() -> Array[Rect2]:
@@ -111,6 +116,8 @@ func placed_boxes() -> Array[Rect2]:
 		boxes.append(_counter_box("coin", links.hud_coin_count()))
 	if layout.has("key"):
 		boxes.append(_counter_box("key", links.hud_key_count()))
+	if layout.has("ammo") and _shows_ammo():
+		boxes.append(_ammo_box())
 	if _minimap != null:
 		boxes.append(_minimap_box())
 	for i in boxes.size():
@@ -196,6 +203,28 @@ func _counter(key: String, count: int, color: Color) -> void:
 		draw_line(at + Vector2(7, 7) * _units, at + Vector2(13, 13) * _units, color, 2 * _units)
 		draw_line(at + Vector2(10, 11) * _units, at + Vector2(9, 13) * _units, color, 2 * _units)
 	_text(at + Vector2(18, 11) * _units, words)
+
+func _shows_ammo() -> bool:
+	return is_instance_valid(weapons) and weapons.counts_shots()
+
+func _ammo_words() -> String:
+	return str(weapons.held.loaded) + (" / %d" % weapons.held.reserve if weapons.held.has("reserve") else "")
+
+func _ammo_box() -> Rect2:
+	return _box(layout.get("ammo", DEFAULT_AMMO), Vector2(18 + _text_width(_ammo_words()), 14))
+
+func _draw_ammo() -> void:
+	var box := _ammo_box()
+	if _images.has("ammo"):
+		draw_texture_rect(_images.ammo, Rect2(box.position, Vector2.ONE * 14 * _units), false)
+	else:
+		draw_rect(Rect2(box.position + Vector2(5, 5) * _units, Vector2(5, 8) * _units), Color("#d9a04a"))
+		draw_rect(Rect2(box.position + Vector2(6, 2) * _units, Vector2(3, 3) * _units), Color("#f3e2b8"))
+	_text(box.position + Vector2(18, 11) * _units, _ammo_words(), Color("#ff6b6b") if weapons.short_left > 0.0 else Color.WHITE)
+	if weapons.reloading():
+		var line := Rect2(box.position + Vector2(0, 15 * _units), Vector2(box.size.x, 2 * _units))
+		draw_rect(line, Color("#171621"))
+		draw_rect(Rect2(line.position, Vector2(roundf(line.size.x * weapons.reload_part()), line.size.y)), Color("#f3e2b8"))
 
 func _draw_boss(boss: Dictionary) -> void:
 	var piece: Dictionary = layout.get("boss", DEFAULT_BOSS)

@@ -25,6 +25,7 @@
 .gs-piece, .gs-card, .gs-handle { touch-action: none; }
 .gs-location, .gs-old-hearts, .gs-guide { position: absolute; }
 .gs-old-hearts { top: 8px; right: 8px; }
+.gs-old-ammo { top: auto; bottom: 8px; }
 .gs-piece {
   position: relative;
   display: block;
@@ -64,6 +65,7 @@
 .gs-counter { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .gs-counter.coin i, .gs-card.coin i { color: #f5c66d; }
 .gs-counter.key i, .gs-card.key i { color: #9ed9f2; }
+.gs-counter.ammo i, .gs-card.ammo i { color: #d9a04a; }
 .gs-piece img { display: block; width: 14px; height: 14px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
 .gs-hp-bar, .gs-boss i {
   position: relative;

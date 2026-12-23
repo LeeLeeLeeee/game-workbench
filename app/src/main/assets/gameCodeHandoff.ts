@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { ASSET_ROLES } from '../../shared/contracts/assets'
 import type { GameEntry } from '../../shared/contracts/shell'
 import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile } from '../../shared/characterSettings'
+import { WEAPONS_FILE, readWeaponsFile } from '../../shared/weapons'
 import { ASSET_KINDS, CAMERA_VIEWS, DEFAULT_GAME_MAKE } from '../../shared/maker/kinds'
 import { readRoomMapOutput, withV1MapDefaults, type MapOutput } from '../../shared/maker/map'
 import { ASSET_NAME } from '../../shared/validators'
@@ -84,6 +85,10 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
   if (characters.length) lines.push('', `캐릭터마다 정한 값 (${CHARACTER_SETTINGS_FILE})`,
     '체력은 hp, 빠르기는 speed(1초에 px), 알아채는 거리는 sight(칸)입니다. 적지 않은 값은 정하지 않은 것입니다.',
     ...characters.map(([name, settings]) => `- ${name} ${JSON.stringify(settings)}`))
+  const weapons = Object.entries(readWeaponsFile(readJsonOptional(join(game.path, WEAPONS_FILE))))
+  if (weapons.length) lines.push('', `무기마다 정한 값 (${WEAPONS_FILE})`,
+    '손에 들면 skill이 Z로 나갑니다. 탄창은 magazine, 예비탄은 reserve(없으면 끝없음), 장전 시간은 reloadMs(없으면 1000)입니다. magazine이 없으면 탄약을 쓰지 않습니다.',
+    ...weapons.map(([name, arms]) => `- ${name} ${JSON.stringify(arms)}`))
 
   const rooms: { created: number; text: string[] }[] = []
   for (const { name, dir, kind } of assets) {

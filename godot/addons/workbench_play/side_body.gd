@@ -39,6 +39,8 @@ var state_motion: Node
 var animate := true
 ## false for a body something else steps (an enemy): the arrow keys and Space are left alone.
 var player_input := true
+## Asked when ↑ is pressed standing still: true when it is for something at the feet (room_objects.gd), so it does not jump.
+var up_taken := Callable()
 
 var _picture: Sprite2D
 var _rest_texture: Texture2D
@@ -68,7 +70,10 @@ func _process(delta: float) -> void:
 		return
 	var jump_down := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP)
 	var direction := int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))
-	step(delta, direction, jump_down and not _jump_was_down)
+	var jump := jump_down and not _jump_was_down
+	if jump and up_taken.is_valid() and not Input.is_physical_key_pressed(KEY_SPACE) and up_taken.call():
+		jump = false
+	step(delta, direction, jump)
 	_jump_was_down = jump_down
 
 ## One frame: direction is -1, 0 or 1; jump asks for a jump this frame (taken only on the ground).

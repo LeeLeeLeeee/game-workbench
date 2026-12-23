@@ -90,6 +90,8 @@
 .cs-key { position: relative; flex: none; width: 50px; height: 50px; padding: 0; border: 1px solid var(--slate); border-bottom-width: 3px; border-radius: 8px; background: #1a1a1a; }
 .cs-key > span { position: absolute; z-index: 1; left: 5px; top: 1px; color: var(--fog); font-size: 11px; }
 .cs-key canvas { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); }
+.cs-key em { position: absolute; right: 1px; top: 1px; }
+.cs-key em canvas { position: static; transform: none; }
 .cs-key[data-key='Shift'] { width: 76px; }
 .cs-key[data-full] { background: #242424; cursor: grab; }
 .cs-moves > div { justify-content: center; }
