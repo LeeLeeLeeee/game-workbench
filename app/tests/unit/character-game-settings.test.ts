@@ -28,6 +28,14 @@ it('writes only the changed values of one character and takes them back out', ()
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, note: 'mine', characters: { giant: { later: 1 } } })
 })
 
+it('keeps the hands of a boss, and leaves the list out when one is wrong', () => {
+  const parts = [{ character: 'fist', at: [-40, -8] as [number, number] }, { character: 'fist', at: [40, -8] as [number, number], facing: 'left' as const }]
+  expect(saveCharacterSettings(game, 'giant', { hp: 20, parts })).toEqual({ ok: true })
+  expect(readCharacterGame(game, 'giant').settings).toEqual({ hp: 20, parts })
+  expect(saveCharacterSettings(game, 'giant', { parts: [...parts, { character: 'fist', at: [0.5, 0] }] })).toMatchObject({ ok: false })
+  expect(readCharacterGame(game, 'giant').settings).toEqual({ hp: 20, parts })
+})
+
 it('says why and keeps the file when it cannot be read', () => {
   for (const text of ['{"version":2,"characters":{}}', '{broken']) {
     writeFileSync(file, text)

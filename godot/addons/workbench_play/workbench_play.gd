@@ -12,6 +12,7 @@ const Assets = preload("assets.gd")
 const BakedEffects = preload("baked_effects.gd")
 const Judgment = preload("judgment_draw.gd")
 const PROJECTILE_PICTURE_API := 1
+const TARGET_BODY_API := 1 # add_target reads options.body.
 # M38: baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
 ## 잔상: one copy of the character this often, each gone after this long (combat.trail).
@@ -157,6 +158,7 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 		"invincibleMs":options.get("invincibleMs", 0),"stunUntil":0,"stopUntil":0,"hits":0,"lastHit":-10000,
 		"clock":0,"age":0,"motion":resting,"reactions":{}}
 	if options.has("facing"): target.initialFacing = options.facing
+	if options.has("body"): target.body = options.body # The target whose health this one shares.
 	var defaults: Variant = asset.get("reactions")
 	var reactions: Dictionary = defaults.duplicate() if defaults is Dictionary else {}
 	var overrides: Variant = options.get("reactions")

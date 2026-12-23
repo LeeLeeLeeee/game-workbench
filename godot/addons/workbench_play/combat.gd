@@ -299,15 +299,16 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 		for victim in victims:
 			var t: Dictionary = victim.target
 			if t.hp <= 0: continue
-			var key: String = str(group) + ":" + t.id
-			var prior = shot.hits.get(t.id, 0) if shot else 0
+			var whole: String = t.get("body", t.id) # One hit counts once for a body and the hands on it.
+			var key: String = str(group) + ":" + whole
+			var prior = shot.hits.get(whole, 0) if shot else 0
 			var legacy_multi = shot and skill.version == 1 and d.maxHits > 1
 			if contacts.has(key) and (not legacy_multi or prior >= d.maxHits or s.time - contacts[key] < d.intervalMs): continue
 			for hurt in victim.shapes:
 				var hit = contact(attack.shape, hurt.shape)
 				if not hit: continue
 				contacts[key] = s.time
-				if shot: shot.hits[t.id] = prior + 1
+				if shot: shot.hits[whole] = prior + 1
 				var invincible = t.defense == "invincible" and s.time < t.invincibleMs
 				var block: bool = t.defense == "block" and from_front(shot, t)
 				var hp: int = t.hp

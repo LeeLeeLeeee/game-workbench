@@ -161,7 +161,7 @@ func _set_attack(enemy: Dictionary, cells: float, reaches := true) -> String:
 	var list: Variant = CharacterSettings.attacks_at(enemy.settings, enemy.hp, enemy.max_hp)
 	if list == null:
 		return ""
-	if list.is_empty() or cells > enemy.stats.sight:
+	if list.is_empty() or enemy.get("notice", cells) > enemy.stats.sight:
 		return "away"
 	var chosen := CharacterSettings.attack_at(list, cells) if reaches else {}
 	for entry: Dictionary in enemy.plays:
@@ -291,6 +291,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
+	_enter_parts(enemy)
 	if player.is_empty():
 		return
 	for attack in _arm_enemy(enemy, _skills, _used):
@@ -298,6 +299,34 @@ func _enter(enemy: Dictionary) -> void:
 		play.add_target("player", player.node, player.asset_path, PLAYER_HP, {"hurtBoxY": _hurt_box_y.bind(player)})
 		play.hit_received.connect(_on_player_hit.bind(play))
 		enemy.plays.append(attack)
+
+## The hands on a body fight on their own and share its health. Only the body is an enemy to the room: its exits, its
+## record of the defeated and its health bar.
+func _enter_parts(enemy: Dictionary) -> void:
+	enemy.parts_from = enemy.node.position
+	for i: int in enemy.parts.size():
+		var part: Dictionary = enemy.parts[i]
+		part.id = "%s-hand-%d" % [enemy.id, i]
+		part.role = enemy.role
+		part.stats = CharacterSettings.stats(enemy.role, part.settings)
+		part.hp = enemy.hp
+		part.max_hp = enemy.max_hp
+		part.rest_until = 0.0
+		part.pictures_node = _enemy_motion(part)
+		part.way = Vector2.ZERO
+		part.placed_left = part.left
+		part.plays = []
+		for play in player_plays:
+			play.add_target(part.id, part.node, part.asset_path, part.hp, {"body": enemy.id}.merged(_target_boxes(part)))
+		if player.is_empty():
+			continue
+		for attack in _arm_enemy(part, _skills, _used):
+			attack.play.add_target("player", player.node, player.asset_path, PLAYER_HP, _target_boxes(player))
+			attack.play.hit_received.connect(_on_player_hit.bind(attack.play))
+			part.plays.append(attack)
+
+func _target_boxes(fighter: Dictionary) -> Dictionary:
+	return {"hurtBoxY": _hurt_box_y.bind(fighter)} if room.view == "side" else {}
 
 func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var mark: Dictionary = actor.mark
@@ -315,6 +344,8 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 		var room_settings := CharacterSettings.read(mark.get("override"))
 		if room_settings.has("phases"):
 			fighter.settings = fighter.settings.merged({"phases": room_settings.phases}, true)
+	fighter.parts = actor.get("parts", []).map(func(hand: Dictionary) -> Dictionary:
+		return _fighter(hand, data).merged({"part": hand.part, "away": false}))
 	if sprite is Sprite2D:
 		fighter.left = sprite.flip_h
 		fighter.base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect}
@@ -419,11 +450,19 @@ func enemy_hp(node: Node2D) -> int:
 
 ## False while an enemy's hit still holds the hero (W59a can stop walking with this too).
 func player_can_act() -> bool:
-	for enemy in enemies:
+	for enemy in _with_parts():
 		for entry: Dictionary in enemy.plays:
 			if not entry.play.can_act("player"):
 				return false
 	return true
+
+## The enemies and the hands on them.
+func _with_parts() -> Array:
+	var all := []
+	for enemy in enemies:
+		all.append(enemy)
+		all.append_array(enemy.parts)
+	return all
 
 func player_attack() -> bool:
 	return _cast(player_play)
@@ -531,6 +570,7 @@ func _physics_process(delta: float) -> void:
 	_keep_apart(delta)
 	for enemy in enemies:
 		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.fly and not enemy.body.on_floor)
+		_move_parts(enemy, delta)
 	_protect()
 	for fighter: Dictionary in [player] + enemies:
 		fighter.mark_at = fighter.node.position # The skills move them next, as this node's children.
@@ -545,6 +585,8 @@ func _process(_delta: float) -> void:
 	if not player.is_empty() and is_instance_valid(player.node):
 		_stop_at_walls()
 		_hold_aim()
+		for enemy in enemies:
+			_hold_parts(enemy) # A dash or a push moved the body.
 
 ## The skills of a side room know no walls (its floor would count as one), so whoever a dash or a push moved since the
 ## last look stops in front of the first wall on the way.
@@ -569,7 +611,7 @@ func _stop_at_walls() -> void:
 ## copy of who it can hit.
 func _protect() -> void:
 	var against: Array[Node2D] = []
-	for enemy in enemies:
+	for enemy in _with_parts():
 		for entry: Dictionary in enemy.plays:
 			against.append(entry.play)
 		_shield(enemy.id, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play), player_plays)
@@ -658,19 +700,7 @@ func _think_flying(enemy: Dictionary, delta: float) -> void:
 	if _busy(enemy) or _clock < enemy.rest_until:
 		return
 	var to: Vector2 = player.node.global_position - enemy.node.global_position
-	var cells: float = to.length() / room.tile_size
-	var level: bool = absf(to.y) <= room.tile_size / 2.0
-	var way := "away" if _down() else _set_attack(enemy, cells, level)
-	if way == "" and not enemy.usual.is_empty():
-		var near: Dictionary = enemy.usual[0]
-		way = "near" if cells <= enemy.stats.sight else "away"
-		for entry: Dictionary in enemy.usual:
-			var reaches: bool = cells <= enemy.stats.thrown_sight and _clear_shot(enemy, entry.play) if entry.thrown \
-				else way == "near" and absf(to.x) <= entry.reach
-			if level and reaches and (not entry.thrown or near.thrown or way == "away"):
-				_strike(enemy, entry.play)
-				way = "strike"
-				break
+	var way := "away" if _down() else _reach_for(enemy, to, to.length() / room.tile_size)
 	if way in ["near", "strike"]:
 		_face(enemy, to.x < 0.0 if to.x != 0.0 else enemy.left)
 		if way == "near" and to.length() > 1.0:
@@ -681,6 +711,81 @@ func _think_flying(enemy: Dictionary, delta: float) -> void:
 		_fly(enemy, back)
 	else:
 		_patrol(enemy, delta)
+
+## What an enemy that crosses the air does about the hero, as _set_attack answers.
+func _reach_for(enemy: Dictionary, to: Vector2, cells: float) -> String:
+	var level: bool = room.view != "side" or absf(to.y) <= room.tile_size / 2.0
+	var way := _set_attack(enemy, cells, level)
+	if way != "" or enemy.usual.is_empty():
+		return way
+	var notice: float = enemy.get("notice", cells)
+	var near: Dictionary = enemy.usual[0]
+	way = "near" if notice <= enemy.stats.sight else "away"
+	for entry: Dictionary in enemy.usual:
+		var reaches: bool = notice <= enemy.stats.thrown_sight and _clear_shot(enemy, entry.play) if entry.thrown \
+			else way == "near" and _flat(to).length() <= entry.reach
+		if level and reaches and (not entry.thrown or near.thrown or way == "away"):
+			_strike(enemy, entry.play)
+			return "strike"
+	return way
+
+## Distance in cells between two room points.
+func cells_between(a: Vector2, b: Vector2) -> float:
+	return a.distance_to(b) / room.tile_size
+
+## The hands on a body: each goes where the body goes until the hero is within its sight of its own place there, then
+## reaches for the hero over floors and walls, strikes and comes back.
+func _move_parts(enemy: Dictionary, delta: float) -> void:
+	for part: Dictionary in enemy.parts:
+		_settle(part, part.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
+		part.before = part.node.position
+		if _busy(part) or _clock < part.rest_until:
+			part.away = true
+		elif not _reach_out(part, _part_home(enemy, part), delta) and part.away:
+			# As fast as the body on top of its own speed, or it would never catch up with one walking off.
+			var step: float = part.stats.speed * delta + enemy.node.position.distance_to(enemy.parts_from)
+			part.node.position = part.node.position.move_toward(_part_home(enemy, part), step)
+			part.away = part.node.position != _part_home(enemy, part)
+			part.way = part.node.position - part.before
+	_hold_parts(enemy)
+	for part: Dictionary in enemy.parts:
+		if room.view == "side":
+			part.way = Vector2.LEFT if part.left else Vector2.RIGHT
+		_show_travel(part, part.away and _walked(part, delta), part.way)
+	enemy.parts_from = enemy.node.position
+
+func _part_home(enemy: Dictionary, part: Dictionary) -> Vector2:
+	var at := Vector2(part.part.at[0], part.part.at[1]) * float(enemy.mark.scale)
+	return enemy.node.position + (at * Vector2(-1, 1) if enemy.left else at)
+
+## Keeps the hands that are not away in their place on the body, turned as it is.
+func _hold_parts(enemy: Dictionary) -> void:
+	for part: Dictionary in enemy.parts:
+		if part.away:
+			continue
+		part.node.position = _part_home(enemy, part)
+		var left: bool = enemy.left != part.part.has("facing")
+		if left != part.left:
+			_face(part, left)
+		part.way = Vector2.ZERO if left == part.placed_left else Vector2.LEFT if left else Vector2.RIGHT
+		if room.view != "side" and part.pictures_node != null:
+			part.pictures_node.facing = part.way # Out of the direction it last struck in.
+
+## One step at the hero; false when it has nothing to do there.
+func _reach_out(part: Dictionary, home: Vector2, delta: float) -> bool:
+	if _down() or part.plays.is_empty():
+		return false
+	var to: Vector2 = player.node.position - part.node.position
+	part.notice = cells_between(home, player.node.position)
+	var way := _reach_for(part, to, cells_between(part.node.position, player.node.position))
+	if way not in ["near", "strike"]:
+		return false
+	part.away = true
+	part.way = to
+	_face(part, to.x < 0.0 if to.x != 0.0 else part.left)
+	if way == "near":
+		part.node.position += to.limit_length(part.stats.speed * delta)
+	return true
 
 ## Each way on its own, so it slides along a wall or a ceiling; false when neither is open.
 func _fly(enemy: Dictionary, step: Vector2) -> bool:
@@ -767,8 +872,15 @@ func _strike(enemy: Dictionary, play: Node2D) -> void:
 		enemy_casts += 1
 		var hud := _screen_hud()
 		if hud != null:
-			hud.engaged(enemy)
+			hud.engaged(_whole(enemy))
 		enemy.rest_until = _clock + REST
+
+## The enemy a hand is on; the enemy itself when it is none.
+func _whole(one: Dictionary) -> Dictionary:
+	for enemy in enemies:
+		if enemy.parts.any(func(part: Dictionary) -> bool: return is_same(part, one)):
+			return enemy
+	return one
 
 ## Back and forth near the enemy's own spot, turning at the range's ends, at walls and at the floor's edges.
 func _patrol(enemy: Dictionary, delta: float) -> void:
@@ -804,24 +916,29 @@ func _walk(enemy: Dictionary, dx: float) -> bool:
 	return true
 
 func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
-	for enemy in enemies:
-		if enemy.node != target:
+	for one: Dictionary in _with_parts():
+		if one.node != target:
 			continue
 		if event.kind != "hit":
 			return # Its own 「안 맞음」 or 「막기」 took it.
+		var enemy := _whole(one)
 		var before: int = enemy.hp
-		enemy.hp = int(event.get("hpAfter", enemy.hp))
+		# Two shots in one step can land on a body and its hand, each with its own copy of the health.
+		enemy.hp = int(event.get("hpAfter", enemy.hp)) if enemy.parts.is_empty() else maxi(0, before - int(event.get("damage", 0)))
 		var hud := _screen_hud()
 		if hud != null and enemy.hp < before:
 			hud.engaged(enemy)
-			var feet: Vector2 = enemy.sprite.global_position if is_instance_valid(enemy.sprite) else enemy.node.global_position
-			hud.damaged(feet - Vector2(0, enemy.height), before - maxi(0, enemy.hp))
-		for other in player_plays:
-			if other != play:
-				other.set_target_hp(enemy.id, enemy.hp) # Each skill keeps its own copy of the enemy.
-		var pictures := _character_motion(enemy)
-		if pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit"):
-			_flash(enemy)
+			var feet: Vector2 = one.sprite.global_position if is_instance_valid(one.sprite) else one.node.global_position
+			hud.damaged(feet - Vector2(0, one.height), before - maxi(0, enemy.hp))
+		for each: Dictionary in [enemy] + enemy.parts:
+			each.hp = enemy.hp
+			for other in player_plays:
+				if other != play or not enemy.parts.is_empty():
+					other.set_target_hp(each.id, enemy.hp) # Each skill keeps its own copy of the enemy.
+		for each: Dictionary in [enemy] + enemy.parts if enemy.hp <= 0 else [one]:
+			var pictures := _character_motion(each)
+			if pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit"):
+				_flash(each)
 		if enemy.hp <= 0:
 			_defeat(enemy)
 		return
@@ -863,7 +980,7 @@ func _life() -> Object:
 ## The hero just fell (W62a review 2): out of every enemy swing at once, so a push under way stops where it is and a
 ## swing still going lands nothing more; the hero's own swing (a dash too) stops. The fresh room starts them again.
 func _let_go_of_hero() -> void:
-	for enemy in enemies:
+	for enemy in _with_parts():
 		for entry: Dictionary in enemy.plays:
 			entry.play.remove_target("player")
 	for play in player_plays:
@@ -880,19 +997,23 @@ func _defeat(enemy: Dictionary) -> void:
 	var links: Variant = _host.get("links") if is_instance_valid(_host) else null
 	if links is Object and is_instance_valid(links):
 		links.remember_felled(enemy.placement)
-	for play in player_plays:
-		play.remove_target(enemy.id)
-	for entry: Dictionary in enemy.plays:
-		entry.play.set_physics_process(false) # A swing under way lands nothing more, not even this frame.
-		entry.play.queue_free()
-	var pictures := _character_motion(enemy)
-	var seconds: float = pictures.event_seconds() if pictures != null else 0.0
+	var all: Array = [enemy] + enemy.parts # The hands go with the body.
+	var seconds := 0.0
+	for one: Dictionary in all:
+		for play in player_plays:
+			play.remove_target(one.id)
+		for entry: Dictionary in one.plays:
+			entry.play.set_physics_process(false) # A swing under way lands nothing more, not even this frame.
+			entry.play.queue_free()
+		var pictures := _character_motion(one)
+		seconds = maxf(seconds, pictures.event_seconds() if pictures != null else 0.0)
 	if enemy.has("body") and seconds > 0.0:
 		_fallen.append(enemy) # One struck in the air still comes down.
-	var fade := create_tween()
-	fade.tween_interval(seconds)
-	fade.tween_property(enemy.node, "modulate:a", 0.0, 0.25)
-	fade.tween_callback(_remove.bind(enemy))
+	for one: Dictionary in all:
+		var fade := create_tween()
+		fade.tween_interval(seconds)
+		fade.tween_property(one.node, "modulate:a", 0.0, 0.25)
+		fade.tween_callback(_remove.bind(one))
 
 func _remove(enemy: Dictionary) -> void:
 	_fallen.erase(enemy)
@@ -1063,7 +1184,7 @@ func _texture(path: String) -> Texture2D:
 func _draw_shots() -> void:
 	for play in player_plays:
 		_draw_shots_for(play)
-	for enemy in enemies:
+	for enemy in _with_parts():
 		for entry: Dictionary in enemy.plays:
 			_draw_shots_for(entry.play)
 

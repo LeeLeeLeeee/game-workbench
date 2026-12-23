@@ -10,6 +10,8 @@ const KEYS := {"Q": KEY_Q, "W": KEY_W, "E": KEY_E, "A": KEY_A, "S": KEY_S, "D": 
 const KEY_NAMES := {"MouseLeft": "마우스 왼쪽", "MouseRight": "마우스 오른쪽"}
 const MAX_ATTACKS := 8
 const MAX_PHASES := 2
+const MAX_PARTS := 4
+const MAX_PART_AT := 2000
 
 # The numbers used when nothing is set. Speeds are px/s, sights cells of the room.
 const HP := {"player": 5, "enemy": 3, "boss": 10}
@@ -57,6 +59,9 @@ static func read(raw: Variant) -> Dictionary:
 	var phases: Variant = _phases(raw.get("phases"))
 	if phases != null:
 		result.phases = phases
+	var parts: Variant = _parts(raw.get("parts"))
+	if parts != null:
+		result.parts = parts
 	for key: String in ["shadow", "fly"]:
 		if raw.get(key) is bool and raw[key]:
 			result[key] = true
@@ -143,6 +148,22 @@ static func _phases(raw: Variant) -> Variant:
 			return null
 		previous = int(item.belowPercent)
 		result.append({"belowPercent": previous, "attacks": attacks})
+	return result
+
+## The hands on a boss's body. at: from the body's feet to the hand's, in px of the body's picture.
+static func _parts(raw: Variant) -> Variant:
+	if not raw is Array or raw.is_empty() or raw.size() > MAX_PARTS:
+		return null
+	var result: Array = []
+	for item: Variant in raw:
+		if not item is Dictionary or not _motion_name(item.get("character")) or not item.get("at") is Array or item.at.size() != 2 \
+				or not item.at.all(func(value: Variant) -> bool: return _whole(value, -MAX_PART_AT, MAX_PART_AT)) or item.get("facing", "left") is not String \
+				or item.get("facing", "left") != "left":
+			return null
+		var part := {"character": item.character, "at": [int(item.at[0]), int(item.at[1])]}
+		if item.has("facing"):
+			part.facing = "left"
+		result.append(part)
 	return result
 
 static func _whole(value: Variant, low: int, high: int) -> bool:

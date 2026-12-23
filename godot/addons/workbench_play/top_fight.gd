@@ -60,6 +60,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+	_enter_parts(enemy)
 	if player.is_empty():
 		return
 	for attack in _arm_enemy(enemy, _skills, _used):
@@ -122,6 +123,7 @@ func _physics_process(delta: float) -> void:
 	_keep_apart(delta)
 	for enemy in enemies:
 		_show_travel(enemy, _walked(enemy, delta), enemy.way)
+		_move_parts(enemy, delta)
 	_protect()
 	queue_redraw()
 
