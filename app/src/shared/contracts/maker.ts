@@ -326,6 +326,19 @@ export interface CharacterSizeReference {
   width: number
   height: number
 }
+/** 주인공 바꾸기: `room` is the open one, which its editor changes itself. */
+export interface PlayerChangeRequest { room: string; from: string[]; to: string; everyRoom: boolean }
+export interface PlayerChange {
+  /** For taking it back and doing it again. */
+  id: string
+  /** How many other rooms changed, and those that could not. */
+  rooms: number
+  skipped: { title: string; why: string }[]
+  /** Skills on the old hero's keys that the new one cannot use, and those copied for it. */
+  lost: { name: string; why: string }[]
+  copied: string[]
+}
+export type PlayerChangeResult = ({ ok: true } & PlayerChange) | { ok: false; message: string }
 /** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */
 export type PalettePickResult = { ok: true; file: string; colors: string[]; copied: boolean } | { ok: false; message: string }
 

@@ -38,7 +38,7 @@ import type { TodoView } from '../todo'
 import type { HeldWeapons, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, RoomsPlay, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, RoomsPlay, StyleRefOption, PlayerChangeRequest, PlayerChangeResult } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -193,6 +193,9 @@ export interface MakerApi extends RoomDoodleApi {
   /** Items some room of the game uses as a key: placed, in a chest or behind a door. */
   roomKeyItems(gameId: string): Promise<string[]>
   makerMapEdit(gameId: string, edit: GameMapEdit): Promise<GameMapResult>
+  /** Another hero with the old one's values, in every other room too. The open room's own placement is not written. */
+  makerPlayerChange(gameId: string, request: PlayerChangeRequest): Promise<PlayerChangeResult>
+  makerPlayerChangeStep(gameId: string, id: string, direction: 'undo' | 'redo'): Promise<PlayerChangeResult>
   /** The room's saved map-preview.png as a data URL. */
   makerMapPicture(gameId: string, room: string): Promise<string | null>
   makerRoomsPlay(gameId: string, open?: { room: string; scene?: string }, skip?: string[]): Promise<RoomsPlay>
