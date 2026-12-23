@@ -44,8 +44,6 @@
   line-height: 13px;
   text-align: left;
 }
-.room-terrain-draw-note { grid-column: 1 / -1; color: var(--fog); font-size: 11px; line-height: 12px; }
-.room-terrain-draw { display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .room-terrain-label { display: grid; gap: 2px; font-size: 12px; }
 .room-terrain-label input { min-width: 0; text-overflow: ellipsis; }
 .room-props button { flex: none; display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
@@ -54,7 +52,7 @@
 .room-links label { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .room-links select { max-width: 110px; }
 .room-stage { min-width: 0; min-height: 0; overflow: auto; background: var(--obsidian); }
-.room-stage-pad { display: flex; min-width: max-content; min-height: 100%; padding: 40px; }
+.room-stage-pad { display: flex; min-width: max-content; min-height: 100%; padding: 24px; }
 .room-board { position: relative; margin: auto; flex: none; isolation: isolate; }
 .room-floor { position: absolute; inset: 0; pointer-events: none; }
 .room-bitmap, .room-original, .room-overlay { position: absolute; display: block; image-rendering: pixelated; }
@@ -65,7 +63,6 @@
 .room-screen button[aria-pressed="true"] { border-color: var(--fog); background: var(--graphite); }
 
 @media (max-width: 1100px) {
-  .room-workspace { grid-template-columns: 170px minmax(0, 1fr) 150px; }
   .room-tools, .room-side { padding: 8px; }
 }
 .room-assets, .room-fields { display: grid; gap: 6px; }
@@ -81,9 +78,6 @@
   padding: 4px 6px;
 }
 .room-fields input[type="number"] { width: 68px; }
-.room-tools label.room-material-select { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
-.room-tools .room-material-select select { width: 100%; max-width: none; }
-.room-material-select small { overflow-wrap: anywhere; }
 .room-foot-editor { display: inline-block; position: relative; }
 .room-foot-editor canvas { display: block; cursor: crosshair; image-rendering: pixelated; background: var(--obsidian); }
 .room-foot, .room-collision, .room-viewport, .room-cell { position: absolute; pointer-events: none; box-sizing: border-box; }
@@ -162,8 +156,6 @@
 
 .room-stair-directions { display: flex; flex-wrap: wrap; gap: 4px; }
 .room-stair-directions button { white-space: nowrap; }
-.room-picture-fields { min-width: 0; padding: 6px; border: 1px solid var(--graphite); }
-.room-picture-fields legend { max-width: 100%; overflow-wrap: anywhere; }
 .room-tools .room-links input[type="number"] {
   width: 64px;
   padding: 4px;
@@ -209,19 +201,20 @@
 .room-layer input { flex: 1; min-inline-size: 0; }
 .room-layer label span { min-inline-size: 31px; text-align: end; font-variant-numeric: tabular-nums; }
 .room-dimensions {
-  position: absolute; top: 100%; right: 0; margin-top: 8px; z-index: 1; pointer-events: none; white-space: nowrap;
+  position: absolute; top: 100%; left: 0; margin-top: 8px; z-index: 1; pointer-events: none; white-space: nowrap;
   color: var(--chalk); background: var(--obsidian); padding: 3px 6px; border: 1px solid var(--graphite);
   border-radius: 4px; font-size: 12px;
 }
 .room-resize-notice { padding: 8px 12px; }
 .room-resize-notice p { margin-block: 0 4px; }
-.room-addon-slot { position: relative; flex: none; display: flex; align-items: center; gap: 8px; block-size: 36px; padding-inline: 12px; }
+.room-addon-slot { position: relative; flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.room-addon-slot:empty { display: none; }
 .room-addon-slot > button { flex: none; }
 .room-addon-details { min-inline-size: 0; }
 .room-addon-details > summary { margin: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-addon-panel {
-  position: absolute; z-index: 9; inset-block-start: 100%; inset-inline-start: 12px;
-  inline-size: min(560px, calc(100% - 24px)); max-block-size: 40vh; overflow: auto; padding: 8px 12px;
+  position: absolute; z-index: 9; inset-block-start: calc(100% + 6px); inset-inline-end: 0;
+  inline-size: min(560px, 60vw); white-space: normal; max-block-size: 40vh; overflow: auto; padding: 8px 12px;
   background: var(--charcoal); border: 1px solid var(--graphite); border-radius: 4px;
 }
 .room-addon-panel p { margin-block: 0 4px; }

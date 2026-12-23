@@ -3,6 +3,7 @@
 // by 90° with a right-button drag, still editing the right cells. Set QUARTER_WALL_ART to a folder with a real
 // walls.png (T=32, four variants) to capture the rooms with real pictures.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { openPickedDetail, pickFrom } from './room-picks'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,7 +42,7 @@ let root: string, game: string, library: string, app: ElectronApplication | null
 
 const room = () => page.getByRole('region', { name: '방 편집', exact: true })
 const roomButton = (name: string) => room().getByRole('button', { name, exact: true })
-const choose = (name: string) => room().getByRole('combobox', { name, exact: true })
+const choose = (name: string) => room().getByRole('group', { name, exact: true })
 const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) })
 const turnStatus = () => room().getByRole('status', { name: '방향', exact: true })
 
@@ -182,6 +183,8 @@ async function launch() {
     env: { ...env, WB_USER_DATA: userData, QUIET_WINDOW: '1' } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+  // The points below are game pixels: the room is shown at 1배 instead of filling the window.
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '1'))
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
 }
 
@@ -236,7 +239,7 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   await openRoom('q_room')
   await expect(turnStatus()).toHaveCount(0)
   await roomButton('벽').click()
-  await choose('벽 세트').selectOption(wall)
+  await pickFrom(choose('벽 세트'), wall)
   await expect(roomButton('낮은 벽')).toBeDisabled()
   await roomButton('방 둘레에 벽 두르기').click()
   await expect.poll(() => readPlacement(game, 'q_room').walls.flat().filter(Boolean).length).toBe(28)
@@ -398,7 +401,7 @@ test('keeps the turn through a stroke and picks, selects and drags on the turned
   // Review 3: a stroke of an old set keeps the turn it started with, so the line lands where it was drawn;
   // the room stops turning only after the stroke ends.
   await roomButton('벽').click()
-  await choose('벽 세트').selectOption('old_wall')
+  await pickFrom(choose('벽 세트'), 'old_wall')
   await expect(turnStatus()).toHaveText(' · 방향 90°')
   const line: Point[] = [[4, 3], [4, 4], [4, 5], [4, 6]]
   await page.mouse.move(...await cell(size, line[0], 1))

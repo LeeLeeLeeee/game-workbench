@@ -3,16 +3,11 @@
 .room-screen .view-bar:has(.room-view-menu) { overflow: visible; gap: 8px; height: auto; min-height: 40px; padding-block: 4px; flex-wrap: wrap; }
 .room-screen .view-bar .room-reason { max-width: 100%; }
 @media (max-width: 1350px) { .room-bar-gap { display: none; } }
-.room-view-menu { display: none; position: relative; }
-.room-view-toggles { display: flex; gap: 8px; }
+.room-view-menu { position: relative; }
 .room-view-menu summary { padding: 5px 8px; border: 1px solid var(--iron); border-radius: 6px; font-size: 12px; cursor: pointer; }
 .room-view-options {
-  position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; display: grid; gap: 4px;
+  position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; display: grid; gap: 4px;
   padding: 6px; border: 1px solid var(--iron); border-radius: 6px; background: var(--charcoal);
-}
-@media (max-width: 1120px) {
-  .room-view-toggles { display: none; }
-  .room-view-menu { display: block; }
 }
 .room-bar-label { color: var(--fog); font-size: 12px; flex: none; }
 /* W96 clip: a label wraps to the next line together with its buttons, never alone at the end of the line above. */
@@ -37,21 +32,34 @@
 }
 .room-more-panel button { justify-content: flex-start; }
 
-.room-screen .room-workspace { grid-template-columns: 244px minmax(0, 1fr) 320px; }
-.room-palette { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
-.room-palette h2 { font-size: 14px; }
-.room-palette-tabs { align-self: stretch; }
-.room-palette-tabs button { flex: 1; padding: 0 4px; }
-.room-palette-list { display: grid; align-content: start; gap: 4px; min-height: 0; overflow: auto; }
+.room-screen .room-workspace { grid-template-columns: minmax(0, 1fr); }
+.room-screen .room-workspace[data-tools] { grid-template-columns: 244px minmax(0, 1fr); }
+/* 아래 줄: 놓을 것을 그림으로 늘어놓습니다. 높이가 늘 같아 무엇을 골라도 방 그림이 움직이지 않습니다. */
+/* 오른쪽 칸은 칸 좌표와 「확인할 것」 자리입니다. 방 그림 위에 두면 그 아래 칸을 칠할 수 없습니다 (W163). */
+.room-under { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 27vw, 380px); }
+.room-under > .room-hints { grid-column: 2; }
+.room-dock { flex: none; height: 116px; box-sizing: border-box; padding: 8px 12px; border-top: 1px solid var(--graphite); background: var(--obsidian); }
+.room-palette { position: relative; display: flex; gap: 12px; height: 100%; min-width: 0; }
+.room-dock-side { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 4px; flex: none; }
+.room-palette-tabs { flex-direction: column; align-self: flex-start; }
+.room-palette-list { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 6px; overflow: auto hidden; scrollbar-width: thin; }
+.room-palette-list > p { align-self: center; }
 .room-palette-card {
-  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px;
-  border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  flex: none; display: grid; grid-template-rows: 48px auto; align-content: start; justify-items: center; gap: 3px; width: 104px; height: 92px; box-sizing: border-box; padding: 4px;
+  border: 1px solid transparent; border-radius: 8px; background: var(--charcoal); color: inherit; font: inherit; text-align: center; cursor: grab;
 }
-.room-palette-card:hover:not(:disabled) { background: var(--charcoal); }
-.room-screen .room-palette-card[aria-pressed="true"] { border-color: var(--room-accent); background: var(--charcoal); }
-.room-palette-text { display: grid; gap: 1px; min-width: 0; color: var(--fog); font-size: 11px; }
+.room-palette-card:hover:not(:disabled) { border-color: var(--iron); }
+.room-palette-card:disabled { opacity: 0.5; cursor: default; }
+.room-screen .room-palette-card[aria-pressed="true"] { border-color: var(--room-accent); background: var(--graphite); }
+.room-palette-card { position: relative; }
+.room-palette-card .room-chip { position: absolute; top: 4px; left: 4px; }
+.room-palette-card .room-thumb img { display: block; max-width: 96px; height: 48px; object-fit: contain; }
+.room-thumb-empty { width: 72px; height: 48px; color: var(--fog); font-size: 11px; }
+.room-dock-line { flex: none; align-self: stretch; display: grid; place-items: center; margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--iron); color: var(--fog); font-size: 12px; writing-mode: vertical-rl; }
+.room-dock-problem { position: absolute; right: 0; bottom: 0; margin: 0; padding: 4px 8px; border-radius: 4px; background: var(--room-warn); color: #1c1600; font-size: 12px; }
+.room-palette-text { display: grid; gap: 1px; width: 100%; min-width: 0; color: var(--fog); font-size: 11px; }
 .room-palette-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-palette-text strong { color: var(--white); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-palette-text strong { color: var(--white); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-thumb { display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 4px; background: var(--midnight); }
 .room-thumb canvas { display: block; image-rendering: pixelated; }
 
@@ -99,30 +107,24 @@
 
 /* 고정 높이는 알림이나 저장 상태가 바뀌어도 무대가 움직이지 않게 합니다. */
 .room-stage-column { container-type: inline-size; }
-.room-godot {
-  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 30%); gap: 6px 16px; align-items: start; align-content: start;
-  height: min(144px, 30vh); box-sizing: border-box; padding: 10px 12px; border-top: 1px solid var(--graphite); overflow: auto;
+/* 아래 한 줄: 되돌리기와 저장, Godot에서 해 본 기록, 게임에 넣기. 좁은 창에서는 두 줄이고 높이는 늘 같습니다. */
+.room-bottom-bar { flex: none; display: flex; align-items: center; height: 48px; box-sizing: border-box; border-top: 1px solid var(--graphite); }
+.room-bottom-bar > .read-bar { flex: none; height: 100%; padding: 0 12px; border: 0; }
+.room-godot { flex: 1; display: flex; align-items: center; gap: 16px; height: 100%; min-width: 0; box-sizing: border-box; padding: 4px 12px; border-left: 1px solid var(--graphite); }
+@media (max-width: 1400px) {
+  .room-bottom-bar { flex-direction: column; align-items: stretch; height: 88px; }
+  .room-bottom-bar > .read-bar, .room-godot { height: 44px; }
+  .room-godot { flex: none; border: 0; }
 }
-.room-godot-status { display: grid; align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.room-godot-status { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; max-height: 100%; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; }
 .room-godot-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; min-width: 0; font-size: 12px; }
-.room-player-attack { align-items: start; }
-.room-player-attack > span[role="status"] { display: flex; align-items: center; min-height: 36px; }
-.room-player-attack > .room-chip { margin-top: 8px; }
 .room-godot-line:empty { display: none; }
-.room-godot-line > span:not(.room-chip) { flex: 1 1 15ch; }
+.room-godot-line > span:not(.room-chip) { flex: 0 1 auto; }
 .room-godot-line input { flex: 1 1 12ch; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 4px; background: var(--charcoal); color: var(--white); font: inherit; }
 .room-godot-line .input { max-width: 100%; min-width: 0; height: auto; }
-.room-godot-line button, .room-godot-actions button { flex: none; min-height: 36px; height: auto; border-radius: 6px; white-space: normal; }
-.room-godot-actions { display: grid; gap: 4px; align-content: start; }
-.room-godot-actions button { min-height: 36px; justify-content: center; }
-.room-godot-description { grid-column: 1 / -1; }
-@container (max-width: 560px) {
-  .room-godot { grid-template-columns: minmax(0, 1fr); height: min(176px, 35vh); }
-  .room-godot-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
-  .room-godot-actions button { flex: 0 1 auto; }
-}
-.room-unnamed-terrain summary { cursor: pointer; color: var(--fog); font-size: 12px; }
+.room-godot-line button, .room-godot-actions button { flex: none; min-height: 28px; height: auto; border-radius: 6px; white-space: normal; }
+.room-godot-actions { flex: none; display: flex; align-items: center; gap: 8px; }
 
 .room-screen .room-side { gap: 10px; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 .room-card { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 12px; border-radius: 8px; background: var(--charcoal); font-size: 12px; }
@@ -131,20 +133,11 @@
 .room-alerts { flex: 0 0 auto; max-height: 200px; overflow: auto; }
 .room-alerts .room-tileset-replace { height: auto; min-height: 32px; flex: none; white-space: normal; overflow-wrap: anywhere; }
 .room-info { flex: 0 0 auto; }
-/* 「방에 놓은 것」이 「고른 것」 위에 있고 높이는 창 높이로만 정해, 무엇을 고르든 목록이 움직이지 않습니다(W60e 리뷰 7).
-   「고른 것」은 내용만큼 자라 값이 잘리지 않고, 한 번 자란 높이는 줄지 않습니다(RoomEditor의 pickedHeight). 넘치면 오른쪽 줄 전체가 굴립니다. */
-.room-picked { flex: 0 0 auto; }
-.room-picked label.room-material-select { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
-.room-picked .room-material-select select { width: 100%; max-width: none; }
-.room-exit-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; min-width: 0; border: 0; }
+.room-exit-pictures { display: grid; gap: 6px; margin: 0; padding: 0; min-width: 0; border: 0; }
 .room-exit-pictures legend { padding: 0 0 4px; }
-.room-exit-picture { display: grid; gap: 4px; min-width: 0; }
-.room-exit-picture button { display: grid; justify-items: center; gap: 3px; padding: 5px 2px; border: 1px solid var(--iron); border-radius: 6px; background: transparent; color: var(--fog); font: inherit; cursor: pointer; }
-.room-exit-picture button[aria-pressed="true"] { background: var(--graphite); color: var(--white); border-color: var(--fog); }
-.room-exit-picture button:disabled { cursor: default; }
-.room-exit-picture-thumb { display: grid; place-items: center; width: 36px; height: 36px; }
-.room-exit-picture small { font-size: 11px; white-space: nowrap; }
-.room-exit-picture select { width: 100%; min-width: 0; }
+.room-exit-picture { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; }
+.room-exit-state { height: 28px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: none; color: var(--fog); font: inherit; cursor: pointer; }
+.room-exit-state[aria-pressed="true"] { background: var(--graphite); color: var(--white); border-color: var(--fog); }
 .room-placed { flex: 0 0 clamp(110px, 19vh, 178px); }
 .room-saved { flex: 0 0 104px; }
 .room-picked-body { display: grid; gap: 6px; }
@@ -185,11 +178,157 @@
 .room-publish-rows dd { margin: 0; overflow-wrap: anywhere; }
 .room-version-actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .room-version-action { display: grid; }
+.room-bottom-bar .room-version-actions { align-items: flex-start; }
+.room-bottom-bar .room-version-actions > [role="status"] { line-height: 28px; }
 .room-version-actions button { min-width: 100px; justify-content: center; }
 .room-version-actions [role="status"] { min-width: 16ch; text-align: right; }
 .room-version-reason { min-height: 1lh; color: var(--fog); font-size: 11px; line-height: 15px; text-align: center; }
 .room-read-undo, .room-read-hint { color: var(--fog); font-size: 12px; }
-.room-screen .read-bar > .room-read-hint { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.room-read-hint > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-motion-status { flex: 0 0 auto; max-width: 100%; }
 .room-motion-status:empty { display: none; }
+
+/* 고른 것 옆의 작은 줄 (W163). 방 그림 위에 떠서 아무것도 밀지 않습니다. */
+.room-popup {
+  position: absolute; z-index: 6; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; width: max-content; overflow: auto; padding: 5px 6px;
+  border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); box-shadow: 0 6px 20px rgb(0 0 0 / 0.45); font-size: 12px; pointer-events: auto;
+}
+.room-popup:focus { outline: none; }
+.room-popup-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.room-popup .room-picked-name { max-width: 180px; padding: 0 4px; font-size: 13px; }
+.room-popup .room-picked-body { width: 330px; padding: 4px; }
+.room-popup button { min-height: 28px; }
+.room-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.room-choices button { height: 26px; min-height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 13px; background: none; color: var(--fog); font: inherit; font-size: 12px; cursor: pointer; }
+.room-choices button[aria-pressed="true"] { background: var(--graphite); color: var(--white); border-color: var(--fog); }
+
+/* 방 그림 오른쪽 아래의 단추와 위로 펼쳐지는 목록 */
+.room-corner { position: absolute; z-index: 5; right: 12px; bottom: 12px; display: grid; justify-items: end; gap: 6px; max-height: calc(100% - 24px); pointer-events: none; }
+.room-corner > * { pointer-events: auto; }
+.room-corner .room-card { width: 300px; box-sizing: border-box; max-height: min(320px, 60vh); overflow: auto; border: 1px solid var(--iron); }
+.room-corner .room-placed { height: 240px; }
+.room-hints { display: flex; flex-direction: column; gap: 6px; min-width: 0; height: 116px; box-sizing: border-box; padding: 8px 12px; border-top: 1px solid var(--graphite); border-left: 1px solid var(--graphite); background: var(--obsidian); color: var(--fog); font-size: 12px; }
+.room-hints > p { display: flex; flex-wrap: wrap; column-gap: 10px; flex: none; height: 32px; margin: 0; overflow: hidden; line-height: 16px; }
+.room-hints > p > :last-child { flex: 0 0 100%; }
+.room-hints > p > * { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-notes { display: grid; align-content: start; gap: 4px; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.room-notes > *:empty { display: none; }
+.room-checks { display: grid; gap: 6px; color: var(--white); }
+.room-checks > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.room-checks > div:empty { display: none; }
+.room-checks button { min-height: 26px; height: auto; border-radius: 6px; }
+.room-player-attack { min-height: 28px; }
+.room-stage[data-panning], .room-stage[data-panning] * { cursor: grabbing !important; }
+.room-actor-body { position: absolute; visibility: hidden; }
+.room-corner-buttons { display: flex; gap: 6px; }
+.room-corner-buttons button { background: var(--charcoal); }
+.room-stage-alerts { position: absolute; z-index: 7; top: 44px; left: 12px; width: 300px; max-height: calc(100% - 56px); overflow: auto; box-sizing: border-box; border: 1px solid var(--room-warn); }
+
+/* 고른 방 그림의 틀과 손잡이 (W163) */
+.room-picture-frame { position: absolute; box-sizing: border-box; border: 2px solid #c9a7ff; pointer-events: none; }
+.room-picture-frame[data-repeat] { border-left-style: dashed; border-right-style: dashed; }
+.room-picture-edge, .room-picture-corner, .room-picture-speed { position: absolute; padding: 0; border: 0; background: none; pointer-events: auto; touch-action: none; }
+.room-picture-edge { min-width: 24px; min-height: 24px; transform: translate(-12px, 0); }
+.room-picture-edge[style*="ns-resize"] { transform: translate(0, -12px); }
+.room-picture-edge::after { content: ''; position: absolute; top: calc(50% - 22px); left: 7px; width: 10px; height: 44px; box-sizing: border-box; border: 2px solid #000; border-radius: 5px; background: #c9a7ff; }
+.room-picture-edge[style*="ns-resize"]::after { top: 7px; left: calc(50% - 22px); width: 44px; height: 10px; }
+.room-picture-corner { width: 26px; height: 26px; transform: translate(-13px, -13px); cursor: nwse-resize; }
+.room-picture-corner::after { content: ''; position: absolute; inset: 5px; box-sizing: border-box; border: 2px solid #000; border-radius: 4px; background: var(--white); }
+.room-picture-speed { height: 26px; transform: translateY(-13px); color: #c9a7ff; cursor: ew-resize; }
+.room-picture-speed::before { content: ''; position: absolute; top: 10px; left: 0; right: 12px; height: 6px; box-sizing: border-box; border: 1px solid #000; background: currentColor; }
+.room-picture-speed::after { content: ''; position: absolute; top: 3px; right: 0; border: 10px solid transparent; border-left: 14px solid currentColor; border-right: 0; filter: drop-shadow(0 0 1px #000); }
+.room-picture-edge:focus-visible, .room-picture-corner:focus-visible, .room-picture-speed:focus-visible { outline: 2px solid var(--white); border-radius: 4px; }
+.room-popup .room-value, .room-camera-at .room-value { position: static; background: var(--graphite); }
+.room-camera-at { display: flex; gap: 4px; }
+.room-value { position: absolute; padding: 1px 7px; border: 0; border-radius: 5px; background: rgb(0 0 0 / 0.86); color: var(--white); font: inherit; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; pointer-events: auto; cursor: text; }
+input.room-value { width: 72px; outline: 1px solid var(--white); }
+.room-picture-live { position: absolute; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 6px; background: rgb(0 0 0 / 0.86); color: var(--white); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.room-picture-ghost { position: absolute; opacity: 0.9; outline: 2px dashed #c9a7ff; pointer-events: none; }
+.room-picture-drift { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.room-picture-drift > div { position: absolute; inset: 0; animation: room-picture-drift 1.6s ease-in-out infinite alternate; }
+@keyframes room-picture-drift { from { transform: translateX(calc(-1 * var(--drift))); } to { transform: translateX(var(--drift)); } }
+.room-camera-preview { cursor: grab; touch-action: none; }
+.room-camera-preview:active { cursor: grabbing; }
+
+/* 고른 적의 체력, 빠르기, 알아채는 거리 (W163 E4). 이 방에서만 바꾼 값은 주황색입니다. */
+.room-screen { --room-own: #ff9d3b; }
+.room-value[data-own] { border-color: var(--room-own); color: var(--room-own); }
+.room-own-reset.btn { border-color: var(--room-own); color: var(--room-own); }
+.room-fighter-sight { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; fill: rgb(242 201 76 / 0.07); stroke: #f2c94c; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.room-fighter-sight[data-own] { fill: rgb(255 157 59 / 0.08); stroke: var(--room-own); }
+.room-fighter-edge, .room-fighter-end, .room-fighter-speed { position: absolute; padding: 0; border: 0; background: none; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.room-fighter-edge { width: 14px; margin-left: -7px; }
+.room-fighter-edge::before { content: ''; position: absolute; inset: 0 5.5px; background: var(--fighter, #f2c94c); }
+.room-fighter-hp { position: absolute; height: 8px; border: 1px solid #000; border-radius: 2px; background: #e5484d; pointer-events: none; }
+.room-fighter-hp[data-ticks] { background: repeating-linear-gradient(90deg, transparent 0 calc(var(--point) - 1px), #000 calc(var(--point) - 1px) var(--point)), #e5484d; }
+.room-fighter-end { width: 16px; height: 20px; margin: -5px 0 0 -8px; }
+.room-fighter-end::before { content: ''; position: absolute; inset: 1px 5px; border: 1px solid #000; border-radius: 3px; background: var(--fighter, #fff); }
+.room-fighter-speed { height: 20px; }
+.room-fighter-speed::before { content: ''; position: absolute; left: 0; right: 10px; top: 8px; height: 3px; background: var(--fighter, #8fd0ff); }
+.room-fighter-speed::after { content: ''; position: absolute; right: 0; top: 2px; border: 8px solid transparent; border-right: 0; border-left: 12px solid var(--fighter, #8fd0ff); }
+.room-own-mark { position: absolute; width: 9px; height: 9px; margin: -14px 0 0 -4px; border: 1px solid #000; border-radius: 50%; background: var(--room-own); pointer-events: none; }
+
+/* 상자와 항아리 안에 든 아이템 (W163 H1) */
+.room-holder { position: absolute; pointer-events: none; }
+.room-holder[data-over] { outline: 2px solid var(--room-accent); outline-offset: 2px; }
+.room-held-mark, .room-holder-note { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 2px; border: 1px solid var(--iron); border-radius: 6px; background: rgb(0 0 0 / 0.78); white-space: nowrap; font-size: 11px; }
+.room-holder-note { padding: 2px 6px; border-color: var(--room-accent); }
+.room-held { display: inline-flex; align-items: center; gap: 6px; }
+.room-palette-card:has(.room-palette-why) { width: 168px; }
+.room-screen .room-palette-text .room-palette-why { white-space: normal; }
+
+/* 고른 지형의 이름과 통행 (W163 E2) */
+.room-terrain-bar { position: absolute; z-index: 6; top: 8px; left: 12px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); font-size: 12px; }
+.room-terrain-bar .room-terrain-label { display: flex; align-items: center; margin: 0; }
+.room-terrain-bar .room-terrain-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.room-terrain-bar .room-terrain-label input { width: 130px; height: 28px; }
+.room-stage-shell:has(> .room-terrain-bar) .room-stage-notes { top: 56px; }
+
+/* 등장 위치에서 차례로 나오는 적 (W163 H2) */
+.room-spawn { display: flex; align-items: center; gap: 6px; }
+.room-spawn-line { display: flex; align-items: center; max-width: 260px; padding: 2px 0; overflow-x: auto; }
+.room-spawn-one { display: flex; flex: none; align-items: center; }
+.room-popup .room-spawn-enemy { display: grid; place-items: center; width: 26px; height: 28px; min-height: 28px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: var(--graphite); overflow: hidden; }
+.room-popup .room-spawn-gap { flex: none; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--fog), var(--fog)) center / 100% 2px no-repeat; }
+.room-popup button.room-spawn-gap { min-width: 5px; cursor: ew-resize; background: linear-gradient(var(--room-accent), var(--room-accent)) center / 100% 4px no-repeat; touch-action: none; }
+.room-popup .room-spawn-end { flex: none; width: 12px; height: 28px; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: var(--room-accent); cursor: ew-resize; touch-action: none; }
+.room-spawn-mark { top: calc(100% + 3px); bottom: auto; padding: 2px 6px; }
+
+/* 방 밝기의 해 (W163 I3) */
+.room-sun { position: absolute; z-index: 5; top: 12px; right: 12px; display: grid; justify-items: center; gap: 14px; pointer-events: none; }
+.room-sun > * { pointer-events: auto; }
+.room-sun .room-value { position: static; transform: none; }
+.room-sun-sky { position: relative; width: 4px; margin-top: 12px; border-radius: 2px; background: linear-gradient(#ffd76a, #26304f); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6); }
+.room-sun-disc { position: absolute; left: 50%; width: 24px; height: 24px; min-height: 24px; padding: 0; transform: translate(-50%, -50%); border: 2px solid rgb(0 0 0 / 0.7); border-radius: 50%; background: #ffd76a; cursor: ns-resize; touch-action: none; }
+.room-stage-shell:has(> .room-sun) .room-stage-notes { right: 70px; }
+
+/* 인물의 말풍선 (W163 J3) */
+.room-talk { display: grid; grid-template-columns: 44px 260px; gap: 4px 8px; padding: 8px; border-radius: 12px; background: #f4f1e6; color: #1b1a17; }
+.room-popup .room-talk-face { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 1px solid #b9b19a; border-radius: 8px; background: #e2dcc8; color: #5b5545; font-size: 11px; overflow: hidden; }
+.room-popup .room-talk-face[aria-pressed="true"] { border: 2px solid var(--room-accent); }
+.room-talk textarea { box-sizing: border-box; width: 100%; height: 44px; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; resize: none; }
+.room-talk textarea:focus { background: #fff; outline: 2px solid var(--room-accent); }
+.room-talk-pages { grid-column: 2; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; }
+.room-popup .room-talk-pages button { width: 24px; min-height: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: #e2dcc8; color: inherit; }
+.room-popup .room-talk-pages button:disabled { opacity: 0.4; }
+.room-talk-faces { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; max-height: 100px; overflow: auto; }
+
+/* 여럿 중 하나 고르기: 드롭다운 대신 모두 보인다 (W163) */
+.room-picks { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-height: 116px; overflow: auto; }
+.room-picks button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 2px 8px; border: 1px solid var(--iron); border-radius: 13px; background: none; color: var(--fog); font: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.room-picks button:has(.room-thumb) { padding: 3px; border-radius: 6px; }
+.room-picks button[aria-pressed="true"] { border-color: var(--room-accent); background: var(--graphite); color: var(--white); }
+.room-picks button:disabled { opacity: 0.5; cursor: default; }
+.room-pick-line { display: grid; gap: 4px; font-size: 12px; }
+.room-anchor .room-picks { display: grid; grid-template-columns: repeat(3, 1fr); max-height: none; }
+
+/* 통행, 벽, 높이 붓: 방 그림 아래 한 줄 (W163) */
+.room-dock-tools { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 6px 8px; overflow: auto; font-size: 12px; }
+.room-dock-tools h2 { margin: 0 6px 0 0; font-size: 13px; }
+.room-dock-tools p { margin: 0; }
+.room-dock-tools .room-pick-line { display: flex; align-items: center; gap: 8px; }
+
+/* 창이 아주 낮으면(크게 보기 200%) 방이 눌려 사라지지 않게 화면을 굴린다 (W163) */
+@media (max-height: 560px) {
+  .room-screen { overflow-y: auto; }
+  .room-screen .room-workspace { flex: none; height: 340px; }
+}

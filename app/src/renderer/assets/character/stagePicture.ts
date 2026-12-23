@@ -1,4 +1,4 @@
-import type { CharacterState } from '../../../shared/characterSettings'
+import type { CharacterPart, CharacterState } from '../../../shared/characterSettings'
 import { COMBAT_FLOOR } from '../../../shared/play/types'
 import { frameAt } from '../../../shared/play/combatPrimitives'
 import { deliveryOf } from '../../../shared/arena'
@@ -114,6 +114,16 @@ export function drawGround(ctx: CanvasRenderingContext2D, layout: StageLayout, c
   else drawGrid(ctx, layout, cell, camera)
   ctx.fillStyle = '#2b3746'
   ctx.fillRect(0, layout.floor, layout.width, 2)
+}
+
+/** The hands on a body, each in front of the one before. They are as large as the body is drawn, and turn with it. */
+export function drawHands(ctx: CanvasRenderingContext2D, body: StageBody, scale: number, parts: readonly CharacterPart[], arts: ReadonlyMap<string, CharacterArt>, alpha: number, layout: StageLayout, camera: number): void {
+  for (const { character, at: [x, y], facing } of parts) {
+    const art = arts.get(character)
+    if (!art) continue
+    drawBody(ctx, { ...body, x: body.x + x * scale * body.facing, y: body.y + y * scale, facing: facing ? body.facing === 1 ? -1 : 1 : body.facing,
+      fighter: { ...body.fighter, settings: {} } }, { ...art, scale }, { state: null, art: art.base, frame: 0, alpha }, layout, camera)
+  }
 }
 
 /** What a body holds in the cut on show; `alpha` under 1 when the game itself does not show it. */

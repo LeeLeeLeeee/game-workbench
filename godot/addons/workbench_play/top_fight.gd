@@ -60,6 +60,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+	_enter_parts(enemy)
 	if player.is_empty():
 		return
 	for attack in _arm_enemy(enemy, _skills, _used):
@@ -116,12 +117,14 @@ func _physics_process(delta: float) -> void:
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		enemy.before = enemy.node.position
-		_think_top(enemy, delta)
+		if not _mind_parts(enemy):
+			_think_top(enemy, delta)
 		if enemy.node.position != enemy.before:
 			enemy.way = enemy.node.position - enemy.before
 	_keep_apart(delta)
 	for enemy in enemies:
 		_show_travel(enemy, _walked(enemy, delta), enemy.way)
+		_move_parts(enemy, delta)
 	_protect()
 	queue_redraw()
 
@@ -189,6 +192,8 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 ## Back and forth along the room's first cell axis near the enemy's own spot (left and right from above, down-right and
 ## up-left in a quarter room), turning at the range's ends and wherever the way is closed.
 func _wander(enemy: Dictionary, delta: float) -> void:
+	if enemy.get("minds", false):
+		return
 	var axis := Vector2(room.tile_size / 2.0, room.tile_size / 4.0) if room.view == "quarter" else Vector2(room.tile_size, 0)
 	var goal: Vector2 = enemy.home + axis * PATROL_TILES * enemy.dir
 	var at: Vector2 = enemy.node.position

@@ -23,6 +23,11 @@ export function readCharacterGame(game: string, character: string): CharacterGam
   }
 }
 
+/** Every character's settings, as the game reads them: none when the file cannot be read. */
+export function characterSettingsOf(game: string): Record<string, CharacterSettings> {
+  try { return readCharacterSettingsFile(readFile(game)) } catch { return {} }
+}
+
 export function saveCharacterSettings(game: string, character: string, settings: CharacterSettings): ActionResult {
   try {
     const next = withCharacterSettings(readFile(game), character, settings)

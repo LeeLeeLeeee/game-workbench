@@ -2201,7 +2201,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { wallPieceOverrides, ...refreshed } = refreshRoomWalls(data, room.wallSets)
       const map = writeMapOutput(refreshed, roomFootprints(room.props))
       requireRegistrableRoom(game, map)
-      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
+      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], name, upper, lower }] : [])
       const ground = renderRoomGround(room.settings, map, sets, undefined, room.materials)
       const original = map.view === 'side' ? registeredRoomGround(room.settings, room.placement, room.originalGround, ground.image) : null
       const image = original ?? ground.image
@@ -2590,7 +2590,7 @@ function sceneShowsRoom(room: RoomSnapshot, scene: RoomScene, loaderApi = ROOM_L
 function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapshot['actors']) {
   return Object.fromEntries([...roomActorNames(map)].flatMap((name) => {
     const actor = actors[name]
-    // The game leaves out one that would only come in later.
+    // The game leaves out one that would only come in later or is only a portrait.
     if (!actor && map.actors.every(({ asset, spawn }) => asset !== name || spawn)) return []
     if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor }]]
@@ -2719,7 +2719,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const actorAssets = roomActorAssets(map, room.actors)
       const itemAssets = roomItemAssets(map, room.items)
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
-      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
+      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], name, upper, lower }] : [])
       const original = registeredRoomGround(room.settings, room.placement, room.originalGround)
       const ground = original ?? renderRoomGround(room.settings, map, sets, undefined, room.materials).image
       const motion = original ? null : roomGroundMotion(room.settings, map,

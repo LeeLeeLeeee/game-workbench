@@ -212,3 +212,23 @@ it('방 그림 밖은 그림 가장자리의 색을 어둡게 한 한 색이다'
   expect(edgeColor({ data, width: 3, height: 3 })).toEqual([31, 12, 16])
   expect(edgeColor({ data: new Uint8ClampedArray(4), width: 1, height: 1 })).toEqual([11, 15, 21])
 })
+
+describe('W170 the hands on a body', () => {
+  it('puts on, moves, turns and takes off, and leaves no empty list', () => {
+    const one = stage.addHand({ hp: 5 }, 'fist', 40.4, -12.6)
+    expect(one).toEqual({ hp: 5, parts: [{ character: 'fist', at: [40, -13] }] })
+    const two = stage.addHand(one, 'fist', -9999, 0)
+    expect(two.parts?.[1].at).toEqual([-2000, 0])
+    expect(stage.moveHand(two, 1, -50, 3).parts?.map(({ at }) => at)).toEqual([[40, -13], [-50, 3]])
+    const turned = stage.flipHand(two, 1)
+    expect(turned.parts?.map(({ facing }) => facing)).toEqual([undefined, 'left'])
+    expect(stage.flipHand(turned, 0).parts?.map(({ facing }) => facing)).toEqual(['left', 'left'])
+    expect(stage.flipHand(turned, 1)).toEqual(two)
+    expect(stage.removeHands(one, () => true)).toEqual({ hp: 5 })
+    expect(readCharacterSettings(turned)).toEqual(turned)
+  })
+  it('holds four at most', () => {
+    const full = [1, 2, 3, 4].reduce((settings: CharacterSettings, x) => stage.addHand(settings, 'fist', x, 0), {})
+    expect(stage.addHand(full, 'fist', 5, 0)).toBe(full)
+  })
+})
