@@ -343,7 +343,7 @@ export function SkillStage(props: SkillStageProps) {
       <button type="button" className="ss-plus" aria-label={`${shots.count}발, 끌어서 늘리기`} title="누르거나 위로 끌면 늘어납니다" style={{ left: plus[0], top: plus[1] }}
         onPointerDown={(event) => pull(event, (from, dx, dy) => more(from, round((dx - dy) / 24)), { click: () => change((from) => more(from, 1)) })}
         onClick={(event) => { if (event.detail === 0) change((from) => more(from, 1)) }} onKeyDown={arrowKeys((dx, dy) => change((from) => more(from, dx || -dy)))}>＋</button>
-      {number('count-n', plus[0] + 16, plus[1] + 8, `${shots.count}발`, shots.count, '발 수', (count) => change((from) => edit.setShots(from, { count })))}
+      {number('count-n', plus[0] + 16, plus[1] - 32, `${shots.count}발`, shots.count, '발 수', (count) => change((from) => edit.setShots(from, { count })))}
       {shots.count > 1 && knob('fan', fan[0], fan[1] - (shots.spreadDeg ? 0 : 22), '부채꼴 각도', (from, _dx, _dy, event) => {
         const angle = Math.atan2(event.clientY - stageTop() - my, event.clientX - stageLeft() - mx) - base
         return edit.setShots(from, { spreadDeg: round(Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) * 360 / Math.PI / 5) * 5 })
