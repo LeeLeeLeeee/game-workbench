@@ -1,3 +1,4 @@
+import { RoomPicks } from './RoomPicks'
 import { useEffect, useId, useRef, useState } from 'react'
 import { baseWalkTerrain, isRoomSize, mapTerrainName, roomDimensionLabel } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
@@ -137,18 +138,14 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
       {!review && <>
         <label>가로 칸 수 <input type="number" min={8} max={128} required value={cols} onChange={(event) => setCols(event.target.value)} /></label>
         <label>세로 칸 수 <input type="number" min={8} max={128} required value={rows} onChange={(event) => setRows(event.target.value)} /></label>
-        <label>크기를 바꾸는 방식 <select value={mode} onChange={(event) => setMode(event.target.value === 'edge' ? 'edge' : 'middle')}>
-          <option value="middle">가운데 줄 늘이기</option>
-          <option value="edge">가장자리에 더하기</option>
-        </select></label>
+        <div className="room-pick-line"><span>크기를 바꾸는 방식</span><RoomPicks label="크기를 바꾸는 방식" value={mode} disabled={false}
+          picks={[{ value: 'middle', label: '가운데 줄 늘이기' }, { value: 'edge', label: '가장자리에 더하기' }]} onPick={(value) => setMode(value === 'edge' ? 'edge' : 'middle')} /></div>
         {moved > 0 && <p className="caption" role="status">배치 {moved}개 이동</p>}
         {mode === 'middle' ? null : <>
-          <label>기준점 <select value={anchor} onChange={(event) => setAnchor(Number(event.target.value))}>
-            {anchors.map((label, index) => <option key={label} value={index}>{label}</option>)}
-          </select></label>
-          {grows && <label>새 칸의 지형 <select value={fill} onChange={(event) => setFill(event.target.value)}>
-            {map.terrains.map((terrain, index) => <option key={terrain.id} value={terrain.id}>{mapTerrainName(terrain, index)}</option>)}
-          </select></label>}
+          <div className="room-pick-line room-anchor"><span>기준점</span><RoomPicks label="기준점" value={String(anchor)} disabled={false}
+            picks={anchors.map((label, index) => ({ value: String(index), label }))} onPick={(value) => setAnchor(Number(value))} /></div>
+          {grows && <div className="room-pick-line"><span>새 칸의 지형</span><RoomPicks label="새 칸의 지형" value={fill} disabled={false} onPick={setFill}
+            picks={map.terrains.map((terrain, index) => ({ value: terrain.id, label: mapTerrainName(terrain, index), color: terrain.color }))} /></div>}
         </>}
       </>}
       {problem && <p className="caption" role="alert">{problem}</p>}

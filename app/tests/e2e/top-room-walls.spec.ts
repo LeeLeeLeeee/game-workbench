@@ -1,6 +1,7 @@
 // W93 ③: a top-down wall set from aixel goes into a room: import, wall tool, surround (with the base floor question),
 // partitions and L rooms drawn by the contract, door frames picked by the wall, and the new-room perimeter copy.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { openPickedDetail, pickFrom } from './room-picks'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,7 +37,7 @@ let root: string, game: string, library: string, app: ElectronApplication | null
 
 const room = () => page.getByRole('region', { name: '방 편집', exact: true })
 const roomButton = (name: string) => room().getByRole('button', { name, exact: true })
-const choose = (name: string) => room().getByRole('combobox', { name, exact: true })
+const choose = (name: string) => room().getByRole('group', { name, exact: true })
 const card = (kind: 'registered' | 'make', name: string) =>
   page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="${kind}:${name}"]`)
 const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) })
@@ -193,7 +194,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   await openRoom('make', 'top_room')
   await expect(roomButton('높이')).toHaveCount(0)
   await roomButton('벽').click()
-  await choose('벽 세트').selectOption(wall)
+  await pickFrom(choose('벽 세트'), wall)
   await expect(roomButton('벽 그리기')).toHaveAttribute('aria-pressed', 'true')
   await expect(roomButton('낮은 벽')).toHaveCount(0)
 
@@ -233,15 +234,17 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   await expect(room().getByText('문틀 방향 모름 · 직접 고르기', { exact: true })).toBeVisible()
   expect(readPlacement(game, 'top_room').exits[4].frame).toBeUndefined()
   // Review 4: the person picks the side frame and mirrors it; the set's other frames of that side come along.
-  await choose('닫힌 문틀').selectOption(door('side', 'closed'))
+  await openPickedDetail(room())
+  await pickFrom(choose('닫힌 문틀'), door('side', 'closed'))
   await expect.poll(() => readPlacement(game, 'top_room').exits[4]).toMatchObject({ frame: door('side', 'closed'), openFrame: door('side', 'open') })
   await room().getByRole('group', { name: '문 그림 좌우' }).getByRole('button', { name: '뒤집기' }).click()
   await expect.poll(() => readPlacement(game, 'top_room').exits[4].frameFlip).toBe(true)
   // Review 9: 「열린 그림 없음」 has its place kept, so the fields below stay put.
-  const linkBox = async () => (await room().getByRole('combobox', { name: /^이어지는 방/ }).boundingBox())?.y
+  const linkBox = async () => (await choose('이어지는 방').boundingBox())?.y
   const before = await linkBox()
   await expect(room().getByText('열린 그림 없음', { exact: true })).toBeHidden()
-  await choose('열린 문틀').selectOption('')
+  await openPickedDetail(room())
+  await pickFrom(choose('열린 문틀'), '')
   await expect(room().getByText('열린 그림 없음', { exact: true })).toBeVisible()
   expect(await linkBox()).toBe(before)
   expect(readPlacement(game, 'top_room').exits[4].frameFlip).toBe(true)
@@ -262,7 +265,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   // An L room drawn by hand: the corner cut away on the upper right.
   await openRoom('make', 'top_l')
   await roomButton('벽').click()
-  await choose('벽 세트').selectOption(wall)
+  await pickFrom(choose('벽 세트'), wall)
   page.once('dialog', (dialog) => void dialog.dismiss())
   await roomButton('방 둘레에 벽 두르기').click()
   await expect.poll(() => readPlacement(game, 'top_l').walls[7][9]).toBe(wall)
@@ -334,7 +337,7 @@ test('imports box walls and floor doors, edits the walls and reopens legacy wall
   expect(JSON.parse(readFileSync(prop, 'utf8'))).toMatchObject({ exitSide: 'side-right', exitLayer: 'floor' })
   await openRoom('make', 'box_room')
   await roomButton('벽').click()
-  await choose('벽 세트').selectOption(wall)
+  await pickFrom(choose('벽 세트'), wall)
   const wallStatus = room().getByRole('status', { name: '벽 상태' })
   const statusPosition = async () => {
     const [box, button] = await Promise.all([wallStatus.boundingBox(), roomButton('방 둘레에 벽 두르기').boundingBox()])
@@ -472,7 +475,7 @@ test('chooses a floor frame among imported sets and leaves unclear exits for man
   const saved = () => readPlacement(game, 'box_room')
   await openRoom('make', 'box_room')
   await roomButton('벽').click()
-  await choose('벽 세트').selectOption(wall)
+  await pickFrom(choose('벽 세트'), wall)
   await roomButton('방 둘레에 벽 두르기').click()
   await expect.poll(() => saved().walls[7][9]).toBe(wall)
 
@@ -495,7 +498,8 @@ test('chooses a floor frame among imported sets and leaves unclear exits for man
   await expect.poll(() => saved().exits[1]).toMatchObject({ cell: [0, 0] })
   expect(saved().exits[1].frame).toBeUndefined()
   await shot('door-set-manual')
-  await choose('닫힌 문틀').selectOption(standing)
+  await openPickedDetail(room())
+  await pickFrom(choose('닫힌 문틀'), standing)
   await expect.poll(() => saved().exits[1]).toMatchObject({ frame: standing, openFrame: door('up', 'open') })
   await expect(manualHint).toBeHidden()
 })

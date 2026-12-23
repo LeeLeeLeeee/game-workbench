@@ -40,6 +40,7 @@ import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
+import { RoomPicks } from './RoomPicks'
 import { RoomSun } from './RoomSun'
 import { joinSpawn } from './spawnEdit'
 import { putInto } from './propChangeEdit'
@@ -2875,8 +2876,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     return pickedCell?.box ?? null
   })()
-  // Placing and pictures are done on the room itself; the tools that paint keep their settings beside it.
-  const toolPanel = (tool !== 'place' && tool !== 'picture' && (tool !== 'exit' || !!doodleExit) && (tool !== 'terrain' || terrainDetail)) || (showDoodle && !!doodleImport)
+  // Everything is done on the room itself or in the line under it; only layers, tileset links and the doodle sit beside it.
+  const toolPanel = (tool === 'exit' && !!doodleExit) || (tool === 'terrain' && terrainDetail) || (showDoodle && !!doodleImport)
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
   const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
@@ -2899,23 +2900,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {!entered && <span className="room-chip">알림</span>}
     <span>{entered ? '다른 방에서 들어오는 방' : '주인공 시작 없음'} · 통행은 출입구에서 셈</span>
     {map.actors.length === 0 ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
-      : choosePlayer ? <select className="input" autoFocus aria-label="주인공 시작 캐릭터" value="" disabled={locked}
-        onChange={(event) => {
-          if (!event.target.value) return
-          const index = Number(event.target.value)
+      : choosePlayer ? <RoomPicks label="주인공 시작 캐릭터" value="" disabled={locked}
+        picks={map.actors.map((actor, index) => {
+          const cell = cellAt(actor.at)
+          return { value: String(index), label: `${roomAssetName(initial, { kind: 'actor', name: actor.asset })}${cell ? ` · 칸 ${cellLabel(cell)}` : ''}` }
+        })} onPick={(value) => {
+          const index = Number(value)
           const current = latest.current
           if (!current.actors[index] || current.actors.some(({ tag }) => tag === 'player')) return
           if (updatePlacement({ ...current, actors: current.actors.map((actor, i) => i === index ? { ...actor, tag: 'player' } : actor) })) {
             setChoosePlayer(false)
             selectItem({ kind: 'actor', index })
           }
-        }}><option value="">놓인 캐릭터 고르기</option>
-        {map.actors.map((actor, index) => {
-          const cell = cellAt(actor.at)
-          return <option key={index} value={index}>
-            {roomAssetName(initial, { kind: 'actor', name: actor.asset })}{cell && ` · 칸 ${cellLabel(cell)}`}
-          </option>
-        })}</select>
+        }} />
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
@@ -2978,6 +2975,90 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     !!initial.recoveryArchive || (!showOriginal && !!initial.originalPreview) || materialChanges.length > 0
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <Button className="room-toggle" aria-pressed={on} disabled={disabled} onClick={() => change(!on)}>{label} {on ? '켬' : '끔'}</Button>
+  // The painting tools without pictures of their own: what they paint with, in the line under the room.
+  const brushTools = tool === 'wall' ? <>
+            {wallFallbacks.length > 0 && <>
+              <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>{map.view === 'top-down' ? '대신 그린 벽 조각' : '블록 조각으로 대신 그린 벽'} {wallFallbacks.length}칸</Button>
+            </>}
+            {wallNames.length > 0 && <div className="room-pick-line"><span>벽 세트</span>
+              <RoomPicks label="벽 세트" value={wall} disabled={locked || !wall} onPick={setWall}
+                picks={wallNames.map((name) => ({ value: name, label: initial.wallSets[name].displayName || name, title: name }))} />
+            </div>}
+            {map.view === 'top-down'
+              ? <Button aria-pressed={wallBrush !== 'erase'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>벽 그리기</Button>
+              : <>
+                <Button aria-pressed={wallBrush === 'high' || (wallBrush === 'low' && isQuarterBoxSet(initial.wallSets[wall]))} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
+                <Button aria-pressed={wallBrush === 'low' && !isQuarterBoxSet(initial.wallSets[wall])} disabled={locked || !wall || isQuarterBoxSet(initial.wallSets[wall])}
+                  onClick={() => setWallBrush('low')}>낮은 벽</Button>
+              </>}
+            <Button aria-pressed={wallBrush === 'erase'} disabled={locked} onClick={() => setWallBrush('erase')}>벽 지우기</Button>
+            <Button disabled={locked || !wall}
+              onClick={() => {
+                const current = latest.current
+                const skipped = new Set<string>()
+                const next = surroundRoom(current, wall, initial.wallSets, wallOccupancy(current, skipped))
+                updatePlacement(current.view === 'top-down' ? withBaseFloorUnderWalls(current, next) : next)
+                setWallSkipped([...skipped])
+              }}>방 둘레에 벽 두르기</Button>
+            {wallNames.some((name) => initial.wallSets[name].box) && <p className="room-tool-hint room-wall-status" role="status" aria-label="벽 상태">
+              <span>{unfit.length > 0 && `그릴 수 없는 벽 칸 ${unfit.length}칸 · 소품으로`}</span>
+              <span>{unclosed.length > 0 && `닫히지 않은 벽 ${unclosed.length}칸`}</span>
+              <span>{mixedWalls.length > 0 && `다른 벽과 맞닿음 ${mixedWalls.length}칸 · 그림 이음 없음`}</span>
+            </p>}
+            {!wall && <p className="room-tool-hint">벽 세트 없음 · 기존 벽 지우기만</p>}
+            {!wall && onNewRoomAsset && <Button variant="text" disabled={locked}
+              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
+            {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
+          </> : tool === 'height' ? <>
+            <h2>높이 붓</h2>
+            <div className="room-pick-line"><span>옆면 벽 세트</span>
+              <RoomPicks label="옆면 벽 세트" value={faceName} disabled={locked} onPick={(name) => {
+                const current = latest.current
+                if (current.version === 3) updatePlacement({ ...current, heightFaces: name })
+                setHeightFaces(name)
+              }} picks={[...(!faceName ? [{ value: '', label: '쓸 수 있는 벽 세트 없음', disabled: true }] : []),
+                ...(faceName && !Object.hasOwn(initial.wallSets, faceName) ? [{ value: faceName, label: `${faceName} · 파일 없음`, disabled: true }] : []),
+                ...wallNames.map((id) => {
+                  const faces = initial.wallSets[id], why = facesWhy(id)
+                  return { value: id, label: `${faces.displayName || id} · ${why ?? `한 단 ${faces.lowHeight}px`}`, disabled: !!why }
+                })]} />
+            </div>
+            {!validFaces && <p className="room-tool-hint">옆면으로 쓸 벽 세트 없음 · 기존 높이 낮추기와 지우기만</p>}
+            {map.version === 3 && otherStep !== null && <>
+              <p className="room-tool-hint">한 단 {map.heightStep}px · 옆면 「{initial.wallSets[faceName].displayName || faceName}」 낮은 조각 {otherStep}px · 다름</p>
+              <Button variant="text" disabled={locked} onClick={() => {
+                const current = latest.current
+                if (current.version === 3) updatePlacement({ ...current, heightStep: otherStep })
+              }}>한 단 {otherStep}px로 바꾸기</Button>
+            </>}
+            {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
+            {!validFaces && onNewRoomAsset && <Button variant="text" disabled={locked}
+              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
+            {Array.from({ length: heightRules.maxLevel + 1 }, (_, level) => <Button key={level}
+              aria-pressed={heightBrush === level} disabled={locked || (!validFaces && map.version !== 3 && level > 0)}
+              onClick={() => { setDirectionCell(null); setHeightBrush(level) }}>{level === 0 ? '0층 · 높이 지우기' : `${level}층`}</Button>)}
+            <Button aria-pressed={heightBrush === 'stair'} disabled={locked || !validFaces}
+              onClick={() => setHeightBrush('stair')}>계단</Button>
+            <p className="room-tool-hint">두 층 내리기 · 계단 사이 중간 평지 한 칸</p>
+            {stair && directionChoices.length > 1 && <div className="room-stair-directions"
+              role="group" aria-label={`${cellLabel(stair.cell)} 계단 방향`}>
+              {directionChoices.map((up) => <Button key={up} aria-pressed={stair.up === up} disabled={locked}
+                onClick={() => {
+                  const current = latest.current
+                  if (current.version !== 3 || stair.up === up) return
+                  updatePlacement({ ...current, stairs: current.stairs.map((entry) => entry.cell.join() === stair.cell.join() ? { ...entry, up } : entry) })
+                }}>{up === 'N' ? '↗ 북향' : '↖ 서향'}</Button>)}
+            </div>}
+            {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
+          </> : tool === 'pass' && <>
+          <h2>통행 붓</h2>
+          {doodlePass && <p className="room-tool-hint">낙서 구멍 {cellLabel(doodlePass)} · 통행 정하기</p>}
+          {cellPassOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
+            aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
+          <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
+          {pass === 'hazard' && <p className="room-tool-hint">위험 · 지나갈 수 있음 · 해 보기에서 닿으면 들어온 자리로</p>}
+          {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
+        </>
   return <div className="review-screen room-screen" role="region" aria-label="방 편집" onKeyDown={(event) => {
     if (event.key === 'Escape' && moreOpen) setMoreOpen(false)
   }}>
@@ -3091,15 +3172,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {duplicateExits.map((group) => {
         const cell = group[0].cell
         const key = cell.join()
-        return <label key={key}>칸 {cell.join(', ')}에서 남길 출입구
-          <select value={exitsToKeep[key] ?? ''} disabled={operationLocked}
-            onChange={(event) => setExitsToKeep({ ...exitsToKeep, [key]: event.target.value })}>
-            <option value="">출입구 고르기</option>
-            {group.map(({ id, frame, openFrame, lockedFrame }) => <option key={id} value={id}>
-              {[id, frame && `닫힌 문틀 ${frame}`, openFrame && `열린 문틀 ${openFrame}`, lockedFrame && `잠긴 문틀 ${lockedFrame}`].filter(Boolean).join(' · ')}
-            </option>)}
-          </select>
-        </label>
+        return <div key={key} className="room-pick-line"><span>칸 {cell.join(', ')}에서 남길 출입구</span>
+          <RoomPicks label={`칸 ${cell.join(', ')}에서 남길 출입구`} value={exitsToKeep[key] ?? ''} disabled={operationLocked}
+            onPick={(id) => setExitsToKeep({ ...exitsToKeep, [key]: id })} picks={group.map(({ id, frame, openFrame, lockedFrame }) => ({ value: id,
+              label: [id, frame && `닫힌 문틀 ${frame}`, openFrame && `열린 문틀 ${openFrame}`, lockedFrame && `잠긴 문틀 ${lockedFrame}`].filter(Boolean).join(' · ') }))} />
+        </div>
       })}
       <Button disabled={operationLocked || duplicateExits.some((group) => !exitsToKeep[group[0].cell.join()])}
         onClick={resolveDuplicateExits}>고른 출입구 남기기</Button>
@@ -3186,86 +3263,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               <p className="room-tool-hint">낙서 출입구 {cellLabel(doodleExit)} · 이름 확인</p>
               <Button disabled={locked} onClick={() => putExit(doodleExit, true)}>출입구 놓기</Button>
             </>}
-          </> : tool === 'wall' ? <>
-            {wallFallbacks.length > 0 && <>
-              <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>{map.view === 'top-down' ? '대신 그린 벽 조각' : '블록 조각으로 대신 그린 벽'} {wallFallbacks.length}칸</Button>
-            </>}
-            <label className="room-material-select">벽 세트 <select aria-label="벽 세트" value={wall} disabled={locked || !wall} onChange={(event) => setWall(event.target.value)}>
-              {!wall && <option value="">벽 세트 없음</option>}
-              {wallNames.map((name) => <option key={name} value={name}>{initial.wallSets[name].displayName || name}{initial.wallSets[name].displayName &&
-                initial.wallSets[name].displayName !== name ? ' · ' + name : ''}</option>)}
-            </select>{wall && <small>{initial.wallSets[wall].displayName || wall}</small>}</label>
-            {map.view === 'top-down'
-              ? <Button aria-pressed={wallBrush !== 'erase'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>벽 그리기</Button>
-              : <>
-                <Button aria-pressed={wallBrush === 'high' || (wallBrush === 'low' && isQuarterBoxSet(initial.wallSets[wall]))} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
-                <Button aria-pressed={wallBrush === 'low' && !isQuarterBoxSet(initial.wallSets[wall])} disabled={locked || !wall || isQuarterBoxSet(initial.wallSets[wall])}
-                  onClick={() => setWallBrush('low')}>낮은 벽</Button>
-              </>}
-            <Button aria-pressed={wallBrush === 'erase'} disabled={locked} onClick={() => setWallBrush('erase')}>벽 지우기</Button>
-            <Button disabled={locked || !wall}
-              onClick={() => {
-                const current = latest.current
-                const skipped = new Set<string>()
-                const next = surroundRoom(current, wall, initial.wallSets, wallOccupancy(current, skipped))
-                updatePlacement(current.view === 'top-down' ? withBaseFloorUnderWalls(current, next) : next)
-                setWallSkipped([...skipped])
-              }}>방 둘레에 벽 두르기</Button>
-            {wallNames.some((name) => initial.wallSets[name].box) && <p className="room-tool-hint room-wall-status" role="status" aria-label="벽 상태">
-              <span>{unfit.length > 0 && `그릴 수 없는 벽 칸 ${unfit.length}칸 · 소품으로`}</span>
-              <span>{unclosed.length > 0 && `닫히지 않은 벽 ${unclosed.length}칸`}</span>
-              <span>{mixedWalls.length > 0 && `다른 벽과 맞닿음 ${mixedWalls.length}칸 · 그림 이음 없음`}</span>
-            </p>}
-            {!wall && <p className="room-tool-hint">벽 세트 없음 · 기존 벽 지우기만</p>}
-            {!wall && onNewRoomAsset && <Button variant="text" disabled={locked}
-              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
-            {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
-          </> : tool === 'height' ? <>
-            <h2>높이 붓</h2>
-            <label className="room-material-select">옆면 벽 세트 <select value={faceName} disabled={locked}
-              onChange={(event) => {
-                const current = latest.current
-                const name = event.target.value
-                if (current.version === 3) updatePlacement({ ...current, heightFaces: name })
-                setHeightFaces(name)
-              }}>
-              {!faceName && <option value="" disabled>쓸 수 있는 벽 세트 없음</option>}
-              {faceName && !Object.hasOwn(initial.wallSets, faceName) && <option value={faceName} disabled>{faceName} · 파일 없음</option>}
-              {wallNames.map((id) => {
-                const faces = initial.wallSets[id]
-                const why = facesWhy(id)
-                return <option key={id} value={id} disabled={!!why}>
-                  {faces.displayName || id} · {why ?? `한 단 ${faces.lowHeight}px`}
-                </option>
-              })}
-            </select></label>
-            {!validFaces && <p className="room-tool-hint">옆면으로 쓸 벽 세트 없음 · 기존 높이 낮추기와 지우기만</p>}
-            {map.version === 3 && otherStep !== null && <>
-              <p className="room-tool-hint">한 단 {map.heightStep}px · 옆면 「{initial.wallSets[faceName].displayName || faceName}」 낮은 조각 {otherStep}px · 다름</p>
-              <Button variant="text" disabled={locked} onClick={() => {
-                const current = latest.current
-                if (current.version === 3) updatePlacement({ ...current, heightStep: otherStep })
-              }}>한 단 {otherStep}px로 바꾸기</Button>
-            </>}
-            {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
-            {!validFaces && onNewRoomAsset && <Button variant="text" disabled={locked}
-              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
-            {Array.from({ length: heightRules.maxLevel + 1 }, (_, level) => <Button key={level}
-              aria-pressed={heightBrush === level} disabled={locked || (!validFaces && map.version !== 3 && level > 0)}
-              onClick={() => { setDirectionCell(null); setHeightBrush(level) }}>{level === 0 ? '0층 · 높이 지우기' : `${level}층`}</Button>)}
-            <Button aria-pressed={heightBrush === 'stair'} disabled={locked || !validFaces}
-              onClick={() => setHeightBrush('stair')}>계단</Button>
-            <p className="room-tool-hint">두 층 내리기 · 계단 사이 중간 평지 한 칸</p>
-            {stair && directionChoices.length > 1 && <div className="room-stair-directions"
-              role="group" aria-label={`${cellLabel(stair.cell)} 계단 방향`}>
-              {directionChoices.map((up) => <Button key={up} aria-pressed={stair.up === up} disabled={locked}
-                onClick={() => {
-                  const current = latest.current
-                  if (current.version !== 3 || stair.up === up) return
-                  updatePlacement({ ...current, stairs: current.stairs.map((entry) => entry.cell.join() === stair.cell.join() ? { ...entry, up } : entry) })
-                }}>{up === 'N' ? '↗ 북향' : '↖ 서향'}</Button>)}
-            </div>}
-            {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
           <h2>지형 자세히</h2>
           {canShuffleGround && <Button disabled={locked} onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
@@ -3441,15 +3438,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 이어 줄 타일셋 없음: {terrainNameById(map, pair.a)} / {terrainNameById(map, pair.b)}
               </p>)}
             </details>}
-        </> : tool === 'pass' && <>
-          <h2>통행 붓</h2>
-          {doodlePass && <p className="room-tool-hint">낙서 구멍 {cellLabel(doodlePass)} · 통행 정하기</p>}
-          {cellPassOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
-            aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
-          <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
-          {pass === 'hazard' && <p className="room-tool-hint">위험 · 지나갈 수 있음 · 해 보기에서 닿으면 들어온 자리로</p>}
-          {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
-        </>}
+        </> : null}
       </aside>}
       <div className="room-stage-column">
         <div className="room-stage-shell">
@@ -3662,13 +3651,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             change={updatePlacement} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
             placedNote={justPlaced?.kind === item.kind && justPlaced.index === item.index
               ? '방에 놓음' : undefined} flies={fighterPlain?.fly} />
-                : pickedExit ? <div className="room-picked-body">
-              <div className="room-picked-head"><div>
+                : pickedExit ? <>
+              <div className="room-popup-row">
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
-                <span>칸 {cellLabel(pickedExit.cell)}</span>
-              </div></div>
+                <RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />
+                <Button disabled={locked} onClick={removeExit}>출입구 빼기</Button>
+                <Button aria-expanded={itemDetail} onClick={() => setItemDetail(!itemDetail)}>자세히</Button>
+              </div>
+              {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
+              {itemDetail && <div className="room-picked-body">
+              <p className="room-tool-hint">칸 {cellLabel(pickedExit.cell)}</p>
               <RoomExitFields exit={pickedExit} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}
-                condition={<RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />}
                 preview={{ picture: roomExitPicture(pickedExit, preview), change: (picture) => setExitPreview({ id: pickedExit.id, picture }) }}
                 position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}
                 flip={(map.view === 'top-down' || map.view === 'quarter') && !(pickedExit.frame && initial.props[pickedExit.frame]?.exitWallHeight) ? { value: !!pickedExit.frameFlip, change: (frameFlip) => updateExit({ frameFlip: frameFlip || undefined }) } : undefined}
@@ -3688,13 +3681,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   if (save.current.blocked) return
                   onOpenMaterial(room.name, room.registered, 'exit')
                 }) : undefined} />
-              {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               <div className="room-picked-actions">
                 <Button disabled={locked} aria-pressed={exitMode === 'move'}
                   onClick={() => setExitMode(exitMode === 'move' ? 'select' : 'move')}>출입구 옮기기</Button>
-                <Button disabled={locked} onClick={removeExit}>출입구 빼기</Button>
               </div>
-            </div>
+            </div>}
+            </>
                   : pickedCell && <div className="room-picked-body">
                 <div className="room-picked-head"><div>
                   <strong className="room-picked-name">칸 {cellLabel(pickedCell.cell)}</strong>
@@ -3965,6 +3957,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (result.status) setNotice(result.status)
           }} />
         </div>}
+        {brushTools && <section className="room-dock room-dock-tools" aria-label="붓" onKeyDown={shortcuts}>{brushTools}</section>}
         {tool === 'exit' && <div className="room-dock" onKeyDown={shortcuts}>
           <RoomDoorDock map={map} choices={frameChoices} props={initial.props} placing={exitMode === 'new'} door={exitDraft} picked={exitIndex} disabled={locked}
             onDoor={(door) => { setDoodleExit(null); setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', ...door }) }}
@@ -4158,7 +4151,7 @@ function TileLinks({ names, tiles, room, disabled, focus, unlinked, onLink }: {
     if (!focus || !names.includes(focus.name)) return
     setName(focus.name)
     box.current?.scrollIntoView({ block: 'nearest' })
-    box.current?.querySelector('select')?.focus()
+    box.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
     // Only a new request moves the fields, not a change of the names.
   }, [focus])
   const name = names.includes(selected) ? selected : names[0]
@@ -4167,10 +4160,9 @@ function TileLinks({ names, tiles, room, disabled, focus, unlinked, onLink }: {
   const defaults = tilesetLinkDefaults(room, tiles, name, unlinked.get(name))
   return <div className="room-links" ref={box}>
     <h2>타일셋 연결</h2>
-    <label htmlFor={`${id}-tile`}>타일셋</label>
-    <select id={`${id}-tile`} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)}>
-      {names.map((name) => <option key={name} value={name}>{tiles[name]?.displayName || name}</option>)}
-    </select>
+    <div className="room-pick-line"><span>타일셋</span>
+      <RoomPicks label="타일셋" value={name} disabled={disabled} onPick={setName} picks={names.map((name) => ({ value: name, label: tiles[name]?.displayName || name }))} />
+    </div>
     <TileLinkFields key={JSON.stringify([name, link, defaults])} id={id} name={name} link={link} defaults={defaults} lowerEmpty={!!tile?.lowerEmpty}
       room={room} disabled={disabled} onLink={onLink} />
   </div>
@@ -4186,20 +4178,17 @@ function TileLinkFields({ id, name, link, defaults, lowerEmpty, room, disabled, 
   const [upper, setUpper] = useState<string | undefined>(link?.upper ?? defaults?.upper)
   // A saved overlay link (`lower: null`) stays null until the person picks a terrain for it.
   const [lower, setLower] = useState<string | null | undefined>(link ? link.lower : defaults?.lower)
-  const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
-  const pick = <option value={PICK_TERRAIN} disabled>지형 고르기</option>
+  const terrains = room.terrains.map((entry, i) => ({ value: entry.id, label: mapTerrainName(entry, i), color: entry.color }))
   const overlay = lowerEmpty || lower === null || link?.lower === null
   const unused = room.unusedTilesets?.includes(name)
   return <>
-    <label htmlFor={`${id}-upper`}>{room.view === 'side' ? '땅' : '위 지형'}</label>
-    <select id={`${id}-upper`} value={upper ?? PICK_TERRAIN} disabled={disabled} onChange={(event) => setUpper(event.target.value)}>
-      {upper === undefined && pick}{terrains}
-    </select>
-    <label htmlFor={`${id}-lower`}>{room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'}</label>
-    <select id={`${id}-lower`} value={lower === undefined ? PICK_TERRAIN : lower ?? ''} disabled={disabled}
-      onChange={(event) => setLower(event.target.value || null)}>
-      {lower === undefined && pick}{overlay && <option value="">빈 곳 · 덮개</option>}{terrains}
-    </select>
+    <div className="room-pick-line"><span>{room.view === 'side' ? '땅' : '위 지형'}</span>
+      <RoomPicks label={room.view === 'side' ? '땅' : '위 지형'} value={upper ?? PICK_TERRAIN} disabled={disabled} onPick={setUpper} picks={terrains} />
+    </div>
+    <div className="room-pick-line"><span>{room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'}</span>
+      <RoomPicks label={room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'} value={lower === undefined ? PICK_TERRAIN : lower ?? ''} disabled={disabled}
+        onPick={(value) => setLower(value || null)} picks={[...(overlay ? [{ value: '', label: '빈 곳 · 덮개' }] : []), ...terrains]} />
+    </div>
     <Button disabled={disabled || upper === undefined || lower === undefined || upper === lower || (link?.upper === upper && link.lower === lower)}
       onClick={() => upper !== undefined && lower !== undefined && onLink(name, { name, upper, lower })}>{link ? '연결 저장' : '연결'}</Button>
     {link && <Button disabled={disabled} onClick={() => onLink(name, null)}>연결 해제</Button>}

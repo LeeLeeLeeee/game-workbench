@@ -131,17 +131,11 @@
 .room-alerts { flex: 0 0 auto; max-height: 200px; overflow: auto; }
 .room-alerts .room-tileset-replace { height: auto; min-height: 32px; flex: none; white-space: normal; overflow-wrap: anywhere; }
 .room-info { flex: 0 0 auto; }
-.room-popup label.room-material-select { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
-.room-popup .room-material-select select { width: 100%; max-width: none; }
-.room-exit-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; min-width: 0; border: 0; }
+.room-exit-pictures { display: grid; gap: 6px; margin: 0; padding: 0; min-width: 0; border: 0; }
 .room-exit-pictures legend { padding: 0 0 4px; }
-.room-exit-picture { display: grid; gap: 4px; min-width: 0; }
-.room-exit-picture button { display: grid; justify-items: center; gap: 3px; padding: 5px 2px; border: 1px solid var(--iron); border-radius: 6px; background: transparent; color: var(--fog); font: inherit; cursor: pointer; }
-.room-exit-picture button[aria-pressed="true"] { background: var(--graphite); color: var(--white); border-color: var(--fog); }
-.room-exit-picture button:disabled { cursor: default; }
-.room-exit-picture-thumb { display: grid; place-items: center; width: 36px; height: 36px; }
-.room-exit-picture small { font-size: 11px; white-space: nowrap; }
-.room-exit-picture select { width: 100%; min-width: 0; }
+.room-exit-picture { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; }
+.room-exit-state { height: 28px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: none; color: var(--fog); font: inherit; cursor: pointer; }
+.room-exit-state[aria-pressed="true"] { background: var(--graphite); color: var(--white); border-color: var(--fog); }
 .room-placed { flex: 0 0 clamp(110px, 19vh, 178px); }
 .room-saved { flex: 0 0 104px; }
 .room-picked-body { display: grid; gap: 6px; }
@@ -313,3 +307,18 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-popup .room-talk-pages button { width: 24px; min-height: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: #e2dcc8; color: inherit; }
 .room-popup .room-talk-pages button:disabled { opacity: 0.4; }
 .room-talk-faces { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; max-height: 100px; overflow: auto; }
+
+/* 여럿 중 하나 고르기: 드롭다운 대신 모두 보인다 (W163) */
+.room-picks { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-height: 116px; overflow: auto; }
+.room-picks button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 2px 8px; border: 1px solid var(--iron); border-radius: 13px; background: none; color: var(--fog); font: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.room-picks button:has(.room-thumb) { padding: 3px; border-radius: 6px; }
+.room-picks button[aria-pressed="true"] { border-color: var(--room-accent); background: var(--graphite); color: var(--white); }
+.room-picks button:disabled { opacity: 0.5; cursor: default; }
+.room-pick-line { display: grid; gap: 4px; font-size: 12px; }
+.room-anchor .room-picks { display: grid; grid-template-columns: repeat(3, 1fr); max-height: none; }
+
+/* 통행, 벽, 높이 붓: 방 그림 아래 한 줄 (W163) */
+.room-dock-tools { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 6px 8px; overflow: auto; font-size: 12px; }
+.room-dock-tools h2 { margin: 0 6px 0 0; font-size: 13px; }
+.room-dock-tools p { margin: 0; }
+.room-dock-tools .room-pick-line { display: flex; align-items: center; gap: 8px; }
