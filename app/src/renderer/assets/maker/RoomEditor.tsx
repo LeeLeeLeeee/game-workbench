@@ -40,6 +40,7 @@ import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
+import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
 import { RoomPopup, StageValue } from './RoomStageParts'
 import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/RegistrationControls'
 import { RegistrationBackups } from './progress/RegistrationBackups'
@@ -755,12 +756,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], name, upper, lower }] : []), [initial.tiles, map.tilesets])
+  const tileDetail = useRoomTileDetail()
   const stageHeights = stageMap.version === 3 ? stageMap.heights : undefined
   const stageStairs = stageMap.version === 3 ? stageMap.stairs : undefined
   const stageSettings = useMemo(() => r ? { ...settings, size: stageMap.size } : settings, [r, settings, stageMap.size])
   const ground = useMemo(() => renderRoomGround(stageSettings, { terrain: stageMap.terrain, terrains: map.terrains, seed: map.seed, pictures: stageMap.pictures,
-    heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder }, setData, undefined, initial.materials),
-    [stageSettings, stageMap.terrain, map.terrains, map.terrainOrder, map.seed, stageMap.pictures, stageHeights, stageStairs, setData, initial.materials])
+    heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder, exits: stageMap.exits, terrainDetailEdits: stageMap.terrainDetailEdits }, setData, undefined, initial.materials),
+    [stageSettings, stageMap.terrain, map.terrains, map.terrainOrder, map.seed, stageMap.pictures, stageHeights, stageStairs, stageMap.exits, stageMap.terrainDetailEdits, setData, initial.materials])
+  const detailPieces = ground.detailPieces ?? []
   const blockedNotices = useMemo(() => ground.blockedTilesets.map(({ reason, name }) => ({
     key: `${reason},${name}`,
     text: blockedNotice(reason, name, initial.tiles, map, initial.materials,
@@ -784,10 +787,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
-  const originalGround = useMemo(() => !r && (useOriginalGround || initial.originalGround?.side)
+  const originalGround = useMemo(() => !r && (useOriginalGround || initial.originalGround?.side && !setData.some(({ detail }) => detail))
     ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges, pictures: map.pictures },
       initial.originalGround, ground.image) : null,
-    [r, settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
+    [r, settings, useOriginalGround, setData, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
   const colorBlockFloor = map.view === 'quarter' && !originalGround && map.tilesets.length === 0 && !map.terrains.some(({ material }) => material && initial.materials?.[material])
   const background = originalGround ?? ground.image
   const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap, background.floor) : [], [stageMap, background.floor])
@@ -796,9 +799,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const heights = map.version === 3 ? map.heights : undefined
   const stairs = map.version === 3 ? map.stairs : undefined
   const motionRequest = useMemo(() => ({
-    settings, map: { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures, heights, stairs, terrainOrder: map.terrainOrder },
+    settings, map: { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures, heights, stairs, terrainOrder: map.terrainOrder, exits: map.exits, terrainDetailEdits: map.terrainDetailEdits },
     sets: setData, materials: initial.materials, base: background
-  }), [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, heights, stairs, setData, initial.materials, background])
+  }), [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, heights, stairs, map.exits, map.terrainDetailEdits, setData, initial.materials, background])
   const [bakedMotion, setBakedMotion] = useState<({ request: typeof motionRequest } & ReturnType<typeof bakeGroundMotion>) | null>(null)
   const hasMotionTiles = motionTerrains.size > 0 && !designGround && !r
   const motionReady = hasMotionTiles && !paintingGround && bakedMotion?.request === motionRequest
@@ -884,6 +887,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const hasDuplicateExits = duplicateExits.length > 0
   const operationLocked = failure !== null || publishing || makingScene || recovering || !!initial.recovery
   const locked = operationLocked || hasDuplicateExits
+  const detailPick = tool === 'terrain' && !locked ? tileDetail.selected(detailPieces) : null
+  const detailMapPiece = detailPick && r ? { ...detailPick, at: quarterMapCell(detailPick.at, map.size, r) } : detailPick
 
   function resolveDuplicateExits() {
     if (operationLocked || !hasDuplicateExits) return
@@ -1697,6 +1702,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const at = mapPoint(event)
     const cell = stageHit(at)?.cell
+    if (tool === 'terrain' && tileDetail.begin(event, detailPieces, at, {
+      fromView: (cell) => r ? quarterMapCell(cell, map.size, r) : cell,
+      point: (pointer) => mapPoint(pointer),
+      cell: (point) => stageHit(point)?.cell,
+      rise: (cell) => heightCellRise(stageMap, cell),
+      anchor: (cell) => {
+        const [x, y] = mapCellPosition(stageMap, ...cell)
+        return [x + stageMap.tileSize / 2, y + mapTileHeight(stageMap) / 2 - heightCellRise(stageMap, cell)]
+      },
+      current: () => latest.current,
+      valid: (placement, piece, target) => {
+        const next = r ? turnView(placement) : flatView && placement.version === 3 ? withoutMapHeight(placement) : placement
+        return renderRoomGround(stageSettings, next, setData, undefined, initial.materials).detailPieces?.some(entry =>
+          entry.pinned && entry.id === piece.id && entry.tileset === piece.tileset && entry.terrain === piece.terrain &&
+          entry.at.join() === viewCell(target).join()) ?? false
+      },
+      save: updatePlacement
+    })) return
     if (tool === 'exit') {
       const placed = cell && !doodleExit && exitMode !== 'move' ? map.exits.findIndex((entry) => entry.cell.join() === cell.join()) : -1
       if (placed >= 0) dragExit(event, placed)
@@ -1887,7 +1910,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setItem(drag.previousItem)
       setSelectedCell(drag.previousCell)
     }
-    return !!(active || picture || drag)
+    const detail = tileDetail.cancel()
+    return !!(active || picture || drag || detail)
   }
   function chooseTool(next: RoomTool) {
     cancelPointerEdit()
@@ -1989,7 +2013,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (tool === 'place' && item) remove()
       else if (tool === 'exit' && exitIndex !== null) removeExit()
       else if (tool === 'picture' && selectedPicture) removePicture()
-      else return
+      else if (!tileDetail.remove(detailMapPiece, latest.current, updatePlacement)) return
       event.preventDefault()
       event.currentTarget.focus({ preventScroll: true })
     }
@@ -2322,8 +2346,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (exitDrag) return { ...map, exits: map.exits.map((entry, index) => index === exitDrag.index ? { ...entry, cell: exitDrag.cell } : entry) }
     return doorCell && { ...map, exits: [...map.exits, { id: 'door', cell: doorCell, frame: exitDraft.frame, ...(map.view === 'top-down' && { framePosition: 'cell' as const }) }] }
   }, [doorKey, map])
-  const transient = useMemo(() => withDoor || (ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map)),
-    [withDoor, ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
+  const transient = useMemo(() => tileDetail.preview || withDoor || (ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map)),
+    [tileDetail.preview, withDoor, ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
   const heldOver = target && (asset?.kind === 'item' || draggedItem?.kind === 'item') ? holderAt(target) : null
   const draggedProp = draggedItem?.kind === 'prop' ? transient.props[draggedItem.index] : undefined
@@ -2335,13 +2359,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, preview, wallSprites, initial.items),
     [visual, stageMap, sprites, initial.props, initial.actors, initial.items, preview, wallSprites])
   const unreachable = useMemo((): Point[] | undefined => r ? reachability?.cells.map(viewCell) : reachability?.cells, [r, reachability, viewCell])
-  const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
+  const animateGround = !tileDetail.preview && showMotion && groundOpacity > 0 && !!groundMotion
   // Keep lighting at the saved positions while dragging over animated water.
   const holdFloor = moving && animateGround
   const floorMap = holdFloor ? stageMap : visual
   const floorSprites = holdFloor ? sprites : displayed
-  const floor = useMemo(() => roomFloorFrame(background, roomRenderPlacement(floorMap, initial.heightFaceColors),
-    initial.wallSets, unreachable, hatchOpacity), [background, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
+  const floorGround = useMemo(() => tileDetail.preview ? renderRoomGround(stageSettings, floorMap, setData, undefined, initial.materials).image : background,
+    [tileDetail.preview, floorMap, stageSettings, setData, initial.materials, background])
+  const floor = useMemo(() => roomFloorFrame(floorGround, roomRenderPlacement(floorMap, initial.heightFaceColors),
+    initial.wallSets, unreachable, hatchOpacity), [floorGround, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
   // The room's light reaches the empty space from the first time its brightness is set (W159).
@@ -3642,6 +3668,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   }) })
                 }} />
             })()}
+            {detailPick && !tileDetail.preview && <RoomTileDetailPopup
+              box={stageBox(detailPick.bounds[0], detailPick.bounds[1] - heightCellRise(stageMap, detailPick.at), detailPick.bounds[2], detailPick.bounds[3])}
+              bounds={stageView} shortcuts={shortcuts} remove={() => { tileDetail.remove(detailMapPiece, latest.current, updatePlacement) }} />}
             {pickAnchor && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
               {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}

@@ -1,3 +1,5 @@
+import { roomTerrainDetail, type PlacedDetail, type RoomDetailMap } from './roomTerrainDetail'
+import type { DetailRect, TerrainDetail } from './terrainDetail'
 import { heightConnections } from './heightGeometry'
 import type { Point } from './projection'
 import { buildGroundMotion, type MotionOverlapCell } from './groundMotionBlocks'
@@ -18,6 +20,8 @@ export interface RoomTileFrame { tiles: Record<number, RoomImage>; lowerImage: R
 export interface RoomTiles extends RoomTileFrame {
   name?: string
   upper: string; lower: string | null; lowerEmpty?: true; layout: TilesetLayout; quarterSides?: QuarterSides
+  detail?: TerrainDetail
+  detailAtlas?: RoomImage
   motion?: { durations: number[]; cuts: RoomTileFrame[] }
 }
 
@@ -145,7 +149,7 @@ const upperTile = (set: RoomTiles, frame: RoomTileFrame = set): RoomImage => fra
 
 function pureTile(set: RoomTiles, frame: RoomTileFrame, side: TilesetSide, seed: number, x: number, y: number): RoomImage {
   const variants = frame.variants?.[side]
-  const index = variants ? chooseTilesetVariant(seed, x, y, variants.weights) : 0
+  const index = variants ? chooseTilesetVariant(seed, x, y, set.detail?.[side]?.baseWeights ?? variants.weights) : 0
   return variants?.images[index - 1] ?? (side === 'upper' ? upperTile(set, frame) : frame.lowerImage)
 }
 
@@ -162,7 +166,7 @@ export function terrainOrder(a: string, b: string): number {
   return offset - b.length
 }
 
-type GroundMap = Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV3, 'seed' | 'pictures' | 'heights' | 'stairs' | 'terrainOrder'>>
+type GroundMap = RoomDetailMap & Partial<Pick<MapV3, 'pictures' | 'terrainOrder'>>
 
 export function quarterFloor(settings: Pick<MapSettings, 'view' | 'floorThickness'>, map: Pick<MapV2, 'terrain' | 'terrains' | 'terrainOrder'>,
   sets: readonly RoomTiles[]): QuarterFloor | undefined {
@@ -279,6 +283,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   blockedCorners: number; blockedCells: number; blockedReasons: GroundBlockReason[]
   blockedTilesets: { reason: GroundBlockReason; name: string }[]
   motionOverlaps: number
+  detailPieces?: PlacedDetail[]
   motionOverlapCells?: MotionOverlapCell[]
   layer47: string | null; stops47: { name: string; reasons: Layer47Stop[] }[]
 } {
@@ -530,6 +535,27 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     if (overlay && pure.get(below)?.set === overlay) pure.set(below, { set, side: upperIsBelow ? 'upper' : 'lower' })
   }
 
+  const materialsWithDetail = new Map([...pure].flatMap(([id, { set, side }]) => {
+    const rule = set.detail?.[side]
+    return !rule || !set.name || hidden.has(id) || direct.has(id) || (designBack && settings.view === 'side') ? [] :
+      [[id, { tileset: set.name, rule, atlas: set.detailAtlas, animated: !!set.motion }] as const]
+  }))
+  const detail = materialsWithDetail.size ? roomTerrainDetail(settings, map, materialsWithDetail,
+    floor?.thickness ?? (options ? quarterFloor(settings, map, sets)?.thickness : undefined)) : undefined
+  const detailCrops = new Map<DetailRect, RoomImage>()
+  const cropDetail = (atlas: RoomImage, rect: DetailRect): RoomImage => {
+    const cached = detailCrops.get(rect)
+    if (cached) return cached
+    const [x, y, w, h] = rect
+    const crop = roomImage(w, h)
+    for (let row = 0; row < h; row++) {
+      const start = ((y + row) * atlas.width + x) * 4
+      crop.data.set(atlas.data.subarray(start, start + w * 4), row * w * 4)
+    }
+    detailCrops.set(rect, crop)
+    return crop
+  }
+
   const field = new Uint8Array(width * height)
   const footprint = (left: number, top: number, apply: (i: number) => void): void => {
     for (let y = Math.max(0, -top); y < Math.min(h, height - top); y++) {
@@ -582,6 +608,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         bitmask = side === 'upper' ? (set.layout === 47 ? 255 : 15) : (set.layout === 47 ? -1 : 0)
       }
       if (tile) compositeRoomImage(image, tile, left, top, undefined, pick(bitmask), owner(id))
+      const depth = detail?.depthAt(x, y)
+      const atlas = materialsWithDetail.get(id)?.atlas
+      if (depth && atlas) compositeRoomImage(image, cropDetail(atlas, depth.rect), left, top, (dx, dy) =>
+        !!mask[(dy - top) * w + dx - left])
       if (layer47 && id === layerUpper) {
         const blob = layerBlob(x, y)
         if (blob !== 255) compositeRoomImage(image, layer47.tiles[blob], left, top, undefined, pick(blob), owner(id))
@@ -835,6 +865,9 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     image.floor = floor
     paintSides(image, settings, map, floor, owners && ((i) => order?.[owners[i]]))
   }
+  for (const { bounds: [x, y], source, atlas } of detail?.pieces ?? []) {
+    compositeRoomImage(image, cropDetail(atlas, source), x - originX, y - originY)
+  }
   // Painting only needs the still. Resolve diagnostics on demand, using the same cuts as the atlas.
   let motionDiagnostics: { count: number; cells?: MotionOverlapCell[] } | undefined
   function diagnostics() {
@@ -848,6 +881,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   if (options?.motionOverlapBlocks) diagnostics()
   return {
     image, missingTilesets, junctions, blockedCorners, blockedCells: order ? blocked.size : 0,
+    ...(detail && { detailPieces: detail.pieces }),
     get motionOverlaps() { return diagnostics()?.count ?? 0 },
     get motionOverlapCells() { return diagnostics()?.cells },
     missingJunctionOverlays: [...missingJunctionOverlays].sort(([a], [b]) => terrainOrder(a, b)).map(([terrain, corners]) => ({ terrain, corners })),

@@ -1,3 +1,4 @@
+import { TERRAIN_DETAIL_PNG } from '../../shared/maker/terrainDetail'
 import type { RoomMaterialRevisions } from '../maker/roomMaterialRevisions'
 import { readdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -33,7 +34,7 @@ const kinds = new Set(Object.keys(KIND_POLICY))
 const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
 const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png', MAP_GROUND_MOTION]
 const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
-  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite', TILESET_VARIANTS, ...Object.values(TILESET_MOTION_FILES)]
+  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite', TILESET_VARIANTS, TERRAIN_DETAIL_PNG, ...Object.values(TILESET_MOTION_FILES)]
   : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite']
     : kind === 'wall' ? WALL_EXPORTS : []
 
