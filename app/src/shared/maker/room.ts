@@ -12,6 +12,7 @@ import type { RoomResizeChange, RoomResizeReceipt } from './roomResize'
 import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
 import { heightLevel, withoutMapHeight, type HeightFaceColors } from './roomHeight'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
+import { readTerrainDetailEdits } from './terrainDetail'
 import { wallAddonNeeds } from './topWalls'
 import { diamondPixel } from './tileset'
 import type { AssetManifest } from '../contracts/assets'
@@ -277,6 +278,8 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.backdrop) layout.push({ backdrop: map.backdrop })
   if (map.rest) layout.push({ rest: map.rest })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
+  const details = readTerrainDetailEdits(map.terrainDetailEdits, map.size)
+  if (details) layout.push({ terrainDetailEdits: details })
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })
   if (map.items?.length) layout.push({ items: map.items })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })

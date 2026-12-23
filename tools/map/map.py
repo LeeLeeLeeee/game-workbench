@@ -705,6 +705,17 @@ def layout_problem(s, layout, terrains):
     return f"프롭 위치는 X 0–{w - 1}, Y 0–{h - 1}의 정수 칸이어야 합니다."
 
 
+# What only the room editor reads. It stays in 05-map/placement.json and out of map.json.
+EDITOR_FIELDS = ("unusedWallSets", "nextOrder", "resizeChanges", "doodleApplied")
+
+
+def kept_terrain_details(layout, terrain_ids):
+    """The hidden and pinned decorations, without those of a terrain the room no longer has: the app cannot read them."""
+    edits = layout.get("terrainDetailEdits", {})
+    kept = {key: [entry for entry in edits.get(key, []) if entry["terrain"] in terrain_ids] for key in ("hidden", "pinned")}
+    return {key: entries for key, entries in kept.items() if entries}
+
+
 class UnsafeMapWork(status.Stop):
     pass
 
@@ -950,6 +961,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             manual = {entry["name"]: entry for entry in layout.get("tilesets", [])}
             extra_names = [name for name in dict.fromkeys([*links, *manual])
                            if name not in s["tilesets"] and (name in links or name not in prior_links)]
+            # The room editor's 「재료에서 빼기」: the settings still list the set, the room does not draw it.
+            unused = [name for name in layout.get("unusedTilesets", []) if name not in manual]
             extra_sets = []
             if extra_names:
                 _, extra_sets, _, extra_inputs = resources(d, {**s, "tilesets": extra_names, "props": []}, record_revisions=True)
@@ -961,7 +974,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 if link == prior_links.get(name):
                     link = manual.get(name)
                 if link is None:
-                    if name in s["tilesets"] or name not in prior_links:
+                    if name not in unused and (name in s["tilesets"] or name not in prior_links):
                         scene_sets.append(tileset)
                     continue
                 if link["lower"] is None and not tileset["lowerEmpty"]:
@@ -1120,6 +1133,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["backdrop"] = layout["backdrop"]
             if "rest" in layout:
                 output["rest"] = layout["rest"]
+            if details := kept_terrain_details(layout, {terrain["id"] for terrain in layers}):
+                output["terrainDetailEdits"] = details
             footprints = {name: prop["footprint"] for name, prop in placed_props.items()}
             if height:
                 output.update(height, version=HEIGHT_RULES["mapVersion"])
@@ -1160,7 +1175,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             preview, output["preview"] = render_preview(
                 s, ground, layout["props"], placed_props, sprites, placed_sprites,
                 grid, corner, output.get("brightness", 100), pictures)
-            work_output = {**output, "terrainEdits": merged}
+            work_output = {**output, "terrainEdits": merged,
+                           **{key: layout[key] for key in EDITOR_FIELDS if key in layout}}
+            if "unusedTilesets" in layout:
+                linked = {ts["name"] for ts in scene_sets}
+                work_output["unusedTilesets"] = [name for name in unused if name not in linked]
             if review_settings:
                 work_output["terrainReviewSettings"] = review_settings
             if "designBackground" in base:
