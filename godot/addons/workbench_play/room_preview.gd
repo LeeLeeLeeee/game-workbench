@@ -11,6 +11,7 @@ const RoomObjects = preload("room_objects.gd")
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
 const CharacterSettings = preload("character_settings.gd")
+const CharacterShadow = preload("character_shadow.gd")
 const Directions = preload("directions.gd")
 const PixelScreen = preload("pixel_screen.gd")
 @export var walk_speed := 80.0
@@ -110,6 +111,28 @@ func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	camera.limit_bottom = ceili(bounds.end.y)
 	camera.force_update_scroll()
 
+## Lifts the camera of a room seen from above past the room's top edge, by as much as the hero's head would be cut off.
+## A camera the game turned away from the hero is left alone.
+class HeadRoom extends Node:
+	var camera: Camera2D
+	var picture: Sprite2D
+	## The top of the painted body from the feet.
+	var top: float
+
+	func _init() -> void:
+		process_priority = 100 # After the hero walked and the camera followed.
+
+	func _process(_delta: float) -> void:
+		if not is_instance_valid(picture) or not is_instance_valid(camera):
+			return
+		var size := camera.get_viewport_rect().size / camera.zoom
+		var seen := Rect2(camera.global_position - size / 2.0, size)
+		var feet := picture.global_position
+		var lift := minf(0.0, floorf(feet.y + top - 1.0 - seen.position.y)) if seen.has_point(feet) else 0.0
+		if camera.offset.y != lift:
+			camera.offset.y = lift
+			camera.force_update_scroll()
+
 ## Translate a root-window point to world coordinates, including letterboxing and the game camera.
 func screen_to_game(window_position: Vector2) -> Vector2:
 	if pixel_screen == null:
@@ -157,6 +180,7 @@ func _ready() -> void:
 	var player_settings := {}
 	var player_file := ""
 	var player_picture: Sprite2D
+	var player_top := 0.0
 	var player_room_feet := false
 	var placed: Array[Dictionary] = []
 	heights = int(data.get("version", 0)) >= 3
@@ -218,6 +242,8 @@ func _ready() -> void:
 		else:
 			sprite.position = Vector2(mark.at[0], mark.at[1])
 			room.add_actor(sprite, order)
+		if character_settings.get(mark.asset, {}).get("shadow", false):
+			CharacterShadow.new().setup(room, sprite)
 		if room_links != null:
 			room_links.offer_player(actor, mark, asset)
 		placed.append({"node": actor, "sprite": sprite, "mark": mark, "registration": registration,
@@ -227,6 +253,7 @@ func _ready() -> void:
 			player_order = order
 			player_file = texture_path
 			player_picture = sprite
+			player_top = (CharacterShadow.image_of(sprite).get_used_rect().position.y + sprite.offset.y) * sprite.scale.y
 			player_room_feet = room_feet
 			player_settings = character_settings.get(mark.asset, {})
 	var player_stats := CharacterSettings.stats("player", player_settings)
@@ -300,6 +327,12 @@ func _ready() -> void:
 			camera.position = bounds.get_center().round()
 			camera.zoom = Vector2.ONE * magnification
 	camera.make_current()
+	if room.view != "side" and player != null:
+		var head := HeadRoom.new()
+		head.camera = camera
+		head.picture = player_picture
+		head.top = player_top
+		add_child(head)
 	if room.has_quarter_box_walls and camera_mode == CameraMode.FIXED and pixel_screen == null:
 		_fit_quarter_camera(camera, bounds)
 		get_viewport().size_changed.connect(_fit_quarter_camera.bind(camera, bounds))

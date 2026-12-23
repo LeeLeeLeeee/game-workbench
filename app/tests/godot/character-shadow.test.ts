@@ -1,0 +1,23 @@
+import { it } from 'vitest'
+import { playTestGame, type TestRoom } from '../fixtures/character-game'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+const godot = requirePrereqs('godot').godot ?? ''
+
+// W155 E7: the shadow a person turned on, and a hero whose head is seen at the top of a room from above.
+it('puts a shadow under the characters that have one and shows a hero at the top of the room', async () => {
+  const wide = '.'.repeat(60), floor = '#'.repeat(60)
+  const from = (view: 'top-down' | 'quarter', rows: number, at: [number, number], hero = 'hero'): TestRoom =>
+    ({ view, actors: [{ asset: hero, at, tag: 'player' }], pass: Array(rows).fill('.'.repeat(rows === 22 ? 40 : 60)) })
+  await playTestGame(godot, {
+    characters: { hero: ['기준그림'], bat: ['기준그림'], plain: ['기준그림'] },
+    settings: { hero: { shadow: true }, bat: { shadow: true, fly: true } },
+    rooms: {
+      side: {
+        view: 'side', pass: [...Array(8).fill(wide), floor, floor],
+        actors: [{ asset: 'hero', at: [100, 128], tag: 'player' }, { asset: 'bat', at: [200, 72], tag: 'enemy' }, { asset: 'plain', at: [300, 128], tag: 'enemy' }]
+      },
+      top: from('top-down', 40, [300, 300]), small: from('top-down', 22, [100, 100]), quarter: from('quarter', 40, [400, 200])
+    }
+  }, 'character-shadow.gd', 'SHADOW_OK')
+})
