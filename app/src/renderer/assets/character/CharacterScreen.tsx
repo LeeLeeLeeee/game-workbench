@@ -434,7 +434,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const pressDrop = (index: number, node: Element): void => openPop(node, nameOf(drops[index].item), <>
     {act('하나 더', () => leave(drops[index].item))}
     {act('빼기', () => save.commit((current) => rules.removeDrop(current, index)))}
-  </>)
+  </>, true)
 
   // ── Skills ──
   const spotOf = (id: string): string => {
