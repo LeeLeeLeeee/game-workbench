@@ -49,7 +49,7 @@ export function isMaterialSettings(value: unknown): value is MaterialSettings {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   return validTileSize(v.tileSize) && REPEAT_DIRECTIONS.some((d) => d.id === v.repeat)
-    && typeof v.variants === 'number' && Number.isInteger(v.variants) && v.variants >= 1 && v.variants <= 4
+    && typeof v.variants === 'number' && Number.isInteger(v.variants) && v.variants >= 1 && v.variants <= 5
     && (v.variantSource === undefined || v.variantSource === 'swatch')
     && (v.view === undefined || CAMERA_VIEW_IDS.some((id) => id === v.view))
 }

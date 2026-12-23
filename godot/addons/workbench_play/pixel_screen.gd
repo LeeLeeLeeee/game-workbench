@@ -55,6 +55,21 @@ func style(label: Label) -> void:
 	label.add_theme_constant_override("outline_size", 2 * _scale)
 	label.add_theme_color_override("font_outline_color", Color("#14171e"))
 
+## Without this node: how many times their usual size hearts and text are, one for every BASE the game's own screen
+## holds. A larger window does not count, and a smaller one brings them down so they still fit.
+static func hud_units(viewport: Viewport) -> int:
+	var own := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height"))
+	var size := own.min(viewport.get_visible_rect().size)
+	return maxi(1, floori(minf(size.x / BASE.x, size.y / BASE.y)))
+
+## At the usual size the text keeps the game's own theme; `zoom` is how far a camera already enlarges it.
+static func size_text(label: Label, hud: int, zoom := 1.0) -> void:
+	label.remove_theme_font_size_override("font_size")
+	var wanted := roundi(11 * hud / zoom)
+	if hud > 1 and wanted > label.get_theme_font_size("font_size"):
+		label.add_theme_font_size_override("font_size", wanted)
+
 func units() -> float:
 	return float(_scale)
 

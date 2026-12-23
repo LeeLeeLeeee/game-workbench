@@ -36,10 +36,10 @@ it('connects the room hero’s pictures in three views and lets handwritten game
     write('assets/skills/strike/skill.json', JSON.stringify(skillDefinition({ ...strike, effects: [
       { effect: 'spark', at: 'frame', frame: 1, when: 'always', attach: 'weapon', offsetX: 0, offsetY: 0, scale: 1, flip: false }
     ] })))
-    for (const folder of ['top-down', 'quarter', 'side', 'missing', 'missing-side']) {
+    for (const folder of ['top-down', 'quarter', 'side', 'missing', 'missing-side', 'jump']) {
       mkdirSync(join(root, folder))
-      const view = folder === 'missing' ? 'top-down' : folder === 'missing-side' ? 'side' : folder
-      const actor = folder.startsWith('missing') ? 'missing' : 'hero'
+      const view = folder === 'missing' ? 'top-down' : folder === 'missing-side' || folder === 'jump' ? 'side' : folder
+      const actor = folder.startsWith('missing') ? 'missing' : folder === 'jump' ? 'jumper' : 'hero'
       const directions = view === 'quarter' ? { set: view, base: 'se', flip: { sw: 'se' } }
         : view === 'top-down' ? { set: view, base: 's', drawn: ['s', 'e', 'n', 'w'], flip: {} } : undefined
       const heroMotions = {
@@ -55,7 +55,7 @@ it('connects the room hero’s pictures in three views and lets handwritten game
             hand: { version: 1, source: 'marked', frames: [4, 11].map(x => ({ at: [x, 3], pose: 'side', layer: 'front' })) } }
         } : {})
       }
-      const motion = actor === 'hero' ? heroMotions : { 기준그림: view === 'side' ? base : { ...base, anchor: [6, 13], directionGroundY: 11, partRig: { groundY: 10 } }, ...(view === 'side' ? { 뛰기: frame } : {}) }
+      const motion = actor === 'hero' ? heroMotions : actor === 'jumper' ? { 기준그림: base, 뛰기: frame, 맞음: frame, 점프: { ...frame, loop: false }, 착지: { ...frame, durations: [60, 60], loop: false } } : { 기준그림: view === 'side' ? base : { ...base, anchor: [6, 13], directionGroundY: 11, partRig: { groundY: 10 } }, ...(view === 'side' ? { 뛰기: frame } : {}) }
       write(`${folder}/asset.json`, JSON.stringify({ motions: motion, directions }))
       for (const [name, entry] of Object.entries(motion)) {
         if (name === '베기') {

@@ -3,7 +3,7 @@ import type { StepId } from './steps'
 // same request → 01–04 steps with its own setup and last step.
 
 export type AssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'map'
-export const ITEM_SIZES = [16, 24, 32, 48] as const
+export const ITEM_SIZES = [8, 16, 24, 32, 48, 64] as const
 export type ItemSize = (typeof ITEM_SIZES)[number]
 
 export interface KindCard {
