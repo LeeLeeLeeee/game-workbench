@@ -124,12 +124,14 @@ export function gameStartRoom(game: string): { room: string; version?: number } 
   } catch { return null }
 }
 
+export function startSceneOf(game: string): string | null {
+  try { return readMainScene(game)?.current ?? null } catch { return null }
+}
+
 /** The start scene when it is not a room of this app; null for a new game without one. */
 export function codeStartScene(game: string): string | null {
-  try {
-    const current = readMainScene(game)?.current ?? null
-    return current !== null && !sceneRoom(current) ? current : null
-  } catch { return null }
+  const current = startSceneOf(game)
+  return current !== null && !sceneRoom(current) ? current : null
 }
 
 /**

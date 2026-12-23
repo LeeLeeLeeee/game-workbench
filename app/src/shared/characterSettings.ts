@@ -38,6 +38,8 @@ export interface CharacterGame {
   motionNames: CharacterMotionNames
   /** The game's start scene when this app did not make it: its own code may not read these settings. */
   codeStart: string | null
+  /** What Godot plays first, to try the character in; null when the game has none yet. */
+  startScene: string | null
 }
 
 const MAX_ATTACKS = 8

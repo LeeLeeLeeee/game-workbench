@@ -99,10 +99,13 @@ export const DEFAULT_DELIVERY: Delivery = { kind: 'projectile', speed: 160, life
 export interface ArenaPoint { x: number; y: number }
 export interface ArenaTarget extends ArenaPoint { id: string; hp: number; resistance: number; defense: 'normal' | 'block' | 'invincible'; blockPercent: number; invincibleMs: number; facing?: ArenaPoint }
 export interface ArenaInput { time: number; dx: number; dy: number; fire: boolean; aimX: number; aimY: number }
+export interface ArenaArea { width: number; top: number }
 export interface ArenaScene {
   attacker: { x: number; y: number }; aim: { x: number; y: number }
   targets: ArenaTarget[]; obstacles: (CombatBox & { kind: 'terrain' | 'prop' })[]
   inputs: ArenaInput[]; durationMs: number
+  /** Missing: ARENA_W by ARENA_H. A character's own stage is wider, and open above for tall ones. */
+  area?: ArenaArea
 }
 export const ARENA_W = 320, ARENA_H = 208, ARENA_STEP = 8
 

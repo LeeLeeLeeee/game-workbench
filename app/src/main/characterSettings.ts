@@ -3,7 +3,7 @@ import type { ActionResult } from '../shared/types'
 import { registrationJson, registrationPath } from './assets/registrationOutput'
 import { characterMotionsForPlay } from './characterMotions'
 import { writeJsonAtomic } from './infra/jsonStore'
-import { codeStartScene } from './maker/roomMainScene'
+import { codeStartScene, startSceneOf } from './maker/roomMainScene'
 import { isRecord } from './workbench'
 
 const unreadable = '캐릭터 설정 파일을 읽을 수 없습니다. 파일은 그대로 두었습니다.'
@@ -13,7 +13,7 @@ function readFile(game: string): unknown {
 }
 
 export function readCharacterGame(game: string, character: string): CharacterGame {
-  const rest = { motionNames: characterMotionsForPlay(game), codeStart: codeStartScene(game) }
+  const rest = { motionNames: characterMotionsForPlay(game), codeStart: codeStartScene(game), startScene: startSceneOf(game) }
   try {
     const problems: string[] = []
     const all = readCharacterSettingsFile(readFile(game), problems)
