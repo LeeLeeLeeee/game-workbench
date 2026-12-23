@@ -534,7 +534,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
   const markerFiles = Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes !== null && !write.path.startsWith('baked/'))
     .map(write => [write.path, fileHash(write.bytes)]))
   add(REGISTRATION_MARKER, registrationJsonBytes({ version: 1, sourceId, registrationId, source, kind,
-    profile: bundle.profile, rig: bundle.rig, files: markerFiles, aixelDoorSet: context.aixelDoorSet }))
+    profile: bundle.profile, targetProfile: bundle.targetProfile, rig: bundle.rig, files: markerFiles, aixelDoorSet: context.aixelDoorSet }))
   const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
   const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent', settingsHash: context.settingsHash,

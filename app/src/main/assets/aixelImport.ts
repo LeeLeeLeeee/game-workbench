@@ -544,8 +544,8 @@ function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'charac
 }
 
 function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiver?: ImportReceiver): string | undefined {
-  if (bundle.kind !== 'character') return
-  const target = bundle.targetProfile
+  const target = 'targetProfile' in bundle ? bundle.targetProfile : undefined
+  if (bundle.kind !== 'character' && !target) return
   const identity = receiver ? undefined : readGameIdentity(game)
   const id = receiver?.id ?? (identity && identityBelongsHere(identity.folder, game) ? identity.id : undefined)
   if (target && !id) throw new Error('받는 게임을 확인할 수 없습니다. 먼저 Workbench에 게임을 등록하세요.')
@@ -562,7 +562,7 @@ function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiv
   const previous = () => interruptedBundles(library, id).get(bundle.source.assetId)?.folder
   if (target) {
     if (folder !== dedicated && folder !== previous()) throw new Error('묶음 경로와 받는 게임이 다릅니다.')
-    checkGameArt(game, bundle)
+    if (bundle.kind === 'character') checkGameArt(game, bundle)
     return
   }
   if (folder.startsWith(join(library, 'exports-by-game') + sep)) throw new Error('받는 게임 표시가 없는 묶음입니다.')

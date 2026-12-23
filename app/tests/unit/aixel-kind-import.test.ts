@@ -917,3 +917,52 @@ it('blocks a wrong-sized, wrong-path or palette-free layered sheet', () => {
     expect(planAixelImport(bundle, game).status).toBe('blocked')
   }
 })
+
+it('W154: a prop sent to two games is listed, installed and updated in each by its own bundle', () => {
+  const prop = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 } }
+  const picture = image(32, 16)
+  const made = bundle
+  const toB = join(library, 'exports-by-game', 'b', assetId)
+  const profile = { gameId: 'a', version: 1 }
+  const games = { a: game, b: join(root, 'game-b') }
+  mkdirSync(games.b)
+  writeFileSync(join(games.b, 'project.godot'), '')
+  const send = (to: 'a' | 'b', version: number, anchor: number) => {
+    bundle = to === 'a' ? made : toB
+    publish('prop', version, { 'prop.json': data({ ...prop, anchor: [anchor, 16] }), 'prop.png': picture },
+      { profile, ...(to === 'b' && { targetProfile: { gameId: 'b', version: 3 } }) })
+  }
+  const row = (id: 'a' | 'b') => {
+    const view = readLibraryView({ path: games[id], aixelLibrary: library }, { gameId: id })
+    if (view.state !== 'ready') throw new Error(view.state)
+    expect(view.otherProfiles).toEqual([])
+    expect(view.entries).toHaveLength(1)
+    return view.entries[0]
+  }
+  const install = (id: 'a' | 'b') => {
+    const path = row(id).bundle
+    const receiver = { id, aixelLibrary: library }
+    const { planHash } = planAixelImport(path, games[id], receiver)
+    return applyAixelImport(games[id], { bundle: path, planHash, answers: {} }, undefined, receiver)
+  }
+  send('a', 1, 16)
+  send('b', 2, 16)
+  expect(row('a')).toMatchObject({ status: 'new', source: { exportVersion: 1 } })
+  expect(row('b')).toMatchObject({ status: 'new', source: { exportVersion: 2 }, profile: { gameId: 'b', version: 3 } })
+  const [first, second] = [install('a'), install('b')]
+  expect(first).toMatchObject({ status: 'installed', to: 1 })
+  expect(second).toMatchObject({ status: 'installed', to: 2 })
+  if (second.status !== 'installed') throw new Error('not installed')
+  expect(read(join(games.b, second.dir, '.workbench-registration'))).toMatchObject({ profile, targetProfile: { gameId: 'b', version: 3 } })
+  expect(installedAixelProfileCandidate(games.b)).toBe('b')
+
+  send('a', 3, 18)
+  expect(row('a')).toMatchObject({ status: 'newer', source: { exportVersion: 3 } })
+  expect(row('b')).toMatchObject({ status: 'same', source: { exportVersion: 2 } })
+  send('b', 4, 20)
+  expect(install('b')).toMatchObject({ status: 'updated', from: 2, to: 4, dir: second.dir })
+  expect(install('a')).toMatchObject({ status: 'updated', from: 1, to: 3 })
+  expect(read(join(games.b, second.dir, 'prop.json')).anchor).toEqual([20, 16])
+
+  expect(planAixelImport(toB, games.a, { id: 'a', aixelLibrary: library })).toMatchObject({ status: 'blocked', why: '다른 게임에 보낸 묶음입니다.' })
+})
