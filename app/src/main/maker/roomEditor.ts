@@ -2590,7 +2590,7 @@ function sceneShowsRoom(room: RoomSnapshot, scene: RoomScene, loaderApi = ROOM_L
 function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapshot['actors']) {
   return Object.fromEntries([...roomActorNames(map)].flatMap((name) => {
     const actor = actors[name]
-    // The game leaves out one that would only come in later.
+    // The game leaves out one that would only come in later or is only a portrait.
     if (!actor && map.actors.every(({ asset, spawn }) => asset !== name || spawn)) return []
     if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor }]]

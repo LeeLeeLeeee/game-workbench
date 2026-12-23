@@ -378,7 +378,8 @@ export function roomResources(game: string, settings: MapSettings,
       }
     } catch {
       if (map.actors?.some(({ asset, spawn }) => asset === name && !spawn)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
-      else if (usedActors.has(name)) notices.push(`${name} 캐릭터가 없습니다. 게임에서는 차례로 나오는 적에서 빠집니다.`)
+      else if (map.actors?.some(({ spawn }) => spawn?.list.includes(name))) notices.push(`${name} 캐릭터가 없습니다. 게임에서는 차례로 나오는 적에서 빠집니다.`)
+      else if (usedActors.has(name)) notices.push(`초상으로 쓸 ${name} 캐릭터가 없습니다. 게임에서는 대사만 보입니다.`)
     }
   }
   const usedItems = roomItemNames(map)
