@@ -1044,6 +1044,28 @@ it('asks only about the values on a removed middle cut and moves the later ones 
   expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({ activeStart: 1, activeEnd: 2, hitFrame: 1, effects: [{ frame: 1 }] })
 })
 
+it('fills where the body can be hit on the first import only, and keeps what was set in the game (W176)', () => {
+  writeCutEdition(1, ['a', 'b'])
+  importAixelBundle(bundle, game)
+  const filled = gameAttack().hurtboxes as { id: string; from: number; to: number }[]
+  expect([filled[0].id, filled[0].from, filled.at(-1)?.to]).toEqual(['body', 0, 1])
+  // Another edition brings a cut: nothing is asked, and the new cut can be hit too.
+  writeCutEdition(2, ['a', 'b', 'c'])
+  expect(planAixelImport(bundle, game).choices).toEqual([])
+  importAixelBundle(bundle, game)
+  expect((gameAttack().hurtboxes as typeof filled).at(-1)?.to).toBe(2)
+  // A range set by hand stays, and a character that was in the game without any gets none.
+  const own = [{ id: 'head', from: 0, to: 2, box: { x: -1, y: -2, width: 1, height: 1 } }]
+  editGameAttack({ hurtboxes: own })
+  writeCutEdition(3, ['a', 'b', 'c', 'd'])
+  importAixelBundle(bundle, game)
+  expect(gameAttack().hurtboxes).toEqual(own)
+  editGameAttack({ hurtboxes: undefined })
+  writeCutEdition(4, ['a', 'b', 'c', 'd', 'e'])
+  importAixelBundle(bundle, game)
+  expect(gameAttack().hurtboxes).toBeUndefined()
+})
+
 it('moves all three game hand tracks on deleted cuts across two bundle updates', () => {
   writeCutEdition(1, ['a', 'b', 'c', 'd'])
   importAixelBundle(bundle, game)

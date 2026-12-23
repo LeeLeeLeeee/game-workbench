@@ -7,6 +7,8 @@ import type { AssetRole, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
 import { findMotionFor, MOTION_USE_LABEL, motionUse } from '../../motionUse'
 import { aixelBundleLabel, usesAixelRoomFormat } from '../../../shared/aixelImport'
+import { fitBodyBoxes } from '../../../shared/bodyBox'
+import type { FrameBox } from '../../../shared/combat'
 import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
 import { AixelOpenButton, AixelRecoveryNotice } from './entry'
@@ -696,8 +698,8 @@ const STAGE_HEIGHT = 400
 const FLOOR = 70
 
 /** 방에서의 크기: the asset next to a character already in the game, both at their game scale (4-2, 4-1d). */
-function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, name, scale, onRatio, onHeight, onOriginalScale, disabled }: {
-  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; pose?: AixelImageRef; measure: 'length' | undefined; bodyHeight?: number; stamp: string; name: string; scale: number
+function SizeStage({ gameId, view, picture, pose, body, measure, bodyHeight, stamp, name, scale, onRatio, onHeight, onOriginalScale, disabled }: {
+  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; pose?: AixelImageRef; body?: FrameBox['box']; measure: 'length' | undefined; bodyHeight?: number; stamp: string; name: string; scale: number
   onRatio: (ratio: number | null) => void
   onHeight: (height: number | null) => void
   onOriginalScale: () => void
@@ -718,10 +720,13 @@ function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, na
   useEffect(() => { onHeight(shown) }, [shown, onHeight])
   const tallest = Math.max(shown ?? 0, theirShown ?? 0, base ?? 0, 1)
   const zoom = Math.max(1, Math.min(3, Math.floor((STAGE_HEIGHT - FLOOR - 60) / tallest)))
-  const sprite = (sheet: SpriteSheet | null, factor: number, left: string, tag: string) => sheet && <div className="ai-stage-actor" style={{ left, bottom: FLOOR }}>
+  const sprite = (sheet: SpriteSheet | null, factor: number, left: string, tag: string, box?: FrameBox['box']) => sheet && <div className="ai-stage-actor" style={{ left, bottom: FLOOR }}>
     <span className="ai-stage-tag">{tag}</span>
-    <span style={{ display: 'block', width: sheet.frameWidth * factor * zoom, height: sheet.frameHeight * factor * zoom, backgroundImage: `url(${sheet.image})`,
-      backgroundSize: `${sheet.sheetWidth * factor * zoom}px ${sheet.sheetHeight * factor * zoom}px`, imageRendering: 'pixelated' }} />
+    <span style={{ display: 'block', position: 'relative', width: sheet.frameWidth * factor * zoom, height: sheet.frameHeight * factor * zoom, backgroundImage: `url(${sheet.image})`,
+      backgroundSize: `${sheet.sheetWidth * factor * zoom}px ${sheet.sheetHeight * factor * zoom}px`, imageRendering: 'pixelated' }}>
+      {box && <span className="ai-stage-body" role="img" aria-label="맞는 범위" title="게임에서 맞는 범위 · 스킬 화면에서 끌어 고칩니다" style={{ left: (sheet.frameWidth * factor / 2 + box.x) * zoom,
+        top: ((box.groundY ?? sheet.frameHeight) * factor + box.y) * zoom, width: box.width * zoom, height: box.height * zoom }} />}
+    </span>
   </div>
   return <div className="ai-stage" style={{ height: STAGE_HEIGHT }}>
     <div className="ai-stage-controls">
@@ -732,7 +737,7 @@ function SizeStage({ gameId, view, picture, pose, measure, bodyHeight, stamp, na
     <div className="ai-stage-floor" style={{ height: FLOOR }} />
     {base !== null && <div className="ai-stage-line" style={{ bottom: FLOOR + base * zoom }}><span>기준 키 {base}px</span></div>}
     {ref && sprite(theirs, ref.gameScale, '28%', `${ref.name} · 키 ${theirShown ?? '?'}px`)}
-    {sprite(standing ?? mine, scale, '62%', `${name} · 게임 배율 ${formatGameScale(scale)}${shown !== null ? ` · ${sideText(measure, shown)}` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
+    {sprite(standing ?? mine, scale, '62%', `${name} · 게임 배율 ${formatGameScale(scale)}${shown !== null ? ` · ${sideText(measure, shown)}` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`, body)}
   </div>
 }
 
@@ -1247,6 +1252,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     setValues(next)
   }
 
+  const standsAs = findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')
   return <div className="ai-screen">{crumbs}
     {openNotice && <p role="status" className="ai-sub">{openNotice}</p>}
     <div className="ai-body">
@@ -1407,8 +1413,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
-            <SizeStage gameId={gameId} view={view} picture={summary?.base ?? null}
-              pose={findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')?.sheet} measure={plan.bundleSummary.measure}
+            <SizeStage body={beforeInstall ? fitBodyBoxes(plan.bodyBoxes?.[standsAs?.name ?? '기준그림']?.slice(0, 1) ?? [], values.role, values.gameScale)[0]?.box : undefined} gameId={gameId} view={view} picture={summary?.base ?? null}
+              pose={standsAs?.sheet} measure={plan.bundleSummary.measure}
               bodyHeight={plan.bundleSummary.bodyHeight} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}
               onOriginalScale={() => changeValues({ ...values, gameScale: 1 }, 'gameScale')} />

@@ -133,6 +133,7 @@
 .ai-stage-controls { position: absolute; top: 12px; left: 12px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ai-stage-controls .ai-small { background: var(--obsidian); }
 .ai-stage-actor { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ai-stage-body { position: absolute; border: 1px solid rgb(255 255 255 / 55%); background: rgb(255 255 255 / 10%); }
 .ai-stage-tag { padding: 1px 6px; border-radius: 4px; background: var(--obsidian); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .ai-stage-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #58c478; }
 .ai-stage-line span { position: absolute; left: 12px; top: -10px; padding: 0 6px; border-radius: 4px; background: #58c478; color: var(--obsidian); font-size: 11px; font-weight: 700; }

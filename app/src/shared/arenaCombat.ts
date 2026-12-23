@@ -93,8 +93,8 @@ export function shotStart(cast: Pick<ArenaCast, 'aim' | 'facing' | 'way'>, s: Ar
   const at = local ? place(s, local, cast.facing, view) : d.kind === 'area' ? cast.aim : point(s)
   const aimed = (): ArenaPoint => {
     const to = { x: cast.aim.x - at.x, y: side && !mouse ? 0 : cast.aim.y - at.y }
-    // The pointer between the body and the place shots leave from must not turn the shot back.
-    if (mouse && to.x * (cast.aim.x - s.x) + to.y * (cast.aim.y - s.y) <= 0) return cast.facing
+    // An aim between the body and the place shots leave from must not turn the shot back.
+    if (to.x * (cast.aim.x - s.x) + to.y * (cast.aim.y - s.y) <= 0) return cast.facing
     return forward(to.x, to.y, cast.facing)
   }
   const first = cast.way ?? aimed()

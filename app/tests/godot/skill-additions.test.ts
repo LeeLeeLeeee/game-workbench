@@ -87,3 +87,9 @@ it('the mouse aims a shot up and down in a side room, and the character looks th
   const near = await run(thrown({ aim: 'mouse' }), 'side', scene([target('A', 160, 146)], { x: 114, y: 132 }))
   expect(only(near, 'hit')).toHaveLength(1)
 })
+
+it.each(['side', 'top'] as const)('a shot that leaves farther ahead than the point aimed at still flies ahead (W176, %s)', async (view) => {
+  const far: SkillFile = { ...thrown({}), anchors: { muzzle: [{ frame: 0, x: 45, y: -14 }] } }
+  // The hero without a mouse aims 16px ahead (side_fight.gd `_aim`).
+  expect(only(await run(far, view, scene([target('A', 200, view === 'top' ? 132 : 146)], { x: 126, y: 146 })), 'hit').length).toBeGreaterThan(0)
+})

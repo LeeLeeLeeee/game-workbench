@@ -12,6 +12,7 @@ import { CHARACTER_SETTINGS_FILE } from '../../shared/characterSettings'
 import { characterMotionsForPlay } from '../characterMotions'
 import { renamedCharacterMotions } from '../characterSettings'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
+import { areBodyBoxes, bodyBoxes, fitBodyBoxes, moveBodyBoxes, standBodyBoxes, type BodySheet } from '../../shared/bodyBox'
 import { readPalette, registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
@@ -242,7 +243,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       const layoutChanged = baseFiles.get('asset.json') !== fileHash(readAsset('asset.json'))
       const oldHand = previousHand(oldName)
       const localHandChanged = oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
-      const hurtboxes = lostHurtboxes(local, mapping.at)
+      const hurtboxes = areBodyBoxes(local?.hurtboxes) ? [] : lostHurtboxes(local, mapping.at)
       const references = skills.filter(skill => skill.motion === oldName)
         .map(skill => ({ path: skill.path, frames: lostSkillFrames(skill, mapping, after) }))
       frameMoves.set(next.id, { mapping, skills: references })
@@ -409,6 +410,19 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
     } catch { /* Older games may not have usable room settings: keep the suggestion above. */ }
   }
   const size = role === 'player' ? hero : other
+  const long = bundle.rig.body === 'quadruped' || sized?.measure === 'length'
+  const bodySheet = (name: string): BodySheet | null => {
+    const { path, motion } = bundle.motions.get(name)!, drawn = picture(bundle.inputs.get(path), path, motion.frameCount)
+    const row = (motion.partRig as { groundY?: number } | undefined)?.groundY ?? (name === '기준그림' ? bundle.baseDirectionGroundY : motion.directionGroundY)
+    return drawn && { data: drawn.png.data, frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount,
+      feet: isGroundY(row, motion.frameHeight) ? row : motion.frameHeight }
+  }
+  // Later only for a new motion of a character whose boxes were made this way.
+  const standing = camera === 'side' && (!prior || areBodyBoxes(current?.motions['기준그림']?.hurtboxes)) ? bodySheet('기준그림') : null
+  const hurt = standing && bodyBoxes(standing, new Map([...bundle.motions.keys()].flatMap(name => {
+    const sheet = bodySheet(name)
+    return sheet ? [[name, sheet] as const] : []
+  })), long)
   const registered = prior ? null : registeredAssets(game)
   const players = registered?.assets.filter(({ kind, name }) => {
     if (kind !== 'character' || registered.characterDir === null) return false
@@ -447,6 +461,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
     ...(notes.length ? { notes } : {}),
     ...(!prior ? { ...(size.why && { scaleWhy: size.why }), roleScales: { player: hero, other } } : {}),
+    ...(hurt ? { bodyBoxes: hurt } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: size.gameScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
@@ -768,9 +783,9 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     }
     if (moves && (takeCut || follow)) {
       const at = moves.mapping.at
-      const changes = new Map(takeCut ? lostHurtboxes(old, at).map(({ index }) => [index, cut.pick === 'drop'
+      const changes = new Map(takeCut && !areBodyBoxes(old?.hurtboxes) ? lostHurtboxes(old, at).map(({ index }) => [index, cut.pick === 'drop'
         ? { action: 'drop' as const } : { action: 'remap' as const, frame: cut.moves['hurtbox:' + motionId + ':' + index] }]) : [])
-      if ((changes.size || follow) && Array.isArray(old?.hurtboxes)) updated.hurtboxes = editHurtboxes(old.hurtboxes, changes, follow?.at)
+      if ((changes.size || follow) && Array.isArray(old?.hurtboxes) && !areBodyBoxes(old.hurtboxes)) updated.hurtboxes = editHurtboxes(old.hurtboxes, changes, follow?.at)
       for (const { path, frames } of moves.skills) {
         const answer = takeCut && frames.values.length ? cut : undefined
         if (answer || (follow && frames.moved)) frames.apply(skillEdits.get(path)!, answer)
@@ -779,6 +794,10 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
         received.push(bundleName + ' 동작에 붙인 게임 값을 같은 그림 컷 자리로 옮겼습니다.')
       }
     }
+    const body = plan.bodyBoxes?.[bundleName]
+    const feet = (updated.partRig as { groundY?: number } | undefined)?.groundY ?? (updated.directionGroundY as number | undefined)
+    if (body && !old && !useLocal) updated.hurtboxes = standBodyBoxes(fitBodyBoxes(body, isAssetRole(layout.role) ? layout.role : null, isGameScale(layout.gameScale) ? layout.gameScale : 1), feet)
+    else if (!useLocal && areBodyBoxes(old?.hurtboxes)) updated.hurtboxes = standBodyBoxes(moveBodyBoxes(old.hurtboxes, moves?.mapping.at ?? (frame => frame), motion.frameCount), feet)
     if (gameName && gameName !== bundleName) {
       renames.set(gameName, bundleName)
       delete layout.motions[gameName]
