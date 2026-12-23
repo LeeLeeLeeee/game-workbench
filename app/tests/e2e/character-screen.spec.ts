@@ -301,3 +301,57 @@ test('a weapon goes into the hand by dragging, and the hand is put in place cut 
   await expect.poll(() => saved('hunter')?.weapon).toBeUndefined()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('손을 목록에서 끌어 보스의 몸에 붙이고, 옮기고, 뒤집고, 뗀다', async () => {
+  character('fist', '거인 손', 'enemy', 60, { 기준그림: 1 }, [200, 150, 90])
+  const face = (name: string): Locator => stage().locator('.cs-faces').getByRole('button', { name })
+  await launch()
+  await open('사냥꾼')
+  // A hero has no hands of its own to put on.
+  await drag(face('거인 손'), { dx: -500, dy: 100 })
+  await expect(button(/^붙은 손/)).toHaveCount(0)
+  expect(saved('hunter')).toBeUndefined()
+
+  await face('바위 거인').click()
+  await expect(stage().getByRole('heading', { name: '바위 거인' })).toBeVisible()
+  await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
+  const body = (await stage().locator('.cs-body').boundingBox())!
+  const from = (await face('거인 손').boundingBox())!
+  const point = [body.x + body.width + 40, body.y + body.height * 0.6]
+  await drag(face('거인 손'), { dx: point[0] - from.x - from.width / 2, dy: point[1] - from.y - from.height / 2 })
+  await expect.poll(() => saved('giant')?.parts?.length).toBe(1)
+  const hand = button('붙은 손 거인 손, 끌어서 옮기기')
+  await expect(hand).toBeVisible()
+  const placed = (await hand.boundingBox())!
+  expect(Math.abs(placed.y + placed.height / 2 - point[1])).toBeLessThan(12)
+  // The game has no fight add-on yet, so the hand would not come out there.
+  await expect(stage().getByText('손이 붙은 보스를 게임에서 쓰려면', { exact: false }).first()).toBeVisible()
+  await page.screenshot({ path: process.env.W170_SHOT ?? test.info().outputPath('hand.png') })
+
+  const [x, y] = saved('giant')!.parts![0].at
+  await drag(hand, { dx: 0, dy: -60 })
+  await expect.poll(() => saved('giant')!.parts![0].at[1]).toBeLessThan(y)
+  expect(Math.abs(saved('giant')!.parts![0].at[0] - x)).toBeLessThan(3)
+  const [, up] = saved('giant')!.parts![0].at
+  await hand.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => saved('giant')!.parts![0].at[1]).toBe(up + 1)
+
+  await hand.click()
+  await button('뒤집기').click()
+  await expect.poll(() => saved('giant')!.parts![0].facing).toBe('left')
+  await hand.click()
+  await button('떼기').click()
+  await expect.poll(() => saved('giant')?.parts).toBeUndefined()
+  await page.keyboard.press('Meta+z')
+  await expect.poll(() => saved('giant')?.parts?.[0].facing).toBe('left')
+
+  // Its character is taken out of the game: the screen says so and takes it off.
+  rmSync(join(game, 'assets/characters/fist'), { recursive: true })
+  await app.close()
+  await launch()
+  await open('바위 거인')
+  await expect(stage().getByRole('alert').filter({ hasText: '「fist」' })).toBeVisible()
+  await button('없는 손 떼기').click()
+  await expect.poll(() => saved('giant')?.parts).toBeUndefined()
+})

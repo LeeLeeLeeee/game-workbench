@@ -72,6 +72,21 @@ it('keeps a facing on placed characters and mirrors the picture about its foot',
   expect(image.data[0]).toBe(1)
 })
 
+it('W170: shows the hands of a boss with its body, turned and scaled with it, as the same item', () => {
+  const opened = newRoom()
+  const image = (width: number) => ({ width, height: 10, data: new Uint8Array(width * 10 * 4) })
+  const picture = (width: number, more: Partial<RoomActorImage> = {}): RoomActorImage =>
+    ({ image: image(width), anchor: [width / 2, 10], file: 'x.png', visibleBounds: null, ...more })
+  const actors = { giant: picture(40, { parts: [{ character: 'fist', at: [30, -5] }, { character: 'fist', at: [-30, 0], facing: 'left' }, { character: 'gone', at: [0, 0] }] }), fist: picture(8) }
+  const placed = (more: object) => roomSprites({ ...opened.placement, view: 'side',
+    actors: [{ asset: 'giant', at: [100, 80], scale: 1, tag: 'boss', order: 1, ...more }] }, {}, actors)
+  const middle = (sprites: ReturnType<typeof placed>) => sprites.map(({ x, y, width, height }) => [x + width / 2, y + height])
+  expect(middle(placed({}))).toEqual([[100, 80], [130, 75], [70, 80]])
+  expect(middle(placed({ facing: 'left', scale: 2 }))).toEqual([[100, 80], [40, 70], [160, 80]])
+  expect(placed({}).map(({ kind, index }) => [kind, index])).toEqual([['actor', 0], ['actor', 0], ['actor', 0]])
+  expect(placed({ tag: 'player' })).toHaveLength(1)
+})
+
 it('mirrors a left-facing prop\'s collision guide with its picture (W60e review 5)', () => {
   const opened = newRoom()
   const image = { width: 16, height: 8, data: new Uint8Array(16 * 8 * 4) }
