@@ -2392,14 +2392,18 @@ export function currentRoomVersion(game: string, name: string, revision: string)
   })
 }
 
-/** Whether 「게임에 넣기」 would change the game: null without a finished working room. Reads only. */
-export function changedRoom(game: string, name: string): { revision: string; changed: boolean } | null {
+/**
+ * Whether 「게임에 넣기」 would change the game: null without a finished working room. `noRecord`: an old room in the game
+ * without a registration record, which never goes in under its name. Reads only.
+ */
+export function changedRoom(game: string, name: string): { revision: string; changed: boolean; noRecord: boolean } | null {
   const files = roomFiles(game, name)
   if (!existsSync(files.placement)) return null
   const view = getMake(createMakeStore(game), name, new Date().toISOString())
   if (!view || view.fileProblem || view.stale || view.job.broken || view.job.steps.some((entry) => entry.state !== 'done' || entry.waiting !== null)) return null
   const room = inspectRoomLayout(game, name, 'work')
-  return { revision: room.revision, changed: !room.registered || !room.inGame || !!room.changedMaterials?.length }
+  return { revision: room.revision, changed: !room.registered || !room.inGame || !!room.changedMaterials?.length,
+    noRecord: room.registered && readRegistration(game, files.maker, name, files.registered).state === 'none' }
 }
 
 export function readRoomVersionPlacement(game: string, name: string, version: number): RoomPlacement | null {
@@ -2503,7 +2507,20 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {
-  return Boolean(room.scene?.content && room.scene.content === roomSceneContent(room))
+  return Boolean(room.scene && sceneShowsRoom(room, room.scene))
+}
+
+/**
+ * Whether the scene still shows the room. A scene tried before the room first went into the game has no ground of the
+ * game in its key; it still shows the room when that ground is the one the app baked.
+ */
+function sceneShowsRoom(room: RoomSnapshot, scene: RoomScene, loaderApi = ROOM_LIGHT_API,
+  original = registeredRoomGround(room.settings, room.placement, room.originalGround), outsideFloor = room.outsideFloor): boolean {
+  if (!scene.content) return false
+  if (scene.content === roomSceneContent(room, loaderApi, original, outsideFloor)) return true
+  if (!original || scene.content !== roomSceneContent(room, loaderApi, null, outsideFloor)) return false
+  const baked = renderRoomGround(room.settings, room.placement, [], undefined, room.materials).image
+  return baked.width === original.width && baked.height === original.height && Buffer.from(baked.data).equals(Buffer.from(original.data))
 }
 
 function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapshot['actors']) {
@@ -2608,8 +2625,8 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
       prepareInstalledSideRooms(game, name, scripts)
       const existing = newest === undefined ? null : roomSceneAt(game, name, newest)
       let version = newest
-      const scene = writeRoomScene(game, name, files, room, revision, scripts, (content) => {
-        if (existing && existing.content === content && sceneStillMade(game, existing, scripts)) return existing
+      const scene = writeRoomScene(game, name, files, room, revision, scripts, (shows) => {
+        if (existing && shows(existing) && sceneStillMade(game, existing, scripts)) return existing
         // A scene made from other materials or another add-on keeps its number: this room gets a new one.
         if (newest === undefined || existing) version = addRoomVersion(game, name, placement).version
         return version ?? nextRoomVersion(game, name)
@@ -2619,9 +2636,9 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
 
-/** `pick` gets the scene's content key and answers with the folder number to write, or a scene to reuse as it is. */
+/** `pick` can ask whether a scene still shows the room, and answers with the folder number to write or a scene to reuse as it is. */
 function writeRoomScene(game: string, name: string, files: RoomFiles, room: RoomSnapshot, revision: string, scripts: string,
-  pick: (content: string) => number | RoomScene): RoomScene {
+  pick: (shows: (scene: RoomScene) => boolean) => number | RoomScene): RoomScene {
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...map } = room.placement
       const usedWalls = usedWallNames(map.walls)
@@ -2653,9 +2670,10 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       })
       const outsideSupport = supportsOutsideFloor(loaderText)
       const outsideCopies = map.view === 'quarter' && outsideSupport && !room.outsideFloor
-      const content = roomSceneContent(room, roomLoaderApi(loaderText), original, outsideSupport && room.outsideFloor)
+      const shown = [roomLoaderApi(loaderText), original, outsideSupport && room.outsideFloor] as const
+      const content = roomSceneContent(room, ...shown)
       const { folder, versions } = sceneVersions(game, name)
-      const picked = pick(content)
+      const picked = pick((scene) => sceneShowsRoom(room, scene, ...shown))
       if (typeof picked !== 'number') return picked
       const version = picked
       const path = join('generated/rooms', name, String(version), 'room.tscn')

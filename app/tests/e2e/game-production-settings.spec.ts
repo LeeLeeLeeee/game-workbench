@@ -6,6 +6,7 @@ import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { newMapRoom } from '../fixtures/game-map'
 
 test('게임 설정 saves production settings and supplies the palette to the room form', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-game-settings-'))
@@ -180,7 +181,7 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
-    await page.getByRole('button', { name: '새 방 만들기', exact: true }).click()
+    await newMapRoom(page)
     await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
     const form = page.getByRole('main', { name: '새 방 만들기' })
     await expect(form.getByRole('button', { name: /게임 팔레트 2색 · 바꾸기$/ })).toBeVisible()
