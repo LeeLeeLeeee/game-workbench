@@ -5,6 +5,8 @@ extends Node
 ## (map.json "items" with "itemAssets"), vanish when the player approaches their placement point. A line under the info lines counts them.
 ## Switches: an exit whose "opens" is "switch" stays closed (room_links.gd) until the player stands at its prop
 ## ("switch" is the prop's order, as map.gd numbers props) and presses ↑ or Z.
+## Changing props (W159): one with "change" turns into its other state for good when the hero uses or hits it, leaves its
+## item and opens the exits it is the switch of.
 
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")
@@ -12,6 +14,10 @@ const PixelScreen = preload("pixel_screen.gd")
 const PICKUP_TAGS := ["item", "treasure"]
 const PICKUP_RADIUS_TILES := 0.5
 const NOTICE_SECONDS := 2.0
+## What comes out of a chest can be seen this long before the hero picks it up.
+const DROP_SECONDS := 0.4
+## How near one of its cells the hero uses a thing in rooms seen from above.
+const USE_CELLS := 0.75
 
 ## Keys line addition, empty when the room has no switch.
 var hint := ""
@@ -28,6 +34,8 @@ var _taken := 0
 ## {id: exit id, prop: Sprite2D}
 var _switches: Array[Dictionary] = []
 var _unswitched: Array[String] = []
+## Props that change: {index, id, prop (map.json), change, sprite, done, exits: ids of the exits it opens}
+var _changing: Array[Dictionary] = []
 var _links: RoomLinks
 var _label: Label
 var _info: Label
@@ -74,6 +82,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", ""))})
 	_taken = _links.picked_count()
 	_total = _pickups.size() + _taken
+	_read_changing(data.get("props", []))
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
 		if exit.get("opens") != "switch":
@@ -83,10 +92,16 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 			_unswitched.append(exit.id)
 			if RoomLinks.door_name(exit.id) != "문":
 				missing.append("「%s」" % exit.id)
-		else:
+			continue
+		var changing := _changing.filter(func(entry: Dictionary) -> bool: return entry.sprite == prop)
+		if changing.is_empty():
 			_switches.append({"id": exit.id, "prop": prop})
+		else:
+			changing[0].exits.append(exit.id)
 	if not _switches.is_empty():
 		hint = "스위치 앞에서 ↑ 또는 Z"
+	elif _changing.any(func(entry: Dictionary) -> bool: return not entry.done and not _is_hit(entry.change)):
+		hint = "물건 앞에서 ↑ 또는 Z"
 	if not _unswitched.is_empty():
 		problem = "스위치가 방에 없어 %s을 열어 둡니다" % ("문" if missing.is_empty() else ", ".join(missing) + " 문")
 
@@ -97,7 +112,12 @@ func attach(info: Label) -> void:
 		for id in _unswitched:
 			_links.open_exit(id)
 		_show_rewards()
-	if _total == 0 and _switches.is_empty():
+		for entry in _changing:
+			if entry.done:
+				for id: String in entry.exits:
+					_links.open_exit(id)
+				_drop(entry)
+	if _total == 0 and _switches.is_empty() and _changing.is_empty():
 		return
 	_label = Label.new()
 	_label.name = "PickupLine"
@@ -107,6 +127,106 @@ func attach(info: Label) -> void:
 		screen.style(_label)
 		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_show()
+
+static func _is_hit(change: Dictionary) -> bool:
+	return change.get("by", "hit" if change.to == "broken" else "use") == "hit"
+
+func _read_changing(props: Array) -> void:
+	var seen := {}
+	for index in props.size():
+		var prop: Dictionary = props[index]
+		var id := RoomLinks.placement_id({"order": prop.get("order", index), "asset": prop.name, "at": [prop.x, prop.y]}, seen)
+		var change: Variant = prop.get("change")
+		if not change is Dictionary:
+			continue
+		var placed := _room.placed_prop(index)
+		var entry := {"index": index, "id": id, "prop": prop, "change": change, "sprite": placed.sprite, "done": _links.changed(id), "exits": []}
+		_changing.append(entry)
+		if entry.done:
+			_room.change_prop(index)
+		elif _is_hit(change):
+			_add_thing(entry, placed)
+
+## The whole picture of a jar can be hit. A raised floor lifts the picture only, so it is measured from the ground point.
+func _add_thing(entry: Dictionary, placed: Dictionary) -> void:
+	var sprite: Sprite2D = placed.sprite
+	if sprite.texture == null:
+		return
+	var image := sprite.texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	var painted := Rect2(image.get_used_rect())
+	var node := Node2D.new()
+	node.position = placed.spot
+	_room.add_child(node)
+	var box := Transform2D(0.0, sprite.scale, 0.0, Vector2.ZERO) * Rect2(painted.position + placed.offset, painted.size)
+	_host.fight.add_thing("thing-%d" % entry.index, node, _room.prop_file(entry.prop.name), box, int(entry.change.get("hp", 1)),
+		func(left: int) -> void:
+			if left <= 0:
+				_change(entry)
+			else:
+				_light_up(sprite))
+
+func _light_up(sprite: Sprite2D) -> void:
+	sprite.modulate = Color(1.6, 1.6, 1.6)
+	create_tween().tween_property(sprite, "modulate", Color.WHITE, 0.3)
+
+func _change(entry: Dictionary) -> void:
+	entry.done = true
+	_links.remember_changed(entry.id)
+	_room.change_prop(entry.index)
+	_light_up(entry.sprite)
+	for id: String in entry.exits:
+		if _links.open_exit(id):
+			_notice = "%s을 열었습니다" % RoomLinks.door_name(id)
+			_notice_left = NOTICE_SECONDS
+	_drop(entry)
+	_show()
+
+## Lays out what comes out of a changed prop, until the hero takes it.
+func _drop(entry: Dictionary) -> void:
+	var drop: Variant = entry.change.get("drop")
+	if not drop is Dictionary or _links.drop_taken(entry.id):
+		return
+	var spot := _drop_spot(entry)
+	var sprite := _item_sprite({"asset": drop.asset, "at": [0, 0]}, item_assets.get(drop.asset, {}))
+	if sprite == null:
+		return
+	var point := Node2D.new()
+	point.name = "Drop"
+	point.position = spot
+	point.add_child(sprite)
+	_room.add_actor(point, int(entry.sprite.get_meta("map_order", 0)), sprite)
+	_pickups.append({"node": point, "drop": drop, "id": entry.id, "wait": DROP_SECONDS})
+	_total += 1
+
+## Where the hero can reach it: on the prop's own cells when they can be walked on, else beside it, nearest to the hero.
+func _drop_spot(entry: Dictionary) -> Vector2:
+	var own := _room.prop_cells(entry.prop)
+	var around: Array[Vector2i] = []
+	for cell in own:
+		for step: Vector2i in [Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP]:
+			if not cell + step in own and (_room.view != "side" or step.y == 0):
+				around.append(cell + step)
+	var player := _host.get("player") as Node2D
+	var hero := _room.to_local(player.global_position) if player != null else Vector2.ZERO
+	for cells: Array[Vector2i] in [own, around]:
+		var best := Vector2.INF
+		for cell in cells:
+			if _room.pass_at(cell) != "walk" or _room.hazard_at(cell):
+				continue
+			var spot := _room.cell_center(cell)
+			if _room.view == "side":
+				while cell.y + 1 < _room.size.y and _room.pass_at(cell + Vector2i.DOWN) == "walk":
+					cell.y += 1
+				spot = _room.cell_center(cell) + Vector2(0, _room.tile_size / 2.0)
+			elif cells == own:
+				spot.y = _room.placed_prop(entry.index).spot.y # In front of what is left of it.
+			if best == Vector2.INF or spot.distance_squared_to(hero) < best.distance_squared_to(hero):
+				best = spot
+		if best != Vector2.INF:
+			return best
+	return hero
 
 ## The reward pictures above this room's doors, and the reward the hero came through a door for (J1).
 func _show_rewards() -> void:
@@ -200,6 +320,9 @@ func _physics_process(delta: float) -> void:
 	var radius := _room.tile_size * PICKUP_RADIUS_TILES
 	for pickup: Dictionary in _pickups.duplicate():
 		var node: Node2D = pickup.node
+		if pickup.get("wait", 0.0) > 0.0:
+			pickup.wait -= delta
+			continue
 		if not is_instance_valid(node) or _pickup_distance_squared(_room.to_local(node.global_position) - at) > radius * radius:
 			continue
 		_pickups.erase(pickup)
@@ -209,6 +332,8 @@ func _physics_process(delta: float) -> void:
 			_links.take_key(key_id)
 		elif pickup.get("reward", false):
 			_links.take_reward()
+		elif pickup.has("drop"):
+			_links.take_drop(pickup.id, pickup.drop)
 		else:
 			_links.remember_picked(pickup.id, pickup.asset)
 		var fade := create_tween()
@@ -231,11 +356,25 @@ func _physics_process(delta: float) -> void:
 		_switches.erase(entry)
 		used_at = Engine.get_physics_frames()
 		if _links.open_exit(entry.id):
-			prop.modulate = Color(1.6, 1.6, 1.6)
-			create_tween().tween_property(prop, "modulate", Color.WHITE, 0.3)
+			_light_up(prop)
 			_notice = "스위치로 %s을 열었습니다" % RoomLinks.door_name(entry.id)
 			_notice_left = NOTICE_SECONDS
 			_show()
+	if used_at == Engine.get_physics_frames():
+		return
+	var near := _changing.filter(func(entry: Dictionary) -> bool:
+		if entry.done or _is_hit(entry.change):
+			return false
+		if rect.intersects(_rect(entry.sprite).grow_individual(reach, 0, reach, 0)):
+			return true
+		# From above also by the floor: the hero behind a low chest does not overlap its picture.
+		return _room.view != "side" and _room.prop_cells(entry.prop).any(func(cell: Vector2i) -> bool: return _room.cell_distance_squared(at, cell) <= USE_CELLS * USE_CELLS))
+	if near.is_empty():
+		return
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.sprite.global_position.distance_squared_to(player.global_position) < b.sprite.global_position.distance_squared_to(player.global_position))
+	used_at = Engine.get_physics_frames()
+	_change(near[0])
 
 func _pickup_distance_squared(offset: Vector2) -> float:
 	if _room.view == "quarter":

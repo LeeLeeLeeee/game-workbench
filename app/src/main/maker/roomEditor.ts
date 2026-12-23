@@ -2596,7 +2596,7 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
 }
 
 /** Item pictures placed from the 아이템 tab, for room_objects.gd: unreadable ones are left out (the editor already warns). */
-function roomItemAssets(map: Pick<RoomPlacement, 'items' | 'exits'>, items: RoomSnapshot['items']) {
+function roomItemAssets(map: Pick<RoomPlacement, 'items' | 'exits' | 'props'>, items: RoomSnapshot['items']) {
   return Object.fromEntries([...roomItemNames(map)].flatMap((name) => {
     const item = items?.[name]
     return item?.file ? [[name, { file: `res://${item.file}`, size: [item.image.width, item.image.height], anchor: item.anchor }]] : []

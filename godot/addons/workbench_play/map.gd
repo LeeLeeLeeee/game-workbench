@@ -4,6 +4,7 @@ extends Node2D
 const ASSETS := "res://assets/characters/"
 ## "!" is a hazard cell (W60g): ground everyone walks on like ".", which hazard_at() names; play sends the player back.
 const PASS_VALUES := {46: "walk", 35: "block", 61: "platform", 33: "walk"}
+const PASS_MARKS := {"walk": ".", "block": "#", "platform": "=", "hazard": "!"}
 
 # Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
 const OUTSIDE_FLOOR := 0.42
@@ -93,6 +94,12 @@ var _exits: Dictionary = {}
 var _blocked_exits: Dictionary = {}
 var _collision_layer := 1
 var _ledges: Array[Rect2] = []
+## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)} (W159).
+var _placed_props: Dictionary = {}
+## What change_prop works the passage out from again: the open map, its rows before tall props, and the ledge thickness.
+var _map_data: Dictionary = {}
+var _saved_rows: Array = []
+var _platform_thickness := 0
 var _asset_root := ASSETS
 var _room_nodes: Array[Node2D] = []
 var _wall_top := 0.0
@@ -229,6 +236,10 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_reset_ghosts()
 	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version >= 2 else []
+	_placed_props.clear()
+	_map_data = data
+	_saved_rows = _pass.duplicate()
+	_platform_thickness = platform_thickness
 	_spawns = data.get("actors", []).duplicate() if version >= 2 else []
 	_read_heights(data if version == 3 else {})
 	_flow_goal = Vector2i(-1, -1)
@@ -293,6 +304,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		if prop.get("facing") == "left":
 			# 「보는 쪽: 왼쪽」 (W60e): mirrored about the anchor; layers and light follow the scale.
 			sprite.scale.x = -sprite.scale.x
+		_placed_props[prop._index] = {"sprite": sprite, "spot": sprite.position, "offset": sprite.offset}
 		_raise(sprite, _level(Vector2i(int(prop.x), int(prop.y))) * _height_step)
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if _lit and sprite.texture != null:
@@ -509,6 +521,97 @@ func _block_tall_props(data: Dictionary) -> void:
 					continue
 				rows[y] = rows[y].substr(0, x) + "#" + rows[y].substr(x + 1)
 	_pass = rows
+
+func prop_file(asset: String) -> String:
+	return _asset_root.path_join(asset).path_join("prop.json")
+
+func placed_prop(index: int) -> Dictionary:
+	return _placed_props.get(index, {})
+
+## The cells a placed prop stands on.
+func prop_cells(prop: Dictionary) -> Array[Vector2i]:
+	var footprint := Vector2i(_point(_read(prop_file(prop.name)).get("footprint", [1, 1])))
+	var cells: Array[Vector2i] = []
+	for y in range(int(prop.y), mini(int(prop.y) + footprint.y, size.y)):
+		for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):
+			cells.append(Vector2i(x, y))
+	return cells
+
+## Turns a placed prop into its other state for good (map.json props[].change, W159): the state's picture when the prop
+## has it, else the picture stays, and the passage it leaves.
+func change_prop(index: int) -> void:
+	var prop: Dictionary = _map_data.props[index]
+	var change: Dictionary = prop.change
+	var sprite: Sprite2D = _placed_props[index].sprite
+	var folder := _asset_root.path_join(str(prop.name))
+	if _read(folder.path_join("prop.json")).get("states", {}).has(change.to):
+		var picture := _texture(folder.path_join("states/%s.png" % change.to))
+		if picture != null:
+			sprite.texture = picture
+	var pass_name: Variant = change.get("pass", "walk" if change.to == "broken" else null)
+	if pass_name == null:
+		return
+	_map_data = _map_data.duplicate()
+	_map_data.props = _map_data.props.duplicate()
+	_map_data.props[index] = prop.merged({"pass": pass_name}, true)
+	_pass_again(prop_cells(prop))
+
+## Works the passage of these cells out again as the map maker did (tools/map/map_geometry.py pass_rows), and with it
+## the collision, the ledges and the cliffs.
+func _pass_again(cells: Array[Vector2i]) -> void:
+	var values := {}
+	var terrains := {}
+	for terrain: Dictionary in _map_data.terrains:
+		terrains[terrain.id] = terrain.get("pass", "walk")
+	for cell in cells:
+		values[cell] = terrains[_map_data.terrain[cell.y][cell.x]]
+	for prop: Dictionary in _map_data.props:
+		var value: Variant = prop.get("pass", null if view == "side" else "block")
+		if value == null:
+			continue
+		for cell in prop_cells(prop):
+			if values.has(cell):
+				values[cell] = value
+	for edit: Dictionary in _map_data.get("passEdits", []):
+		var cell := Vector2i(int(edit.x), int(edit.y))
+		if values.has(cell):
+			values[cell] = edit.pass
+	for cell in cells:
+		if _map_data.get("walls", []).size() > cell.y and _map_data.walls[cell.y][cell.x] != null:
+			values[cell] = "block"
+	for exit: Dictionary in _map_data.get("exits", []):
+		var cell := Vector2i(_point(exit.cell))
+		if values.has(cell):
+			values[cell] = "walk"
+	for cell: Vector2i in values:
+		_saved_rows[cell.y] = _saved_rows[cell.y].substr(0, cell.x) + PASS_MARKS[values[cell]] + _saved_rows[cell.y].substr(cell.x + 1)
+	var before := _pass
+	_pass = _saved_rows.duplicate()
+	if view == "side":
+		_block_tall_props(_map_data)
+	# The room itself, as it was built: a closed exit keeps its own block over it.
+	var closed := _blocked_exits
+	_blocked_exits = {}
+	var layer := get_node("Collision") as TileMapLayer
+	for y in size.y:
+		for x in size.x:
+			if before[y][x] != _pass[y][x]:
+				_set_collision(layer, Vector2i(x, y))
+	if view == "side":
+		_ledges.clear()
+		_build_ledges(_platform_thickness)
+	if not _levels.is_empty():
+		_read_heights(_map_data)
+		_build_height_edges()
+	_blocked_exits = closed
+	_flow_goal = Vector2i(-1, -1)
+
+func _set_collision(layer: TileMapLayer, cell: Vector2i) -> void:
+	var value := pass_at(cell)
+	if value == "walk":
+		layer.erase_cell(cell)
+	else:
+		layer.set_cell(cell, 0, Vector2i(int(value == "platform"), 0))
 
 ## A hazard cell (pass "!"): walkable, but touching it in play sends the player back to where it came in.
 func hazard_at(cell: Vector2i) -> bool:
@@ -1567,16 +1670,20 @@ func _build_collision(layer_number: int, platform_thickness: int) -> void:
 		data.set_collision_polygon_one_way(0, 0, i == 1)
 	for y in size.y:
 		for x in size.x:
-			var cell := Vector2i(x, y)
-			var value := pass_at(cell)
-			if value != "walk":
-				layer.set_cell(cell, 0, Vector2i(int(value == "platform"), 0))
+			_set_collision(layer, Vector2i(x, y))
+	_build_height_edges()
+
+## Cliffs and stair sides between two walkable cells block physics bodies too.
+func _build_height_edges() -> void:
+	var old := get_node_or_null("HeightEdges")
+	if old != null:
+		_room_nodes.erase(old)
+		old.free()
 	if _closed_edges.is_empty():
 		return
-	# Cliffs and stair sides between two walkable cells block physics bodies too.
 	var body := StaticBody2D.new()
 	body.name = "HeightEdges"
-	body.collision_layer = 1 << (layer_number - 1)
+	body.collision_layer = 1 << (_collision_layer - 1)
 	body.collision_mask = 0
 	for edge in _closed_edges:
 		var shape := SegmentShape2D.new()

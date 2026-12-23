@@ -10,7 +10,7 @@ import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, roomItemNames, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import type { RoomImage } from '../../shared/maker/roomGround'
-import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint, readExitFrameFields } from '../../shared/maker/prop'
+import { isCollisionBox, isPropLight, PROP_LAYER_API, PROP_STATE_NAMES, propPoint, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readExitLayer } from '../../shared/maker/topWalls'
@@ -292,6 +292,16 @@ export function roomResources(game: string, settings: MapSettings,
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta), ...(readExitLayer(meta) === 'floor' && { exitLayer: 'floor' as const }) } : {}),
         ...(meta.layers === PROP_LAYER_API ? { animated: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
+      const states = (readPropStates(meta) ?? []).filter((state) => {
+        try {
+          const picture = png(from, propStateFile(state))
+          return picture.width === width && picture.height === height
+        } catch { return false }
+      })
+      if (states.length) props[name].states = states
+      for (const state of new Set(map.props.flatMap(({ name: placed, change }) => placed === name && change ? [change.to] : []))) {
+        if (!states.includes(state)) warnings.push(`${props[name].displayName ?? name}에 ${PROP_STATE_NAMES[state]} 그림이 없습니다. 게임에서는 원래 그림으로 보입니다.`)
+      }
       if (installed && props[name].exitSet) {
         try {
           const cell = readInstalledDoorCell(registrationJson(game, join(from, REGISTRATION_MARKER)))

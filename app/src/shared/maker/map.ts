@@ -6,6 +6,7 @@ import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
 import type { MapCompatibility } from './mapCompatibility'
 import type { Point } from './projection'
+import { PROP_STATES, type PropChange } from './prop'
 import { isQuarterSides, type QuarterSides, type TilesetSettings } from './tileset'
 import { readHeightFaceColors, readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
 
@@ -63,7 +64,7 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 }
 
 /** facing 'left' (W60e): the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
-export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing }
+export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
   /** true: the room's brightness and lamps. false: stays as drawn. Missing (made before W159): brightness only. */
@@ -131,9 +132,10 @@ export interface MapExit {
 export const MAX_MORE_LINKS = 7
 /** Every way a door leads, the first one first. */
 export const exitLinks = ({ link, moreLinks = [] }: Pick<MapExit, 'link' | 'moreLinks'>): RoomExitLink[] => link ? [link, ...moreLinks] : moreLinks
-/** The items a room needs pictures of: those placed and those its doors give. */
-export const roomItemNames = ({ items = [], exits = [] }: Partial<Pick<MapV2, 'items' | 'exits'>>): Set<string> =>
-  new Set([...items.map(({ asset }) => asset), ...exits.flatMap(({ reward }) => reward ? [reward.asset] : [])])
+/** The items a room needs pictures of: those placed and those its doors and props give. */
+export const roomItemNames = ({ items = [], exits = [], props = [] }: Partial<Pick<MapV2, 'items' | 'exits' | 'props'>>): Set<string> =>
+  new Set([...items.map(({ asset }) => asset), ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
+    ...props.flatMap(({ change }) => change?.drop ? [change.drop.asset] : [])])
 
 export interface MapV2 extends MapLayout {
   version: 2
@@ -372,6 +374,10 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
   const pass = (value: unknown) => value === 'walk' || value === 'block' || value === 'hazard' || (s.view === 'side' && value === 'platform')
   const scale = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0
+  const reward = (value: unknown) => isRecord(value) && name(value.asset) && (value.role === undefined || value.role === 'key')
+  const propChange = (value: unknown) => isRecord(value) && PROP_STATES.some((state) => state === value.to) &&
+    (value.by === undefined || value.by === 'use' || value.by === 'hit') && (value.hp === undefined || (integer(value.hp) && value.hp >= 1 && value.hp <= 99)) &&
+    (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
@@ -383,7 +389,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   }
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
     (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
-    (p.facing === undefined || p.facing === 'left' || p.facing === 'right'))) return false
+    (p.facing === undefined || p.facing === 'left' || p.facing === 'right') && (p.change === undefined || propChange(p.change)))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
@@ -418,7 +424,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) && (e.tall === undefined || (e.tall === true && s.view === 'side')) &&
     (e.link === undefined || exitLink(e.link)) &&
     (e.moreLinks === undefined || moreLinks(e.moreLinks, e.link)) &&
-    (e.reward === undefined || (isRecord(e.reward) && name(e.reward.asset) && (e.reward.role === undefined || e.reward.role === 'key')))) ||
+    (e.reward === undefined || reward(e.reward))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&

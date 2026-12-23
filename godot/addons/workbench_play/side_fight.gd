@@ -772,6 +772,25 @@ func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 			_defeat(enemy)
 		return
 
+## A thing of the room the hero's attacks can hit, a jar or a crate (room_objects.gd, W159). It stays where it is.
+## box: where it can be hit, from the node. hit: called with the health it has left.
+func add_thing(id: String, node: Node2D, file: String, box: Rect2, hp: int, hit: Callable) -> void:
+	for play in player_plays:
+		if not play.add_target(id, node, file, hp, {"resistance": 100, "facing": Vector2.RIGHT}):
+			continue
+		play.state.targets.back().motion = {"durations": [1000], "loop": true, "hurtboxes": [{"id": "thing", "from": 0, "to": 0,
+			"box": {"x": box.position.x, "y": box.position.y, "width": box.size.x, "height": box.size.y}}]}
+		play.hit_received.connect(func(target: Node2D, event: Dictionary) -> void:
+			if target != node or event.kind != "hit":
+				return
+			var left := int(event.hpAfter)
+			for other in player_plays:
+				if left > 0:
+					other.set_target_hp(id, left) # Each skill keeps its own copy.
+				else:
+					other.remove_target(id)
+			hit.call(left))
+
 func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	play.set_target_hp("player", PLAYER_HP)
 	var damage: Variant = event.get("damage")
