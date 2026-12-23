@@ -4,7 +4,7 @@
  * editors and the file validation (parseEffect/parseSkill, still run by the app) stay one set of numbers.
  */
 import { z } from 'zod'
-import { DEFAULT_COMBAT } from './combat'
+import { DEFAULT_COMBAT, MAX_WARN_LEAD_MS, MAX_WINDOW_MS } from './combat'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from './display'
 import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, PARAM_SPECS, PLAY_ID, STAGING_SPECS, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
 import type { McpToolName } from './mcpCatalog'
@@ -108,6 +108,7 @@ const effectRef = z.object({
 })
 
 const box = z.object({ x: z.number().int().min(-256).max(256), y: z.number().int().min(-256).max(256), width: z.number().int().min(1).max(256), height: z.number().int().min(1).max(256) })
+const windowMs = (from: number) => z.object({ fromMs: z.number().int().min(from).max(MAX_WINDOW_MS), toMs: z.number().int().min(from).max(MAX_WINDOW_MS) })
 const combat = z.object({
   delivery: z.object({
     kind: z.enum(DELIVERY_KINDS), speed: z.number().int().optional(), radius: z.number().int().optional(),
@@ -117,7 +118,15 @@ const combat = z.object({
   dashDistance: z.number().int().min(0).max(256).optional(), dashMs: z.number().int().min(1).max(2000).optional(), hitstopTarget: z.enum(['both', 'attacker', 'target']),
   stunMs: z.number().int().min(0).max(3000), recoveryMs: z.number().int().min(0).max(3000), knockMs: z.number().int().min(1).max(2000), knockEase: z.enum(['linear', 'out']),
   knockDirection: z.enum(['away', 'toward']), reaction: z.enum(['light', 'heavy', 'down']),
-  flashColor: hex, flashStrength: z.number().int().min(0).max(100)
+  flashColor: hex, flashStrength: z.number().int().min(0).max(100),
+  safe: windowMs(0).optional().describe('v2. 공격자가 안 맞는 구간. 0은 동작의 첫 컷'),
+  guard: windowMs(0).optional().describe('v2. 공격자가 막는 구간'),
+  warn: windowMs(-MAX_WARN_LEAD_MS).optional().describe('v2. 때릴 자리를 미리 보이는 구간. 시작이 음수면 그만큼 첫 컷으로 기다린 뒤 동작을 시작'),
+  trail: windowMs(0).optional().describe('v2. 잔상을 그리는 구간'),
+  shots: z.object({ count: z.number().int().min(2).max(16), spreadDeg: z.number().int().min(0).max(360).optional(), gapMs: z.number().int().min(0).max(600).optional() }).optional()
+    .describe('v2 투사체를 여러 발 쏨. spreadDeg는 부채꼴 전체 각도, gapMs는 발 사이 간격. 한 발이면 생략'),
+  shotHeight: z.number().int().min(0).max(256).optional().describe('위보기·쿼터뷰에서 투사체 그림을 띄우는 높이 px. 판정은 바닥'),
+  aim: z.literal('mouse').optional().describe('마우스로 겨눔. 생략하면 바라보는 쪽')
 })
 
 // S4 (물결 3): 동작 사건·공격 번호별 피해·연출 조각. 세부 검사(사건 이름 참조, 상자 그룹, 수명)는 parseSkill이 한다.
@@ -152,7 +161,7 @@ const skillBody = {
   activeEnd: frame0('발동 끝'),
   hitbox: box.optional().describe('v1 재생 기록의 공격 상자'),
   hitboxes: z.array(z.object({ id: assetId('공격 상자'), from: frame0('켜지는 첫 프레임'), to: frame0('켜지는 마지막 프레임'),
-    group: z.number().int().positive(), box })).max(256).optional().describe('v2 공격 상자. 같은 그룹은 대상당 한 번만 피해를 줌. x는 발밑에서 앞으로. y는 옆보기 게임에서 몸 높이(위가 −), 위보기(쿼터뷰) 게임에서는 발밑 바닥에서 겨눈 쪽의 오른편 거리(오른쪽을 겨누면 화면 아래, 가운데에 두려면 y = −높이 ÷ 2)'),
+    group: z.number().int().positive(), box })).max(256).optional().describe('v2 공격 상자. 돌진은 빈 목록이면 때리지 않음(구르기). 같은 그룹은 대상당 한 번만 피해를 줌. x는 발밑에서 앞으로. y는 옆보기 게임에서 몸 높이(위가 −), 위보기(쿼터뷰) 게임에서는 발밑 바닥에서 겨눈 쪽의 오른편 거리(오른쪽을 겨누면 화면 아래, 가운데에 두려면 y = −높이 ÷ 2)'),
   anchors: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/),
     z.array(z.object({ frame: frame0('기준점 프레임'), x: z.number().min(-256).max(256), y: z.number().min(-256).max(256) }))).optional(),
   combat: combat.optional(),

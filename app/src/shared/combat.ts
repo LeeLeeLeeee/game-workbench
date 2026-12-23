@@ -35,6 +35,8 @@ export function overlaps(a: CombatBox, b: CombatBox): boolean {
 export function worldBox(box: CombatBox, x: number, direction = 1): CombatBox {
   return { ...box, x: x + (direction > 0 ? box.x : -box.x - box.width), y: COMBAT_FLOOR + box.y }
 }
+export const MAX_WINDOW_MS = 15000, MIN_WINDOW_MS = 20, MAX_WARN_LEAD_MS = 3000
+
 export function combatSettingsProblems(value: unknown, version = 1): string[] {
   if (!isRecord(value)) return ['combat: 객체여야 합니다']
   const v = value
@@ -52,6 +54,29 @@ export function combatSettingsProblems(value: unknown, version = 1): string[] {
   if (typeof v.flashColor !== 'string' || !HEX_COLOR.test(v.flashColor)) errors.push('combat.flashColor: #rrggbb 색이어야 합니다')
   if (version === 2 || v.delivery != null) errors.push(...deliveryProblems(v.delivery, version))
   if (version === 2 && typeof v.delivery === 'object' && v.delivery !== null && 'kind' in v.delivery && v.delivery.kind === 'dash' && v.dashDistance === 0) errors.push('combat.dashDistance: 돌진 거리는 0보다 커야 합니다.')
+  if (version === 2) errors.push(...skillAdditionProblems(v))
+  return errors
+}
+
+function skillAdditionProblems(v: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  const whole = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+  for (const key of ['safe', 'guard', 'warn', 'trail'] as const) {
+    const value = v[key]
+    if (value === undefined) continue
+    const min = key === 'warn' ? -MAX_WARN_LEAD_MS : 0
+    if (!isRecord(value) || !whole(value.fromMs, min, MAX_WINDOW_MS) || !whole(value.toMs, min, MAX_WINDOW_MS) || value.toMs - value.fromMs < MIN_WINDOW_MS) {
+      errors.push(`combat.${key}: ${min}–${MAX_WINDOW_MS}ms 안에서 끝이 시작보다 ${MIN_WINDOW_MS}ms 이상 늦어야 합니다`)
+    }
+  }
+  if (v.shots !== undefined) {
+    const shots = isRecord(v.shots) ? v.shots : {}
+    if (!whole(shots.count, 2, 16)) errors.push('combat.shots.count: 2–16 정수여야 합니다')
+    if (shots.spreadDeg !== undefined && !whole(shots.spreadDeg, 0, 360)) errors.push('combat.shots.spreadDeg: 0–360 정수여야 합니다')
+    if (shots.gapMs !== undefined && !whole(shots.gapMs, 0, 600)) errors.push('combat.shots.gapMs: 0–600 정수여야 합니다')
+  }
+  if (v.shotHeight !== undefined && !whole(v.shotHeight, 0, 256)) errors.push('combat.shotHeight: 0–256 정수여야 합니다')
+  if (v.aim !== undefined && v.aim !== 'mouse') errors.push('combat.aim: mouse이거나 없어야 합니다')
   return errors
 }
 

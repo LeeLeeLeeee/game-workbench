@@ -16,6 +16,26 @@ export interface CombatSettings {
   flashColor: string
   flashStrength: number
 }
+/** Optional additions to a v2 skill. They sit right under `combat` because older apps keep unknown names here when they save. */
+export interface SkillAdditions {
+  /** Nothing hits the attacker in this time. */
+  safe?: SkillWindow
+  /** The attacker blocks in this time. */
+  guard?: SkillWindow
+  /** Shows where the attack will land. A negative start waits on the first frame before the motion begins. */
+  warn?: SkillWindow
+  /** Draws afterimages in this time. */
+  trail?: SkillWindow
+  /** Projectiles only: more than one shot per cast. */
+  shots?: SkillShots
+  /** Top and quarter views: how high the shot's picture floats. The hit test stays on the floor. */
+  shotHeight?: number
+  /** Missing: aims where the character looks. */
+  aim?: 'mouse'
+}
+/** [fromMs, toMs) on the cast's own clock: 0 is the first frame, and hitstop does not count. */
+export interface SkillWindow { fromMs: number; toMs: number }
+export interface SkillShots { count: number; spreadDeg?: number; gapMs?: number }
 export const DEFAULT_COMBAT: CombatSettings = {
   dashDistance: 48, dashMs: 180, hitstopTarget: 'both', stunMs: 320, recoveryMs: 180,
   knockMs: 220, knockEase: 'out', knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55
@@ -206,7 +226,7 @@ export interface SkillFile extends FeedbackFields {
   effects: SkillEffect[]
   sounds?: SkillSound[]
   /** Optional for older visual-only skills. Used by the Gym dash collision test. */
-  combat?: CombatSettings
+  combat?: CombatSettings & SkillAdditions
 }
 
 /** A skill with the effect definitions it plays: what the Gym and an experiment attempt replay. */

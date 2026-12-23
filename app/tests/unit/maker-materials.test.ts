@@ -24,7 +24,7 @@ function output(settings = SETTINGS): MaterialOutput {
 }
 
 describe('material settings and output contract', () => {
-  it.each<[number, number]>([[8, 1], [16, 3], [64, 4]])('derives a twice-tile swatch for %ipx and %i variants', (tileSize, variants) => {
+  it.each<[number, number]>([[8, 1], [16, 3], [64, 4], [16, 5]])('derives a twice-tile swatch for %ipx and %i variants', (tileSize, variants) => {
     const spec = materialSpec({ ...SETTINGS, tileSize, variants })
     expect(spec.criteria.grid).toEqual({ cols: tileSize * 2, rows: tileSize * 2 })
     expect(spec.criteria.outline).toBe('none')
@@ -37,7 +37,7 @@ describe('material settings and output contract', () => {
 
   it.each<unknown>([null, {}, { ...SETTINGS, tileSize: 7 }, { ...SETTINGS, tileSize: 65 },
     { ...SETTINGS, tileSize: 16.5 }, { ...SETTINGS, tileSize: true }, { ...SETTINGS, variants: 0 },
-    { ...SETTINGS, variants: 5 }, { ...SETTINGS, variants: 2.5 }, { ...SETTINGS, variants: true },
+    { ...SETTINGS, variants: 6 }, { ...SETTINGS, variants: 2.5 }, { ...SETTINGS, variants: true },
     { ...SETTINGS, repeat: 'diagonal' }, { ...SETTINGS, view: 'front' }, { ...SETTINGS, view: null }])('rejects invalid settings in both languages: %j', (settings) => {
     expect(isMaterialSettings(settings)).toBe(false)
     expect(parseSpec({ ...materialSpec(), material: settings }).ok).toBe(false)
@@ -47,6 +47,18 @@ describe('material settings and output contract', () => {
     })
     expect(python.status, python.stderr).toBe(0)
     expect(JSON.parse(python.stdout)).toBe(false)
+  })
+
+  it('accepts a fifth variant in both languages', () => {
+    const settings = { ...SETTINGS, variants: 5 }
+    expect(isMaterialSettings(settings)).toBe(true)
+    expect(readMaterialOutput(output(settings), settings)).toEqual(output(settings))
+    const python = spawnSync('python3', ['-c', 'import json,sys,material_geometry as m; print(json.dumps(m.valid_settings(json.load(sys.stdin))))'], {
+      timeout: 30_000, killSignal: 'SIGKILL',
+      cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8'
+    })
+    expect(python.status, python.stderr).toBe(0)
+    expect(JSON.parse(python.stdout)).toBe(true)
   })
 
   it('preserves the game snapshot, locks the grid and outline, and clears equipment', () => {

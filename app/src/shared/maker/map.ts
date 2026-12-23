@@ -1,6 +1,7 @@
 import { quarterBoxGeometry } from './quarterBoxWalls'
 import { BOX_WALL_ROLES } from './boxWalls'
 import heightRules from './heightRules.json'
+import { readFighterValues, type FighterValues } from '../characterSettings'
 import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
 import type { MapCompatibility } from './mapCompatibility'
@@ -120,8 +121,11 @@ export interface MapV2 extends MapLayout {
   walls: (string | null)[][]
   wallPieces: number[][]
   exits: MapExit[]
-  /** `facing` 'left' draws the picture mirrored. Missing means the picture as drawn (facing right). */
-  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing }[]
+  /**
+   * `facing` 'left' draws the picture mirrored. Missing means the picture as drawn (facing right).
+   * `override`: this enemy's own values. Missing ones come from the character's settings.
+   */
+  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues }[]
   items?: { asset: string; at: Point; order: number; role?: 'key' }[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
@@ -130,6 +134,8 @@ export interface MapV2 extends MapLayout {
   ground: { file: 'map-ground.png'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
+  /** Where the hero starts again after passing it (feet, in pixels). One per room. */
+  rest?: Point
   pictures?: MapPicture[]
 }
 /** M41: baked water blocks drawn over map-ground.png. One row per block, one column per cut. */
@@ -316,6 +322,12 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   return (pictures.length ? { ...withoutPictures, pictures } : withoutPictures) as unknown as MapOutput
 }
 
+function validOverride(value: unknown): boolean {
+  const problems: string[] = []
+  readFighterValues(value, problems)
+  return problems.length === 0
+}
+
 function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>, allowDuplicateExitCells: boolean): boolean {
   const [w, h] = s.size
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
@@ -370,13 +382,14 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
-    (a.facing === undefined || a.facing === 'left' || a.facing === 'right')) ||
+    (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override))) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
     !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order) &&
       (item.role === undefined || item.role === 'key')))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
+  if (v.rest !== undefined && !point(v.rest)) return false
   const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
   if (!isRecord(v.ground)) return false
