@@ -1,4 +1,4 @@
-// 게임 지도 (W156): the rooms of a game laid out by hand, with the doors that join them.
+// 게임 지도: the rooms of a game laid out by hand, with the doors that join them.
 import type { Point } from './projection'
 import type { CameraView } from './kinds'
 import type { MapExit } from './map'
@@ -13,7 +13,7 @@ export interface GameMapDoor {
   reward?: MapExit['reward']
   /** Every way it leads. Without `exit` the room was chosen but no door of it yet. */
   links: { room: string; exit?: string }[]
-  /** The game ends here (W183). */
+  /** The game ends here. */
   end?: true
 }
 
@@ -33,7 +33,7 @@ export interface GameMapRoom {
     rest?: Point
     /** Enemies and other characters placed in it. */
     characters: { name: string; title: string }[]
-    /** Enemies whose fall ends the game (W183): their feet. */
+    /** Enemies whose fall ends the game: their feet. */
     ends?: { title: string; at: Point }[]
     /** What can be walked on, drawn while the room has no picture. */
     pass: string[]
@@ -190,7 +190,7 @@ export function returnsTo({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>, ro
   return rooms.some(({ layout }) => layout?.rest) ? 'start' : 'door'
 }
 
-/** Rooms where the game ends that no door leads to from the start (W183). */
+/** Rooms where the game ends that no door leads to from the start. */
 export function lostEnds({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>): GameMapRoom[] {
   const byName = new Map(rooms.map((room) => [room.name, room]))
   if (!start || !byName.has(start.room)) return []

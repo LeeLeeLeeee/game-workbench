@@ -555,18 +555,6 @@ export function updateExperiment(game: string, id: string, patch: { name?: strin
   } catch (error) { return fail(error) }
 }
 
-/** A new experiment (new ID) with the same target and start; attempts are not copied. */
-export function duplicateExperiment(game: string, id: string): PlaySaveResult {
-  try {
-    const source = readExperiment(game, id)
-    if (source.kind === 'wiring') return fail('전투 잇기는 기존 실험에서 다시 요청하세요.')
-    const copy = newId(game, source.name)
-    writeJsonAtomic(join(experimentDir(game, copy), 'experiment.json'), { ...source, id: copy, name: `${source.name} 복사`.slice(0, 60), archived: false,
-      createdAt: now(), updatedAt: now(), adopted: null, adoptions: [], attempts: [] })
-    return { ok: true, id: copy }
-  } catch (error) { return fail(error) }
-}
-
 /**
  * Writes an attempt's proposed skill: into the target skill (`skill`) or a new skill (`new`). Into the target it is
  * merged with the skill as it is now: what the proposal changed from its input replaces, the rest (a value edited by

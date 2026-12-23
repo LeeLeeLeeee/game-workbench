@@ -14,7 +14,7 @@ export interface SaveProgress {
 
 /** One target: the newest list changed on screen, and how far the file has it. */
 interface TargetSave {
-  /** The newest change; only this list is ever sent (an older attempt that fails is dropped, F1 re-review P2-1). */
+  /** The newest change; only this list is ever sent (an older attempt that fails is dropped). */
   seq: number
   list: AssetEffect[]
   /** The newest change the file has. */
@@ -24,7 +24,7 @@ interface TargetSave {
 }
 
 /**
- * Effect saves for one asset (F1 review P2-1, re-review P2-1/2): a change waits `delayMs` (a dragged slider saves once
+ * Effect saves for one asset: a change waits `delayMs` (a dragged slider saves once
  * it rests), then every target whose newest list is not in the file is sent, one after another, each tried even when
  * one before it failed. Only the newest list of a target is sent, read when its turn comes; an older attempt that fails
  * after a newer list exists is forgotten, and a newer list that saves clears the failure. A failed list is sent again
@@ -46,7 +46,7 @@ export class EffectSaveQueue {
   constructor(private readonly send: (target: string, list: AssetEffect[]) => Promise<EffectSaveResult>, private readonly delayMs = 250) {}
 
   /**
-   * The file changed outside (F1 re-review 2 P2-3): true when the screen can read it now; while saving it is
+   * The file changed outside: true when the screen can read it now; while saving it is
    * remembered and `rereads` goes up once the saves are done, so the change is never missed.
    */
   heardChange(): boolean {

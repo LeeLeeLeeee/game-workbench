@@ -75,19 +75,9 @@ export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false
   return '게임에 넣습니다'
 }
 
-export function finishReviewNote(kind: 'item' | 'prop', held = false): string {
-  if (kind === 'prop') return '바닥 기준점과 부딪히는 영역을 정했습니다. 놓일 자리와 영역이 맞는지 보세요.'
-  return held ? '아이콘 크기와 잡는 점을 정했습니다. 손에 쥘 점이 맞는지 보세요.'
-    : '아이콘 크기를 정했습니다. 이 크기에서 물건이 잘 보이는지 보세요.'
-}
-
 /** A last confirm that is recorded but not in the game yet (no agent needed: 게임에 넣기 again). */
 export const finishing = (stage: Pick<MakerStage, 'state' | 'final' | 'step'>): boolean =>
   stage.state === 'agent_turn' && stage.final === true && stage.step?.waiting?.kind === 'confirm'
-
-/** The note beside a stage's badge. A recorded last confirm waits for 게임에 넣기. */
-export const stageNote = (stage: Pick<MakerStage, 'state' | 'final' | 'step'>): string | undefined =>
-  finishing(stage) ? '게임에 넣기 전' : STAGE_NOTES[stage.state]
 
 /** 내 차례 is a white fill; 멈춤 a dashed outline, so the two never look alike. */
 export const STAGE_TIERS = {
@@ -220,10 +210,6 @@ interface StageTaskOptions {
 }
 
 export type PartEdit = 'edit' | 'prepare' | null
-
-/** partEdit from the parts review snapshot (partEdits.ts readPartReview): no problem = edit; else prepare when it can. */
-export const partEditOf = (snapshot: { problem: string | null; canPrepare: boolean } | null | undefined): PartEdit =>
-  !snapshot ? null : snapshot.problem === null ? 'edit' : snapshot.canPrepare ? 'prepare' : null
 
 /** Failed checks the user can act on in the app without asking the agent to run again. */
 export function failedStageUserTask(stage: Pick<MakerStage, 'state' | 'step'>, options?: StageTaskOptions): string | null {

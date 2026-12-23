@@ -23,7 +23,7 @@ export type AssetsRoute =
   | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
   | { view: 'migration'; returnTo: AssetsRoute }
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
-  /** aixel에서 가져오기 (M3): `returnTo` is the screen it was opened from. */
+  /** aixel에서 가져오기: `returnTo` is the screen it was opened from. */
   | { view: 'aixel-import'; focus: string | null; requestedVersion?: number; returnTo: AssetsRoute; fromLabel: string; backLabel: string }
 
 /** W99 g3 (s2-F10): where 「aixel에서 가져오기」 goes back to: a registered asset keeps the motion, cut and side tab it showed. */
@@ -34,7 +34,7 @@ export function importReturn(route: AssetsRoute, at: AssetLocation | undefined):
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
 export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, onOpenSkill, onRequestMotion, memory, leaveGuard, onRoomShown, onBackToTodo, onBackToExport, onImportBusy }: {
   leaveGuard?: NewAssetLeaveGuard
-  /** W60d: a registered room opened outside the room list (the app reopened on it). */
+  /** A registered room opened outside the room list (the app reopened on it). */
   onRoomShown?: () => void
   onBackToTodo?: () => void
   onBackToExport?: () => void
@@ -63,7 +63,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     onRoute({ view: 'aixel-import', focus: null, returnTo, backLabel: '방 편집으로 돌아가기',
       fromLabel: request.tool === 'wall' ? '벽 세트를 aixel에서 만들어 가져오세요.' : '문틀 소품을 aixel에서 만들어 가져오세요.' })
   }
-  // `initialRoomTool`: a room opened from another room's exit opens on its 출구 tool (W65d).
+  // `initialRoomTool`: a room opened from another room's exit opens on its 출구 tool.
   const openMaterial = (name: string, registered?: boolean, initialRoomTool?: RoomAssetRequest['tool']): void => onRoute(registered
     ? { view: 'registered', name, location: null, initialRoomTool } : { view: 'make', char: name, initialRoomTool })
   const aixelImport = (focus: string | null, fromLabel: string, backTo: string, at?: AssetLocation): void =>

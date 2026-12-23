@@ -117,7 +117,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
     if (event.target instanceof HTMLElement && event.target.closest('button, a')) return
     const primary = statusLine.primary
     if (primary === 'play' && playEnabled) void play()
-    // The screen's Enter runs the 주 버튼 (V4b re-review P3); in the request field Enter sends nothing.
+    // The screen's Enter runs the 주 버튼; in the request field Enter sends nothing.
     if (askFirst) { if (askReady) askState?.send() }
     else if (primary === 'run' && runEnabled) void run()
     if (primary === 'open_editor') void openEditor()
@@ -134,7 +134,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   // to "?". 입력, 결과 and 버그 메모 are the stage's tabs; 판단 is the 읽는 줄; the agent's report and 게임과 연결 are the
   // side panel, with 에이전트에게 맡길 것 at its foot.
   // A reproduced failure goes to the agent first (its sentence says so): 에이전트에게 맡기기 is the 주 버튼 then, and
-  // 검사 beside it (V4b review P2: the 상태 줄's 다음 is the 주 버튼).
+  // 검사 beside it (the 상태 줄's 다음 is the 주 버튼).
   const bugActive = tab === 'bugs'
   const askFirst = !(bugActive && bug.needsInput) && statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게')
   const [askState, setAskState] = useState<AskState | null>(null)
@@ -154,7 +154,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   const nextStep = statusLine.primary === 'save' && primaryAttempt ? `다음: 시도 ${primaryAttempt.n} 저장 → 검사`
     : statusLine.primary === 'play' ? '다음: 직접 해 보기'
       // A failure the agent is to fix first (its sentence says so): then R checks again.
-      // A bug memo being edited is saved first (V4b re-review P3); else the field is empty.
+      // A bug memo being edited is saved first; else the field is empty.
       : askFirst ? (askReady ? '다음: 에이전트에게 맡기기 → 검사' : `다음: ${askState?.wait ?? '맡길 것 적기'}`)
       : statusLine.primary === 'run' ? '다음: 검사'
         : statusLine.primary === 'open_editor' ? '다음: Godot에서 검사 장면 열기'

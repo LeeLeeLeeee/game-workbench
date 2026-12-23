@@ -6,7 +6,7 @@ import type { RoomBackground, RoomPictureFrom, RoomPictureImage, RoomPlacement, 
 import { Button } from '../../ui'
 import type { StageBounds, StageBox } from '../../ui/StageOverlay'
 import { dragPictureEdge, pictureLayer, pictureSpeed, resizePicture, type PictureEdge } from './pictureEdit'
-import { RoomThumb } from './RoomPlacementPanel'
+import { RoomThumb } from './RoomThumb'
 import { RoomPopup, StageGrip, StageValue } from './RoomStageParts'
 
 export const roomPictureDrag = 'application/x-workbench-room-picture'

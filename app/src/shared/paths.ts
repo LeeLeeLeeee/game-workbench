@@ -26,8 +26,8 @@ const head = {
   view: z.enum(PATH_VIEWS),
   meaning: z.string().refine((value) => value === normalizeMeaning(value) && value.length > 0 && [...value].length <= 300,
     '선의 뜻을 1–300자로 적어 주세요.'),
-  // Paths are drawn in aixel (M33e): weaponTip, effectShape, projectile. `bodyMotion` (몸이 움직이는 길) is no longer
-  // offered (M35c) but an old revision that names it still reads.
+  // Paths are drawn in aixel: weaponTip, effectShape, projectile. `bodyMotion` (몸이 움직이는 길) is no longer
+  // offered but an old revision that names it still reads.
   preset: z.enum(['weaponTip', 'effectShape', 'projectile', 'bodyMotion']).optional(),
   anchor: z.enum(PATH_ANCHORS),
   backdrop: z.strictObject({ width: size, height: size, characterId: z.string().min(1).optional(), heightPx: size.optional() })
@@ -111,7 +111,7 @@ export function placePathPoint(point: PathPoint, path: PathRevision, placement: 
   return { x: left ? -x : x, y: point.y * scale + placement.offsetY }
 }
 
-/** Mirror a pixel column around the integer boundary before column 0 (effect strokes from aixel use it, M35a). */
+/** Mirror a pixel column around the integer boundary before column 0 (effect strokes from aixel use it). */
 export function pathPixelColumn(x: number, left: boolean): number {
   const column = Math.floor(x + 0.5)
   return left ? -column - 1 : column

@@ -13,9 +13,7 @@ export interface WallSettings {
   layout: 6 | 10
 }
 
-export const DEFAULT_WALL: WallSettings = { view: 'quarter', tileSize: 16, height: 2, layout: 6 }
 export const WALL_SETTINGS_MESSAGE = '벽 세트는 짝수 한 칸 크기의 쿼터뷰에서 높이 1–4칸과 조각 6장 또는 10장으로 정하세요.'
-export const WALL_ROLES = rules.pieces.map(([role]) => role)
 
 export function isWallSettings(value: unknown): value is WallSettings {
   if (typeof value !== 'object' || value === null || !('view' in value) || value.view !== 'quarter') return false
@@ -62,7 +60,7 @@ export function wallOutputSizes(value: unknown, { view, tileSize, height, layout
 
 /**
  * The quarter version 1 set (`wall.json`) as the import reads it: its settings and picture sizes, or null when the bundle
- * contract refuses it. The 가져오기 list's height line reads it too (W99 g3 review 3).
+ * contract refuses it. The 가져오기 list's height line reads it too.
  */
 export function readQuarterWallOutput(raw: unknown) {
   if (!isRecord(raw) || !isRecord(raw.high) || typeof raw.high.height !== 'number' || typeof raw.tileSize !== 'number') return null
@@ -108,7 +106,7 @@ export const topWallPictureSize = ({ tileSize, frontHeight, columns }: TopWallOu
   ({ width: columns * tileSize, height: tileSize * frontHeight })
 
 /**
- * Which wall set a `wall.json` is, by `version`, `view` and `shape` together (W95 review 5, 7), or null for one this app
+ * Which wall set a `wall.json` is, by `version`, `view` and `shape` together, or null for one this app
  * does not read. A reader made before a format never takes it for an older one: each checks its own `version`.
  * - `quarter`: version 1, view quarter, no `shape` (`wallOutputSizes`).
  * - `top-front`: version 2, view top-down, no `shape`: W93 「앞면만」 (`readTopWallOutput`).
@@ -210,7 +208,7 @@ export const quarterBoxWallPictureSizes = ({ tileSize, tileHeight, highHeight, c
 
 /**
  * W99 g3 (s2-F11): a box wall's `shade.png` is a half-transparent shade (export-bundle-spec 그늘 `shade`): its size, or null
- * unless `wall.json` is a box set the readers accept with a shade (review 4: a broken one names no shade).
+ * unless `wall.json` is a box set the readers accept with a shade (a broken one names no shade).
  */
 export const WALL_SHADE_FILE = 'shade.png'
 export function wallShadeSize(value: unknown): { width: number; height: number } | null {

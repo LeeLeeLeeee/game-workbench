@@ -61,7 +61,7 @@ export function roomEditsText({ cells, props }: { cells: number; props: number }
 /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R. */
 export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, label, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, stronger, from, actions, roomEdits }: RedoProps) {
   const { onFix, onRedo } = actions
-  // Decision 4 (W65): a room's placement draft has one 다시 요청; its edits go along while 함께 보내기 is on (the default).
+  // Decision 4: a room's placement draft has one 다시 요청; its edits go along while 함께 보내기 is on (the default).
   // The choice lives in Progress, so R sends what the button would.
   const sendEdits = roomEdits?.send ?? true
   const oneRedo = kind === 'map' && withFix && roomEdits !== undefined

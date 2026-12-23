@@ -118,7 +118,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
     const number = i + 1
     const name = candidateName(view, file, number)
     const action = pickStep.state === 'failed' || pickStep.waiting?.kind === 'pick' ? undefined
-      // Decision 3 (W65): the toolbar names the same action as the card's button below.
+      // Decision 3: the toolbar names the same action as the card's button below.
       : { label: '받기', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
     const content = <div key={file} className="mk-candidate">
       {image(file, name, 640, false, undefined, pickStep.state === 'failed', roomDoodle, undefined, overlay?.(file, name, action, undefined, stageMarkup))}
@@ -146,50 +146,6 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       <CandidateQualityDetails view={view} cards={allCards} />
     </CandidateGrid>
   )
-}
-
-export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick, rejectedPick }: Pick<CandidateProps,
-  'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick' | 'rejectedPick'> & { files: readonly string[] }) {
-  const { overlay } = useCandidateOverlay(view, pickStep.attempt)
-  const cards = files.map((file, i) => {
-    const number = i + 1
-    const name = candidateName(view, file, number)
-    const preview = view.previews[file] ?? null
-    const summary = previewSummary(preview)
-    const passed = pickStep.state === 'needs_review' && pickStep.candidates.includes(file)
-    const problems = [...(summary?.problems ?? []), ...(view.rejectedChecks?.[file] ?? []).map(check => check.detail)]
-    const rawReason = view.rejectedPickReasons?.[file]
-  const reason = isRoomBoundaryProblem(rawReason) ? ROOM_BOUNDARY_NOT_FOUND : rawReason
-    const reasons = [...new Set(reason ? [reason, ...problems] : problems)]
-    const excluded = view.rejected?.includes(file) || reasons.length > 0 || preview?.ok === false || preview?.fits === false
-    const result = passed ? '검사 통과' : excluded ? (reasons.length ? '제외됨' : '제외됨 · 이유 없음')
-      : preview ? '미리보기 통과 · 후보 선택 대기' : '검사 결과 없음'
-    const { drawnSize, logicalSize } = preview ?? {}
-    const reduction = passed && drawnSize && logicalSize && drawnSize.some((size, i) => size !== logicalSize[i])
-      ? `${drawnSize.join('×')}칸으로 읽어 ${logicalSize.join('×')}칸으로 줄임` : undefined
-    const rejectedSaved = rejectedPick?.step.waiting
-    const rejectedChosen = rejectedSaved?.fromRejected && rejectedSaved.choice === file
-    const useRejected = !passed && reason && rejectedPick && !rejectedChosen
-      ? { label: '받기', disabled: rejectedPick.disabled || rejectedSaved != null, onClick: () => rejectedPick.onPick(file, name, reason) }
-      : undefined
-    const action = passed && pickStep.waiting?.kind !== 'pick'
-      ? { label: '받기', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
-      : useRejected
-    const note = [result, reduction, ...reasons, summary?.line].filter(Boolean).join(' · ')
-    return { file, content: <div key={file} className="mk-candidate">
-      {image(file, name, 640, false, undefined, false, undefined, undefined, overlay(file, name, action, passed ? undefined : note))}
-      <p className={`caption mk-material-candidate-check${excluded && !passed ? '' : ' mk-lines-2'}`} title={note}>{note}</p>
-      <div className="mk-material-candidate-action">
-        {passed && (pickStep.waiting?.kind === 'pick'
-          ? pickStep.waiting.choice === file && <Badge text="받음" tier="done" />
-          : <Button style={{ minHeight: 36 }} keycapAfter={String(number)} aria-label={`${name} 받기 (${number})`} disabled={frozen || !pickStep.canPick}
-            onClick={() => onPick(file)}>받기</Button>)}
-        {rejectedChosen && <Badge text="받음" tier="done" />}
-        {useRejected && <Button aria-label={`${name} 받기`} style={{ minHeight: 36 }} disabled={useRejected.disabled} onClick={useRejected.onClick}>{useRejected.label}</Button>}
-      </div>
-    </div> }
-  })
-  return <CandidateGrid view={view} candidateView={candidateView} cards={cards}>{null}</CandidateGrid>
 }
 
 export function candidateName(view: Pick<MakerView, 'designSources'>, file: string, number: number): string {

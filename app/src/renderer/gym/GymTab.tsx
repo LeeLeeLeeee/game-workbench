@@ -345,9 +345,9 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
 
   const { runAll: runAllView } = list
   const verified = bugs.some((entry) => entry.memo?.state === 'verified' && !entry.problem)
-  /** Scenes 모두 자동 확인 would run (W66 A4-8): none, and the button says why instead of ending with 건너뜀. */
+  /** Scenes 모두 자동 확인 would run: none, and the button says why instead of ending with 건너뜀. */
   const autoChecks = list.items.filter((row) => row.autoCheck).length
-  // A judged scene that takes input runs only with a saved attempt: that is what to do, not adding a judge (review 2).
+  // A judged scene that takes input runs only with a saved attempt: that is what to do, not adding a judge.
   const runAllWhy = autoChecks > 0 ? null : list.items.some((row) => row.judged)
     ? '저장한 시도 없음 · 「직접 해 보기」로 시도 저장'
     : '자동 판정이 있는 장면 없음 · 에이전트에게 판정 맡기기'
@@ -387,7 +387,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       <Button disabled={fixedChecking || Boolean(runAllView?.running) || !verified} disabledReason={verified ? null : '고침 확인한 메모 없음'} onClick={() => void runAll(true)}>
         {fixedChecking ? '다시 확인 중' : '고친 버그 다시 확인'}
       </Button>
-      {/* The button stays while it runs (off), and the line below keeps its place before the first run (review 7). */}
+      {/* The button stays while it runs (off), and the line below keeps its place before the first run. */}
       <Button keycapAfter="Shift+R" disabled={autoChecks === 0 || Boolean(runAllView?.running)} disabledReason={runAllView?.running ? null : runAllWhy}
         onClick={() => void runAll()}>{autoChecks > 0 ? `모두 검사 (${autoChecks}개)` : '모두 검사'}</Button>
       <div className="gym-runall" role="status">

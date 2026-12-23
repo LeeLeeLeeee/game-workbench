@@ -61,7 +61,7 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
   /** Each target as the screen opened it, and the list a revert replaced (for 되돌리기 전으로). */
   const [opened, setOpened] = useState<Map<string, AssetEffect[]> | null>(null)
   const [undo, setUndo] = useState<Map<string, AssetEffect[]>>(() => new Map())
-  /** The asset folder (real path) the file was read from: edits are saved there only (F1 re-review 2 P2-1). */
+  /** The asset folder (real path) the file was read from: edits are saved there only. */
   const [folder, setFolder] = useState<string | null>(null)
   // The app keeps one queue per asset and folder: saves started here go on after leaving, and opening again shows
   // what did not save; an asset opened from a folder the game moved to gets its own.

@@ -5,7 +5,7 @@ const SKY = 96
 const DARK = 10
 const level = (value: number) => Math.max(DARK, Math.min(100, Math.round(value / 5) * 5))
 
-/** W163 I3: the room's brightness. The sun up is as drawn, down is night; the room changes while it is pulled. */
+/** The room's brightness. The sun up is as drawn, down is night; the room changes while it is pulled. */
 export function RoomSun({ brightness, saved, disabled, onPull, onChange }: {
   /** Shown now, while pulled. */
   brightness: number; saved: number; disabled: boolean; onPull: (brightness: number | null) => void; onChange: (brightness: number) => void

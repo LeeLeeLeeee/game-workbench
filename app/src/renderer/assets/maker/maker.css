@@ -12,10 +12,6 @@
   min-height: 32px;
 }
 
-.mk-bar-said {
-  white-space: nowrap;
-}
-
 .mk-bar > p {
   flex: 1 1 280px;
   min-width: 0;
@@ -89,12 +85,6 @@
 }
 
 /* ── Stick figure ─────────────────────────────────── */
-
-.mk-stick {
-  display: block;
-  flex: none;
-  image-rendering: pixelated;
-}
 
 /* ── Fields ───────────────────────────────────────── */
 
@@ -179,129 +169,6 @@
 }
 
 /* ── Art-style concepts ──────────────────────────── */
-
-.mk-art-style { gap: 12px; container-type: inline-size; }
-.mk-style-browser { display: flex; flex-wrap: wrap; gap: 16px; }
-.mk-style-tree { flex: 1 1 180px; display: flex; flex-direction: column; gap: 8px; }
-.mk-style-tree > .eyebrow { margin-bottom: 4px; }
-.mk-style-tree button { display: flex; flex-direction: column; gap: 5px; padding: 10px; text-align: left; }
-.mk-style-tree button > span { display: flex; justify-content: space-between; gap: 12px; }
-.mk-style-tree small { font-size: 12px; color: var(--fog); }
-.mk-style-tree .mk-style-current { color: var(--white); }
-.mk-style-catalog { flex: 4 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-
-.mk-art-style-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.mk-art-style-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  overflow: hidden;
-  padding-bottom: 14px;
-  border: 1px solid var(--iron);
-  border-radius: var(--radius-card);
-  cursor: pointer;
-}
-
-.mk-art-style-card img {
-  display: block;
-  width: 100%;
-  height: 184px;
-  object-fit: contain;
-  image-rendering: pixelated;
-  background: #fff;
-}
-
-.mk-art-style-choice,
-.mk-art-style-card > .caption {
-  padding: 0 14px;
-}
-
-.mk-art-style-choice,
-.mk-art-style-none {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mk-art-style-choice {
-  font-weight: 500;
-}
-
-.mk-art-style input {
-  margin: 0;
-  accent-color: var(--white);
-}
-
-.mk-art-style-card:has(input:checked) {
-  border-color: var(--white);
-  background: var(--graphite);
-}
-
-.mk-art-style-card:has(input:focus-visible) {
-  outline: 2px solid var(--white);
-  outline-offset: 2px;
-}
-
-.mk-art-style-none {
-  align-self: flex-start;
-  min-height: 32px;
-  color: var(--fog);
-  cursor: pointer;
-}
-
-.mk-art-style-prompt {
-  padding: 14px 16px;
-  background: var(--obsidian);
-  border-radius: var(--radius-card);
-  overflow-wrap: anywhere;
-}
-
-.mk-art-style-prompt > p { margin-top: 12px; }
-.mk-style-details { border-top: 1px solid var(--iron); padding-top: 16px; }
-.mk-style-details > summary { cursor: pointer; font-weight: 500; min-height: 28px; }
-.mk-style-details > summary > .caption { margin-left: 12px; font-weight: 400; }
-.mk-style-tree button { border: 1px solid var(--iron); border-radius: var(--radius-card); background: transparent; color: var(--pearl); cursor: pointer; font: inherit; }
-.mk-style-tree button:hover:enabled { background: var(--graphite); }
-.mk-style-tree button[aria-pressed='true'] { border-color: var(--white); background: var(--graphite); }
-.mk-style-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-.mk-style-links > .caption:last-child { flex-basis: 100%; }
-.mk-style-links button { border: 0; background: transparent; color: var(--pearl); font: inherit; font-size: 13px; text-align: left; padding: 6px 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.mk-art-style button:disabled, .mk-art-style:disabled button { color: var(--ash); cursor: default; }
-.mk-art-style:disabled label { cursor: default; }
-.mk-style-inspect { display: flex; flex-wrap: wrap; gap: 20px; padding-top: 20px; }
-.mk-style-inspect figure { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; flex: 1 1 160px; }
-.mk-style-inspect figcaption { color: var(--fog); font-size: 12px; }
-.mk-style-whole, .mk-style-crop { display: block; width: 160px; height: 160px; background: #fff; border-radius: 6px; }
-.mk-style-whole { object-fit: contain; image-rendering: pixelated; }
-.mk-style-crop { overflow: hidden; position: relative; }
-.mk-style-crop img { position: absolute; width: 480px; height: 480px; max-width: none; left: -160px; top: 0; image-rendering: pixelated; }
-.mk-style-crop-cloth img { top: -160px; }
-.mk-style-inspect > p { flex-basis: 100%; }
-.mk-style-details.mk-art-style-prompt { padding: 14px 16px; border: 0; }
-
-@container (max-width: 740px) {
-  .mk-style-tree { flex-basis: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mk-style-tree > .eyebrow { grid-column: 1 / -1; }
-  .mk-style-catalog { flex-basis: 100%; }
-  .mk-art-style-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
-  .mk-style-details > summary > .caption { display: block; margin: 6px 0 0 18px; }
-}
-
-.mk-art-style-prompt .mono {
-  font-size: 12px;
-  color: var(--pearl);
-}
-
-.mk-art-style:disabled .mk-art-style-card,
-.mk-art-style:disabled .mk-art-style-none {
-  cursor: default;
-}
 
 .mk-option-text {
   display: flex;
@@ -398,362 +265,9 @@
   border: 1px solid var(--iron);
 }
 
-/* ── 뼈대 편집 (MakeTune.dc.html) ──────────────────── */
-
-.mk-tools {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.mk-advanced-tools {
-  flex: 1;
-  min-width: 0;
-}
-
-.mk-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mk-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mk-back .mk-num {
-  width: 56px;
-}
-
-.mk-fix-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  overflow: hidden;
-  white-space: nowrap;
-  font-size: 13px;
-  color: var(--fog);
-}
-
-.mk-fix-line[data-fix='true'] {
-  color: var(--white);
-}
-
-.mk-fix-text {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mk-fix-line > * {
-  flex-shrink: 0;
-}
-
-.mk-fix-line > .mk-fix-text {
-  flex-shrink: 1;
-}
-
-.mk-tool-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mk-tool-group + .mk-tool-group {
-  margin-left: 6px;
-  padding-left: 12px;
-  box-shadow: inset 1px 0 0 var(--graphite);
-}
-
-/* 조작법: a list over the bottom of the 3D screen, so opening it moves nothing. */
-.mk-stage-foot {
-  position: relative;
-}
-
-.mk-howto {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 5;
-  max-width: 440px;
-  padding: 10px 14px;
-  border-radius: var(--radius-card);
-  background: var(--charcoal);
-  color: var(--pearl);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.mk-howto ul {
-  margin: 0;
-  padding-left: 16px;
-}
-
-.mk-more > summary {
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--pearl);
-}
-
-.mk-more > * + * {
-  margin-top: 12px;
-}
-
-.mk-tool-said {
-  margin-top: -2px;
-}
-
-/* 삭제 / 삭제 (아래 뼈 2개 포함): the same width either way, so the buttons after it stay put. */
-.mk-toolbar .mk-delete {
-  min-width: 212px;
-  justify-content: center;
-}
-
-.mk-toolbar-sep {
-  width: 1px;
-  height: 24px;
-  margin: 0 4px;
-  background: var(--graphite);
-}
-
-.mk-pose-pick {
-  min-width: 150px;
-}
-
-.mk-pose-save {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mk-pose-save .input {
-  width: 160px;
-}
-
-.mk-toolbar-end {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.mk-tools-with-suggestion { flex-wrap: wrap; }
-.mk-weapon-suggestion { flex: 0 0 100%; margin: 0; }
-
-.mk-segments {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--charcoal);
-}
-
-.mk-editor {
-  /* The window height left under the editor's top (SkeletonEditor measures it; this is the first paint's guess). */
-  --mk-work-h: clamp(440px, calc(100vh - 460px), 900px);
-  container-type: inline-size;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.mk-stage3d {
-  flex: 1 1 480px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* The 3D screen, then 앞 / 옆 / 뒤 previews in a column of squares. */
-.mk-stage-row {
-  display: flex;
-  gap: 8px;
-  height: var(--mk-work-h);
-}
-
-.mk-stage-row > .mk-pane {
-  flex: 1 1 auto;
-}
-
-.mk-previews {
-  flex: none;
-  display: grid;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  width: calc((var(--mk-work-h) - 16px) / 3);
-}
-
-.mk-pane {
-  position: relative;
-  min-width: 0;
-  border-radius: var(--radius-stage);
-  background: var(--midnight);
-  overflow: hidden;
-}
-
-.mk-pane-label {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-  background: var(--obsidian);
-  font-size: 12px;
-  color: var(--white);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.mk-pane-label .caption {
-  white-space: pre;
-}
-
-/* A preview draws under its name, never behind it (a raised arm or a head reaches the top). */
-.mk-viewport-gl.mk-preview-gl {
-  top: 34px;
-}
-
-.mk-preview-gl ~ .mk-pane-label {
-  top: 6px;
-}
-
-.mk-viewport,
-.mk-viewport-gl {
-  position: absolute;
-  inset: 0;
-}
-
-.mk-viewport-gl canvas {
-  display: block;
-}
-
-.mk-viewport-gl:focus-visible {
-  outline: 2px solid var(--white);
-  outline-offset: -2px;
-  border-radius: var(--radius-stage);
-}
-
-.mk-views {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  background: var(--obsidian);
-}
-
-/* Under the view buttons, not beside them: a narrow 3D screen has no room for both on one line. */
-.mk-view-side {
-  position: absolute;
-  top: 48px;
-  left: 8px;
-}
-
-.mk-view-chip {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-  background: var(--obsidian);
-  font-size: 12px;
-  color: var(--fog);
-  white-space: nowrap;
-}
-
-.mk-nudges {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.mk-nudges .btn {
-  background: var(--obsidian);
-}
-
-/* Controls over the 3D screen stay smaller than the main toolbar. */
-.mk-compact .btn {
-  height: 32px;
-}
-
-.mk-compact .btn-icon {
-  width: 32px;
-}
-
-.mk-compact .btn-segment {
-  padding: 0 10px;
-}
-
-.mk-viewport-failed {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  color: var(--fog);
-}
-
-.mk-stage-foot {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-/* Two lines at most (the whole message is its title and is read out), so a long one cannot push the page into scrolling. */
-.mk-note {
-  flex: 1 1 auto;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  margin: 0;
-  color: var(--fog);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.mk-note[data-told='true'] {
-  color: var(--white);
-}
-
-.mk-inspector {
-  flex: 0 0 296px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: var(--mk-work-h);
-}
+/* ── 뼈대 편집 ──────────────────── */
 
 /* Too narrow for both side by side: the tabs go under the panes, full width. */
-@container (max-width: 800px) {
-  .mk-inspector {
-    flex-basis: 100%;
-  }
-}
-
-.mk-tabs {
-  align-self: stretch;
-}
-
-.mk-tabs .btn {
-  flex: 1 1 0;
-  justify-content: center;
-  min-width: 0;
-}
 
 .mk-manage-dialog {
   width: min(420px, calc(100vw - 32px));
@@ -793,38 +307,6 @@
 .room-publish-handoff .room-publish-compatibility .caption { flex: 1; min-width: 0; margin: 0; }
 .room-publish-handoff .room-publish-compatibility button { flex: none; }
 
-/* One tab at a time; a long one scrolls inside, not the page. */
-.mk-tab-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.mk-tab-panel[hidden] {
-  display: none;
-}
-
-/* 뼈 목록 sits above the tabs (2026-11-22): about two fifths of the column, the rest for the open tab. */
-/* It keeps its size (its title and hint line are never squeezed); the open tab below takes what is left and scrolls. */
-.mk-tree-box {
-  flex: 0 0 auto;
-}
-
-/* At least three rows, also in a short window. */
-.mk-tree-box .mk-tree {
-  min-height: 112px;
-  max-height: max(112px, calc(var(--mk-work-h) * 0.4));
-}
-
-.mk-tree-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-}
-
 .mk-side {
   display: flex;
   flex-direction: column;
@@ -832,191 +314,6 @@
   padding: 12px;
   border-radius: var(--radius-stage);
   background: var(--midnight);
-}
-
-.mk-side .mk-stick {
-  align-self: center;
-}
-
-.mk-group-box,
-.mk-plain {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.mk-plain legend {
-  padding: 0 0 4px;
-}
-
-.mk-inspect {
-  gap: 12px;
-}
-
-.mk-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.mk-parent {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mk-parent > span {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mk-parent > select {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.mk-tree {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 232px;
-  margin: 0;
-  padding: 4px;
-  overflow-y: auto;
-  list-style: none;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--charcoal);
-  background: var(--obsidian);
-}
-
-.mk-tree-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding-right: 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--pearl);
-  text-align: left;
-  cursor: pointer;
-}
-
-.mk-tree-row[aria-pressed='true'] {
-  background: var(--graphite);
-  color: var(--white);
-}
-
-.mk-tree-row[draggable='true'] {
-  cursor: grab;
-}
-
-/* 뼈 목록 끌기: rows it can go on are lit, the one under the pointer more; rows it cannot go on are dimmed. */
-.mk-tree-row[data-drop='ok'] {
-  background: var(--charcoal);
-  color: var(--white);
-}
-
-.mk-tree-row[data-drop='over'] {
-  background: var(--iron);
-  color: var(--white);
-}
-
-.mk-tree-row[data-drop='no'] {
-  opacity: 0.4;
-}
-
-.mk-row2,
-.mk-row3 {
-  display: grid;
-  gap: 8px;
-}
-
-.mk-row2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.mk-row3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.mk-num {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.mk-num > label {
-  font-size: 12px;
-  color: var(--pearl);
-}
-
-.mk-num .input {
-  width: 100%;
-  min-width: 0;
-}
-
-.mk-check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  cursor: pointer;
-}
-
-.mk-check input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--white);
-}
-
-.mk-fieldset:disabled .mk-check,
-.mk-check:has(input:disabled) {
-  color: var(--ash);
-  cursor: default;
-}
-
-.mk-body-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.mk-slider {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) 72px;
-  align-items: center;
-  gap: 8px;
-}
-
-.mk-slider > label {
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.mk-slider input[type='range'] {
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  accent-color: var(--white);
-}
-
-.mk-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* 기준 › 팔레트: a file button, then the colours as pickers. */
@@ -1232,12 +529,6 @@
   gap: 4px;
 }
 
-.mk-run {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .mk-attach {
   display: flex;
   flex-direction: column;
@@ -1268,24 +559,6 @@
   min-width: 0;
 }
 
-/* All views of an editable or failed split share the picture row and the space below it for the layer controls. */
-.review-result .mk-picture > .mk-parts-fixed {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) min(25%, 160px);
-  gap: 8px;
-}
-
-.mk-parts-fixed > .mk-layer-view,
-.mk-layer-view[data-layers='false'] { display: contents; }
-.mk-parts-fixed .mk-figure > figcaption {
-  order: 1;
-  flex: none;
-  /* The editable part picture's caption height: the picture stays put when a view falls back to a saved picture. */
-  block-size: 3.1em;
-  overflow: auto;
-}
-
 .mk-attach-row .mk-swatches {
   max-width: 240px;
 }
@@ -1314,87 +587,6 @@
   gap: 10px;
 }
 
-.mk-finish-note { margin: 0; }
-
-.mk-material-recheck {
-  flex: none;
-  display: grid;
-  grid-template-rows: 28px auto;
-  gap: 4px;
-}
-
-.mk-material-candidate-check { flex: none; }
-
-.mk-material-candidate-action {
-  flex: none;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 32px;
-}
-
-.mk-material-candidate-action > .btn { height: 32px; padding: 0 16px; font-weight: 600; }
-
-.light-views.mk-view-switch {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.mk-part-views {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.mk-view-purpose {
-  margin: 0;
-  line-height: 1.55;
-}
-
-/* 부위 고치기 (2026-11-18): the part being widened and its commands right above the picture. */
-.mk-edit-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.mk-edit-bar[data-inactive='true'] { visibility: hidden; }
-
-.mk-edit-bar .mk-canvas-tools {
-  align-items: center;
-  flex-wrap: nowrap;
-  min-block-size: 36px;
-  overflow: auto;
-}
-
-.mk-edit-bar .mk-canvas-tools .btn { flex: none; }
-
-.mk-edit-bar .mk-view-purpose {
-  block-size: 3.1em;
-  overflow: auto;
-}
-
-.mk-view-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
-}
-
-.mk-view-switch .btn {
-  min-width: 0;
-  padding-inline: 6px;
-}
-
-.mk-view-switch select {
-  grid-column: 1 / -1;
-  min-width: 0;
-  width: 100%;
-}
-
 .mk-picture,
 .mk-review-notes {
   display: flex;
@@ -1419,12 +611,6 @@
   overflow: auto;
 }
 
-.mk-canvas-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 @media (min-width: 1100px) {
   .mk-criteria {
     flex: 1;
@@ -1446,8 +632,7 @@
     gap: 16px;
   }
 
-  .mk-criteria-fields > *,
-  .mk-request-preview > .mk-run {
+  .mk-criteria-fields > * {
     flex-shrink: 0;
   }
 
@@ -1467,35 +652,9 @@
   margin: 0;
 }
 
-.mk-review-canvas .mk-img-stage {
-  align-items: flex-start;
-  justify-content: flex-start;
-  overflow: hidden;
-}
-
 /* The 관절 and 부위 stages never scroll: the camera alone places the picture (overflow: clip refuses even scripted scrolling). */
 .mk-img-stage[data-pan='true'] {
   overflow: clip;
-}
-
-.mk-zoom-badge {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  z-index: 1;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.55);
-  color: var(--pearl);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-/* 관절 view (ReviewCanvas, 2026-11-18): the wheel zooms, empty space pans a zoomed picture, the name shows on hover. */
-.mk-review-canvas .mk-canvas-tools {
-  align-items: center;
-  margin-bottom: 6px;
 }
 
 .mk-img-stage[data-pan='true'] {
@@ -1510,35 +669,6 @@
 .mk-img-stage[data-editing='true'],
 .mk-img-stage[data-editing='true']:active {
   cursor: crosshair;
-}
-
-.mk-joint-name {
-  fill: #f4f4f8;
-  stroke: #161622;
-  paint-order: stroke;
-  stroke-linejoin: round;
-  font-weight: 600;
-  user-select: none;
-}
-
-.mk-review-canvas svg {
-  flex: none;
-  margin: auto;
-  touch-action: none;
-}
-
-.mk-review-canvas [role='button'] {
-  cursor: grab;
-}
-
-.mk-review-canvas [role='button']:focus {
-  outline: none;
-  stroke: #ffe870;
-  stroke-width: calc(0.8 * var(--mk-unzoom, 1));
-}
-
-.mk-review-canvas [role='application']:focus {
-  outline: 2px solid var(--pearl);
 }
 
 /* 자세히's floating panel (Progress.tsx, 2026-11-17): one block per step, compact for the wide panel. */
@@ -1757,28 +887,7 @@
   grid-column: 1 / -1;
 }
 
-.mk-direction-checks li {
-  grid-template-columns: minmax(0, 1fr) 4.5em 9em;
-}
-
-.mk-direction-checks li > .badge {
-  justify-self: start;
-}
-
-.mk-direction-checks .check-detail {
-  grid-area: 2 / 1 / 3 / 3;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.mk-direction-editor {
-  grid-area: 1 / 3 / 3 / 4;
-  min-height: 2rem;
-}
-
 /* A caption that keeps its height whatever it says (the rows under it stay put); the whole text is its title. */
-.mk-lines-1,
 .mk-lines-2 {
   margin: 0;
   overflow: hidden;
@@ -1787,46 +896,9 @@
   -webkit-box-orient: vertical;
 }
 
-.mk-lines-1 {
-  height: 1.45em;
-  -webkit-line-clamp: 1;
-}
-
 .mk-lines-2 {
   height: calc(2 * 1.45em);
   -webkit-line-clamp: 2;
-}
-
-.mk-match {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.mk-check-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-/* A bone named in 확인: underlined words, pressed to pick it. */
-.mk-check-bone {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--white);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.mk-same {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* One line per file: name, path, folder button, in columns shared by the step's files. */
@@ -1841,311 +913,13 @@
   display: contents;
 }
 
-.mk-part-picture svg {
-  flex: none;
-  overflow: hidden;
-  image-rendering: pixelated;
-}
-
-.mk-part-picture[data-editable='true'] > figcaption {
-  block-size: 3.1em;
-  overflow: auto;
-}
-
-.mk-part-lasso-tools {
-  position: absolute;
-  left: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  box-sizing: border-box;
-  block-size: 32px;
-  max-inline-size: calc(100% - 8px);
-  padding-inline: 6px;
-  overflow: auto;
-  white-space: nowrap;
-  font-size: 12px;
-  border: 1px solid var(--iron);
-  border-radius: 8px;
-  background: var(--charcoal);
-  cursor: default;
-}
-
-.mk-part-lasso-tools select,
-.mk-part-lasso-tools .btn {
-  flex: none;
-  min-height: 0;
-  height: 24px;
-  padding-block: 0;
-  font-size: inherit;
-}
-
-.mk-part-name {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  white-space: nowrap;
-}
-
-.mk-part-name code {
-  color: var(--fog);
-  font: 12px var(--font-mono);
-}
-
-.read-bar .mk-part-label { font-weight: 600; }
-
-.mk-part-tip {
-  position: absolute;
-  left: 0;
-  box-sizing: border-box;
-  max-width: calc(100% - 8px);
-  padding: 3px 8px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--graphite);
-  color: var(--white);
-  font-size: 12px;
-  line-height: 18px;
-  pointer-events: none;
-}
-
-.mk-part-tip.mk-part-lasso-tip { background: #000; }
-
-.mk-part-controls,
-.mk-part-controls section,
-.mk-quality-list li {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mk-part-controls {
-  gap: 16px;
-  min-width: 0;
-}
-
-.mk-part-controls p {
-  margin: 0;
-  line-height: 1.6;
-}
-
-/* Reserve space before selection for a wrapped move, an erasure, and a hidden-color change. */
-.mk-part-controls .mk-move-preview {
-  display: grid;
-  min-block-size: 12rem;
-  grid-template-rows: auto minmax(min-content, 1fr) auto;
-}
-
-.mk-part-controls .mk-erase-preview {
-  display: grid;
-  min-block-size: 10rem;
-  grid-template-rows: minmax(min-content, 1fr) auto;
-}
-
-.mk-erase-preview .mk-move-preview-body {
-  display: flex;
-  flex-direction: column;
-}
-
-.mk-erase-preview .mk-move-preview-body > div {
-  margin-block-start: auto;
-}
-
-.mk-crumb-note {
-  block-size: 3.2em;
-  overflow: auto;
-}
-
-.mk-part-move-note {
-  block-size: 3.2em;
-  margin: 0;
-  line-height: 1.6;
-  overflow: auto;
-}
-
-.mk-part-legend {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.mk-part-legend .btn {
-  width: 100%;
-  justify-content: flex-start;
-  padding-inline: 6px;
-}
-
-.mk-part-swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  flex-shrink: 0;
-}
-
-.mk-part-flag {
-  margin-left: auto;
-  color: #ff8fd8;
-  font-size: 11px;
-}
-
-/* 겹쳐 보기 (2026-11-23): the picture of checked parts, then the check list by side. The list sits under the picture, so
-   checking a part never moves the picture. */
-.mk-layer-view {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mk-layer-controls { display: contents; }
-.mk-parts-fixed .mk-layer-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: auto;
-}
-
-.mk-layer-controls > p {
-  margin: 0;
-}
-
-.mk-layer-fill {
-  min-height: 0;
-  margin-left: 8px;
-}
-
-.mk-layer-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.mk-layer-groups h4 {
-  margin: 0 0 4px;
-  font-weight: 600;
-}
-
-.mk-layer-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.mk-layer-list li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.mk-layer-list .mk-check {
-  flex: 1;
-  min-width: 0;
-  min-height: 28px;
-  gap: 6px;
-}
-
-.mk-layer-name {
-  white-space: nowrap;
-}
-
-.mk-layer-count {
-  margin-left: auto;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.mk-part-rotation {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mk-part-rotation p {
-  margin: 0;
-}
-
-.mk-quality-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.mk-item-output { display: grid; gap: 8px; width: 100%; min-width: 0; }
-.mk-item-output svg { overflow: visible; flex-shrink: 0; }
-.mk-weapon-output { overflow-y: auto; }
-.mk-weapon-output > * { flex-shrink: 0; }
-.mk-weapon-poses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.mk-weapon-poses svg { max-width: 100%; height: auto; overflow: hidden; }
-.review-result .mk-picture .mk-weapon-output .mk-img-stage {
-  flex: none;
-  min-width: 0;
-  min-height: 96px;
-  overflow: hidden;
-}
-.review-result .mk-picture .mk-weapon-output > .mk-figure { flex: none; }
-.review-result .mk-picture .mk-weapon-output > .mk-figure > .mk-img-stage { padding: 8px; }
-.mk-weapon-grip { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.mk-weapon-grip > p { margin: 0; }
-.mk-weapon-grip > .btn { flex-shrink: 0; }
-.mk-weapon-edit-slot { min-height: 40px; }
-.mk-weapon-scale { display: grid; gap: 8px; }
-.mk-weapon-scale > p, .mk-weapon-scale-note { margin: 0; }
-.mk-weapon-scale-views { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 8px; }
-.review-result .mk-picture .mk-weapon-output .mk-weapon-scale .mk-img-stage {
-  flex: 1 0 auto;
-  padding: 8px;
-}
-.mk-weapon-scale img { display: block; max-width: none; margin-inline: auto; image-rendering: pixelated; }
-.mk-weapon-scale-empty { display: block; text-align: center; color: #dedee8; }
-.mk-img-stage[data-backdrop='light'] .mk-weapon-scale-empty { color: #454551; }
-.mk-item-output [role="button"]:focus { outline: 1px solid currentColor; }
-
-.mk-material-output { display: flex; flex-direction: column; flex: 1; gap: 8px; min-width: 0; min-height: 0; width: 100%; }
-.mk-material-output > :not(.mk-material-canvas) { flex-shrink: 0; }
-.mk-material-output > details { max-height: 120px; overflow-y: auto; }
-.mk-material-output .mk-view-switch { display: flex; justify-content: center; }
-.mk-material-choice { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.mk-material-choice .input { width: auto; min-width: 160px; }
-.mk-material-canvas { display: flex; flex: none; min-height: 160px; align-items: center; justify-content: center; height: clamp(180px, calc(100vh - 680px), 332px); }
-.mk-material-canvas > svg { width: 100%; height: 100%; image-rendering: pixelated; }
-.mk-material-marker { stroke-width: 3px; }
-.mk-material-canvas [role="button"]:focus { outline: none; }
-.mk-material-canvas [role="button"]:focus .mk-material-marker { stroke: #fff; stroke-width: 5px; stroke-dasharray: 2 2; }
-.mk-material-selection { display: flex; align-items: center; justify-content: space-between; min-height: 32px; gap: 8px; }
-
 .mk-output-controls { display: flex; align-items: center; gap: 8px; }
 .mk-output-controls:empty { display: none; }
-.mk-prop-preview { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.mk-prop-preview svg { align-self: center; max-width: 100%; }
-.mk-prop-preview image { image-rendering: pixelated; }
 @media (max-width: 1099px) {
   .mk-criteria-fields, .mk-request-preview { display: flex; flex-direction: column; gap: 16px; }
 }
 
-.mk-tileset-guide { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
-.mk-tileset-guide svg { width: 100%; height: 100%; min-height: 0; max-height: 420px; }
 .mk-tileset-problems { min-height: 24px; max-height: 48px; overflow-y: auto; color: var(--danger); }
-.mk-tileset-material { image-rendering: pixelated; width: 48px; height: 48px; object-fit: contain; }
-.mk-tileset-attachment > svg, .mk-tileset-attachment > img { width: 120px; height: 100px; object-fit: contain; image-rendering: pixelated; }
-.mk-tileset-output { display: flex; flex: 1; flex-direction: column; gap: 8px; width: 100%; min-height: 0; min-width: 0; }
-.mk-tileset-output > :not(.mk-tileset-canvas) { flex-shrink: 0; }
-.mk-tileset-output > details { max-height: 120px; overflow-y: auto; }
-.mk-tileset-output .mk-view-switch { display: flex; justify-content: center; }
-.mk-tileset-canvas { flex: none; min-height: 220px; height: clamp(240px, calc(100vh - 620px), 400px); }
-.mk-tileset-canvas > svg { width: 100%; height: 100%; image-rendering: pixelated; }
-.mk-tileset-canvas [role="button"]:focus { outline: none; stroke: white; stroke-width: 3px; stroke-dasharray: 3 2; }
 .mk-map-assets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr)); gap: 4px; max-height: 184px; overflow-y: auto; }
 .mk-map-asset { display: grid; grid-template-columns: auto 36px minmax(0, 1fr); align-items: center; gap: 6px; height: 56px; padding: 4px 6px; border-radius: var(--radius-card); background: var(--charcoal); cursor: pointer; }
 .mk-map-asset > img { grid-column: 2; width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; }
@@ -2247,31 +1021,6 @@
   pointer-events: none;
 }
 
-/* 뼈대 편집기 색 구분 (2026-11-22): the bone's colour beside its row, its name beside it in the 3D screen. */
-.mk-bone-swatch {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-pill);
-}
-
-.mk-bone-label {
-  position: absolute;
-  transform: translate(-50%, -150%);
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(11, 15, 21, 0.85);
-  color: var(--pearl);
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.mk-bone-label[data-picked='true'] {
-  color: var(--white);
-  font-weight: 600;
-}
-
 .mk-redo-from { display: flex; flex-wrap: wrap; gap: 2px; }
 .mk-redo-from .btn { padding-inline: 7px; }
 
@@ -2291,16 +1040,6 @@
 .mk-check-issues ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: var(--pearl); }
 .mk-check-issues summary { cursor: pointer; color: var(--pearl); }
 .mk-issue-swatch { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 6px; vertical-align: -0.05em; border-radius: 2px; }
-.mk-tileset-issues { display: flex; flex-direction: column; gap: var(--space-2); }
-/* U2 review P3-3: the tile line and hidden copies of every tile's line share one cell; it is as tall as the longest. */
-.mk-tile-line { display: grid; }
-.mk-tile-line > * { grid-area: 1 / 1; }
-.mk-tile-sizer { visibility: hidden; pointer-events: none; }
-
-.mk-wall-room figcaption { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.mk-wall-room figcaption > span { display: flex; }
-.mk-picture .mk-wall-room .mk-img-stage { display: block; overflow: auto; padding: var(--space-2); }
-.mk-wall-room img { display: block; margin-inline: auto; max-width: none; max-height: none; image-rendering: pixelated; }
 .mk-wall-pieces, .mk-wall-outline { font-size: var(--text-sm); margin-block: var(--space-2); }
 .mk-wall-pieces summary, .mk-wall-outline summary { cursor: pointer; }
 .mk-candidate .mk-wall-outline { align-self: stretch; }
@@ -2322,59 +1061,12 @@
 .mk-registration-pictures figure { display: grid; justify-items: center; gap: 4px; margin: 0; text-align: center; }
 .mk-registration-pictures img { width: 100%; height: 88px; object-fit: contain; image-rendering: pixelated; background: var(--midnight); }
 
-.mk-tileset-weights { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-.mk-tileset-weights label { display: grid; grid-template-columns: 36px auto; align-items: center; gap: 4px; }
-.mk-tileset-weights label svg { grid-row: span 2; width: 36px; height: 36px; image-rendering: pixelated; }
-.mk-tileset-weights input { width: 88px; }
-
-.screen-head:has(.mk-basis-confirm) {
-  height: auto;
-  min-height: 72px;
-  padding-block: 8px;
-}
-
-.mk-basis-confirm {
-  display: grid;
-  gap: 6px;
-  justify-items: end;
-  max-width: min(57vw, 520px);
-}
-
 .mk-basis-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.mk-picture .mk-split-comparison { min-width: 0; }
-.mk-split-comparison .mk-canvas-tools { align-items: center; min-height: 28px; margin-bottom: var(--space-2); }
-.mk-split-zoom { margin-left: auto; }
-.mk-picture .mk-split-stage {
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-.mk-split-stage:active { cursor: grabbing; }
-.mk-split-layer { position: absolute; inset: 0; pointer-events: none; }
-.mk-split-stage img { position: absolute; display: block; max-width: none; image-rendering: pixelated; pointer-events: none; }
-.mk-split-stage[data-view='silhouette'][data-backdrop='light'] img[data-pixel='true'] { filter: brightness(0); }
-.mk-split-stage[data-view='silhouette'][data-backdrop='dark'] img[data-pixel='true'] { filter: brightness(0) invert(1); }
-.mk-split-stage[data-view='gray'] img[data-pixel='true'] { filter: grayscale(1); }
-.mk-split-label {
-  position: absolute;
-  top: var(--space-2);
-  left: var(--space-2);
-  padding: 2px 6px;
-  border-radius: var(--radius-key);
-  background: var(--midnight);
-  color: #fff;
-  font-size: var(--text-sm);
-  pointer-events: none;
-}
-.mk-split-label-right { left: auto; right: var(--space-2); }
 .mk-split-divider {
   position: absolute;
   inset-block: 0;
@@ -2403,50 +1095,6 @@
 }
 .mk-split-divider[data-actual] > span { align-self: end; margin-bottom: var(--space-2); }
 .mk-split-divider:focus-visible > span { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mk-split-warnings-title { margin: 0 0 var(--space-2); }
-.mk-split-warnings { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
-.mk-split-warning-location { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
-.mk-split-warnings p { margin: 2px 0 0; }
-.mk-split-patches { position: absolute; pointer-events: none; }
-
-.mk-tileset-output .mk-view-switch, .mk-tile-tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.mk-tile-tools { align-items: center; justify-content: center; min-width: 0; }
-.mk-tile-view-tools { min-height: 34px; }
-.mk-tileset-brush { display: grid; gap: 8px; min-width: 0; }
-.mk-tileset-brush p, .mk-tile-dialog p { margin: 0; }
-.mk-tileset-brush-stage {
-  min-width: 0;
-  height: clamp(240px, 54vh, 512px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--ink);
-  border-radius: var(--radius-card);
-}
-.mk-tileset-brush-stage > p { padding: 12px; }
-.mk-tileset-brush-board, .mk-tile-pair { position: relative; margin: auto; }
-.mk-tileset-brush-board { cursor: crosshair; touch-action: none; }
-.mk-tileset-brush-board[data-inspect='true'] { cursor: pointer; }
-.mk-tileset-brush-board:focus-visible { outline: 2px solid var(--pearl); outline-offset: -2px; }
-.mk-tileset-brush-board > *, .mk-tile-pair > * { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-.mk-tileset-brush-board svg, .mk-tile-pair svg { pointer-events: none; }
-.mk-tileset-brush-board polygon { fill: none; stroke: rgb(25 30 38 / 68%); stroke-width: 0.75; }
-.mk-tileset-brush-board [data-failed='true'] polygon { stroke: #ff4747; stroke-width: 2; }
-.mk-tileset-brush-board [data-failed='true'] circle { fill: #ff4747; stroke: #251924; stroke-width: 1; }
-.mk-tileset-brush-board:focus-visible polygon[data-focus='true'] { stroke: #fff; stroke-width: 2; stroke-dasharray: 3 2; }
-.mk-brush-info { min-height: 2.8em; }
-.mk-tile-mask-lower { fill: rgb(22 108 220 / 50%); }
-.mk-tile-seam-failure { fill: none; stroke: #ff4747; stroke-width: 2; stroke-linecap: round; }
-.mk-tile-mask-failure { fill: rgb(255 56 144 / 90%); }
-.mk-tile-mask-guide polyline { fill: none; stroke: white; stroke-width: 1; stroke-dasharray: 3 2; }
-.mk-tile-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
-.mk-tile-dialog[open] { display: grid; gap: 10px; }
-.mk-tile-dialog-head, .mk-tile-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.mk-tile-dialog-head h3 { margin: 0; }
-.mk-tile-neighbour { display: flex; gap: 8px; align-items: center; }
-.mk-tile-neighbour select { width: auto; max-width: 75%; }
-.mk-tile-dialog-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.mk-tile-dialog-pictures figure { min-width: 0; overflow: auto; margin: 0; padding: 8px; text-align: center; background: var(--ink); border-radius: var(--radius-card); }
-.mk-tile-dialog-pictures figcaption { margin-bottom: 6px; }
 
 .mk-human-check > ul {
   display: grid;
@@ -2472,10 +1120,3 @@
 .mk-human-check-redo-note > p { grid-area: 1 / 1; }
 .mk-human-check-redo-note > [aria-hidden="true"] { visibility: hidden; }
 .mk-saved-decision { white-space: pre-wrap; }
-
-.mk-character-scale .na-height-figures {
-  background-repeat: repeat-x;
-  background-position: center bottom;
-  image-rendering: pixelated;
-  box-sizing: border-box;
-}

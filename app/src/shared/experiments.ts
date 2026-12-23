@@ -10,7 +10,6 @@ import type { GymFailure, WiringCheck, WiringInput, WiringStart } from './contra
 import type { CombatScene } from './combat'
 
 export type ExperimentKind = 'staging' | 'logic' | 'wiring'
-export const KIND_LABEL: Record<ExperimentKind, string> = { staging: '연출', logic: '로직', wiring: '전투 잇기' }
 
 export interface ExperimentRequest {
   /** 원하는 느낌 / 결과. */
@@ -177,7 +176,7 @@ export function checkResult(input: AttemptInput, value: unknown): { result: Atte
 }
 
 /**
- * Staging experiments change skill values only (M35c): every effect of a result is the one its attempt started with.
+ * Staging experiments change skill values only: every effect of a result is the one its attempt started with.
  * Effects are made and changed in aixel. Returns why a result is refused, or null.
  */
 export function changedEffects(start: readonly EffectFile[], result: readonly EffectFile[]): string | null {

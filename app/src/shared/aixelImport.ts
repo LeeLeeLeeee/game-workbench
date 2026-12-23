@@ -98,14 +98,14 @@ export interface AixelLibraryEntry {
   exportedAt: string | null
   thumbnail: AixelImageRef | null
   /**
-   * M53: a value or layer effect with no sheet picture, or a 스킬 그림 묶음's effect, drawn in the list the way the
+   * A value or layer effect with no sheet picture, or a 스킬 그림 묶음's effect, drawn in the list the way the
    * asset list draws effects. `sheets` maps the effect's sheet file names to absolute paths in the bundle.
    */
   effect?: { file: EffectFile; sheets: Record<string, string> }
   formatWarning?: string
-  /** W99 g3 (B14): a wall set's 「높이 옆면 가능 · 한 단 Npx」 or 「높이 옆면 못 씀 · …」 (none for top-down sets). */
+  /** A wall set's 「높이 옆면 가능 · 한 단 Npx」 or 「높이 옆면 못 씀 · …」 (none for top-down sets). */
   heightFaces?: string
-  /** W93 review 6: a wall set whose format differs from the make settings (`formatWarning`) but fits an existing room. */
+  /** A wall set whose format differs from the make settings (`formatWarning`) but fits an existing room. */
   fitsRoom?: true
   status: AixelEntryStatus
   /** Korean sentence when status is older or blocked, e.g. 다른 라이브러리에서 들인 같은 ID. */
@@ -128,7 +128,7 @@ export interface AixelLibraryEntry {
   /** 1-6: an effect that a listed 스킬 그림 묶음 carries; importing that set installs it too. */
   partOf?: { assetId: string; name: string }
   /**
-   * B08 (W99): a cell of an aixel 문틀 벌, which aixel sends one prop bundle per cell (`export.json.doorSet.assetId`). `name`
+   * A cell of an aixel 문틀 벌, which aixel sends one prop bundle per cell (`export.json.doorSet.assetId`). `name`
    * is the set's name, the bundle name before 「 · 」.
    */
   doorSet?: { assetId: string; name: string }
@@ -203,7 +203,7 @@ export interface AixelMotionPair {
   bundleFrames: number | null
   /**
    * Old (game) frame index → new (bundle) frame index or null when the frame is gone. 0-based.
-   * M3: same index = same frame (bundle v1 has no frame ids; they come in M4). null when the core cannot tell.
+   * Same index = same frame (bundle v1 has no frame ids; they come in M4). null when the core cannot tell.
    */
   frameMap: (number | null)[] | null
 }
@@ -238,9 +238,9 @@ export type AixelImportChoice =
       pixels: AixelPixelCounts | null
       related?: string[]
       wallSet?: true
-      propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number; /** W159: it comes or came with state pictures. */ states?: true }
+      propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number; /** It comes or came with state pictures. */ states?: true }
       effectLayers?: true
-      /** M41: a moving tileset is chosen as one group. `bundleMoves` = the arriving version has water cuts. */
+      /** A moving tileset is chosen as one group. `bundleMoves` = the arriving version has water cuts. */
       tileMotion?: { picturesEdited: boolean; bundleMoves: boolean; metadataChanged: boolean; deletedMotionFiles: number; deletesVariants: boolean }
       keepGameDisabledReason?: string
     }
@@ -474,12 +474,12 @@ export interface AixelPaletteChoices {
   unreadable: string[]
   /** The linked palette's state; null when the game palette is not an aixel copy. */
   linked: null | { paletteId: string; name: string | null; version: number; latest: number | null; changedColors: number }
-  /** W99 g1 review 7: the profile, not written by itself, still names another palette reference than the settings. */
+  /** The profile, not written by itself, still names another palette reference than the settings. */
   unwritten: boolean
 }
 
 /**
- * B01·B02 (W99): what is wrong with the game's aixel palette reference in the linked library: the palette is not there,
+ * What is wrong with the game's aixel palette reference in the linked library: the palette is not there,
  * or only older versions are (the game copy is of a later one). null when it fits: the same version, or a newer one
  * (「게임 팔레트 갱신」).
  */
@@ -546,7 +546,7 @@ export type AixelStyleUse =
 export interface AixelGameProfile {
   schemaVersion: 1
   gameId: string
-  /** The game's name as the app shows it (선택 칸, M42). */
+  /** The game's name as the app shows it (선택 칸). */
   name?: string
   /** The game folder's leaf name, used for display when name is absent. */
   folderName?: string
@@ -562,7 +562,7 @@ export interface AixelGameProfile {
   /** 게임 화풍: the saved style version new assets start from; null when 「고르지 않음」, absent when never set. */
   styleRef?: { styleId: string; version: number } | null
   referenceHeight: number | null
-  /** The game screen's height in pixels from project.godot (W154 D2); absent when the game does not set it. */
+  /** The game screen's height in pixels from project.godot; absent when the game does not set it. */
   screenHeight?: number
   /** PNG paths relative to the profile file's folder. */
   characters: { name: string; file: string }[]
@@ -570,7 +570,7 @@ export interface AixelGameProfile {
 }
 
 export type AixelProfileWrite =
-  /** `paletteProblem` (B01·B02, W99): the profile names a palette the library lacks (`paletteRefProblem`). */
+  /** `paletteProblem`: the profile names a palette the library lacks (`paletteRefProblem`). */
   | { status: 'written'; path: string; version: number; paletteProblem?: string }
   /** Same content and display metadata as the file already there. */
   | { status: 'unchanged'; path: string; version: number; paletteProblem?: string }

@@ -1,4 +1,4 @@
-// 스킬 경로 안내선 (SkillPathLink)이 쓰는 경로 판 읽기와 놓는 자리 입력. 경로는 aixel에서 그립니다(M33e, M35c);
+// 스킬 경로 안내선 (SkillPathLink)이 쓰는 경로 판 읽기와 놓는 자리 입력. 경로는 aixel에서 그립니다;
 // game-workbench는 저장된 경로 판을 읽어 스킬 무대에 놓기만 합니다.
 import { useEffect, useId, useState } from 'react'
 import { pathGameView, pathScale, type PathListing, type PathPlacement, type PathRevision, type PathView } from '../../../shared/paths'

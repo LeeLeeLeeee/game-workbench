@@ -7,7 +7,7 @@
   border-radius: 4px;
   padding: 4px 6px;
 }
-.room-controls, .room-create { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.room-create { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .room-create-screen {
   width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   color: var(--white); background: var(--charcoal);
@@ -18,14 +18,11 @@
 .room-message { padding: 12px 16px; }
 .room-saved-preview { max-width: 100%; image-rendering: pixelated; }
 .room-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr) 200px; grid-template-rows: minmax(0, 1fr); }
-.room-tools, .room-side { min-height: 0; padding: 12px; display: flex; gap: 8px; flex-direction: column; }
+.room-tools { min-height: 0; padding: 12px; display: flex; gap: 8px; flex-direction: column; }
 .room-tools { border-right: 1px solid var(--graphite); overflow: auto; scrollbar-gutter: stable; }
-.room-side { border-left: 1px solid var(--graphite); }
-.room-tools h2, .room-side h2 { margin: 0; font-size: 13px; }
-.room-side p { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
-.room-props, .room-game, .room-links { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.room-tools h2 { margin: 0; font-size: 13px; }
+.room-props, .room-links { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .room-props { flex: 1; min-height: 0; overflow: auto; }
-.room-game { flex: 0 0 155px; padding-top: 10px; border-top: 1px solid var(--graphite); overflow: auto; }
 .room-conflicts { flex: 0 1 50%; min-height: 0; overflow: auto; }
 .room-conflicts ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .room-conflicts li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--graphite); }
@@ -34,16 +31,6 @@
 .room-terrain-motion { grid-column: 1 / -1; }
 .room-terrain button { height: auto; min-height: 28px; justify-content: flex-start; text-align: left; }
 .room-terrain-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.room-terrain .room-terrain-side {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
-  grid-template-rows: minmax(13px, auto) 12px;
-  align-content: center;
-  gap: 0 4px;
-  padding-inline: 6px;
-  line-height: 13px;
-  text-align: left;
-}
 .room-terrain-label { display: grid; gap: 2px; font-size: 12px; }
 .room-terrain-label input { min-width: 0; text-overflow: ellipsis; }
 .room-props button { flex: none; display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
@@ -63,10 +50,9 @@
 .room-screen button[aria-pressed="true"] { border-color: var(--fog); background: var(--graphite); }
 
 @media (max-width: 1100px) {
-  .room-tools, .room-side { padding: 8px; }
+  .room-tools { padding: 8px; }
 }
-.room-assets, .room-fields { display: grid; gap: 6px; }
-.room-assets button { justify-content: flex-start; }
+.room-fields { display: grid; gap: 6px; }
 .room-fields label { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .room-fields input:not([type="checkbox"]), .room-fields select {
   min-width: 0;
@@ -98,26 +84,17 @@
   background: currentColor;
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%, 50% 0, 50% 12%, 12% 50%, 50% 88%, 88% 50%, 50% 12%);
 }
-.room-side { overflow: auto; }
 .room-props { flex: 1 0 100px; }
 
 .room-screen .screen-head-status[data-wrap] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.room-screen .screen-head-actions, .room-publish, .room-scene-actions { display: flex; align-items: center; gap: 8px; }
+.room-screen .screen-head-actions { display: flex; align-items: center; gap: 8px; }
 .room-screen .screen-head-actions { flex: 0 1 auto; min-width: 0; justify-content: flex-end; }
-.room-publish { min-width: 0; justify-content: flex-end; font-size: 12px; }
-.room-publish > button { flex: none; }
-.room-publish-notes { min-width: 0; max-width: min(36vw, 420px); max-height: 56px; overflow: auto; overflow-wrap: anywhere; }
-.room-publish-notes p { margin: 0; }
-.room-scene-actions { flex: none; flex-wrap: wrap; padding: 6px 16px; border-bottom: 1px solid var(--graphite); font-size: 12px; }
-.room-scene-actions h2 { font-size: inherit; margin: 0; }
 .room-create p { margin: 0; }
 .room-create small { display: block; margin-top: 4px; color: var(--fog); }
 .room-create input[aria-invalid="true"] { border-color: #ff9a93; }
-.room-create [role="alert"], .room-scene-actions [role="alert"] { color: #ff9a93; }
+.room-create [role="alert"] { color: #ff9a93; }
 .room-stage-column { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .room-stage { flex: 1; }
-.room-stage-hint { margin: 0; padding: 6px 10px; border-top: 1px solid var(--graphite); font-size: 12px; }
-.room-stage-hint span { color: var(--fog); }
 .room-height-guide-label {
   position: absolute;
   top: -8px;
@@ -129,8 +106,6 @@
   white-space: nowrap;
 }
 .room-tool-hint { color: var(--fog); }
-.room-height-hint, .room-height-warning { display: block; }
-.room-stage-hint .room-height-warning { color: #ffae75; }
 .room-height-guide {
   position: absolute;
   width: 8px;
@@ -147,12 +122,9 @@
 .room-overlay:focus-visible { outline: 2px solid var(--fog); outline-offset: 2px; }
 .room-height-notice { white-space: normal; max-width: 100%; }
 .room-screen .read-bar { min-height: 36px; height: auto; flex-wrap: wrap; gap: 6px 12px; padding-block: 3px; }
-.room-shortcuts { margin: 0; padding: 4px 16px; font-size: 12px; }
 .room-read-cell { max-width: 260px; }
 .room-publish-dialog ul { margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
 .room-publish-warning { color: #ffae75; }
-.room-wall-fallbacks { display: grid; gap: 4px; }
-.room-wall-fallbacks button { height: auto; min-height: 28px; padding-block: 4px; white-space: normal; }
 
 .room-stair-directions { display: flex; flex-wrap: wrap; gap: 4px; }
 .room-stair-directions button { white-space: nowrap; }
@@ -222,7 +194,6 @@
 .room-resize-history { padding: 8px 12px; max-block-size: 24vh; overflow-y: auto; }
 .room-resize-history h2 { margin: 6px 0 0; font-size: 13px; }
 .room-resize-history .room-resize-notice { padding-inline: 0; }
-.room-hidden-layer { min-height: 1lh; margin: 0; padding: 0 10px; color: #ffae75; font-size: 12px; }
 
 .room-doodle-import p { margin: 0; overflow-wrap: anywhere; }
 .room-doodle-import { display: grid; gap: 6px; }
@@ -256,18 +227,17 @@ button.room-order-handle:disabled { cursor: default; opacity: 0.5; }
 button.room-order-handle:focus-visible { outline: 1px solid var(--fog); outline-offset: -1px; }
 .room-order-fixed { grid-column: 2 / -1; }
 .room-order-notice { word-break: keep-all; overflow-wrap: break-word; }
-/* W84 리뷰: a long terrain name stays on one line in the layer list (the whole name in its title), so rows keep one height. */
+/* A long terrain name stays on one line in the layer list (the whole name in its title), so rows keep one height. */
 .room-terrain-order > button { min-width: 0; }
-.room-terrain-order .room-terrain-side { grid-template-rows: auto; }
 .room-terrain-order .room-terrain-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* W84: 등록 미리보기 sits over the bottom of the stage instead of above the tool bar, so the bar never moves. */
+/* 등록 미리보기 sits over the bottom of the stage instead of above the tool bar, so the bar never moves. */
 .room-stage-panel {
   position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 12px; max-height: 60%; overflow: auto;
   border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal);
 }
 .room-stage-panel-head { display: flex; flex: 1 0 100%; justify-content: space-between; align-items: center; gap: 8px; }
 .room-stage-panel-head h2 { margin: 0; font-size: 13px; }
-/* W84 리뷰: the notes over the stage in one row that wraps on a narrow stage, so they never cover each other.
+/* The notes over the stage in one row that wraps on a narrow stage, so they never cover each other.
    Pointers pass through to the stage everywhere but the buttons. */
 .room-stage-notes {
   position: absolute; z-index: 4; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; align-items: flex-start;
@@ -276,7 +246,7 @@ button.room-order-handle:focus-visible { outline: 1px solid var(--fog); outline-
 .room-stage-notes-left { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: 100%; }
 .room-stage-notes .room-stage-note { position: static; max-width: 100%; }
 .room-stage-notes .room-stage-note-right { margin-left: auto; }
-/* W84: 「층으로 겹쳐 그리기」 over the stage, under the tool note when there is one. */
+/* 「층으로 겹쳐 그리기」 over the stage, under the tool note when there is one. */
 .room-stage-offer {
   display: flex; align-items: center; gap: 8px; max-width: 100%;
   padding: 3px 4px 3px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.86); color: var(--white); font-size: 12px; font-weight: 600;

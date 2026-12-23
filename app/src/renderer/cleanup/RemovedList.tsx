@@ -21,7 +21,7 @@ export function useRemovedAssets(gameId: string) {
   return { view, error, load, count: (view?.items.length ?? 0) + (view?.unread.length ?? 0) }
 }
 
-/** 게임에서 뺀 것 (W184): each goes back whole. Nothing here deletes one for good. */
+/** 게임에서 뺀 것: each goes back whole. Nothing here deletes one for good. */
 export function RemovedList({ gameId, removed: { view, error, load } }: { gameId: string; removed: ReturnType<typeof useRemovedAssets> }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; problem: boolean } | null>(null)

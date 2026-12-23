@@ -1,12 +1,12 @@
 import type { AgentRunView } from './agents'
 import type { CombatProgressEvent } from './combat'
 import type { GameExportUpdate } from './gameExport'
-import type { EventsApi, WorkbenchMethods } from './contracts/api'
+import type { EventsApi, WorkbenchApi } from './contracts/api'
 import type { AppControlRequest, ChangedEvent, GymPlayEndedEvent, GymProgressEvent } from './types'
 
 
 /** Event methods of WorkbenchApi; every other method is an invoke channel. */
-export type InvokeMethod = Exclude<keyof WorkbenchMethods, keyof EventsApi>
+export type InvokeMethod = Exclude<keyof WorkbenchApi, keyof EventsApi>
 
 /** ipcMain.handle / ipcRenderer.invoke channel per WorkbenchApi method. Arguments are passed through in order. */
 export const IPC = {
@@ -122,7 +122,6 @@ export const IPC = {
   makerRoomBackgrounds: 'wb:maker-room-backgrounds',
   makerRoomLinkedIds: 'wb:maker-room-linked-ids',
   makerRoomDraft: 'wb:maker-room-draft',
-  makerRoomScene: 'wb:maker-room-scene',
   makerRoomAcknowledgeResize: 'wb:maker-room-acknowledge-resize',
   makerRoomPublish: 'wb:maker-room-publish',
   makerRoomVersionSave: 'wb:maker-room-version-save',
@@ -184,7 +183,6 @@ export const IPC = {
   getSound: 'wb:get-sound',
   saveSound: 'wb:save-sound',
   effectBakeStatus: 'wb:effect-bake-status',
-  bakeEffect: 'wb:bake-effect',
   createSkill: 'wb:create-skill',
   roomPlayerAttack: 'wb:room-player-attack',
   createRoomPlayerAttack: 'wb:create-room-player-attack',
@@ -199,8 +197,6 @@ export const IPC = {
   saveExperimentRequest: 'wb:save-experiment-request',
   addExperimentFeedback: 'wb:add-experiment-feedback',
   setExperimentVerdict: 'wb:set-experiment-verdict',
-  updateExperiment: 'wb:update-experiment',
-  duplicateExperiment: 'wb:duplicate-experiment',
   applyExperimentAttempt: 'wb:apply-experiment-attempt',
   adoptExperimentAttempt: 'wb:adopt-experiment-attempt',
   agentRunStart: 'wb:agent-run-start',
@@ -290,5 +286,5 @@ export interface EventPayloads {
 export type EventChannel = keyof EventPayloads
 
 /** Parameters / resolved return type of an invoke method, for typed ipcMain.handle wrappers. */
-export type InvokeArgs<M extends InvokeMethod> = Parameters<WorkbenchMethods[M]>
-export type InvokeResult<M extends InvokeMethod> = Awaited<ReturnType<WorkbenchMethods[M]>>
+export type InvokeArgs<M extends InvokeMethod> = Parameters<WorkbenchApi[M]>
+export type InvokeResult<M extends InvokeMethod> = Awaited<ReturnType<WorkbenchApi[M]>>

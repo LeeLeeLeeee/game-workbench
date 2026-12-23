@@ -13,7 +13,7 @@ export function paletteUseText(result: Extract<AixelPaletteUse, { ok: true }>, u
 }
 
 /**
- * No library, or one that cannot be read: link one, and (W99 g1 review 8) let go of a palette reference the settings still
+ * No library, or one that cannot be read: link one, and let go of a palette reference the settings still
  * hold, keeping the .gpl copy.
  */
 export function AixelPaletteNoLibrary({ why, linked, disabled, busy, message, onLink, onUnlink }: {
@@ -44,7 +44,7 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed, onLinkLibr
   /** Re-reads the settings so the swatches show the new copy. */
   onUsed: () => Promise<void>
   onLinkLibrary: () => Promise<string | null>
-  /** 「게임 프로필 지금 쓰기」 when the profile is not written by itself (W99 g1 review 7); returns the line to show. */
+  /** 「게임 프로필 지금 쓰기」 when the profile is not written by itself; returns the line to show. */
   onWriteProfile: () => Promise<string>
 }) {
   const writesNotice = useId()
@@ -77,7 +77,7 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed, onLinkLibr
     }
   }
 
-  /** B01 (W99): the game keeps its .gpl colours; aixel then uses them as the profile's colours. */
+  /** The game keeps its .gpl colours; aixel then uses them as the profile's colours. */
   const unlink = async (): Promise<void> => {
     setBusy(true)
     setMessage(null)
@@ -102,7 +102,7 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed, onLinkLibr
       }} />
   }
   const state = choices.linked
-  // B01·B02 (W99): the library has no such palette, or only versions older than the game's copy.
+  // The library has no such palette, or only versions older than the game's copy.
   const problem = state && paletteRefProblem(state)
   const newer = state !== null && state.latest !== null && state.latest > state.version
   const hint = state === null ? '' : problem ?? `게임 팔레트 ${state.version}판${newer ? '' : ' · aixel과 같은 판'}`

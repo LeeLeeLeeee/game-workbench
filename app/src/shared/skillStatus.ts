@@ -1,7 +1,7 @@
 import { DEFAULT_COMBAT, type SkillFile } from './play/types'
 import { STATUS_LIMITS, STATUS_MOVES, STATUS_SAMPLES, type NamedStatus, type SkillStatus, type StatusKind, type StatusLayer } from './status/status'
 
-// What the skill stage does to the status a hit leaves (W192). A named one is shared by the skills that hold its id, so
+// What the skill stage does to the status a hit leaves. A named one is shared by the skills that hold its id, so
 // a change gives the skill and the named ones that change with it, saved and undone together.
 
 export type NamedStatuses = Record<string, NamedStatus>

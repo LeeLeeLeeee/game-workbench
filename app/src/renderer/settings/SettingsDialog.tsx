@@ -92,7 +92,7 @@ function heightDifference(height: number, reference: number, label: string): str
 }
 
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'export', label: '내보내기' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }, { id: 'style', label: '게임 화풍' }]
-/** The sentences the fields used to carry, behind the window's "?" (Settings.dc.html). */
+/** The sentences the window's "?" shows (Settings.dc.html). */
 const SETTINGS_HELP: readonly string[] = [
   '프레임 크기와 개수는 에셋마다 따로 관리합니다. 소품·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.',
   'Godot 실행 파일: C# 게임이면 .NET판을 고릅니다.',

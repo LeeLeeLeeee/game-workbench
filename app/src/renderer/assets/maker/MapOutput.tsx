@@ -87,7 +87,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   // 아래 재질 빼기 (G-112): the preview over a grey backdrop without its tilesets' lower tiles, as the game lays it.
   const [clear, setClear] = useState(false)
   const [cleared, setCleared] = useState<{ url: string; count: number } | { problem: string } | null>(null)
-  // Off where it cannot show the game's picture, with why (T7 re-review P2-4, P2-5); undefined while that is checked.
+  // Off where it cannot show the game's picture, with why; undefined while that is checked.
   const [backdropCheck, setBackdropCheck] = useState<{ reason: string | null; props: Map<string, PropFiles> } | undefined>(undefined)
   const id = useId()
   const settings = view.spec.map

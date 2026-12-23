@@ -1,7 +1,7 @@
-// 게임 지도 (W156): the rooms of a game, joined by dragging from door to door.
+// 게임 지도: the rooms of a game, joined by dragging from door to door.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { arrangeRooms, freePlace, lostEnds, returnsTo, screenStops, type GameMap, type GameMapDoor, type GameMapEdit, type GameMapEnd, type GameMapRoom } from '../../../shared/maker/gameMap'
-import { ROOM_FIRST_PUBLISH_NOTICE, type RoomsPlay } from '../../../shared/contracts/maker'
+import { ROOM_FIRST_PUBLISH_NOTICE } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
 import { isEditorExitName } from '../../../shared/maker/room'
 import { endRemoves } from '../maker/RoomPlacementPanel'
@@ -11,7 +11,8 @@ import { Button, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } f
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { useRoomsPlay } from '../maker/useRoomsPlay'
-import { useAssetOverview, useThumb } from './AssetsHome'
+import { useThumb } from '../useThumb'
+import { useAssetOverview } from './AssetsHome'
 import { labelForRoom, ROOM_FILTERS, roomsOf, viewName, type RoomFilter, type RoomRow } from './RoomList'
 import './game-map.css'
 
@@ -377,7 +378,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
     const removes = endRemoves({ link, moreLinks: moreLinks as Required<(typeof door.links)[number]>[], reward: door.reward }, (to) => roomOf(to.room)?.title ?? to.room,
       (name) => map!.items.find((item) => item.name === name)?.title ?? name)
     const end = (on: boolean) => void change({ kind: 'end', ...here, end: on }, on ? '이 문으로 나가면 게임이 끝납니다' : '')
-    // What goes is said before it is chosen (W183).
+    // What goes is said before it is chosen.
     const askEnd = () => setMenu({ ...spot, items: <>
       <p className="caption">지워지는 것: {removes}</p>
       {act('지우고 끝으로 정하기', () => end(true))}

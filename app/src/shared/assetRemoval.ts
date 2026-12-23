@@ -1,4 +1,4 @@
-// 게임에서 빼기 (W184): an asset taken out of the game goes to .workbench/removed-assets and can come back.
+// 게임에서 빼기: an asset taken out of the game goes to .workbench/removed-assets and can come back.
 import type { ReadyAssetKind } from './maker/kinds'
 import type { SpriteSheet } from './contracts/assets'
 

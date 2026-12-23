@@ -8,7 +8,7 @@
 .guide-topic:hover { color: var(--white); }
 .guide-topic[aria-current='true'] { border-color: var(--iron); background: var(--graphite); color: var(--white); }
 .guide-num { flex: none; width: 16px; color: var(--ash); font-size: 11px; font-variant-numeric: tabular-nums; }
-/* W77: a chosen topic, step, task or AI says so in words (Mark); the word keeps its room when hidden. */
+/* A chosen topic, step, task or AI says so in words (Mark); the word keeps its room when hidden. */
 .guide-mark { margin-left: auto; padding-left: 6px; color: #b4f2d6; font-size: 11px; font-weight: 400; white-space: nowrap; }
 .guide-content { min-width: 0; padding: 18px; overflow: auto; container: guide-content / inline-size; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.55; }
 .guide-content > * { flex-shrink: 0; }

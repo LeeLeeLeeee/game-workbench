@@ -1,4 +1,4 @@
-/* Design tokens from design-spec.md and Status.dc.html ("noir gallery at midnight"): fully achromatic UI.
+/* Design tokens from design-spec.md ("noir gallery at midnight"): fully achromatic UI.
    Color is reserved for user content and labeled sidebar status chips (2026-12-03). */
 :root {
   --obsidian: #000000; /* page */

@@ -1,5 +1,6 @@
 // A number field that commits on Enter, on leaving it, or after a pause while the typed value is in range.
 import { useEffect, useRef, useState, type Ref } from 'react'
+import { registerTyping } from '../wb/pendingSaves'
 
 /** A typed number in range is committed after this pause too, not only on Enter or leaving the field. */
 const NUMBER_PAUSE_MS = 400
@@ -27,7 +28,10 @@ export function NumberInput({ id, value, min, max, label, disabled, fractional, 
   const latest = useRef(commit)
   latest.current = commit
   const send = (): void => { if (waiting.current !== null) latest.current(waiting.current, true) }
-  useEffect(() => send, [])
+  useEffect(() => {
+    const done = registerTyping(send)
+    return () => { done(); send() }
+  }, [])
   const typed = (text: string): void => {
     setDraft(text)
     clearTimeout(pause.current)

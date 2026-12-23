@@ -10,9 +10,9 @@ export function useAgentRun(target: AgentTarget): AgentRunView | null {
 const READ_RETRY_MS = 2_000
 
 /**
- * useAgentRun, and whether the first read (or an event) has answered: until then a run may be going (T7 review P2-2).
+ * useAgentRun, and whether the first read (or an event) has answered: until then a run may be going.
  * `recheckMs`: while the run reads as running, read it again this often; a run from before an app restart ends without
- * an event, and only a new read says so (T7 review P2-3).
+ * an event, and only a new read says so.
  */
 export function useAgentRunKnown(target: AgentTarget, recheckMs: number | null = null): { run: AgentRunView | null; known: boolean } {
   const key = agentTargetKey(target)
@@ -26,7 +26,7 @@ export function useAgentRunKnown(target: AgentTarget, recheckMs: number | null =
       heard = true
       setState({ key, run: next })
     })
-    // A read that fails leaves the run unknown and is tried again (T7 re-review P3-2): "none" would let a review in.
+    // A read that fails leaves the run unknown and is tried again: "none" would let a review in.
     let retry: number | undefined
     const read = (): void => {
       window.wb.agentRunGet(target).then((first) => { if (alive && !heard) setState({ key, run: first }) },

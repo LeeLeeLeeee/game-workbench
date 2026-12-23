@@ -1,5 +1,5 @@
 import type { QueuePosition } from './agents'
-// 에셋 목록 (Assets.dc.html, 2026-11-14): every made asset by where it is, read with the same rules as 할 일, and the
+// 에셋 목록 (2026-11-14): every made asset by where it is, read with the same rules as 할 일, and the
 // assets already in the game. No pictures here: cards load their thumbnail one by one (assetThumb).
 import type { MapSettings } from './maker/map'
 import type { RoomPlayCheck } from './maker/roomChecks'
@@ -25,9 +25,9 @@ export const MAKE_OVERVIEW_STATES: readonly { id: MakeOverviewState; label: stri
 export interface RoomOverview {
   setup: Pick<MapSettings, 'view' | 'size'> | null
   check: RoomPlayCheck | null
-  /** W60d: the saved version in the game and its own check, when the game has a numbered version. */
+  /** The saved version in the game and its own check, when the game has a numbered version. */
   inGame?: { version: number; check: RoomPlayCheck | null }
-  /** W65d: the newest saved version, newer than `inGame` when one was saved after putting the room in the game. */
+  /** The newest saved version, newer than `inGame` when one was saved after putting the room in the game. */
   latest?: number
   /** The game starts in this room (its main scene); `tried` when that is an older 「Godot에서 해 보기」 scene of it. */
   start?: { tried?: number }
@@ -84,7 +84,7 @@ export interface AssetOverview {
   dirExists: boolean
 }
 
-/** W65d: what 실행 파일로 내보내기 takes, from the asset list: the start room, how many rooms are in the game, and the rooms
+/** What 실행 파일로 내보내기 takes, from the asset list: the start room, how many rooms are in the game, and the rooms
  * with a saved version newer than the one in the game (the export leaves that version out). */
 export interface ExportRooms {
   start: { name: string; title: string; tried?: number } | null
@@ -110,7 +110,7 @@ export function exportRooms(overview: Pick<AssetOverview, 'makes' | 'registered'
   }
 }
 
-/** W65d: 「큰 종 아래 2」 when a listed room already has this name, else null. `except`: the room being edited itself. */
+/** 「큰 종 아래 2」 when a listed room already has this name, else null. `except`: the room being edited itself. */
 export function roomNameSuggestion(title: string, overview: Pick<AssetOverview, 'makes' | 'registered'>, except?: string): string | null {
   const name = title.trim()
   const titles = new Set([

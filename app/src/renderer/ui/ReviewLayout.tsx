@@ -22,7 +22,7 @@ export function ReviewLayout({ head, view, stage, read, under, side, sideHead, n
   notice?: ReactNode
   /** Anything done in the side panel (SidePanel `onUse`). */
   onSideUse?: () => void
-  /** Dialogs opened as modals (이름 변경, 삭제): outside the side panel, which the help hides (U2 review). */
+  /** Dialogs opened as modals (이름 변경, 삭제): outside the side panel, which the help hides. */
   overlay?: ReactNode
   /** The stage's name (main landmark). */
   label?: string

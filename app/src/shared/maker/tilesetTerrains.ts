@@ -8,7 +8,7 @@ export type TilesetTerrainAdd = { placement: RoomPlacement; brush: string; statu
   { problem: string; replacement?: { from: string; to: string; placement: RoomPlacement } }
 
 /**
- * M54: a side made from an aixel material uses the room's terrain of that material when there is one, so grass–lake
+ * A side made from an aixel material uses the room's terrain of that material when there is one, so grass–lake
  * and grass–stone share one grass and join when painted. That terrain is the one whose id is the material id, or the
  * side of an already linked tileset made from the same material (also when that link keeps an older terrain pair), and
  * only when no link puts that terrain on another material. Other sides get a new terrain as before; a new aixel side
@@ -81,7 +81,7 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
 }
 
 /**
- * The terrains 「타일셋 연결」 starts from for a tileset that is not linked (W84): its own two sides when the room has them.
+ * The terrains 「타일셋 연결」 starts from for a tileset that is not linked: its own two sides when the room has them.
  * A tileset whose lower side is empty starts as an overlay, 「빈 곳 · 덮개」 (the side view's sky when it has one, as
  * 「타일셋으로 새 지형」 does) under the terrain of its upper material.
  */
@@ -90,7 +90,7 @@ export function tilesetLinkDefaults(current: RoomPlacement, tiles: RoomTileSets,
   const tile = tiles[name]
   if (!tile) return undefined
   const has = (id: string | null): boolean => id !== null && current.terrains.some((entry) => entry.id === id)
-  // W84 리뷰: the link this editor undid, while its terrains are still in the room (an overlay may keep its empty lower side).
+  // The link this editor undid, while its terrains are still in the room (an overlay may keep its empty lower side).
   if (remembered && has(remembered.upper) && (remembered.lower === null ? tile.lowerEmpty : has(remembered.lower))) {
     return { upper: remembered.upper, lower: remembered.lower }
   }
@@ -103,7 +103,7 @@ export function tilesetLinkDefaults(current: RoomPlacement, tiles: RoomTileSets,
 type TileSide = Pick<RoomPlacement['tilesets'][number], 'upper' | 'lower'>
 
 /**
- * W84 리뷰: whether the room still has cells a tileset link draws, the drawn cells of its two terrains. 연결 해제 sets the
+ * Whether the room still has cells a tileset link draws, the drawn cells of its two terrains. 연결 해제 sets the
  * tileset aside only when there are none; otherwise 게임에 넣기 asks for 쓰지 않음 or a new link by name.
  */
 export function tilesetPaintsCells(current: Pick<RoomPlacement, 'terrain' | 'terrains'>, link: TileSide): boolean {

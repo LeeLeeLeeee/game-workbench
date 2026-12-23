@@ -86,7 +86,7 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   approvalPending: boolean
   /** Shown in place of the button when no version waits to go in. */
   publishNote: string
-  /** W60d: 「게임 시작 방으로 정하기」 and its note, beside putting the room in the game. */
+  /** 「게임 시작 방으로 정하기」 and its note, beside putting the room in the game. */
   startRoom?: ReactNode
   onMark: (mark: RoomCheckMark) => void
 }) {

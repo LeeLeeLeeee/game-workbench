@@ -38,7 +38,7 @@ export function CombatSettingsFields({ value: c, onChange, showReaction = true }
   </div>
 }
 
-/** The sentences 스킬·피격 실험 used to show, moved into "?" (V4, FX-Lab's frame). */
+/** The sentences 스킬·피격 실험 shows in "?". */
 const COMBAT_HELP: ScreenHelp = { topic: 'skill', items: [
   '값 바꿔 보기(저장 안 됨) → 실험으로 남기기 → 스킬 화면에서 에이전트에게 맡기기 → 스킬에 반영',
   '한 번 맞히기 · 앱 미리보기 · 벽과 소품은 한 줄 통로에서만 막음 · 맵을 돌아다니는 시험은 맵 전투',
@@ -143,7 +143,7 @@ export function CombatLab({ gameId, playLocation, start, onPlayAsset, onExperime
   const [scene, setScene] = useState<CombatScene>(start?.scene ?? { ...DEFAULT_SCENE, targetX: 120 })
   const [playhead] = useState(() => new Playhead())
   const [message, setMessage] = useState('')
-  // The Godot runs live here, outside the two scenes (V4a review P2): switching 한 번 맞히기 / 맵 전투 while one runs
+  // The Godot runs live here, outside the two scenes: switching 한 번 맞히기 / 맵 전투 while one runs
   // keeps its 실행 중 and its result.
   const [runs, setRuns] = useState<Record<RunKind, RunSlot>>({ once: EMPTY_RUN, arena: EMPTY_RUN })
   useScreenHelp(COMBAT_HELP)
@@ -173,7 +173,7 @@ export function CombatLab({ gameId, playLocation, start, onPlayAsset, onExperime
   const bundle: PlayBundle | null = useMemo(() => skill ? { skill, effects: savedEffects ?? plays?.effects.flatMap((e) => e.effect && skillEffectIds(skill).includes(e.id) ? [e.effect] : []) ?? [] } : null, [skill, savedEffects, plays])
 
   const back = { label: '스킬·이펙트', onClick: frame.onList }
-  // Loading or failing, the way back to where it was opened from stays (V4a review P3).
+  // Loading or failing, the way back to where it was opened from stays.
   const shell = (body: ReactNode): ReactNode => <div className="review-screen" role="region" aria-label="스킬·피격 실험">
     <ScreenHeader back={back} title="스킬·피격 실험" status={frame.problem ? { word: '멈춤', rest: frame.problem } : undefined}
       actions={frame.returnTo ? <Button onClick={frame.returnTo.onClick}>{frame.returnTo.label}</Button> : undefined} />
@@ -284,7 +284,7 @@ function labFrame({ common, arena, problems, problemAction, passedWord, extraMor
       <div className="sk-under-body combat-under" hidden={under.tab !== 'godot'}><RunChecks gameId={common.gameId} report={report} passed={passedWord} /></div>
     </div>
   </section>
-  // A placement problem is said at the side panel's top too (V4a review P2); the head and the inputs stay to fix it.
+  // A placement problem is said at the side panel's top too; the head and the inputs stay to fix it.
   const notice = [frame.problem, common.message, common.run.message, problems.length ? `배치 문제: ${problems.join(' · ')}` : null, ...notices]
     .filter((text): text is string => Boolean(text))
   return (parts) => <ReviewLayout rootLabel="스킬·피격 실험" label="판정 무대" wide head={head}
@@ -356,7 +356,7 @@ function ArenaScreen(props: LabCommon & { scene: CombatScene & { arena: ArenaSce
       targets: <div className="combat-panel">{lab.tabs.targets}</div>, start: <div className="combat-panel">{lab.tabs.start}</div>
     }}</SideTabs>,
     sideHead: <TabBar tabs={ARENA_TABS} tab={tab} onTab={setTab} label="옆 패널 탭" />, notices: [lab.message], under: underTab })
-  // A placement problem keeps the frame (head, 보기 줄, side panel) and puts the problem on the stage (V4a review P2).
+  // A placement problem keeps the frame (head, 보기 줄, side panel) and puts the problem on the stage.
   return <>{lab.problems.length ? layout(null) : lab.replay(layout)}</>
 }
 

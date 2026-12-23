@@ -15,13 +15,6 @@
   background: var(--midnight);
 }
 
-.aseprite-open {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 280px;
-}
-
 .pair {
   display: flex;
   flex-wrap: wrap;
@@ -33,7 +26,7 @@
   min-width: 0;
 }
 
-/* Light.dc.html: the judgment card keeps its height beside the taller light + palette column. */
+/* The judgment card keeps its height beside the taller light + palette column. */
 .pair.top {
   align-items: flex-start;
 }
@@ -54,13 +47,6 @@
   background: var(--charcoal);
   color: var(--white);
   font-size: 12px;
-}
-
-.frame-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--white);
 }
 
 /* ── Cards: checks, palette, judgment ─────────────── */

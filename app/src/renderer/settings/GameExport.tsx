@@ -14,7 +14,7 @@ const progressText: Record<GameExportPhase, string> = {
 }
 const jsonWarning = '내보낸 게임에서 방이 빠질 수 있습니다. Godot macOS 내보내기 프리셋의 포함 필터에 *.json을 넣으세요.'
 
-/** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game (W65d). */
+/** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game. */
 export function GameExport({ gameId, active, onOpenRoom }: { gameId: string; active: boolean; onOpenRoom: (name: string, registered: boolean) => void }) {
   const [result, setResult] = useState<GameExportState>()
   const [rooms, setRooms] = useState<(ExportRooms & { choices: ReturnType<typeof exportRoomChoices> }) | null>(null)

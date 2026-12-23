@@ -227,7 +227,7 @@ export interface MigrationEntry {
   /** The pick 「다시 조사」 made (손질본, 판), used when the entry is prepared again. */
   recheck?: MigrationRecheck
   /**
-   * Review b1 (W99 g1): 「다시 조사」 queued this entry from 보류 for 「옮기기」. While it waits, its pick can be changed and
+   * Review b1: 「다시 조사」 queued this entry from 보류 for 「옮기기」. While it waits, its pick can be changed and
    * the entry dropped as from 보류; cleared when 「옮기기」 takes it.
    */
   queuedFrom?: Extract<MigrationStatus, { state: 'deferred' }>

@@ -33,7 +33,7 @@ function floatingPieces(room: Pick<RoomPlacement, 'terrain' | 'terrains' | 'size
 }
 
 /**
- * W163 E2: the passage to write after ground was painted in a side room. A new ledge in the air can be jumped onto from
+ * The passage to write after ground was painted in a side room. A new ledge in the air can be jumped onto from
  * below; one that grew into the ground blocks again. A piece whose passage was set by hand is left alone.
  */
 export function ledgePasses(before: RoomPlacement, after: RoomPlacement): { platform: Point[]; block: Point[] } {

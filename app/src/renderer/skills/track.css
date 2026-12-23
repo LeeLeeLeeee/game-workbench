@@ -47,7 +47,6 @@
 .tr-pop > .tr-detail-name, .tr-pop-actions { flex: none; }
 .tr-pop-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .tr-pop-body > * { flex: none; }
-.tr-pop-note { margin: 0; }
 .tr-pop-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .tr-choice { height: 36px; padding: 0 10px; font-size: 12px; }
 .tr-choice[aria-checked='true'] { background: var(--graphite); border-color: var(--white); color: var(--white); font-weight: 600; }

@@ -146,7 +146,7 @@ export async function readPropMetadata(gameId: string, names: readonly string[],
 /** A prop's placement facts and its picture as a data URL. */
 export interface PropFiles { footprint: Point; anchor: Point; url: string }
 
-/** Each prop the map places, read once however often it is placed (T7 re-review P3-3). */
+/** Each prop the map places, read once however often it is placed. */
 export async function readProps(gameId: string, names: readonly string[], selected: readonly string[], metadata?: ReadonlyMap<string, PropMetadata>): Promise<Map<string, PropFiles>> {
   const facts = metadata ?? await readPropMetadata(gameId, names, selected)
   const props = new Map<string, PropFiles>()
@@ -169,7 +169,7 @@ export async function dataUrlSha256(url: string): Promise<string> {
 
 /**
  * The props whose picture is not the one the map step finished from (its `inputs` in status.json): the preview has the
- * old picture in it, and laying the new one on would show both (T7 re-review P2-5). No record counts as changed.
+ * old picture in it, and laying the new one on would show both. No record counts as changed.
  * A registered (aixel) prop is recorded at its registered folder, `…/<name>/<name>.png`.
  */
 export function changedProps(status: unknown, current: ReadonlyMap<string, string>): string[] {

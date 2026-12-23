@@ -2,7 +2,7 @@ import { FieldReader, PLAY_ID, isRecord } from '../validators'
 import ramps from './ramps.json'
 import samples from './samples.json'
 
-// What a skill leaves on whoever it hits (W192). A status is kept in skill.json (`combat.status`), or under a name in one
+// What a skill leaves on whoever it hits. A status is kept in skill.json (`combat.status`), or under a name in one
 // file per game that several skills share; the skill then holds its ID. status.gd reads the same values.
 
 export const STATUSES_FILE = 'workbench-statuses.json'

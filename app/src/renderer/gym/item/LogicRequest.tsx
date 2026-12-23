@@ -14,7 +14,7 @@ export function LogicRequest({ gameId, scene, bug, bugActive, failure, gymRevisi
   /** Counts this game's gym changes (LogicGym listens once for the page): a new value reads the requests again. */
   gymRevision: number
   /**
-   * The 화면 머리 asks the agent (a reproduced failure, V4b review P2): its 주 버튼 is 에이전트에게 맡기기, off until
+   * The 화면 머리 asks the agent (a reproduced failure): its 주 버튼 is 에이전트에게 맡기기, off until
    * something is written; the field stays here without its own button. Handed up (null: the button is here).
    */
   onRequest?: (state: AskState | null) => void

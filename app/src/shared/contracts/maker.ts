@@ -67,7 +67,7 @@ export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
 export const roomMaterialSummary = (changes: RoomMaterialChange[]): string =>
   changes.map(({ kind, name, displayName }) => `${displayName ?? name}(${roomMaterialKindLabel(kind)})`).join(', ')
 
-/** W96 clip: the next step at the end of each room notice, which asset cards show first (TodoItem.next). */
+/** The next step at the end of each room notice, which asset cards show first (TodoItem.next). */
 export const ROOM_UPDATE_NEXT = '게임에 다시 넣으세요'
 /** Starts every reason that only says the room's output is older than the room; putting the room in makes it again. */
 export const ROOM_OUTPUT_OLD = '제작 화면에서 05를 다시 실행해'
@@ -75,7 +75,6 @@ export const ROOM_FIRST_PUBLISH_NEXT = '방 편집에서 게임에 넣으세요'
 export const ROOM_MATERIAL_NEXT = '방 편집에서 게임에 다시 넣으세요'
 export const ROOM_UPDATE_NOTICE = `제작본이 게임보다 새로움 · ${ROOM_UPDATE_NEXT}`
 export const ROOM_FIRST_PUBLISH_NOTICE = `아직 게임에 넣지 않음 · ${ROOM_FIRST_PUBLISH_NEXT}`
-export const CHARACTER_BASIS_NEXT_STEP = '제작의 기준 그림을 등록할 때로 되돌리거나, 바뀐 그림은 새 이름으로 만드세요'
 export const registrationChoiceNotice = (paths: readonly string[]) => paths.every(path => path.endsWith('.aseprite'))
   ? '게임 편집본 처리를 고르세요' : '게임 파일 처리를 고르세요'
 
@@ -127,8 +126,6 @@ export interface MaterialRegistrationPreview {
   journal?: string
   conflict?: MaterialRecoveryConflict
 }
-
-export const poseAsepriteUnexportedMessage = 'Aseprite에서 저장한 무기 자세가 반영되지 않았습니다.'
 
 export interface PartMoveBasis { attempt: number; fingerprint: string }
 export type PartMoveMode = 'preview' | 'selected' | 'together'
@@ -203,7 +200,7 @@ export interface MakerView {
   rejectedChecks?: Record<string, StepCheck[]>
   /** Exclusions the user can accept after seeing the recorded reason. */
   rejectedPickReasons?: Record<string, string>
-  /** A failed 06's parts screen on this attempt, read in main for the header and 할 일 alike (W30-2 review): 'edit' moves
+  /** A failed 06's parts screen on this attempt, read in main for the header and 할 일 alike: 'edit' moves
    *  cells, 'prepare' readies an older attempt first, null neither. Absent when 06 has not failed. */
   partEdit?: 'edit' | 'prepare' | null
   /** Read-only fallback while a character's current sheet has no cropped candidates. */
@@ -294,14 +291,14 @@ export interface MakerRequestsView {
 /** 기준 › 팔레트 파일: the colours read from it (lowercase `#rrggbb`), or why they could not be read. */
 export type PaletteReadResult = { ok: true; colors: string[] } | { ok: false; message: string }
 /**
- * 새 에셋's starting 그림체와 색 (NewAsset.dc.html): the latest made asset's choices in this game, else the game palette.
+ * 새 에셋's starting 그림체와 색: the latest made asset's choices in this game, else the game palette.
  * `from` says where they came from, shown under the fields.
  */
 export interface NewAssetDefaults {
   palette: Criteria['palette'] | null
   artStyle: ArtStyleId | null
   outline: Outline
-  /** `game-unreadable` (W99 g1 review 10): the game settings name a palette file that does not read. */
+  /** `game-unreadable`: the game settings name a palette file that does not read. */
   from: { kind: 'make'; title: string | null } | { kind: 'game' } | { kind: 'game-unreadable'; file: string } | null
   view: CameraView
   tileSize: number
@@ -310,7 +307,7 @@ export interface NewAssetDefaults {
   assetIds?: AssetIds
   characterFacing?: 'front'
   registeredCharacters?: CharacterSizeReference[]
-  /** W60d: the game screen in cells, the new room's starting size. */
+  /** The game screen in cells, the new room's starting size. */
   roomSize?: [number, number]
 }
 export interface CharacterScalePreview {
@@ -339,7 +336,7 @@ export interface PlayerChange {
   copied: string[]
 }
 export type PlayerChangeResult = ({ ok: true } & PlayerChange) | { ok: false; message: string }
-/** 「여기서 게임 끝」 in the room editor (W183): the ways back to the door, taken off doors of other rooms. `skipped`: titles. */
+/** 「여기서 게임 끝」 in the room editor: the ways back to the door, taken off doors of other rooms. `skipped`: titles. */
 export interface DoorReturns { id: string; rooms: number; skipped: string[] }
 export type DoorReturnsResult = ({ ok: true } & DoorReturns) | { ok: false; message: string }
 /** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */

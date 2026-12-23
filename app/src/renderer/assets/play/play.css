@@ -1,14 +1,8 @@
 /* Effect / skill asset editors: settings | large preview | usage, files and references. Shares the Gym controls (fx-*). */
 
-.pa-params { display: flex; flex-direction: column; gap: 6px; }
-.pa-params .fx-prm { grid-template-columns: 84px minmax(40px, 1fr) auto; }
 .pa-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .pa-row .input { min-width: 0; }
 .pa-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.pa-sheet-fields { display: flex; flex-wrap: wrap; gap: 6px; }
-.pa-sheet-fields > .xp-field { flex: 1 0 78px; }
-.pa-sheet-fields > .xp-field:has(select) { flex-basis: 108px; }
-.pa-sheet-fields > .xp-field:has([aria-label="게임 1px당 그림 px"]) { flex-basis: 125px; }
 .pa-phases { display: flex; flex-direction: column; gap: 6px; }
 .pa-phases .xp-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; }
 .pa-ref-body select.input, .pa-phases select.input { font-size: 12px; padding: 0 24px 0 8px; background-position: right 6px center; }
@@ -18,17 +12,6 @@
 .xp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .xp-field .input { width: 100%; }
 
-.pa-color { display: grid; grid-template-columns: 84px 32px auto; align-items: center; gap: 8px; }
-.pa-color input[type='color'], .pa-swatch input[type='color'] { width: 32px; height: 26px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: none; }
-.pa-palette { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.pa-swatch { position: relative; display: inline-flex; }
-.pa-x { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; padding: 0; border: 1px solid var(--iron); border-radius: 50%; background: var(--obsidian); color: var(--fog); font-size: 10px; line-height: 1; cursor: pointer; }
-.pa-durations { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.pa-durations .fx-lbl { width: 100%; }
-.pa-durations .fx-num { width: 58px; }
-.pa-locked { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 12px; }
-.pa-locked dt { color: var(--fog); }
-.pa-locked dd { margin: 0; overflow-wrap: anywhere; }
 .pa-box { margin: 0; padding: 8px; border: 1px solid var(--charcoal); border-radius: 8px; }
 .pa-stage { display: flex; justify-content: center; padding: 8px 0; border: 1px solid var(--graphite); border-radius: 10px; background: #05070a; overflow: hidden; }
 .pa-stage canvas { display: block; image-rendering: pixelated; }
@@ -46,9 +29,8 @@
 .pa-flip { align-self: end; height: 28px; }
 .al-thumb-dark { background: #0b0f15; }
 
-
 /* S5 스킬 표(스킬·이펙트 목록의 '목록' 보기). 줄 높이 40px 고정, 입력칸 열만 입력칸 모양, 계산 열은 글자. 색으로 상태를 말하지 않음. */
-/* W96 clip: below the width every column needs (input digits, header words, the 이름 정하기 button) only the table scrolls sideways. */
+/* Below the width every column needs (input digits, header words, the 이름 정하기 button) only the table scrolls sideways. */
 .st { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-x: auto; }
 .st-table { width: 100%; min-width: 980px; border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
 .st-table th, .st-table td { height: 40px; padding: 0 6px; border-bottom: 1px solid var(--charcoal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
@@ -75,8 +57,6 @@
 .st-mono { word-spacing: 2px; }
 .st-problem { color: var(--white); }
 .st-foot { min-height: 18px; margin: 0; color: var(--white); }
-
-
 
 .pa-effect-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pa-effect-picker .pa-row { flex: 1 1 160px; }

@@ -40,7 +40,7 @@ function playerControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('.as-frame, .as-play') !== null
 }
 
-/** `side`: the 검사·장비 tab beside the picture (W99 g3: kept over 「aixel에서 가져오기」). */
+/** `side`: the 검사·장비 tab beside the picture (kept over 「aixel에서 가져오기」). */
 export interface AssetLocation { name: string; motion: string; frame: number; side?: 'checks' | 'equipment' }
 export type RequestMotion = (character: string, motionName: string) => void
 
@@ -61,12 +61,12 @@ interface AssetsTabProps {
   onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   /** aixel에서 가져오기 at one aixel asset (새 묶음 알림). */
   onMigration?: () => void
-  /** `at`: the motion, cut and side tab shown, to come back to (W99 g3). */
+  /** `at`: the motion, cut and side tab shown, to come back to. */
   onAixelImport?: (assetId: string | null, at?: AssetLocation) => void
   onShowCharacter?: (name: string) => void
   onOpenSkill?: (id: string, character: string) => void
   onRequestMotion?: RequestMotion
-  /** W60d: the asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
+  /** The asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
   onRoomShown?: () => void
 }
 
@@ -256,7 +256,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const motionKeys = new Set(motions.map((m) => effectTargetKey(kind, m.name)))
   /** Targets with effects whose picture is not there (lead decision 1): listed apart, never moved to another picture. */
   const missingTargets = effectKinds.length > 0 ? effects.keys.filter((key) => !motionKeys.has(key)).sort((a, b) => a.localeCompare(b)) : []
-  // With no picture left at all, the effects tab opens on the first target whose picture is gone (F1 review P2-4).
+  // With no picture left at all, the effects tab opens on the first target whose picture is gone.
   const missing = !effectsTab ? null : missingKey !== null && missingTargets.includes(missingKey) ? missingKey : motions.length === 0 ? missingTargets[0] ?? null : null
   const effectTarget = missing ?? (motion ? effectTargetKey(kind, motion.name) : null)
   const effectCount = (name: string): number => effects.list(effectTargetKey(kind, name)).length
@@ -547,7 +547,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       saveFailed: materialTarget !== null && effects.saveFailures.has(materialTarget), view: material.view })
     const makeMaterial = <Button variant="primary" disabled={materialTarget === null || !fxMaterial.canMake}
       onClick={material.make}>이펙트 재질 만들기</Button>
-    // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why (F1 review P2-1).
+    // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why.
     const failed = [...effects.saveFailures]
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
       : failed.length > 0 ? { word: '효과 저장 실패', rest: failed.map(([target]) => target).join(', ') }
@@ -565,7 +565,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
         durations={durations} onFrame={showFrame} />
       : <EffectStaticStage label={kindLabel} motion={shownMotion} bitmap={bitmap} compare={compareOn} actual={effectActual} effects={list} probeId={probeId}
         clock={clock} onScale={setEffectScale} />
-    // The FPS is read only here: the effects tab writes asset-effects.json and nothing else (F1 review P3-6).
+    // The FPS is read only here: the effects tab writes asset-effects.json and nothing else.
     const fxRead = shownMotion === null ? undefined : <>
       {isCharacter ? <PlayerReadBar motion={shownMotion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: String(fps), onChange: null }}
         onPlaying={(play) => { if (play && shownMotion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} intents={false} />
@@ -614,7 +614,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
-    {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}
+    {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request. */}
   </div>
   const activeSide = sideTab === 'equipment' && hasEquipment ? 'equipment' : 'checks'
   const side = activeSide === 'equipment'

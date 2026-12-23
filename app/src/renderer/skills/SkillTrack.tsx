@@ -83,7 +83,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   const root = useRef<HTMLElement>(null)
   const scrubbing = useRef(false)
   const [pick, setPick] = useState<Pick>(null)
-  /** A pick by the person: its values are shown, each time, the same thing picked again included (re-review P2). */
+  /** A pick by the person: its values are shown, each time, the same thing picked again included. */
   const choose = (next: Pick): void => { setPick(next); onDetail?.() }
   const [drag, setDrag] = useState<Drag | null>(null)
   const [adding, setAdding] = useState<Adding | null>(null)
@@ -149,7 +149,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
 
   // ── 줄 ──
   /** `tools` sit at the lane's right end, outside its track (the track scrubs). */
-  /** `kind` follows the name and never shrinks, so a long name gives way and both stay readable (W96 clip). */
+  /** `kind` follows the name and never shrinks, so a long name gives way and both stay readable. */
   type Lane = { name: string; kind?: string; title?: string; content: ReactNode; frames?: boolean; jump?: DefaultField; tools?: ReactNode }
   const rows: Lane[] = []
   const laneText = (row: Lane): string => row.kind ? `${row.name} · ${row.kind}` : row.name
@@ -288,7 +288,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   }
   const taken = events.map((item) => item.id)
   const detail = pick && <div className="tr-detail-box">
-    <Detail skill={skill} pick={pick} editable={editable} lockedReason={lockedReason} options={options} result={result} unavailable={unavailable}
+    <Detail skill={skill} pick={pick} editable={editable} lockedReason={lockedReason} options={options} unavailable={unavailable}
       setPiece={setPiece} setPieces={setPieces} setEvents={setEvents} onChange={onChange} onPick={setPick} damageOf={damageOf} addPiece={addPiece} />
     <Button variant="icon" className="tr-detail-close" aria-label="값 칸 닫기" icon={<Icon name="close" size={14} />} onClick={() => setPick(null)} />
   </div>
@@ -344,8 +344,8 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
 }
 
 /** 고른 것의 값 칸. 높이가 고정된 자리라 고르기를 바꿔도 아래가 움직이지 않는다. */
-export function Detail({ skill, pick, editable, lockedReason, options, result, unavailable, setPiece, setPieces, setEvents, onChange, onPick, damageOf, addPiece }: {
-  skill: Skill; pick: Pick; editable: boolean; lockedReason: string; options: TrackOptions; result: PreviewResult; unavailable: (kind: FeedbackKind) => string | null
+export function Detail({ skill, pick, editable, lockedReason, options, unavailable, setPiece, setPieces, setEvents, onChange, onPick, damageOf, addPiece }: {
+  skill: Skill; pick: Pick; editable: boolean; lockedReason: string; options: TrackOptions; unavailable: (kind: FeedbackKind) => string | null
   setPiece: (index: number, patch: Partial<Feedback>) => void; setPieces: (next: Feedback[]) => void; setEvents: (next: MotionEvent[]) => void
   onChange: (patch: Partial<Skill>) => void; onPick: (pick: Pick) => void; damageOf: (group: number) => number
   addPiece: (kind: FeedbackKind, trigger: FeedbackTrigger) => void
@@ -496,7 +496,7 @@ export function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAd
           onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : <Picked on={adding.choice === id} />}</Button>)}
         <Button role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름<Picked on={adding.choice === 'custom'} /></Button>
       </div>
-      {/* W77 review: the custom row keeps its place while hidden, so 더하기 and 그만두기 do not move when a choice changes. */}
+      {/* The custom row keeps its place while hidden, so 더하기 and 그만두기 do not move when a choice changes. */}
       <div className="tr-pop-custom" style={{ visibility: adding.choice === 'custom' ? 'visible' : 'hidden' }} inert={adding.choice !== 'custom'}>
         <input className="input" value={adding.name} maxLength={EVENT_NAME_MAX} aria-label="보이는 이름"
           onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onAdd() }} />
@@ -516,7 +516,7 @@ export function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAd
   </div>, document.body)
 }
 
-/** A chosen name says so in words; the slot keeps its width when not chosen (W77 review: no shift, no color-only state). */
+/** A chosen name says so in words; the slot keeps its width when not chosen (no shift, no color-only state). */
 function Picked({ on }: { on: boolean }) {
   return <span style={{ visibility: on ? 'visible' : 'hidden' }}> · 고름</span>
 }

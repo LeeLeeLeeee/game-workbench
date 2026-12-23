@@ -16,7 +16,7 @@
 .todo-chip[data-status='내 차례'] { background: var(--todo-review); }
 .todo-chip[data-status='작업 중'] { background: var(--todo-running); }
 .todo-chip[data-status='실행 기다림'] { background: var(--todo-idle); }
-/* W96 clip: the short task word (「결과 4」) keeps its width; the title gives way (its whole name is on the sheet it opens). */
+/* The short task word (「결과 4」) keeps its width; the title gives way (its whole name is on the sheet it opens). */
 .todo-row-title { flex: 0 1 auto; min-width: 0; display: flex; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; }
 .todo-row-head { flex: 0 100000 auto; min-width: 1em; overflow: hidden; text-overflow: ellipsis; }
 /* When even the tail is too wide, it loses its start, not its end (「…상태대기」): right-to-left box, left-to-right words. */
@@ -29,9 +29,6 @@
 .todo-row-wrap:is(:hover, :focus-within) .todo-more, .todo-more[aria-expanded='true'] { opacity: 1; }
 .todo-row-wrap .todo-actions-popover { position: fixed; inset: auto; margin: 0; min-width: 168px; }
 .todo-actions-popover:not(:popover-open) { display: none; }
-.todo-bundle { display: flex; flex-direction: column; gap: 2px; }
-.todo-bundle-head::before { content: '▸'; flex: none; width: 10px; color: var(--fog); font-size: var(--text-xs); }
-.todo-bundle-head[aria-expanded='true']::before { content: '▾'; }
 .todo-row.child { padding-left: calc(var(--space-2) + 18px); }
 .todo-row.child .todo-row-title { font-weight: 500; }
 .todo-row[data-group='running'] .todo-row-title { font-weight: 400; }
@@ -40,7 +37,7 @@
 .todo-row[data-group='notice'] .todo-row-task { grid-column: 1 / -1; max-width: none; white-space: normal; }
 .todo-row[data-queued] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .todo-row[data-queued] .todo-row-title { max-width: 100%; }
-/* W96 clip: in a narrow list (1100 window, 183px rows) the title takes the whole first line and the state and task go below,
+/* In a narrow list (1100 window, 183px rows) the title takes the whole first line and the state and task go below,
    so its last word fits. Every row at that width has the same two lines, so a state change moves nothing. */
 .todo-list { container-type: inline-size; }
 @container (max-width: 260px) {
@@ -73,7 +70,6 @@
 .review-result .mk-picture, .review-result .mk-picture > section, .review-result .mk-picture .mk-figure { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .review-result .mk-picture .mk-img-stage { flex: 1 1 0; min-height: 0; height: auto; }
 .review-result .mk-touch-compare { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-.review-result .mk-joints-canvas { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 /* A bright outline means "picked" (Rules.dc.html): notes in the side panel get the quiet one. */
 .review-side .mk-message { border-color: var(--graphite); }
 .review-result .mk-candidates { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; }
@@ -88,8 +84,6 @@
 /* The warnings are said in words (white), not with a box around them, and wrap in full under their candidate. */
 .mk-candidate .mk-preview-note.mk-preview-compact { border: 0; padding: 0; background: transparent; }
 .mk-preview-compact .mk-preview-problem { overflow-wrap: anywhere; }
-/* The side panel is narrow: the parts in one column, so a part's flag (빈 부위, 섞인 듯한 칸) never runs into the next one. */
-.review-side .mk-part-legend { grid-template-columns: minmax(0, 1fr); }
 /* The run strip in the side panel: no box around it (a dashed box said its state, Rules.dc.html). */
 .review-side .agent-handoff, .review-side .agent-handoff.compact { border: 0; padding: 0; background: transparent; }
 

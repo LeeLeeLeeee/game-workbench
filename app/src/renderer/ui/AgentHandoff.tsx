@@ -73,7 +73,7 @@ function Log({ log }: { log: AgentRunLog | null }) {
 export function useStartRun(target: AgentTarget, selection: AgentSelection): { agent: AgentId | null; start: () => Promise<string | null> } {
   const view = useDestination()
   const agent = selection[0] ?? view?.settings.defaultAgent ?? null
-  // The reason a start failed shows in the side panel's body: the "?" help over it closes (U2 review: 옆 패널 본문에
+  // The reason a start failed shows in the side panel's body: the "?" help over it closes (옆 패널 본문에
   // 새로 보여야 할 것이 생기면 도움말을 닫는다).
   const closeHelp = useHelp()?.close
   const start = async (): Promise<string | null> => {

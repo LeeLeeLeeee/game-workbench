@@ -2,7 +2,7 @@ import { isWallSettings, wallCanvas, WALL_SETTINGS_MESSAGE, type WallSettings } 
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
 import { ASSET_NAME, HEX_COLOR } from '../validators'
-import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isLegCount, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
+import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isLegCount, isStyleRef, type CharacterSpecFile, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetSampleCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
@@ -158,8 +158,6 @@ const lines = (xs: string[]): string[] => xs.map((x) => x.trim()).filter((x) => 
 /** 꼭 남길 디테일 as saved: trimmed text, empty ones dropped, the colour lowercase. */
 const keepItems = (xs: MustKeep[]): MustKeep[] =>
   xs.map((x) => ({ text: x.text.trim(), color: x.color === null ? null : x.color.trim().toLowerCase() })).filter((x) => x.text !== '')
-
-export const CHARACTER_VIEW_LABELS: Record<CharacterCameraView, string> = { side: '옆모습', front: '정면', 'three-quarter': '3/4' }
 
 /**
  * Saving a character's 꼭 남길 디테일: at least one of them names a colour from the request palette (the eyes, a gem …), so

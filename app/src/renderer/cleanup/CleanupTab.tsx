@@ -71,7 +71,7 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     setConfirming(false)
     setKind(group)
   }
-  // Only what the kind shown lists counts and goes (V4b review P2): ticks in another kind stay ticked for when it is shown.
+  // Only what the kind shown lists counts and goes: ticks in another kind stay ticked for when it is shown.
   const chosen = useMemo(() => view?.items.filter((item) => picked.has(item.id) && (kind === null || item.group === kind)) ?? [], [view, picked, kind])
   const pick = (ids: string[], on: boolean): void => {
     setConfirming(false)

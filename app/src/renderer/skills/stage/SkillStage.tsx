@@ -58,7 +58,6 @@ const WAYS = [['melee', '때리기'], ['projectile', '쏘기'], ['dash', '돌진
 const MOUSE = [['MouseLeft', '왼쪽'], ['MouseRight', '오른쪽']] as const
 const round = Math.round
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
-const lengthOf = (art: Art): number => art.ms.reduce((sum, ms) => sum + ms, 0)
 type Vars = CSSProperties & Record<`--${string}`, string | number>
 
 export interface SkillStageProps {
