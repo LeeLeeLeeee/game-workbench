@@ -22,6 +22,7 @@ var _idle_name: String
 var _anchor: Vector2
 var _anchor_width: float # The canvas _anchor is on; wider motions grow on both sides of it.
 var _side: bool
+var _walks: bool
 var _room_feet: bool
 var _sheets: Dictionary = {}
 var _choices: Dictionary = {}
@@ -49,6 +50,7 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	var available := Directions.available_motions(_asset.get("motions"), _folder)
 	_idle_name = Directions.idle_name(available)
 	_side = options.get("side", false)
+	_walks = options.get("walks", false)
 	_room_feet = options.get("roomFeet", false)
 	_legacy_fall = options.get("legacyFall", false)
 	_base_name = options.get("baseMotion", "기준그림")
@@ -76,6 +78,22 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 				var trimmed: String = name.strip_edges()
 				if _valid_name(trimmed):
 					_names[key] = trimmed
+
+## Whether the character has a picture of its own for moving, being hit or falling.
+func has_reactions() -> bool:
+	var names: Array = [_names.move, _names.hit, _names.defeat]
+	if _side and _names.move == DEFAULT_NAMES.move:
+		names.append("뛰기")
+	for state: String in AIXEL_NAMES:
+		if _names[state] == DEFAULT_NAMES[state]:
+			names.append(AIXEL_NAMES[state])
+	if _legacy_fall and _names.defeat == DEFAULT_NAMES.defeat:
+		names.append_array(["die", "death"])
+	return names.any(func(name: String) -> bool: return not _pick(name, Vector2.ZERO).is_empty())
+
+## How long the hit or defeat picture on show takes, in seconds.
+func event_seconds() -> float:
+	return _sheet.get("total", 0.0) / 1000.0
 
 ## Report idle/move/jump each update and attack/hit/defeat once per event. A skill can also supply its own frame.
 ## Returns whether the requested event has a picture, so the caller can keep its existing visual fallback.
@@ -173,10 +191,13 @@ func _process(delta: float) -> void:
 
 func _show_travel(ms: float) -> void:
 	var sheet := {}
-	if _side and (_travel == "jump" or (_travel == "move" and _names.move == DEFAULT_NAMES.move)):
+	var runs: bool = _side and (_travel == "jump" or (_travel == "move" and _names.move == DEFAULT_NAMES.move))
+	if runs and not (_walks and _travel == "move"):
 		sheet = _pick("뛰기", facing)
 	if sheet.is_empty() and _travel != "idle":
 		sheet = _pick(_names.move, facing)
+	if sheet.is_empty() and runs:
+		sheet = _pick("뛰기", facing)
 	if _travel == "idle" and _idle_name != "":
 		sheet = _pick(_idle_name, facing, true)
 	if sheet.is_empty():
