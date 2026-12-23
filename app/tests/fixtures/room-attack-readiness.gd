@@ -8,6 +8,7 @@ const Play = preload("res://addons/workbench_play/workbench_play.gd")
 const Core = preload("res://addons/workbench_play/combat.gd")
 
 class ShotPlay extends Node2D:
+	var combat := {}
 	var delivery := {"kind": "projectile", "radius": 4}
 	var state := {"shots": []}
 
@@ -80,10 +81,10 @@ func _picture_position(fight: Node2D, point: Vector2, legacy: bool) -> Vector2:
 	var baked = play.get("_baked")
 	var texture := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
 	var event := {"direction": {"x": 1, "y": 0}}
-	var cast := {"shot": {"x": point.x, "y": point.y}, "done": false, "ready": false}
+	var cast := {"shot": {"x": point.x, "y": point.y, "done": false}, "done": false, "ready": false}
 	baked._layers.append({"data": {"cells": {"frameCount": 1, "durations": [100], "anchor": {"x": 0, "y": 0}},
 		"textures": [texture], "layer": {"follow": "world"}}, "start": 0, "edge": 100, "frame": 0,
-		"event": event, "cast": cast, "body": true, "projectile_picture": true, "legacy_picture": legacy,
+		"event": event, "cast": cast, "shot": cast.shot, "body": true, "projectile_picture": true, "legacy_picture": legacy,
 		"attach": "projectile", "offset": Vector2.ZERO, "scale": 1.0, "flip": false})
 	baked.step(play, Core.new(play, {"view": "top"}), 0, [])
 	var displayed: Vector2 = baked._layers[0].sprite.global_position

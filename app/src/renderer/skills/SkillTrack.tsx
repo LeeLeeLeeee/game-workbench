@@ -25,10 +25,10 @@ import './track.css'
 // 줄은 세 묶음이다: 그림·판정(보기만) · 여기서 고침(동작 사건·연출 조각) · 기본 연출('값 직접 고치기'에서 고침).
 
 type Skill = SkillFile & FeedbackFields
-type Pick = { kind: 'piece'; index: number } | { kind: 'event'; index: number } | { kind: 'hit'; group: number } | null
+export type Pick = { kind: 'piece'; index: number } | { kind: 'event'; index: number } | { kind: 'hit'; group: number } | null
 type Drag = { what: 'delay' | 'length' | 'frame'; index: number; x: number; width: number; from: number; value: number; moved: boolean }
 /** 동작 사건 고르기 창: 미리 정한 이름(코드 이름) 또는 'custom'(직접 이름). */
-type Adding = { frame: number; anchor: Element; choice: string | null; name: string; code: string | null; showCode: boolean }
+export type Adding = { frame: number; anchor: Element; choice: string | null; name: string; code: string | null; showCode: boolean }
 /** 기본 연출 줄이 가리키는 오른쪽 값 칸. */
 /** The timeline's captions, now in the skill screen's "?" help. */
 export const TRACK_HELP: readonly string[] = [
@@ -50,9 +50,9 @@ export interface TrackOptions {
   item?: WeaponItem | null
 }
 
-const CONTACT_TRIGGER: Record<PreviewResult, FeedbackTrigger> = { hit: { kind: 'hit' }, kill: { kind: 'hit' }, block: { kind: 'block' }, miss: { kind: 'miss' } }
+export const CONTACT_TRIGGER: Record<PreviewResult, FeedbackTrigger> = { hit: { kind: 'hit' }, kill: { kind: 'hit' }, block: { kind: 'block' }, miss: { kind: 'miss' } }
 const PRESETS = Object.keys(MOTION_WORDS)
-const EVENT_ID = /^[a-z][a-z0-9_]{0,47}$/
+export const EVENT_ID = /^[a-z][a-z0-9_]{0,47}$/
 const POP_WIDTH = 320
 
 export function SkillTrack({ context, skill, result, pieceResult, editable, lockedReason, options, pathGuide, onChange, onEditDefault, detailHost = null, onDetail }: {
@@ -344,7 +344,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
 }
 
 /** 고른 것의 값 칸. 높이가 고정된 자리라 고르기를 바꿔도 아래가 움직이지 않는다. */
-function Detail({ skill, pick, editable, lockedReason, options, result, unavailable, setPiece, setPieces, setEvents, onChange, onPick, damageOf, addPiece }: {
+export function Detail({ skill, pick, editable, lockedReason, options, result, unavailable, setPiece, setPieces, setEvents, onChange, onPick, damageOf, addPiece }: {
   skill: Skill; pick: Pick; editable: boolean; lockedReason: string; options: TrackOptions; result: PreviewResult; unavailable: (kind: FeedbackKind) => string | null
   setPiece: (index: number, patch: Partial<Feedback>) => void; setPieces: (next: Feedback[]) => void; setEvents: (next: MotionEvent[]) => void
   onChange: (patch: Partial<Skill>) => void; onPick: (pick: Pick) => void; damageOf: (group: number) => number
@@ -449,7 +449,7 @@ function NameInput({ value, disabled, onCommit }: { value: string; disabled: boo
 }
 
 /** 동작 사건 더하기 창. 칸 아래에 공간이 모자라면 위로 연다. */
-function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
+export function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
   adding: Adding; setAdding: (next: Adding | null) => void; taken: readonly string[]; frames: number; code: string; blocked: string; onAdd: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)

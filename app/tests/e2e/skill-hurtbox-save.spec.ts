@@ -43,17 +43,25 @@ test('a new hurt-box edit hides the last success and keeps a failed edit ready t
     const sheet = page.getByRole('region', { name: '스킬 화면' })
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
     await page.getByRole('button', { name: /용암 탄/ }).first().click()
-    await sheet.getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
-    const card = sheet.getByRole('region', { name: '공격 물체' })
-    const save = card.getByRole('button', { name: '저장', exact: true })
-    await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
+    const openHurt = async (): Promise<void> => {
+      await sheet.getByRole('button', { name: /^맞는 쪽 / }).press('Enter')
+      await sheet.getByRole('dialog', { name: '맞는 쪽' }).getByRole('button', { name: '맞는 범위' }).click()
+    }
+    const ask = sheet.getByRole('group', { name: '맞는 범위 저장' })
+    const save = ask.getByRole('button', { name: '저장', exact: true })
+    const saved = (): FrameBox['box'][] => Object.values((JSON.parse(readFileSync(batFile, 'utf8')) as typeof bat).motions).flatMap(({ hurtboxes }) => hurtboxes?.map(({ box }) => box) ?? [])
+    await openHurt()
+    await ask.getByRole('button', { name: '발밑으로 옮기기' }).click()
     await save.click()
-    await expect(card.getByRole('status')).toContainText('피격 범위 저장함')
+    await expect(ask).toHaveCount(0)
+    const first = saved().find(({ width }) => width === 16)!
+    expect(first).toBeDefined()
 
-    await sheet.getByRole('group', { name: '도구' }).getByRole('button', { name: '피격 범위', exact: true }).click()
-    await sheet.getByRole('img', { name: /공격 범위 편집 무대/ }).press('ArrowRight')
-    await expect(card).toContainText('저장 전')
-    await expect(card.getByRole('status')).toHaveCount(0, { timeout: 2000 })
+    await openHurt()
+    await expect(save).toHaveCount(0)
+    await sheet.getByRole('button', { name: '맞는 범위', exact: true }).press('ArrowRight')
+    await expect(ask).toContainText('등록 캐릭터 파일을 고침')
+    await expect(ask.getByRole('alert')).toHaveCount(0)
 
     // Block only the registration lock path so the save fails with the character still loaded.
     const locks = join(workbench, 'registration-locks')
@@ -62,16 +70,17 @@ test('a new hurt-box edit hides the last success and keeps a failed edit ready t
     try {
       writeFileSync(locks, 'blocked in this test')
       await save.click()
-      await expect(card.getByRole('status')).toContainText('저장 못 함')
-      await expect(card).toContainText('저장 전')
+      await expect(ask.getByRole('alert')).toContainText('저장 못 함')
+      expect(saved()).toContainEqual(first)
       await expect(save).toBeEnabled()
     } finally {
       rmSync(locks, { force: true })
       renameSync(savedLocks, locks)
     }
     await save.click()
-    await expect(card.getByRole('status')).toContainText('피격 범위 저장함')
-    await expect(card).not.toContainText('저장 전')
+    await expect(ask).toHaveCount(0)
+    // The bat faces back, so one step right on the stage is one step left in its own terms.
+    expect(saved()).toContainEqual({ ...first, x: first.x - 1 })
   } finally {
     await app?.close()
     rmSync(root, { recursive: true, force: true })

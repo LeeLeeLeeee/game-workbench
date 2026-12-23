@@ -96,6 +96,9 @@ export function AgentBoxButton({ outsideAttackSpan }: { outsideAttackSpan: boole
   </>
 }
 
+/** A proposal is waiting: the stage says which cut it shows. */
+export const useBoxProposal = (): boolean => (useContext(Proposal)?.state.frames.length ?? 0) > 0
+
 const hasAttackBoxes = (skill: SkillFile): boolean => {
   const way = wayOf(skill)
   return way === 'dash' || way === 'melee' || way === null

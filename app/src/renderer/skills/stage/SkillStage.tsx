@@ -1,0 +1,646 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { arenaRules, itemDamage } from '../../../shared/arenaCombat'
+import type { ArenaRules } from '../../../shared/arena'
+import { attackBoxes, castLead, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
+import { DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatBox, type CombatView, type FrameBox } from '../../../shared/play/types'
+import type { EffectFile, SkillEffect, SkillFile } from '../../../shared/playAssets'
+import { attackBoxToFeet, drawnAtBodyHeight, findSkillMotion, hurtBoxToFeet } from '../../../shared/playAssets'
+import { idleMotion } from '../../../shared/motionUse'
+import { DEFAULT_TILE_SIZE } from '../../../shared/maker/kinds'
+import type { SkillPathLink } from '../../../shared/paths'
+import { PREVIEW_RESULTS, RESULT_LABEL, type PreviewResult } from '../../../shared/skillFeedback'
+import * as edit from '../../../shared/skillStage'
+import type { CharacterRow, CharacterView, PlayAssetList, WeaponItem } from '../../../shared/types'
+import { ownSkills, plainKeys, putOnKey, takeOff } from '../../../shared/characterStage'
+import { errorText, isEditableTarget } from '../../input'
+import { ignoreKey } from '../../gym/keys'
+import { controlTarget } from '../../ui/decisionKeys'
+import { Button, Icon, Spinner } from '../../ui'
+import { MotionThumb, attackBoxOf, useCharacterArt, type Art } from '../../assets/character/characterArt'
+import { Face } from '../../assets/character/CharacterScreen'
+import { arrowKeys, drag, Pop, StageNumber, type PopState } from '../../assets/character/pointer'
+import { drawGround } from '../../assets/character/stagePicture'
+import { useCharacterGame, useRoom } from '../../assets/character/useCharacterGame'
+import type { SoundAudio } from '../../assets/sound/useSoundAudio'
+import { combatEffectEvents } from '../../gym/combatPlayback'
+import { useHeldWeapon } from '../../gym/heldWeapon'
+import type { Playhead } from '../../gym/playback'
+import { useOwnedBitmaps } from '../../gym/stageAssets'
+import { AgentBoxOverlay, useBoxProposal } from '../AgentBoxProposal'
+import { hurtEdit, hurtList, withHurtEdit, type RangeState, type RangeTarget } from '../RangeEditor'
+import { groundAt, setGround, splitBox } from '../skillRange'
+import { drawGuide } from './guideLine'
+import { EffectPop, PicturePop, TimelinePop, type PopContext, type TimelinePick } from './skillPops'
+import { drawFight, effectSpots, type Camera, type Cast } from './skillPicture'
+import { clockOf, farthest, HOME, mouseOf, runFight, standing, stateAt, timeOfClock } from './skillFight'
+import { NewEvent } from './NewEvent'
+import { SkillTimeline } from './SkillTimeline'
+import '../../assets/character/character.css'
+import './skill-stage.css'
+
+/** What was pressed: its few choices are shown next to it, as they are now. */
+export type Pressed = TimelinePick
+  | { kind: 'motion' } | { kind: 'aim' } | { kind: 'shot' } | { kind: 'knock' } | { kind: 'target' } | { kind: 'sound' }
+interface Open { x: number; y: number; above: boolean; label: string; what: Pressed }
+/** A change that would lose something, held until the person says which way. */
+interface Asking { next: SkillFile; body: SkillFile; hit: SkillFile }
+
+export type Change = (from: SkillFile, dx: number, dy: number, event: PointerEvent) => SkillFile
+export interface PullOptions { click?: () => void; /** The moment of the cast to show meanwhile. */ look?: (now: SkillFile) => number | null }
+export type Pull = (event: ReactPointerEvent, change: Change, options?: PullOptions) => void
+
+const WAYS = [['melee', '때리기'], ['projectile', '쏘기'], ['dash', '돌진'], ['area', '바닥']] as const
+const MOUSE = [['MouseLeft', '왼쪽'], ['MouseRight', '오른쪽']] as const
+const round = Math.round
+const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
+const lengthOf = (art: Art): number => art.ms.reduce((sum, ms) => sum + ms, 0)
+type Vars = CSSProperties & Record<`--${string}`, string | number>
+
+export interface SkillStageProps {
+  gameId: string; skill: SkillFile
+  /** Null while the values may be changed, else why not. */
+  locked: string | null
+  onChange: (next: SkillFile) => void
+  undo: { can: boolean; run: () => void; canRedo: boolean; redo: () => void }
+  onWay: (kind: 'melee' | 'dash' | 'projectile' | 'area', box?: CombatBox) => void
+  onMotion: (character: string, motion: string) => void
+  onRequestMotion?: () => void
+  attacker: CharacterView | null; target: CharacterView | null; item: WeaponItem | null
+  rows: readonly CharacterRow[]
+  view: CombatView
+  plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; sheets: ReadonlyMap<string, string>
+  result: PreviewResult; onResult: (result: PreviewResult) => void
+  gap: number | null; onGap: (gap: number | null) => void
+  onTarget: (name: string) => void
+  /** The target's own picture looks left. */
+  facesLeft: boolean; onFacesLeft: (left: boolean) => void
+  range: { target: RangeTarget; state: RangeState; set: (next: RangeState) => void; onSaved: (character: string, motion: string, boxes: FrameBox[]) => void }
+  guide?: SkillPathLink; guideControls: ReactNode
+  playhead: Playhead
+  sound: { synth: boolean; play: (volume: number) => void; volume: number; attached: SoundAudio; attachedOn: boolean; controls: ReactNode }
+  meter: (hit: boolean) => ReactNode; sweep: ReactNode
+  tag?: string; onWrap?: () => void
+  onOpenEffect: (id: string) => void; onOpenSound: (id: string) => void
+  setPicture: (close: () => void) => ReactNode
+  waiting: string | null
+}
+
+/** Shooting where the mouse points from a key is awkward, so a free mouse button is offered beside it. */
+function AimButton({ gameId, character, skill, plays }: { gameId: string; character: string; skill: string; plays: PlayAssetList }) {
+  const save = useCharacterGame(gameId, character)
+  if (!save.game || save.game.problem) return null
+  const plain = plainKeys(ownSkills(plays.skills, character)), keys = save.settings.keys ?? plain
+  const on = MOUSE.find(([key]) => keys[key] === skill), free = on ?? MOUSE.find(([key]) => !keys[key])
+  if (!free) return null
+  return <button type="button" aria-pressed={on !== undefined} onClick={() => save.commit((current) => on ? takeOff(current, plain, skill) : putOnKey(current, plain, free[0], skill))}>
+    {on ? `마우스 ${on[1]} 단추로 쏩니다` : `마우스 ${free[1]} 단추로 쏘기`}</button>
+}
+
+export function SkillStage(props: SkillStageProps) {
+  const { gameId, skill, locked, onChange, undo, attacker, target, item, view, plays, effects, result, gap, playhead, range, sound } = props
+  const art = useCharacterArt(attacker), otherArt = useCharacterArt(target)
+  const weapon = useHeldWeapon(gameId, item)
+  const images = useOwnedBitmaps(props.sheets)
+  const room = useRoom(gameId, skill.character)
+  const [draft, setDraft] = useState<SkillFile | null>(null)
+  const [open, setOpen] = useState<Open | null>(null)
+  const [asking, setAsking] = useState<Asking | null>(null)
+  const [box, setBox] = useState<string | null>(null)
+  const [mode, setMode] = useState<{ kind: 'hurt' } | { kind: 'ground'; frame: number } | null>(null)
+  const [newEvent, setNewEvent] = useState<number | null>(null)
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
+  const [testAt, setTestAt] = useState<number | null>(null)
+  const [playing, setPlaying] = useState(true)
+  const [slow, setSlow] = useState(false)
+  const [cell, setCell] = useState(DEFAULT_TILE_SIZE)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const [hurtSave, setHurtSave] = useState<{ busy: boolean; note: string }>({ busy: false, note: '' })
+  const root = useRef<HTMLElement>(null), stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
+  /** While something is dragged the cast waits at the moment that shows it. */
+  const held = useRef<number | null>(null)
+  const now = draft ?? skill, side = view === 'side'
+  const combat = now.combat ?? DEFAULT_COMBAT, delivery = deliveryOf(now), way = delivery?.kind ?? 'melee'
+  const enemy = attacker?.role === 'enemy' || attacker?.role === 'boss'
+
+  useEffect(() => { void window.wb.makerGameSettings(gameId).then(({ tileSize }) => { if (tileSize) setCell(tileSize) }, () => undefined) }, [gameId])
+  useLayoutEffect(() => {
+    const node = stage.current
+    if (!node) return
+    const observer = new ResizeObserver(() => setSize({ width: node.clientWidth, height: node.clientHeight }))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  // ── The cast ──
+  const attack = art && (art.all.get(findSkillMotion(attacker?.motions, skill.motion)?.name ?? skill.motion) ?? null)
+  const pick = (of: typeof art): Art | null => of && (of.all.get(idleMotion(of.view.motions)?.name ?? '') ?? of.base)
+  const idle = pick(art), targetIdle = pick(otherArt)
+  const durations = useMemo(() => attack?.ms ?? [100], [attack])
+  const reactions = useMemo(() => targetReactions(target), [target])
+  const hurtNow = hurtEdit(range.target, range.state)
+  const rules: ArenaRules = useMemo(() => {
+    const made = arenaRules(view, { ...DEFAULT_SCENE, reactions }, target, item?.combat?.damage)
+    return hurtNow && made.idle ? { ...made, idle: { ...made.idle, hurtboxes: hurtNow } } : made
+  }, [view, reactions, target, item, hurtNow])
+  // Where the target stands and how large all is follow the saved values, so nothing slides under the pointer meanwhile.
+  const stands = useMemo(() => gap ?? standing(skill, result, rules, enemy), [gap, skill, result, rules, enemy])
+  const fight = useMemo(() => runFight({ skill: now, durations, view, rules, gap: stands, result, enemy, pointer }), [now, durations, view, rules, stands, result, enemy, pointer])
+  const lead = castLead(now)
+  const palettes = useMemo(() => ({ game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }), [attacker, target])
+  const cast: Cast | null = useMemo(() => art && otherArt && attack && idle && targetIdle ? { skill: now, durations, view, fight, attack, idle, attacker: art, target: otherArt, targetIdle, reactions,
+    weapon, effects, sheets: images, palettes } : null, [now, durations, view, fight, attack, idle, art, otherArt, targetIdle, reactions, weapon, effects, images, palettes])
+  const spots = useMemo(() => cast ? effectSpots(cast) : [], [cast])
+
+  // ── The picture's size ──
+  const far = farthest(skill, enemy)
+  const camera: Camera = useMemo(() => {
+    const { width, height } = size, boxes = attackBoxes(skill).map((entry) => entry.box)
+    const up = Math.max(24, art?.tall ?? 0, otherArt?.tall ?? 0, ...boxes.map(({ y }) => -y), -edit.muzzleOf(skill).y) + 6
+    const down = side ? 0 : Math.max(16, ...boxes.map(({ y, height: deep }) => y + deep), delivery?.kind === 'area' ? delivery.radius : 0)
+    const across = Math.max(150, Math.min(far, 280) + 70, Math.min(stands, 420) + (otherArt?.half ?? 20) + 20)
+    const fit = Math.min((height - 128) / (up + down), width * 0.66 / across)
+    const zoom = fit >= 1 ? Math.min(6, Math.floor(fit)) : Math.max(0.2, Math.floor(fit * 20) / 20)
+    return { width, height, zoom, floor: round(height - 66 - down * zoom), home: round(Math.max(width * 0.3, (art?.half ?? 0) * zoom + 20)), origin: HOME }
+  }, [size, skill, art, otherArt, side, far, stands])
+  const { zoom, floor, home } = camera
+  const X = (x: number): number => home + x * zoom, Y = (y: number): number => floor + y * zoom
+  const cells = (px: number): number => round(px / cell * 10) / 10
+
+  // ── Time ──
+  const cues = useMemo(() => {
+    const list: { time: number; run: () => void }[] = []
+    if (sound.synth) for (const event of fight.events) if ((event.kind === 'hit' || event.kind === 'block') && !event.replaces?.includes('sound')) list.push({ time: Math.max(0, event.time + now.staging.soundOffset), run: () => sound.play(sound.volume) })
+    if (sound.attachedOn) {
+      for (const ref of now.sounds ?? []) for (const { event } of combatEffectEvents(now, { ...ref, effect: '', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1, flip: false }, fight.events, fight.frames)) list.push({ time: event.time, run: () => sound.attached.play(ref.sound, ref.volume) })
+      for (const { feedback, time } of fight.events) if (feedback?.kind === 'sound') list.push({ time, run: () => sound.attached.play(feedback.sound, feedback.volume) })
+    }
+    return list
+  }, [fight, now, sound])
+  const paint = useRef<(dt: number) => void>(() => undefined)
+  paint.current = (dt) => {
+    const ctx = canvas.current?.getContext('2d'), node = root.current
+    if (!ctx || !node || !cast || size.width === 0) return
+    let time = playhead.t
+    if (held.current !== null) time = timeOfClock(fight, held.current)
+    else if (playing && node.querySelector('.ss-still:hover, .ss-still:focus-visible, .cs-pop') === null) {
+      const before = time
+      time += dt * (slow ? 0.25 : 1)
+      for (const cue of cues) if (cue.time > before && cue.time <= time) cue.run()
+      if (time >= fight.length) { time = 0; sound.attached.stop(); props.onWrap?.() }
+    }
+    playhead.t = Math.min(time, fight.length)
+    const state = stateAt(fight.states, playhead.t), dpr = window.devicePixelRatio || 1
+    if (ctx.canvas.width !== round(size.width * dpr) || ctx.canvas.height !== round(size.height * dpr)) {
+      ctx.canvas.width = round(size.width * dpr)
+      ctx.canvas.height = round(size.height * dpr)
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    drawGround(ctx, camera, cell, 0, room, home / zoom)
+    drawFight(ctx, cast, playhead.t, camera, { testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft })
+    if (props.guide) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, stateAt(fight.states, timeOfClock(fight, edit.cutStarts(durations)[props.guide.startFrame] ?? 0)).x - HOME)
+    playhead.publish()
+    node.style.setProperty('--go', `${round((state.x - HOME) * zoom)}px`)
+    node.style.setProperty('--at', String(clockOf(state, lead)))
+    const frame = String(edit.cutAt(durations, clockOf(state, lead)))
+    if (node.dataset.frame !== frame) {
+      node.dataset.frame = frame
+      showsCut.current(Number(frame))
+      for (const entry of node.querySelectorAll<HTMLElement>('[data-from]')) entry.toggleAttribute('data-live', Number(entry.dataset.from) <= Number(frame) && Number(frame) <= Number(entry.dataset.to))
+    }
+  }
+  useEffect(() => {
+    let id = 0, last = performance.now()
+    const tick = (at: number): void => {
+      paint.current(Math.min(50, at - last))
+      last = at
+      id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [])
+  useEffect(() => { delete root.current?.dataset.frame }, [now])
+  useEffect(() => {
+    playhead.describe = (time) => String(Math.floor(time / 33))
+    return () => { playhead.describe = () => '' }
+  }, [playhead])
+  // The proposal of the cut on the stage is the one shown and resized.
+  const proposing = useBoxProposal(), showsCut = useRef<(frame: number) => void>(() => undefined)
+  showsCut.current = (frame) => { if (proposing && range.state.frame !== frame) range.set({ ...range.state, frame }) }
+  useEffect(() => { if (proposing) showsCut.current(Number(root.current?.dataset.frame ?? 0)) }, [proposing])
+  useEffect(() => { if (!playing) sound.attached.stop() }, [playing, sound.attached])
+  const seek = (clock: number): void => { setPlaying(false); playhead.t = timeOfClock(fight, clock) }
+
+  // ── Changing ──
+  const put = (next: SkillFile): void => {
+    const lost = lostTouch(skill, next)
+    if (lost) { setOpen(null); setAsking(lost); return }
+    onChange(next)
+  }
+  const change = (next: (now: SkillFile) => SkillFile): void => { if (!locked) put(next(skill)) }
+  /** Something being dragged: the picture follows, and it is saved once, when it is let go. */
+  const pull: Pull = (event, make, { click, look } = {}) => {
+    if (locked) return
+    const from = skill
+    let next = from
+    drag(event, {
+      click,
+      move: (dx, dy, at) => {
+        setOpen(null)
+        next = make(from, dx, dy, at)
+        held.current = look?.(next) ?? held.current ?? clockOf(stateAt(fight.states, playhead.t), lead)
+        setDraft(next)
+      },
+      end: (_at, cancelled) => { held.current = null; setDraft(null); if (!cancelled && next !== from) put(next) }
+    })
+  }
+  const press = (what: Pressed, label: string, at: Element | { x: number; y: number }, above = true): void => {
+    if (locked && what.kind !== 'sound') return
+    const spot = at instanceof Element ? at.getBoundingClientRect() : null
+    setOpen({ what, label, above, x: spot ? spot.left + spot.width / 2 : (at as { x: number }).x, y: spot ? above ? spot.top - 8 : spot.bottom + 8 : (at as { y: number }).y })
+  }
+  const close = useCallback(() => { setOpen(null); setAsking(null) }, [])
+  const act = (text: ReactNode, run: () => void, pressed?: boolean): ReactNode => <button type="button" aria-pressed={pressed} onClick={() => { close(); run() }}>{text}</button>
+  const keep = (text: ReactNode, run: () => void, pressed?: boolean): ReactNode => <button type="button" aria-pressed={pressed} onClick={run}>{text}</button>
+
+  const knob = (key: string, x: number, y: number, label: string, make: Change, step: (now: SkillFile, dx: number, dy: number) => SkillFile, more: PullOptions & { className?: string; cursor?: string } = {}): ReactNode =>
+    <button key={key} type="button" className={`ss-knob ${more.className ?? ''}`} data-knob={key} aria-label={label} style={{ left: x, top: y, cursor: more.cursor }}
+      onPointerDown={(event) => pull(event, make, more)} onClick={(event) => { if (event.detail === 0) more.click?.() }} onKeyDown={arrowKeys((dx, dy) => change((from) => step(from, dx, dy)))} />
+  const number = (key: string, x: number, y: number, text: string, value: number, label: string, set: (value: number) => void): ReactNode =>
+    <span key={key} className="ss-num" style={{ left: x, top: y }}><StageNumber text={text} value={value} label={label} onValue={(next) => { if (!locked) set(next) }} /></span>
+
+  // ── Boxes ──
+  const boxes = attackBoxes(now), many = boxes.length > 1
+  const byBox = way === 'melee' || way === 'dash'
+  const selected = many ? box : boxes[0]?.id
+  const boxLook = (entry: AttackBox) => (next: SkillFile): number => {
+    const live = attackBoxes(next).find(({ id }) => id === entry.id) ?? entry
+    return edit.cutStarts(durations)[live.from] + (way === 'dash' ? 0 : 1)
+  }
+  const reshape = (entry: AttackBox, cx: number, cy: number) => (from: SkillFile, dx: number, dy: number): SkillFile => {
+    const { x, y, width, height } = attackBoxes(from).find(({ id }) => id === entry.id)!.box
+    const w = cx ? Math.max(4, width + dx) : Math.max(4, width - dx), h = cy ? Math.max(4, height + dy) : Math.max(4, height - dy)
+    return edit.setBox(from, entry.id, { ...entry.box, x: cx ? x : x + width - w, y: cy ? y : y + height - h, width: w, height: h })
+  }
+  const shift = (entry: AttackBox) => (from: SkillFile, dx: number, dy: number): SkillFile => {
+    const kept = attackBoxes(from).find(({ id }) => id === entry.id)!.box
+    return edit.setBox(from, entry.id, { ...kept, x: kept.x + dx, y: kept.y + dy })
+  }
+  const pressBox = (entry: AttackBox, at: Element, index: number): void => { setBox(entry.id); press({ kind: 'box', id: entry.id }, `때리는 상자 ${index + 1}`, at) }
+  const cutBox = (id: string): void => change((from) => edit.removeBox(from, id))
+  const boxLayer = byBox && <><div className="ss-moving">
+    {boxes.map((entry, index) => {
+      const { x, y, width, height } = entry.box, on = entry.id === selected, name = many ? `때리는 상자 ${index + 1}` : '때리는 상자'
+      return <div key={entry.id}>
+        <button type="button" className="ss-box ss-still" data-on={on || undefined} data-box={entry.id} data-from={entry.from} data-to={entry.to} aria-label={name}
+          style={{ left: X(x), top: Y(y), width: width * zoom, height: height * zoom, zIndex: on ? 3 : 2 }}
+          onPointerDown={(event) => { const node = event.currentTarget; pull(event, (from, dx, dy) => shift(entry)(from, round(dx / zoom), round(dy / zoom)), { look: boxLook(entry), click: () => pressBox(entry, node, index) }) }}
+          onClick={(event) => { if (event.detail === 0) pressBox(entry, event.currentTarget, index) }}
+          onKeyDown={(event) => {
+            if (event.key === 'Delete' || event.key === 'Backspace') { cutBox(entry.id); return }
+            arrowKeys((dx, dy) => change((from) => shift(entry)(from, dx, dy)))(event)
+          }}>{many && <i>{index + 1}</i>}</button>
+        {on && way === 'melee' && <span className="ss-text" style={{ left: X(x + width / 2), top: Y(y) - 24 }}>{cells(x + width)}칸까지</span>}
+      </div>
+    })}
+  </div>
+  {/* Over the target's hit points: where the two meet, a covered corner could not be pulled. */}
+  <div className="ss-moving ss-corners">{boxes.filter(({ id }) => id === selected).map((entry) => {
+    const { x, y, width, height } = entry.box, name = many ? `때리는 상자 ${boxes.indexOf(entry) + 1}` : '때리는 상자'
+    return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([cx, cy]) => knob(`corner-${cx}${cy}`, X(x + cx * width), Y(y + cy * height), `${name} ${cy ? '아래' : '위'} ${cx ? '오른쪽' : '왼쪽'} 모서리`,
+      (from, dx, dy) => reshape(entry, cx, cy)(from, round(dx / zoom), round(dy / zoom)), reshape(entry, cx, cy), { cursor: cx === cy ? 'nwse-resize' : 'nesw-resize', look: boxLook(entry), className: 'ss-still ss-corner' }))
+  })}</div></>
+
+  // ── Shots, ground, dash ──
+  const muzzle = edit.muzzleOf(now), mx = X(muzzle.x), my = Y(muzzle.y), shots = shotsOf(now)
+  const moveMuzzle = (from: SkillFile, dx: number, dy: number): SkillFile => { const at = edit.muzzleOf(from); return edit.setMuzzle(from, at.x + dx, side ? Math.min(0, at.y + dy) : at.y + dy) }
+  const startClock = edit.cutStarts(durations)[now.activeStart] ?? 0
+  const atStart = (next: SkillFile): number => (edit.cutStarts(durations)[next.activeStart] ?? 0) + 1
+  const shotLayer = (): ReactNode => {
+    if (delivery?.kind !== 'projectile') return null
+    const mouse = mouseOf(now, view, stands, enemy, pointer), height = side ? 0 : now.combat?.shotHeight ?? 0
+    const base = mouse ? Math.atan2(mouse.y - muzzle.y, mouse.x - muzzle.x) : 0
+    const reach = delivery.speed * delivery.lifetimeMs / 1000, line = Math.max(60, Math.min(reach * zoom, size.width - mx - 130))
+    const at = (angle: number, long: number): [number, number] => [mx + Math.cos(angle) * long, my + Math.sin(angle) * long]
+    const angles = Array.from({ length: shots.count }, (_, index) => base + shotAngle(index, shots) * Math.PI / 180)
+    const half = shots.spreadDeg * Math.PI / 360, near = Math.min(line * 0.7, 170)
+    const fan = at(base - half, near), plus = at(base, near * 0.55), ball = at(base, near), end = at(base, line)
+    const perPx = reach / line, arrow = Math.max(26, delivery.speed * 0.45)
+    const more = (from: SkillFile, by: number): SkillFile => edit.setShots(from, { count: shotsOf(from).count + by })
+    const turn = (from: SkillFile, by: number): SkillFile => edit.setShots(from, { spreadDeg: shotsOf(from).spreadDeg + by })
+    return <>
+      <svg className="ss-rays" aria-hidden="true">
+        {shots.count > 1 && shots.spreadDeg > 0 && <path className="ss-wedge" d={`M${mx},${my}L${at(base - half, line)}A${line},${line} 0 ${shots.spreadDeg > 180 ? 1 : 0} 1 ${at(base + half, line)}Z`} />}
+        {angles.map((angle, index) => <path key={index} d={`M${mx},${my}L${at(angle, line)}`} />)}
+        {height > 0 && <path className="ss-lift" d={`M${mx},${my}V${my - height * zoom}`} />}
+      </svg>
+      {knob('muzzle', mx, my, '탄이 나오는 자리', (from, dx, dy) => moveMuzzle(from, dx / zoom, dy / zoom), moveMuzzle, { look: atStart, click: () => press({ kind: 'aim' }, '겨누는 곳', { x: stageLeft() + mx, y: stageTop() + my - 16 }) })}
+      {!side && knob('lift', mx, my - height * zoom - 26, `탄 높이 ${height}px`, (from, _dx, dy) => edit.setShotHeight(from, (from.combat?.shotHeight ?? 0) - dy / zoom), (from, dx, dy) => edit.setShotHeight(from, (from.combat?.shotHeight ?? 0) + (dx || -dy)), { className: 'ss-up', cursor: 'ns-resize' })}
+      {!side && height > 0 && number('lift-n', mx + 14, my - height * zoom - 38, `높이 ${height}px`, height, '탄 높이', (value) => change((from) => edit.setShotHeight(from, value)))}
+      <button type="button" className="ss-ball" aria-label="탄 크기와 그림" style={{ left: ball[0], top: ball[1], width: delivery.radius * 2 * zoom, height: delivery.radius * 2 * zoom }}
+        onPointerDown={(event) => { const node = event.currentTarget; pull(event, (from, dx, dy) => edit.setDelivery(from, { radius: clamp(round((deliveryOf(from)?.radius ?? 4) + (dx - dy) / 2 / zoom), 1, 120) }), { click: () => press({ kind: 'shot' }, '탄', node) }) }}
+        onClick={(event) => { if (event.detail === 0) press({ kind: 'shot' }, '탄', event.currentTarget) }}
+        onKeyDown={arrowKeys((dx, dy) => change((from) => edit.setDelivery(from, { radius: clamp((deliveryOf(from)?.radius ?? 4) + (dx || -dy), 1, 120) })))} />
+      <button type="button" className="ss-plus" aria-label={`${shots.count}발, 끌어서 늘리기`} title="누르거나 위로 끌면 늘어납니다" style={{ left: plus[0], top: plus[1] }}
+        onPointerDown={(event) => pull(event, (from, dx, dy) => more(from, round((dx - dy) / 24)), { click: () => change((from) => more(from, 1)) })}
+        onClick={(event) => { if (event.detail === 0) change((from) => more(from, 1)) }} onKeyDown={arrowKeys((dx, dy) => change((from) => more(from, dx || -dy)))}>＋</button>
+      {number('count-n', plus[0] + 16, plus[1] - 32, `${shots.count}발`, shots.count, '발 수', (count) => change((from) => edit.setShots(from, { count })))}
+      {shots.count > 1 && knob('fan', fan[0], fan[1] - (shots.spreadDeg ? 0 : 22), '부채꼴 각도', (from, _dx, _dy, event) => {
+        const angle = Math.atan2(event.clientY - stageTop() - my, event.clientX - stageLeft() - mx) - base
+        return edit.setShots(from, { spreadDeg: round(Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) * 360 / Math.PI / 5) * 5 })
+      }, (from, dx, dy) => turn(from, (dx || -dy) * 5))}
+      {shots.count > 1 && number('fan-n', fan[0] + 14, fan[1] - (shots.spreadDeg ? 26 : 48), `${shots.spreadDeg}°`, shots.spreadDeg, '부채꼴 각도', (spreadDeg) => change((from) => edit.setShots(from, { spreadDeg })))}
+      {knob('range', end[0], end[1], '닿는 거리', (from, dx) => edit.setShotRange(from, (line + dx) * perPx), (from, dx, dy) => edit.setShotRange(from, reach + (dx || -dy) * cell / 2), { cursor: 'ew-resize' })}
+      {number('range-n', end[0] - 34, end[1] + 14, `${cells(reach)}칸 날아감`, cells(reach), '날아가는 칸 수', (value) => change((from) => edit.setShotRange(from, value * cell)))}
+      {strip('speed', mx, floor + 8, arrow, '탄 빠르기', '#ffb35c', (from, dx) => edit.setShotSpeed(from, (deliveryOf(from)?.speed ?? 160) + dx / 0.45), (from, by) => edit.setShotSpeed(from, (deliveryOf(from)?.speed ?? 160) + by * 10))}
+      {number('speed-n', mx + arrow + 8, floor + 8, `1초에 ${cells(delivery.speed)}칸`, cells(delivery.speed), '1초에 날아가는 칸 수', (value) => change((from) => edit.setShotSpeed(from, value * cell)))}
+    </>
+  }
+  const strip = (key: string, left: number, top: number, width: number, label: string, color: string, make: (from: SkillFile, dx: number) => SkillFile, step: (from: SkillFile, by: number) => SkillFile, more: PullOptions = {}): ReactNode =>
+    <button type="button" className="ss-arrow" data-knob={key} aria-label={label} style={{ left, top, width, color }}
+      onPointerDown={(event) => pull(event, (from, dx) => make(from, dx), more)} onClick={(event) => { if (event.detail === 0) more.click?.() }} onKeyDown={arrowKeys((dx, dy) => change((from) => step(from, dx || -dy)))} />
+  const dashTo = (from: SkillFile, px: number): SkillFile => edit.setCombat(from, { dashDistance: clamp(round(px), 1, 256) })
+  const dashLayer = way === 'dash' && <>
+    {strip('dash', X(0), floor + 8, Math.max(26, combat.dashDistance * zoom), '돌진 거리', '#8fd0ff', (from, dx) => dashTo(from, (from.combat?.dashDistance ?? 48) + dx / zoom), (from, by) => dashTo(from, (from.combat?.dashDistance ?? 48) + by),
+      { look: (next) => startClock + (next.combat?.dashMs ?? 180) })}
+    {number('dash-n', X(combat.dashDistance) + 10, floor + 8, `${cells(combat.dashDistance)}칸 돌진`, cells(combat.dashDistance), '돌진하는 칸 수', (value) => change((from) => dashTo(from, value * cell)))}
+  </>
+  const areaAt = delivery?.origin ? muzzle : { x: enemy ? stands : 16, y: 0 }
+  const moveArea = (from: SkillFile, dx: number, dy: number): SkillFile => {
+    const at = deliveryOf(from)?.origin ? edit.muzzleOf(from) : areaAt
+    return edit.setMuzzle(from, at.x + dx, side ? at.y : at.y + dy)
+  }
+  const widen = (from: SkillFile, by: number): SkillFile => edit.setDelivery(from, { radius: clamp(round((deliveryOf(from)?.radius ?? 20) + by), 1, 120) })
+  const areaLayer = delivery?.kind === 'area' && <>
+    <button type="button" className="ss-area" aria-label="바닥 범위" style={{ left: X(areaAt.x), top: Y(areaAt.y), width: delivery.radius * 2 * zoom, height: delivery.radius * 2 * zoom }}
+      onPointerDown={(event) => { const node = event.currentTarget; pull(event, (from, dx, dy) => moveArea(from, round(dx / zoom), round(dy / zoom)), { look: atStart, click: () => press({ kind: 'shot' }, '바닥 범위', node) }) }}
+      onClick={(event) => { if (event.detail === 0) press({ kind: 'shot' }, '바닥 범위', event.currentTarget) }} onKeyDown={arrowKeys((dx, dy) => change((from) => moveArea(from, dx, dy)))} />
+    {knob('radius', X(areaAt.x + delivery.radius), Y(areaAt.y), '바닥 범위 넓이', (from, dx) => widen(from, dx / zoom), (from, dx, dy) => widen(from, dx || -dy), { cursor: 'ew-resize', look: atStart })}
+    {number('radius-n', X(areaAt.x + delivery.radius) + 14, Y(areaAt.y) - 10, `반지름 ${cells(delivery.radius)}칸`, cells(delivery.radius), '바닥 범위 반지름 칸 수', (value) => change((from) => edit.setDelivery(from, { radius: clamp(round(value * cell), 1, 120) })))}
+  </>
+
+  // ── Effects on the picture ──
+  const moveEffect = (key: string) => (from: SkillFile, dx: number, dy: number): SkillFile => onEffect(from, key, (ref) => ({ offsetX: clamp(ref.offsetX + dx, -edit.EFFECT_OFFSET, edit.EFFECT_OFFSET), offsetY: clamp(ref.offsetY + dy, -edit.EFFECT_OFFSET, edit.EFFECT_OFFSET) }))
+  const growEffect = (key: string, by: number) => (from: SkillFile): SkillFile => onEffect(from, key, (ref) => ({ scale: clamp(round((ref.scale + by) * 20) / 20, 0.25, 4) }))
+  const pickOf = (key: string): Pressed => key.startsWith('piece:') ? { kind: 'piece', index: Number(key.slice(6)) } : { kind: 'effect', index: Number(key.slice(7)) }
+  const effectLayer = spots.map(({ key, name, x, y, box: rect, time }) => {
+    const left = X(x - HOME + rect.x), top = floor + (y - FLOOR + rect.y) * zoom, width = rect.width * zoom, height = rect.height * zoom
+    const chosen = open !== null && 'index' in open.what && key === `${open.what.kind}:${open.what.index}`
+    const look = (): number => (stateAt(fight.states, time).clock ?? 0) + 40
+    return <div key={key}>
+      <button type="button" className="ss-effect" data-on={chosen || undefined} data-spot={key} aria-label={`${name} 자리`} style={{ left, top, width, height }}
+        onPointerDown={(event) => { const node = event.currentTarget; pull(event, (from, dx, dy) => moveEffect(key)(from, round(dx / zoom), round(dy / zoom)), { look, click: () => press(pickOf(key), name, node) }) }}
+        onClick={(event) => { if (event.detail === 0) press(pickOf(key), name, event.currentTarget) }}
+        onKeyDown={arrowKeys((dx, dy) => change((from) => moveEffect(key)(from, dx, dy)))} />
+      {knob(`grow-${key}`, left + width, top + height, `${name} 크기`, (from, dx, dy) => growEffect(key, (dx + dy) / Math.max(40, width + height) * 2)(from), (from, dx, dy) => growEffect(key, (dx || -dy) * 0.05)(from), { className: 'ss-grow', cursor: 'nwse-resize', look })}
+    </div>
+  })
+
+  // ── The one who is hit ──
+  const maxHp = fight.maxHp, bar = Math.max(74, Math.min(150, maxHp <= 20 ? maxHp * 14 : 150)), dealt = Math.min(maxHp, now.damage), tx = X(stands)
+  const perDamage = bar / maxHp, armed = itemDamage(now.damage, item?.combat?.damage), add = item?.combat?.damage?.add ?? 0
+  const knock = now.staging.knockback, wide = Math.max(zoom, 2)
+  const setKnock = (from: SkillFile, px: number): SkillFile => ({ ...from, staging: { ...from.staging, knockback: clamp(round(px), 0, 40) } })
+  const hits = byBox ? boxes.length > 0 : true
+  const tall = otherArt?.tall ?? 40, targetTop = Y(-tall)
+  // The smaller of the target and the attack's box is on top, so both can be pressed where they meet.
+  const small = byBox && boxes.some(({ box: { width, height } }) => width * height > tall * tall * 0.6)
+  const targetLayer = <>
+    <button type="button" className="ss-target" aria-label={`맞는 쪽 ${range.target.title}`} style={{ left: tx, top: floor, width: tall * 0.6 * zoom, height: tall * zoom, zIndex: small ? 4 : undefined }}
+      onPointerDown={(event) => {
+        const node = event.currentTarget
+        drag(event, { move: (dx) => props.onGap(clamp(round(stands + dx / zoom), -40, round((size.width - home - 20) / zoom))), click: () => press({ kind: 'target' }, '맞는 쪽', node) })
+      }}
+      onClick={(event) => { if (event.detail === 0) press({ kind: 'target' }, '맞는 쪽', event.currentTarget) }} onKeyDown={arrowKeys((dx) => props.onGap(stands + dx))} />
+    {hits && <div className="ss-hp" style={{ left: tx, top: targetTop - 8 }}>
+      <span className="ss-bar" style={{ width: bar, '--lost': `${dealt * perDamage}px` } as Vars} />
+      <button type="button" className="ss-knob ss-damage" aria-label={`피해 ${now.damage}`} style={{ left: bar - dealt * perDamage, cursor: 'ew-resize' }}
+        onPointerDown={(event) => pull(event, (from, dx) => edit.setDamage(from, null, from.damage - dx / Math.min(14, perDamage) * Math.max(1, from.damage / 20)))}
+        onKeyDown={arrowKeys((dx, dy) => change((from) => edit.setDamage(from, null, from.damage - (dx || dy))))} />
+      <StageNumber text={`피해 ${now.damage}`} value={now.damage} label="피해" onValue={(damage) => change((from) => edit.setDamage(from, null, damage))} />
+      {item && armed !== now.damage && <span className="ss-armed" title={`${now.damage} × ${item.combat?.damage?.multiply ?? 1} ${add < 0 ? '−' : '+'} ${Math.abs(add)}`}>{item.displayName ?? item.name}로 {armed}</span>}
+    </div>}
+    {hits && <>
+      {strip('knock', tx, floor + 32, Math.max(24, knock * wide), '밀리는 거리', '#ffffff', (from, dx) => setKnock(from, from.staging.knockback + dx / wide), (from, by) => setKnock(from, from.staging.knockback + by),
+        { click: () => press({ kind: 'knock' }, '밀림', { x: stageLeft() + tx + 20, y: stageTop() + floor + 26 }) })}
+      {number('knock-n', tx + Math.max(24, knock * wide) + 8, floor + 32, `${knock}px 밀림`, knock, '밀리는 거리 px', (value) => change((from) => setKnock(from, value)))}
+    </>}
+  </>
+
+  // ── Hurt boxes and the ground point ──
+  const hurtBoxes = mode?.kind === 'hurt' ? hurtList(range.target, range.state, view).boxes : []
+  const setHurt = (id: string, next: FrameBox['box']): void => range.set(withHurtEdit(range.state, range.target, hurtList(range.target, range.state, view).boxes.map((entry) => entry.id === id ? { ...entry, box: next } : entry)))
+  const saveHurt = async (): Promise<void> => {
+    const { target: whom, state } = range, boxesNow = hurtEdit(whom, state)
+    if (!boxesNow || !whom.motion) return
+    setHurtSave({ busy: true, note: '' })
+    const saved = await window.wb.saveHurtboxes(gameId, whom.character, whom.motion.name, boxesNow).catch((error: unknown) => ({ ok: false as const, message: errorText(error) }))
+    setHurtSave({ busy: false, note: saved.ok ? '' : `저장 못 함 · ${saved.message}` })
+    if (!saved.ok) return
+    range.set(withHurtEdit(state, whom, null))
+    range.onSaved(whom.character, whom.motion.name, boxesNow)
+    setMode(null)
+  }
+  const hurtLayer = hurtBoxes.map(({ id, box: own }) => {
+    // The target looks back at the attacker, so its own forward is to the left here (and from above its right is up).
+    const left = stands - own.x - own.width, top = side ? own.y : -own.y - own.height
+    const move = (dx: number, dy: number): void => setHurt(id, { ...own, x: own.x - dx, y: own.y + (side ? dy : -dy) })
+    const grow = (dx: number, dy: number): void => { const width = Math.max(4, own.width + dx), height = Math.max(4, own.height + dy); setHurt(id, { ...own, x: own.x - (width - own.width), y: side ? own.y : own.y - (height - own.height), width, height }) }
+    return <div key={id}>
+      <button type="button" className="ss-hurt" aria-label="맞는 범위" style={{ left: X(left), top: Y(top), width: own.width * zoom, height: own.height * zoom }}
+        onPointerDown={(event) => drag(event, { move: (dx, dy) => move(round(dx / zoom), round(dy / zoom)) })} onKeyDown={arrowKeys(move)} />
+      <button type="button" className="ss-knob ss-corner" aria-label="맞는 범위 모서리" style={{ left: X(left + own.width), top: Y(top + own.height), cursor: 'nwse-resize' }}
+        onPointerDown={(event) => drag(event, { move: (dx, dy) => grow(round(dx / zoom), round(dy / zoom)) })} onKeyDown={arrowKeys(grow)} />
+    </div>
+  })
+  const ground = mode?.kind === 'ground' ? groundAt(now, mode.frame) : null
+  const moveGround = (frame: number) => (from: SkillFile, dx: number, dy: number): SkillFile => { const at = groundAt(from, frame); return { ...from, anchors: setGround(from, { frame, x: clamp(at.x + dx, -256, 256), y: clamp(at.y + dy, -256, 256) }) } }
+
+  const stageLeft = (): number => stage.current?.getBoundingClientRect().left ?? 0
+  const stageTop = (): number => stage.current?.getBoundingClientRect().top ?? 0
+  const bodyBoxes = !side && byBox ? boxes.filter((entry) => drawnAtBodyHeight(entry.box)) : []
+  const bodyHurt = !side && hurtBoxes.some((entry) => drawnAtBodyHeight(entry.box))
+
+  // ── What was pressed ──
+  const motions = (attacker?.motions ?? []).filter((motion) => !motion.unregistered && !motion.dir)
+  /** Following the pointer everywhere would turn the handles away from it, so the stage aims only when pressed. */
+  const aimAt = ({ clientX, clientY }: { clientX: number; clientY: number }): void =>
+    setPointer({ x: round((clientX - stageLeft() - home) / zoom), y: round((clientY - stageTop() - floor) / zoom + (side ? 0 : now.combat?.shotHeight ?? 0)) })
+  const popContext: PopContext = { skill: now, change, close, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, item, targetName: range.target.title, gameId,
+    onPick: (what) => { if (what) setOpen((was) => was && { ...was, what }); else close() }, onNewEvent: setNewEvent,
+    onGround: (frame) => { seek(edit.cutStarts(durations)[frame]); setMode({ kind: 'ground', frame }) },
+    onOpenEffect: props.onOpenEffect, onOpenSound: props.onOpenSound, setPicture: props.setPicture, guideControls: props.guideControls }
+  const popBody = (what: Pressed): ReactNode => {
+    switch (what.kind) {
+      case 'box': {
+        const entry = boxes.find(({ id }) => id === what.id), index = boxes.findIndex(({ id }) => id === what.id), before = boxes[index - 1]
+        if (!entry) return null
+        const own = now.hits?.find(({ group }) => group === entry.group)?.damage ?? now.damage
+        const joined = before?.group === entry.group, cut = edit.cutAt(durations, clockOf(stateAt(fight.states, playhead.t), lead))
+        const beside = { ...entry.box, x: entry.box.x + round(entry.box.width / 2) }
+        return <>
+          <StageNumber text={`피해 ${own}`} value={own} label="이 공격의 피해" onValue={(damage) => change((from) => boxes.some(({ group }) => group !== entry.group) ? edit.setDamage(from, entry.group, damage) : edit.setDamage(from, null, damage))} />
+          {before && keep('한 번 더 맞기', () => change((from) => ({ ...from, hitboxes: attackBoxes(from).map((one) => one.id !== entry.id ? one : { ...one, group: joined ? Math.max(...boxes.map(({ group }) => group)) + 1 : before.group }) })), !joined)}
+          {act('상자 하나 더', () => change((from) => edit.addBox(from, beside, Math.min(entry.to + 1, durations.length - 1))))}
+          {act('같은 공격에 하나 더', () => change((from) => edit.addBox(from, beside, entry.from, entry.group)))}
+          {entry.from !== entry.to && entry.from <= cut && cut <= entry.to && act(`${cut + 1}번 컷만 따로`, () => change((from) => ({ ...from, hitboxes: splitBox(attackBoxes(from), entry.id, cut) })))}
+          {(many || way === 'dash') && act('빼기', () => cutBox(entry.id))}
+        </>
+      }
+      case 'aim': return <>
+        {(!enemy || now.combat?.aim) && <>{keep('보는 쪽으로', () => change((from) => edit.setAim(from, false)), now.combat?.aim !== 'mouse')}
+          {keep('마우스로 겨누기', () => change((from) => edit.setAim(from, true)), now.combat?.aim === 'mouse')}</>}
+        {keep('뚫고 지나감', () => change((from) => edit.setDelivery(from, { pierce: !deliveryOf(from)?.pierce })), delivery?.pierce === true)}
+      </>
+      case 'shot': return <>
+        {delivery?.kind === 'projectile' && <>{keep('뚫고 지나감', () => change((from) => edit.setDelivery(from, { pierce: !deliveryOf(from)?.pierce })), delivery.pierce)}
+          <PicturePop title="날아가는 그림" plays={plays} value={delivery.bodyEffect} onPick={(bodyEffect) => change((from) => edit.setDelivery(from, { bodyEffect }))} /></>}
+        <PicturePop title="사라지는 그림" plays={plays} value={delivery?.endEffect} onPick={(endEffect) => change((from) => edit.setDelivery(from, { endEffect }))} />
+      </>
+      case 'knock': return <>
+        {keep('뒤로 밀림', () => change((from) => edit.setCombat(from, { knockDirection: 'away' })), combat.knockDirection === 'away')}
+        {keep('앞으로 당김', () => change((from) => edit.setCombat(from, { knockDirection: 'toward' })), combat.knockDirection === 'toward')}
+        {keep('점점 느리게', () => change((from) => edit.setCombat(from, { knockEase: (from.combat?.knockEase ?? 'out') === 'out' ? 'linear' : 'out' })), combat.knockEase === 'out')}
+        <StageNumber text={`${combat.knockMs / 1000}초 동안`} value={combat.knockMs / 1000} label="밀리는 시간 초" onValue={(value) => change((from) => edit.setCombat(from, { knockMs: clamp(round(value * 1000), 1, 2000) }))} />
+      </>
+      case 'target': return <>
+        {props.rows.map((row) => <Face key={row.name} row={row} current={row.name === range.target.character} onPick={() => { close(); props.onTarget(row.name) }} />)}
+        {gap !== null && act('제자리로', () => props.onGap(null))}
+        {keep('그림이 왼쪽을 보고 있음', () => props.onFacesLeft(!props.facesLeft), props.facesLeft)}
+        {act('맞는 범위', () => setMode({ kind: 'hurt' }))}
+      </>
+      case 'motion': return <>
+        {props.rows.length > 1 && <div className="ss-pop-row">{props.rows.map((row) => <Face key={row.name} row={row} current={row.name === now.character} onPick={() => { if (row.name !== now.character) props.onMotion(row.name, now.motion) }} />)}</div>}
+        {motions.map(({ name }) => <button key={name} type="button" className="cs-pop-motion" aria-pressed={name === now.motion} onClick={() => { close(); props.onMotion(now.character, name) }}><MotionThumb art={art?.all.get(name)} width={40} height={40} />{name}</button>)}
+      </>
+      case 'sound': return <div className="ss-pop-column">{sound.controls}</div>
+      case 'effect': return <EffectPop skill={now} index={what.index} plays={plays} effects={effects} motion={attack?.motion ?? null} change={change} close={close} onOpen={props.onOpenEffect} />
+      default: return <TimelinePop what={what} context={popContext} />
+    }
+  }
+  const pop: PopState | null = asking ? { ...popSpot(root.current), label: '이펙트가 보일 곳', content: <>
+    <span className="cs-pop-text">이때는 닿은 곳이 없어 이 이펙트가 보이지 않습니다</span>
+    {act('몸에 붙이기', () => onChange(asking.body))}{act('맞는 때로 옮기기', () => onChange(asking.hit))}{act('그대로 두기', () => onChange(asking.next))}</> }
+    : open && { x: open.x, y: open.y, above: open.above, label: open.label, content: popBody(open.what) }
+
+  // ── Keys ──
+  const keys = useRef<(event: KeyboardEvent) => void>(() => undefined)
+  keys.current = (event) => {
+    if (isEditableTarget(event.target) || event.defaultPrevented) return
+    if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') { event.preventDefault(); if (locked) return; if (event.shiftKey) undo.redo(); else undo.run(); return }
+    // One stage takes a key: the one holding the focus, else the newest on screen (an effect panel over this one).
+    const target = event.target instanceof Element ? event.target : null
+    if (ignoreKey(event) || (!root.current?.contains(target) && document.querySelector('[data-stage]:not(.ss-root)'))) return
+    if (event.key === ' ' && !controlTarget(target)) { event.preventDefault(); setPlaying(!playing) }
+    if (event.key === 'Home') { event.preventDefault(); setPlaying(false); playhead.t = 0 }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      const cuts = edit.cutStarts(durations), clock = clockOf(stateAt(fight.states, playhead.t), lead), by = event.key === 'ArrowRight' ? 1 : -1
+      seek(cuts[clamp(clock < 0 ? Math.min(by, 0) : edit.cutAt(durations, clock) + by, 0, durations.length - 1)])
+    }
+    if (event.key === 'Escape' && mode) setMode(null)
+  }
+  useEffect(() => {
+    const down = (event: KeyboardEvent): void => keys.current(event)
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
+
+  const test = testAt ?? middle(now)
+  const said = fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}`
+  return <section ref={root} className="ss-root cs-screen" aria-label="무대" data-stage="skill">
+    <div ref={stage} className="ss-stage cs-stage" data-aim={now.combat?.aim}
+      onPointerDown={(event) => {
+        if (event.target !== canvas.current) return
+        setBox(null)
+        close()
+        if (!enemy && now.combat?.aim === 'mouse' && event.button === 0) { aimAt(event); drag(event, { move: (_dx, _dy, at) => aimAt(at) }) }
+      }}>
+      <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${now.name} 미리 보기`} />
+      {props.waiting && <p className="ss-pill" role="status">{props.waiting}{props.onRequestMotion && attacker && !attack && <button type="button" onClick={props.onRequestMotion}>만드는 곳 보기</button>}</p>}
+      <div className="ss-layer" inert={locked !== null || !cast}>
+        {mode?.kind === 'hurt' ? hurtLayer : mode?.kind === 'ground' ? ground && knob('ground', X(ground.x), Y(ground.y), `${mode.frame + 1}번 컷 바닥점`,
+          (from, dx, dy) => moveGround(mode.frame)(from, round(dx / zoom), round(dy / zoom)), moveGround(mode.frame), { className: 'ss-cross', look: () => edit.cutStarts(durations)[mode.frame] + 1 })
+          : <>{targetLayer}{areaLayer}{boxLayer}{proposing && <div className="ss-moving"><AgentBoxOverlay skill={now} frame={range.state.frame} layout={{ width: size.width / zoom, height: size.height / zoom, ax: home / zoom, floor: floor / zoom }} scale={zoom} view={view} /></div>}{effectLayer}{shotLayer()}{dashLayer}</>}
+      </div>
+      <div className="ss-name">
+        <button type="button" className="ss-motion" aria-label={`동작 ${now.motion}`} title={now.motion} disabled={locked !== null} onClick={(event) => press({ kind: 'motion' }, '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
+        <div><Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} /></div>
+      </div>
+      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
+      {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
+      {!enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
+        {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}
+      {mode?.kind === 'hurt' && <div className="ss-ask" role="group" aria-label="맞는 범위 저장">
+        <span>{hurtNow ? <><b>등록 캐릭터 파일을 고침</b> · {range.target.title}을 맞히는 모든 스킬에 쓰임</> : `${range.target.title}의 맞는 범위를 끌어서 고칩니다`}</span>
+        {bodyHurt && <Button onClick={() => range.set(withHurtEdit(range.state, range.target, hurtBoxes.map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: hurtBoxToFeet(entry.box) } : entry)))}>발밑으로 옮기기</Button>}
+        {hurtNow && <Button disabled={hurtSave.busy} icon={hurtSave.busy ? <Spinner /> : undefined} onClick={() => void saveHurt()}>저장</Button>}
+        <Button variant="text" onClick={() => { range.set(withHurtEdit(range.state, range.target, null)); setMode(null) }}>{hurtNow ? '되돌리기' : '그만두기'}</Button>
+        {hurtSave.note && <span role="alert">{hurtSave.note}</span>}
+      </div>}
+      {mode?.kind === 'ground' && <div className="ss-ask"><span>{mode.frame + 1}번 컷의 바닥점을 끌어서 옮깁니다</span>
+        {ground?.set && <Button variant="text" onClick={() => { change((from) => ({ ...from, anchors: { ...from.anchors, ground: (from.anchors?.ground ?? []).filter(({ frame }) => frame !== mode.frame) } })); setMode(null) }}>지우기</Button>}
+        <Button onClick={() => setMode(null)}>다 됐어요</Button></div>}
+      {bodyBoxes.length > 0 && !mode && <div className="ss-ask"><span>때리는 상자가 몸 높이에 있음 · 이 게임은 발밑으로 판정</span>
+        <Button onClick={() => change((from) => ({ ...from, hitboxes: attackBoxes(from).map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: attackBoxToFeet(entry.box) } : entry) }))}>발밑으로 옮기기</Button></div>}
+      {byBox && !boxes.length && !mode && <p className="ss-pill">움직이기만 하고 때리지 않습니다. 때리게 하려면 「때리기」를 시간줄에 놓으세요</p>}
+    </div>
+    <SkillTimeline skill={now} saved={skill} locked={locked !== null} durations={durations} attack={attack} fight={fight} lead={lead} enemy={enemy} plays={plays} effects={effects}
+      guide={props.guide} meter={props.meter(fight.outcome !== 'miss')} sweep={props.sweep}
+      change={change} pull={pull} press={press} seek={seek} picked={open?.what ?? null} box={many ? box : null} onBox={setBox}
+      test={now.combat?.safe || now.combat?.guard ? { at: test, set: setTestAt } : null} onNewEvent={setNewEvent}
+      newBox={() => attackBoxOf(art, attack?.motion.name ?? '', view) ?? { x: 2, y: side ? -28 : -12, width: 24, height: 24 }}
+      bar={<>
+        <button type="button" className="ss-play" aria-label={playing ? '멈추기' : '재생'} onClick={() => setPlaying(!playing)}>{playing ? '❚❚' : '▶'}</button>
+        <button type="button" aria-pressed={slow} onClick={() => setSlow(!slow)}>느리게</button>
+        <span className="ss-group" role="group" aria-label="장면">{PREVIEW_RESULTS.map((one) => <button key={one} type="button" aria-pressed={fight.outcome === one} onClick={() => { props.onGap(null); props.onResult(one); playhead.t = 0 }}>{RESULT_LABEL[one]}</button>)}</span>
+        <button type="button" aria-pressed={sound.synth || sound.attachedOn} onClick={(event) => press({ kind: 'sound' }, '소리', event.currentTarget)}>소리</button>
+        <span className="ss-said" role="status">{said}</span>
+      </>}
+      undo={<>
+        <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!undo.can || locked !== null} onClick={undo.run} />
+        <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!undo.canRedo || locked !== null} onClick={undo.redo} />
+      </>} />
+    {newEvent !== null && <NewEvent skill={skill} frame={newEvent} frames={durations.length} anchor={root.current?.querySelector(`.st-cut[data-frame="${newEvent}"]`) ?? null}
+      onClose={() => setNewEvent(null)} onAdd={(motionEvents) => { change((from) => ({ ...from, motionEvents })); setNewEvent(null) }} />}
+    {pop && <Pop pop={pop} onClose={close} />}
+  </section>
+}
+
+const FLOOR = 146
+const popSpot = (node: HTMLElement | null): { x: number; y: number } => { const area = node?.getBoundingClientRect(); return { x: (area?.left ?? 0) + (area?.width ?? 0) / 2, y: (area?.top ?? 0) + 120 } }
+/** The test shot first reaches the body in the middle of the band. */
+const middle = (skill: SkillFile): number => { const band = skill.combat?.safe ?? skill.combat?.guard; return band ? round((band.fromMs + band.toMs) / 20) * 10 : 0 }
+
+function onEffect(skill: SkillFile, key: string, patch: (ref: Pick<SkillEffect, 'offsetX' | 'offsetY' | 'scale'>) => Partial<SkillEffect>): SkillFile {
+  const at = Number(key.slice(key.indexOf(':') + 1))
+  if (key.startsWith('piece:')) return { ...skill, feedbacks: skill.feedbacks?.map((piece, index) => index === at && piece.kind === 'effect' ? { ...piece, ...patch(piece) } : piece) }
+  return { ...skill, effects: skill.effects.map((ref, index) => index === at ? { ...ref, ...patch(ref) } : ref) }
+}
+
+/** An effect newly put where nothing is touched yet would not show: the ways out, or null when none is. */
+function lostTouch(before: SkillFile, next: SkillFile): Asking | null {
+  const refs = (skill: SkillFile): number => skill.effects.filter((ref) => edit.lostContactRef(ref, skill.hitFrame)).length
+  const pieces = (skill: SkillFile): number => (skill.feedbacks ?? []).filter(edit.lostContact).length
+  if (refs(next) <= refs(before) && pieces(next) <= pieces(before)) return null
+  const fix = (toBody: boolean): SkillFile => ({ ...next,
+    effects: next.effects.map((ref) => !edit.lostContactRef(ref, next.hitFrame) ? ref : toBody ? { ...ref, attach: 'attacker' } : { ...ref, at: 'hit', when: 'hit' }),
+    ...(next.feedbacks && { feedbacks: next.feedbacks.map((piece) => !edit.lostContact(piece) || piece.kind !== 'effect' ? piece : toBody ? { ...piece, attach: 'attacker' as const } : { ...piece, trigger: { kind: 'hit' as const } }) }) })
+  return { next, body: fix(true), hit: fix(false) }
+}
+
+/** Words on the picture: pressed, they are typed right there. */
+export function Words({ value, empty, label, most, className, locked, onValue }: { value: string; empty?: string; label: string; most: number; className: string; locked: boolean; onValue: (value: string) => void }) {
+  const [typing, setTyping] = useState(false)
+  if (!typing) return <button type="button" className={className} data-empty={!value || undefined} disabled={locked} title={`${label} · 눌러서 고치기`} onClick={() => setTyping(true)}>{value || empty}</button>
+  const finish = (text: string): void => { setTyping(false); const next = text.trim(); if (next !== value && (next || empty)) onValue(next) }
+  return <input className={`${className} ss-typing`} aria-label={label} defaultValue={value} maxLength={most} autoFocus onFocus={(event) => event.target.select()} onBlur={(event) => finish(event.target.value)}
+    onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); if (event.key === 'Escape') setTyping(false) }} />
+}
+
+function WayIcon({ kind }: { kind: typeof WAYS[number][0] }) {
+  const lines = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.5 }
+  return <svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true">{kind === 'melee' ? <path d="M5 25C9 10 18 5 27 5c-3 9-8 17-22 20z" fill="#e8506a" />
+    : kind === 'projectile' ? <g color="#ffb35c"><path d="M4 16h10M4 9l9 3M4 23l9-3" {...lines} /><circle cx="22" cy="16" r="5" fill="currentColor" /></g>
+      : kind === 'dash' ? <g color="#8fd0ff"><path d="M3 11h9M3 16h13M3 21h9" {...lines} /><path d="m18 8 10 8-10 8z" fill="currentColor" /></g>
+        : <g fill="#b06be0"><ellipse cx="16" cy="24" rx="13" ry="4" /><path d="M10 22c0-7 5-7 6-17 2 9 7 10 6 17z" fill="#d9a5ff" /></g>}</svg>
+}

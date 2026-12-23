@@ -18,6 +18,12 @@ class Attacker extends Node2D:
 	func get_attacker_z_index() -> int:
 		return 0
 
+	func shot_height() -> float:
+		return 0.0
+
+	func turns_shots() -> bool:
+		return false
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -29,7 +35,7 @@ func _run() -> void:
 		var attacker := Attacker.new()
 		root.add_child(attacker)
 		var baked = BakedEffects.new()
-		var cast := {"id": 1, "done": false, "ready": false, "shot": {"x": 100, "y": 100}}
+		var cast := {"id": 1, "done": false, "ready": false, "shot": {"x": 100, "y": 100, "vx": 1.0, "vy": 0.0, "done": false}}
 		var event := {"time": 0, "seq": 0, "kind": "cast", "castId": 1, "direction": {"x": 1, "y": 0}}
 		var projectile: bool = run.get("projectile", false)
 		baked.request(run.effect, "projectile" if projectile else "attacker", Vector2.ZERO, event, cast, 1.0, false, projectile)
@@ -37,6 +43,7 @@ func _run() -> void:
 		for time in run.times:
 			cast.ready = int(time) >= int(run.readyAt)
 			cast.done = int(time) >= int(run.doneAt)
+			cast.shot.done = cast.done
 			baked.step(attacker, core, int(time), [])
 			var row: Array = []
 			for entry in baked._layers:

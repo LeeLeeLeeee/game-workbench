@@ -240,7 +240,8 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
   const work = page.getByRole('region', { name: '스킬 화면' })
-  await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
+  const agent = work.locator('.view-bar').getByRole('button', { name: '에이전트', exact: true })
+  if (await agent.getAttribute('aria-pressed') !== 'true') await agent.click()
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByLabel('에이전트에게 맡길 것').fill('경직을 500ms로 늘려 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()
@@ -337,11 +338,11 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
   await skills()
   await page.getByRole('button', { name: /기사 돌진/ }).first().click()
   const sheet = page.getByRole('region', { name: '스킬 화면' })
-  await expect(sheet.getByText('들고 있는 무기: 광부 곡괭이')).toBeVisible()
   await expect(sheet.getByText('이 무기의 스킬 목록에 없음')).toBeVisible()
-  await expect(sheet.getByRole('button', { name: /피해 17 · 스킬 10 × 1\.5 \+ 2/ })).toBeVisible()
-  await sheet.getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
-  const range = sheet.getByRole('img', { name: /공격 범위 편집 무대/ })
+  // The number on the stage is the skill's own; what the held weapon makes of it stands beside it.
+  await expect(sheet.getByRole('button', { name: /^피해 피해 10,/ })).toBeVisible()
+  await expect(sheet.getByText('광부 곡괭이로 17', { exact: true })).toHaveAttribute('title', '10 × 1.5 + 2')
+  const range = sheet.getByRole('img', { name: '기사 돌진 미리 보기' })
   await expect.poll(() => range.evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
     for (let i = 0; i < pixels.length; i += 4) {

@@ -163,6 +163,8 @@ test('보스의 거리와 단계를 끌어 정하고, 거인도 창에 다 들�
   await drag(button('안 쓰는 동작 내려치기'), stage().locator('.cs-band').first())
   await expect.poll(() => saved('giant')?.phases?.[0].attacks[0].skill).not.toBe('punch')
   const slam = skillFiles().find(({ motion }) => motion === '내려치기')
+  // The new attack reaches as far as the giant's body, not a small default box.
+  expect(slam?.hitboxes?.[0].box.height).toBeGreaterThan(200)
   expect(saved('giant')).toMatchObject({ attacks: [{ skill: 'punch', to }], phases: [{ belowPercent: 50, attacks: [{ skill: slam?.id, to }] }] })
 })
 

@@ -5,8 +5,8 @@ import { gameFrames, ms, readyReason, timingOf } from './skillRange'
 
 // S3 프레임 미터: 준비·판정·회복을 게임 프레임(60분의 1초)으로, 맞았을 때 피격자의 정지·경직, 실제 다음 공격 시각. 높이 고정.
 
-export function FrameMeter({ skill, durations, hit, playhead }: { skill: SkillFile; durations: readonly number[]; hit: boolean; playhead: Playhead }) {
-  const t = usePlayhead(playhead)
+export function FrameMeter({ skill, durations, hit, playhead, lead: wait = 0 }: { /** The warning before the motion, which the meter leaves out. */ lead?: number; skill: SkillFile; durations: readonly number[]; hit: boolean; playhead: Playhead }) {
+  const t = Math.max(0, usePlayhead(playhead) - wait)
   const timing = timingOf(skill, durations)
   const combat = skill.combat ?? DEFAULT_COMBAT
   const stop = skill.staging.hitstop

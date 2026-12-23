@@ -15,7 +15,7 @@ import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from '../aixel/
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { RenameDialog } from '../maker/MakerActions'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
-import { MotionThumb, basePicture, useCharacterArt, type Art, type CharacterArt } from './characterArt'
+import { MotionThumb, attackBoxOf, basePicture, useCharacterArt, type Art, type CharacterArt } from './characterArt'
 import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
 import { drawAttacks, drawBody, drawGround, pictureOf, type PictureClock, type StageLayout, type StatePictures } from './stagePicture'
 import { useCharacterGame, useOpponent, useRoom, useSkills } from './useCharacterGame'
@@ -25,6 +25,7 @@ const STATE_LABEL: Record<CharacterState, string> = { idle: '서 있기', move: 
 const INSTEAD: Record<CharacterState, string> = { idle: '기준 그림', move: '미끄러짐', jump: '없음', land: '없음', hit: '번쩍임', defeat: '흐려짐' }
 const ROLES: [FighterTag, string][] = [['player', '주인공'], ['enemy', '적'], ['boss', '보스']]
 const KEY_ROWS: SkillKey[][] = [['Q', 'W', 'E'], ['A', 'S', 'D'], ['Shift', 'Z', 'X', 'C']]
+const MOUSE_KEYS: Partial<Record<SkillKey, string>> = { MouseLeft: '왼쪽', MouseRight: '오른쪽' }
 const KEY_CODES: Record<string, SkillKey> = { ShiftLeft: 'Shift', ShiftRight: 'Shift', ...Object.fromEntries(SKILL_KEYS.filter((key) => key !== 'Shift').map((key) => [`Key${key}`, key])) }
 const BAND_COLORS = ['#e08a3c', '#8fa8ff', '#58c4a8', '#d58ad5']
 const WAY_WORD = { roll: '피하기', dash: '돌진', projectile: '쏘기', melee: '휘두르기', area: '장판' } as const
@@ -38,7 +39,7 @@ const HELP: ScreenHelp = { topic: 'motion', items: [
 type Carried = { kind: 'skill' | 'motion'; id: string }
 type Vars = CSSProperties & Record<`--${string}`, string | number>
 
-function Face({ row, current, onPick }: { row: CharacterRow; current: boolean; onPick: () => void }) {
+export function Face({ row, current, onPick }: { row: CharacterRow; current: boolean; onPick: () => void }) {
   const bitmap = useSheetBitmap(row.thumb?.image ?? null)
   const name = row.displayName ?? row.name
   return <button type="button" className="cs-face" aria-pressed={current} aria-label={name} title={name} onClick={onPick}>
@@ -295,7 +296,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     const motion = character.motions.find((entry) => entry.name === name)
     if (!motion) return null
     try {
-      const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView))
+      const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView)))
       if (!made.ok) { setNotice(made.message); return null }
       await reloadSkills()
       setSaid(`「${name}」 스킬이 생겼습니다 · ${WAY_WORD[rules.motionWay(name)]}`)
@@ -314,7 +315,16 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (!id) return
     if (place === 'key') save.commit((current) => rules.putOnKey(current, plain, at as SkillKey, id))
     if (place === 'body') { save.commit((current) => rules.setAuto(current, plain, id)); awakeUntil.current = time.current.now + 6000 }
-    if (place === 'band') save.commit((current) => rules.setDistances(current, shownPhase, rules.putAtDistance(rules.distancesOf(current, shownPhase, bands), Number(at), id, reach)))
+    if (place !== 'band') return
+    const index = Number(at)
+    const skill = skillOf(id) ?? (await window.wb.listPlayAssets(gameId).catch(() => null))?.skills.find((entry) => entry.id === id)?.skill
+    const near = skill ? rules.closeReach(skill, cell) : undefined
+    save.commit((current) => {
+      const before = rules.distancesOf(current, shownPhase, bands), next = rules.putAtDistance(before, index, id, reach, near)
+      const wanted = before[index]?.to ?? reach
+      if (next[index] && next[index].to < Math.floor(wanted * 2) / 2) setSaid(`${skill?.name ?? '공격'}이 닿는 ${next[index].to}칸까지로 줄였습니다`)
+      return rules.setDistances(current, shownPhase, next)
+    })
   }
   const accepts = (piece: Carried, target: string): boolean => {
     const place = target.split(':')[0]
@@ -409,7 +419,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       const motion = character.motions.find((entry) => entry.name === name)
       if (!motion) return
       try {
-        const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView))
+        const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView, attackBoxOf(art, motion.name, combatView)))
         if (!made.ok) { setNotice(made.message); return }
         await reloadSkills()
         setPicked(made.id)
@@ -551,7 +561,11 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {save.game?.codeStart && <div className="cs-notice"><span role="status">이 게임은 코드가 정합니다. 여기서 정한 값은 게임에 나오지 않을 수 있습니다.</span><GameCodeHandoff gameId={gameId} /></div>}
     {problem && <div className="cs-notice" role="alert">{problem}</div>}
     <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} style={vars}>
-      <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} />
+      <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
+        onPointerDown={({ button }) => {
+          const skill = hero && !pop ? button === 0 ? keys.MouseLeft : button === 2 ? keys.MouseRight : undefined : undefined
+          if (skill) { preview.current = null; asked.current.skill = skill }
+        }} />
       <div className="cs-film" role="group" aria-label="동작">
         {picks.map((pick) => {
           const { state, motion, instead } = pick
@@ -668,19 +682,20 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       {hero ? <div className="cs-keys">
         <div className="cs-skills"><span>{settings.auto ? `저절로 · ${skillOf(settings.auto)?.name ?? '없는 스킬'}` : '스킬'}</span>
           <div>{settings.auto && skillPiece(settings.auto, 'cs-mini', { miss: () => save.commit((current) => rules.takeOff(current, plainKeys, settings.auto ?? '')) })}{free.map(({ id }) => skillPiece(id, 'cs-mini'))}{newPiece}</div></div>
-        <div className="cs-board" role="group" aria-label="키보드">{KEY_ROWS.map((row, index) => <div key={index}>{row.map((key) => {
+        {[KEY_ROWS, [Object.keys(MOUSE_KEYS) as SkillKey[]]].map((rows, board) => <div key={board} className={board ? 'cs-board cs-mouse' : 'cs-board'} role="group" aria-label={board ? '마우스' : '키보드'}>{board > 0 && <small>마우스</small>}{rows.map((row, index) => <div key={index}>{row.map((key) => {
+          const label = MOUSE_KEYS[key] ? `마우스 ${MOUSE_KEYS[key]} 단추` : `${key} 키`
           const id = keys[key], skill = id === undefined ? undefined : skillOf(id)
           const press = (node: Element): void => { if (picked && picked !== id) pickKey(key); else if (id) pressSkill(id, node) }
           return <button key={key} type="button" className="cs-key" data-key={key} data-drop={`key:${key}`} data-full={id !== undefined || undefined} data-plain={id !== undefined && !settings.keys || undefined}
-            data-picked={id !== undefined && picked === id || undefined} aria-label={id === undefined ? `${key} 키, 비어 있음` : `${key} 키, ${skill?.name ?? '없는 스킬'}`} title={skill?.name}
+            data-picked={id !== undefined && picked === id || undefined} aria-label={`${label}, ${id === undefined ? '비어 있음' : skill?.name ?? '없는 스킬'}`} title={skill?.name}
             onPointerDown={(event) => {
               const node = event.currentTarget
               if (id === undefined) drag(event, { click: () => press(node) })
               else carry(event, { kind: 'skill', id }, { click: () => press(node), miss: () => save.commit((current) => rules.takeOff(current, plainKeys, id)) })
             }}
             onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
-            <span>{key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}</button>
-        })}</div>)}</div>
+            <span>{MOUSE_KEYS[key] ?? key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}</button>
+        })}</div>)}</div>)}
         <div className="cs-board cs-moves" aria-hidden="true">
           <div><span className="cs-key cs-space"><span>Space</span><MotionThumb art={side ? pictures?.jump : null} width={compact ? 32 : 40} height={compact ? 28 : 36} /></span></div>
           <div>{['←', '→'].map((key) => <span key={key} className="cs-key"><span>{key}</span><MotionThumb art={pictures?.move ?? art?.base} width={compact ? 32 : 40} height={compact ? 28 : 36} /></span>)}</div></div>

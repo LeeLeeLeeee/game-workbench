@@ -14,6 +14,10 @@ const Judgment = preload("judgment_draw.gd")
 const PROJECTILE_PICTURE_API := 1
 # M38: baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
+## 잔상: one copy of the character this often, each gone after this long (combat.trail).
+const TRAIL_EVERY_MS := 45
+const TRAIL_MS := 225.0
+const WARN_COLOR := Color("f2784b")
 const DEFAULT_HURTBOX := {"x":-12,"y":-30,"width":24,"height":30}
 const IDLE_NAMES := Directions.IDLE_NAMES
 
@@ -52,6 +56,8 @@ var _projectile_picture := ""
 var _baked := BakedEffects.new()
 var _debug_contact = null
 var _debug_time := -1
+var _warn: Array = []
+var _ghosts: Array[Dictionary] = []
 
 func _item_damage(path: Variant) -> Dictionary:
 	if not path is String or path.is_empty(): return {}
@@ -118,6 +124,9 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	_debug_contact = null
 	_baked.clear()
 	_reported_effects.clear()
+	_warn = []
+	for ghost in _ghosts: ghost.sprite.queue_free()
+	_ghosts.clear()
 	_sync_areas([])
 	return true
 
@@ -217,6 +226,8 @@ func _physics_process(delta: float):
 		_step({"aimX":_pending_aim.x,"aimY":_pending_aim.y,"dx":0,"dy":0,"fire":_pending_fire})
 		_pending_fire = false
 	_sync_areas(state.get("attackShapes", []))
+	_show_warning()
+	_fade_ghosts()
 
 ## Scene checks compare saved expectations at the skill's base damage.
 func use_bare_hands_for_check():
@@ -268,16 +279,67 @@ func _step(input: Dictionary):
 		var related := events.filter(func(event): return event.castId == cast_state.id)
 		if not cast_state.done or not related.is_empty() or is_same(cast_state, current):
 			_feedback(cast_state, related)
-		if cast_state.done and (active_casts.any(func(cast): return is_same(cast, cast_state)) or is_same(cast_state, current) and not is_same(last, current)):
-			var end_effect: String = delivery.get("endEffect", "")
+		var end_effect: String = delivery.get("endEffect", "")
+		if not end_effect.is_empty() and not cast_state.shots.is_empty():
+			for shot in cast_state.shots:
+				if not shot.done or shot.has("ended"): continue
+				shot.ended = true
+				var end_point := _cue_point(cast_state)
+				end_point.contact = _core.point(_core.vec(shot) - Vector2(0, shot_height()))
+				_request_effect(end_effect, "contact", Vector2.ZERO, end_point, cast_state)
+		elif cast_state.done and (active_casts.any(func(cast): return is_same(cast, cast_state)) or is_same(cast_state, current) and not is_same(last, current)):
 			if not end_effect.is_empty():
 				var point := _cue_point(cast_state)
-				point.contact = point.anchors.projectile if cast_state.shot else cast_state.get("lastContact", {}).get("contact", point.anchors.attacker)
+				point.contact = cast_state.get("lastContact", {}).get("contact", point.anchors.attacker)
 				_request_effect(end_effect, "contact", Vector2.ZERO, point, cast_state)
 	if current and (not is_same(last, current) or old_frame != current.animFrame):
 		attack_frame.emit(skill.motion, current.animFrame, current.facing)
 	_baked.step(self, _core, state.time - 1, events)
+	_leave_ghost(current)
 	if draw_judgment: queue_redraw()
+
+## combat.warn: where the attack on show will land. It is part of the game, unlike the judgment lines.
+func _show_warning():
+	var shapes: Array = _core.warn_shapes()
+	if shapes.is_empty() and _warn.is_empty(): return
+	_warn = shapes
+	queue_redraw()
+
+func _warn_outline(shape: Dictionary) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	if shape.kind == "circle":
+		for i in 32: points.append(_core.vec(shape) + Vector2.from_angle(TAU * i / 32) * shape.radius)
+	else:
+		for corner in shape.corners: points.append(_core.vec(corner))
+	for i in points.size():
+		points[i] = to_local(_projectile_position.call(points[i]) if _projectile_position.is_valid() else points[i])
+	return points
+
+## combat.trail: copies of the character's picture stay where it was and fade.
+func _leave_ghost(current):
+	var trail = combat.get("trail")
+	if not trail or not current or not is_instance_valid(_sprite) or not _sprite.is_visible_in_tree(): return
+	var clock: int = current.clock
+	if clock == current.get("ghostAt") or clock < trail.fromMs or clock >= mini(int(trail.toMs), _motion_ms) or (clock - int(trail.fromMs)) % TRAIL_EVERY_MS: return
+	current.ghostAt = clock # Hitstop holds the clock, and the copy is left once.
+	var ghost := Sprite2D.new()
+	if _sprite is Sprite2D:
+		for key in ["texture", "hframes", "vframes", "frame", "region_enabled", "region_rect"]: ghost.set(key, _sprite.get(key))
+	else:
+		ghost.texture = _sprite.sprite_frames.get_frame_texture(_sprite.animation, _sprite.frame)
+	for key in ["centered", "offset", "flip_h", "flip_v", "texture_filter", "material"]: ghost.set(key, _sprite.get(key))
+	ghost.top_level = true
+	ghost.z_index = clampi(get_attacker_z_index() - 1, -4096, 4096)
+	add_child(ghost)
+	ghost.global_transform = _sprite.global_transform
+	_ghosts.append({"sprite":ghost,"at":state.time})
+
+func _fade_ghosts():
+	for ghost in _ghosts:
+		var left: float = 1.0 - (state.time - ghost.at) / TRAIL_MS
+		ghost.sprite.modulate.a = 0.6 * maxf(0.0, left)
+		if left <= 0.0: ghost.sprite.queue_free()
+	_ghosts = _ghosts.filter(func(ghost): return state.time - ghost.at < TRAIL_MS)
 
 func _feedback(current: Dictionary, events: Array):
 	var fired: Dictionary = current.get_or_add("cues", {})
@@ -314,7 +376,7 @@ func _feedback(current: Dictionary, events: Array):
 			var trigger = null
 			if ref.at == "hit":
 				trigger = contact
-			elif current.animFrame >= (0 if ref.at == "start" else ref.frame):
+			elif current.clock >= 0 and current.animFrame >= (0 if ref.at == "start" else ref.frame):
 				if ref.when == "hit":
 					trigger = current.get("lastContact")
 				else:
@@ -339,15 +401,25 @@ func _cue_point(current: Dictionary) -> Dictionary:
 func get_attacker_z_index() -> int:
 	return _attacker.z_index
 
+## combat.shotHeight floats a shot's picture in the views from above. The hit test stays on the floor.
+func shot_height() -> float:
+	return float(combat.get("shotHeight", 0)) if view == "top" else 0.0
+
+## A fan or a shot at the mouse flies at an angle, so its picture turns with it. The rest keep the picture as drawn.
+func turns_shots() -> bool:
+	return combat.has("shots") or combat.get("aim") == "mouse"
+
 func projectile_display_position(point: Vector2) -> Vector2:
-	return _projectile_position.call(point) if _projectile_position.is_valid() else point
+	return (_projectile_position.call(point) if _projectile_position.is_valid() else point) - Vector2(0, shot_height())
 
 func get_baked_anchor(attach: String, event: Dictionary, current: Dictionary):
 	if attach == "weapon": return _weapon_anchor(current, true)
 	if attach == "contact": return _core.vec(event.contact) if event.contact else null
 	if event.time == state.time - 1 and event.anchors.get(attach): return _core.vec(event.anchors[attach])
 	if attach == "attacker": return _core.vec(state)
-	if attach == "projectile": return _core.vec(current.shot) if current.shot else null
+	if attach == "projectile":
+		var shot = _core.shot_of(current, event)
+		return _core.vec(shot) if shot else null
 	if attach == "target":
 		var id = event.get("targetId")
 		if _targets.has(id): return _core.vec(_targets[id].data)
@@ -552,6 +624,12 @@ func _sync_areas(shapes: Array):
 			area.global_rotation = (b-a).angle()
 
 func _draw():
+	for shape in _warn:
+		var outline := _warn_outline(shape)
+		var glow := 0.25 + 0.1 * sin(state.time / 60.0)
+		draw_colored_polygon(outline, Color(WARN_COLOR, glow))
+		outline.append(outline[0])
+		draw_polyline(outline, Color(WARN_COLOR, 0.8), 1.0)
 	if not draw_judgment or not _core: return
 	for box in state.get("attackShapes", []):
 		Judgment.shape(self, box, "공격", Color.WHITE, 0.7, 9, true)

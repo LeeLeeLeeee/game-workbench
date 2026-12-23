@@ -2,7 +2,9 @@ import type { CharacterState } from '../../../shared/characterSettings'
 import { COMBAT_FLOOR } from '../../../shared/play/types'
 import { frameAt } from '../../../shared/play/combatPrimitives'
 import { deliveryOf } from '../../../shared/arena'
+import { warnShapes } from '../../../shared/arenaCombat'
 import { swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
+import { drawWarning } from '../../gym/skillExtras'
 import type { Art, CharacterArt } from './characterArt'
 
 export type StatePictures = Record<CharacterState, Art | null>
@@ -140,7 +142,7 @@ export function drawAttacks(ctx: CanvasRenderingContext2D, world: StageWorld, { 
   ctx.strokeStyle = 'rgba(255, 179, 92, 0.8)'
   ctx.lineWidth = 1.5
   const circle = (x: number, y: number, radius: number): void => { ctx.beginPath(); ctx.arc(px(x), py(y), radius * zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke() }
-  for (const { state, skill } of [...world.hero.casts, ...world.enemy.casts]) {
+  for (const { state, skill, scene, durations } of [...world.hero.casts, ...world.enemy.casts]) {
     for (const shape of state.attackShapes ?? []) {
       if (shape.kind === 'circle') continue
       ctx.beginPath()
@@ -149,7 +151,12 @@ export function drawAttacks(ctx: CanvasRenderingContext2D, world: StageWorld, { 
       ctx.fill()
       ctx.stroke()
     }
-    const radius = deliveryOf(skill)?.radius ?? 4
-    for (const shot of state.shots) circle(shot.x, shot.y, radius)
+    const radius = deliveryOf(skill)?.radius ?? 4, height = world.view === 'top' ? skill.combat?.shotHeight ?? 0 : 0
+    for (const shot of state.shots) circle(shot.x, shot.y - height, radius)
+    ctx.save()
+    ctx.translate(-camera, floor - COMBAT_FLOOR * zoom)
+    ctx.scale(zoom, zoom)
+    drawWarning(ctx, warnShapes(state, scene, skill, durations, world.view), state.time)
+    ctx.restore()
   }
 }

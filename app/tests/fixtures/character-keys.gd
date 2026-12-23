@@ -14,6 +14,14 @@ func _key(code: Key, down: bool) -> void:
 	event.pressed = down
 	Input.parse_input_event(event)
 
+func _click(button: MouseButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.pressed = down
+		Input.parse_input_event(event)
+		await _frames(2)
+
 func _frames(count: int) -> void:
 	for i in count:
 		await physics_frame
@@ -84,6 +92,31 @@ func _keyed(view: String) -> void:
 	_check(casts == ["keyed-strike"], "%s and swings when nothing is left to use: %s" % [view, casts])
 	scene.free()
 
+# W158: a skill on a mouse button goes with that button only, and a game without one never hears the mouse.
+func _moused(view: String) -> void:
+	var scene := await _open(view + "-moused")
+	_check(str(scene.get("controls")).contains("마우스 왼쪽 쏘기 · 마우스 오른쪽 베기"), "%s names the buttons: %s" % [view, scene.get("controls")])
+	await _click(MOUSE_BUTTON_LEFT)
+	_check(casts == ["moused-shot"], "%s the left button shoots once: %s" % [view, casts])
+	await _frames(40)
+	await _click(MOUSE_BUTTON_RIGHT)
+	_check(casts == ["moused-shot", "moused-strike"], "%s the right button strikes: %s" % [view, casts])
+	await _frames(40)
+	await _click(MOUSE_BUTTON_MIDDLE)
+	await _tap(KEY_Z)
+	_check(casts.size() == 2, "%s nothing else casts: %s" % [view, casts])
+	scene.free()
+	scene = await _open(view + "-left-only")
+	await _click(MOUSE_BUTTON_RIGHT)
+	_check(casts.is_empty(), "%s an empty button does nothing: %s" % [view, casts])
+	scene.free()
+	for room: String in ["-keyed", "-none", "-plain"]:
+		scene = await _open(view + room)
+		await _click(MOUSE_BUTTON_LEFT)
+		await _click(MOUSE_BUTTON_RIGHT)
+		_check(casts.is_empty(), "%s%s does nothing on a click: %s" % [view, room, casts])
+		scene.free()
+
 func _others(view: String) -> void:
 	var scene := await _open(view + "-none")
 	await _tap(KEY_Z)
@@ -120,6 +153,7 @@ func _run() -> void:
 	root.size = Vector2i(640, 360)
 	for view: String in ["side", "top-down"]:
 		await _keyed(view)
+		await _moused(view)
 		await _others(view)
 	print("KEYS_OK")
 	quit()

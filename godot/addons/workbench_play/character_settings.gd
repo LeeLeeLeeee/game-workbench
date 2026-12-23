@@ -5,7 +5,9 @@ extends RefCounted
 
 const FILE := "res://workbench-characters.json"
 const STATES := ["idle", "move", "jump", "land", "hit", "defeat"]
-const KEYS := {"Q": KEY_Q, "W": KEY_W, "E": KEY_E, "A": KEY_A, "S": KEY_S, "D": KEY_D, "Shift": KEY_SHIFT, "Z": KEY_Z, "X": KEY_X, "C": KEY_C}
+const KEYS := {"Q": KEY_Q, "W": KEY_W, "E": KEY_E, "A": KEY_A, "S": KEY_S, "D": KEY_D, "Shift": KEY_SHIFT, "Z": KEY_Z, "X": KEY_X, "C": KEY_C,
+	"MouseLeft": MOUSE_BUTTON_LEFT, "MouseRight": MOUSE_BUTTON_RIGHT}
+const KEY_NAMES := {"MouseLeft": "마우스 왼쪽", "MouseRight": "마우스 오른쪽"}
 const MAX_ATTACKS := 8
 const MAX_PHASES := 2
 
@@ -16,6 +18,9 @@ const CHASE_SPEED := 40.0
 const PATROL_SPEED := 24.0
 const SIGHT := 5.0
 const THROWN_SIGHT := 12.0
+
+static func key_down(key: String) -> bool:
+	return Input.is_mouse_button_pressed(KEYS[key]) if key.begins_with("Mouse") else Input.is_physical_key_pressed(KEYS[key])
 
 ## Every character in the file, by its registered name; {} without a file or when the file cannot be read.
 static func read_file() -> Dictionary:

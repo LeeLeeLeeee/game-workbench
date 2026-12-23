@@ -7,6 +7,8 @@ const sheetOf = (page: Page) => page.getByRole('region', { name: '게임에 넣�
 /** From a character's stage to its pictures (「그림 살피기」); any other asset shows them at once. */
 export async function toAssetPictures(page: Page): Promise<void> {
   await expect(stageOf(page).or(sheetOf(page))).toBeVisible()
+  // The screen that waits for the asset's file has the same name as the pictures: on a busy machine it was taken for them.
+  await expect(page.getByText('에셋을 불러오는 중…')).toHaveCount(0)
   if (await sheetOf(page).isVisible()) return
   await stageOf(page).getByRole('button', { name: '더 보기', exact: true }).click()
   await page.getByRole('menuitem', { name: '그림 살피기', exact: true }).click()

@@ -20,7 +20,7 @@ const wrong: [string, unknown][] = [
   ['attacks', [{ to: 3 }]], ['attacks', [3]], ['attacks', [{ skill: 'a', to: 3, later: 1 }]],
   ['phases', []], ['phases', [{ belowPercent: 50, attacks: [] }, { belowPercent: 50, attacks: [] }]], ['phases', [{ belowPercent: 100, attacks: [] }]],
   ['phases', [{ belowPercent: 50 }]], ['phases', [1]], ['phases', [{ belowPercent: 50, attacks: [{ skill: 'a', to: 0 }] }]],
-  ['keys', {}], ['keys', []], ['keys', { Z: 'skill-1', X: 3, R: 'roll', Shift: 'roll' }],
+  ['keys', {}], ['keys', []], ['keys', { Z: 'skill-1', X: 3, R: 'roll', Shift: 'roll' }], ['keys', { MouseLeft: 'skill-1', MouseRight: 'roll', MouseMiddle: 'roll' }],
   ['motions', { move: '../뛰기', hit: '맞기', jump: ' 점프', land: '', idle: 'a:b', defeat: '쓰러지기', attack: '쏘기' }], ['motions', 'x']
 ]
 const files: unknown[] = [

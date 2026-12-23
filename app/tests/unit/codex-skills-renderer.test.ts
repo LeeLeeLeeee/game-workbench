@@ -44,6 +44,11 @@ vi.mock('react', async (original) => {
       const at = h.cursor++, old = h.slots[at]
       if (same(old?.deps, deps)) return
       h.pending.push(() => { old?.cleanup?.(); h.slots[at] = { deps, cleanup: effect() } })
+    },
+    useLayoutEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
+      const at = h.cursor++, old = h.slots[at]
+      if (same(old?.deps, deps)) return
+      h.pending.push(() => { old?.cleanup?.(); h.slots[at] = { deps, cleanup: effect() } })
     }
   }
 })
@@ -63,6 +68,7 @@ vi.mock('../../src/renderer/gym/playback', () => ({
 import { newEffectLayer, newSkill, TEMPLATES, withEffectLayers } from '../../src/shared/playAssets'
 import { RefinePanel, type RequestPlan } from '../../src/renderer/skills/RefinePanel'
 import { SkillSheet } from '../../src/renderer/skills/SkillSheet'
+import { SkillStage } from '../../src/renderer/skills/stage/SkillStage'
 import { ExperimentSheet } from '../../src/renderer/skills/ExperimentSheet'
 import { EffectSheet } from '../../src/renderer/skills/EffectSheet'
 import { bundleDiff, StagingReview, type StagingParts } from '../../src/renderer/skills/AttemptStage'
@@ -130,12 +136,16 @@ async function sheet(): Promise<void> {
   render(); await flush()
 }
 function plan(): RequestPlan { return (nodes().find((node) => node.type === RefinePanel)!.props.plan as () => RequestPlan)() }
+/** Something pulled on the stage: it hands over the whole skill (W158). */
+const onStage = () => nodes().find((node) => node.type === SkillStage)!.props as unknown as Parameters<typeof SkillStage>[0]
+function pulled(patch: Partial<PlayBundle['skill']>): void { onStage().onChange({ ...onStage().skill, ...patch }); render() }
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
 function press(tag: string, extra: Partial<KeyboardEvent> = {}): void {
   const event = { key: 'Enter', code: 'Enter', target: new ElementStub(tag), isComposing: false, repeat: false, preventDefault: vi.fn(), ...extra }
   for (const listener of keys) listener(event as unknown as KeyboardEvent)
 }
 beforeEach(() => {
+  vi.stubGlobal('HTMLInputElement', class {})
   vi.useFakeTimers(); h.cursor = 0; h.slots = []; h.pending = []; h.run = null; h.queued = null; h.startWhy = null; changes = new Set(); keys = new Set()
   base = { skill: newSkill('skill-1', '시험', 'hero', 'idle', 8, 3, 'melee'), effects: [{ version: 1, id: 'effect-1', name: '고리', description: '', ...TEMPLATES.ring }] }
   base.skill.effects = [{ effect: 'effect-1', at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }]
@@ -264,15 +274,11 @@ describe('independent request base selection', () => {
     await sheet(); expect(plan()).toEqual({ experiment: 'exp-1', from: 'a1' })
   })
   it('blocks a request while a direct edit has not saved', async () => {
-    await sheet(); click('피해와 재사용'); render()
-    const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
-    ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
+    await sheet(); pulled({ damage: 7 })
     expect(plan()).toHaveProperty('blocked')
   })
   it('does not overwrite an external file edit that arrived while the draft was dirty', async () => {
-    await sheet(); click('피해와 재사용'); render()
-    const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
-    ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
+    await sheet(); pulled({ damage: 7 })
     plays = { ...plays, skills: [{ ...plays.skills[0], skill: { ...base.skill, cooldownMs: 888 } }] }
     render(); await vi.advanceTimersByTimeAsync(400)
     expect(wb.saveSkill).toHaveBeenCalledWith('g', expect.objectContaining({ damage: 7, cooldownMs: 888 }))
@@ -344,9 +350,7 @@ describe('independent refine panel actions and keyboard', () => {
     await sheet()
     const blocked = () => nodes().find((node) => node.type === RefinePanel)!.props.confirmBlocked
     expect(blocked()).toBe(false)
-    click('피해와 재사용'); render()
-    const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
-    ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
+    pulled({ damage: 7 })
     expect(blocked()).toBe(true)
     await vi.advanceTimersByTimeAsync(400); await flush()
     expect(blocked()).toBe(false)
@@ -355,10 +359,7 @@ describe('independent refine panel actions and keyboard', () => {
     // Review W26-1c-final 1: changing back to the saved value before the reply said 저장됨 while the write was still out.
     await sheet()
     const blocked = () => nodes().find((node) => node.type === RefinePanel)!.props.confirmBlocked
-    click('피해와 재사용'); render()
-    const fields = () => nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
-    const set = (patch: unknown): void => { (fields().props.set as (patch: unknown) => void)(patch); render() }
-    const before = (fields().props.draft as { damage: number }).damage
+    const set = pulled, before = onStage().skill.damage
     const replies: ((value: unknown) => void)[] = []
     wb.saveSkill.mockImplementation(() => new Promise((resolve) => { replies.push(resolve) }))
     set({ damage: before + 4 })
@@ -570,7 +571,7 @@ describe('effect preview notes', () => {
 })
 
 // (2026-11-17, Claude) 이펙트 원본 보기 and 소리 보기 open in floating panels over the sheet instead of the page.
-// (2026-11-25, ux-redesign U3) 모든 값 opens its groups in place in the side panel's 값 tab (Skill-Values.dc.html).
+// (W158) The values are on the stage and its timeline, not in a panel of fields.
 // (2026-11-25, U3 review) The header's Godot로 검사 waits for the Godot view's plan; leaving the view drops the request,
 // so picking the view again later does not start Godot by itself.
 describe('the header Godot start', () => {
@@ -580,7 +581,7 @@ describe('the header Godot start', () => {
     const pending = (): boolean | undefined => (nodes().find((node) => node.type === GodotView)?.props.primary as { pending: boolean } | undefined)?.pending
     click('Godot로 검사'); render()
     expect(pending()).toBe(true)
-    click('앱에서 미리 보기'); render()
+    click('무대'); render()
     expect(nodes().some((node) => node.type === GodotView)).toBe(false)
     click('Godot 검사'); render()
     expect(pending()).toBe(false)
@@ -603,37 +604,28 @@ describe('a skill file that could not be read', () => {
 describe('skill and effect sheet panels', () => {
   const panel = (id: string): Node | undefined => nodes().find((node) => node.type === FloatingPanel && node.props.id === id)
   const close = (id: string): void => { (panel(id)!.props.onClose as () => void)(); render() }
-  const frequent = (label: string): Node | undefined => nodes().find((node) => node.props.label === label && 'unit' in node.props)
-  it('모든 값 opens a group in place; 자주 고치는 값 stay and both edit one draft', async () => {
-    await sheet(); click('피해와 재사용'); render()
-    expect(panel('skill-all-values')).toBeUndefined()
-    expect(find('피해와 재사용').props['aria-expanded']).toBe(true)
-    expect(frequent('피해량')).toBeDefined()
-    const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
-    ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
-    expect(frequent('피해량')!.props.value).toBe(7)
-    await vi.advanceTimersByTimeAsync(400)
+  it('a pull on the stage is one draft, saved a moment later and taken back in one step', async () => {
+    await sheet(); pulled({ damage: 7 })
+    expect(onStage().skill.damage).toBe(7)
+    await vi.advanceTimersByTimeAsync(400); await flush()
     expect(wb.saveSkill).toHaveBeenCalledWith('g', expect.objectContaining({ damage: 7 }))
-    click('피해와 재사용'); render()
-    expect(find('피해와 재사용').props['aria-expanded']).toBe(false)
+    expect(onStage().undo.can).toBe(true)
+    onStage().undo.run(); render()
+    expect(onStage().skill.damage).toBe(base.skill.damage)
   })
   it('이펙트 원본 보기 opens the effect sheet in a panel over the skill instead of leaving it', async () => {
-    await sheet(); click('붙인 이펙트'); render()
-    ;(nodes().find((node) => typeof node.props.onOpenEffect === 'function')!.props.onOpenEffect as (id: string) => void)('effect-1'); render()
+    await sheet(); onStage().onOpenEffect('effect-1'); render()
     expect(panel('skill-effect-editor')!.props.title).toBe('이펙트 원본 보기 · 고리')
     const effect = nodes().find((node) => node.type === EffectSheet)!
     expect(effect.props).toMatchObject({ embedded: true, entry: plays.effects[0] })
     expect(nodes().some((node) => node.type === RefinePanel)).toBe(true)
-    // Folding the group leaves the effect open; deleting the effect closes its panel.
-    click('붙인 이펙트'); render()
-    expect(panel('skill-effect-editor')).toBeDefined()
+    // Deleting the effect closes its panel.
     ;(nodes().find((node) => node.type === EffectSheet)!.props.onDeleted as () => void)(); render()
     expect(panel('skill-effect-editor')).toBeUndefined()
   })
   it('소리 보기 opens the attached sound in a panel without the page back button', async () => {
     plays.sounds = [{ id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, problem: null }]
-    await sheet(); click('붙인 소리'); render()
-    ;(nodes().find((node) => typeof node.props.onShowSound === 'function')!.props.onShowSound as (id: string) => void)('sound-1'); render()
+    await sheet(); onStage().onOpenSound('sound-1'); render()
     expect(panel('skill-sound-detail')!.props.title).toBe('소리 상세 · 타격')
     expect(nodes().find((node) => node.type === SoundPage)!.props).toMatchObject({ id: 'sound-1', embedded: true })
     close('skill-sound-detail')

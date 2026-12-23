@@ -5,6 +5,7 @@
  */
 import { z } from 'zod'
 import { DEFAULT_COMBAT, MAX_WARN_LEAD_MS, MAX_WINDOW_MS } from './combat'
+import { MAX_BOX } from './play/types'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from './display'
 import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, PARAM_SPECS, PLAY_ID, STAGING_SPECS, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
 import type { McpToolName } from './mcpCatalog'
@@ -107,7 +108,7 @@ const effectRef = z.object({
   flip: z.boolean().default(false)
 })
 
-const box = z.object({ x: z.number().int().min(-256).max(256), y: z.number().int().min(-256).max(256), width: z.number().int().min(1).max(256), height: z.number().int().min(1).max(256) })
+const box = z.object({ x: z.number().int().min(-MAX_BOX).max(MAX_BOX), y: z.number().int().min(-MAX_BOX).max(MAX_BOX), width: z.number().int().min(1).max(MAX_BOX), height: z.number().int().min(1).max(MAX_BOX) })
 const windowMs = (from: number) => z.object({ fromMs: z.number().int().min(from).max(MAX_WINDOW_MS), toMs: z.number().int().min(from).max(MAX_WINDOW_MS) })
 const combat = z.object({
   delivery: z.object({
