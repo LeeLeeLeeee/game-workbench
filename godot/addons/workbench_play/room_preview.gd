@@ -15,6 +15,7 @@ const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
 const CharacterSettings = preload("character_settings.gd")
 const CharacterShadow = preload("character_shadow.gd")
+const Held = preload("held.gd")
 const Directions = preload("directions.gd")
 const PixelScreen = preload("pixel_screen.gd")
 @export var walk_speed := 80.0
@@ -239,6 +240,14 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary) -> Dictionary:
 		room.add_actor(sprite, order)
 	if character_settings.get(mark.asset, {}).get("shadow", false):
 		CharacterShadow.new().setup(room, sprite)
+	var weapon: String = character_settings.get(mark.asset, {}).get("weapon", "")
+	if not weapon.is_empty():
+		var held := Held.new()
+		held.name = "Held"
+		held.base_motion = texture_path.get_file().get_basename()
+		sprite.add_child(held)
+		var folder := texture_path.get_base_dir()
+		held.setup(sprite, folder.path_join("asset.json"), folder.get_base_dir().path_join(weapon).path_join("item.json"))
 	links.offer_player(actor, mark, asset)
 	return {"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
 		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet}

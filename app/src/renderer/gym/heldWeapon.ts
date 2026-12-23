@@ -11,7 +11,7 @@ export function useAttackerItem(gameId: string, character: string | null, saved?
     const [items, name] = await Promise.all([wb.weaponItems(gameId), saved ?? wb.equipment(gameId).then(({ held }) =>
       Object.hasOwn(held, character) ? held[character] : undefined)])
     return { key, item: items.find((item) => item.name === name) ?? null }
-  }, [key], { gameId, scopes: ['assets', 'settings'] })
+  }, [key], { gameId, scopes: ['assets', 'settings', 'characterSettings'] })
   return { item: data?.key === key ? data.item : null, loading: !!character && data?.key !== key && !error, error }
 }
 

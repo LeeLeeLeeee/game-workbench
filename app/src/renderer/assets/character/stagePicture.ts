@@ -6,6 +6,8 @@ import { warnShapes } from '../../../shared/arenaCombat'
 import { swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
 import { drawWarning } from '../../gym/skillExtras'
 import type { Art, CharacterArt } from './characterArt'
+import { drawWeapon, type Weapon } from './weapon'
+import type { HandFrame } from '../../../shared/weapon'
 
 export type StatePictures = Record<CharacterState, Art | null>
 export interface Picture { state: CharacterState | null; art: Art; frame: number; alpha: number }
@@ -114,7 +116,10 @@ export function drawGround(ctx: CanvasRenderingContext2D, layout: StageLayout, c
   ctx.fillRect(0, layout.floor, layout.width, 2)
 }
 
-export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: CharacterArt, picture: Picture, { floor, zoom }: StageLayout, camera: number): void {
+/** What a body holds in the cut on show; `alpha` under 1 when the game itself does not show it. */
+export interface InHand { weapon: Weapon; hand: HandFrame; alpha: number }
+
+export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: CharacterArt, picture: Picture, { floor, zoom }: StageLayout, camera: number, held?: InHand | null): void {
   const x = Math.round(body.x * zoom - camera)
   if (body.fighter.settings.shadow && picture.alpha > 0) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
@@ -131,7 +136,16 @@ export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: Ch
   ctx.globalAlpha = picture.alpha
   ctx.imageSmoothingEnabled = scale < 1
   if (body.flashMs > 0) ctx.filter = 'brightness(1.3) sepia(1) saturate(6) hue-rotate(-40deg)'
-  ctx.drawImage(bitmap, picture.frame * frameWidth, 0, frameWidth, frameHeight, -Math.floor(frameWidth / 2), -feet, frameWidth, frameHeight)
+  ctx.translate(-Math.floor(frameWidth / 2), -feet)
+  const drawHeld = (): void => {
+    if (!held) return
+    ctx.globalAlpha = picture.alpha * held.alpha
+    drawWeapon(ctx, held.weapon, held.hand)
+    ctx.globalAlpha = picture.alpha
+  }
+  if (held?.hand.layer === 'back') drawHeld()
+  ctx.drawImage(bitmap, picture.frame * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight)
+  if (held?.hand.layer === 'front') drawHeld()
   ctx.restore()
 }
 

@@ -21,6 +21,7 @@ const wrong: [string, unknown][] = [
   ['phases', []], ['phases', [{ belowPercent: 50, attacks: [] }, { belowPercent: 50, attacks: [] }]], ['phases', [{ belowPercent: 100, attacks: [] }]],
   ['phases', [{ belowPercent: 50 }]], ['phases', [1]], ['phases', [{ belowPercent: 50, attacks: [{ skill: 'a', to: 0 }] }]],
   ['keys', {}], ['keys', []], ['keys', { Z: 'skill-1', X: 3, R: 'roll', Shift: 'roll' }], ['keys', { MouseLeft: 'skill-1', MouseRight: 'roll', MouseMiddle: 'roll' }],
+  ['weapon', 'pick'], ['weapon', '광부 곡괭이'], ['weapon', ''], ['weapon', '../pick'], ['weapon', 3],
   ['motions', { move: '../뛰기', hit: '맞기', jump: ' 점프', land: '', idle: 'a:b', defeat: '쓰러지기', attack: '쏘기' }], ['motions', 'x']
 ]
 const files: unknown[] = [

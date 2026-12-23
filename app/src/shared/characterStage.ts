@@ -120,6 +120,9 @@ export function setValue(settings: CharacterSettings, key: 'hp' | 'speed' | 'sig
 export const setFlag = (settings: CharacterSettings, key: 'shadow' | 'fly', on: boolean): CharacterSettings =>
   on ? { ...settings, [key]: true } : without(settings, key)
 
+export const setWeapon = (settings: CharacterSettings, weapon: string | null): CharacterSettings =>
+  weapon === null ? without(settings, 'weapon') : { ...settings, weapon }
+
 type Keys = Partial<Record<SkillKey, string>>
 const keyOf = (keys: Keys, skill: string): SkillKey | undefined => SKILL_KEYS.find((key) => keys[key] === skill)
 

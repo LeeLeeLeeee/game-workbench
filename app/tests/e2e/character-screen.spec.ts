@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
 import type { CharacterSettings } from '../../src/shared/characterSettings'
+import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 
 // 캐릭터 무대: what the game does with a character is set by dragging on its picture; the pictures themselves are in 「그림 살피기」.
 
@@ -197,4 +198,106 @@ test('코드가 정하는 게임이면 정한 값이 나오지 않을 수 있다
   await open('사냥꾼')
   await expect(stage().getByText('이 게임은 코드가 정합니다.')).toHaveCount(0)
   expect(existsSync(file())).toBe(false)
+})
+
+/** A weapon 32 px wide whose grip is at [8, 24] in every pose. */
+function weapon(name: string, displayName: string, color: [number, number, number]): void {
+  const dir = join(game, 'assets/characters', name)
+  mkdirSync(dir, { recursive: true })
+  const png = new PNG({ width: 128, height: 32 })
+  for (let cell = 0; cell < 4; cell++) for (let step = 0; step < 20; step++) for (const wide of [0, 1, 2]) {
+    png.data.set([...color, 255], ((24 - step) * 128 + cell * 32 + 8 + (cell % 2 ? 0 : step) + wide) * 4)
+  }
+  writeFileSync(join(dir, `${name}.poses.png`), PNG.sync.write(png))
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind: 'item', displayName }))
+  writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 32, poseSet: { version: 1, sheet: `${name}.poses.png`, madeFor: 'hunter',
+    poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [pose, { cell, grip: [8, 24], tip: [28, 4], angle: WEAPON_POSE_ANGLES[pose] }])) } }))
+}
+type Hand = { source: string; frames: ({ at: [number, number]; pose: string; layer: string } | null)[] }
+const hand = (motion: string): Hand | undefined => (JSON.parse(readFileSync(join(game, 'assets/characters/hunter/asset.json'), 'utf8')) as { motions: Record<string, { hand?: Hand }> }).motions[motion].hand
+
+test('a weapon goes into the hand by dragging, and the hand is put in place cut by cut', async () => {
+  weapon('pick', '광부 곡괭이', [240, 210, 90])
+  weapon('axe', '도끼', [120, 200, 240])
+  writeFileSync(join(game, '.workbench/equipment.json'), JSON.stringify({ version: 1, held: { hunter: 'axe' } }))
+  await launch()
+  await open('사냥꾼')
+  // An older choice for previews only: the game has an empty hand, and nothing is moved over by itself.
+  await expect(button('게임에서는 아직 빈손')).toBeVisible()
+  expect(saved('hunter')).toBeUndefined()
+  const grip = button(/쥐는 자리$/)
+  await expect(grip).toBeHidden()
+
+  await drag(button('무기 광부 곡괭이'), stage().locator('.cs-body'))
+  await expect.poll(() => saved('hunter')).toEqual({ weapon: 'pick' })
+  await expect(button('게임에서는 아직 빈손')).toHaveCount(0)
+  const panel = stage().getByRole('group', { name: '손 자리 맞추기' })
+  await expect(panel).toBeVisible()
+  await expect.poll(() => hand('대기')?.frames.length).toBe(2)
+  const first = hand('대기')!.frames
+  expect(first[0]).toMatchObject({ pose: 'held', layer: 'front' })
+  expect(first[1]).toEqual(first[0])
+
+  // The second cut alone moves, by whole pixels of the picture.
+  await panel.getByRole('button', { name: '컷 2' }).click()
+  const before = (await grip.boundingBox())!
+  await drag(grip, { dx: 30, dy: -20 })
+  await expect.poll(() => hand('대기')!.frames[1]?.at).not.toEqual(first[1]!.at)
+  expect(hand('대기')!.frames[0]).toEqual(first[0])
+  const after = (await grip.boundingBox())!
+  expect(Math.abs(after.x - before.x - 30)).toBeLessThan(5)
+  expect(Math.abs(after.y - before.y + 20)).toBeLessThan(5)
+  const [x, y] = hand('대기')!.frames[1]!.at
+  await grip.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => hand('대기')!.frames[1]?.at).toEqual([x + 1, y])
+  // Changes made faster than the asset is read again are all kept.
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await page.waitForTimeout(40) }
+  await expect.poll(() => hand('대기')!.frames[1]?.at).toEqual([x + 1, y])
+  await panel.getByRole('button', { name: '치켜들기' }).click()
+  await panel.getByRole('button', { name: '몸 뒤로' }).click()
+  await expect.poll(() => hand('대기')!.frames[1]).toEqual({ at: [x + 1, y], pose: 'raised', layer: 'back' })
+  await page.keyboard.press('Meta+z')
+  await expect.poll(() => hand('대기')!.frames[1]?.layer).toBe('front')
+
+  // A motion without hands shows none until it is marked, on the body itself.
+  await panel.getByRole('button', { name: '동작 공격, 손 0/4컷' }).click()
+  await expect(grip).toBeHidden()
+  const body = (await stage().locator('.cs-body').boundingBox())!
+  await page.mouse.click(body.x + body.width / 2, body.y + body.height / 2)
+  await expect(panel.getByRole('button', { name: '동작 공격, 손 4/4컷' })).toBeVisible()
+  await expect(grip).toBeVisible()
+  // The pixel right beside the mark can be pressed too.
+  const mark = (await grip.boundingBox())!, [markX, markY] = hand('공격')!.frames[0]!.at
+  await page.mouse.click(mark.x + mark.width / 2 + 9, mark.y + mark.height / 2)
+  await expect.poll(() => hand('공격')!.frames[0]?.at[0]).toBeGreaterThan(markX)
+  expect(hand('공격')!.frames[0]?.at[1]).toBe(markY)
+  // Pressed as soon as a cut is picked, the hand goes on that cut and not on the one still drawn.
+  const marked = hand('공격')!.frames
+  const second = (await panel.getByRole('button', { name: '컷 3' }).boundingBox())!
+  await app.evaluate(({ BrowserWindow }, [cut, to]) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0]
+    for (const [x, y] of [cut, to]) for (const type of ['mouseDown', 'mouseUp'] as const) webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 })
+  }, [[second.x + 20, second.y + 20], [body.x + body.width / 2 + 20, body.y + body.height / 2]].map((point) => point.map(Math.round)))
+  await expect.poll(() => hand('공격')!.frames[2]?.at[0]).toBeGreaterThan(marked[2]!.at[0])
+  expect(hand('공격')!.frames.map((frame, cut) => cut === 2 || JSON.stringify(frame) === JSON.stringify(marked[cut]))).toEqual([true, true, true, true])
+  await panel.getByRole('button', { name: '컷 1' }).click()
+  await panel.getByRole('button', { name: '이 컷은 빈손' }).click()
+  await expect.poll(() => hand('공격')!.frames.map(Boolean)).toEqual([false, true, true, true])
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
+
+  await button('무기 광부 곡괭이').click()
+  await page.getByRole('button', { name: '손에서 놓기' }).click()
+  await expect.poll(() => saved('hunter')?.weapon).toBeUndefined()
+  await expect(grip).toBeHidden()
+  await expect(button('게임에서는 아직 빈손')).toHaveCount(0)
+
+  // One that is gone: the game has an empty hand, and the screen says which.
+  writeFileSync(file(), JSON.stringify({ version: 1, characters: { hunter: { weapon: '낡은 총' } } }))
+  await expect(page.getByRole('alert')).toContainText('「낡은 총」 무기가 이 게임에 없습니다')
+  await page.getByRole('button', { name: '빈손으로 두기' }).click()
+  await expect.poll(() => saved('hunter')?.weapon).toBeUndefined()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

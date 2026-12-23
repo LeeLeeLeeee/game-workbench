@@ -27,6 +27,8 @@ export interface CharacterSettings extends FighterValues {
   phases?: CharacterPhase[]
   shadow?: true
   fly?: true
+  /** The registered item in its hand when the game starts. Missing: none. One picked up in a game is never written here. */
+  weapon?: string
 }
 
 /** What the character screen reads besides the pictures. */
@@ -125,6 +127,8 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (keys) result.keys = keys
   if (skillId(raw.auto)) result.auto = raw.auto
   else if (raw.auto !== undefined) problems.push('auto: 스킬 ID여야 합니다')
+  if (motionName(raw.weapon)) result.weapon = raw.weapon
+  else if (raw.weapon !== undefined) problems.push('weapon: 이름이 올바르지 않습니다')
   const attacks = raw.attacks === undefined ? undefined : readAttacks(raw.attacks, 'attacks', problems)
   if (attacks) result.attacks = attacks
   const phases = raw.phases === undefined ? undefined : readPhases(raw.phases, problems)
@@ -151,7 +155,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'shadow', 'fly'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'shadow', 'fly', 'weapon'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this

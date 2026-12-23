@@ -34,7 +34,7 @@ import type { CombatView } from '../play/types'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
 import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
-import type { Equipment, ItemCombat, MotionHand } from '../weapon'
+import type { HeldWeapons, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
 import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, RoomsPlay, StyleRefOption } from './maker'
@@ -126,8 +126,8 @@ export interface AssetsApi {
   saveHurtboxes(gameId: string, character: string, motion: string, hurtboxes: FrameBox[]): Promise<ActionResult>
   saveReactions(gameId: string, character: string, reactions: CharacterReactions): Promise<ActionResult>
 
-  saveHand(gameId: string, character: string, motion: string, hand: MotionHand): Promise<ActionResult>
-  equipment(gameId: string): Promise<Equipment>
+  saveHand(gameId: string, character: string, motion: string, hand: MotionHand | null): Promise<ActionResult>
+  equipment(gameId: string): Promise<HeldWeapons>
   saveEquipment(gameId: string, character: string, item: string | null): Promise<ActionResult>
   weaponItems(gameId: string): Promise<WeaponItem[]>
   saveItemCombat(gameId: string, item: string, combat: ItemCombat): Promise<ActionResult>
