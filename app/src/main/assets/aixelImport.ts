@@ -418,7 +418,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       feet: isGroundY(row, motion.frameHeight) ? row : motion.frameHeight }
   }
   // Later only for a new motion of a character whose boxes were made this way.
-  const standing = camera === 'side' && (!prior || areBodyBoxes(current?.motions['기준그림']?.hurtboxes)) ? bodySheet('기준그림') : null
+  const standing = camera && (!prior || areBodyBoxes(current?.motions['기준그림']?.hurtboxes)) ? bodySheet('기준그림') : null
   const hurt = standing && bodyBoxes(standing, new Map([...bundle.motions.keys()].flatMap(name => {
     const sheet = bodySheet(name)
     return sheet ? [[name, sheet] as const] : []
@@ -461,7 +461,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       : '게임 쪽에만 발밑 그림자가 있습니다. 가져오면 그림자가 없는 그림으로 교체하고 발 줄도 함께 바꿉니다.' } : {}),
     ...(notes.length ? { notes } : {}),
     ...(!prior ? { ...(size.why && { scaleWhy: size.why }), roleScales: { player: hero, other } } : {}),
-    ...(hurt ? { bodyBoxes: hurt } : {}),
+    ...(hurt ? { bodyBoxes: hurt, bodyView: camera === 'side' ? 'side' : 'top' } : {}),
     ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: size.gameScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
@@ -796,7 +796,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     }
     const body = plan.bodyBoxes?.[bundleName]
     const feet = (updated.partRig as { groundY?: number } | undefined)?.groundY ?? (updated.directionGroundY as number | undefined)
-    if (body && !old && !useLocal) updated.hurtboxes = standBodyBoxes(fitBodyBoxes(body, isAssetRole(layout.role) ? layout.role : null, isGameScale(layout.gameScale) ? layout.gameScale : 1), feet)
+    if (body && !old && !useLocal) updated.hurtboxes = standBodyBoxes(fitBodyBoxes(body, isAssetRole(layout.role) ? layout.role : null, isGameScale(layout.gameScale) ? layout.gameScale : 1, plan.bodyView ?? 'side'), feet)
     else if (!useLocal && areBodyBoxes(old?.hurtboxes)) updated.hurtboxes = standBodyBoxes(moveBodyBoxes(old.hurtboxes, moves?.mapping.at ?? (frame => frame), motion.frameCount), feet)
     if (gameName && gameName !== bundleName) {
       renames.set(gameName, bundleName)

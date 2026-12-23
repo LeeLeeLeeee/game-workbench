@@ -1,4 +1,4 @@
-import { MAX_BOX, type FrameBox } from './play/types'
+import { MAX_BOX, type CombatView, type FrameBox } from './play/types'
 
 /** One sheet: RGBA pixels of equal cells side by side, and the row its character stands on. */
 export interface BodySheet { data: Uint8Array | Uint8ClampedArray; frameWidth: number; frameHeight: number; frameCount: number; feet: number }
@@ -86,9 +86,19 @@ export function bodyBoxes(standing: BodySheet, motions: ReadonlyMap<string, Body
   }))
 }
 
-/** The same boxes in the game: at its scale, and for a hero a little smaller than the body, so a near miss is a miss. */
-export function fitBodyBoxes(boxes: readonly FrameBox[], role: string | null, scale: number): FrameBox[] {
+/** The box a character without one has from above (combat.gd `default-top`): 16px around the feet. */
+const LEAST_ON_FLOOR = 16
+
+/**
+ * The same boxes in the game: at its scale, and for a hero a little smaller than the body, so a near miss is a miss. From above
+ * hits are judged on the floor, so there it is the floor under the body: as wide as the trunk and half as deep, behind the feet's front.
+ */
+export function fitBodyBoxes(boxes: readonly FrameBox[], role: string | null, scale: number, view: CombatView): FrameBox[] {
   const part = role === 'player' ? 0.8 : 1
+  if (view === 'top') {
+    const { box, ...rest } = boxes[0], width = Math.max(LEAST_ON_FLOOR, Math.round(box.width * scale * part)), height = Math.max(LEAST_ON_FLOOR, Math.round(width / 2))
+    return [{ ...rest, from: 0, to: boxes[boxes.length - 1].to, box: { ...box, x: -Math.round(width / 2), y: LEAST_ON_FLOOR / 2 - height, width, height, turn: false } }]
+  }
   return boxes.map(({ box, ...rest }) => {
     const width = Math.max(1, Math.round(box.width * scale * part)), height = Math.max(1, Math.round(box.height * scale * part))
     return { ...rest, box: { ...box, x: Math.round((box.x + box.width / 2) * scale - width / 2), y: -height, width, height } }

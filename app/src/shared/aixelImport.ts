@@ -360,8 +360,10 @@ export interface AixelImportPlan {
   scaleWhy?: string
   /** First install only: the scale suggested for a hero of this game, and for anyone else (who keeps the proportion to a person). */
   roleScales?: Record<'player' | 'other', { gameScale: number; why?: string }>
-  /** A game seen from the side, first install (later for a motion that is new): where each motion can be hit, in px of the picture (bodyBox.ts). */
+  /** First install (later for a motion that is new): where each motion can be hit, in px of the picture (bodyBox.ts). */
   bodyBoxes?: Record<string, FrameBox[]>
+  /** How the game judges hits: 'top' for a quarter view too. */
+  bodyView?: 'side' | 'top'
   /** First install only: suggested name, role, and scale. */
   suggested: AixelGameValues | null
 }

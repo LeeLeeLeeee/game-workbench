@@ -15,6 +15,7 @@ import { resizeSkill } from '../../shared/play/resizeSkill'
 import { createSkill, deleteSkill, listPlayAssets, readSkill, saveSkill } from '../assets/playAssets'
 import { getCharacter } from '../assets/scan'
 import { characterSettingsOf, readCharacterGame, saveCharacterSettings } from '../characterSettings'
+import { saveWeaponArms, weaponArms } from '../weapons'
 import { editMapRoom, mapRooms } from './roomEditor'
 import { visibleBounds } from './roomResources'
 
@@ -26,6 +27,8 @@ interface Done {
   /** Only what the new hero had no value for. */
   added: CharacterSettings
   skills: SkillFile[]
+  /** The skill each weapon had, and the new hero's it has now. */
+  weapons: { item: string; before: string; now: string }[]
 }
 const done = new Map<string, Done>()
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error)
@@ -42,11 +45,19 @@ function saveSettings(game: string, character: string, settings: CharacterSettin
 }
 
 function dropSkills(game: string, skills: SkillFile[], character: string): void {
-  const used = JSON.stringify(characterSettingsOf(game)[character] ?? {})
+  const used = JSON.stringify([characterSettingsOf(game)[character] ?? {}, weaponArms(game).weapons])
   for (const skill of skills) {
     // One changed or put on another key since then is the user's now.
     if (!used.includes(`"${skill.id}"`) && isDeepStrictEqual(readSkill(game, skill.id).skill, skill)) deleteSkill(game, skill.id)
   }
+}
+
+/** Puts another skill on a weapon that still has the one named, leaving its shots. */
+function rearm(game: string, item: string, from: string, skill: string): void {
+  const arms = weaponArms(game).weapons[item]
+  if (arms?.skill !== from) return
+  const saved = saveWeaponArms(game, item, { ...arms, skill })
+  if (!saved.ok) throw new Error(saved.message)
 }
 
 /** How tall the character's standing picture is drawn, in its own px. */
@@ -116,6 +127,7 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
   const motions = Object.entries(old.motions ?? {}).filter(([, name]) => findSkillMotion(next.motions, name))
   if (motions.length) fill('motions', Object.fromEntries(motions))
   const { carry, made, lost } = skillCarrier(game, from[0], to)
+  const weapons: Done['weapons'] = []
   try {
     if (old.keys && !own.keys) {
       const keys = Object.entries(old.keys).flatMap(([key, skill]) => {
@@ -127,7 +139,18 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
     }
     if (old.auto && !own.auto) fill('auto', carry(old.auto) ?? undefined)
     if (Object.keys(added).length) saveSettings(game, to, { ...own, ...added })
+    // A weapon has one skill, and the game plays it only for the character it was made for.
+    for (const [item, { skill: before }] of Object.entries(weaponArms(game).weapons)) {
+      const skill = readSkill(game, before).skill
+      if (!skill || skill.character !== from[0]) continue
+      if (!everyRoom) { lost.push({ name: skill.name, why: '무기에 단 스킬은 한 주인공만 쓸 수 있음' }); continue }
+      const now = carry(before)
+      if (now === null) continue
+      rearm(game, item, before, now)
+      weapons.push({ item, before, now })
+    }
   } catch (error) {
+    for (const { item, before, now } of weapons) rearm(game, item, now, before)
     dropSkills(game, made, to)
     throw error
   }
@@ -150,16 +173,17 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
       rooms.push({ name, actors })
     } catch (error) { skipped.push({ title, why: errorMessage(error) }) }
   }
-  done.set(id, { request, rooms, added, skills: made })
+  done.set(id, { request, rooms, added, skills: made, weapons })
   return { id, rooms: rooms.length, skipped, lost, copied: made.map(({ name }) => name) }
 }
 
-function takeBack(game: string, id: string, { request: { to }, rooms, added, skills }: Done): PlayerChange {
+function takeBack(game: string, id: string, { request: { to }, rooms, added, skills, weapons }: Done): PlayerChange {
   const settings = { ...settingsOf(game, to) }
   for (const key of Object.keys(added) as Setting[]) {
     if (isDeepStrictEqual(settings[key], added[key])) delete settings[key]
   }
   saveSettings(game, to, settings)
+  for (const { item, before, now } of weapons) rearm(game, item, now, before)
   dropSkills(game, skills, to)
   const skipped: PlayerChange['skipped'] = []
   const now = new Map(mapRooms(game).map(({ name, title }) => [name, title]))

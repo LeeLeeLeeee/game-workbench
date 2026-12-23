@@ -442,9 +442,11 @@ export function SkillStage(props: SkillStageProps) {
   }
   const hurtLayer = hurtBoxes.map(({ id, box: own }) => {
     // The target looks back at the attacker, so its own forward is to the left here (and from above its right is up).
-    const left = stands - own.x - own.width, top = side ? own.y : -own.y - own.height
-    const move = (dx: number, dy: number): void => setHurt(id, { ...own, x: own.x - dx, y: own.y + (side ? dy : -dy) })
-    const grow = (dx: number, dy: number): void => { const width = Math.max(4, own.width + dx), height = Math.max(4, own.height + dy); setHurt(id, { ...own, x: own.x - (width - own.width), y: side ? own.y : own.y - (height - own.height), width, height }) }
+    // One that does not turn lies as it is saved.
+    const stays = !side && own.turn === false
+    const left = stays ? stands + own.x : stands - own.x - own.width, top = side || stays ? own.y : -own.y - own.height
+    const move = (dx: number, dy: number): void => setHurt(id, { ...own, x: own.x + (stays ? dx : -dx), y: own.y + (side || stays ? dy : -dy) })
+    const grow = (dx: number, dy: number): void => { const width = Math.max(4, own.width + dx), height = Math.max(4, own.height + dy); setHurt(id, { ...own, x: stays ? own.x : own.x - (width - own.width), y: side || stays ? own.y : own.y - (height - own.height), width, height }) }
     return <div key={id}>
       <button type="button" className="ss-hurt" aria-label="맞는 범위" style={{ left: X(left), top: Y(top), width: own.width * zoom, height: own.height * zoom }}
         onPointerDown={(event) => drag(event, { move: (dx, dy) => move(round(dx / zoom), round(dy / zoom)) })} onKeyDown={arrowKeys(move)} />
