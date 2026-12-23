@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { RoomsPlay } from '../../../shared/maker/roomVersions'
+import type { RoomsPlay } from '../../../shared/contracts/maker'
 import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { PlayStops } from './PlayStops'
