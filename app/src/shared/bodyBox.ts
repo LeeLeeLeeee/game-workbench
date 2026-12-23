@@ -1,4 +1,4 @@
-import type { FrameBox } from './play/types'
+import { MAX_BOX, type FrameBox } from './play/types'
 
 /** One sheet: RGBA pixels of equal cells side by side, and the row its character stands on. */
 export interface BodySheet { data: Uint8Array | Uint8ClampedArray; frameWidth: number; frameHeight: number; frameCount: number; feet: number }
@@ -116,3 +116,9 @@ export function moveBodyBoxes(boxes: readonly FrameBox[], at: (frame: number) =>
 /** With the row the character stands on, when its motion names one: otherwise it is the bottom of the cell, however tall that gets. */
 export const standBodyBoxes = (boxes: readonly FrameBox[], groundY: number | undefined): FrameBox[] =>
   boxes.map(({ box: { groundY: _old, ...box }, ...rest }) => ({ ...rest, box: { ...box, ...(groundY !== undefined && { groundY }) } }))
+
+/** Hurt boxes, the filled ones and a person's own, for a character whose game scale changes: they grow and shrink with the picture. */
+export function scaleHurtboxes(boxes: readonly FrameBox[], ratio: number): FrameBox[] {
+  const px = (value: number, least: number): number => Math.max(least, Math.min(MAX_BOX, Math.round(value * ratio)))
+  return boxes.map(({ box, ...rest }) => ({ ...rest, box: { ...box, x: px(box.x, -MAX_BOX), y: px(box.y, -MAX_BOX), width: px(box.width, 1), height: px(box.height, 1) } }))
+}
