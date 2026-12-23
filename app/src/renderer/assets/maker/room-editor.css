@@ -213,6 +213,11 @@
 .room-hints { position: absolute; z-index: 4; left: 12px; bottom: 10px; display: grid; justify-items: start; gap: 4px; max-width: calc(100% - 340px); pointer-events: none; }
 .room-hints > * { max-width: 100%; box-sizing: border-box; margin: 0; padding: 2px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.78); color: var(--fog); font-size: 12px; }
 .room-hints > *:empty { display: none; }
+.room-hints > .room-checks { display: grid; gap: 6px; max-width: 460px; max-height: 40vh; overflow: auto; padding: 8px 10px; border: 1px solid var(--iron); border-radius: 8px; background: rgb(0 0 0 / 0.86); color: var(--white); pointer-events: auto; }
+.room-checks > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.room-checks > div:empty { display: none; }
+.room-checks button { min-height: 26px; height: auto; border-radius: 6px; }
+.room-player-attack { min-height: 28px; }
 .room-hints > p { display: flex; gap: 10px; }
 .room-stage[data-panning], .room-stage[data-panning] * { cursor: grabbing !important; }
 .room-actor-body { position: absolute; visibility: hidden; }

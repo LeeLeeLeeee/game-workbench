@@ -2875,9 +2875,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
+  const nothingToCheck = !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
       acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
+    {/* While a tried version waits for its result, the line beside this says so; 「알림 없음」 would contradict it. */}
+    {nothingToCheck && (!noPlayer || entered) && !awaitingResult && <span className="room-reason">알림 없음</span>}
+  </>
+  // Over the room rather than in the line under it, where more than one would not fit.
+  const checks = !nothingToCheck && <section className="room-checks" aria-label="확인할 것">
     {blockedEntrances.map(({ id, inner, index, canOpen, heightBlocked }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>
       <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}{heightBlocked && ` · ${exitHeightRepair}`}</span>
@@ -2887,7 +2893,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         changeCellPass(inner, 'walk')
       }}>안쪽 한 칸 열기</Button>}
     </div>)}
-    {passNotice ? <>
+    <div>{passNotice ? <>
       <span className="room-chip" data-warn>알림</span> <span id={passHintId}>{passNotice}</span>
       {problemCells.length > 0 && <Button disabled={locked} onClick={() => showProblemCell()}>칸 보기</Button>}
       {needsFooting && <Button disabled={locked} onClick={() => {
@@ -2914,9 +2920,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <span className="room-chip">알림</span> <span>{placeFirst.join(' · ')}</span>
       {map.actors.length === 0 && !noPlayer && <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>}
       {map.exits.length === 0 && <Button disabled={locked} onClick={() => chooseTool('exit')}>출입구 놓기</Button>}
-      {/* While a tried version waits for its result, the Godot row above says so; 「알릴 것이 없습니다」 would contradict it. */}
-    </> : (!noPlayer || entered) && !awaitingResult && !blockedEntrances.length && <span className="room-reason">알림 없음</span>}
-  </>
+    </> : null}</div>
+  </section>
   const motionProblems = map.tilesets.flatMap(({ name }) => {
     const problem = initial.tiles[name]?.motionProblem
     return problem ? [{ name, problem }] : []
@@ -3792,6 +3797,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </section>}
           <div className="room-hints">
+            {checks}
             {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
             {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
             {guideActor && !tallOnPurpose && reference !== undefined && placedHeight > reference * 1.5 &&
@@ -3804,7 +3810,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   : cursor && terrainName ? <>칸 {cellLabel(cursor)} · <span title={terrainName}>{terrainShortName}</span> · {hoverPass && passMarks[hoverPass]}</>
                   : '칸 좌표 · 지형 · 통행'}
               </span>
-              
                 {designGround && motionTerrains.size > 0
                   ? <span className="room-motion-status" role="status">손으로 그린 바닥 · 물 멈춤</span>
                   : hasMotionTiles && <span className="room-motion-status" role="status">

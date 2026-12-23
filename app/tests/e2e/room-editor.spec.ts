@@ -165,6 +165,8 @@ async function pickAsset(name: string, last = false) {
 }
 const picked = () => room().getByRole('region', { name: '고른 것' })
 const pickedRow = (term: string) => picked().locator(`dt:text-is("${term}") + dd`)
+/** What to fix before trying the room, over its lower left (W163). */
+const checks = () => room().getByRole('region', { name: '확인할 것', exact: true })
 const godotRow = () => room().getByRole('region', { name: 'Godot에서 해 보기' })
 const godotHeadline = () => godotRow().locator('.room-godot-headline')
 /**
@@ -1029,7 +1031,7 @@ test('sent room doodle hands a side-view hole and an entrance to their own tools
   expect(sha256File(fixture.workFile)).toBe(before)
   await setField('출입구 이름', 'east')
   await room().getByRole('button', { name: '출입구 놓기', exact: true }).click()
-  await expect.poll(() => readPlacement(game, sentDoodleRoom).exits).toEqual([{ id: 'east', cell: [31, 0] }])
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).exits).toEqual([{ id: 'east', cell: [31, 0], tall: true }])
   await expect.poll(() => readPlacement(game, sentDoodleRoom).doodleApplied?.exits).toEqual([{ id: 'east', cell: [31, 0] }])
   await setField('출입구 이름', 'north_east')
   await expect.poll(() => readPlacement(game, sentDoodleRoom).doodleApplied?.exits).toEqual([{ id: 'north_east', cell: [31, 0] }])
@@ -1194,10 +1196,11 @@ test('compares a placed character with the game height and shows its saved scale
   // The single height guide shows only while placing or dragging; 「크기 보기」 shows every placed character's height.
   const guide = () => room().locator('.room-height-guide')
   const meta = () => room().locator('.screen-head-meta')
-  const warning = () => room().locator('.read-bar').getByRole('status').filter({ hasText: /기준 키의 1.5배 넘음/ })
+  const warning = () => room().locator('.room-hints').getByRole('status').filter({ hasText: /기준 키의 1.5배 넘음/ })
   await expect(meta()).toContainText('캐릭터 기준 키 32px')
   await expect(guide()).toHaveCount(0)
   await expect(warning()).toHaveText('knight · 52px · 기준 키의 1.5배 넘음')
+  await openDetail()
   await expect(pickedRow('크기')).toHaveText('키 52px 기준의 1.63배')
   const sizeView = room().getByRole('button', { name: /^크기 보기 (켬|끔)$/ })
   await sizeView.click()
@@ -1209,6 +1212,7 @@ test('compares a placed character with the game height and shows its saved scale
   await page.screenshot({ path: testInfo.outputPath('placed-character.png') })
   await sizeView.click()
   await expect(size).toBeHidden()
+  await openDetail()
   await expect(pickedRow('배치 배율')).toContainText('1배')
   await expect(room().getByRole('spinbutton', { name: '이 방에서만' })).toHaveCount(0)
 
@@ -1236,6 +1240,7 @@ test('compares a placed character with the game height and shows its saved scale
   await restart()
   await expect(roomCanvas()).toBeVisible()
   await room().getByRole('button', { name: 'knight · 칸 (7, 5)', exact: true }).click()
+  await openDetail()
   await expect(pickedRow('배치 배율')).toContainText('1.25배')
   await expect(room().getByRole('spinbutton', { name: '이 방에서만' })).toHaveCount(0)
   expect(readPlacement(game, legacyRoom).actors[0].scale).toBe(1.25)
@@ -1258,6 +1263,7 @@ for (const role of ['enemy', 'boss'] as const) {
     await openLegacy()
     await pickAsset('knight')
     await page.mouse.click(...await cell(oldSettings, [7, 5]))
+    await openDetail()
     await expect(pickedRow('크기')).toHaveText('키 52px 기준의 1.63배')
     await expect(room().getByText(/기준 키의 1.5배 넘음/)).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath(`tall-${role}.png`) })
@@ -2562,7 +2568,7 @@ test('warns about missing footing when checking and publishing a side room witho
   await expect(republish()).not.toHaveAccessibleDescription(warning)
   await passage.selectOption('walk')
   // Back to the room in the game: nothing to put in, so the warning stays in the Godot row without a publish button.
-  await expect(godotRow().getByText(warning, { exact: true })).toBeVisible()
+  await expect(checks().getByText(warning, { exact: true })).toBeVisible()
   await expect(republish()).toHaveCount(0)
   await passage.selectOption('block')
   await expect(republish()).not.toHaveAccessibleDescription(warning)
@@ -2971,7 +2977,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await click([2.5, 3.5])
   await expect.poll(() => mapHeight(wallDraft())?.heights[3][2]).toBe('1')
   await roomButton('계단').click()
-  const notice = room().locator('.read-bar')
+  const notice = room().locator('.room-hints')
   await click([2.5, 2.5])
   await expect(notice.getByText(/\(2, 2\).*뒤쪽\(북, 서\)/)).toBeVisible()
   expect(mapHeight(wallDraft())?.stairs).toEqual([])
@@ -3041,9 +3047,9 @@ test('paints room height and stairs and validates the whole room in either edit 
   await list()
   await openWallRoom()
   await expect(roomButton('놓기')).toHaveAttribute('aria-pressed', 'true')
-  await expect(godotRow().getByText(unreachable)).toBeVisible()
+  await expect(checks().getByText(unreachable)).toBeVisible()
   await expect(republish()).toHaveAccessibleDescription(unreachable)
-  await expect(godotRow().getByRole('button', { name: '칸 보기', exact: true })).toBeVisible()
+  await expect(checks().getByRole('button', { name: '칸 보기', exact: true })).toBeVisible()
   await openLayers()
   await expect(passLayer()).toHaveAttribute('aria-pressed', 'false')
   await closeLayers()
@@ -3159,7 +3165,7 @@ test('skips props and characters while painting or surrounding with walls', asyn
   await page.mouse.down()
   await page.mouse.move(...await cell(wallSettings, [5, 0]), { steps: 8 })
   await page.mouse.up()
-  const read = room().locator('.read-bar').getByRole('status')
+  const read = room().locator('.room-hints').getByRole('status')
   await expect(read.filter({ hasText: '책 더미가 있는 칸 건너뜀' })).toBeVisible()
   await expect(read.filter({ hasText: '기사가 있는 칸 건너뜀' })).toBeVisible()
   await expect.poll(() => wallDraft().walls[0].slice(1, 6)).toEqual(['gray_wall', null, null, null, 'gray_wall'])
@@ -3559,7 +3565,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await page.screenshot({ path: testInfo.outputPath('after-wall.png') })
 
   await roomButton('출입구').press('Enter')
-  await expect(roomCanvas()).toHaveAccessibleDescription(/새 출입구 · 칸 고르기/)
+  await expect(roomCanvas()).toHaveAccessibleDescription(/벽이나 길의 칸을 누르면 문이 놓임/)
   await roomCanvas().focus()
   await roomCanvas().press('Enter')
   await expect(roomButton('출입구 1 · 출입구 · 칸 (0, 0)')).toBeVisible()
@@ -5010,7 +5016,7 @@ test('names an unlinked tileset beside 게임에 넣기, sets it aside there, an
   // The room's tileset is neither linked nor set aside: the Godot row names it, and 게임에 넣기 stops with its name
   // in a box over the stage that leaves the tool bar where it was.
   const tileName = openRoom(game, name).tiles[roomTiles].displayName || roomTiles
-  const alert = godotRow().getByText(`타일셋 「${tileName}」 연결 안 됨 · 「쓰지 않음」으로 빼거나 위·아래 지형을 연결`, { exact: true })
+  const alert = checks().getByText(`타일셋 「${tileName}」 연결 안 됨 · 「쓰지 않음」으로 빼거나 위·아래 지형을 연결`, { exact: true })
   await expect(alert).toBeVisible()
   if (shots) await page.screenshot({ path: join(shots, '01-unlinked-alert.png') })
   await publish().click()
@@ -5020,11 +5026,11 @@ test('names an unlinked tileset beside 게임에 넣기, sets it aside there, an
   expect(await toolBar.boundingBox()).toEqual(barBox)
   if (shots) await page.screenshot({ path: join(shots, '01b-unlinked-blocked.png') })
   // 「연결하기」 opens the link fields on that tileset.
-  await godotRow().getByRole('button', { name: '연결하기', exact: true }).click()
+  await checks().getByRole('button', { name: '연결하기', exact: true }).click()
   await expect(roomButton('지형')).toHaveAttribute('aria-pressed', 'true')
   await expect(choose('타일셋')).toHaveValue(roomTiles)
   await expect(choose('타일셋')).toBeFocused()
-  await godotRow().getByRole('button', { name: '쓰지 않음', exact: true }).click()
+  await checks().getByRole('button', { name: '쓰지 않음', exact: true }).click()
   await expect.poll(() => saved().unusedTilesets).toEqual([roomTiles])
   await expect(alert).toHaveCount(0)
   await expect(review).toHaveCount(0)
@@ -5139,7 +5145,7 @@ test('연결 해제 sets a tileset aside only when no cell is drawn with it; wit
   writeFileSync(placementPath(game, name), JSON.stringify(writeMapOutput(placement, {})))
   const saved = () => readPlacement(game, name)
   const tileName = openRoom(game, name).tiles[roomTiles].displayName || roomTiles
-  const alert = () => godotRow().getByText(`타일셋 「${tileName}」 연결 안 됨 · 「쓰지 않음」으로 빼거나 위·아래 지형을 연결`, { exact: true })
+  const alert = () => checks().getByText(`타일셋 「${tileName}」 연결 안 됨 · 「쓰지 않음」으로 빼거나 위·아래 지형을 연결`, { exact: true })
   const linked = saved().tilesets
   expect(linked).toEqual([{ name: roomTiles, upper: lava, lower: floor }])
   await restart()
@@ -5403,7 +5409,7 @@ test('draws reordered layers in the editor exactly like the saved ground and its
   await openRoomTab()
   await roomButton('지형').click()
   const overlay = appBoard().locator('.room-ground-motion')
-  const ready = room().locator('.read-bar').getByText('물결 준비됨', { exact: true })
+  const ready = room().locator('.room-hints').getByText('물결 준비됨', { exact: true })
   // The still floor with the moving cut drawn over it, as one picture at game-pixel size.
   const editorFrame = async () => PNG.sync.read(Buffer.from((await overlay.evaluate((node: HTMLCanvasElement) => {
     const still = node.previousElementSibling as HTMLCanvasElement
@@ -5746,7 +5752,7 @@ test('turns a character left, saves numbered versions and compares the newest wi
   await godotRow().getByRole('button', { name: '이 방의 주인공 시작 정하기' }).click()
   await godotRow().getByLabel('주인공 시작 캐릭터').selectOption('0')
   await expect.poll(() => wallDraft().actors[0]?.tag).toBe('player')
-  await expect(godotRow().getByText('주인공 시작 없음 · 통행은 출입구에서 셈', { exact: true })).toHaveCount(0)
+  await expect(checks().getByText('주인공 시작 없음 · 통행은 출입구에서 셈', { exact: true })).toHaveCount(0)
   const facing = picked().getByRole('group', { name: '보는 쪽' })
   await expect(facing.getByRole('button', { name: '오른쪽', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await facing.getByRole('button', { name: '왼쪽', exact: true }).click()
@@ -5892,7 +5898,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await expect(godotRow().getByRole('button', { name: '문제 있음', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').first())
     .toContainText('장면 열었음 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
-  await godotRow().getByRole('button', { name: '통행 확인', exact: true }).click()
+  await checks().getByRole('button', { name: '통행 확인', exact: true }).click()
   await publish().click()
   await expect(publishDialog().locator('.room-publish-caution'))
     .toHaveText('주의 1판은 「문제 있음」으로 남긴 판(문이 안 열림) · 그래도 넣을까요?')
@@ -5961,7 +5967,7 @@ test('keeps the pass check reachable after an earlier version was tried and the 
   // The earlier version keeps its own record in the version list.
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').nth(1)).toContainText('1판')
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').nth(1)).toContainText('직접 해 봄 · 문제 없음')
-  const check = godotRow().getByRole('button', { name: '통행 확인', exact: true })
+  const check = checks().getByRole('button', { name: '통행 확인', exact: true })
   await expect(check).toBeVisible()
   await expect(publish()).toBeDisabled()
   await check.click()
@@ -6020,7 +6026,7 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   const addonSummary = room().locator('.room-addon-details > summary')
   await page.clock.runFor(32)
   await expect(overlay).toBeVisible()
-  await expect(room().locator('.read-bar').getByText('물결 준비됨', { exact: true })).toBeVisible()
+  await expect(room().locator('.room-hints').getByText('물결 준비됨', { exact: true })).toBeVisible()
   await expect(room().locator('.view-bar').getByText('물결 준비됨', { exact: true })).toHaveCount(0)
   await expect(addonSummary).toContainText('애드온')
   await expect(addonPrompt).toBeHidden()
@@ -6162,12 +6168,12 @@ test('shows an urgent alert under the fixed cards without moving them and points
   await expect(alerts.getByRole('alert')).toContainText('다른 창이나 파일에서 방이 바뀌었습니다')
   expect(await fixed()).toEqual(before)
   // The stroke also asks for a pass check: that button stays, and 「알림 보기」 sits beside it.
-  await expect(godotRow().getByRole('button', { name: '통행 확인', exact: true })).toBeVisible()
+  await expect(checks().getByRole('button', { name: '통행 확인', exact: true })).toBeVisible()
   // The error and the fixed version buttons remain visible while the side cards keep their positions.
   const footer = room().locator('.read-bar')
   await expect(footer.getByText('작업 파일 저장 실패', { exact: true })).toBeInViewport({ ratio: 1 })
   await expect(footer.getByRole('button', { name: '판과 견주기', exact: true })).toBeInViewport({ ratio: 1 })
-  await godotRow().getByRole('button', { name: '알림 보기', exact: true }).click()
+  await checks().getByRole('button', { name: '알림 보기', exact: true }).click()
   await expect(alerts).toBeFocused()
 
   await app?.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 900))
