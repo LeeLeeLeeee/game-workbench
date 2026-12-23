@@ -40,6 +40,7 @@ import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
+import { joinSpawn } from './spawnEdit'
 import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomPopup, StageValue } from './RoomStageParts'
@@ -1390,11 +1391,32 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setTarget(null)
     return true
   }
+  /** The 등장 위치 under the pointer, for an enemy brought to it (H2). `asset`: the enemy. */
+  function spawnAt(at: Point, asset: string, taken?: number): number | null {
+    const { actors } = latest.current
+    const tag = taken === undefined ? initial.actors[asset]?.role : actors[taken]?.tag
+    if (tag === 'player' || tag === 'spawn') return null
+    const hit = placementAt(at, 'actor')
+    return hit && hit.index !== taken && actors[hit.index]?.tag === 'spawn' ? hit.index : null
+  }
+  function putInSpawn(index: number, asset: string, taken?: number) {
+    const joined = joinSpawn(latest.current, index, asset, taken)
+    if (!joined || !updatePlacement(joined.room)) return false
+    setItem({ kind: 'actor', index: joined.index })
+    setSelectedCell(null)
+    setTarget(null)
+    return true
+  }
   function placeInCell(at: Point, cell: Point, shown?: Point) {
     if (!asset || (asset.kind === 'prop' && map.props.length >= 1024)) return
     const holder = asset.kind === 'item' && shown ? holderAt(shown) : null
     if (holder !== null) {
       if (putInHolder(holder, { asset: asset.name })) setAsset(null)
+      return
+    }
+    const line = asset.kind === 'actor' && shown ? spawnAt(shown, asset.name) : null
+    if (line !== null) {
+      putInSpawn(line, asset.name)
       return
     }
     const { selected, next } = added(latest.current, asset, at, cell)
@@ -1858,8 +1880,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       stroke.current = null
       setStrokeTurn(null)
       setPaintingGround(false)
-      const save = () => tool === 'terrain' ? editGround(active.placement) : edit(active.placement, false, remember)
-      if (active.placement !== latest.current && !save()) setMap(latest.current)
+      const { placement } = active
+      if (placement !== latest.current && !(tool === 'terrain' ? editGround(placement) : edit(placement, false, remember))) setMap(latest.current)
       return
     }
     if (!ownsDrag && (drag || event.button !== 0)) return
@@ -1872,6 +1894,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const pickup = movedEnough && drag.item.kind === 'item' ? latest.current.items?.[drag.item.index] : undefined
       const holder = pickup ? holderAt(at) : null
       if (pickup && holder !== null && putInHolder(holder, pickup, drag.item.index)) return
+      const comer = movedEnough && drag.item.kind === 'actor' ? latest.current.actors[drag.item.index] : undefined
+      const line = comer ? spawnAt(at, comer.asset, drag.item.index) : null
+      if (comer && line !== null && putInSpawn(line, comer.asset, drag.item.index)) return
       if (movedEnough && (stageMap.version === 3 || stageHit(at)) && updatePlacement(dragged(latest.current, at, drag))) return
     }
     refreshPlacementHover()
@@ -2339,6 +2364,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [withDoor, ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
   const heldOver = target && (asset?.kind === 'item' || draggedItem?.kind === 'item') ? holderAt(target) : null
+  const comer = asset?.kind === 'actor' ? asset.name : draggedItem?.kind === 'actor' ? map.actors[draggedItem.index]?.asset : undefined
+  const joining = target && comer ? spawnAt(target, comer, draggedItem?.index) : null
   const draggedProp = draggedItem?.kind === 'prop' ? transient.props[draggedItem.index] : undefined
   const draggedActor = draggedItem?.kind === 'actor' ? transient.actors[draggedItem.index] : undefined
   const draggedPickup = draggedItem?.kind === 'item' ? transient.items?.[draggedItem.index] : undefined
@@ -2944,7 +2971,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const problem = initial.tiles[name]?.motionProblem
     return problem ? [{ name, problem }] : []
   })
-  const hasInfo = motionProblems.length > 0 || initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || keptPropCount > 0 ||
+  const hasInfo = motionProblems.length > 0 || initial.warnings.length > 0 || !!initial.notices?.length || initial.tilesetReviews.length > 0 || keptPropCount > 0 ||
     !!initial.recoveryArchive || (!showOriginal && !!initial.originalPreview) || materialChanges.length > 0
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <Button className="room-toggle" aria-pressed={on} disabled={disabled} onClick={() => change(!on)}>{label} {on ? '켬' : '끔'}</Button>
@@ -3604,6 +3631,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   : held && <span className="room-held-mark" title={`안에 든 것 · ${roomAssetName(initial, { kind: 'item', name: drop.asset })}`}><RoomThumb image={held} size={20} /></span>}
               </span>
             })}
+            {marksShown && layerOpacity('actor') > 0 && displayed.map((sprite) => {
+              const line = sprite.kind === 'actor' ? visual.actors[sprite.index]?.spawn : undefined
+              if (sprite.kind !== 'actor' || (!line && joining !== sprite.index)) return null
+              const box = placementStageBox(sprite)
+              return box && visibleBox(box) && <span key={`spawn:${sprite.index}`} className="room-holder" data-over={joining === sprite.index || undefined}
+                style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
+                {joining === sprite.index ? <span className="room-holder-note">차례에 넣기</span>
+                  : line && <span className="room-held-mark room-spawn-mark" title="차례로 나오는 적">{line.list.length}마리 · {line.gapMs / 1000}초마다</span>}
+              </span>
+            })}
             {fighterPlain && pickAnchor && pickedActor && item && selectedSprite && (() => {
               const box = placementStageBox(selectedSprite), foot = stageBox(selectedSprite.screenAt[0], selectedSprite.screenAt[1], 0, 0)
               const [zero, across, down] = [[0, 0], [1, 0], [0, 1]].map(([x, y]) => mapCellPosition(stageMap, x, y))
@@ -3858,7 +3895,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {materialChanges.length > 0 && <p>{needsMaterialCheck ? '재료 확인 필요' : '재료 바뀜'} · 다시 넣기 전</p>}
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
-          {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+          {[...initial.warnings, ...initial.notices ?? []].map((line) => <p key={line}>{line}</p>)}
           {motionProblems.map(({ name, problem }) => <p key={name}>{problem}</p>)}
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
         </section>}

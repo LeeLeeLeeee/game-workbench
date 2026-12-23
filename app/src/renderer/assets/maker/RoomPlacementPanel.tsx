@@ -1,5 +1,7 @@
 import { isFighter } from './RoomFighterControls'
 import { StageValue } from './RoomStageParts'
+import { RoomSpawnLine } from './RoomSpawnLine'
+import { newSpawn, withActorTag, withSpawn } from './spawnEdit'
 import { changeBy, changedBy, changeTo, withHits, withPropChange } from './propChangeEdit'
 import { PROP_STATE_NAMES, propSizeLabel, type PropChange, type PropState } from '../../../shared/maker/prop'
 import { newlyImportedActor } from './RoomVersionsPanel'
@@ -223,6 +225,9 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
       <PropChangeFields prop={prop} states={states} room={room} disabled={disabled}
         change={(next) => change(withPropChange(map, item.index, next))} />
     </div>}
+    {actor?.tag === 'spawn' && (actor.spawn
+      ? <RoomSpawnLine spawn={actor.spawn} room={room} disabled={disabled} change={(spawn) => setActor(withSpawn(actor, spawn))} />
+      : <div className="room-popup-row"><Button disabled={disabled} onClick={() => setActor(withSpawn(actor, newSpawn(actor.asset)))}>이 적부터 차례로 나오게</Button></div>)}
     {detail && <div className="room-picked-body">
       <dl className="room-picked-rows">
         <dt>어디</dt>
@@ -236,7 +241,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
         {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px · 세로 {offCentre[1]}px</dd></>}
         {actor && <>
           <dt>역할</dt>
-          <dd><ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} /></dd>
+          <dd><ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => change({ ...map, actors: map.actors.map((value, index) => index === item.index ? withActorTag(value, tag) : value) })} /></dd>
           <dt>크기</dt>
           <dd>{height ? <><strong>키 {height.height}px</strong> <span className="room-tool-hint">{height.label.split(' · ')[1] ?? ''}</span></> : '그림 크기 읽기 실패'}</dd>
           <dt>배치 배율</dt>

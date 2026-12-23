@@ -284,3 +284,12 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-terrain-bar .room-terrain-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .room-terrain-bar .room-terrain-label input { width: 130px; height: 28px; }
 .room-stage-shell:has(> .room-terrain-bar) .room-stage-notes { top: 56px; }
+
+/* 등장 위치에서 차례로 나오는 적 (W163 H2) */
+.room-spawn-line { display: flex; align-items: center; max-width: 330px; padding: 2px 0; overflow-x: auto; }
+.room-spawn-one { display: flex; flex: none; align-items: center; }
+.room-popup .room-spawn-enemy { display: grid; place-items: center; width: 26px; height: 28px; min-height: 28px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: var(--graphite); overflow: hidden; }
+.room-popup .room-spawn-gap { flex: none; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--fog), var(--fog)) center / 100% 2px no-repeat; }
+.room-popup button.room-spawn-gap { min-width: 5px; cursor: ew-resize; background: linear-gradient(var(--room-accent), var(--room-accent)) center / 100% 4px no-repeat; touch-action: none; }
+.room-popup .room-spawn-end { flex: none; width: 12px; height: 28px; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: var(--room-accent); cursor: ew-resize; touch-action: none; }
+.room-spawn-mark { top: calc(100% + 3px); bottom: auto; padding: 2px 6px; }
