@@ -35,8 +35,8 @@ export function tileImage(width: number, height: number, hue = 0) {
   })
 }
 
-export function materialFiles() {
-  const tileSize = 16, variants = 3
+export function materialFiles(variants = 3) {
+  const tileSize = 16
   const seams = Array.from({ length: variants }, () => MATERIAL_EDGES.map(edge => ({
     edge, difference: 0, inside: 0, threshold: 1, score: 0, ok: true, severity: 'pass'
   })))

@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { buildProfile } from '../../src/main/aixel/profile'
@@ -12,6 +13,8 @@ import { readV2, registrationBackups } from '../../src/main/assets/registrationS
 import { aixelMaterialId } from '../../src/main/assets/aixelTileBundle'
 import { registeredAssets } from '../../src/main/assets/scan'
 import { roomMaterialChoices, roomResources } from '../../src/main/maker/roomResources'
+import { renderRoomGround } from '../../src/shared/maker/roomGround'
+import { chooseTilesetVariant } from '../../src/shared/maker/tileset'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, tilesetRoom, wallFiles } from '../fixtures/aixel-tiles'
 import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
@@ -392,6 +395,44 @@ it('validates selected variants together with their metadata before writing and 
   expect(apply(bundle, { 'file:tileset.json': take, 'file:variants.png': take }).status).toBe('updated')
   expect(existsSync(join(dest, 'variants.png'))).toBe(false)
   expect(read(join(dest, 'asset.json'))).not.toHaveProperty('motions.variants')
+})
+
+it('W154 E6: installs a fifth floor variant and draws it in a room, and still refuses a sixth', () => {
+  const material = publishTileBundle(library, 'material', 1, materialFiles(5))
+  const floor = importAixelBundle(material, game)
+  expect(floor.status).toBe('installed')
+  expect(PNG.sync.read(readFileSync(join(game, floor.dir, 'tiles.png'))).width).toBe(16 * 5)
+  publishTileBundle(library, 'material', 2, materialFiles(6))
+  expect(planAixelImport(material, game).status).toBe('blocked')
+
+  const files = tilesetFiles({ variantCount: 6 })
+  const bundle = publishTileBundle(library, 'tileset', 1, files)
+  const imported = importAixelBundle(bundle, game)
+  expect(imported.status).toBe('installed')
+  const name = basename(imported.dir)
+  const base = tilesetRoom(name)
+  const upper = aixelMaterialId(TILE_LIBRARY, TILE_MATERIALS.upper), water = aixelMaterialId(TILE_LIBRARY, TILE_MATERIALS.lower)
+  const map = { ...base, seed: 1, terrains: [upper, water].map((id, i) => ({ ...base.terrains[i], id })),
+    tilesets: [{ name, upper, lower: water }], terrain: base.terrain.map((row) => row.map(() => water)) }
+  const settings = { size: map.size, view: map.view, tileSize: map.tileSize, tilesets: [name], props: [], description: '' }
+  const { tiles } = roomResources(game, settings, map, [])
+  const lower = tiles[name].variants!.lower
+  expect(lower.images).toHaveLength(5)
+  const fifth = map.terrain.flatMap((row, y) => row.map((_, x) => [x, y])).filter(([x, y]) => chooseTilesetVariant(1, x, y, lower.weights) === 5)
+  expect(fifth.length).toBeGreaterThan(0)
+  const room = renderRoomGround(settings, map, [{ ...tiles[name], name }]).image
+  const [x, y] = fifth[0]
+  for (let row = 0; row < 16; row++) {
+    const at = ((y * 16 + row) * room.width + x * 16) * 4
+    expect(Buffer.from(room.data.slice(at, at + 64))).toEqual(Buffer.from(lower.images[4].data.slice(row * 64, row * 64 + 64)))
+  }
+  const variants = JSON.parse(files['tileset.json'].toString('utf8')).variants
+  const python = execFileSync('python3', ['-c', 'import json,sys,tileset_geometry as t; print(t.valid_variants(json.loads(sys.argv[1])))', JSON.stringify(variants)], {
+    env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', timeout: 30_000 })
+  expect(python.trim()).toBe('True')
+
+  publishTileBundle(library, 'tileset', 2, tilesetFiles({ variantCount: 7 }))
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
 })
 
 it('updates the recorded material identity when only the bundle material reference changes', () => {

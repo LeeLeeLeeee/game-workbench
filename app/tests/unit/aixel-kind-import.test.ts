@@ -633,6 +633,20 @@ it.each(['prop', 'item', 'effect'] as const)('accepts an eligible %s without a p
   expect(read(layoutPath).palette).toEqual(gamePalette)
 })
 
+it.each([8, 16, 48, 64])('W154 E6: installs and updates a %ipx item with every pixel kept', (size) => {
+  for (const version of [1, 2]) {
+    const icon = image(size, size, 32 * version)
+    publish('item', version, { 'item.json': data({ size, grip: [size - 1, size - 1] }), 'item.png': icon })
+    const result = version === 1 ? importAixelBundle(bundle, game) : apply()
+    if (!('dir' in result)) throw new Error(result.why)
+    const { dir } = result
+    expect(read(join(game, dir, 'item.json'))).toMatchObject({ size, grip: [size - 1, size - 1] })
+    const placed = PNG.sync.read(readFileSync(join(game, dir, `${basename(dir)}.png`)))
+    expect([placed.width, placed.height]).toEqual([size, size])
+    expect(placed.data).toEqual(PNG.sync.read(icon).data)
+  }
+})
+
 it('requires a palette for a held item and an effect with multiple frames', () => {
   publish('item', 1, { 'item.json': data({ size: 16, grip: [2, 4] }), 'item.png': image(16, 16),
     'asset.json': data({ version: 1, kind: 'item' }) })

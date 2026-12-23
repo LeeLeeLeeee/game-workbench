@@ -87,7 +87,7 @@ export function newSpec(char: string, { map }: MapStart, createdAt: string): Res
 }
 
 export function replaceItem(spec: ItemSpec, item: ItemSettings): Result<ItemSpec> {
-  if (!ITEM_SIZES.includes(item.size)) return fail([{ field: 'item.size', message: '크기는 16, 24, 32, 48 중에서 고르세요.' }])
+  if (!ITEM_SIZES.includes(item.size)) return fail([{ field: 'item.size', message: `크기는 ${ITEM_SIZES.join(', ')} 중에서 고르세요.` }])
   if (typeof item.held !== 'boolean') return fail([{ field: 'item.held', message: '손에 드는 물건인지 고르세요.' }])
   if (item.madeFor !== undefined && (!item.held || !isStyleRef(item.madeFor))) return fail([MADE_FOR_PROBLEM])
   const followsSize = spec.criteria.grid.cols === spec.item.size && spec.criteria.grid.rows === spec.item.size
