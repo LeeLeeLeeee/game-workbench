@@ -9,6 +9,7 @@ import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRu
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CharacterGame, CharacterRoom, CharacterSettings } from '../characterSettings'
+import type { NamedStatus, StatusesView } from '../status/status'
 import type { WeaponArms, WeaponArmsView } from '../weapons'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { RemovalPlan, RemovalResult, RemovalTarget, RemovedAssets } from '../assetRemoval'
@@ -160,7 +161,10 @@ export interface AssetsApi {
   roomPlayerAttack(gameId: string, character: string): Promise<RoomPlayerAttackStatus>
   motionNameRules(): MotionNameRulesResult
   createRoomPlayerAttack(gameId: string, character: string, view: CombatView): Promise<PlaySaveResult>
-  saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
+  /** `statuses`: the shared statuses that change with it, null for one to take out. All of it is saved, or none. */
+  saveSkill(gameId: string, skill: SkillFile, statuses?: Record<string, NamedStatus | null>): Promise<PlaySaveResult>
+  /** The statuses skills share (workbench-statuses.json), and which skills use each. */
+  listStatuses(gameId: string): Promise<StatusesView>
   /** With checkOnly, return whether the skill can be deleted without changing files. */
   deleteSkill(gameId: string, id: string, checkOnly?: boolean): Promise<PlaySaveResult>
   diagnoseExportExclusions(gameId: string): Promise<ExportExclusions>

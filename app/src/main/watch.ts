@@ -3,6 +3,7 @@ import { readdirSync, statSync, watch as watchFs, type Dirent, type FSWatcher as
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
 import { CHARACTER_SETTINGS_FILE } from '../shared/characterSettings'
+import { STATUSES_FILE } from '../shared/status/status'
 import { WEAPONS_FILE } from '../shared/weapons'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
@@ -73,6 +74,7 @@ function targets(root: string): { list: Target[]; characterDir: string | null } 
     { path: settingsPath(root), scope: 'settings' },
     { path: resolve(root, CHARACTER_SETTINGS_FILE), scope: 'characterSettings' },
     { path: resolve(root, WEAPONS_FILE), scope: 'characterSettings' },
+    { path: resolve(root, STATUSES_FILE), scope: 'effects' },
     { path: resolve(makeDir(root), '.paths'), scope: 'effects' },
     { path: makeDir(root), scope: 'maker' },
     // Before the character folder: with characterDir `assets`, these stay effect/skill changes.

@@ -16,7 +16,7 @@ import { CONTACT_TRIGGER, Detail, type Pick } from '../SkillTrack'
 export type TimelinePick =
   | { kind: 'box'; id: string } | { kind: 'window'; key: edit.WindowKey } | { kind: 'hit' } | { kind: 'shake' } | { kind: 'cut'; frame: number }
   | { kind: 'effect'; index: number } | { kind: 'sound-ref'; index: number } | { kind: 'piece'; index: number } | { kind: 'event'; index: number }
-  | { kind: 'add'; what: 'effect' | 'sound'; at: number | null } | { kind: 'set' } | { kind: 'guide' }
+  | { kind: 'add'; what: 'effect' | 'sound'; at: number | null } | { kind: 'set' } | { kind: 'guide' } | { kind: 'status' }
 
 type Change = (next: (now: SkillFile) => SkillFile) => void
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, Math.round(value)))

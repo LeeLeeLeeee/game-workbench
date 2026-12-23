@@ -14,6 +14,7 @@ import { controlTarget } from '../ui/decisionKeys'
 import { sprite } from './effectsDraw'
 import { drawEffect, effectSheetKey, type EffectDrawOptions } from './playDraw'
 import { useOwnedBitmaps } from './stageAssets'
+import { useSkillStatus } from './useSkillStatus'
 import './combat.css'
 import { ArenaReplay, type ReplayParts } from './ArenaReplay'
 import { effectMirrored } from '../../shared/effectPixels'
@@ -65,7 +66,8 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const idle = idleMotion(target?.motions ?? []) ?? null
   const obstacle = useMemo(() => propCollider(scene, prop), [scene, prop])
   const damage = item?.combat?.damage
-  const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
+  const status = useSkillStatus(gameId, bundle.skill)
+  const rules = useMemo(() => ({ ...arenaRules(view, scene, target, damage), ...(status && { status }) }), [view, scene, target, damage, status])
   const replay = useMemo(() => simulateCombat(bundle.skill, scene, a ? durationsOf(a) : [100], obstacle, 1, rules), [bundle.skill, scene, a, obstacle, rules])
   const motionEnd = (a ? durationsOf(a) : [100]).reduce((sum, ms) => sum + ms, 0)
   const castMs = Math.max(bundle.skill.cooldownMs, castLead(bundle.skill) + castLength(bundle.skill, a ? durationsOf(a) : [100]) + c.recoveryMs)

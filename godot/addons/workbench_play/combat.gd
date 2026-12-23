@@ -2,6 +2,7 @@ extends RefCounted
 # The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
 ## A cast's first shot has the cast's own number; the others are this much apart, so no two share one.
 const SHOT_IDS := 1000000
+const Status = preload("status.gd")
 var runtime
 var rules: Dictionary
 
@@ -157,6 +158,27 @@ func execute_feedback(targets: Array, before_clocks: bool):
 		for key in ["damage", "replaces", "motionId"]: e.erase(key)
 		s.events.append(e)
 	s.pendingFeedback = waiting
+
+func _drop_status(t: Dictionary):
+	if Status.current(t.statusBody).is_empty(): return
+	Status.end(t.statusBody, t.statusBody.clock)
+	log_event(t.statusCast, "status-end", t.id + " · 상태 끝", {}, t)
+
+## The status of a target no fight looks after (add_target's `status`): its time, its damage and its end.
+func _step_status(t: Dictionary):
+	var body: Dictionary = t.statusBody
+	body.clock = runtime.state.time
+	if not body.has("status"): return
+	var done := Status.step(body, body.clock)
+	if done.damage > 0 and t.hp > 0:
+		var before: int = t.hp
+		t.hp = maxi(0, before - done.damage)
+		log_event(t.statusCast, "status-damage", "%s · 상태 피해 −%d" % [t.id, before - t.hp], {"hpBefore":before,"hpAfter":t.hp,"damage":before - t.hp}, t)
+		if t.hp == 0:
+			t.reaction = "death"
+			t.age = 0
+			log_event(t.statusCast, "kill", t.id + " · 사망", {"hpBefore":0,"hpAfter":0,"damage":0,"causeSeq":runtime.state.eventSeq}, t)
+	if done.ends or t.hp == 0: _drop_status(t)
 
 ## The shot an event tells about; the cast's last one for the rest.
 func shot_of(cast: Dictionary, event: Dictionary):
@@ -329,6 +351,7 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 				var contact_info := info.duplicate()
 				if not replaces.is_empty(): contact_info.replaces = replaces
 				log_event(cast, kind, "%s · %s −%s" % [t.id, "무적" if invincible else "방어" if block else "명중", info.damage], contact_info, t, "", shot)
+				var contact_seq: int = s.eventSeq
 				t.hits += 1
 				t.lastHit = s.time
 				if not invincible:
@@ -338,15 +361,22 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 						if c.hitstopTarget != "target": s.stopUntil = maxi(s.stopUntil, s.time + skill.staging.hitstop)
 					var stun_start: int = maxi(s.time, t.stopUntil) if skill.version == 2 else t.stopUntil
 					t.stunUntil = maxi(t.stunUntil, stun_start + c.stunMs)
-					t.reaction = "death" if t.hp == 0 else c.reaction
-					t.age = 0
+					if t.hp > 0 and kind == "hit" and rules.has("status") and (not t.has("takesStatus") or t.takesStatus.call()):
+						t.statusCast = cast
+						Status.put(t.statusBody, rules.status, t.statusBody.clock)
+						log_event(cast, "status", t.id + " · 상태 걸림", {}, t, "", shot)
+					# A body that stands still keeps the cut it is in.
+					if t.hp == 0 or not Status.stops(t.statusBody):
+						t.reaction = "death" if t.hp == 0 else c.reaction
+						t.age = 0
 					var away := direction(t.x - s.x, 0 if rules.view == "side" else t.y - s.y, cast.facing)
 					var force: float = skill.staging.knockback * (1 - t.resistance / 100.0) * (1 if c.knockDirection == "away" else -1)
 					t.knock = {"age":0,"wall":false,"delta":away*force,"cast":cast}
 					if t.hp == 0:
 						info = info.duplicate()
-						info.merge({"hpBefore":0,"damage":0,"causeSeq":s.eventSeq}, true)
+						info.merge({"hpBefore":0,"damage":0,"causeSeq":contact_seq}, true)
 						log_event(cast, "kill", t.id + " · 사망", info, t, "", shot)
+						_drop_status(t)
 				if d.kind == "projectile" and not d.pierce: return true
 				break
 	return false
@@ -373,10 +403,13 @@ func step(input: Dictionary):
 	for t in targets:
 		if not t.has("facing"):
 			t.facing = direction(scene.attacker.x-t.x, 0 if side else scene.attacker.y-t.y) if not t.has("initialFacing") else direction(t.initialFacing.x, 0 if side else t.initialFacing.y)
+		if not t.has("statusBody"): t.statusBody = Status.new_body(t.get("stopLimited", false))
+		if not t.get("statusShared", false): _step_status(t)
 		if time == 0 or time <= t.stopUntil: continue
-		t.clock += 1
-		if t.has("reaction"): t.age += 1
-		if t.hp > 0 and time >= t.stunUntil: t.erase("reaction")
+		if Status.paced(t.statusBody, t):
+			t.clock += 1
+			if t.has("reaction"): t.age += 1
+		if t.hp > 0 and time >= t.stunUntil and not Status.stops(t.statusBody): t.erase("reaction")
 		var k = t.get("knock")
 		if not k or k.age >= c.knockMs: continue
 		var a: float = k.age / float(c.knockMs)
@@ -391,17 +424,20 @@ func step(input: Dictionary):
 			log_event(k.cast, "wall", "벽/프롭 정지", {}, t)
 	var last = casts.back() if casts.size() else null
 	var frozen: bool = time <= s.stopUntil and s.stopUntil > 0
-	var advance = last and time > last.time and time > s.stopUntil and last.clock < length + c.recoveryMs
+	var held: Dictionary = s.get("statusBody", {})
+	var stopped: bool = Status.stops(held)
+	var advance = last and time > last.time and time > s.stopUntil and last.clock < length + c.recoveryMs and Status.paced(held, s)
 	if advance: last.clock += 1
-	if last and not last.ready and not frozen and time >= last.time+skill.cooldownMs and last.clock >= length+c.recoveryMs:
+	if last and not last.ready and not frozen and not stopped and time >= last.time+skill.cooldownMs and last.clock >= length+c.recoveryMs:
 		last.ready = true
 		log_event(last, "ready", "다시 시전 가능")
 	s.aimX = input.aimX
 	s.aimY = s.y if side and not (d.kind == "projectile" and c.get("aim") == "mouse") else input.aimY
-	if not frozen and (not last or last.ready):
+	if not frozen and not stopped and (not last or last.ready):
 		if input.dx or (not side and input.dy):
 			var movement := direction(input.dx, 0 if side else input.dy)
-			runtime.move_body(s, movement.x*0.075, movement.y*0.075, 6)
+			var stride: float = 0.075 * Status.rate(held)
+			runtime.move_body(s, movement.x*stride, movement.y*stride, 6)
 		if input.fire:
 			s.serial += 1
 			s.castAt = time
@@ -431,6 +467,7 @@ func step(input: Dictionary):
 		if direct and cast.clock >= end:
 			finish(cast)
 			continue
+		if direct and stopped: continue
 		while not direct and cast.shots.size() < shots.count and cast.clock >= start + cast.shots.size() * shots.gapMs:
 			var index: int = cast.shots.size()
 			var shot := shot_start(cast, frame, index)

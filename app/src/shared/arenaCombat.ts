@@ -4,6 +4,8 @@ import { contactPoint, forward, place, rectangle } from './arenaGeometry'
 import { attackBoxes, blocked, castLead, castLength, deliveryOf, frameAt, moveArena, shotAngle, shotsOf } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_SCENE, TOP_HURTBOX, type ArenaInput, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatSettings, type CombatView, type SkillEffect, type SkillFile } from './play/types'
 import { FEEDBACK_LABEL, motionWord, pieceLength, type DefaultRole } from './skillFeedback'
+import { STATUS_SLOW } from './status/status'
+import { endStatus, paced, putStatus, statusOn, stepStatus } from './status/statusRules'
 
 /** A cast's first shot has the cast's own number; the others are this much apart, so no two share one. */
 const SHOT_IDS = 1_000_000
@@ -201,15 +203,38 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     }
     s.pendingFeedback = pending = keep
   }
+  const dropStatus = (t: ArenaVictim): void => {
+    if (!statusOn(t)) return
+    endStatus(t, time)
+    record(t.statusCast!, 'status-end', `${t.id} · 상태 끝`, {}, t)
+  }
   executeFeedback(true)
   for (const t of targets) {
     t.facing ??= forward(scene.attacker.x - t.x, side ? 0 : scene.attacker.y - t.y)
     if (side) t.facing = { x: t.facing.x < 0 ? -1 : 1, y: 0 }
     else t.facing = forward(t.facing.x, t.facing.y)
+    if (t.status) {
+      const cast = t.statusCast!, { damage, ends } = stepStatus(t, time)
+      if (damage && t.hp > 0) {
+        const hpBefore = t.hp
+        t.hp = Math.max(0, hpBefore - damage)
+        const info = { hpBefore, hpAfter: t.hp, damage: hpBefore - t.hp }
+        record(cast, 'status-damage', `${t.id} · 상태 피해 −${info.damage}`, info, t)
+        if (t.hp === 0) {
+          t.reaction = 'death'
+          t.age = 0
+          record(cast, 'kill', `${t.id} · 사망`, { hpBefore: 0, hpAfter: 0, damage: 0, causeSeq: events.length }, t)
+        }
+      }
+      if (ends || t.hp === 0) dropStatus(t)
+    }
     if (time === 0 || time <= t.stopUntil) continue
-    t.clock = (t.clock ?? 0) + 1
-    if (t.reaction) t.age = (t.age ?? 0) + 1
-    if (t.hp > 0 && time >= t.stunUntil) t.reaction = undefined
+    const held = statusOn(t)
+    if (paced(held)) {
+      t.clock = (t.clock ?? 0) + 1
+      if (t.reaction) t.age = (t.age ?? 0) + 1
+    }
+    if (t.hp > 0 && time >= t.stunUntil && held?.move !== 'stop') t.reaction = undefined
     const knock = t.knock
     if (!knock || knock.age >= c.knockMs) continue
     const ease = (p: number): number => c.knockEase === 'out' ? 1 - (1 - p) ** 3 : p
@@ -224,18 +249,20 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
   }
   const last = casts.at(-1)
   const frozen = time <= s.stopUntil && s.stopUntil > 0
-  const advanced = last && time > last.time && time > s.stopUntil && last.clock < motionEnd + c.recoveryMs
+  const stopped = s.held?.move === 'stop'
+  const advanced = last && time > last.time && time > s.stopUntil && last.clock < motionEnd + c.recoveryMs && paced(s.held)
   if (last && advanced) last.clock++
-  if (last && !last.ready && !frozen && time >= last.time + skill.cooldownMs && last.clock >= motionEnd + c.recoveryMs) {
+  if (last && !last.ready && !frozen && !stopped && time >= last.time + skill.cooldownMs && last.clock >= motionEnd + c.recoveryMs) {
     last.ready = true
     record(last, 'ready', '다시 시전 가능')
   }
   s.aimX = input.aimX
   s.aimY = side && !(d.kind === 'projectile' && skill.combat?.aim === 'mouse') ? s.y : input.aimY
-  if (!frozen && (!last || last.ready)) {
+  if (!frozen && !stopped && (!last || last.ready)) {
     if (input.dx || (!side && input.dy)) {
       const movement = forward(input.dx, side ? 0 : input.dy)
-      moveArena(s, movement.x * 0.075, movement.y * 0.075, 6, scene.obstacles, scene.area)
+      const stride = s.held?.move === 'slow' ? 0.075 * STATUS_SLOW / 100 : 0.075
+      moveArena(s, movement.x * stride, movement.y * stride, 6, scene.obstacles, scene.area)
     }
     if (input.fire) {
       const direction = forward(s.aimX - s.x, side ? 0 : s.aimY - s.y, s.facing)
@@ -306,6 +333,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
             const info = { contact, group, attackShape: attack.shape, hurtShape: hurtBox.shape, attackShapeId: attack.id, hurtShapeId: hurtBox.id,
               hpBefore, hpAfter: t.hp, damage: hpBefore - t.hp }
             record(cast, kind, `${t.id} · ${invincible ? '무적' : block ? '방어' : '명중'} −${info.damage}`, replaces.size ? { ...info, replaces: [...replaces].sort() } : info, t, undefined, shot ?? undefined)
+            const contactSeq = events.length
             t.hits++
             t.lastHit = time
             if (!invincible) {
@@ -316,12 +344,23 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
               }
               const stunStart = skill.version === 2 ? Math.max(time, t.stopUntil) : t.stopUntil
               t.stunUntil = Math.max(t.stunUntil, stunStart + c.stunMs)
-              t.reaction = t.hp === 0 ? 'death' : c.reaction
-              t.age = 0
+              if (t.hp > 0 && kind === 'hit' && rules.status) {
+                t.statusCast = cast
+                putStatus(t, rules.status, time)
+                record(cast, 'status', `${t.id} · 상태 걸림`, {}, t, undefined, shot ?? undefined)
+              }
+              // A body that stands still keeps the cut it is in.
+              if (t.hp === 0 || statusOn(t)?.move !== 'stop') {
+                t.reaction = t.hp === 0 ? 'death' : c.reaction
+                t.age = 0
+              }
               const away = forward(t.x - s.x, side ? 0 : t.y - s.y, cast.facing)
               const force = skill.staging.knockback * (1 - t.resistance / 100) * (c.knockDirection === 'away' ? 1 : -1)
               t.knock = { age: 0, wall: false, delta: { x: away.x * force, y: away.y * force }, cast }
-              if (t.hp === 0) record(cast, 'kill', `${t.id} · 사망`, { ...info, hpBefore: 0, damage: 0, causeSeq: events.length }, t, undefined, shot ?? undefined)
+              if (t.hp === 0) {
+                record(cast, 'kill', `${t.id} · 사망`, { ...info, hpBefore: 0, damage: 0, causeSeq: contactSeq }, t, undefined, shot ?? undefined)
+                dropStatus(t)
+              }
             }
             if (d.kind === 'projectile' && !d.pierce) return true
             break
@@ -330,6 +369,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
       }
       return false
     }
+    if (direct && stopped) continue
     if (direct) {
       const boxes = attackBoxes(skill).filter((entry) => frame >= entry.from && frame <= entry.to)
       for (const group of [...new Set(boxes.map((b) => b.group))].sort((a, b) => a - b)) {

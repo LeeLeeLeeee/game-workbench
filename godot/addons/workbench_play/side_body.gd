@@ -7,6 +7,7 @@ extends Node
 ## a sheet (region_enabled), the body turns it to the side it walks and plays 「뛰기」 (or 「걷기」) and 「대기」 from asset.json.
 
 const MapLoader = preload("map.gd")
+const Status = preload("status.gd")
 ## The fastest fall, in cells per second.
 const FALL_CELLS := 20.0
 
@@ -41,6 +42,8 @@ var animate := true
 var player_input := true
 ## Asked when ↑ is pressed standing still: true when it is for something at the feet (room_objects.gd), so it does not jump.
 var up_taken := Callable()
+## The status on the one it moves (status.gd): it stops or slows the walk.
+var status := {}
 
 var _picture: Sprite2D
 var _rest_texture: Texture2D
@@ -81,10 +84,14 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	if room == null or body == null:
 		return
 	delta = minf(delta, 0.05)
+	var rate := Status.rate(status)
+	if rate == 0.0:
+		direction = 0
+		jump = false
 	var cell := float(room.tile_size)
 	var gravity := 2.0 * jump_cells * cell / (rise_seconds * rise_seconds)
-	velocity.x = direction * speed
-	if held_facing != 0:
+	velocity.x = direction * speed * rate
+	if held_facing != 0 and rate > 0.0:
 		_face(held_facing)
 	elif direction != 0:
 		_face(direction)
@@ -108,8 +115,8 @@ func step(delta: float, direction: int, jump: bool) -> void:
 			state = "move"
 		state_motion.report_state(state, Vector2(facing, 0))
 		motion = state_motion.motion
-	elif animate:
-		_animate(delta * 1000.0, direction != 0)
+	elif animate and rate > 0.0:
+		_animate(delta * 1000.0 * rate, direction != 0)
 
 func _move_x(distance: float) -> void:
 	while absf(distance) > 0.0001:

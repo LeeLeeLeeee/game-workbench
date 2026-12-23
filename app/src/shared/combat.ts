@@ -1,3 +1,4 @@
+import { statusFieldProblems } from './status/status'
 import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type CombatEvent } from './arena'
 import { arenaRules, feedbackTimeBudget, itemDamage, laneArena, singleCast, warnShapes } from './arenaCombat'
 import { attackBoxes, castLead, castLength, deliveryOf, frameAt, shotsOf } from './play/combatPrimitives'
@@ -77,6 +78,7 @@ function skillAdditionProblems(v: Record<string, unknown>): string[] {
   }
   if (v.shotHeight !== undefined && !whole(v.shotHeight, 0, 256)) errors.push('combat.shotHeight: 0–256 정수여야 합니다')
   if (v.aim !== undefined && v.aim !== 'mouse') errors.push('combat.aim: mouse이거나 없어야 합니다')
+  if (v.status !== undefined) errors.push(...statusFieldProblems(v.status))
   return errors
 }
 
@@ -96,7 +98,7 @@ export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: 
     const groups = object ? skill.version === 2 ? skill.hits?.length ?? 1 : 1 : new Set(attackBoxes(skill).map(({ group }) => group)).size
     const base = object ? Math.max(total, lead + start + (count - 1) * gapMs + delivery.lifetimeMs + c.knockMs + c.stunMs + skill.staging.hitstop) :
       total + Math.max(0, groups - 1) * skill.staging.hitstop
-    const length = skill.version === 2 ? Math.min(15000, base + feedbackTimeBudget(skill, groups * count)) : base
+    const length = skill.version === 2 ? Math.min(15000, base + feedbackTimeBudget(skill, groups * count) + (activeRules.status?.ms ?? 0)) : base
     const far = laneArena(scene, length + 1, obstacle, facing), aim = { x: aimX ?? far.aim.x, y: far.aim.y }
     const lane = aimX === undefined ? far : { ...far, aim, inputs: singleCast(aim) }
     const states = simulateArena(skill, c, lane, times, activeRules, false, true)

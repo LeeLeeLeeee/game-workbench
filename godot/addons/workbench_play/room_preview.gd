@@ -586,7 +586,7 @@ func _process(delta: float) -> void:
 		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
 	)
 	var before := player.position
-	var remaining := direction.normalized() * walk_speed * delta
+	var remaining := direction.normalized() * walk_speed * fight.hero_rate() * delta
 	var stopped := ""
 	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too (W68a review):
 	# the last step is the remainder itself, so this ends at exactly zero.

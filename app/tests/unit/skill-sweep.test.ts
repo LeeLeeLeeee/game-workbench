@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
 import { canSweep, firstHitFrame, radiusPreview, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, type SweepCell } from '../../src/renderer/skills/skillSweep'
+import { STATUS_SAMPLES, type SkillStatus } from '../../src/shared/status/status'
 import { layoutStage } from '../../src/renderer/gym/effects'
 import { atGap, placeRadius } from '../../src/renderer/gym/stagePlacement'
 
@@ -20,6 +21,14 @@ describe('조건 반복표 계산', () => {
     expect(SWEEP_DISTANCES).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96])
     expect(sweepHps(2)).toEqual([2, 30, 60])
     expect(sweepJobs(spider())).toHaveLength(39)
+  })
+
+  it('counts what a status takes after the hit, until it is over', () => {
+    const fire = { ...STATUS_SAMPLES.fire, ms: 6000, damagePerSecond: 5 }
+    const at = (hp: number, status?: SkillStatus) => sweepCell(spider(), DURATIONS, 48, hp, sweepRules('side', null, status))
+    expect(at(60, fire)).toMatchObject({ outcome: 'hit', hits: 1, hpAfter: 28 })
+    expect(at(30, fire)).toMatchObject({ outcome: 'kill', hits: 1, hpAfter: 0 })
+    expect(at(30)).toMatchObject({ outcome: 'hit', hpAfter: 28 })
   })
 
   it('needs a way of attacking', () => {

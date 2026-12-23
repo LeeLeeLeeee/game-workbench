@@ -18,6 +18,8 @@ import { isDirectionId } from '../../shared/animation'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { deleteSkillPathLink } from './pathStore'
 import { readSkillNames, setSkillProjectileEffect, skillNamesForDeletion } from './skillNames'
+import { statusUsers, readStatuses, writeStatuses } from './statuses'
+import type { NamedStatus } from '../../shared/status/status'
 import { findNamedMotion, MOTION_NAME_LABEL, MOTION_USES, normalizeMotionName, type MotionNameRules, type MotionNameRulesResult } from '../../shared/motionUse'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
@@ -180,6 +182,8 @@ function hasCurrentEffectBake(game: string, entry: EffectEntry): boolean {
     return false
   }
 }
+
+export const listSkills = (game: string): SkillEntry[] => ids(game, 'skills').map((id) => readSkill(game, id))
 
 export function hasSavedSkill(game: string): boolean {
   return ids(game, 'skills').some((id) => readSkill(game, id).skill !== null)
@@ -421,7 +425,9 @@ export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
   }
 }
 
-export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
+/** `statuses`: the shared statuses that change with it, null for one taken out. Either everything is written or nothing. */
+export function saveSkill(game: string, skill: SkillFile, statuses: Readonly<Record<string, NamedStatus | null>> = {}): PlaySaveResult {
+  let putBack = (): void => {}
   try {
     if (skill.version !== 2) return { ok: false, message: '공격 방식을 선택한 뒤 v2로 저장하세요.' }
     const dir = entryDir(game, 'skills', skill.id)
@@ -430,7 +436,11 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
     const previous = readSkill(game, skill.id).skill
     const parsed = parseSkill(previous ? preserveSkillSounds(skill, previous) : skill)
     if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
-    const problems = validateSkillReferences(game, parsed.value)
+    for (const id of Object.keys(statuses).filter((key) => !statuses[key])) {
+      const names = statusUsers(game, id).filter((user) => user.id !== skill.id).map(({ name }) => `「${name}」`)
+      if (names.length) return { ok: false, message: `${names.join(', ')}에서 쓰는 상태라 지우지 않았습니다.` }
+    }
+    const problems = validateSkillReferences(game, parsed.value, statuses)
     if (problems.length) return { ok: false, message: problems.join(' · ') }
     const mappedBody = readSkillNames(game).table.projectileEffects?.[skill.id]
     const body = deliveryOf(parsed.value)?.bodyEffect
@@ -438,6 +448,7 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
     const nextBody = baked || body === mappedBody ? body : undefined
     const before = nextBody !== mappedBody ? readJson(file) : null
     if (before && 'problem' in before) return { ok: false, message: before.problem }
+    if (Object.keys(statuses).length) putBack = writeStatuses(game, statuses)
     writeJsonAtomic(file, skillDefinition(parsed.value))
     if (before) {
       try {
@@ -448,10 +459,13 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
       }
     }
     return { ok: true, id: skill.id }
-  } catch (error) { return fail(error) }
+  } catch (error) {
+    putBack()
+    return fail(error)
+  }
 }
 
-function validateSkillReferences(game: string, skill: SkillFile): string[] {
+function validateSkillReferences(game: string, skill: SkillFile, changes: Readonly<Record<string, NamedStatus | null>> = {}): string[] {
   const motion = findSkillMotion(getCharacter(game, skill.character)?.motions, skill.motion)
   if (!motion) return ['등록한 캐릭터와 동작을 선택하세요.']
   const effects = new Map(skillEffectIds(skill).flatMap((id) => {
@@ -459,7 +473,9 @@ function validateSkillReferences(game: string, skill: SkillFile): string[] {
     return effect ? [[id, effect] as const] : []
   }))
   const sounds = new Set(listSounds(game).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
-  return [...skillIssues(skill, motion.sheet.frameCount, effects),
+  const status = skill.combat?.status, shared = typeof status === 'string' && !changes[status] ? readStatuses(game) : null
+  const lost = shared && typeof status === 'string' && (changes[status] === null || !Object.hasOwn(shared.statuses, status))
+  return [...skillIssues(skill, motion.sheet.frameCount, effects), ...(lost ? [shared.problem ?? `함께 쓰는 상태가 없습니다: ${status}`] : []),
     ...skillSoundIds(skill).filter((id) => !sounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`)]
 }
 

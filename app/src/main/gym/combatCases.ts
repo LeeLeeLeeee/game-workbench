@@ -7,7 +7,8 @@ import { castLead, castLength, shotsOf } from '../../shared/play/combatPrimitive
 import { attackBoxes, type SkillFile } from '../../shared/playAssets'
 
 const eventNames: Record<CombatEvent['kind'], string> = { cast: '시전', spawn: '공격 물체 생성', motion: '동작 사건', hit: '명중', block: '방어',
-  invincible: '무적', kill: '사망', miss: '빗나감', wall: '벽 접촉', ready: '재사용 가능', cooldown: '재사용 대기', feedback: '연출 조각' }
+  invincible: '무적', kill: '사망', miss: '빗나감', wall: '벽 접촉', ready: '재사용 가능', cooldown: '재사용 대기', feedback: '연출 조각',
+  status: '상태 걸림', 'status-damage': '상태 피해', 'status-end': '상태 끝' }
 const targetNames: Record<keyof TargetExpectation, string> = { hpAfter: '남은 HP', damageTaken: '받은 피해', hitCount: '명중 횟수',
   blockCount: '막은 횟수', endX: '끝 가로 위치', endY: '끝 세로 위치', unchangedPosition: '자리 그대로' }
 const targetKeys = Object.keys(targetNames)
@@ -166,7 +167,8 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
   const damageFor = (group: number): number => itemDamage(damageForGroup(skill, group), rules.itemDamage)
   const groups = [...new Set(boxes.map((entry) => entry.group))]
   const maxDamage = legacyMulti ? damageFor(1) * d.maxHits : sum(groups.map(damageFor)) * count
-  const hp = Math.max(60, maxDamage + 1)
+  const burns = rules.status ? rules.status.damagePerSecond * Math.ceil(scene.durationMs / 1000) : 0
+  const hp = Math.max(60, maxDamage + burns + 1)
   const target = ({ x, y }: ArenaPoint): ArenaTarget => ({ x, y, id: 'A', hp, resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0, facing: targetFacing })
   const hurtAt = (at: number) => activeHurtboxes({ ...target(pointAt(0, 0)), clock: at, hits: 0, lastHit: -1, stunUntil: 0, stopUntil: 0, vx: 0, vy: 0 }, rules)
   const hit = (entry: TimedShape, p: ArenaPoint) => hurtAt(entry.at).some(({ box }) => !!contactPoint(entry.shape, rectangle(box, p, targetFacing, view)))
@@ -186,7 +188,7 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
     const expected: Expectation = many ? { events: [{ kind: 'miss', count: 0 }] } :
       { events: [{ kind: 'hit', targetId: 'A', group: first.group, count: 1 }] }
     if (!many && groups.length === 1) {
-      expected.targets = { A: { damageTaken: damageFor(first.group), hitCount: 1 } }
+      expected.targets = { A: { ...(!burns && { damageTaken: damageFor(first.group) }), hitCount: 1 } }
     }
     add('inside', '앞발 안', { ...scene, targets: [target(inside)] }, expected)
   } else skip('inside', '앞발 안', '장면 안에서 대상의 맞는 상자와 겹치는 첫 배치를 찾을 수 없습니다.')

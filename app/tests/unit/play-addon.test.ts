@@ -78,6 +78,13 @@ it('reads from pixel_screen.gd whether a large game screen can be shown', () => 
   expect(readPlayAddon(game, source)).toMatchObject({ ownScreen: false, old: ['pixel_screen.gd'] })
 })
 
+it('reads from workbench_play.gd whether a skill can put a status on its target', () => {
+  expect(readPlayAddon(game, source)).toMatchObject({ status: true })
+  const main = join(addon, 'workbench_play.gd')
+  writeFileSync(main, readFileSync(main, 'utf8').replace(/^const STATUS_API := .*\n/m, ''))
+  expect(readPlayAddon(game, source)).toMatchObject({ status: false, old: ['workbench_play.gd'] })
+})
+
 it('replaces an add-on from an earlier app version, keeping the whole old folder in the game', () => {
   const old = firstVersion('map.gd')
   expect(old).not.toMatch(/^const LIGHT_API/m)

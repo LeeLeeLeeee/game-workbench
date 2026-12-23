@@ -11,7 +11,9 @@ import { combatCastEnd, combatEffectEvents, combatLayerOptions, feedbackEffects,
 import { sprite, type ActorSprite } from '../../gym/effectsDraw'
 import { actorSprite } from '../../gym/heldWeapon'
 import { drawEffect, layerSheetRect, type EffectDrawOptions } from '../../gym/playDraw'
+import { readPixels } from '../../assets/sprite'
 import { atShot, drawWarning, trailStamps } from '../../gym/skillExtras'
+import { drawStatus, type StatusArt } from './drawStatus'
 import { stateAt, testShot, type Fight } from './skillFight'
 
 export interface Camera { width: number; height: number; floor: number; zoom: number; /** The attacker's feet, in screen px. */ home: number; origin: number }
@@ -55,6 +57,17 @@ export function effectSpots(cast: Cast): EffectSpot[] {
     const right = rects.length ? Math.max(...rects.map(({ x, width }) => x + width)) : half, bottom = rects.length ? Math.max(...rects.map(({ y, height }) => y + height)) : half
     return [{ key, name: effect.name, x: origin.x, y: origin.y, box: { x: left, y: top, width: right - left, height: bottom - top }, scale: ref.scale, time: event.time }]
   })
+}
+
+const statusArts = new WeakMap<ImageBitmap, StatusArt | null>()
+/** A motion as drawStatus reads it; its pixels are read once. */
+export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusArt | null {
+  const known = statusArts.get(art.bitmap)
+  if (known !== undefined) return known
+  const data = readPixels(art.bitmap), { frameWidth, frameHeight, frameCount } = art.motion.sheet
+  const made = data && { bitmap: art.bitmap, data, frameWidth, frameHeight, frameCount, feet: art.feet }
+  statusArts.set(art.bitmap, made)
+  return made
 }
 
 export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { testAt: number | null; targetLeft: boolean }): void {
@@ -133,9 +146,16 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   drawEffects('behind')
   if (victim) {
     const ms = hurtArt.ms.reduce((sum, one) => sum + one, 0), clock = hurtArt === cast.targetIdle ? (victim.clock ?? 0) % ms : Math.min(victim.age ?? 0, ms - 1)
-    const { frameWidth } = hurtArt.motion.sheet
-    put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame: frameAt(clock, hurtArt.ms), x: victim.x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
-      flip: (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, scale: target.scale }, feedbackFlash(events, state.time, victim.id, skill.staging.flash, combat.flashStrength / 100, combat.flashColor), victim.hp > 0 ? 1 : 0.35)
+    const { frameWidth } = hurtArt.motion.sheet, flash = feedbackFlash(events, state.time, victim.id, skill.staging.flash, combat.flashStrength / 100, combat.flashColor)
+    const flip = (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = victim.status, look = held && statusArt(hurtArt)
+    if (held && look) {
+      ctx.save()
+      ctx.globalAlpha = victim.hp > 0 ? 1 : 0.35
+      drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x: victim.x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, flash: { strength: flash.strength, color: flashRgb(flash.color) },
+        ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
+      ctx.restore()
+    } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame, x: victim.x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
+      flip, scale: target.scale }, flash, victim.hp > 0 ? 1 : 0.35)
   }
   const test = extra.testAt === null ? null : testBall(cast, state, extra.testAt)
   put(pose(state), test?.outcome === 'hit' && test.after >= 0 && test.after < 220 ? { strength: 0.75, color: '#ff5b5b' } : feedbackFlash(events, state.time, null, 0, 0, combat.flashColor))

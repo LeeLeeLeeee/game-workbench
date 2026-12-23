@@ -91,7 +91,8 @@ export function drawCombatShapes(ctx: CanvasRenderingContext2D, shapes: ArenaSha
 
 export const eventName: Record<CombatEvent['kind'], string> = {
   cast: '시전', spawn: '공격 물체 생김', motion: '동작 사건', hit: '맞음', block: '막음', invincible: '무적',
-  kill: '죽음', miss: '빗나감', wall: '벽에 닿음', ready: '다시 시전 가능', cooldown: '재사용 대기', feedback: '연출 조각'
+  kill: '죽음', miss: '빗나감', wall: '벽에 닿음', ready: '다시 시전 가능', cooldown: '재사용 대기', feedback: '연출 조각',
+  status: '상태 걸림', 'status-damage': '상태 피해', 'status-end': '상태 끝'
 }
 
 /**

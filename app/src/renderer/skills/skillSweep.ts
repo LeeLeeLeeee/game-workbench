@@ -3,6 +3,7 @@ import { deliveryOf, type ArenaRules, type ArenaShape } from '../../shared/arena
 import { arenaRules, laneArena } from '../../shared/arenaCombat'
 import type { SkillFile } from '../../shared/playAssets'
 import type { FrameBox } from '../../shared/combat'
+import type { SkillStatus } from '../../shared/status/status'
 
 // S5 조건 반복표: 공격자와 피격자 사이 거리 × 피격자 HP를 바꿔 가며 앱 판정 계산(simulateCombat)을 한 번씩 돌린다.
 // 판정 규칙은 shared/combat·arena를 그대로 쓰고, 여기서는 장면을 만들고 결과를 글자로 줄일 뿐이다.
@@ -98,8 +99,8 @@ export function sweepCell(skill: SkillFile, durations: number[], distance: numbe
 }
 
 /** 피격자 동작(맞는 범위·경직 동작)을 반영한 판정 규칙. target은 등록 캐릭터 보기. */
-export function sweepRules(view: CombatView, target: Parameters<typeof arenaRules>[2]): ArenaRules {
-  return arenaRules(view, DEFAULT_SCENE, target)
+export function sweepRules(view: CombatView, target: Parameters<typeof arenaRules>[2], status?: SkillStatus): ArenaRules {
+  return { ...arenaRules(view, DEFAULT_SCENE, target), ...(status && { status }) }
 }
 
 /** 모든 칸의 계산 목록(행 = HP, 열 = 거리). 화면은 이것을 조금씩 나눠 돌려 진행을 보인다. */

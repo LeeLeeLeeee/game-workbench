@@ -17,7 +17,7 @@ function runs(length: number, on: (index: number) => boolean): [number, number][
   return found
 }
 
-const painted = (sheet: BodySheet, frame: number) => (x: number, y: number): boolean =>
+export const painted = (sheet: BodySheet, frame: number) => (x: number, y: number): boolean =>
   sheet.data[(y * sheet.frameWidth * sheet.frameCount + frame * sheet.frameWidth + x) * 4 + 3] !== 0
 
 /** Painted pixels in each column above the feet. */
@@ -31,8 +31,8 @@ function columns(sheet: BodySheet, frame: number): number[] {
 }
 
 /** How wide the trunk is: the full columns in the middle of the standing picture. A spear, a scarf or a hat's brim is a few thin or short columns. */
-function trunkWidth(sheet: BodySheet, long: boolean): number | null {
-  const count = columns(sheet, 0), on = painted(sheet, 0)
+export function trunkWidth(sheet: BodySheet, long: boolean, frame = 0): number | null {
+  const count = columns(sheet, frame), on = painted(sheet, frame)
   const top = Array.from({ length: sheet.feet }, (_, y) => y).find((y) => count.some((_, x) => on(x, y)))
   if (top === undefined) return null
   // Opening: what is narrower than a tenth of the height does not count.
@@ -53,7 +53,7 @@ function trunkWidth(sheet: BodySheet, long: boolean): number | null {
 }
 
 /** The trunk in one frame: where it stands, and the first row that is wider than a feather or a raised weapon. */
-function trunkAt(sheet: BodySheet, frame: number, width: number): { x: number; top: number } | null {
+export function trunkAt(sheet: BodySheet, frame: number, width: number): { x: number; top: number } | null {
   const count = columns(sheet, frame), on = painted(sheet, frame)
   let x = 0, most = -1
   for (let from = 0, sum = count.slice(0, width).reduce((a, b) => a + b, 0); from + width <= sheet.frameWidth; sum += (count[from + width] ?? 0) - count[from], from++) {
