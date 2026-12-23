@@ -1,0 +1,703 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { arenaRules } from '../../../shared/arenaCombat'
+import { targetReactions, DEFAULT_SCENE, type CombatView, type SkillFile } from '../../../shared/play/types'
+import { CHARACTER_MOTION_DEFAULTS } from '../../../shared/characterMotions'
+import { FIGHTER_DEFAULTS, SKILL_KEYS, fighterStats, phaseHp, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from '../../../shared/characterSettings'
+import * as rules from '../../../shared/characterStage'
+import { castSkill, stageBody, stepStage, type StageFighter, type StageWorld } from '../../../shared/stageFight'
+import { DEFAULT_TILE_SIZE, isCharacter } from '../../../shared/maker/kinds'
+import type { CharacterRow, CharacterView } from '../../../shared/types'
+import { errorText, isEditableTarget } from '../../input'
+import { controlTarget } from '../../ui/decisionKeys'
+import { Button, Icon, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp } from '../../ui'
+import { useCombatView } from '../../gym/combatPlayback'
+import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from '../aixel/entry'
+import { GameCodeHandoff } from '../GameCodeHandoff'
+import { RenameDialog } from '../maker/MakerActions'
+import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
+import { MotionThumb, basePicture, useCharacterArt, type Art, type CharacterArt } from './characterArt'
+import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
+import { drawAttacks, drawBody, drawGround, pictureOf, type PictureClock, type StageLayout, type StatePictures } from './stagePicture'
+import { useCharacterGame, useOpponent, useRoom, useSkills } from './useCharacterGame'
+import './character.css'
+
+const STATE_LABEL: Record<CharacterState, string> = { idle: '서 있기', move: '걷기', jump: '점프', land: '착지', hit: '맞기', defeat: '쓰러지기' }
+const INSTEAD: Record<CharacterState, string> = { idle: '기준 그림', move: '미끄러짐', jump: '없음', land: '없음', hit: '번쩍임', defeat: '흐려짐' }
+const ROLES: [FighterTag, string][] = [['player', '주인공'], ['enemy', '적'], ['boss', '보스']]
+const KEY_ROWS: SkillKey[][] = [['Q', 'W', 'E'], ['A', 'S', 'D'], ['Shift', 'Z', 'X', 'C']]
+const KEY_CODES: Record<string, SkillKey> = { ShiftLeft: 'Shift', ShiftRight: 'Shift', ...Object.fromEntries(SKILL_KEYS.filter((key) => key !== 'Shift').map((key) => [`Key${key}`, key])) }
+const BAND_COLORS = ['#e08a3c', '#8fa8ff', '#58c4a8', '#d58ad5']
+const WAY_WORD = { roll: '피하기', dash: '돌진', projectile: '쏘기', melee: '휘두르기', area: '장판' } as const
+const WIDE_WORLD = 20000
+const HELP: ScreenHelp = { topic: 'motion', items: [
+  '← → 로 걷고 Space로 뜁니다. 키에 놓은 스킬은 그 키를 누르면 나갑니다.',
+  '위쪽 동작을 상태 칸, 키, 거리 띠에 끌어 놓습니다. 끌지 않고 누르면 할 수 있는 일이 옆에 뜹니다.',
+  '손잡이는 화살표 키로도 움직이고, Shift를 함께 누르면 크게 움직입니다. 숫자는 눌러서 칩니다.',
+  '흐린 값은 정하지 않은 값이며, 게임이 지금 쓰는 값입니다.'] }
+
+type Carried = { kind: 'skill' | 'motion'; id: string }
+type Vars = CSSProperties & Record<`--${string}`, string | number>
+
+function Face({ row, current, onPick }: { row: CharacterRow; current: boolean; onPick: () => void }) {
+  const bitmap = useSheetBitmap(row.thumb?.image ?? null)
+  const name = row.displayName ?? row.name
+  return <button type="button" className="cs-face" aria-pressed={current} aria-label={name} title={name} onClick={onPick}>
+    {row.thumb && <FrameCanvas bitmap={bitmap} sheet={row.thumb} frame={0} scale={fitScale(row.thumb, 38)} />}
+  </button>
+}
+
+function picturesOf(art: CharacterArt, settings: CharacterSettings, names: Parameters<typeof rules.statePick>[3], tag: FighterTag, side: boolean): StatePictures {
+  const of = (state: CharacterState): Art | null => {
+    const { motion } = rules.statePick(state, art.view.motions, settings, names, tag, side)
+    return motion ? art.all.get(motion.name) ?? null : null
+  }
+  return { idle: of('idle'), move: of('move'), jump: of('jump'), land: of('land'), hit: of('hit'), defeat: of('defeat') }
+}
+
+const msOf = (art: Art | null): number => art ? art.ms.reduce((sum, ms) => sum + ms, 0) : 0
+
+function fighterOf(art: CharacterArt, tag: FighterTag, settings: CharacterSettings, skills: SkillFile[], pictures: StatePictures, view: CombatView): StageFighter {
+  return { tag, settings, stats: fighterStats(tag, settings), skills, motions: art.view.motions,
+    rules: arenaRules(view, { ...DEFAULT_SCENE, reactions: targetReactions(art.view) }, art.view),
+    lengths: { land: msOf(pictures.land), hit: msOf(pictures.hit), defeat: msOf(pictures.defeat) } }
+}
+
+/**
+ * A character of the game on its stage: it stands, walks and fights there by the game's own rules, and what the game does
+ * with it is set by dragging on that picture. Its frames, checks and colours are in 「그림 살피기」 (AssetSheet).
+ */
+export function CharacterScreen({ gameId, character, characters, backLabel, onBack, onCharacter, onReload, onInspect, onShow, onOpenSkill, onRequestMotion, onAixelImport, onMigration, onGym }: {
+  gameId: string; character: CharacterView; characters: readonly CharacterRow[]; backLabel: string; onBack: () => void
+  onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
+  onReload: () => void
+  /** 「그림 살피기」, on this motion. */
+  onInspect: (motion: string | null) => void
+  onShow: (character: string) => void
+  onOpenSkill?: (id: string) => void
+  onRequestMotion?: (character: string, motion: string) => void
+  onAixelImport?: (assetId: string | null) => void
+  onMigration?: () => void
+  onGym: (motion: string) => void
+}) {
+  const save = useCharacterGame(gameId, character.name)
+  const { plays, reload: reloadSkills } = useSkills(gameId)
+  const combatView = useCombatView(gameId)
+  const side = combatView === 'side'
+  const [tag, setTag] = useState<FighterTag>(character.role === 'enemy' || character.role === 'boss' ? character.role : 'player')
+  const hero = tag === 'player'
+  const opponent = useOpponent(gameId, characters, character, hero)
+  const art = useCharacterArt(character)
+  const otherArt = useCharacterArt(opponent?.view ?? null)
+  const room = useRoom(gameId, character.name)
+  const [cell, setCell] = useState(DEFAULT_TILE_SIZE)
+  const [draft, setDraft] = useState<CharacterSettings | null>(null)
+  const [phase, setPhase] = useState(0)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [pop, setPop] = useState<PopState | null>(null)
+  const [carried, setCarried] = useState<Carried | null>(null)
+  const [said, setSaid] = useState('')
+  const [notice, setNotice] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [opening, setOpening] = useState(false)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const stage = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const ghost = useRef<HTMLDivElement>(null)
+  const world = useRef<StageWorld | null>(null)
+  const frozen = useRef(false)
+  const held = useRef(new Set<string>())
+  const asked = useRef<{ jump: boolean; skill: string | null }>({ jump: false, skill: null })
+  const awakeUntil = useRef(0)
+  /** A motion shown because its cell was pressed; the fight waits meanwhile. */
+  const preview = useRef<{ art: Art | null; state: CharacterState | null; ms: number; length: number } | null>(null)
+
+  const settings = draft ?? save.settings
+  const names = save.game?.motionNames ?? CHARACTER_MOTION_DEFAULTS
+  const stats = fighterStats(tag, settings)
+  const skills = useMemo(() => rules.ownSkills(plays?.skills ?? [], character.name), [plays, character.name])
+  const skillOf = (id: string): SkillFile | undefined => skills.find((skill) => skill.id === id)
+  const plainKeys = rules.plainKeys(skills)
+  const keys = settings.keys ?? plainKeys
+  const plainAttacks = rules.plainDistances(skills, tag, cell)
+  const phases = tag === 'boss' ? settings.phases ?? [] : []
+  const shownPhase = Math.min(phase, phases.length)
+  const attacks = rules.distancesOf(settings, shownPhase, plainAttacks)
+  const plainBands = shownPhase === 0 && !settings.attacks
+  const motions = character.motions.filter((motion) => !motion.unregistered && !motion.dir)
+  const states = rules.statesFor(tag, side)
+  const picks = states.map((state) => ({ state, ...rules.statePick(state, character.motions, settings, names, tag, side) }))
+  const farthest = Math.max(0, ...[settings.attacks ?? plainAttacks, ...phases.map((entry) => entry.attacks)].flat().map(({ to }) => to))
+  const sight = settings.sight === undefined && !settings.attacks && plainAttacks.some(({ to }) => to === FIGHTER_DEFAULTS.thrownSight) ? stats.thrownSight : stats.sight
+
+  useEffect(() => { void window.wb.makerGameSettings(gameId).then(({ tileSize }) => { if (tileSize) setCell(tileSize) }, () => undefined) }, [gameId])
+  useScreenHelp(HELP)
+  useEffect(() => {
+    if (!said) return
+    const timer = window.setTimeout(() => setSaid(''), 2600)
+    return () => window.clearTimeout(timer)
+  }, [said])
+  useLayoutEffect(() => {
+    const node = stage.current
+    if (!node) return
+    const observer = new ResizeObserver(() => setSize({ width: node.clientWidth, height: node.clientHeight }))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  // The feet stand where the film above and the keys (or the distances) below leave room for the whole body.
+  const compact = size.width <= 1180
+  const floor = size.height - (hero ? compact ? 226 : 252 : compact ? 206 : 216)
+  const zoom = useMemo(() => {
+    if (!art || size.width === 0) return 1
+    const across = hero ? Infinity : (size.width - 220) / ((tag === 'boss' ? 14 : 8) * cell)
+    const standing = Math.min((floor - (compact ? 132 : 146)) / art.tall, across)
+    return standing >= 1 ? Math.min(5, Math.floor(standing)) : Math.max(0.2, standing)
+  }, [art, size.width, floor, compact, hero, tag, cell])
+
+  const pictures = useMemo(() => art && picturesOf(art, settings, names, tag, side), [art, settings, names, tag, side])
+  const otherPictures = useMemo(() => otherArt && opponent && picturesOf(otherArt, opponent.settings, names, opponent.tag, side), [otherArt, opponent, names, side])
+  const own = useMemo(() => art && pictures && fighterOf(art, tag, settings, skills, pictures, combatView), [art, pictures, tag, settings, skills, combatView])
+  const other = useMemo(() => otherArt && opponent && otherPictures && fighterOf(otherArt, opponent.tag, opponent.settings,
+    rules.ownSkills(plays?.skills ?? [], opponent.view.name), otherPictures, combatView), [otherArt, opponent, otherPictures, plays, combatView])
+
+  const startKey = `${character.name}:${tag}:${cell}:${combatView}`
+  const started = useRef('')
+  if (own && other && art && size.width > 0) {
+    if (!world.current || started.current !== startKey) {
+      started.current = startKey
+      const width = hero ? size.width / zoom : WIDE_WORLD
+      const mine = stageBody(own, hero ? width * 0.36 : WIDE_WORLD / 2, 1)
+      const theirs = stageBody(other, hero ? width * 0.74 : mine.x + Math.min(Math.max((sight + 1.5) * cell, art.half + 40), (size.width * 0.72) / zoom), -1)
+      if (!hero && settings.fly && side) mine.y = mine.homeY = -2 * cell
+      world.current = { view: combatView, tile: cell, width, hero: hero ? mine : theirs, enemy: hero ? theirs : mine, awake: !hero, still: false }
+    }
+    const now = world.current
+    const me = hero ? now.hero : now.enemy, you = hero ? now.enemy : now.hero
+    if (me.fighter !== own) {
+      if (me.fighter.stats.hp !== own.stats.hp || me.hp > own.stats.hp) me.hp = own.stats.hp
+      if (!hero && own.settings.fly !== me.fighter.settings.fly) me.y = me.homeY = own.settings.fly && side ? Math.min(me.homeY, -2 * cell) : 0
+      me.fighter = own
+    }
+    you.fighter = other
+    now.width = hero ? size.width / zoom : WIDE_WORLD
+  }
+
+  // One loop for the life of the screen; it reads this render's values through the ref.
+  const tick = useRef<(dt: number) => void>(() => undefined)
+  const time = useRef({ now: 0, rest: 0, camera: null as number | null, mine: { name: '', since: 0 } as PictureClock, theirs: { name: '', since: 0 } as PictureClock, state: '' })
+  tick.current = (dt) => {
+    const at = world.current, ctx = canvas.current?.getContext('2d'), node = stage.current
+    if (!at || !art || !otherArt || !pictures || !otherPictures || !ctx || !node) return
+    const clock = time.current
+    const mine = hero ? at.hero : at.enemy, theirs = hero ? at.enemy : at.hero
+    const showing = preview.current
+    if (showing) {
+      showing.ms += dt
+      clock.now += dt
+      if (showing.ms >= showing.length) preview.current = null
+    } else if (!frozen.current) {
+      const dx = Number(held.current.has('ArrowRight')) - Number(held.current.has('ArrowLeft'))
+      if (hero && (dx || asked.current.jump || asked.current.skill)) awakeUntil.current = clock.now + 6000
+      if (hero) at.awake = clock.now < awakeUntil.current
+      at.still = node.querySelector('.cs-handle:hover, .cs-handle:focus-visible, .cs-band:hover') !== null
+      clock.rest += dt
+      while (clock.rest >= 1) {
+        stepStage(at, { dx, ...asked.current })
+        asked.current = { jump: false, skill: null }
+        clock.rest--
+        clock.now++
+      }
+    }
+    const way = hero || theirs.x >= mine.x ? 1 : -1
+    if (hero) clock.camera = 0
+    else {
+      const anchor = Math.max(150, art.half * zoom + 40)
+      const wanted = mine.x * zoom - (way > 0 ? anchor : size.width - anchor)
+      clock.camera = clock.camera === null || Math.abs(wanted - clock.camera) > size.width * 3 ? wanted : clock.camera + (wanted - clock.camera) * Math.min(1, dt / 90)
+    }
+    const camera = clock.camera
+    const dpr = window.devicePixelRatio || 1
+    if (ctx.canvas.width !== Math.round(size.width * dpr) || ctx.canvas.height !== Math.round(size.height * dpr)) {
+      ctx.canvas.width = Math.round(size.width * dpr)
+      ctx.canvas.height = Math.round(size.height * dpr)
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    // The view goes up with a high jump, so the hero and its health stay in sight.
+    const rise = hero ? Math.max(0, Math.min(-mine.y * zoom, (compact ? 144 : 158) - (floor + (mine.y - art.tall) * zoom))) : 0
+    const layout: StageLayout = { width: size.width, height: size.height, floor: Math.round(floor + rise), zoom }
+    drawGround(ctx, layout, cell, camera, room, mine.home)
+    drawBody(ctx, theirs, otherArt, pictureOf(theirs, otherArt, otherPictures, clock.now, clock.theirs, side), layout, camera)
+    let shown = pictureOf(mine, art, pictures, clock.now, clock.mine, side)
+    if (showing) {
+      const { art: motion, state, ms } = showing
+      const length = msOf(motion)
+      shown = motion ? { state, art: motion, alpha: 1, frame: frameOf(motion, motion.motion.loop === false || state === 'defeat' ? Math.min(ms, length - 1) : ms % length) }
+        : { state, art: shown.art, frame: 0, alpha: state === 'defeat' ? Math.max(0, 1 - ms / 900) : 1 }
+      if (!motion && state === 'hit') mine.flashMs = Math.max(0, 300 - ms)
+    }
+    drawBody(ctx, mine, art, shown, layout, camera)
+    drawAttacks(ctx, at, layout, camera)
+    const px = (value: number): string => `${Math.round(value * 10) / 10}px`
+    node.style.setProperty('--floor', px(layout.floor))
+    node.style.setProperty('--x', px(mine.x * zoom - camera))
+    node.style.setProperty('--lift', px(mine.y * zoom))
+    node.style.setProperty('--ox', px(theirs.x * zoom - camera))
+    node.style.setProperty('--olift', px(theirs.y * zoom))
+    node.style.setProperty('--way', String(way))
+    node.style.setProperty('--left', String(mine.hp / Math.max(1, stats.hp)))
+    const state = shown.state ?? ''
+    if (clock.state !== state) {
+      clock.state = state
+      for (const item of node.querySelectorAll<HTMLElement>('[data-state]')) item.toggleAttribute('data-now', item.dataset.state === state)
+    }
+  }
+  useEffect(() => {
+    let id = 0, last = performance.now()
+    const frame = (now: number): void => {
+      tick.current(Math.min(50, now - last))
+      last = now
+      id = requestAnimationFrame(frame)
+    }
+    id = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(id)
+  }, [])
+
+  const closePop = useCallback(() => { setPop(null); setPicked(null) }, [])
+  const openPop = (node: Element, label: string, content: ReactNode, above = false): void => {
+    const box = node.getBoundingClientRect()
+    setPop({ x: box.left + box.width / 2, y: above ? box.top - 8 : box.bottom + 8, above, label, content })
+  }
+  const act = (text: ReactNode, run: () => void, pressed?: boolean): ReactNode =>
+    <button type="button" aria-pressed={pressed} onClick={() => { closePop(); run() }}>{text}</button>
+  const self = (): StageWorld['hero'] | null => world.current && (hero ? world.current.hero : world.current.enemy)
+
+  /** A handle being dragged: the picture follows, and the change is saved when it is let go. */
+  const pull = (event: ReactPointerEvent, change: (current: CharacterSettings, dx: number, dy: number) => CharacterSettings, click?: () => void): void => {
+    const from = save.settings
+    let next = from
+    setPop(null)
+    drag(event, {
+      move: (dx, dy) => { frozen.current = true; next = change(from, dx, dy); setDraft(next) },
+      end: (_event, cancelled) => { frozen.current = false; setDraft(null); if (!cancelled) save.commit(() => next) },
+      click,
+    })
+  }
+
+  // ── Skills ──
+  const spotOf = (id: string): string => {
+    if (settings.auto === id && hero) return '저절로'
+    return SKILL_KEYS.find((key) => keys[key] === id) ?? ''
+  }
+  /** The skill of this motion, made now when there is none. */
+  const skillFor = async (name: string): Promise<string | null> => {
+    const had = skills.find((skill) => skill.motion === name)
+    if (had) return had.id
+    const motion = character.motions.find((entry) => entry.name === name)
+    if (!motion) return null
+    try {
+      const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView))
+      if (!made.ok) { setNotice(made.message); return null }
+      await reloadSkills()
+      setSaid(`「${name}」 스킬이 생겼습니다 · ${WAY_WORD[rules.motionWay(name)]}`)
+      return made.id
+    } catch (error) { setNotice(errorText(error)); return null }
+  }
+  const skillIdOf = (piece: Carried): Promise<string | null> => piece.kind === 'skill' ? Promise.resolve(piece.id) : skillFor(piece.id)
+  const drop = async (piece: Carried, target: string, clientX: number): Promise<void> => {
+    const [place, at] = target.split(':')
+    setNotice('')
+    if (place === 'state') { save.commit((current) => rules.setMotion(current, at as CharacterState, piece.id)); return }
+    const plain = plainKeys, bands = plainAttacks
+    const reach = place === 'band' && stage.current && world.current
+      ? Math.abs(clientX - stage.current.getBoundingClientRect().left + (time.current.camera ?? 0) - world.current.enemy.x * zoom) / zoom / cell : 0
+    const id = await skillIdOf(piece)
+    if (!id) return
+    if (place === 'key') save.commit((current) => rules.putOnKey(current, plain, at as SkillKey, id))
+    if (place === 'body') { save.commit((current) => rules.setAuto(current, plain, id)); awakeUntil.current = time.current.now + 6000 }
+    if (place === 'band') save.commit((current) => rules.setDistances(current, shownPhase, rules.putAtDistance(rules.distancesOf(current, shownPhase, bands), Number(at), id, reach)))
+  }
+  const accepts = (piece: Carried, target: string): boolean => {
+    const place = target.split(':')[0]
+    if (place === 'state') return piece.kind === 'motion'
+    const base = basePicture(character.motions)
+    if (piece.kind === 'motion' && piece.id === base?.name) return false
+    return place === 'band' ? !hero : hero
+  }
+  const carry = (event: ReactPointerEvent, piece: Carried, { click, miss }: { click: () => void; miss?: () => void }): void => {
+    let hot: Element | null = null
+    const targetAt = (at: PointerEvent): Element | null => document.elementsFromPoint(at.clientX, at.clientY)
+      .map((node) => node.closest('[data-drop]')).find((node) => node instanceof HTMLElement && accepts(piece, node.dataset.drop ?? '')) ?? null
+    drag(event, {
+      click,
+      move: (_dx, _dy, at) => {
+        setPop(null)
+        setCarried(piece)
+        if (ghost.current) { ghost.current.style.left = `${at.clientX}px`; ghost.current.style.top = `${at.clientY}px` }
+        const next = targetAt(at)
+        if (next === hot) return
+        hot?.removeAttribute('data-hot')
+        next?.setAttribute('data-hot', '')
+        hot = next
+      },
+      end: (at, cancelled) => {
+        const target = targetAt(at)
+        hot?.removeAttribute('data-hot')
+        setCarried(null)
+        if (cancelled) return
+        if (target instanceof HTMLElement) void drop(piece, target.dataset.drop ?? '', at.clientX)
+        else miss?.()
+      },
+    })
+  }
+  const useSkill = (id: string): void => {
+    const body = self()
+    if (!body || !world.current) return
+    preview.current = null
+    if (hero) asked.current.skill = id
+    else { body.restMs = 0; castSkill(world.current, body, id) }
+  }
+  const pressSkill = (id: string, node: Element): void => {
+    const skill = skillOf(id)
+    if (!skill) return
+    useSkill(id)
+    const on = hero ? spotOf(id) !== '' : attacks.some((attack) => attack.skill === id)
+    openPop(node, skill.name, <>
+      {hero && <span className="cs-pop-text">쓸 키를 누르세요</span>}
+      {hero && settings.auto !== id && act('저절로 나가게', () => void drop({ kind: 'skill', id }, 'body', 0))}
+      {!hero && !on && attacks.length < rules.MAX_DISTANCES && act('이 거리 다음에 쓰기', () => void drop({ kind: 'skill', id }, `band:${attacks.length}`, 0))}
+      {onOpenSkill && act('스킬 열기', () => onOpenSkill(id))}
+      {on && act('빼기', () => save.commit((current) => hero ? rules.takeOff(current, plainKeys, id)
+        : rules.setDistances(current, shownPhase, rules.distancesOf(current, shownPhase, plainAttacks).filter((attack) => attack.skill !== id))))}
+    </>, true)
+    setPicked(id)
+  }
+  const pickKey = (key: SkillKey): void => {
+    if (!picked) return
+    void drop({ kind: 'skill', id: picked }, `key:${key}`, 0)
+    closePop()
+  }
+
+  // ── Motions ──
+  const show = (state: CharacterState | null, motion: Art | null): void => {
+    const body = self()
+    if (state === 'jump' && hero && side) { preview.current = null; asked.current.jump = true; return }
+    if (body) { body.event = null; body.casts = [] }
+    preview.current = { art: motion, state, ms: 0, length: Math.max(1200, msOf(motion)) }
+  }
+  const choice = (name: string, run: () => void, pressed = false): ReactNode => <button key={name} type="button" className="cs-pop-motion" aria-pressed={pressed} onClick={() => { closePop(); run() }}>
+    <MotionThumb art={art?.all.get(name)} width={40} height={40} />{name}</button>
+  const pressState = (pick: typeof picks[number], node: Element): void => {
+    const { state, motion, own: chosen } = pick
+    show(state, motion ? art?.all.get(motion.name) ?? null : null)
+    openPop(node, STATE_LABEL[state], <>
+      {motions.map(({ name }) => choice(name, () => save.commit((current) => rules.setMotion(current, state, name)), name === motion?.name))}
+      {chosen && act('떼기', () => save.commit((current) => rules.setMotion(current, state, null)))}
+      {onRequestMotion && act('aixel에서 만들기', () => onRequestMotion(character.name, STATE_LABEL[state]))}
+      {motion && act('그림 살피기', () => onInspect(motion.name))}
+    </>)
+  }
+  const pressMotion = (name: string, node: Element): void => {
+    show(null, art?.all.get(name) ?? null)
+    openPop(node, name, <>
+      {states.map((state) => <span key={state}>{act(STATE_LABEL[state], () => save.commit((current) => rules.setMotion(current, state, name)))}</span>)}
+      {name !== basePicture(character.motions)?.name && act('스킬로', () => void skillFor(name).then((id) => { if (id) setPicked(id) }))}
+      {act('그림 살피기', () => onInspect(name))}
+    </>)
+  }
+  const pressNew = (node: Element): void => openPop(node, '새 스킬로 쓸 동작', motions.filter(({ name }) => name !== basePicture(character.motions)?.name)
+    .map(({ name }) => choice(name, () => void (async () => {
+      const motion = character.motions.find((entry) => entry.name === name)
+      if (!motion) return
+      try {
+        const made = await window.wb.createSkill(gameId, rules.skillFromMotion(character.name, motion, combatView))
+        if (!made.ok) { setNotice(made.message); return }
+        await reloadSkills()
+        setPicked(made.id)
+        setSaid(`「${name}」 스킬이 생겼습니다 · ${hero ? '쓸 키를 누르세요' : '거리 띠에 끌어 놓으세요'}`)
+      } catch (error) { setNotice(errorText(error)) }
+    })())), true)
+
+  const saveRole = async (next: FighterTag): Promise<void> => {
+    const before = tag
+    setTag(next)
+    setPhase(0)
+    closePop()
+    try {
+      const result = await window.wb.assetSetRole(gameId, character.name, next)
+      if (result.ok) onCharacter((view) => view?.name === character.name ? { ...view, role: next } : view)
+      else { setTag(before); setNotice(result.message) }
+    } catch (error) { setTag(before); setNotice(errorText(error)) }
+  }
+
+  // ── Keyboard on the stage ──
+  const onKey = useRef<(event: KeyboardEvent) => void>(() => undefined)
+  onKey.current = (event) => {
+    if (event.isComposing || isEditableTarget(event.target) || document.querySelector('section.help, dialog[open]') !== null) return
+    if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') { event.preventDefault(); if (event.shiftKey) save.redo(); else save.undo(); return }
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    const key = KEY_CODES[event.code]
+    if (picked && key && hero) { event.preventDefault(); if (!event.repeat) pickKey(key); return }
+    if (event.code === 'Escape') {
+      closePop()
+      // Let go of a value, so the arrow keys walk again.
+      if (document.activeElement instanceof HTMLElement && document.activeElement.matches('.cs-handle')) document.activeElement.blur()
+      return
+    }
+    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') { event.preventDefault(); preview.current = null; held.current.add(event.code); return }
+    if (event.code === 'Space') {
+      if (controlTarget(event.target)) return
+      event.preventDefault()
+      if (!event.repeat && side) { preview.current = null; asked.current.jump = true }
+      return
+    }
+    const heroKeys = hero ? keys : opponent ? opponent.settings.keys ?? rules.plainKeys(rules.ownSkills(plays?.skills ?? [], opponent.view.name)) : {}
+    const skill = key && heroKeys[key]
+    if (skill && !event.repeat) { event.preventDefault(); preview.current = null; asked.current.skill = skill }
+  }
+  useEffect(() => {
+    const down = (event: KeyboardEvent): void => onKey.current(event)
+    const up = (event: KeyboardEvent): void => { held.current.delete(event.code) }
+    const clear = (): void => held.current.clear()
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', clear)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', clear) }
+  }, [])
+
+  const tryInGodot = async (): Promise<void> => {
+    const scene = save.game?.startScene
+    if (!scene || opening) return
+    setOpening(true)
+    setNotice('')
+    try {
+      const result = await window.wb.playGodotScene(gameId, scene)
+      if (!result.ok) setNotice(result.message ?? 'Godot을 열지 못했습니다.')
+    } catch (error) { setNotice(errorText(error)) } finally { setOpening(false) }
+  }
+
+  // ── Values over the picture ──
+  const plainOf = (key: 'hp' | 'speed' | 'sight'): number => fighterStats(tag, { ...settings, [key]: undefined })[key]
+  const withHp = (current: CharacterSettings, value: number): CharacterSettings => rules.setValue(current, 'hp', Math.max(1, Math.min(9999, Math.round(value))), plainOf('hp'))
+  const withSpeed = (current: CharacterSettings, value: number): CharacterSettings => rules.setValue(current, 'speed', Math.max(1, Math.min(600, Math.round(value))), plainOf('speed'))
+  const withSight = (current: CharacterSettings, value: number): CharacterSettings =>
+    rules.setValue(current, 'sight', Math.max(farthest, 0.5, Math.min(99, Math.round(value * 2) / 2)), plainOf('sight'))
+  const withBand = (current: CharacterSettings, index: number, to: number): CharacterSettings => {
+    const far = current.sight ?? 99
+    return rules.setDistances(current, shownPhase, rules.moveDistance(rules.distancesOf(current, shownPhase, plainAttacks), index, Math.min(far, to)))
+  }
+  const withPhase = (current: CharacterSettings, index: number, hp: number): CharacterSettings => rules.setPhase(current, index, stats.hp, hp, plainAttacks)
+  const point = Math.min(20, (tag === 'boss' ? 300 : 220) / stats.hp)
+  const barWidth = Math.round(point * stats.hp)
+  const splitAt = phases.map((entry) => phaseHp(stats.hp, entry.belowPercent))
+  const addPhase = (hp: number): void => { save.commit((current) => withPhase(current, phases.length, hp)); setPhase(phases.length + 1) }
+  const choosePhase = (index: number): void => {
+    setPhase(index)
+    const body = self()
+    if (body) { body.hp = index === 0 ? stats.hp : splitAt[index - 1]; body.event = null }
+  }
+  const way = (): number => Number(stage.current?.style.getPropertyValue('--way') || 1)
+
+  const used = new Set([...picks.map(({ motion }) => motion?.name), ...skills.map((skill) => skill.motion), basePicture(character.motions)?.name])
+  const spare = motions.filter(({ name }) => !used.has(name))
+  const free = skills.filter(({ id }) => hero ? spotOf(id) === '' : !attacks.some((attack) => attack.skill === id))
+  const skillPiece = (id: string, className: string, extra: { miss?: () => void } = {}): ReactNode => {
+    const skill = skillOf(id)
+    const press = (node: Element): void => pressSkill(id, node)
+    return <button key={id} type="button" className={`cs-piece ${className}`} data-picked={picked === id || undefined} aria-label={skill ? `스킬 ${skill.name}` : `없는 스킬 ${id}`}
+      onPointerDown={(event) => { const node = event.currentTarget; carry(event, { kind: 'skill', id }, { click: () => press(node), ...extra }) }}
+      onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
+      <MotionThumb art={skill && art?.all.get(skill.motion)} width={56} height={40} /><b>{skill?.name ?? '없는 스킬'}</b></button>
+  }
+  const newPiece = <button type="button" className="cs-piece cs-none" onClick={(event) => pressNew(event.currentTarget)}><i aria-hidden="true">＋</i><b>새 스킬</b></button>
+
+  const title = character.displayName ?? character.name
+  const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)
+  const aixelId = character.aixelAssetId
+  const more: MoreItem[] = [
+    { label: '그림 살피기', onSelect: () => onInspect(null) },
+    { label: '정한 값 모두 처음대로', onSelect: () => save.commit(() => ({})), disabled: Object.keys(save.settings).length === 0 },
+    { label: '이름 변경', onSelect: () => setRenaming(true) },
+    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
+    ...(aixelId ? [{ label: 'aixel ID 복사', onSelect: () => void navigator.clipboard.writeText(aixelId) }] : []),
+    { label: '검사 장면에서 시험', onSelect: () => onGym((picks[0].motion ?? character.motions[0]).name) },
+  ]
+  const problem = save.problem || notice
+  const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px` }
+  const bodyPress = (node: Element): void => openPop(node, title, <>
+    {act('발밑 그림자', () => save.commit((current) => rules.setFlag(current, 'shadow', !current.shadow)), settings.shadow === true)}
+    {!hero && side && act('날기', () => save.commit((current) => rules.setFlag(current, 'fly', !current.fly)), settings.fly === true)}
+    {onRequestMotion && act('aixel에서 고치기', () => onRequestMotion(character.name, (picks[0].motion ?? character.motions[0]).name))}
+    {act('그림 살피기', () => onInspect(null))}
+  </>)
+
+  return <div className="review-screen cs-screen" role="region" aria-label="캐릭터">
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title}
+      notice={onAixelImport && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={onAixelImport} /> : undefined}
+      more={more} primary={<Button variant="primary" icon={<Icon name="play" />} disabled={!save.game?.startScene || opening}
+        title={save.game && !save.game.startScene ? '게임 시작 방이 없습니다. 방 화면에서 시작 방을 정하세요.' : undefined} onClick={() => void tryInGodot()}>Godot에서 해 보기</Button>}
+      actions={<>
+        {renaming && <RenameDialog asset={{ gameId, name: character.name, source: 'registered' }} name={title} dir={character.dir} onClose={() => setRenaming(false)} save={async (name) => {
+          const result = await window.wb.assetRename(gameId, character.name, name)
+          if (result.ok) { onCharacter((view) => view?.name === character.name ? { ...view, displayName: name.trim() } : view); onReload() }
+          return result
+        }} />}
+        <div className="cs-roles" role="group" aria-label="게임 역할">{ROLES.map(([role, label]) =>
+          <button key={role} type="button" aria-pressed={character.role === undefined ? false : tag === role} onClick={() => void saveRole(role)}>{label}</button>)}</div>
+        {character.aixelManaged ? <>
+          {aixelId && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: aixelId }} />}
+          {onAixelImport && aixelId && <Button onClick={() => onAixelImport(aixelId)}>aixel에서 가져오기</Button>}
+        </> : onMigration && <Button onClick={onMigration}>aixel로 옮기기</Button>}
+      </>} />
+    {save.game?.codeStart && <div className="cs-notice"><span role="status">이 게임은 코드가 정합니다. 여기서 정한 값은 게임에 나오지 않을 수 있습니다.</span><GameCodeHandoff gameId={gameId} /></div>}
+    {problem && <div className="cs-notice" role="alert">{problem}</div>}
+    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} style={vars}>
+      <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} />
+      <div className="cs-film" role="group" aria-label="동작">
+        {picks.map((pick) => {
+          const { state, motion, instead } = pick
+          const press = (node: Element): void => pressState(pick, node)
+          const word = !motion ? INSTEAD[state] : instead ? `${motion.of ?? motion.name}로 대신` : motion.of ?? motion.name
+          return <button key={state} type="button" className={`cs-cell ${motion && !instead ? '' : 'cs-none'}`} data-state={state} data-drop={`state:${state}`} data-plain={!pick.own || undefined}
+            aria-label={`${STATE_LABEL[state]} · ${word}`}
+            onPointerDown={(event) => { const node = event.currentTarget; if (motion) carry(event, { kind: 'motion', id: motion.name }, { click: () => press(node) }); else drag(event, { click: () => press(node) }) }}
+            onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
+            <MotionThumb art={motion ? art?.all.get(motion.name) : pictures?.idle ?? art?.base} width={compact ? 60 : 74} height={compact ? 44 : 58} />
+            <b>{STATE_LABEL[state]}</b><small>{word}</small></button>
+        })}
+        {spare.length > 0 && <span className="cs-gap">안 쓰는 동작</span>}
+        {spare.map(({ name }) => <button key={name} type="button" className="cs-cell" aria-label={`안 쓰는 동작 ${name}`}
+          onPointerDown={(event) => { const node = event.currentTarget; carry(event, { kind: 'motion', id: name }, { click: () => pressMotion(name, node) }) }}
+          onClick={(event) => { if (event.detail === 0) pressMotion(name, event.currentTarget) }}>
+          <MotionThumb art={art?.all.get(name)} width={compact ? 60 : 74} height={compact ? 44 : 58} /><b>{name}</b><small>&nbsp;</small></button>)}
+      </div>
+      {characters.filter(isCharacter).length > 1 && <nav className="cs-faces" aria-label="캐릭터 바꾸기">
+        {characters.filter(isCharacter).map((row) => <Face key={row.name} row={row} current={row.name === character.name} onPick={() => { if (row.name !== character.name) onShow(row.name) }} />)}</nav>}
+      {art && save.game && <>
+        <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
+          onPointerDown={(event) => {
+            const body = world.current && (hero ? world.current.enemy : world.current.hero)
+            if (!body) return
+            const from = body.x
+            const low = hero || !world.current ? 14 : world.current.enemy.x + 14
+            drag(event, { move: (dx) => { frozen.current = true; body.x = body.home = Math.max(low, from + dx / zoom) }, end: () => { frozen.current = false } })
+          }}
+          onKeyDown={arrowKeys((dx) => {
+            const body = world.current && (hero ? world.current.enemy : world.current.hero)
+            if (body) body.x = body.home = Math.max(14, body.x + dx * cell / 2)
+          })} />
+        <button type="button" className="cs-body cs-handle" aria-label={`${title}${settings.shadow ? ', 그림자 있음' : ''}${settings.fly && !hero ? ', 날기' : ''}`}
+          onPointerDown={(event) => {
+            const node = event.currentTarget, body = self()
+            const from = body?.homeY ?? 0
+            let lifted = from
+            drag(event, {
+              click: () => bodyPress(node),
+              move: (_dx, dy) => {
+                if (hero || !side || !body) return
+                frozen.current = true
+                lifted = Math.min(0, Math.max(-(floor - 120) / zoom, from + dy / zoom))
+                body.y = lifted
+              },
+              end: () => {
+                frozen.current = false
+                if (hero || !side || !body) return
+                const fly = lifted < -cell / 4
+                body.homeY = fly ? lifted : 0
+                body.y = body.homeY
+                save.commit((current) => rules.setFlag(current, 'fly', fly))
+              },
+            })
+          }}
+          onClick={(event) => { if (event.detail === 0) bodyPress(event.currentTarget) }}
+          onKeyDown={arrowKeys((_dx, dy) => { if (!hero && side && dy) save.commit((current) => rules.setFlag(current, 'fly', dy < 0)) })} />
+        {carried && hero && accepts(carried, 'body:') && <div className="cs-auto" data-drop="body:"><span>누르지 않아도 저절로</span></div>}
+        <div className="cs-hp">
+          <div className="cs-bar" data-hearts={hero && point >= 11 || undefined} style={{ width: barWidth, '--point': `${point}px`, '--ticks': point >= 5 ? 1 : 0 } as Vars}>
+            <div className="cs-lost" aria-hidden="true" />
+            {[stats.hp, ...splitAt].map((from, index, all) => {
+              const to = all[index + 1] ?? 0
+              return <button key={index} type="button" className="cs-part" data-off={phases.length > 0 && index !== shownPhase || undefined} data-part={index} tabIndex={phases.length ? 0 : -1}
+                style={{ left: `${to / stats.hp * 100}%`, width: `${(from - to) / stats.hp * 100}%` }} aria-label={index === 0 ? '처음 단계' : `체력 ${from}부터의 단계`}
+                aria-pressed={phases.length ? index === shownPhase : undefined} onClick={() => { if (!hero) choosePhase(index) }} />
+            })}
+            {splitAt.map((hp, index) => <button key={`cut-${index}`} type="button" className="cs-cut cs-handle" style={{ left: `${hp / stats.hp * 100}%` }} aria-label={`단계 나눔, 남은 체력 ${hp}`}
+              onPointerDown={(event) => {
+                const node = event.currentTarget
+                pull(event, (current, dx) => withPhase(current, index, Math.round(hp + dx / point)), () => openPop(node, '단계 나눔', act('다시 붙이기', () => { setPhase(0); save.commit((current) => rules.removePhase(current, index)) })))
+              }}
+              onClick={(event) => { if (event.detail === 0) openPop(event.currentTarget, '단계 나눔', act('다시 붙이기', () => { setPhase(0); save.commit((current) => rules.removePhase(current, index)) })) }}
+              onKeyDown={arrowKeys((dx) => save.commit((current) => withPhase(current, index, hp + dx)))} />)}
+          </div>
+          <button type="button" className="cs-end cs-handle" aria-label={`체력 ${stats.hp}, 끌어서 바꾸기`}
+            onPointerDown={(event) => pull(event, (current, dx) => withHp(current, stats.hp + dx / point))}
+            onKeyDown={arrowKeys((dx, dy) => save.commit((current) => withHp(current, stats.hp + (dx || -dy))))} />
+          <StageNumber text={String(stats.hp)} value={stats.hp} label="체력" plain={settings.hp === undefined} onValue={(value) => save.commit((current) => withHp(current, value))} />
+          {tag === 'boss' && phases.length < 2 && (splitAt.at(-1) ?? stats.hp) > 1 && <button type="button" className="cs-scissors cs-handle" aria-label="단계 나누기" title="끌어서 단계 나누기"
+            onPointerDown={(event) => {
+              const top = splitAt.at(-1) ?? stats.hp, at = phases.length
+              const middle = Math.max(1, Math.round(top / 2))
+              const bar = event.currentTarget.parentElement?.querySelector('.cs-bar')?.getBoundingClientRect()
+              const from = event.clientX
+              pull(event, (current, dx) => withPhase(current, at, bar ? Math.max(1, Math.min(top - 1, Math.round((from + dx - bar.left) / point))) : middle), () => addPhase(middle))
+              const chosen = (): void => { window.removeEventListener('pointerup', chosen); setPhase(at + 1) }
+              window.addEventListener('pointerup', chosen)
+            }}
+            onClick={(event) => { if (event.detail === 0) addPhase(Math.max(1, Math.round((splitAt.at(-1) ?? stats.hp) / 2))) }}>✂</button>}
+        </div>
+        <button type="button" className="cs-speed cs-handle" style={{ '--long': `${stats.speed * zoom}px` } as Vars} data-plain={settings.speed === undefined || undefined} aria-label={`빠르기, 1초에 ${stats.speed}px`}
+          onPointerDown={(event) => { const turn = way(); pull(event, (current, dx) => withSpeed(current, stats.speed + turn * dx / zoom)) }}
+          onKeyDown={arrowKeys((dx, dy) => save.commit((current) => withSpeed(current, stats.speed + (dx || -dy) * 5)))} />
+        <StageNumber className="cs-speed-text" text={`1초에 ${stats.speed}px`} value={stats.speed} label="빠르기" plain={settings.speed === undefined} onValue={(value) => save.commit((current) => withSpeed(current, value))} />
+        {!hero && <>
+          {attacks.map((attack, index) => <div key={index} className="cs-band" data-drop={`band:${index}`} data-plain={plainBands || undefined}
+            style={{ '--a': attacks[index - 1]?.to ?? 0, '--b': attack.to, '--c': BAND_COLORS[index % 4] } as Vars}>{skillPiece(attack.skill, 'cs-mini')}</div>)}
+          {attacks.length < rules.MAX_DISTANCES && <div className="cs-band cs-walk" data-drop={`band:${attacks.length}`}
+            style={{ '--a': attacks.at(-1)?.to ?? 0, '--b': Math.max(sight, (attacks.at(-1)?.to ?? 0) + 1.5), '--c': '#525252' } as Vars}><span>{settings.fly && side ? '날아서' : '걸어서'} 다가감</span></div>}
+          {attacks.map((attack, index) => <span key={`edge-${index}`} style={{ '--at': attack.to, '--c': BAND_COLORS[index % 4] } as Vars}>
+            <button type="button" className="cs-edge cs-handle" data-plain={plainBands || undefined} aria-label={`${skillOf(attack.skill)?.name ?? '공격'} 거리 ${attack.to}칸`}
+              onPointerDown={(event) => { const turn = way(); pull(event, (current, dx) => withBand(current, index, attack.to + turn * dx / zoom / cell)) }}
+              onKeyDown={arrowKeys((dx, dy) => save.commit((current) => withBand(current, index, attack.to + (dx || -dy) * 0.5)))} />
+            <StageNumber className="cs-edge-text" text={`${attack.to}칸`} value={attack.to} label={`${skillOf(attack.skill)?.name ?? '공격'} 거리`} plain={plainBands} onValue={(value) => save.commit((current) => withBand(current, index, value))} /></span>)}
+          <span style={{ '--at': sight, '--c': '#f2c94c' } as Vars}>
+            <button type="button" className="cs-edge cs-sight cs-handle" data-plain={settings.sight === undefined || undefined} aria-label={`알아채는 거리 ${sight}칸`}
+              onPointerDown={(event) => { const turn = way(); pull(event, (current, dx) => withSight(current, sight + turn * dx / zoom / cell)) }}
+              onKeyDown={arrowKeys((dx, dy) => save.commit((current) => withSight(current, sight + (dx || -dy) * 0.5)))} />
+            <StageNumber className="cs-edge-text cs-sight-text" text={`알아챔 ${sight}칸`} value={sight} label="알아채는 거리" plain={settings.sight === undefined} onValue={(value) => save.commit((current) => withSight(current, value))} /></span>
+        </>}
+      </>}
+      {hero ? <div className="cs-keys">
+        <div className="cs-skills"><span>{settings.auto ? `저절로 · ${skillOf(settings.auto)?.name ?? '없는 스킬'}` : '스킬'}</span>
+          <div>{settings.auto && skillPiece(settings.auto, 'cs-mini', { miss: () => save.commit((current) => rules.takeOff(current, plainKeys, settings.auto ?? '')) })}{free.map(({ id }) => skillPiece(id, 'cs-mini'))}{newPiece}</div></div>
+        <div className="cs-board" role="group" aria-label="키보드">{KEY_ROWS.map((row, index) => <div key={index}>{row.map((key) => {
+          const id = keys[key], skill = id === undefined ? undefined : skillOf(id)
+          const press = (node: Element): void => { if (picked && picked !== id) pickKey(key); else if (id) pressSkill(id, node) }
+          return <button key={key} type="button" className="cs-key" data-key={key} data-drop={`key:${key}`} data-full={id !== undefined || undefined} data-plain={id !== undefined && !settings.keys || undefined}
+            data-picked={id !== undefined && picked === id || undefined} aria-label={id === undefined ? `${key} 키, 비어 있음` : `${key} 키, ${skill?.name ?? '없는 스킬'}`} title={skill?.name}
+            onPointerDown={(event) => {
+              const node = event.currentTarget
+              if (id === undefined) drag(event, { click: () => press(node) })
+              else carry(event, { kind: 'skill', id }, { click: () => press(node), miss: () => save.commit((current) => rules.takeOff(current, plainKeys, id)) })
+            }}
+            onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
+            <span>{key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}</button>
+        })}</div>)}</div>
+        <div className="cs-board cs-moves" aria-hidden="true">
+          <div><span className="cs-key cs-space"><span>Space</span><MotionThumb art={side ? pictures?.jump : null} width={compact ? 32 : 40} height={compact ? 28 : 36} /></span></div>
+          <div>{['←', '→'].map((key) => <span key={key} className="cs-key"><span>{key}</span><MotionThumb art={pictures?.move ?? art?.base} width={compact ? 32 : 40} height={compact ? 28 : 36} /></span>)}</div></div>
+      </div> : <div className="cs-keys cs-low" role="group" aria-label="스킬">{free.map(({ id }) => skillPiece(id, 'cs-mini'))}{newPiece}</div>}
+      <div className="cs-steps">
+        <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!save.canUndo} onClick={save.undo} />
+        <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!save.canRedo} onClick={save.redo} />
+      </div>
+      {pop && <Pop key={`${pop.label}:${pop.x}:${pop.y}`} pop={pop} onClose={closePop} />}
+      <p className="cs-said" role="status" data-on={said !== '' || undefined}>{said}</p>
+      <div ref={ghost} className="cs-ghost" hidden={!carried}>{carried && <MotionThumb art={art?.all.get(carried.kind === 'motion' ? carried.id : skillOf(carried.id)?.motion ?? '')} width={58} height={58} />}</div>
+    </div>
+  </div>
+}
+
+const frameOf = (art: Art, ms: number): number => {
+  let left = ms
+  const at = art.ms.findIndex((duration) => (left -= duration) < 0)
+  return at < 0 ? art.ms.length - 1 : at
+}

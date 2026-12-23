@@ -165,7 +165,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     const ease = (p: number): number => c.knockEase === 'out' ? 1 - (1 - p) ** 3 : p
     const step = ease((knock.age + 1) / c.knockMs) - ease(knock.age / c.knockMs)
     const x = t.x + knock.delta.x * step, y = t.y + knock.delta.y * step
-    moveArena(t, x - t.x, y - t.y, 8, scene.obstacles)
+    moveArena(t, x - t.x, y - t.y, 8, scene.obstacles, scene.area)
     knock.age++
     if (!knock.wall && Math.hypot(t.x - x, t.y - y) > 1e-7) {
       knock.wall = true
@@ -185,7 +185,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
   if (!frozen && (!last || last.ready)) {
     if (input.dx || (!side && input.dy)) {
       const movement = forward(input.dx, side ? 0 : input.dy)
-      moveArena(s, movement.x * 0.075, movement.y * 0.075, 6, scene.obstacles)
+      moveArena(s, movement.x * 0.075, movement.y * 0.075, 6, scene.obstacles, scene.area)
     }
     if (input.fire) {
       const direction = forward(s.aimX - s.x, side ? 0 : s.aimY - s.y, s.facing)
@@ -201,7 +201,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
   if (current) {
     s.clock = current.clock
     if (current === last && advanced && d.kind === 'dash' && current.clock > start && current.clock <= start + c.dashMs) {
-      moveArena(s, current.facing.x * c.dashDistance / c.dashMs, current.facing.y * c.dashDistance / c.dashMs, 6, scene.obstacles)
+      moveArena(s, current.facing.x * c.dashDistance / c.dashMs, current.facing.y * c.dashDistance / c.dashMs, 6, scene.obstacles, scene.area)
     }
   }
   const hurt = targets.map((t) => ({ t, shapes: activeHurtboxes(t, rules).map((box) =>
@@ -293,7 +293,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     for (let i = 0; i < Math.max(1, steps); i++) {
       if (steps) { shot.x += shot.vx / steps; shot.y += shot.vy / steps }
       const shape: ArenaShape = { kind: 'circle', ...point(shot), radius: d.radius }
-      if (d.kind === 'projectile' && blocked(shot.x, shot.y, d.radius, scene.obstacles)) {
+      if (d.kind === 'projectile' && blocked(shot.x, shot.y, d.radius, scene.obstacles, scene.area)) {
         record(cast, 'wall', '투사체 · 지형에서 소멸', { attackShape: shape, attackShapeId: String(shot.id) })
         finish(cast)
         break

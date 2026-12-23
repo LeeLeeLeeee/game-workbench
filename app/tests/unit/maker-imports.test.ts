@@ -15,11 +15,14 @@ it('shared/maker/*.ts import only sibling files, pure shared contracts and workf
   const weapon = readFileSync(join(DIR, '..', 'weapon.ts'), 'utf8')
   const weaponImports = specifiersIn(weapon.replace(/^import type \{[^}]+\} from '\.\/(?:contracts\/assets|play\/types)'$/gm, ''))
   expect(weaponImports.filter((s) => s !== './validators')).toEqual([])
+  const characters = readFileSync(join(DIR, '..', 'characterSettings.ts'), 'utf8')
+  const characterImports = specifiersIn(characters.replace(/^import type \{[^}]+\} from '\.\/characterMotions'$/gm, ''))
+  expect(characterImports.filter((s) => s !== './validators')).toEqual([])
   const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'))
   expect(files.length).toBeGreaterThan(0)
   for (const f of files) {
     for (const s of specifiersOf(join(DIR, f))) {
-      if (s === '../validators' || s === '../weapon' || s === '../rules/workflowRules.json') continue
+      if (s === '../validators' || s === '../weapon' || s === '../characterSettings' || s === '../rules/workflowRules.json') continue
       if (s === '../contracts/assets') {
         expect(readFileSync(join(DIR, f), 'utf8')).toMatch(/^import type \{[^}]+\} from '\.\.\/contracts\/assets'$/m)
         continue

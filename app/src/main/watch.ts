@@ -2,6 +2,7 @@ import { watch, type FSWatcher } from 'chokidar'
 import { readdirSync, statSync, watch as watchFs, type Dirent, type FSWatcher as FolderWatcher, type Stats } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
+import { CHARACTER_SETTINGS_FILE } from '../shared/characterSettings'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
 import type { MainContext } from './context'
@@ -69,6 +70,7 @@ function targets(root: string): { list: Target[]; characterDir: string | null } 
   const list: Target[] = [
     { path: resolve(root, 'gym'), scope: 'gym' },
     { path: settingsPath(root), scope: 'settings' },
+    { path: resolve(root, CHARACTER_SETTINGS_FILE), scope: 'characterSettings' },
     { path: resolve(makeDir(root), '.paths'), scope: 'effects' },
     { path: makeDir(root), scope: 'maker' },
     // Before the character folder: with characterDir `assets`, these stay effect/skill changes.

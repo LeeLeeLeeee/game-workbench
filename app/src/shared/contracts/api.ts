@@ -6,7 +6,7 @@ import type { PathListing, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit,
 import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, StrongerRetry } from '../agents'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
-import type { CharacterMotionNames } from '../characterMotions'
+import type { CharacterGame, CharacterRoom, CharacterSettings } from '../characterSettings'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
@@ -60,8 +60,6 @@ export interface ConfigApi {
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
   alignPixelScreen(gameId: string, expectedPath: string): Promise<void>
-  getCharacterMotions(gameId: string): Promise<CharacterMotionNames>
-  saveCharacterMotions(gameId: string, expectedPath: string, names: CharacterMotionNames): Promise<CharacterMotionNames>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
   saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
   exportGame(gameId: string, approval?: GameExportApproval): Promise<GameExportResult>
@@ -90,6 +88,12 @@ export interface AssetsApi {
   /** Whether a make and the registered asset it put in the game carry one name, seen from that screen. */
   assetSharesName(gameId: string, name: string, source: 'make' | 'registered'): Promise<boolean>
   assetSetGameScale(gameId: string, name: string, scale: number): Promise<ActionResult>
+  /** What one registered character plays with in the game (workbench-characters.json). */
+  getCharacterGame(gameId: string, character: string): Promise<CharacterGame>
+  /** The room to stand the character in, for the look of it; null when the game has none. */
+  getCharacterRoom(gameId: string, character: string): Promise<CharacterRoom | null>
+  /** Replaces one character's settings; a value left out goes back to what the game uses without it. */
+  saveCharacterSettings(gameId: string, character: string, settings: CharacterSettings): Promise<ActionResult>
   gameCodeHandoff(gameId: string, room?: string, draft?: import('../maker/map').MapOutput): Promise<string>
   getCharacter(gameId: string, character: string): Promise<CharacterView | null>
   setFps(gameId: string, character: string, motion: string, fps: number): Promise<void>

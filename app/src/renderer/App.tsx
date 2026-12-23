@@ -46,7 +46,7 @@ const MENU_HELP: Record<TabId | 'start', ScreenHelp> = {
 }
 
 /** How a menu was entered from another screen; `key` remounts it with these values. */
-interface SkillsEntry { key: number; mode: SkillsMode; play: PlayOpen | null; asset: AssetLocation | null }
+interface SkillsEntry { key: number; mode: SkillsMode; play: PlayOpen | null; asset: AssetLocation | null; character: string | null }
 
 /** One thin top bar (할 일 · 에셋 · 스킬·이펙트 · 로직 검사 · 정리); each menu owns its own navigation. */
 export function App() {
@@ -68,7 +68,7 @@ export function App() {
     listMemory.set(id, found)
     return found
   }
-  const [skillsEntry, setSkillsEntry] = useState<SkillsEntry>({ key: 0, mode: 'library', play: null, asset: null })
+  const [skillsEntry, setSkillsEntry] = useState<SkillsEntry>({ key: 0, mode: 'library', play: null, asset: null, character: null })
   const [logicFocus, setLogicFocus] = useState<{ key: number; scene: string | null }>({ key: 0, scene: null })
   const [managing, setManaging] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent' | 'palette' | 'assetFolder'>(false)
@@ -188,7 +188,7 @@ export function App() {
   const go = (nextGameId: string, nextTab: TabId): void => {
     // A menu opens at its start (the asset or skill library), as the asset tab always did.
     if (nextTab === 'assets') setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'home' } }))
-    if (nextTab === 'skills') setSkillsEntry((e) => ({ key: e.key + 1, mode: 'library', play: null, asset: null }))
+    if (nextTab === 'skills') setSkillsEntry((e) => ({ key: e.key + 1, mode: 'library', play: null, asset: null, character: null }))
     if (nextTab === 'logic') setLogicFocus((f) => ({ key: f.key + 1, scene: null }))
     // The attempt the AI opened was shown once; a menu opens its own start.
     setExperimentFocus(null)
@@ -225,11 +225,12 @@ export function App() {
     ? <p role="status" className="shell-notice shell-import-wait">새 그림 Godot에 가져오는 중</p>
     : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
+  const toCharacter = (name: string): void => {
+    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null } }))
+    setTab('assets')
+  }
   const onRequestMotion = (character: string, motion: string): void => {
-    const toAsset = (): void => {
-      setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name: character, location: null } }))
-      setTab('assets')
-    }
+    const toAsset = (): void => toCharacter(character)
     if (!game) return toAsset()
     window.clearTimeout(aixelNoticeTimer.current)
     setAixelNotice({ text: 'aixel을 여는 중…', problem: false })
@@ -240,8 +241,8 @@ export function App() {
       if (!problem) aixelNoticeTimer.current = window.setTimeout(() => setAixelNotice(null), 6000)
     }, (e: unknown) => setAixelNotice({ text: errorText(e), problem: true }))
   }
-  const toSkills = (mode: SkillsMode, play: PlayOpen | null, asset: AssetLocation | null = null): void => {
-    setSkillsEntry((e) => ({ key: e.key + 1, mode, play, asset }))
+  const toSkills = (mode: SkillsMode, play: PlayOpen | null, asset: AssetLocation | null = null, character: string | null = null): void => {
+    setSkillsEntry((e) => ({ key: e.key + 1, mode, play, asset, character }))
     // navigation.open sets the focus again right after this, for the attempt it opens.
     setExperimentFocus(null)
     setTab('skills')
@@ -334,6 +335,7 @@ export function App() {
     onBackToExport={fromExport ? backToExport : undefined} onBackToTodo={() => go(game.id, 'todo')}
     onRoute={fromExport ? setExportRoute : (next) => setAssetsRoute((r) => ({ key: r.key + 1, route: next }))}
     onGym={(location) => toSkills('effects', null, location)} onSkills={fromExport ? undefined : () => toSkills('library', null)}
+    onOpenSkill={fromExport ? undefined : (id, character) => toSkills('library', { kind: 'skill', id }, null, character)} onRequestMotion={onRequestMotion}
     onOpenSettings={fromExport ? backToExport : (tab) => setSettingsOpen(tab ?? true)} />
 
   return (
@@ -413,7 +415,7 @@ export function App() {
           {assets(shownRoute, false)}
         </RoomEditorActive.Provider>}
         {!error && game?.pathExists && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
-          initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
+          initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} character={skillsEntry.character} onCharacter={toCharacter} onNewSkill={(name) => name === null ? toAssets(null) : toCharacter(name)} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
         {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
         {!error && game?.pathExists && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}

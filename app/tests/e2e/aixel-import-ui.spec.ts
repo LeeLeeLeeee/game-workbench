@@ -15,6 +15,7 @@ import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
 import { motionTilesetFiles, TILE_MATERIALS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
 import { captureDir } from '../fixtures/test-run'
+import { toAssetPictures } from '../fixtures/asset-pictures'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
@@ -424,6 +425,7 @@ test('an open asset gets the new version notice; the update names the values it 
   const card = page.getByRole('button', { name: /용암 주술사.*aixel에서 관리/ })
   await expect(card.getByText('부위 리그 · 두발')).toBeVisible()
   await card.click()
+  await toAssetPictures(page)
   const detail = page.getByRole('region', { name: '게임에 넣은 에셋' })
   await expect(detail.getByText('부위 리그 · 두발', { exact: false })).toBeVisible()
   await expect(page.getByText('aixel에서 관리', { exact: true })).toBeVisible()

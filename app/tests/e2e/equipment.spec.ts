@@ -7,6 +7,7 @@ import { IPC } from '../../src/shared/ipc'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import { MANUAL_AGENTS } from './agents-off'
+import { toAssetPictures } from '../fixtures/asset-pictures'
 
 const APP = join(__dirname, '../..')
 
@@ -88,6 +89,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect(page.getByText('에셋을 불러오는 중…')).toBeVisible()
     await expect(page.locator('.as-stage')).toHaveCount(0)
     await releaseWeapons.evaluate((release) => release())
+    await toAssetPictures(page)
 
     const side = page.getByRole('complementary', { name: '옆 패널' })
     await side.getByRole('button', { name: '장비', exact: true }).click()
@@ -159,6 +161,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
       await wb.setLast({ gameId: 'equipment', tab: 'assets', item: 'imported' })
     })
     await page.reload()
+    await toAssetPictures(page)
     await side.getByRole('button', { name: '장비', exact: true }).click({ timeout: 5000 })
     await player.getByRole('button', { name: /^컷 1,/ }).click()
     await weapon.selectOption({ label: '광부 곡괭이' })
