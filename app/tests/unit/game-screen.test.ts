@@ -1,0 +1,29 @@
+import { expect, it } from 'vitest'
+import { readGameScreen, screenAnchor, screenPosition } from '../../src/shared/gameScreen'
+
+it('reads only supported pieces, game-relative PNGs, and a single anchor per axis', () => {
+  const good = { version: 1, health: { at: { center: -8, top: 6 }, style: 'hearts', image: 'assets/heart.png' }, damageNumbers: true }
+  expect(readGameScreen(good)).toEqual(good)
+  for (const health of [
+    { ...good.health, style: ['hearts'] },
+    { ...good.health, image: 'assets/../heart.png' },
+    { ...good.health, at: { center: 0, right: 8, top: 6 } },
+    { ...good.health, at: { left: -1, top: 6 } },
+    { ...good.health, at: { right: 5, top: 0.5 } },
+  ]) expect(readGameScreen({ ...good, health })).toBeNull()
+  expect(readGameScreen({ ...good, boss: { at: { left: 0, top: 0 }, width: 0 } })).toBeNull()
+  expect(readGameScreen({ ...good, damageNumbers: false })).toBeNull()
+  expect(readGameScreen({ ...good, version: 2 })).toBeNull()
+})
+
+it('keeps a snapped piece centered and a free piece against its nearest edges', () => {
+  const size = [80, 14] as const
+  const center = screenAnchor([198, 8], [480, 270], size, true)
+  const right = screenAnchor([392, 248], [480, 270], size, false)
+  expect(center).toEqual({ center: 0, top: 8 })
+  expect(right).toEqual({ right: 8, bottom: 8 })
+  expect(screenPosition(center, [480, 270], size)).toEqual([200, 8])
+  expect(screenPosition(center, [640, 360], size)).toEqual([280, 8])
+  expect(screenPosition(right, [640, 360], size)).toEqual([552, 338])
+  expect(screenPosition(right, [60, 20], size)).toEqual([0, 0])
+})

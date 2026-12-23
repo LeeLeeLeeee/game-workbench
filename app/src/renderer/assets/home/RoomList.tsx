@@ -5,15 +5,15 @@ import { isRoomSize, mapAssetChoices, mapSizeProblem, MAP_ASSET_FIELDS, type Map
 import type { RoomPlayCheck } from '../../../shared/maker/roomChecks'
 import { roomNameSuggestion, type AssetOverview, type MakeOverviewState, type RoomOverview } from '../../../shared/overview'
 import { errorText } from '../../input'
-import { Button, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
-import { useAssetOverview, useThumb } from './AssetsHome'
+import { Button, ScreenHeader, useScreenHelp, type ScreenHelp } from '../../ui'
+import { useAssetOverview } from './AssetsHome'
 import { assetId, suggestId, type RoomFormSeed } from './NewAsset'
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import './rooms.css'
 
-const filters = ['내 차례', '작업 중', '문제', '할 일 없음'] as const
-type Filter = typeof filters[number]
-const stateFilter: Record<MakeOverviewState, Filter> = {
+export const ROOM_FILTERS = ['내 차례', '작업 중', '문제', '할 일 없음'] as const
+export type RoomFilter = typeof ROOM_FILTERS[number]
+const stateFilter: Record<MakeOverviewState, RoomFilter> = {
   draft: '내 차례', review: '내 차례', idle: '내 차례', running: '작업 중', queued: '작업 중', stopped: '문제', moved: '할 일 없음',
 }
 const stageName = (stage: string | null): string => {
@@ -22,7 +22,7 @@ const stageName = (stage: string | null): string => {
   // A finished make now carries 완성 from agentTarget.ts (W66 T4-e); no stage is a request not started yet.
   return stage ?? '방 콘셉트'
 }
-const viewName = (view: MapSettings['view']): string => CAMERA_VIEWS.find((item) => item.id === view)?.label ?? view
+export const viewName = (view: MapSettings['view']): string => CAMERA_VIEWS.find((item) => item.id === view)?.label ?? view
 const checkWords = (check: RoomPlayCheck | null): string => !check?.tried && !check?.sceneOpenedAt ? '아직 안 해 봄'
   : check.tried?.result === 'ok' ? '직접 해 봄, 문제 없음'
     : check.tried?.result === 'problem' ? `문제 있음${check.tried.note ? ` · ${check.tried.note}` : ''}` : '장면만 열었음'
@@ -42,7 +42,7 @@ export interface RoomRow {
   name: string
   title: string
   stage: string
-  state: Filter
+  state: RoomFilter
   note: string
   room?: RoomOverview
   registered: boolean
@@ -60,7 +60,7 @@ export function roomsOf(overview: AssetOverview): RoomRow[] {
     const tryout = row.room?.check?.tried
     const latest = row.room?.latest
     const notInGame = latest !== undefined && row.room?.inGame && latest > row.room.inGame.version ? latest : undefined
-    const [state, note]: [Filter, string] = tryout?.result === 'problem' ? ['문제', 'Godot 확인 · 문제 있음']
+    const [state, note]: [RoomFilter, string] = tryout?.result === 'problem' ? ['문제', 'Godot 확인 · 문제 있음']
       : row.reviews > 0 ? ['내 차례', `확인할 것 ${row.reviews}개`]
       : notInGame !== undefined ? ['내 차례', `방 판 ${notInGame} · 게임 반영 전`]
       : row.working > 0 ? ['작업 중', `진행 중인 작업 ${row.working}개`]
@@ -71,23 +71,6 @@ export function roomsOf(overview: AssetOverview): RoomRow[] {
     }
   })
   return [...makes, ...registered]
-}
-
-function RoomEntry({ gameId, row, onOpen }: { gameId: string; row: RoomRow; onOpen: () => void }) {
-  const thumb = useThumb(gameId, row.registered ? 'registered' : 'make', row.name, row.version)
-  const setup = row.room?.setup
-  const start = row.room?.start
-  return <li>
-    <button type="button" className="room-list-row" onClick={onOpen}>
-      <span className="room-list-identity">
-        <span className="room-list-thumb">{thumb && <img src={thumb.image} alt="" />}</span>
-        <span><strong>{row.title}</strong><span className="caption">{start && (start.tried ? `시작 방(${start.tried}판 해 보기 장면) · ` : '시작 방 · ')}{setup ? `${viewName(setup.view)} · ${setup.size.join('×')}칸` : '시점·크기 미기록'}</span></span>
-      </span>
-      <span>{row.stage}</span>
-      <span><span className="room-list-chip" data-state={row.state}>{row.state}</span><span className="caption">{row.note}</span></span>
-      <span className="caption">{row.draft ? '방 열기' : labelForRoom(row.room)}</span>
-    </button>
-  </li>
 }
 
 function requireOk(result: MakerActionResult): void {
@@ -243,56 +226,20 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
   </form>
 }
 
-/** 방 목록's "?" (W66 A4-6): where a new room starts and where one being made goes on. */
-const ROOM_LIST_HELP: ScreenHelp = { topic: 'room', items: [
-  '「자세히 정하기」에서 팔레트와 방 배치 낙서를 정할 수 있습니다.',
-  '게임에 넣은 방은 누르면 방 편집기가 열립니다. 고친 뒤 판으로 저장하고 다시 게임에 넣습니다.'
-] }
-
-export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette, onImport, onBack, onCreate }: {
-  onCreate: () => void; onBack?: () => void
+/** 「AI로 만들기」 on the game map: asks for a new room's concept. */
+export function NewRoom({ gameId, onOpen, onAdvanced, onPickPalette, onImport, onBack }: {
+  onBack: () => void
   gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void; onPickPalette?: () => void; onImport: () => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
-  useScreenHelp(ROOM_LIST_HELP)
-  const filtersByGame = useSessionSlot('room-list-filters', () => new Map<string, Filter | null>())
-  const [filter, selectFilter] = useState(filtersByGame.get(gameId) ?? null)
-  function setFilter(next: Filter | null): void {
-    filtersByGame.set(gameId, next)
-    selectFilter(next)
-  }
-  if (onBack) return <div className="room-list">
-    <ScreenHeader title="새 방" back={{ label: '방 목록', onClick: onBack }} />
+  useScreenHelp(NEW_ROOM_HELP)
+  return <div className="room-list">
+    <ScreenHeader title="새 방" back={{ label: '게임 지도', onClick: onBack }} />
     <div className="room-list-new">
       {error && <p role="alert">{error}</p>}
       <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} onPickPalette={onPickPalette} onImport={onImport} />
     </div>
   </div>
-  const rooms = overview ? roomsOf(overview) : []
-  const visible = filter ? rooms.filter((room) => room.state === filter) : rooms
-  const imported = overview ? [...overview.registered, ...overview.makes.filter((row) => row.inGame)] : []
-  return <div className="room-list">
-    <ScreenHeader title="방 목록" />
-    <div className="room-list-body">
-      <section aria-label="이 게임의 방" className="room-list-rooms">
-        <div className="ah-filters" role="group" aria-label="상태로 걸러 보기">
-          <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)}>전체 {rooms.length}<span aria-hidden="true" style={{ visibility: filter === null ? undefined : 'hidden' }}> · 고름</span></button>
-          {filters.map((state) => <button type="button" key={state} aria-pressed={filter === state} onClick={() => setFilter(state)}>{state} {rooms.filter((room) => room.state === state).length}<span aria-hidden="true" style={{ visibility: filter === state ? undefined : 'hidden' }}> · 고름</span></button>)}
-        </div>
-        {error && <p role="alert">{error}</p>}
-        {!overview && !error && <p role="status"><Spinner /> 불러오는 중…</p>}
-        {overview && <><div className="room-list-columns" aria-hidden="true"><span>방</span><span>작업</span><span>상태</span><span>Godot에서 확인한 판</span></div>
-          <ul className="room-list-entries">{visible.map((row) => <RoomEntry key={row.name} gameId={gameId} row={row} onOpen={() => onOpen(row)} />)}</ul>
-          {visible.length === 0 && <p className="caption">{filter ? '해당 상태의 방 없음' : '방 없음'}</p>}</>}
-      </section>
-      <aside className="room-list-aside">
-        <Button variant="primary" onClick={onCreate}>새 방 만들기</Button>
-        {overview && <section className="room-list-panel">
-          <h2>이 게임에 가져온 것</h2>
-          <dl>{([{ kind: 'map', label: '방' }, { kind: 'tileset', label: '타일셋' }, { kind: 'material', label: '재질' }, { kind: 'wall', label: '벽 세트' }, { kind: 'prop', label: '소품' }] as const).map(({ kind, label }) =>
-            <div key={kind}><dt>{label}</dt><dd>{imported.filter((asset) => asset.kind === kind).length}개</dd></div>)}</dl>
-        </section>}
-      </aside>
-    </div>
-  </div>
 }
+
+const NEW_ROOM_HELP: ScreenHelp = { topic: 'room', items: ['「자세히 정하기」에서 팔레트와 방 배치 낙서를 정할 수 있습니다.'] }

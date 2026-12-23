@@ -92,9 +92,12 @@ static func stats(tag: String, character: Dictionary, override: Dictionary = {})
 static func attacks_at(character: Dictionary, hp: int, max_hp: int) -> Variant:
 	var result: Variant = character.get("attacks")
 	for phase: Dictionary in character.get("phases", []):
-		if hp <= maxi(1, floori((max_hp * phase.belowPercent + 50) / 100.0)):
+		if hp <= phase_hp(max_hp, phase.belowPercent):
 			result = phase.attacks
 	return result
+
+static func phase_hp(max_hp: int, below_percent: int) -> int:
+	return maxi(1, floori((max_hp * below_percent + 50) / 100.0))
 
 ## The attack to use at this distance in cells; {} when the hero is too far for any.
 static func attack_at(attacks: Array, distance: float) -> Dictionary:

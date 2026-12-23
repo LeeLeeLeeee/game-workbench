@@ -235,8 +235,9 @@ func _face_toward(enemy: Dictionary, way: Vector2) -> void:
 ## The health bar sits over the drawn picture, which a room with heights lifts above the ground point.
 func _draw() -> void:
 	_draw_shots()
+	var hud := _screen_hud()
 	for enemy in enemies:
-		if not is_instance_valid(enemy.node):
+		if not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
 			continue
 		var feet: Vector2 = enemy.sprite.global_position if is_instance_valid(enemy.sprite) else enemy.node.global_position
 		var top: Vector2 = to_local(feet) - Vector2(8, enemy.height + 5)

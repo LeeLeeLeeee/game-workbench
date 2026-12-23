@@ -127,7 +127,7 @@ export interface RoomFormSeed {
   setup: Pick<MapSettings, 'size' | 'tilesets' | 'wallSets' | 'props'>
 }
 
-export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGuard, backLabel = '방 목록', onOpen, onPickPalette }: {
+export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGuard, backLabel = '게임 지도', onOpen, onPickPalette }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   leaveGuard?: NewAssetLeaveGuard
@@ -861,7 +861,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
             if (view !== null) setMade(view)
           }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}
             prepareReason={busy ? null : draftReason} />}
-          {!alternative && locked && <span className="caption">여러 개 한꺼번에 만들기는 작성 중으로 저장하기 전에만 됩니다. 방 목록에서 새로 시작하세요.</span>}
+          {!alternative && locked && <span className="caption">여러 개 한꺼번에 만들기는 작성 중으로 저장하기 전에만 됩니다. 게임 지도에서 새로 시작하세요.</span>}
         </div>
       </div>
 

@@ -290,12 +290,16 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var file: String = asset.get("file", "")
 	var sprite: Node2D = actor.sprite
 	var motions: Variant = actor.registration.get("motions")
-	var fighter := {"node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
+	var fighter := {"placement": actor.get("id", ""), "node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
 		"asset_path": file.get_base_dir().path_join("asset.json"), "base_motion": file.get_file().get_basename(), "anchor": actor.anchor,
 		"anchor_width": float(asset.get("size", [0, 32])[0]),
 		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
 		"settings": _settings_for(mark.asset), "asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
+	if mark.get("tag") == "boss":
+		var room_settings := CharacterSettings.read(mark.get("override"))
+		if room_settings.has("phases"):
+			fighter.settings = fighter.settings.merged({"phases": room_settings.phases}, true)
 	if sprite is Sprite2D:
 		fighter.left = sprite.flip_h
 		fighter.base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect}
@@ -746,6 +750,9 @@ func _give_way(enemy: Dictionary, push: Vector2) -> void:
 func _strike(enemy: Dictionary, play: Node2D) -> void:
 	if play.cast(player.node.global_position):
 		enemy_casts += 1
+		var hud := _screen_hud()
+		if hud != null:
+			hud.engaged(enemy)
 		enemy.rest_until = _clock + REST
 
 ## Back and forth near the enemy's own spot, turning at the range's ends, at walls and at the floor's edges.
@@ -787,7 +794,13 @@ func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 			continue
 		if event.kind != "hit":
 			return # Its own 「안 맞음」 or 「막기」 took it.
+		var before: int = enemy.hp
 		enemy.hp = int(event.get("hpAfter", enemy.hp))
+		var hud := _screen_hud()
+		if hud != null and enemy.hp < before:
+			hud.engaged(enemy)
+			var feet: Vector2 = enemy.sprite.global_position if is_instance_valid(enemy.sprite) else enemy.node.global_position
+			hud.damaged(feet - Vector2(0, enemy.height), before - maxi(0, enemy.hp))
 		for other in player_plays:
 			if other != play:
 				other.set_target_hp(enemy.id, enemy.hp) # Each skill keeps its own copy of the enemy.
@@ -804,6 +817,9 @@ func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	var life := _life()
 	if life != null and (damage is int or damage is float) and life.hit(int(damage)) and not life.reaction_picture:
 		_flash(player)
+
+func _screen_hud() -> Node:
+	return _host.get("screen_hud") if is_instance_valid(_host) and "screen_hud" in _host else null
 
 ## room_preview.gd's player_life.gd (W62a), or null.
 func _life() -> Object:
@@ -827,6 +843,9 @@ func _down() -> bool:
 func _defeat(enemy: Dictionary) -> void:
 	enemies.erase(enemy)
 	enemy.node.remove_from_group(GROUP)
+	var links: Variant = _host.get("links") if is_instance_valid(_host) else null
+	if links is Object and is_instance_valid(links):
+		links.remember_felled(enemy.placement)
 	for play in player_plays:
 		play.remove_target(enemy.id)
 	for entry: Dictionary in enemy.plays:
@@ -1048,8 +1067,9 @@ func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
 ## A small health bar over each enemy.
 func _draw() -> void:
 	_draw_shots()
+	var hud := _screen_hud()
 	for enemy in enemies:
-		if not is_instance_valid(enemy.node):
+		if not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
 			continue
 		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8, enemy.height + 5)
 		draw_rect(Rect2(top, Vector2(16, 2)), Color(0, 0, 0, 0.6))

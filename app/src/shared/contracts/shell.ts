@@ -157,6 +157,8 @@ export interface SettingsView extends GameGenreSettings {
   godotPathExists: boolean
   addonVersion: string | null
   pixelScreen?: 'enabled' | 'custom' | 'available'
+  /** What the game shows at once, when project.godot says so; `screen` is only what its genre starts with. */
+  ownScreen?: [number, number]
   settings: GameSettings
   /** Colors from the same baseline file used by the asset checks. */
   paletteSwatches: string[]
