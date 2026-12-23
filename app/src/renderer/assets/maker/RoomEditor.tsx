@@ -39,6 +39,7 @@ import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
 import { dropPicture } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
+import { RoomTerrainOrder } from './RoomTerrainOrder'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
 import { flushRoomSaves, holdRoomSave, useRoomDraft } from './useRoomDraft'
 import { useRoomPublish } from './useRoomPublish'
@@ -473,15 +474,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const pictureCards = useRoomPictureCards(gameId, initial, map, tool === 'picture')
   const [choosePlayer, setChoosePlayer] = useState(false)
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
-  // W84 층 순서 끌기: the terrain being dragged and the row and side it would land on. Nothing moves until it lands.
-  const [layerDrag, setLayerDrag] = useState<{ id: string; over: string | null; above: boolean } | null>(null)
-  const layerFocus = useRef<string | null>(null)
-  useLayoutEffect(() => {
-    // Reordering rows moves the moved handle in the page and drops its focus: give it back for the next arrow key.
-    const id = layerFocus.current
-    layerFocus.current = null
-    if (id) [...document.querySelectorAll<HTMLElement>('.room-order-handle[data-layer]')].find((node) => node.dataset.layer === id)?.focus()
-  }, [map.terrainOrder])
   const [pass, setPass] = useState<MapPass | 'default'>('block')
   const wallNames = useMemo(() => Object.keys(initial.wallSets).sort(), [initial.wallSets])
   const [wall, setWall] = useState(() => initial.settings.wallSets?.find((name) => Object.hasOwn(initial.wallSets, name)) ?? wallNames[0] ?? '')
@@ -672,6 +664,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const current = latest.current
     const kept = lastLayerOrder.current
     edit({ ...current, terrainOrder: kept ? syncTerrainOrder(kept, current.terrains) : initialTerrainOrder(current) }, false, remember)
+  }
+  function turnLayersOff() {
+    const { terrainOrder: order, ...current } = latest.current
+    edit(current, false, () => {
+      remember()
+      lastLayerOrder.current = order
+    })
   }
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
@@ -2609,125 +2608,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               </Button>}
             </div>
           })}
-          {(() => {
-            const order = map.terrainOrder
-            const hiddenCount = map.terrains.filter(({ draw }) => draw === false).length
-            const terrainRow = (entry: RoomPlacement['terrains'][number], i: number) => {
-              const moving = motionTerrains.has(entry.id)
-              return <>
-                <span className="room-swatch" style={{ backgroundColor: entry.color }} />
-                <span className="room-terrain-name" title={mapTerrainName(entry, i)}>{mapTerrainName(entry, i)}</span>
-                {moving && <div className="room-terrain-motion">
-                  <span className="room-tool-hint">움직임 있음</span>
-                  {entry.material && <>
-                    <p className="room-tool-hint">반복 재질 · 물결 없음</p>
-                    <p className="room-tool-hint">끊으면 칸 {map.terrain.reduce((count, row) => count + row.filter(id => id === entry.id).length, 0)}개를 타일셋으로 다시 그림</p>
-                    <Button variant="text" disabled={locked} onClick={() => {
-                      const current = latest.current
-                      edit({ ...current, terrains: current.terrains.map((item) => {
-                        if (item.id !== entry.id) return item
-                        const { material: _material, ...terrain } = item
-                        return terrain
-                      }) }, false, remember)
-                    }}>재질 연결 끊기</Button>
-                  </>}
-                </div>}
-              </>
-            }
-            if (order) {
-              const index = new Map(map.terrains.map(({ id }, i) => [id, i]))
-              const pointerAbove = (event: DragEvent<HTMLElement>) => {
-                const box = event.currentTarget.getBoundingClientRect()
-                return event.clientY < box.top + box.height / 2
-              }
-              // `to` is the place in the bottom → top order once the dragged terrain is taken out.
-              const dropAt = (id: string, over: string, above: boolean) => {
-                const at = order.filter((entry) => entry !== id).indexOf(over)
-                return at === -1 ? null : at + (above ? 1 : 0)
-              }
-              const moveLayer = (id: string, to: number) => {
-                const current = latest.current
-                if (!current.terrainOrder) return
-                const next = moveTerrainInOrder(current.terrainOrder, current.terrains, id, to)
-                if (next.every((entry, k) => entry === current.terrainOrder?.[k])) return
-                layerFocus.current = id
-                edit({ ...current, terrainOrder: next }, false, remember)
-              }
-              return <>
-                <div className="room-order-head">
-                  <span className="room-tool-hint">층으로 겹쳐 그리는 중</span>
-                  <Button variant="text" disabled={locked} onClick={() => {
-                    const { terrainOrder: order, ...current } = latest.current
-                    edit(current, false, () => {
-                      remember()
-                      lastLayerOrder.current = order
-                    })
-                  }}>층 끄기</Button>
-                </div>
-                <p className="room-order-end" aria-hidden>위층</p>
-                <div className="room-order-list" role="list" aria-label="층 순서 · 위가 위층">
-                  {[...order].reverse().map((id) => {
-                    const i = index.get(id)
-                    if (i === undefined) return null
-                    const entry = map.terrains[i]
-                    const name = mapTerrainName(entry, i)
-                    const fixed = order.indexOf(id) < hiddenCount
-                    const drop = layerDrag?.over === id ? layerDrag.above ? 'above' : 'below' : undefined
-                    return <div role="listitem" aria-label={name} key={id} className="room-terrain room-terrain-order" data-drop={drop}
-                      onDragOver={(event) => {
-                        if (!layerDrag) return
-                        const above = pointerAbove(event)
-                        const to = layerDrag.id === id ? null : dropAt(layerDrag.id, id, above)
-                        if (to === null || to < hiddenCount) {
-                          if (layerDrag.over !== null) setLayerDrag({ ...layerDrag, over: null })
-                          return
-                        }
-                        event.preventDefault()
-                        event.dataTransfer.dropEffect = 'move'
-                        if (layerDrag.over !== id || layerDrag.above !== above) setLayerDrag({ ...layerDrag, over: id, above })
-                      }}
-                      onDragLeave={(event) => {
-                        if (layerDrag?.over === id && !event.currentTarget.contains(event.relatedTarget as Node | null)) setLayerDrag({ ...layerDrag, over: null })
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault()
-                        const to = layerDrag && layerDrag.id !== id ? dropAt(layerDrag.id, id, pointerAbove(event)) : null
-                        if (layerDrag && to !== null && to >= hiddenCount) moveLayer(layerDrag.id, to)
-                        setLayerDrag(null)
-                      }}>
-                      {fixed ? <span className="room-order-handle" aria-hidden /> : <button type="button" className="room-order-handle"
-                        data-layer={id} draggable={!locked} disabled={locked} aria-label={`${name} 층 옮기기 · 끌기 또는 위아래 화살표`}
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData('text/plain', id)
-                          event.dataTransfer.effectAllowed = 'move'
-                          setLayerDrag({ id, over: null, above: false })
-                        }}
-                        onDragEnd={() => setLayerDrag(null)}
-                        onKeyDown={(event) => {
-                          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-                          event.preventDefault()
-                          moveLayer(id, order.indexOf(id) + (event.key === 'ArrowUp' ? 1 : -1))
-                        }}>⠿</button>}
-                      {terrainRow(entry, i)}
-                      {fixed && <span className="room-order-end room-order-fixed">{map.view === 'side' ? '그리지 않음 · 맨 아래 고정' : '맨 아래 고정'}</span>}
-                    </div>
-                  })}
-                </div>
-                <p className="room-order-end" aria-hidden>아래층</p>
-                {ground.missingOverlays.map(({ terrain: upper, under }) => <p className="room-tool-hint room-order-notice" role="status" key={`${upper},${under}`}>
-                  {overlayNotice(terrainNameById(map, upper), terrainNameById(map, under))}
-                </p>)}
-                {ground.missingJunctionOverlays.map(({ terrain, corners }) => <p className="room-tool-hint room-order-notice" role="status" key={terrain}>
-                  세 지형 이상이 만나는 모서리 {corners}곳에 {terrainNameById(map, terrain)} 덮개 타일셋이 필요합니다
-                </p>)}
-                {blockedNotices.map(({ key, text }) => <p className="room-tool-hint room-order-notice" role="status" key={key}>
-                  {text}
-                </p>)}
-              </>
-            }
-            // The cards under the room are the list; here only what moves is said.
-            return <>{map.terrains.map((entry, i) => motionTerrains.has(entry.id) && <div className="room-terrain" key={entry.id}>{terrainRow(entry, i)}</div>)}</>
-          })()}
+          <RoomTerrainOrder map={map} motionTerrains={motionTerrains} disabled={locked} latest={latest} edit={edit} remember={remember} onLayersOff={turnLayersOff}>
+            {ground.missingOverlays.map(({ terrain: upper, under }) => <p className="room-tool-hint room-order-notice" role="status" key={`${upper},${under}`}>
+              {overlayNotice(terrainNameById(map, upper), terrainNameById(map, under))}
+            </p>)}
+            {ground.missingJunctionOverlays.map(({ terrain, corners }) => <p className="room-tool-hint room-order-notice" role="status" key={terrain}>
+              세 지형 이상이 만나는 모서리 {corners}곳에 {terrainNameById(map, terrain)} 덮개 타일셋이 필요합니다
+            </p>)}
+            {blockedNotices.map(({ key, text }) => <p className="room-tool-hint room-order-notice" role="status" key={key}>
+              {text}
+            </p>)}
+          </RoomTerrainOrder>
           {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} focus={linkFocus} unlinked={unlinked.current} onLink={(name, link) => {
             remember()
             const current = latest.current
