@@ -705,8 +705,11 @@ def layout_problem(s, layout, terrains):
     return f"프롭 위치는 X 0–{w - 1}, Y 0–{h - 1}의 정수 칸이어야 합니다."
 
 
-# What only the room editor reads. It stays in 05-map/placement.json and out of map.json.
-EDITOR_FIELDS = ("unusedWallSets", "nextOrder", "resizeChanges", "doodleApplied")
+ROOM_FIELDS = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomFields.json").read_text(encoding="utf-8"))
+# What only the room editor reads. It stays in 05-map/placement.json and out of map.json. run() decides the ones left out itself.
+EDITOR_FIELDS = [key for key, kind in ROOM_FIELDS.items() if kind == "editor" and key not in (
+    "passCheck", "terrainEdits", "terrainMigratedFrom", "terrainMigrationCount", "terrainReviewSettings", "designBackground",
+    "unusedTilesets", "propPassageMigrated")]
 
 
 def kept_terrain_details(layout, terrain_ids):

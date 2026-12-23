@@ -365,6 +365,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   }
   let rest = current.rest
   mergeItem('rest', '모닥불', base.rest, current.rest, placement.rest, (at) => at.join(', '), (value) => { rest = value })
+  let backdrop = current.backdrop
+  mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })
   let lowFrontWalls = !!current.lowFrontWalls
   mergeItem('lowFrontWalls', '앞벽', !!base.lowFrontWalls, lowFrontWalls, !!placement.lowFrontWalls,
     (low) => low ? '낮게' : '높게', (value) => { lowFrontWalls = !!value })
@@ -419,8 +421,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     if (brightness === 100) delete next.brightness
     else next.brightness = brightness
   }
-  const backdrop = current.backdrop ?? placement.backdrop
   if (backdrop) next.backdrop = backdrop
+  else delete next.backdrop
   if (rest) next.rest = rest
   else delete next.rest
   if (lowFrontWalls !== !!current.lowFrontWalls) {
