@@ -108,7 +108,8 @@ function RoomPicture({ gameId, room }: { gameId: string; room: GameMapRoom }) {
   </svg>
 }
 
-interface Menu { at: Point; label: string; items: ReactNode; from?: string }
+/** `over`: the top of the thing it belongs to, above which it goes when there is no room under it. */
+interface Menu { at: Point; label: string; items: ReactNode; from?: string; over?: number }
 
 /** What can be done with the thing just pressed, beside it. */
 function MapMenu({ menu, onClose }: { menu: Menu; onClose: (back: boolean) => void }) {
@@ -118,7 +119,11 @@ function MapMenu({ menu, onClose }: { menu: Menu; onClose: (back: boolean) => vo
     const { offsetWidth: width, offsetHeight: height, offsetParent: stage } = box.current!
     if (!stage) return
     const inside = (value: number, most: number) => Math.max(8, Math.min(most - 8, value))
-    setStyle({ left: inside(menu.at[0] - width / 2, stage.clientWidth - width), top: inside(menu.at[1], stage.clientHeight - height) })
+    // The tools at the bottom stay in reach.
+    const tray = stage.querySelector<HTMLElement>('.gm-tray')
+    const lowest = (tray?.offsetTop ?? stage.clientHeight) - height
+    const top = menu.over !== undefined && menu.at[1] > lowest - 8 && menu.over - height >= 8 ? menu.over - height : menu.at[1]
+    setStyle({ left: inside(menu.at[0] - width / 2, stage.clientWidth - width), top: inside(top, lowest) })
     box.current!.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
   }, [menu])
   return <div ref={box} className="gm-menu" role="group" aria-label={menu.label} style={style} onPointerDown={(event) => event.stopPropagation()}
@@ -342,10 +347,11 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
     const [x, y] = inRoom(room, [room.size[0] / 2, room.size[1]])
     const setup = row?.room?.setup
     const start = row?.room?.start
-    setMenu({ at: [x, y + 10], label: room.title, from: `room-${room.name}`, items: <>
+    // Above the room, clear of its name.
+    setMenu({ at: [x, y + 10], over: inRoom(room, [0, 0])[1] - 28, label: room.title, from: `room-${room.name}`, items: <>
       {act('방 열기', () => open(room.name))}
-      {room.layout && room.layout.characters.map((name) => <button key={name} type="button" className="gm-picture gm-square" aria-label={`${name} 열기`} title={name}
-        onClick={() => onCharacter(name)}><ItemPicture gameId={gameId} name={name} title={name} /></button>)}
+      {room.layout && room.layout.characters.map(({ name, title }) => <button key={name} type="button" className="gm-picture gm-square" aria-label={`${title} 열기`} title={title}
+        onClick={() => onCharacter(name)}><ItemPicture gameId={gameId} name={name} title={title} /></button>)}
       {room.layout && act('복사', () => void makeRoom(room.name, [at(room.name)[0], at(room.name)[1] + room.size[1] * 1.5 + 200]))}
       <p className="caption">
         {row && <span><b>{row.state}</b> · {row.stage} · {noteOf(row)}</span>}
@@ -632,7 +638,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
         {fallWords && (() => {
           const room = roomOf(pick)!
           const [x, y] = inRoom(room, room.size)
-          return <span className="gm-fall" style={{ left: x, top: y + 6 }}>{fallWords}</span>
+          return <span className="gm-fall" data-lost={falls === null || undefined} style={{ left: x, top: y + 6 }}>{fallWords}</span>
         })()}
         {frame && frameRoom && (() => {
           const [x, y] = inRoom(frameRoom, frame.at)

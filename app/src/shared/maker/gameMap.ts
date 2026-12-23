@@ -26,7 +26,7 @@ export interface GameMapRoom {
     heroes: { asset: string; at: Point }[]
     rest?: Point
     /** Enemies and other characters placed in it. */
-    characters: string[]
+    characters: { name: string; title: string }[]
     /** What can be walked on, drawn while the room has no picture. */
     pass: string[]
   }

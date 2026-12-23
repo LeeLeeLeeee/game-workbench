@@ -140,7 +140,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
         const fx = skillEffectsSummary(skill, (id) => effectNames.get(id))
         const stop = { onClick: (event: { stopPropagation: () => void }) => event.stopPropagation() }
         return <tr key={entry.id} onClick={open}>
-          <td title={skill.character}>{row.character}</td>
+          <td>{row.character}</td>
           <td><span className="st-name-cell"><button type="button" className="st-name" title={`${skill.name} · 스킬 열기`} aria-label={skill.name} onClick={(event) => { event.stopPropagation(); open() }}><span className="st-name-text">{skill.name}</span><span className="st-name-open"> · 스킬 열기</span></button>
             {!editable && <span className="st-old">· 옛 형식</span>}
             <span className="st-save" title={status?.state === 'failed' ? status.message : undefined}>{status?.state === 'saving' ? <><Spinner />저장 중</> : status?.state === 'saved' ? '저장됨' : status?.state === 'failed' ? '실패' : ''}</span></span></td>

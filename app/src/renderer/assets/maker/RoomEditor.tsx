@@ -3011,7 +3011,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </>}
             {wallNames.length > 0 && <div className="room-pick-line"><span>벽 세트</span>
               <RoomPicks label="벽 세트" value={wall} disabled={locked || !wall} onPick={setWall}
-                picks={wallNames.map((name) => ({ value: name, label: initial.wallSets[name].displayName || name, title: name }))} />
+                picks={wallNames.map((name) => ({ value: name, label: initial.wallSets[name].displayName || name }))} />
             </div>}
             {map.view === 'top-down'
               ? <Button aria-pressed={wallBrush !== 'erase'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>벽 그리기</Button>
@@ -3811,7 +3811,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {recovery && <section className="room-conflicts" aria-label="작업 초안 충돌">
             <h2>작업 초안 충돌</h2>
             <ul role="list">{recovery.conflicts.map((entry) => {
-              const { label, saved, mine } = conflictLabels(entry, map)
+              const { label, saved, mine } = conflictLabels(entry, map, initial)
               const wholeRoom = entry.kind === 'room'
               const savedLabel = wholeRoom ? '저장된 판' : '저장된 값'
               const mineLabel = wholeRoom ? '내 판' : '내 값'
@@ -4055,13 +4055,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   </div>
 }
 
-function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
+function conflictLabels(entry: RoomConflict, map: RoomPlacement, { props, wallSets }: Pick<RoomSnapshot, 'props' | 'wallSets'>) {
+  const wallName = (name: string | null | undefined): string => name ? wallSets[name]?.displayName || name : '벽 없음'
   if (entry.kind === 'placement' || entry.kind === 'room') return { label: entry.name, saved: entry.saved, mine: entry.mine }
-  if (entry.kind === 'prop') return { label: `${entry.name} · ${entry.base.join(', ')}`,
+  if (entry.kind === 'prop') return { label: `${props[entry.name]?.displayName || entry.name} · ${entry.base.join(', ')}`,
     saved: entry.saved?.join(', ') ?? '같은 소품 없음', mine: entry.mine.join(', ') }
   if (entry.kind === 'pass') return { label: `통행 · ${entry.x}, ${entry.y}`,
     saved: entry.saved ? passLabels[entry.saved] : '기본 통행', mine: entry.mine ? passLabels[entry.mine] : '기본 통행' }
-  if (entry.kind === 'wall') return { label: `벽 · ${entry.x}, ${entry.y}`, saved: entry.saved ?? '벽 없음', mine: entry.mine ?? '벽 없음' }
+  if (entry.kind === 'wall') return { label: `벽 · ${entry.x}, ${entry.y}`, saved: wallName(entry.saved), mine: wallName(entry.mine) }
   return { label: `지형 · ${entry.x}, ${entry.y}`, saved: terrainNameById(map, entry.saved), mine: terrainNameById(map, entry.mine) }
 }
 
