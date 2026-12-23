@@ -100,8 +100,10 @@ func _run() -> void:
 	assert(_keys() == 1 and _room().pass_at(Vector2i(2, 0)) == "block")
 	await _press(false)
 
+	current_scene.get("life").hit(2)
 	await _go(_room().exit_spot("gate"))
 	assert(current_scene.scene_file_path == OTHER)
+	assert(current_scene.get("life").hp == 3, "The health left goes through the door")
 	assert(_keys() == 1 and _room().pass_at(Vector2i(0, 2)) == "block")
 	assert(_room().has_node("key"))
 	await _go(Vector2(40, 40))
@@ -113,6 +115,7 @@ func _run() -> void:
 
 	await _go(_room().exit_spot("gate"))
 	assert(current_scene.scene_file_path == HOME)
+	assert(current_scene.get("life").hp == 3, "and back again")
 	assert(_keys() == 1 and _shade("gate") == 255)
 	await _go(Vector2(24, 24))
 	assert(_keys() == 1)
@@ -121,11 +124,14 @@ func _run() -> void:
 	current_scene.get("life").restart()
 	await _frames()
 	assert(_keys() == 0 and _shade("gate") == 128 and _room().has_node("key"))
+	assert(current_scene.get("life").hp == 5, "Starting again fills the health")
 	await _go(Vector2(24, 24))
 	assert(_keys() == 1)
+	current_scene.get("life").hit(1)
 	change_scene_to_file(SOURCE)
 	await scene_changed
 	await _frames()
+	assert(current_scene.get("life").hp == 5, "A new run starts with full health")
 	assert(_keys() == 0 and _shade("gate") == 128 and _room().has_node("key"))
 	for view in ["side", "quarter"]:
 		change_scene_to_file("res://generated/rooms/%s/published.tscn" % view)

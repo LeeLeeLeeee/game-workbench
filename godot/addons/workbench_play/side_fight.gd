@@ -22,8 +22,11 @@ const RANGED_TILES := 12.0 # How near the hero must be for a boss to shoot its t
 const SAME_HEIGHT_TILES := 1.5 # How far above or below still counts as the same floor.
 const PATROL_SPEED := 24.0 # px/s
 const CHASE_SPEED := 40.0 # px/s
+const APART_TILES := 0.75 # Enemies nearer to each other than this make room.
+const APART_SPEED := 160.0 # px/s at which one standing right on another gives way; less the farther apart they are.
 const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
 const FLASH := Color(1, 0.35, 0.35)
+const WALK_SHOWN := 8.0 # px/s from which an enemy counts as walking; one waiting its turn behind another stands.
 const WALK_HOLD := 0.1 # s an enemy's walking picture stays after a step, so turning round at a wall does not blink.
 
 ## The guide line's part for this, empty when the hero has no skill.
@@ -47,12 +50,16 @@ var _z_down := false
 static func _ranked_skills(skills: Array, used: Dictionary, character: String) -> Array:
 	var own := skills.filter(func(skill) -> bool:
 		return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
-			and _kind(skill) in KINDS)
+			and _kind(skill) in KINDS and not _is_roll(skill))
 	own.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if used.has(a.id) != used.has(b.id):
 			return used.has(a.id)
 		return String(a.id).naturalnocasecmp_to(b.id) < 0)
 	return own
+
+## A dash with no hit box only moves the body (구르기), so nobody picks it as an attack by itself.
+static func _is_roll(skill: Dictionary) -> bool:
+	return _kind(skill) == "dash" and skill.get("hitboxes") is Array and skill.hitboxes.is_empty()
 
 static func pick(skills: Array, used: Dictionary, character: String) -> Dictionary:
 	var own := _ranked_skills(skills, used, character)
@@ -338,10 +345,12 @@ func _physics_process(delta: float) -> void:
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		enemy.body.step(delta, 0, false)
-		var before: float = enemy.node.position.x
+		enemy.before = enemy.node.position
 		if enemy.body.on_floor:
 			_think(enemy, delta)
-		_show_travel(enemy, enemy.node.position.x != before, Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
+	_keep_apart(delta)
+	for enemy in enemies:
+		_show_travel(enemy, enemy.node.position.distance_to(enemy.before) > WALK_SHOWN * delta, Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.body.on_floor)
 	for enemy in _fallen:
 		var height: float = enemy.node.position.y
 		enemy.body.step(delta, 0, false)
@@ -359,12 +368,7 @@ func _show_travel(enemy: Dictionary, moved: bool, way: Vector2, airborne := fals
 	enemy.pictures_node.report_state(state, way)
 
 func _think(enemy: Dictionary, delta: float) -> void:
-	if player_play != null and not player_play.can_act(enemy.id):
-		return # Held by the hero's hit.
-	for entry: Dictionary in enemy.plays:
-		if not entry.play.can_act():
-			return # Mid-swing.
-	if _clock < enemy.rest_until:
+	if _busy(enemy) or _clock < enemy.rest_until:
 		return
 	if _down():
 		_patrol(enemy, delta)
@@ -386,11 +390,82 @@ func _think(enemy: Dictionary, delta: float) -> void:
 			else:
 				_strike(enemy, near.play)
 			return
-		if thrown != null and distance <= RANGED_TILES * tile:
+		if thrown != null and distance <= RANGED_TILES * tile and _clear_shot(enemy, thrown.play):
 			_face(enemy, toward < 0)
 			_strike(enemy, thrown.play)
 			return
 	_patrol(enemy, delta)
+
+## Held by the hero's hit or in the middle of a swing.
+func _busy(enemy: Dictionary) -> bool:
+	return player_play != null and not player_play.can_act(enemy.id) \
+		or enemy.plays.any(func(entry: Dictionary) -> bool: return not entry.play.can_act())
+
+## Whether a shot let go now would reach the hero: the play's own wall test along the way the shot flies.
+func _clear_shot(enemy: Dictionary, play: Node2D) -> bool:
+	var from: Vector2 = enemy.node.global_position
+	var way := _shot_way(player.node.global_position - from)
+	var origin: Variant = play.delivery.get("origin")
+	var anchors: Dictionary = play.skill.get("anchors", {})
+	if origin is String and anchors.has(origin):
+		from = play._core.placed(from, play._core.anchor_at(anchors[origin], int(play.skill.activeStart)), way.normalized())
+		way = _shot_way(player.node.global_position - from)
+	var radius := float(play.delivery.radius)
+	# The hero's body meets the shot a little before its feet point.
+	var length := way.length() - minf(8.0, room.tile_size / 2.0)
+	var at := 0.0
+	while at < length:
+		var point := from + way.normalized() * at
+		if play.blocked(point.x, point.y, radius):
+			return false
+		at += maxf(2.0, radius)
+	return true
+
+## Side shots fly level.
+func _shot_way(to_hero: Vector2) -> Vector2:
+	return Vector2(to_hero.x, 0.0)
+
+## Of two enemies too near each other, the one farther from the hero gives way, so the first keeps its place and the
+## others line up behind it. One in a swing or held by a hit stays. Every push is found before anyone moves: else both
+## of two at the same distance would count themselves as the first.
+func _keep_apart(delta: float) -> void:
+	var limit: float = APART_TILES * room.tile_size
+	var from_hero: Array = enemies.map(func(enemy: Dictionary) -> Vector2: return _flat(enemy.node.position - player.node.position))
+	var pushes: Array[Vector2] = []
+	for i in enemies.size():
+		var push := Vector2.ZERO
+		for j in enemies.size():
+			var away: Vector2 = from_hero[i] - from_hero[j]
+			var gap := away.length()
+			if i == j or gap >= limit or not _same_floor(enemies[i], enemies[j]):
+				continue
+			var behind: float = from_hero[i].length() - from_hero[j].length()
+			if behind < 0.0 or behind == 0.0 and i < j:
+				continue
+			if gap < 0.01:
+				away = _spread(from_hero[i], i)
+			push += away.normalized() * (limit / maxf(gap, 0.01) - 1.0) # The nearest one counts most.
+		pushes.append(push.limit_length(1.0) * APART_SPEED * delta)
+	for i in enemies.size():
+		if pushes[i] != Vector2.ZERO and not _busy(enemies[i]):
+			_give_way(enemies[i], pushes[i])
+
+## The distance as the eye reads it; only left and right count in a side room.
+func _flat(offset: Vector2) -> Vector2:
+	return Vector2(offset.x, 0.0)
+
+func _same_floor(enemy: Dictionary, other: Dictionary) -> bool:
+	return absf(enemy.node.position.y - other.node.position.y) < room.tile_size
+
+## Which way one of several enemies on the very same spot goes.
+func _spread(from_hero: Vector2, _index: int) -> Vector2:
+	return Vector2.LEFT if from_hero.x < 0.0 else Vector2.RIGHT
+
+func _give_way(enemy: Dictionary, push: Vector2) -> void:
+	if not enemy.body.on_floor:
+		return
+	enemy.dir = signf(push.x) # One walking about its spot turns round.
+	_walk(enemy, push.x)
 
 func _strike(enemy: Dictionary, play: Node2D) -> void:
 	if play.cast(player.node.global_position):

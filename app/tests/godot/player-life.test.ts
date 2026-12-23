@@ -97,7 +97,7 @@ it('takes health on hits, falls at 0 and starts the room again', () => {
       full: [5, 5], enemy_hit: 4, safe: [false, 4], later_hit: 3, picked: '주운 것 1/1',
       fell: [true, 1, 0], fell_text: true, still: true, fall_frame: 240, waited: true,
       restarted: true, start: true, enemies: [1, 3], health: [5, false], pickups: '주운 것 0/1',
-      arrived: [24, 64], door_restart: true, door_start: [24, 64],
+      arrived: [24, 64], capped: 5, carried: 3, refilled: 5, door_restart: true, door_start: [24, 64],
       yard: [true, [24, 64], false], pushed_down: [true, 0], after_fall: [true, true, 0], yard_again: [24, 64],
       bell_east: [true, [360, 64], false], once: [1, true, [360, 64], false]
     })

@@ -1,10 +1,12 @@
 extends Node
 ## The hero's health in 「해 보기」 (W62a), for every view: hearts in the screen's top right corner, a short time without
-## damage after each hit, and at 0 the hero falls and the room starts again from where the hero came in.
+## damage after each hit, and at 0 the hero falls and the room starts again from where the hero came in. The health left
+## goes through doors with the hero (room_links.gd).
 ## room_preview.gd makes one when the room has a hero and calls setup(). A fight calls hit(damage) once per hit it lands
 ## on the hero (side_fight.gd passes the hit's damage, hpBefore − hpAfter from combat.gd) and can listen to fell.
 
 const RoomLinks = preload("room_links.gd")
+const PixelScreen = preload("pixel_screen.gd")
 
 ## The numbers in one place.
 const MAX_HP := 5
@@ -46,10 +48,13 @@ func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "", 
 	if arrival.get("path") == host.scene_file_path:
 		_arrival = arrival.duplicate()
 		_arrival.erase(RoomLinks.KEY_RUN)
+		_arrival.erase(RoomLinks.RUN) # Starting again fills the health.
+		hp = clampi(int(arrival.get(RoomLinks.RUN, {}).get("hp", max_hp)), 1, max_hp)
 	if _state_motion == null:
 		_fall = _fall_motion(asset_file)
 	_hearts = Hearts.new()
 	_hearts.life = self
+	_hearts.pixel_screen = host.get("pixel_screen") != null
 	hud.add_child(_hearts)
 
 ## One hit on the hero. Returns false (and nothing changes) while the hero is down or still safe from the last hit.
@@ -185,13 +190,15 @@ static func _texture(path: String) -> Texture2D:
 	var image := Image.load_from_file(path)
 	return null if image.is_empty() else ImageTexture.create_from_image(image)
 
-## Small hearts in the top right corner: full ones for health left, dark outlines for health lost. Fixed size, so
-## nothing on screen moves when one empties.
+## Small hearts in the top right corner: full ones for health left, dark outlines for health lost. As large as the
+## game's screen asks for (pixel_screen.gd), the same full or empty, so nothing on screen moves when one empties.
 class Hearts extends Control:
 	const SIZE := 14.0
 	const GAP := 4.0
 	const MARGIN := 8.0
 	var life
+	var pixel_screen := false # It enlarges the hearts with the room.
+	var _units := 1
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -199,17 +206,19 @@ class Hearts extends Control:
 		_place()
 
 	func _place() -> void:
+		_units = 1 if pixel_screen else PixelScreen.hud_units(get_viewport())
 		var width: float = life.max_hp * (SIZE + GAP) - GAP
-		size = Vector2(width, SIZE)
-		position = Vector2(get_viewport().get_visible_rect().size.x - MARGIN - width, MARGIN)
+		size = Vector2(width, SIZE) * _units
+		position = Vector2(get_viewport().get_visible_rect().size.x - (MARGIN + width) * _units, MARGIN * _units)
+		queue_redraw()
 
 	func _draw() -> void:
 		for i in life.max_hp:
-			var shape := _heart(Vector2(i * (SIZE + GAP), 0))
+			var shape := _heart(Vector2(i * (SIZE + GAP), 0) * _units, SIZE * _units)
 			# Full: red. Lost: dark with the same light edge, so both read on dark and light rooms.
 			draw_colored_polygon(shape, Color("e8506a") if i < life.hp else Color(0, 0, 0, 0.5))
 			shape.append(shape[0])
-			draw_polyline(shape, Color(1, 1, 1, 0.85), 1.0)
+			draw_polyline(shape, Color(1, 1, 1, 0.85), _units)
 
 	static func _heart(at: Vector2, side := SIZE) -> PackedVector2Array:
 		var u := side / 9.0

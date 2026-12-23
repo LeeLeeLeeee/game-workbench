@@ -2,8 +2,11 @@ extends Node
 ## Exits use the installed scene even if the current room is a preview. Side rooms since W59b, every view since W60g.
 
 const MapLoader = preload("map.gd")
+const PixelScreen = preload("pixel_screen.gd")
 const ARRIVAL := &"workbench_room_arrival"
 const KEY_RUN := "key_run"
+## What else one run carries between rooms: hp, the health left (player_life.gd).
+const RUN := "run"
 const KEY_NOTICE_OUTLINE := 4
 const ENEMY := &"workbench_enemy"
 const DOOR_NOTICE_RADIUS_TILES := 0.5
@@ -17,6 +20,7 @@ var _exits: Dictionary = {}
 ## Closed exit id → what opens it ("enemy-clear", "switch", or "key").
 var _closed: Dictionary = {}
 var _key_run := {"count": 0, "picked": {}, "opened": {}}
+var _run := {}
 var _picked_keys: Dictionary
 var _opened_key_doors: Dictionary
 var _key_notice: Label
@@ -36,6 +40,7 @@ func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> voi
 	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
 	if arrival.get("path") == path:
 		_key_run = arrival.get(KEY_RUN, _key_run)
+		_run = arrival.get(RUN, _run)
 	var generated_id := _generated_room_id(path)
 	var room_id := str(data.get("roomId", generated_id if not generated_id.is_empty() else path))
 	_picked_keys = _merge_room_memory(_key_run.picked, room_id)
@@ -168,6 +173,7 @@ func _show_key_notice(id: String) -> void:
 		rows.move_child(notice, _label.get_index() + 1)
 	else:
 		_host.add_child(notice)
+		PixelScreen.size_text(notice, PixelScreen.hud_units(_host.get_viewport()), _host.get_global_transform_with_canvas().x.length())
 		_key_notice_width = notice.get_combined_minimum_size().x
 		_key_notice_exit = id
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -348,7 +354,10 @@ func _follow(link: Dictionary) -> void:
 		_notice = "「%s」에 도착할 %s이 없습니다" % [title, door_name(exit)]
 		return
 	var tree := get_tree()
-	tree.set_meta(ARRIVAL, {"path": path, "exit": exit, "mark": _mark, "asset": _asset, KEY_RUN: _key_run})
+	var life: Variant = _host.get("life")
+	if life is Object and is_instance_valid(life):
+		_run.hp = life.get("hp")
+	tree.set_meta(ARRIVAL, {"path": path, "exit": exit, "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run})
 	_changing = tree.change_scene_to_packed(packed) == OK
 	if not _changing:
 		tree.remove_meta(ARRIVAL)

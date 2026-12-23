@@ -115,10 +115,13 @@ func _physics_process(delta: float) -> void:
 		_settle(player, [player_play])
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
-		var before: Vector2 = enemy.node.position
+		enemy.before = enemy.node.position
 		_think_top(enemy, delta)
-		var moved: Vector2 = enemy.node.position - before
-		_show_travel(enemy, moved != Vector2.ZERO, enemy.way if moved == Vector2.ZERO else moved)
+		if enemy.node.position != enemy.before:
+			enemy.way = enemy.node.position - enemy.before
+	_keep_apart(delta)
+	for enemy in enemies:
+		_show_travel(enemy, enemy.node.position.distance_to(enemy.before) > WALK_SHOWN * delta, enemy.way)
 	queue_redraw()
 
 ## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left
@@ -144,12 +147,7 @@ func cells_between(a: Vector2, b: Vector2) -> float:
 	return a.distance_to(b) / room.tile_size
 
 func _think_top(enemy: Dictionary, delta: float) -> void:
-	if player_play != null and not player_play.can_act(enemy.id):
-		return # Held by the hero's hit.
-	for entry: Dictionary in enemy.plays:
-		if not entry.play.can_act():
-			return # Mid-swing.
-	if _clock < enemy.rest_until:
+	if _busy(enemy) or _clock < enemy.rest_until:
 		return
 	if _down():
 		_wander(enemy, delta)
@@ -170,7 +168,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 			else:
 				_strike(enemy, near.play)
 			return
-		if thrown != null and cells <= RANGED_TILES:
+		if thrown != null and cells <= RANGED_TILES and _clear_shot(enemy, thrown.play):
 			_face_toward(enemy, target - at)
 			_strike(enemy, thrown.play)
 			return
@@ -185,6 +183,26 @@ func _wander(enemy: Dictionary, delta: float) -> void:
 	if at.distance_to(goal) < 0.5 or not _walk_to(enemy, goal, PATROL_SPEED * delta):
 		enemy.dir = -enemy.dir
 	_face_toward(enemy, axis * enemy.dir)
+
+func _shot_way(to_hero: Vector2) -> Vector2:
+	return to_hero
+
+## A quarter room is drawn at half height.
+func _flat(offset: Vector2) -> Vector2:
+	return offset * Vector2(1, 2) if room.view == "quarter" else offset
+
+func _same_floor(_enemy: Dictionary, _other: Dictionary) -> bool:
+	return true
+
+func _spread(_from_hero: Vector2, index: int) -> Vector2:
+	return Vector2.from_angle(index * 2.4) # The golden angle: no two of them go the same way.
+
+func _give_way(enemy: Dictionary, push: Vector2) -> void:
+	var step := push / Vector2(1, 2) if room.view == "quarter" else push
+	# Along the wall when the way straight back is closed.
+	for way: Vector2 in [step, step.orthogonal(), -step.orthogonal()]:
+		if _walk_to(enemy, enemy.node.position + way, way.length()):
+			return
 
 ## Moves the enemy up to `length` px straight toward `goal`; false (and no move) where the room is closed, the same test
 ## room_preview.gd walks the hero with.

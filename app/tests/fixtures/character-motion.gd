@@ -127,6 +127,50 @@ func _check_missing_side_defeat() -> void:
 		and sprite.flip_h and is_equal_approx(sprite.self_modulate.a, 0.45), "missing side defeat fades the current frame")
 	preview.free()
 
+## Every motion on show, in order, over the next frames.
+func _shown(pictures: CharacterMotion, count: int) -> Array[String]:
+	var seen: Array[String] = []
+	for i in count:
+		await process_frame
+		if seen.is_empty() or seen.back() != pictures.motion:
+			seen.append(pictures.motion)
+	return seen
+
+func _check_jump() -> void:
+	var preview := _open("jump")
+	var sprite := preview.get("player") as Sprite2D
+	var pictures: CharacterMotion = preview.get("character_motion")
+	var body: Node = preview.get("side_body")
+	var seen := await _shown(pictures, 5)
+	_check(seen == [""], "standing at the start is no landing: %s" % [seen])
+	_key(KEY_SPACE, true)
+	seen = await _shown(pictures, 70)
+	_key(KEY_SPACE, false)
+	_check(seen == ["", "점프", "착지", ""] or seen == ["점프", "착지", ""], "jumps and lands once: %s" % [seen])
+	sprite.position.y -= 40
+	_key(KEY_LEFT, true)
+	seen = await _shown(pictures, 60)
+	_key(KEY_LEFT, false)
+	_check(seen.slice(-3) == ["점프", "착지", "뛰기"] and seen.count("착지") == 1 and sprite.flip_h, "falls, lands once and runs on: %s" % [seen])
+	await _frames(3)
+	# A hit in the air stays on show through the landing, and no landing follows it.
+	sprite.position.y -= 8
+	body.velocity = Vector2.ZERO
+	await _frames(2)
+	preview.get("life").hit(1)
+	seen = await _shown(pictures, 40)
+	_check(seen == ["맞음", ""], "a hit in the air wins over the landing: %s" % [seen])
+	# Jumping again cuts the landing short.
+	sprite.position.y -= 8
+	seen = await _shown(pictures, 12)
+	_check(seen.back() == "착지", "lands from a short drop: %s" % [seen])
+	_key(KEY_SPACE, true)
+	seen = await _shown(pictures, 4)
+	_key(KEY_SPACE, false)
+	_check(seen.back() == "점프", "jumps out of a landing: %s" % [seen])
+	await _frames(2)
+	preview.free()
+
 func _check_skill_during_hit(view: String, left := false) -> void:
 	var preview := _open(view)
 	var sprite := preview.get("player") as Sprite2D
@@ -316,6 +360,7 @@ func _run() -> void:
 	await _check_skill_during_hit("top-down", true)
 	await _check_missing()
 	await _check_missing_side_defeat()
+	await _check_jump()
 	_check_direction_cache()
 	await _check_opt_in()
 	_check_idle_use()
