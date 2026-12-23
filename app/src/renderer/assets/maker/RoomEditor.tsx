@@ -888,6 +888,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const preview = tool === 'exit' && exit && exit.id === exitPreview?.id ? exitPreview : undefined
   const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, preview, wallSprites, initial.items),
     [initial.props, initial.actors, initial.items, stageMap, preview, wallSprites])
+  // Read while rendering (holderAt), so both stand above it.
+  const boardRef = useRef<HTMLDivElement>(null)
+  const layeredBounds = useMemo(() => new Map(sprites.flatMap(({ kind, prop, index, width, height }) => kind === 'prop' && prop.layers
+    ? [[index, roomLayeredPropBounds(prop.layers, width, height, prop.image)] as const] : [])), [sprites])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
   /** Cells (the brush and one picked cell) can also be hazards; a whole terrain cannot. */
   const cellPassOptions: MapPass[] = [...passOptions, 'hazard']
@@ -2482,7 +2486,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const picturePadLeft = Math.max(STAGE_PAD, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[0], initial.viewport[0]) * zoom))
   const picturePadTop = Math.max(padTop * zoom, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[1], initial.viewport[1]) * zoom))
   const stageRef = useRef<HTMLDivElement>(null)
-  const boardRef = useRef<HTMLDivElement>(null)
   const [stageView, setStageView] = useState({ x: 0, y: 0, width: 0, height: 0 })
   useLayoutEffect(() => {
     const stage = stageRef.current
@@ -2515,8 +2518,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
   const syncPlacementHover = useEffectEvent(refreshPlacementHover)
   useLayoutEffect(() => { syncPlacementHover() }, [stageView, map, showMotion])
-  const layeredBounds = useMemo(() => new Map(sprites.flatMap(({ kind, prop, index, width, height }) => kind === 'prop' && prop.layers
-    ? [[index, roomLayeredPropBounds(prop.layers, width, height, prop.image)] as const] : [])), [sprites])
   const hoverSprite = canInspectPlacement && !drag && hoverItem && !sameItem(hoverItem, item)
     ? sprites.find((sprite) => sprite.kind === hoverItem.kind && sprite.index === hoverItem.index) : undefined
   const pickedSprite = canInspectPlacement && !moving && selectedSprite && layerOpacity(selectedSprite.kind) > 0 ? selectedSprite : null
