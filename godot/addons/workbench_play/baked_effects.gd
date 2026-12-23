@@ -4,7 +4,7 @@ const Assets = preload("assets.gd")
 var _bakes := {}
 var _waiting: Array[Dictionary] = []
 var _layers: Array[Dictionary] = []
-## M38: layer sheets live at layers/<id>.png beside effect.json (m38-effect-layers.md 6-4).
+## Layer sheets live at layers/<id>.png beside effect.json (m38-effect-layers.md 6-4).
 const LAYER_FILE := "^layers/[a-z][a-z0-9-]{0,31}\\.png$"
 static var _add_material: CanvasItemMaterial
 
@@ -33,7 +33,7 @@ func _read_bake(id: String) -> Dictionary:
 		if FileAccess.file_exists(sheet_path):
 			if FileAccess.get_sha256(sheet_path) != pointer.sheetFileHash: return result
 		elif not ResourceLoader.exists(sheet_path, "Texture2D"): return result
-	# M38: every layers/ sheet must still match; an exported game (.pck) has only the imported texture, not the PNG.
+	# Every layers/ sheet must still match; an exported game (.pck) has only the imported texture, not the PNG.
 	var layer_hashes = pointer.get("layerFileHashes")
 	if layer_hashes != null:
 		if not layer_hashes is Dictionary or layer_hashes.is_empty(): return result
@@ -49,7 +49,7 @@ func _read_bake(id: String) -> Dictionary:
 	if not FileAccess.file_exists(manifest_path): return result
 	var manifest := Assets.read(manifest_path)
 	if manifest.get("sourceHash") != hash or manifest.get("effectId") != id: return result
-	# Version 2 bakes have at least one smooth layer; version 1 bakes are pixel only (W10-N0 3).
+	# Version 2 bakes have at least one smooth layer; version 1 bakes are pixel only.
 	var version = manifest.get("rendererVersion")
 	if not (version == 1 or version == 2): return result
 	var effect := Assets.read(effect_path)
@@ -137,7 +137,7 @@ func _schedule(invocation: Dictionary, event: Dictionary) -> void:
 	entry.start = int(event.time) + (0 if entry.legacy_picture else int(entry.data.layer.get("delayMs", 0)))
 	entry.frame = 0
 	entry.edge = entry.start + int(entry.data.cells.durations[0])
-	# M38 lasts (2절): {ms} ends after the loop it is in, start + ceil(ms ÷ loop) × loop. The body never reads it.
+	# Lasts (2절): {ms} ends after the loop it is in, start + ceil(ms ÷ loop) × loop. The body never reads it.
 	var lasts = _lasts(entry)
 	if lasts is Dictionary:
 		var loop_ms := 0
@@ -229,13 +229,13 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 		live.append(entry)
 	_layers = live
 
-## Display rule shared with app/src/shared/display.ts (W10-N0 2): "pixel" draws 1 picture px = 1 game px with the nearest
+## Display rule shared with app/src/shared/display.ts: "pixel" draws 1 picture px = 1 game px with the nearest
 ## filter; "smooth" draws picture px ÷ resolution with the linear filter and mipmaps. Missing fields mean pixel, 1.
 ## Returns {} for a value the app would refuse, so the caller skips the picture instead of drawing it at the wrong size.
 static func display_of(entry: Dictionary) -> Dictionary:
 	var display = entry.get("display", "pixel")
 	var resolution = entry.get("resolution", 1)
-	# Comparing a number with a String stops the script, so the type comes first (W10-N1 review P3-2).
+	# Comparing a number with a String stops the script, so the type comes first.
 	if not display is String or not (resolution is int or resolution is float) or not is_finite(float(resolution)):
 		return {}
 	if display == "pixel":
@@ -253,7 +253,7 @@ static func place_display(sprite: Sprite2D, display: Dictionary, anchor: Vector2
 	sprite.scale = Vector2(-k if flip else k, k)
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if display.smooth else CanvasItem.TEXTURE_FILTER_NEAREST
 
-## A smooth picture shrinks by averaging, so it needs mipmaps; imported PNGs have none (W10-N0 2). Pixel pictures stay as they are.
+## A smooth picture shrinks by averaging, so it needs mipmaps; imported PNGs have none. Pixel pictures stay as they are.
 static func display_texture(texture: Texture2D, smooth: bool) -> Texture2D:
 	if not smooth or texture == null or texture.has_mipmaps():
 		return texture

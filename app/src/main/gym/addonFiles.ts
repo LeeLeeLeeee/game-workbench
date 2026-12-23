@@ -6,7 +6,7 @@ import { join } from 'node:path'
 export const playAddonDir = (repo: string): string => join(repo, 'godot/addons/workbench_play')
 
 /** A game counts as having the add-on, and a fight check notices a change, by these. */
-export const playRuntimeScripts = ['assets.gd', 'baked_effects.gd', 'check.gd', 'combat.gd', 'directions.gd', 'judgment_draw.gd', 'workbench_play.gd']
+export const playRuntimeScripts = ['assets.gd', 'baked_effects.gd', 'check.gd', 'combat.gd', 'directions.gd', 'judgment_draw.gd', 'status.gd', 'status_art.gd', 'status_look.gd', 'workbench_play.gd']
 
 /** Copied beside the arena's own scripts. */
 export const arenaScripts = ['combat.gd', 'judgment_draw.gd', 'status.gd', 'status_art.gd']

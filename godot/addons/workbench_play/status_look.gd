@@ -1,5 +1,5 @@
 extends Node
-## Draws the status of one character on its picture (W192): the ground and some pieces behind it, the rest before it, and its
+## Draws the status of one character on its picture: the ground and some pieces behind it, the rest before it, and its
 ## own cells in five colours. It reads the cut on show, so it goes with any motion, turned either way and at any scale.
 ## Where every cell goes is the same as in the app's statusLook.ts.
 
