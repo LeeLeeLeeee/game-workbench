@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
 import { characterSettingsOf } from '../../src/main/characterSettings'
 import { changePlayer, stepPlayerChange } from '../../src/main/maker/playerChange'
+import { saveWeaponArms, weaponArms } from '../../src/main/weapons'
 import { createBlankRoom } from '../../src/main/maker/roomEditor'
 import type { CharacterSettings } from '../../src/shared/characterSettings'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
@@ -92,6 +93,26 @@ it('changes the hero of the other rooms with its values and skills, and takes al
   expect(stood()[1]).toEqual(['old/enemy/1', 'new/player/2'])
   step(result.id, 'undo')
   expect({ stood: stood(), skills: skills(), settings: characterSettingsOf(game) }).toEqual(before)
+})
+
+it('moves the skill on a weapon with the hero, which would not fire in the new one\'s hand (W176)', () => {
+  const [shot, other] = [skill('지팡이 탄', 'old', '공격'), skill('활', 'friend', '공격')]
+  saveWeaponArms(game, 'staff', { skill: shot, magazine: 8 })
+  saveWeaponArms(game, 'bow', { skill: other })
+  settings({ old: { weapon: 'staff' } })
+  const before = { weapons: weaponArms(game), skills: skills() }
+
+  // In one room only, the old hero still uses it.
+  expect(change(false).lost).toEqual([{ name: '지팡이 탄', why: '무기에 단 스킬은 한 주인공만 쓸 수 있음' }])
+  expect({ weapons: weaponArms(game), skills: skills() }).toEqual(before)
+
+  const result = change()
+  expect(result).toMatchObject({ copied: ['지팡이 탄'], lost: [] })
+  const { staff, bow } = weaponArms(game).weapons
+  expect([staff.magazine, bow.skill]).toEqual([8, other])
+  expect(listPlayAssets(game).skills.find(({ id }) => id === staff.skill)?.skill).toMatchObject({ character: 'new', name: '지팡이 탄' })
+  step(result.id, 'undo')
+  expect({ weapons: weaponArms(game), skills: skills() }).toEqual(before)
 })
 
 it('makes a copied skill for the height of the new hero, leaving speed, damage and times', () => {

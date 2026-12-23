@@ -334,7 +334,7 @@ export interface PlayerChange {
   /** How many other rooms changed, and those that could not. */
   rooms: number
   skipped: { title: string; why: string }[]
-  /** Skills on the old hero's keys that the new one cannot use, and those copied for it. */
+  /** Skills on the old hero's keys and weapons that the new one cannot use, and those copied for it. */
   lost: { name: string; why: string }[]
   copied: string[]
 }
