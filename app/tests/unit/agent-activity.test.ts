@@ -33,8 +33,6 @@ describe('tool preparation and maker activity', () => {
   })
 
   it.each([
-    ['python3 tools/map/human_check.py /tmp/asset', '사람이 볼 것 정리하는 중'],
-    ['tools/agent/run python3 tools/map/human_check.py /tmp/asset', '사람이 볼 것 정리하는 중'],
     ['python3 tools/map/status.py prepare /tmp/asset', '단계 확인'],
     ['tools/map/gen.sh /tmp/asset design-v1', '그림 AI에 요청하는 중']
   ])('shows the activity for %s and logs the command', (command, activity) => {

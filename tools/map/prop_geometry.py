@@ -1,6 +1,5 @@
-"""Prop settings and canvas-edge coordinates, shared by status validation and final export."""
+"""The settings and canvas-edge coordinates of a finished prop a room uses."""
 import json
-import re
 from math import ceil
 from pathlib import Path
 
@@ -21,36 +20,10 @@ def valid_settings(prop):
             and ("light" not in prop or valid_light_settings(prop["light"])))
 
 
-def valid_light_settings(light, *, allow_custom_range=False):
-    if not isinstance(light, dict) or set(light) != {"color", "range"}:
-        return False
-    color, radius = light["color"], light["range"]
-    return (isinstance(color, str) and color in LIGHT_RULES["lightColors"]
-            and (isinstance(radius, str) and radius in LIGHT_RULES["lightRanges"]
-                 or allow_custom_range and valid_light_radius(radius)))
-
-
-def valid_light_radius(radius):
-    return type(radius) in (int, float) and 0 < radius <= 9_007_199_254_740_991  # JavaScript's Number.MAX_SAFE_INTEGER
-
-
-def valid_light(light):
-    """Match isPropLight in prop.ts when reading a finished prop.json."""
-    if not isinstance(light, dict):
-        return False
-    color, radius, point = (light.get(key) for key in ("color", "radius", "at"))
-    return (isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) is not None
-            and valid_light_radius(radius)
-            and isinstance(point, list) and len(point) == 2
-            and all(type(v) is int or type(v) is float and v.is_integer() for v in point))
-
-
-def prop_light(light, at):
-    """What prop.json stores for a prop that gives off light (roomLightRules.json, same as prop.ts propLight)."""
-    radius = light["range"]
-    if isinstance(radius, str):
-        radius = LIGHT_RULES["lightRanges"][radius]
-    return {"color": LIGHT_RULES["lightColors"][light["color"]], "radius": radius, "at": list(at)}
+def valid_light_settings(light):
+    return (isinstance(light, dict) and set(light) == {"color", "range"}
+            and isinstance(light["color"], str) and light["color"] in LIGHT_RULES["lightColors"]
+            and isinstance(light["range"], str) and light["range"] in LIGHT_RULES["lightRanges"])
 
 
 def canvas(prop):
@@ -59,26 +32,6 @@ def canvas(prop):
     if prop.get("view") == "quarter":
         return ceil((w + h) * tile / 2), ceil((w + h) * tile / 4 + prop["heightAllowance"] * tile)
     return w * tile, (h + prop["heightAllowance"]) * tile
-
-
-def diamond(prop):
-    """Canvas-edge vertices; new quarter props use tile/2, old props retain their fitted guide."""
-    width, height = canvas(prop)
-    cols, rows = prop["footprint"]
-    unit = prop["tileSize"] / 2 if prop.get("view") == "quarter" else min(
-        (width - 2) / (cols + rows), (rows * prop["tileSize"] - 2) * 2 / (cols + rows))
-    bottom = height if prop.get("view") == "quarter" else height - 1
-    x = (width - (cols + rows) * unit) / 2 + rows * unit
-    y = bottom - (cols + rows) * unit / 2
-    return [[x, y], [x + cols * unit, y + cols * unit / 2],
-            [x + (cols - rows) * unit, bottom], [x - rows * unit, y + rows * unit / 2]]
-
-
-def default_placement(prop):
-    w, h = canvas(prop)
-    top = prop["heightAllowance"] * prop["tileSize"]
-    return {"footprint": prop["footprint"], "tileSize": prop["tileSize"], "anchor": [w // 2, h],
-            "collision": {"x": 0, "y": top, "width": w, "height": h - top}}
 
 
 def valid_anchor(prop, point):
@@ -95,66 +48,5 @@ def valid_collision(prop, box):
             and box["x"] + box["width"] <= w and box["y"] + box["height"] <= h)
 
 
-def finished_settings(d, prop):
-    """The prop settings as the last finishing run made it: the finishing screen may have turned the light on or off
-    (`glow`), so the light in the root prop.json counts over the request's setting."""
-    try:
-        output = json.loads((Path(d) / "prop.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return prop
-    if not isinstance(output, dict):
-        return prop
-    rest = {k: v for k, v in prop.items() if k != "light"}
-    light = output.get("light")
-    if not valid_light(light):
-        return rest
-    requested = prop.get("light", {})
-    color = next((key for key, value in LIGHT_RULES["lightColors"].items() if value == light["color"].lower()),
-                 requested.get("color", "warm"))
-    radius = next((key for key, value in LIGHT_RULES["lightRanges"].items() if value == light["radius"]), light["radius"])
-    return {**rest, "light": {"color": color, "range": radius}}
-
-
-def valid_fix(prop, edits):
-    """`glow` turns the light on with new settings or off (None) in the finishing step; `light` moves its point."""
-    if not isinstance(edits, dict):
-        return False
-    glow = edits.get("glow", prop.get("light"))
-    return (bool(edits) and set(edits) <= {"anchor", "collision", "light", "glow"}
-            and ("glow" not in edits or edits["glow"] is None or valid_light_settings(edits["glow"], allow_custom_range=True))
-            and ("light" not in edits or (glow is not None and valid_anchor(prop, edits["light"])))
-            and ("anchor" not in edits or valid_anchor(prop, edits["anchor"]))
-            and ("collision" not in edits or valid_collision(prop, edits["collision"])))
-
-
-def retry_light(settings, carry, current, state, edits):
-    """Keep app-owned fields and the confirmed light before archiving the result."""
-    if carry:
-        source = carry.get("source", {})
-        carry = {key: carry[key] for key in ("anchor", "collision", "light", "glow", "savedLight") if key in carry
-                 and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
-        carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
-    if edits is None:
-        return carry
-    carry = carry or {"source": {}}
-    if isinstance(current, dict):
-        light = current.get("light")
-        if valid_light(light) or "light" in settings or carry.get("glow") or "savedLight" in carry:
-            carry["savedLight"] = light if valid_light(light) else None
-            carry["source"]["savedLight"] = "app"
-    saved_light = carry.get("savedLight")
-    if "glow" in edits:
-        carry.pop("savedLight", None)
-        carry["source"].pop("savedLight", None)
-        if edits["glow"] and valid_light(saved_light) and "light" not in edits:
-            carry["light"] = [int(v) for v in saved_light["at"]]
-            carry["source"]["light"] = "app"
-        if state == "done" and set(edits) == {"glow"}:
-            kept = {key: current.get(key) for key in ("anchor", "collision")} if isinstance(current, dict) else {}
-            if len(kept) != 2 or not valid_fix(settings, {**kept, **edits}):
-                raise ValueError("확정한 프롭의 위치를 읽을 수 없습니다. 마무리 결과를 확인하세요.")
-            carry.update(kept)
-            carry["source"].update({key: "app" for key in kept})
-    elif "light" in edits and valid_light(saved_light):
-        carry["savedLight"] = {**saved_light, "at": edits["light"]}
-    return carry if carry["source"] else None
+def valid_placement(prop, anchor, collision):
+    return valid_anchor(prop, anchor) and valid_collision(prop, collision)

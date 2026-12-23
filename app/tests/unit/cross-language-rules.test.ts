@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ATTEMPT_ID } from '../../src/shared/experiments'
-import { FAILURE_CAUSES, KIND_STEPS, OLD_SPLIT_STEP, PICTURE_STEPS } from '../../src/shared/maker/steps'
+import { FAILURE_CAUSES, KIND_STEPS, OLD_SPLIT_STEP } from '../../src/shared/maker/steps'
 import { TOOL_ARGS } from '../../src/shared/mcpSchemas'
 import { newEffectLayer, newSkill, parseEffect, parseSkill, skillDefinition, TEMPLATES, type EffectBody } from '../../src/shared/playAssets'
 import { ATTACH_MODES, DELIVERY_KINDS, PLAY_LIMITS, PROCEDURAL_STYLES } from '../../src/shared/rules/playRules'
@@ -76,35 +76,24 @@ print(json.dumps([accepts(skill) for skill in json.load(sys.stdin)]))
     expect(cases.map((value) => TOOL_ARGS.save_skill.safeParse({ gameId: 'game', skill: value }).success)).toEqual(expected)
   })
 
-  it('agrees on kind orders, fixes, confirmation checks and picture redo rules', () => {
+  it('agrees on the room steps, their fixes and confirmation checks', () => {
     const maker = python('map', `
 import json
 import status
 
-steps = {}
-for kind, (order, *_) in status.KIND_STEPS.items():
-    steps[kind] = []
-    for step in order:
-        rule = status.STEP_RULES[step]
-        checks = rule.get('kindGates', {}).get(kind, rule.get('gateChecks'))
-        picture = rule.get('pictureChecks', ())
-        if picture == 'picture':
-            picture = status.PICTURE_CHECKS
-        steps[kind].append({
-            'id': step, 'fix': rule.get('fix'), 'localRedo': rule.get('local', False),
-            'confirmChecks': checks, 'reason': rule.get('reasonCheck'),
-            'legacyFail': rule.get('reasonLegacyFail'), 'pictureChecks': sorted(picture),
-        })
+def rules(step):
+    rule = status.STEP_RULES[step]
+    return {'id': step, 'fix': rule.get('fix'), 'localRedo': rule.get('local', False),
+            'confirmChecks': rule.get('kindGates', {}).get('map', rule.get('gateChecks'))}
+
 print(json.dumps({
-    'steps': steps, 'picture': status.KIND_STEPS['character'][1],
+    'steps': [rules(step) for step in status.ROOM_STEPS[0]],
     'retired': status.RETIRED_STEPS, 'causes': status.CAUSES,
 }))
 `)
-    const steps = Object.fromEntries(Object.entries(KIND_STEPS).map(([kind, order]) => [kind, order.map((step) => ({
-      id: step.id, fix: step.fix, localRedo: step.localRedo, confirmChecks: step.confirmChecks ?? null,
-      reason: step.confirmReason?.check ?? null, legacyFail: step.confirmReason?.legacyFail ?? null,
-      pictureChecks: [...(step.failureRedo?.checks ?? [])].sort()
-    }))]))
-    expect(maker).toEqual({ steps, picture: PICTURE_STEPS.map((step) => step.id), retired: [OLD_SPLIT_STEP], causes: FAILURE_CAUSES })
+    const steps = KIND_STEPS.map.map((step) => ({
+      id: step.id, fix: step.fix, localRedo: step.localRedo, confirmChecks: step.confirmChecks ?? null
+    }))
+    expect(maker).toEqual({ steps, retired: [OLD_SPLIT_STEP], causes: FAILURE_CAUSES })
   })
 })

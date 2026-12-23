@@ -27,7 +27,7 @@ def room_request(tmp_path):
     def create(steps=None):
         room = tmp_path / "new_room"
         (room / "requests").mkdir(parents=True)
-        steps = status.KIND_STEPS["map"][0] if steps is None else steps
+        steps = status.ROOM_STEPS[0] if steps is None else steps
         write(room / "spec.json", {"version": 1, "kind": "map", "map": {
             "size": [8, 9], "tileSize": 16, "view": "side", "tilesets": [], "props": [], "description": ""
         }, "criteria": {"palette": {"colors": ["#205020", "#805030"]}}})

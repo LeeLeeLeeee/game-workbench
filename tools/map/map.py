@@ -33,7 +33,7 @@ from material_geometry import valid_settings as valid_material_settings
 from map_walls import (exit_sprites, framed_cells, material_revision, read_wall, reframe_quarter_exits, reframe_top_exits,
                        registered_door_frames,
                        registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
-from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
+from prop_geometry import valid_placement as valid_prop_placement, valid_settings as valid_prop_settings
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
 from top_walls import top_wall_pieces
 
@@ -365,7 +365,7 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False, preserve_legacy
         meta = read_layout(read(name, "prop.json"), name)
         if (not isinstance(meta, dict) or not valid_prop_settings(prop) or prop["tileSize"] != s["tileSize"] or prop.get("view", "side") != s["view"]
                 or meta.get("tileSize") != prop["tileSize"] or meta.get("footprint") != prop["footprint"]
-                or not valid_prop_fix(prop, {"anchor": meta.get("anchor"), "collision": meta.get("collision")})):
+                or not valid_prop_placement(prop, meta.get("anchor"), meta.get("collision"))):
             raise ValueError(f"{name}: 프롭의 크기·시점·기준점을 다시 확인하세요.")
         image = Image.open(read(name, f"{name}.png")).convert("RGBA")
         from prop_geometry import canvas

@@ -60,32 +60,6 @@ def read_json(path):
     return obj
 
 
-def verified_sketch(d, manifest, spec):
-    """The app's 01 reference snapshot, or None for a request without a sketch."""
-    if "sketchSha256" not in spec and "sketchRefSha256" not in manifest:
-        return None
-    digest = manifest.get("sketchRefSha256")
-    message = "내 그림 첨부가 없거나 내용이 바뀌었습니다. "
-    if (Path(d) / "status.json").exists():
-        message += "requests/manifest.json의 sketchRefSha256과 일치하는 PNG를 sketch-ref.png로 복원하세요."
-    else:
-        message += "앱에서 요청을 다시 저장하세요."
-    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest != spec.get("sketchSha256"):
-        raise Stop(message)
-    path = Path(d) / "sketch-ref.png"
-    try:
-        if path.is_symlink() or not path.is_file():
-            raise Stop(message)
-        with path.open("rb") as image:
-            limit = 1024 * 1024
-            content = image.read(limit + 1)
-    except OSError as e:
-        raise Stop(message) from e
-    if not content or len(content) > limit or hashlib.sha256(content).hexdigest() != digest:
-        raise Stop(message)
-    return path
-
-
 def valid_room_doodle_ref(ref):
     if not isinstance(ref, dict):
         return False

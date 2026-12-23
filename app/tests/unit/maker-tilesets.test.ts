@@ -45,11 +45,12 @@ describe('tileset masks, atlas order and reference island', () => {
     })
   })
 
-  it.each<[16 | 47, CameraView, number]>([[16, 'side', 8], [47, 'top-down', 16], [16, 'quarter', 16], [47, 'quarter', 32]])('shares %i/%s/%ipx geometry and mask lookup with Python', (layout, view, tileSize) => {
+  it.each<[16 | 47, CameraView, number, [number, number]]>([[16, 'side', 8, [104, 104]], [47, 'top-down', 16, [224, 224]], [16, 'quarter', 16, [208, 104]], [47, 'quarter', 32, [448, 224]]])('shares %i/%s/%ipx geometry and mask lookup with Python', (layout, view, tileSize, canvas) => {
     const settings = { ...SETTINGS, layout, view, tileSize }
-    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; s=json.load(sys.stdin); print(json.dumps([t.canvas(s), t.tile_size(s), t.entries(s)]))'], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8' })
+    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; s=json.load(sys.stdin); print(json.dumps([t.tile_size(s), t.entries(s)]))'], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
-    expect(JSON.parse(python.stdout)).toEqual([tilesetCanvas(settings), tileDimensions(settings), tileEntries(settings)])
+    expect(JSON.parse(python.stdout)).toEqual([tileDimensions(settings), tileEntries(settings)])
+    expect(tilesetCanvas(settings)).toEqual(canvas)
   })
 
   it('clips diamond corners and keeps the derived grid', () => {

@@ -20,7 +20,7 @@ import status
 from request_check import spec_matches
 from conftest import PROP_FIXTURE, read
 from layer47.cases import baseline_cases, cover, draw, expected_cases, inputs, motion_cases, pair
-from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render_ground, render_preview, valid_fix, valid_layout, valid_settings
+from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_position, position, render_ground, render_preview, valid_fix, valid_layout, valid_settings
 from map_walls import exit_sprites, piece_for, wall_sprites
 from tileset_geometry import RULES, entries, tile_mask, tile_size
 
@@ -47,7 +47,7 @@ def map_dir(tmp_path):
     status.write_json_atomic(d / "spec.json", spec)
     manifest = read(d / "requests/manifest.json")
     manifest.update(char="village", specSha256=status.sha256(d / "spec.json"), view="side")
-    manifest["steps"] = [{"id": step, "file": f"requests/{step}.md", "outDir": step, "gate": step != "02-pixel"} for step in status.KIND_STEPS["map"][0]]
+    manifest["steps"] = [{"id": step, "file": f"requests/{step}.md", "outDir": step, "gate": step != "02-pixel"} for step in status.ROOM_STEPS[0]]
     status.write_json_atomic(d / "requests/manifest.json", manifest)
     status.write_json_atomic(d / "decisions.json", {"version": 1, "char": "village", "decisions": []})
     return d
@@ -335,8 +335,16 @@ def test_mixed_room_records_the_hand_edited_registered_tileset_hash(map_dir):
     ])
 
 
+def default_placement(prop):
+    from prop_geometry import canvas
+    w, h = canvas(prop)
+    top = prop["heightAllowance"] * prop["tileSize"]
+    return {"footprint": prop["footprint"], "tileSize": prop["tileSize"], "anchor": [w // 2, h],
+            "collision": {"x": 0, "y": top, "width": w, "height": h - top}}
+
+
 def finished_prop(d, view="side"):
-    from prop_geometry import canvas, default_placement
+    from prop_geometry import canvas
     path = d.parent / "tree"
     path.mkdir()
     prop = {"footprint": [1, 1], "heightAllowance": 1, "tileSize": 16, "view": view, "shadow": False}
@@ -558,6 +566,11 @@ def test_colour_map_has_exactly_one_opaque_palette_pixel_per_tile(view):
 @pytest.mark.parametrize("s", [{**SETTINGS, "size": [7, 8]}, {**SETTINGS, "size": [8, 129]}, {**SETTINGS, "size": [True, 8]}, {**SETTINGS, "view": "quarter", "tileSize": 15}, {**SETTINGS, "tilesets": ["../bad"]}, {**SETTINGS, "props": ["tree", "tree"]}])
 def test_invalid_settings_are_refused(s):
     assert not valid_settings(s)
+
+
+def corner_mask(terrain, x, y, upper):
+    # P6 corners are NW=1 NE=2 SE=4 SW=8, around the corner at x,y.
+    return sum(bit for dx, dy, bit in ((-1, -1, 1), (0, -1, 2), (0, 0, 4), (-1, 0, 8)) if geom.cell(terrain, x + dx, y + dy) == upper)
 
 
 def test_blob_and_dual_grid_masks_follow_p6():
@@ -1625,7 +1638,7 @@ def test_quarter_conversion_uses_only_a_matching_preview_box(map_dir, monkeypatc
 @pytest.mark.parametrize("view", ["side", "top-down", "quarter"])
 @pytest.mark.parametrize("footprint", [[1, 1], [2, 1], [2, 2], [3, 2]])
 def test_prop_footprint_covers_exactly_its_whole_map_cells(view, footprint):
-    from prop_geometry import canvas as prop_canvas, default_placement
+    from prop_geometry import canvas as prop_canvas
     s = {**SETTINGS, "view": view}
     prop = {"tileSize": 16, "view": view, "footprint": footprint, "heightAllowance": 1, "shadow": False}
     fw, fh = footprint
