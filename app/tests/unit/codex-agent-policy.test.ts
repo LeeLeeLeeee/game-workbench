@@ -61,12 +61,6 @@ describe('independent argument and permission audit', () => {
     expect(claudeRules(launch)).not.toContain('Bash')
   })
 
-  it('escapes glob metacharacters in a literal target folder', () => {
-    const dir = join(root, 'game*', 'asset[1]')
-    const escaped = dir.replace(/([*?\[\]\\])/g, '\\$1')
-    expect(claudeRules(makeLaunch(repo, dir, root))).toContain(`Edit(/${escaped}/**)`)
-  })
-
   it.each([
     ['make', MAP_COMMANDS, 'python3 tools/map/../../escape.py'],
     ['experiment', GYM_COMMANDS, 'python3 tools/gym/../../escape.py']

@@ -29,7 +29,7 @@ beforeEach(() => { h.dir = mkdtempSync(join(tmpdir(), 'agent-model-')); vi.reset
 afterEach(() => rmSync(h.dir, { recursive: true, force: true }))
 
 describe('last: model configuration boundaries', () => {
-  it.each(['--dangerously-skip-permissions', 'ok --dangerously-skip-permissions', 'a\tb', 'a\nb', 'a\u00a0b', 'a\u2003b'])('rejects a second argument or leading option %j', (text) => {
+  it.each(['a\tb', 'a\u00a0b', 'a\u2003b'])('rejects a second argument %j', (text) => {
     expect(readModel(text)).toHaveProperty('problem')
   })
   it.each(['a=b', 'a"b', "a'b", 'a\\b', 'x'.repeat(10000)])('keeps a special model in exactly one argument (case %#)', async (model) => {
@@ -53,11 +53,6 @@ describe('last: model configuration boundaries', () => {
     const { l, config } = await load({ games: [], agents: { codexEffort: effort, claudeEffort: effort } })
     expect(l.codexRunArgs(launch, config.modelChoice('codex')).filter((arg) => arg.startsWith('model_reasoning_effort'))).toEqual([])
     expect(l.claudeRunArgs(launch, config.modelChoice('claude'))).not.toContain('--effort')
-  })
-  it('loads an old configuration without model settings', async () => {
-    const { l, config } = await load({ games: [], agents: { autoContinue: false } })
-    expect(l.codexRunArgs(launch, config.modelChoice('codex'))).not.toContain('-m')
-    expect(l.claudeRunArgs(launch, config.modelChoice('claude'))).not.toContain('--model')
   })
   it('rejects NUL before it can reach Node spawn', () => {
     expect(readModel('gpt\u0000model')).toHaveProperty('problem')

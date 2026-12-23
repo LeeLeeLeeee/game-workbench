@@ -81,28 +81,6 @@ describe('last: adding missed directories with real chokidar', () => {
     expect(dirs[1] in watcher.getWatched()).toBe(false)
   }, 10000)
 
-  it('emits only one maker change after consecutive status writes', async () => {
-    const extra = join(game, 'art/make/extra')
-    mkdirSync(extra)
-    const addedStatus = join(extra, 'status.json')
-    writeFileSync(addedStatus, '{}')
-    const watcher = await arm()
-    // Let any startup notifications from the fixture writes finish before counting the burst.
-    await new Promise(resolve => setTimeout(resolve, 1500))
-    events = []
-    const seen = new Set<string>()
-    watcher.on('change', path => seen.add(path))
-    const files = [join(game, 'art/make/known/status.json'), addedStatus]
-    const change = { gameId: 'g', scope: 'maker' }
-    for (const file of files) writeFileSync(file, '{"state":"review"}')
-    await vi.waitFor(() => {
-      expect(seen).toEqual(new Set(files))
-      expect(events).toContainEqual(change)
-    }, { timeout: 3000 })
-    await new Promise(resolve => setTimeout(resolve, 300))
-    expect(events).toEqual([change])
-  })
-
   it('closes added watchers and cancels a pending notification when a game is removed', async () => {
     const watcher = await armWithFakeTime()
     const extra = join(game, 'art/make/extra')

@@ -20,8 +20,8 @@ describe('maker asset management', () => {
   it('persists a Korean display name without changing production files or the folder ID', () => {
     const before = ['spec.json', 'status.json'].map((file) => readFileSync(join(dir(), file), 'utf8'))
     expect(makeDisplayName(game, 'test_hero')).toBe('test_hero')
-    expect(renameMake(game, 'test_hero', '  숲의 기사  ')).toEqual({ ok: true })
-    expect(makeDisplayName(game, 'test_hero')).toBe('숲의 기사')
+    expect(renameMake(game, 'test_hero', '  숲의 기사 !@#$()[]  ')).toEqual({ ok: true })
+    expect(makeDisplayName(game, 'test_hero')).toBe('숲의 기사 !@#$()[]')
     expect(['spec.json', 'status.json'].map((file) => readFileSync(join(dir(), file), 'utf8'))).toEqual(before)
   })
 
@@ -84,7 +84,7 @@ describe('maker asset management', () => {
     })
   })
 
-  it.each([' ', 'a'.repeat(81), '두\n줄', '\u0000'])('refuses invalid display names: %j', (name) => {
+  it.each(['', ' ', 'a'.repeat(81), '두\n줄', '\u0000'])('refuses invalid display names: %j', (name) => {
     expect(renameMake(game, 'test_hero', name).ok).toBe(false)
     expect(existsSync(join(dir(), '_display.json'))).toBe(false)
   })

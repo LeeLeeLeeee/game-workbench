@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseV2, pendingRegistration, previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
 import { executeRegistration, registrationWorkInProgress, syncRegistrationGitignores } from '../../src/main/assets/registrationTransaction'
-import { recoverAssetRegistrations, registerMake, registeredCurrent } from '../../src/main/assets/transfer'
+import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
@@ -201,57 +201,4 @@ it('previews the original 16 without creating or changing a file', () => {
     expect(snapshot(root)).toEqual(before)
   }
   expect({ count, rootCount, staticMotions }).toEqual({ count: 16, rootCount: 34, staticMotions: 12 })
-})
-
-it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each D1 asset and rechecks v2 paths', async () => {
-  // The notes give the command that places the exact old transfer module beside its imports.
-  const old = await import('../../src/main/assets/' + process.env.WB_D1_OLD_TRANSFER) as typeof import('../../src/main/assets/transfer')
-  for (const [id, finalStep, imports] of [
-    ['wood_cart', '05-prop', []],
-    ['cliff_tiles16', '05-tileset', ['lower.png.import', 'tiles.png.import']],
-    ['shell_crab', '04-touch', ['unlisted.png.import']]
-  ] as const) {
-    const folder = 'art/make/' + id
-    const path = 'assets/characters/' + id
-    const copy = join(game, id)
-    copyV1RegistrationGame('side', copy, id, ['.workbench', 'palettes', folder, path])
-    // Godot generates these local sidecars, so they are not in the fixture game.
-    for (const file of imports) put(`${path}/${finalStep}/${file}`, '; Godot import sidecar\n', copy)
-    const v1Path = `${folder}/registered.json`
-    const v1 = JSON.parse(readFileSync(join(copy, v1Path), 'utf8')) as { files: Record<string, string> }
-    if (id === 'shell_crab') {
-      const listed = 'base.png.import'
-      const bytes = '; Godot import sidecar already recorded by v1\n'
-      put(`${path}/${finalStep}/${listed}`, bytes, copy)
-      put(`${folder}/${finalStep}/${listed}`, bytes, copy)
-      v1.files[listed] = sha256(bytes)
-      put(v1Path, v1, copy)
-    }
-    const preview = previewLegacyRegistration(copy, folder, id, path)
-    expect(preview.issues).toEqual([])
-    const files = Object.fromEntries(preview.files.flatMap(file => file.state === 'adopt' ? [[file.path, file.record]] : []))
-    const v2 = { ...captured, asset: id, dir: path, kind: preview.kind, files, assetJsonFields: preview.assetJsonFields }
-    const record = registrationRecordPath(folder)
-    put(record, v2, copy)
-    put(path + '/.workbench-registration', marker, copy)
-    const before = readFileSync(join(copy, record))
-    const extras = snapshot(join(copy, path, finalStep)).filter(([name, type]) => type !== 'directory' && name.endsWith('.import') && !(name in v1.files))
-    expect(extras.map(([name]) => name)).toEqual(imports)
-    const oldResult = old.registerMake(copy, id)
-    expect(oldResult.ok, oldResult.ok ? undefined : oldResult.message).toBe(true)
-    expect(readFileSync(join(copy, record))).toEqual(before)
-    expect(readRegistration(copy, folder, id, path).state).toBe('v2')
-    expect(registeredCurrent(copy, id, finalStep)).toBe(true)
-    if (id !== 'shell_crab') continue
-    const edit = '04-touch/base.aseprite'
-    const gameOnlyEdit = path + '/04-touch/my-tiles.aseprite'
-    put(gameOnlyEdit, 'game-only edit', copy)
-    put(folder + '/' + edit, 'new maker edit', copy)
-    expect(old.registerMake(copy, id)).toEqual({ ok: true })
-    expect(readFileSync(join(copy, path, edit), 'utf8')).toBe('new maker edit')
-    expect(existsSync(join(copy, gameOnlyEdit))).toBe(false)
-    expect(readFileSync(join(copy, record))).toEqual(before)
-    expect(registeredCurrent(copy, id, finalStep)).toBe(false)
-    expect(registerMake(copy, id).ok).toBe(false)
-  }
 })

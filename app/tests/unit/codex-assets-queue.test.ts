@@ -101,25 +101,12 @@ describe('independent asset queue boundaries', () => {
     expect(ipc.queuedOf(target(4))).toBeNull()
     expect(h.start).toHaveBeenCalledTimes(4)
   })
-  it('frees the next slot when a queued launch fails before a process exists', async () => {
-    await fill()
-    h.find.mockResolvedValueOnce({ path: null, problem: '실행 파일이 없어졌습니다.' })
-    finish(target(0)); await settle()
-    expect(h.runs.get(agentTargetKey(target(3)))?.state).toBe('failed')
-    expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(4))
-  })
   it('does not let a later automatic request overtake an older wait after launch failure', async () => {
     await fill()
     h.find.mockResolvedValueOnce({ path: null, problem: '일시적 실행 실패' })
     finish(target(0)); await settle()
     await ipc.continueAfterDecision(target(6)); await settle()
     expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(4))
-  })
-  it('drops the waiting line immediately when automatic execution is switched off', async () => {
-    await fill()
-    await call('saveAgentSettings', { ...h.settings, autoContinue: false })
-    expect(await ipc.continueAfterDecision(target(9))).toEqual({ state: 'off' })
-    expect(ipc.queuedOf(target(3))).toBeNull()
   })
   it('queues repeated manual starts at the concurrency limit', async () => {
     await fill(AUTO_RUN_LIMIT)

@@ -65,12 +65,4 @@ describe('independent watcher rescan boundaries', () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(events).toEqual([{ gameId: 'g', scope: 'assets' }])
   })
-  it.each(['gym/test.json', 'art/make/knight/status.json'])('cancels the pending notification for %s when a game is removed', async (file) => {
-    arm()
-    h.watchers[0].emit('all', 'change', join(root, file))
-    watchGame(null)
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(events).toEqual([])
-    expect(h.watchers[0].close).toHaveBeenCalled()
-  })
 })

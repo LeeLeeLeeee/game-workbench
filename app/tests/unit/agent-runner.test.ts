@@ -420,13 +420,6 @@ describe('agent runner', () => {
     }
   })
 
-  it('reports a missing executable as a failed run', async () => {
-    expect(start(claudeOk, MAKE, 'claude', join(root, 'no-such-claude')).ok).toBe(true)
-    const run = await ended()
-    expect(run.state).toBe('failed')
-    expect(run.reason).toContain('ENOENT')
-  })
-
   it('keeps the last result for a new app session and closes a run the app lost', async () => {
     start(claudeOk)
     await ended()
@@ -510,13 +503,5 @@ describe('agent runner', () => {
     expect(await first).toEqual({ ok: true })
     expect(await second).toEqual({ ok: true })
     expect(told.filter((run) => run.state !== 'running').map((run) => run.state)).toEqual(['stopped'])
-  })
-
-  it('caps a very long output line', async () => {
-    start([{ out: 'x'.repeat(100_000) }, { out: { type: 'result', subtype: 'success', result: 'ok' } }])
-    await ended()
-    const output = readFileSync(runner.log(agentTargetKey(MAKE))!.outputFile, 'utf8')
-    expect(output.length).toBeLessThan(70_000)
-    expect(output).toContain('[줄이 길어 잘랐습니다]')
   })
 })

@@ -16,7 +16,7 @@ const goblin = (): CharacterSpec => legacyCharacterSpec('goblin_sword', AT, 'sma
 const criteria = (patch: Partial<Criteria>): Criteria => ({ ...goblin().criteria, ...patch })
 
 describe('newSpec', () => {
-  it.each(['Goblin', 'g', '_presets', '1goblin', 'goblin-sword', 'a'.repeat(33)])('refuses the name %s', (name) => {
+  it.each(['', ' ', '한글', 'two words', 'Goblin', 'g', '_presets', '1goblin', 'goblin-sword', 'a'.repeat(33)])('refuses the name %s', (name) => {
     const r = newSpec(name, { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '방' } }, AT)
     expect(r.ok ? null : r.problems[0].field).toBe('char')
   })
