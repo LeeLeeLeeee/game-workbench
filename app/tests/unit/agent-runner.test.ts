@@ -1,6 +1,7 @@
 // The runner with a fake agent script (tests/unit/fixtures/agents/fake-agent.mjs): never the real claude / codex.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -469,9 +470,9 @@ describe('agent runner', () => {
     start(claudeOk)
     await ended()
     // Ignores SIGTERM, so it ends at the SIGKILL after the grace, while the reads below go on.
-    const sleeper = spawn('sh', ['-c', 'trap "" TERM; sleep 30'], { detached: true, stdio: 'ignore' })
+    const sleeper = spawn('sh', ['-c', 'trap "" TERM; echo ready; sleep 30'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
     const pid = sleeper.pid!
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await once(sleeper.stdout, 'data')
     const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
     const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
     const runFile = join(folder, readdirSync(folder)[0], 'run.json')
@@ -494,9 +495,9 @@ describe('agent runner', () => {
   it('tells one end when a run from an earlier session is stopped twice at once', async () => {
     start(claudeOk)
     await ended()
-    const sleeper = spawn('sh', ['-c', 'trap "" TERM; sleep 30'], { detached: true, stdio: 'ignore' })
+    const sleeper = spawn('sh', ['-c', 'trap "" TERM; echo ready; sleep 30'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
     const pid = sleeper.pid!
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await once(sleeper.stdout, 'data')
     const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
     const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
     const runFile = join(folder, readdirSync(folder)[0], 'run.json')
