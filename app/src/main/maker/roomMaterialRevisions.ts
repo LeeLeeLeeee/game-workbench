@@ -17,7 +17,7 @@ import { resolveInside } from '../infra/pathGuard'
 import { makeDisplayName } from './management'
 import { createMakeStore } from './store'
 
-type RoomProps = Partial<Pick<MapV2, 'props' | 'exits'>>
+type RoomProps = Partial<Pick<MapV2, 'props' | 'exits' | 'pictures'>>
 type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'> & RoomProps & Partial<Pick<MapV2, 'view' | 'terrains'>> & { heightFaces?: string }
 type Revisions = Record<string, string | null>
 export interface RoomMaterialRevisions { tilesets: Revisions; wallSets: Revisions; materials?: Revisions; propLights?: Revisions }
@@ -70,7 +70,8 @@ export function roomPropSource(game: string, name: string, store: ReturnType<typ
 
 export function roomPropNames(map: RoomProps): Set<string> {
   return new Set([...(map.props ?? []).map(({ name }) => name), ...(map.exits ?? []).flatMap(({ frame, openFrame, lockedFrame }) =>
-    [frame, openFrame, lockedFrame].filter((name): name is string => name !== undefined))])
+    [frame, openFrame, lockedFrame].filter((name): name is string => name !== undefined)),
+  ...(map.pictures ?? []).flatMap(({ prop }) => prop ? [prop] : [])])
 }
 
 export function roomTerrainMaterialNames(room: Pick<RoomMaterials, 'terrains'>): Set<string> {

@@ -1,0 +1,109 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { readBackgrounds, readLibraryView, readNotices } from '../../src/main/aixel/library'
+import { planAixelImport } from '../../src/main/assets/aixelImport'
+import { readAixelBundle } from '../../src/main/assets/aixelBundle'
+import { importRoomBackground } from '../../src/main/maker/roomBackground'
+import { createBlankRoom, importRoomPicture, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { mapCanvas } from '../../src/shared/maker/map'
+import { publishAixelBundle } from '../fixtures/aixel-publish'
+import { placementPath } from '../fixtures/rooms'
+
+const MINE = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222'
+let root: string, game: string, library: string, room: string
+const png = (width: number, height: number, color: (x: number, y: number) => number[] = () => [90, 120, 60, 255]): Buffer => {
+  const image = new PNG({ width, height })
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) image.data.set(color(x, y), (y * width + x) * 4)
+  return PNG.sync.write(image)
+}
+const send = (assetId: string, gameId: string, picture = png(640, 200), asset: object = { version: 1, kind: 'background' }) =>
+  publishAixelBundle(join(library, 'exports', assetId), 'lib', { assetId, kind: 'background', name: '숲 배경', profile: { gameId, version: 1 } },
+    { 'asset.json': Buffer.from(JSON.stringify(asset)), 'background.png': picture })
+const entry = () => ({ id: 'mine', path: game, aixelLibrary: library })
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'wb-room-pictures-'))
+  game = join(root, 'game')
+  library = join(root, 'library')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  mkdirSync(library)
+  writeFileSync(join(game, 'project.godot'), '')
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null }))
+  mkdirSync(join(game, 'assets/characters'), { recursive: true })
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: '작업실', createdAt: '2026-12-23T00:00:00.000Z' }))
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [40, 20] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  room = made.room
+})
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+it('W159: copies a background sent for this game into the room, byte for byte', () => {
+  const picture = png(640, 200, (x) => [x % 256, 3, 4, x % 9 ? 255 : 3])
+  send(MINE, 'mine', picture)
+  send(OTHER, 'other')
+  expect(readBackgrounds(entry()).map(({ source }) => source.assetId)).toEqual([MINE])
+  const placed = importRoomBackground(entry(), room, MINE)
+  expect(placed).toMatchObject({ ok: true, picture: { id: 'background', file: 'pictures/background.png', at: [0, 0], layer: 'back', order: 0, lit: true } })
+  expect(readFileSync(join(dirname(placementPath(game, room)), 'pictures/background.png'))).toEqual(picture)
+  expect(importRoomBackground(entry(), room, MINE)).toMatchObject({ ok: true, picture: { id: 'background-2' } })
+  expect(importRoomBackground(entry(), room, OTHER)).toMatchObject({ ok: false, message: expect.stringContaining('찾을 수 없습니다') })
+})
+
+it('W159: a background is not an asset to import, so the list and its count leave it out', () => {
+  send(MINE, 'mine')
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'mine' })).toMatchObject({ state: 'ready', entries: [] })
+  expect(readNotices(entry())).toMatchObject({ fresh: 0, newVersions: [] })
+  expect(JSON.stringify(planAixelImport(join(library, 'exports', MINE), game))).toContain('방 그림')
+})
+
+it('W159: refuses a background whose files do not match their record', () => {
+  const folder = join(library, 'exports', MINE)
+  send(MINE, 'mine', png(4, 4), { version: 1, kind: 'prop' })
+  expect(() => readAixelBundle(folder)).toThrow('배경 종류')
+  send(MINE, 'mine', Buffer.from('not a picture'))
+  expect(() => readAixelBundle(folder)).toThrow('PNG')
+  send(MINE, 'mine')
+  writeFileSync(join(folder, 'background.png'), png(640, 201))
+  expect(() => readAixelBundle(folder)).toThrow('SHA-256')
+  expect(importRoomBackground(entry(), room, MINE)).toMatchObject({ ok: false })
+})
+
+it('W159: places the whole design so that the part under the floor stays on the floor', () => {
+  const folder = join(game, 'art/make', room)
+  const design = (width: number, height: number, box: number[]) => {
+    mkdirSync(join(folder, '01-design'), { recursive: true })
+    mkdirSync(join(folder, '02-pixel'), { recursive: true })
+    writeFileSync(join(folder, '01-design/design.png'), png(width, height))
+    writeFileSync(join(folder, '02-pixel/terrain.json'), JSON.stringify({ designBox: [...box, width, height] }))
+    const status = JSON.parse(readFileSync(join(folder, 'status.json'), 'utf8')) as { steps: Record<string, object> }
+    status.steps['01-design'] = { state: 'done', attempt: 1, startedAt: '2026-12-23T00:00:00.000Z', endedAt: '2026-12-23T00:00:00.000Z',
+      handled: [], outputs: [{ file: '01-design/design.png', label: '디자인' }], candidates: [], checks: [], message: null }
+    writeFileSync(join(folder, 'status.json'), JSON.stringify(status))
+  }
+  const [width, height] = mapCanvas(openRoom(game, room).placement)
+  expect([width, height]).toEqual([640, 320])
+  design(1600, 1000, [160, 100, 1280, 640])
+  expect(importRoomPicture(game, room, 'concept')).toMatchObject({ ok: true,
+    picture: { id: 'concept', at: [-80, -50], display: 'smooth', resolution: 2, lit: true }, image: { image: { width: 1600, height: 1000 } } })
+  // A design smaller than the room is enlarged in the copy.
+  design(400, 250, [40, 25, 320, 160])
+  const small = importRoomPicture(game, room, 'concept')
+  expect(small).toMatchObject({ ok: true, picture: { id: 'concept-2', at: [-80, -50] }, image: { image: { width: 800, height: 500 } } })
+  expect(small.ok && small.picture).not.toHaveProperty('resolution')
+  // The design cut to the floor stays as it was.
+  expect(importRoomPicture(game, room, null)).toMatchObject({ ok: true, picture: { id: 'design-background', at: [0, 0] }, image: { image: { width, height } } })
+})
+
+it('W159: a cut that leaves its picture is reported and keeps the room from going into the game', () => {
+  send(MINE, 'mine')
+  const placed = importRoomBackground(entry(), room, MINE)
+  if (!placed.ok) throw new Error(placed.message)
+  const opened = openRoom(game, room)
+  const saved = saveRoom(game, room, '99999999-9999-4999-8999-999999999999', opened.revision,
+    { ...opened.placement, pictures: [{ ...placed.picture, crop: [600, 0, 41, 10] }] }, false)
+  expect(saved).toMatchObject({ ok: true })
+  expect(openRoom(game, room)).toMatchObject({ warnings: [expect.stringContaining('그림 밖')] })
+})

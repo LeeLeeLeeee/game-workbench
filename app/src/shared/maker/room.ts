@@ -4,7 +4,7 @@ import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
 import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, quarterBoxPositions, writeMapOutput, type MapExit, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
-import type { CollisionBox, ExitFrameFields, PropLight } from './prop'
+import type { CollisionBox, ExitFrameFields, PropLight, PropState } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
 import type { RoomResizeChange, RoomResizeReceipt } from './roomResize'
@@ -27,6 +27,8 @@ export type RoomPlacement = EditableMap & {
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set (W93), chosen by the wall an exit stands in. */
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
+  /** The looks it can change to in play whose pictures are there (W159). */
+  states?: PropState[]
   exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor'
   exitWallHeight?: ExitFrameFields['exitWallHeight']; doorSetLockRemoved?: boolean }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
@@ -40,6 +42,11 @@ export interface RoomActorImage extends RoomItemImage {
 }
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
 export interface RoomPictureImage { image: RoomImage; hash: string }
+/** A picture sent from aixel for rooms; `path` is its PNG. */
+export interface RoomBackground { assetId: string; name: string; path: string }
+/** Where a new room picture comes from: a chosen file, the design cut to the room, the whole design, an aixel background,
+ * or a prop of the game with flowing layers. */
+export type RoomPictureFrom = 'design' | 'concept' | { background: string } | { prop: string }
 export type RoomPictureImport = { ok: true; picture: import('./map').MapPicture; image: RoomPictureImage; addonOutdated: boolean } |
   { ok: false; message: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
@@ -177,6 +184,8 @@ export interface RoomSnapshot {
   unlinked: string[]
   tilesetReviews: string[]
   props: Record<string, RoomPropImage>
+  /** The game's props this room cannot use, and why in words for the screen. Door frames are left out. */
+  unusableProps?: Record<string, { displayName?: string; why: string; image: RoomImage }>
   actors: Record<string, RoomActorImage>
   items?: Record<string, RoomItemImage>
   wallSets: RoomWallSets
@@ -186,6 +195,8 @@ export interface RoomSnapshot {
   scene: RoomScene | null
   sceneCurrent: boolean
   viewport: Point
+  /** What the game shows where the room draws nothing (project.godot's default clear color). */
+  clearColor?: string
   warnings: string[]
   drafts: string[]
   resizeHistory?: RoomResizeReceipt[]
@@ -239,6 +250,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
     map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass]
   // Rooms at the default brightness keep the layout key their scenes were made with.
   if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
+  if (map.backdrop) layout.push({ backdrop: map.backdrop })
   if (map.rest) layout.push({ rest: map.rest })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })

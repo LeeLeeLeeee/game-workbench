@@ -164,6 +164,69 @@ it('defaults to the installed prop group when its first cut was edited, then rep
   expect(readdirSync(originals).some(file => readFileSync(join(originals, file)).equals(edited))).toBe(true)
 })
 
+const stateProp = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 } }
+const states = (...names: string[]) => ({ states: Object.fromEntries(names.map(name => [name, { file: `states/${name}.png` }])) })
+
+it('W159 H1: installs the state pictures of a prop and takes a new version of them', () => {
+  publish('prop', 1, { 'prop.json': data({ ...stateProp, ...states('open', 'broken') }), 'prop.png': image(32, 16),
+    'states/open.png': image(32, 16, 60), 'states/broken.png': image(32, 16, 90) })
+  expect(planAixelImport(bundle, game).bundleSummary?.detail).toBe('소품 바닥 2×1칸 · 그림 32×16px · 상태 그림 2')
+  const dir = join(game, importAixelBundle(bundle, game).dir)
+  expect(read(join(dir, 'prop.json'))).toEqual({ ...stateProp, ...states('open', 'broken') })
+  expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 60))
+
+  const placed = (to: 'open' | 'flipped') => roomResources(game, { view: 'side', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [{ name: basename(dir), x: 0, y: 0, change: { to } }], actors: [] }, [])
+  expect(placed('open').props[basename(dir)].states).toEqual(['open', 'broken'])
+  expect(placed('open').warnings).toEqual([])
+  expect(placed('flipped').warnings).toEqual(['작은 그림에 뒤집힌 그림이 없습니다. 게임에서는 원래 그림으로 보입니다.'])
+
+  // One picture changed, the other no longer sent.
+  rmSync(join(bundle, 'states/broken.png'))
+  publish('prop', 2, { 'prop.json': data({ ...stateProp, ...states('open') }), 'prop.png': image(32, 16), 'states/open.png': image(32, 16, 61) })
+  expect(apply()).toMatchObject({ status: 'updated', from: 1, to: 2, received: ['states/open.png', 'states/broken.png 지움', 'prop.json'] })
+  expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 61))
+  expect(existsSync(join(dir, 'states/broken.png'))).toBe(false)
+
+  // A state picture edited in the game stays, with the rest of the prop, until the person takes the bundle.
+  writeFileSync(join(dir, 'states/open.png'), image(32, 16, 200))
+  publish('prop', 3, { 'prop.json': data({ ...stateProp, ...states('open') }), 'prop.png': image(32, 16, 33), 'states/open.png': image(32, 16, 62) })
+  const [choice] = planAixelImport(bundle, game).choices
+  expect(choice).toMatchObject({ kind: 'file', propLayers: { firstCutEdited: false, deletedLayers: 0, states: true } })
+  expect(apply()).toMatchObject({ status: 'kept-installed', kept: ['게임에서 고친 소품 그림이나 정보가 있어 게임 쪽을 유지했습니다'] })
+  expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 200))
+  expect(apply({ [choice.id]: { kind: 'file', pick: 'take-bundle' } })).toMatchObject({ status: 'updated', to: 3 })
+  expect(readFileSync(join(dir, 'states/open.png'))).toEqual(image(32, 16, 62))
+})
+
+it('W159: says why a prop made for another cell size cannot be used in a room', () => {
+  publish('prop', 1, { 'prop.json': data(stateProp), 'prop.png': image(32, 16) })
+  const name = basename(importAixelBundle(bundle, game).dir)
+  const room = (tileSize: number) => roomResources(game, { view: 'side', size: [4, 4], tileSize, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [], actors: [] }, [])
+  expect(room(16)).toMatchObject({ props: { [name]: {} }, unusableProps: {} })
+  expect(room(32).props).toEqual({})
+  expect(room(32).unusableProps).toMatchObject({ [name]: { displayName: '작은 그림', why: '한 칸 16px 소품 · 이 방은 32px', image: { width: 32, height: 16 } } })
+})
+
+it('W159 H1: refuses state pictures with layers or a door frame, of another size, or written otherwise', () => {
+  const refused = (json: object, extra: Record<string, Buffer> = {}) => {
+    publish('prop', 1, { 'prop.json': data(json), 'prop.png': image(32, 16), 'states/open.png': image(32, 16, 60), ...extra })
+    expect(planAixelImport(bundle, game).status, JSON.stringify(json)).toBe('blocked')
+  }
+  refused({ ...stateProp, layers: 1, ...states('open') }, layeredOutputs())
+  refused({ ...stateProp, footprint: [1, 1], exitFrame: true, ...states('open') })
+  refused({ ...stateProp, ...states('open') }, { 'states/open.png': image(32, 17) })
+  for (const value of [{}, [], { closed: { file: 'states/closed.png' } }, { open: 'states/open.png' }, { open: { file: 'open.png' } },
+    { open: { file: 'states/open.png', frames: 2 } }, { open: { file: 'states/open.png' }, broken: { file: 'states/broken.png' } }]) {
+    refused({ ...stateProp, states: value })
+  }
+  publish('prop', 1, { 'prop.json': data({ ...stateProp, ...states('open') }), 'prop.png': image(32, 16), 'states/open.png': image(32, 16, 60) })
+  expect(planAixelImport(bundle, game).status).toBe('first-install')
+  writeFileSync(join(bundle, 'states/open.png'), image(32, 16, 61))
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+})
+
 it('marks a registered prop as animated in the room palette when it gains layers', () => {
   const { layers: _layers, ...staticProp } = layerProp
   publish('prop', 1, { 'prop.json': data(staticProp), 'prop.png': image(32, 16) })

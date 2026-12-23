@@ -135,7 +135,7 @@ function doorAt(placement: RoomPlacement, end: GameMapEnd, reserved: string[]): 
     if (y === undefined) continue
     let number = 1
     while (placement.exits.some(({ id }) => id === `exit_${number}`) || reserved.includes(`exit_${number}`)) number++
-    placement.exits.push({ id: `exit_${number}`, cell: [x, y] })
+    placement.exits.push({ id: `exit_${number}`, cell: [x, y], ...(placement.view === 'side' && { tall: true as const }) })
     return `exit_${number}`
   }
   throw new Error('이 방에는 문을 놓을 자리가 없습니다. 방을 열어 문을 놓으세요.')

@@ -1,0 +1,135 @@
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+const godot = requirePrereqs('godot').godot ?? ''
+let root = ''
+beforeAll(() => { root = mkdtempSync(join(tmpdir(), 'wb-room-values-')) })
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+function write(path: string, content: string | Buffer): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true })
+  writeFileSync(join(root, path), content)
+}
+
+function png(path: string, width: number, height: number, color = [255, 255, 255, 255]): void {
+  const image = new PNG({ width, height })
+  for (let i = 0; i < image.data.length; i += 4) image.data.set(color, i)
+  write(path, PNG.sync.write(image))
+}
+
+/** A 20×10 side room of 16px cells with its floor on the last row. */
+function room(name: string, extra: object): void {
+  png(`${name}/map-ground.png`, 320, 160)
+  write(`${name}/map.json`, JSON.stringify({
+    version: 2, size: [20, 10], view: 'side', tileSize: 16, pass: [...Array<string>(9).fill('.'.repeat(20)), '#'.repeat(20)],
+    ground: { file: 'map-ground.png', size: [320, 160] }, assetRoot: 'res://assets',
+    actors: [{ asset: 'hero', at: [40, 144], tag: 'player', scale: 1, order: 0 }],
+    actorAssets: { hero: { file: 'res://assets/hero/기준그림.png', size: [16, 16], anchor: [8, 16] } }, ...extra
+  }))
+  write(`${name}/room.tscn`, '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://addons/workbench_play/room_preview.gd" id="1"]\n' +
+    '[node name="Room" type="Node2D"]\nscript = ExtResource("1")\n')
+}
+
+/** Runs one part of room-values.gd and returns what it reported. */
+function run(part: string): Record<string, unknown> {
+  write('project.godot', '[application]\nconfig/name="Room values"\n')
+  cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(root, 'addons/workbench_play'), { recursive: true })
+  cpSync(join(__dirname, '../fixtures/room-values.gd'), join(root, 'test.gd'))
+  png('assets/hero/기준그림.png', 16, 16)
+  const result = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd', '--', part], { encoding: 'utf8', timeout: 40_000 })
+  const output = result.stdout + result.stderr
+  expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
+  const report = /^VALUES (\{.*\})$/m.exec(output)
+  expect(report, output).not.toBeNull()
+  return JSON.parse(report![1]) as Record<string, unknown>
+}
+
+it('W159 E5: a closed tall door cannot be jumped over, and an old one still can', () => {
+  const door = { id: 'gate', cell: [10, 8], opens: 'key' }
+  room('low', { exits: [door] })
+  room('tall', { exits: [{ ...door, tall: true }] })
+  // A ceiling block two cells over the door, and another door above it: the first one ends there.
+  room('roofed', { exits: [{ ...door, tall: true }], pass: [...Array<string>(5).fill('.'.repeat(20)), `${'.'.repeat(10)}#${'.'.repeat(9)}`,
+    ...Array<string>(3).fill('.'.repeat(20)), '#'.repeat(20)] })
+  const seen = run('tall')
+  expect(seen.low).toBeGreaterThan(190)
+  expect(seen.tall).toBeLessThan(160)
+  expect(seen.opened).toBeGreaterThan(190)
+  expect(seen.cells).toEqual([6, 7, 8])
+})
+
+it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold and opens their door', () => {
+  const knight = join(__dirname, '../../../examples/sprite-lab/assets/characters/knight')
+  cpSync(knight, join(root, 'assets/characters/knight'), { recursive: true })
+  write('assets/skills/skill-1/skill.json', JSON.stringify({
+    version: 2, id: 'skill-1', name: 'swing', description: '', character: 'knight', motion: 'attack', activeStart: 1, activeEnd: 3, hitFrame: 1,
+    damage: 1, cooldownMs: 300, staging: { hitstop: 40, flash: 90, knockback: 30, shake: 0, shakeMs: 0, screenFlash: 0, soundOffset: 0, volume: 0 },
+    effects: [], combat: { dashDistance: 0, dashMs: 180, hitstopTarget: 'both', stunMs: 200, recoveryMs: 100, knockMs: 220, knockEase: 'out',
+      knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55, delivery: { kind: 'melee' } },
+    hitboxes: [{ id: 'front', from: 1, to: 3, group: 1, box: { x: 0, y: -20, width: 30, height: 18 } }]
+  }))
+  write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
+  const [red, green] = [[200, 0, 0, 255], [0, 200, 0, 255]]
+  for (const [name, state, width] of [['chest', 'open', 32], ['jar', 'broken', 16], ['bare', 'broken', 16]] as const) {
+    png(`assets/${name}/${name}.png`, width, 16, red)
+    if (name !== 'bare') png(`assets/${name}/states/${state}.png`, width, 16, green)
+    write(`assets/${name}/prop.json`, JSON.stringify({ footprint: [width / 16, 1], tileSize: 16, anchor: [width / 2, 16],
+      collision: { x: 0, y: 0, width, height: 16 }, ...(name !== 'bare' && { states: { [state]: { file: `states/${state}.png` } } }) }))
+  }
+  for (const name of ['gem', 'key']) png(`assets/${name}/${name}.png`, 8, 8)
+  const blocked = `${'.'.repeat(5)}##${'.'.repeat(5)}#...#...`
+  for (const view of ['side', 'top-down', 'quarter'] as const) {
+    const side = view === 'side'
+    const open = '.'.repeat(20)
+    room(`change-${view}`, {
+      view, pass: side ? [...Array<string>(8).fill(open), blocked, '#'.repeat(20)] : [...Array<string>(8).fill(open), blocked, open],
+      ...(view === 'quarter' && { tileSize: 32, ground: { file: 'map-ground.png', size: [480, 240] } }),
+      terrain: Array.from({ length: 10 }, (_, y) => Array(20).fill(side && y === 9 ? 'rock' : 'air')),
+      terrains: [{ id: 'air', name: '', color: '#000000' }, { id: 'rock', name: '', color: '#000000', pass: 'block' }],
+      passEdits: [], walls: Array.from({ length: 10 }, () => Array(20).fill(null)),
+      actors: [{ asset: 'knight', at: [40, 144], tag: 'player', scale: 1, order: 0 }],
+      actorAssets: { knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] } },
+      itemAssets: Object.fromEntries(['gem', 'key'].map((name) => [name, { file: `res://assets/${name}/${name}.png`, anchor: [4, 8] }])),
+      props: [
+        { name: 'chest', x: 5, y: 8, order: 3, pass: 'block', change: { to: 'open', drop: { asset: 'gem' } } },
+        { name: 'jar', x: 12, y: 8, order: 4, pass: 'block', change: { to: 'broken', hp: 2, drop: { asset: 'key', role: 'key' } } },
+        { name: 'bare', x: 16, y: 8, order: 5, pass: 'block', change: { to: 'broken' } }
+      ],
+      exits: [{ id: 'gate', cell: [19, 8], opens: 'switch', switch: 3 }]
+    })
+    if (view === 'quarter') png(`change-${view}/map-ground.png`, 480, 240)
+  }
+  const seen = run('change')
+  const expected = {
+    before: { chest: 'red', chestPass: 'block', jar: 'red', gate: 'block' },
+    opened: { chest: 'green', chestPass: 'block', gate: 'walk', drop: [4, 8], swung: false, waiting: 1 },
+    gem: 1, hit: { jar: 'red', pass: 'block' }, broken: { jar: 'green', pass: 'walk', solid: false, drop: [12, 8] }, keys: 1,
+    bare: { picture: 'red', pass: 'walk' },
+    again: { chest: 'green', jar: 'green', jarPass: 'walk', gate: 'walk', waiting: 0 }, left: 2
+  }
+  for (const view of ['side', 'top-down', 'quarter']) expect.soft(seen[view], view).toEqual(expected)
+})
+
+it('W159 H1: a jar broken at a cliff leaves the same ways as a room that never had it', () => {
+  const rows = (row: string) => Array<string>(10).fill(row)
+  const raised = { version: 3, view: 'quarter', tileSize: 32, ground: { file: 'map-ground.png', size: [480, 240] }, heights: rows('00000000001111111111'), stairs: [], heightStep: 8, heightFaces: 'none',
+    terrain: Array.from({ length: 10 }, () => Array(20).fill('air')), terrains: [{ id: 'air', name: '', color: '#000000' }],
+    passEdits: [{ x: 11, y: 6, pass: 'block' }], walls: Array.from({ length: 10 }, () => Array(20).fill(null)), exits: [{ id: 'gate', cell: [10, 7], opens: 'key' }] }
+  const open = '.'.repeat(20)
+  const edited = `${'.'.repeat(11)}#${'.'.repeat(8)}`
+  png('assets/crate/crate.png', 32, 32)
+  write('assets/crate/prop.json', JSON.stringify({ footprint: [2, 2], tileSize: 32, anchor: [16, 32], collision: { x: 0, y: 0, width: 32, height: 32 } }))
+  room('cliff-without', { ...raised, pass: [...Array<string>(6).fill(open), edited, ...Array<string>(3).fill(open)] })
+  room('cliff', { ...raised, pass: [...Array<string>(5).fill(open), `${'.'.repeat(10)}##${'.'.repeat(8)}`, `${'.'.repeat(10)}##${'.'.repeat(8)}`, ...Array<string>(3).fill(open)],
+    props: [{ name: 'crate', x: 10, y: 5, order: 1, change: { to: 'broken' } }] })
+  for (const name of ['cliff', 'cliff-without']) png(`${name}/map-ground.png`, 480, 240)
+  const seen = run('cliff')
+  expect(seen.before).not.toEqual(seen.without)
+  expect(seen.after).toEqual(seen.without)
+  expect(seen.gate).toBe('block')
+})

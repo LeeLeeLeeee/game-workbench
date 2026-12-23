@@ -1,0 +1,90 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { roomValuesProblem, valuesLoaderOldMessage } from '../../src/main/assets/mapPictures'
+import { newPropChange } from '../../src/shared/maker/prop'
+import { readMapOutput, readMapPictures, roomItemNames, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
+import { roomPropNames } from '../../src/main/maker/roomMaterialRevisions'
+import { roomLit } from '../../src/shared/maker/roomLight'
+
+const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
+const room = (extra: object = {}): MapOutput | null => {
+  const v1 = readMapOutput({ version: 1, size: [8, 8], tileSize: 16, view: 'side', terrain: Array.from({ length: 8 }, () => Array(8).fill('a')),
+    terrains: [{ id: 'a', name: 'a', color: '#000000' }], props: [], missingTilesets: [], junctions: 0, preview: { size: [128, 128], origin: [0, 0] } }, settings)!
+  return readMapOutput({ ...writeMapOutput(v1, {}), ...extra }, settings)
+}
+const picture = { id: 'hill', file: 'pictures/hill.png', at: [0, 0], layer: 'back', order: 0 }
+
+it('W159: keeps a picture without new values as it was saved', () => {
+  expect(readMapPictures([picture])).toEqual([picture])
+  expect(room()).not.toHaveProperty('backdrop')
+})
+
+it('W159: reads the light of a picture and the empty space, and refuses other values', () => {
+  expect(readMapPictures([{ ...picture, lit: true }])).toEqual([{ ...picture, lit: true }])
+  expect(readMapPictures([{ ...picture, lit: false }])).toEqual([{ ...picture, lit: false }])
+  expect(readMapPictures([{ ...picture, lit: 1 }])).toBeNull()
+  expect(room({ backdrop: '#102030' })).toMatchObject({ backdrop: '#102030' })
+  for (const backdrop of ['102030', '#10203', '#1020300', '#10203G', 5]) expect(room({ backdrop })).toBeNull()
+})
+
+it('W159: lights a top-down room only once it has its own empty space', () => {
+  expect(['side', 'quarter', 'top-down'].map((view) => roomLit({ view }))).toEqual([true, true, false])
+  expect(roomLit({ view: 'top-down', backdrop: '#102030' })).toBe(true)
+})
+
+it('W159: reads how a picture repeats, is cut, flows and passes', () => {
+  const front = { ...picture, layer: 'front' }
+  for (const kept of [{ ...picture, repeat: 'x' }, { ...picture, crop: [3, 0, 10, 4], repeat: 'x' }, { ...front, prop: 'mist', parallax: 1.3 },
+    { ...front, parallax: 2.5 }, { ...front, parallax: 0.5 }]) expect(readMapPictures([kept])).toEqual([kept])
+  for (const extra of [{ repeat: 'y' }, { repeat: true }, { crop: [0, 0, 0, 4] }, { crop: [-1, 0, 4, 4] }, { crop: [0, 0, 4] }, { crop: [0, 0, 1.5, 4] },
+    { prop: '' }, { prop: '../mist' }, { prop: 'mist', crop: [0, 0, 4, 4] }, { parallax: 1.3 }]) {
+    expect(readMapPictures([{ ...picture, ...extra }]), JSON.stringify(extra)).toBeNull()
+  }
+  expect(readMapPictures([{ ...front, parallax: 2.6 }])).toBeNull()
+  expect(roomPropNames({ pictures: [{ ...front, prop: 'mist' } as MapPicture] })).toEqual(new Set(['mist']))
+})
+
+it('W159 H1: reads what makes a prop change and what it leaves, and refuses other values', () => {
+  const withChange = (change: unknown) => room({ props: [{ name: 'chest', x: 1, y: 1, change }] })
+  for (const change of [{ to: 'open' }, { to: 'broken', by: 'hit', hp: 99, pass: 'walk' }, { to: 'flipped', by: 'use', pass: 'platform', drop: { asset: 'gem' } },
+    { to: 'open', drop: { asset: 'gold', role: 'key' } }]) {
+    expect(withChange(change)?.props[0], JSON.stringify(change)).toEqual({ name: 'chest', x: 1, y: 1, change })
+  }
+  for (const change of [{}, null, 'open', { to: 'closed' }, { to: 'open', by: 'touch' }, { to: 'broken', hp: 0 }, { to: 'broken', hp: 100 }, { to: 'broken', hp: 1.5 },
+    { to: 'open', pass: 'fly' }, { to: 'open', drop: 'gem' }, { to: 'open', drop: { asset: '' } }, { to: 'open', drop: { asset: 'gem', role: 'treasure' } }]) {
+    expect(withChange(change), JSON.stringify(change)).toBeNull()
+  }
+  expect(newPropChange(['broken', 'flipped'])).toEqual({ to: 'broken' })
+  expect(newPropChange(undefined)).toBeUndefined()
+  expect([...roomItemNames({ props: [{ name: 'chest', x: 0, y: 0, change: { to: 'open', drop: { asset: 'gem' } } }] })]).toEqual(['gem'])
+})
+
+it('W159: asks for the app add-on only when a room holds a new value', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-room-values-'))
+  try {
+    mkdirSync(join(game, 'addons/workbench_play'), { recursive: true })
+    const loader = (text: string) => writeFileSync(join(game, 'addons/workbench_play/map.gd'), text)
+    const map = (extra: object) => room(extra) as EditableMap
+    loader('const PICTURE_API := 1\n')
+    expect(roomValuesProblem(game, map({ pictures: [picture], brightness: 50 }))).toBeUndefined()
+    expect(roomValuesProblem(game, map({ pictures: [{ ...picture, lit: true }] }))).toBe(valuesLoaderOldMessage)
+    expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBe(valuesLoaderOldMessage)
+    expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1 }] }))).toBeUndefined()
+    expect(roomValuesProblem(game, map({ props: [{ name: 'chest', x: 1, y: 1, change: { to: 'open' } }] }))).toBe(valuesLoaderOldMessage)
+    for (const extra of [{ repeat: 'x' }, { crop: [0, 0, 4, 4] }, { prop: 'mist' }, { layer: 'front', parallax: 1.3 }]) {
+      expect(roomValuesProblem(game, map({ pictures: [{ ...picture, ...extra }] }))).toBe(valuesLoaderOldMessage)
+    }
+    loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 1\n')
+    expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBeUndefined()
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+it('W159: reads a door that blocks the way over it in side rooms only', () => {
+  const exits = [{ id: 'gate', cell: [2, 2], opens: 'key', tall: true }]
+  expect(room({ exits })).toMatchObject({ exits })
+  expect(room({ exits: [{ ...exits[0], tall: false }] })).toBeNull()
+})

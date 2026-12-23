@@ -113,6 +113,7 @@ export const IPC = {
   makerRoomCreate: 'wb:maker-room-create',
   makerRoomSave: 'wb:maker-room-save',
   makerRoomImportPicture: 'wb:maker-room-import-picture',
+  makerRoomBackgrounds: 'wb:maker-room-backgrounds',
   makerRoomLinkedIds: 'wb:maker-room-linked-ids',
   makerRoomDraft: 'wb:maker-room-draft',
   makerRoomScene: 'wb:maker-room-scene',

@@ -6,6 +6,7 @@ import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
 import type { MapCompatibility } from './mapCompatibility'
 import type { Point } from './projection'
+import { PROP_STATES, type PropChange } from './prop'
 import { isQuarterSides, type QuarterSides, type TilesetSettings } from './tileset'
 import { readHeightFaceColors, readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
 
@@ -63,10 +64,20 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 }
 
 /** facing 'left' (W60e): the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
-export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing }
+export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
+  /** true: the room's brightness and lamps. false: stays as drawn. Missing (made before W159): brightness only. */
+  lit?: boolean
+  /** Carried on sideways without end, both ways. */
+  repeat?: 'x'
+  /** The part of the file used, in its own pixels: [x, y, width, height]. `at` is where the part's corner goes. */
+  crop?: [number, number, number, number]
+  /** A prop with flowing layers, drawn in place of the file; the file stays for when they cannot be read. */
+  prop?: string
 }
+/** How much faster than the room a front picture may pass. */
+export const MAX_FRONT_PARALLAX = 2.5
 export const DESIGN_BACKGROUND_ID = 'design-background'
 export const mapPictureFile = (id: string): string => `pictures/${id}.png`
 export const isMapPictureFile = (file: string): boolean =>
@@ -112,6 +123,8 @@ export interface MapExit {
   opens?: 'enemy-clear' | 'switch' | 'key'
   /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
   switch?: number
+  /** Side rooms: while closed it blocks the way over it too, up to the first blocked cell. Missing: only its own cell. */
+  tall?: true
 }
 
 
@@ -119,9 +132,10 @@ export interface MapExit {
 export const MAX_MORE_LINKS = 7
 /** Every way a door leads, the first one first. */
 export const exitLinks = ({ link, moreLinks = [] }: Pick<MapExit, 'link' | 'moreLinks'>): RoomExitLink[] => link ? [link, ...moreLinks] : moreLinks
-/** The items a room needs pictures of: those placed and those its doors give. */
-export const roomItemNames = ({ items = [], exits = [] }: Partial<Pick<MapV2, 'items' | 'exits'>>): Set<string> =>
-  new Set([...items.map(({ asset }) => asset), ...exits.flatMap(({ reward }) => reward ? [reward.asset] : [])])
+/** The items a room needs pictures of: those placed and those its doors and props give. */
+export const roomItemNames = ({ items = [], exits = [], props = [] }: Partial<Pick<MapV2, 'items' | 'exits' | 'props'>>): Set<string> =>
+  new Set([...items.map(({ asset }) => asset), ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
+    ...props.flatMap(({ change }) => change?.drop ? [change.drop.asset] : [])])
 
 export interface MapV2 extends MapLayout {
   version: 2
@@ -146,6 +160,8 @@ export interface MapV2 extends MapLayout {
   ground: { file: 'map-ground.png'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
+  /** What fills the empty space, under the room's light. Missing: the game's own color, unlit. Top-down rooms are lit only with it. */
+  backdrop?: string
   /** Where the hero starts again after passing it (feet, in pixels). One per room. */
   rest?: Point
   pictures?: MapPicture[]
@@ -228,6 +244,9 @@ const moreLinks = (v: unknown, first: unknown): boolean => Array.isArray(v) && v
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(integer)
 
+const pictureCrop = (v: unknown): v is [number, number, number, number] => Array.isArray(v) && v.length === 4 &&
+  v.every((n) => integer(n) && n >= 0) && v[2] > 0 && v[3] > 0
+
 export function readMapPictures(value: unknown): MapPicture[] | null {
   if (value === undefined) return []
   if (!Array.isArray(value)) return null
@@ -235,16 +254,21 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
   const ids = new Set<string>()
   for (const entry of value as unknown[]) {
     if (!isRecord(entry)) return null
-    const { id, file, at, layer, order, parallax } = entry
+    const { id, file, at, layer, order, parallax, lit, repeat, crop, prop } = entry
     if (typeof id !== 'string' || !PLAY_ID.test(id) || ids.has(id) || file !== mapPictureFile(id) || !point(at) ||
         (layer !== 'back' && layer !== 'front') || !integer(order) || order < 0 || order > 3) return null
     if (parallax !== undefined && (typeof parallax !== 'number' || !Number.isFinite(parallax) ||
-        parallax < 0 || parallax > 1 || (layer === 'front' && parallax !== 1))) return null
+        parallax < 0 || parallax > (layer === 'front' ? MAX_FRONT_PARALLAX : 1))) return null
+    if (lit !== undefined && typeof lit !== 'boolean') return null
+    if (repeat !== undefined && repeat !== 'x') return null
+    if (crop !== undefined && (!pictureCrop(crop) || prop !== undefined)) return null
+    if (prop !== undefined && !name(prop)) return null
     const problems: string[] = []
     const display = readDisplay(entry, problems, 'pictures.')
     if (problems.length) return null
     ids.add(id)
-    pictures.push({ id, file, at, ...display, layer, order, ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}) })
+    pictures.push({ id, file, at, ...display, layer, order, ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}), ...(lit !== undefined && { lit }),
+      ...(repeat && { repeat }), ...(crop && { crop }), ...(prop && { prop }) })
   }
   return pictures
 }
@@ -350,6 +374,10 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
   const pass = (value: unknown) => value === 'walk' || value === 'block' || value === 'hazard' || (s.view === 'side' && value === 'platform')
   const scale = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0
+  const reward = (value: unknown) => isRecord(value) && name(value.asset) && (value.role === undefined || value.role === 'key')
+  const propChange = (value: unknown) => isRecord(value) && PROP_STATES.some((state) => state === value.to) &&
+    (value.by === undefined || value.by === 'use' || value.by === 'hit') && (value.hp === undefined || (integer(value.hp) && value.hp >= 1 && value.hp <= 99)) &&
+    (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
@@ -361,7 +389,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   }
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
     (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
-    (p.facing === undefined || p.facing === 'left' || p.facing === 'right'))) return false
+    (p.facing === undefined || p.facing === 'left' || p.facing === 'right') && (p.change === undefined || propChange(p.change)))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
@@ -393,10 +421,10 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.lockedFrame === undefined || name(e.lockedFrame)) &&
     (e.framePosition === undefined || e.framePosition === 'cell') && (e.frameFlip === undefined || e.frameFlip === true) &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
-    (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
+    (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) && (e.tall === undefined || (e.tall === true && s.view === 'side')) &&
     (e.link === undefined || exitLink(e.link)) &&
     (e.moreLinks === undefined || moreLinks(e.moreLinks, e.link)) &&
-    (e.reward === undefined || (isRecord(e.reward) && name(e.reward.asset) && (e.reward.role === undefined || e.reward.role === 'key')))) ||
+    (e.reward === undefined || reward(e.reward))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
@@ -407,6 +435,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
       (item.role === undefined || item.role === 'key')))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
+  if (v.backdrop !== undefined && !(typeof v.backdrop === 'string' && /^#[0-9a-f]{6}$/.test(v.backdrop))) return false
   if (v.rest !== undefined && !point(v.rest)) return false
   const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false

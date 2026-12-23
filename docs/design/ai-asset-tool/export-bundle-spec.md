@@ -24,7 +24,7 @@ exports/<assetId>/
 | `assetId` | 에셋의 고정 UUID. 소문자로 기록합니다. |
 | `exportVersion` | 에셋별 내보내기 판. 1부터 시작하고 새 판마다 증가하는 안전한 정수. |
 | `exportedAt` | 묶음을 내보낸 UTC 시각. ISO 8601 문자열. 이 필드가 없던 옛 묶음은 `export.json`의 파일 수정 시각을 표시합니다. |
-| `kind` | 에셋 종류. `"character"`, `"item"`, `"prop"`, `"effect"`를 읽습니다. 캐릭터 이외의 세 종류는 v2로 보냅니다. |
+| `kind` | 에셋 종류. `"character"`, `"item"`, `"prop"`, `"effect"`, `"background"`를 읽습니다. 캐릭터 이외의 종류는 v2로 보냅니다. |
 | `name` | 제작 이름. Workbench에서 최초 등록할 때 표시 이름으로 사용합니다. |
 | `motions` | 캐릭터는 동작 파일의 이름을 키로 씁니다. 각 값은 `{ "motionId": "<UUID>" }`이고, 동작 이름을 바꿔도 ID는 유지합니다. v2는 시트의 프레임 순서대로 고정 컷 ID를 담은 `cutIds` 배열을 더합니다. 기준 그림은 컷이 하나입니다. 아이템, 소품, 이펙트는 빈 객체입니다. |
 | `files` | 묶음 내부 상대 경로를 키로 쓰는 객체. 각 값은 해당 파일의 SHA-256 소문자 16진수 문자열. `export.json`을 제외한 모든 파일을 기록합니다. |
@@ -131,7 +131,7 @@ Workbench는 동작 시트와 그 시트의 `directionGroundY`를 함께 설치�
 | 종류 | 파일 | 확정본 |
 |---|---|---|
 | 아이템 | `item.png`, `item.json`. 자세가 있으면 `item.poses.png` 추가 | 아이콘과 잡는 점은 05 마무리, 자세는 06 자세 |
-| 소품 | `prop.png`, `prop.json`. 레이어 소품은 `layers/layers.json`, `layers/<id>.png` 추가 | 05 마무리 |
+| 소품 | `prop.png`, `prop.json`. 레이어 소품은 `layers/layers.json`, `layers/<id>.png` 추가. 상태가 있는 소품은 `states/<상태>.png` 추가 | 05 마무리 |
 | 프레임 이펙트 | `sheet.png`, `effect.json` | 05 마무리 |
 | 값 이펙트 | `effect.json` | 고른 확정판의 층 문서 |
 | 레이어 이펙트 (M38) | `effect.json`, `layers/<id>.png`. 제작 팔레트 필수 | 레이어 편집 |
@@ -152,6 +152,12 @@ Workbench는 동작 시트와 그 시트의 `directionGroundY`를 함께 설치�
   - 벽에 출입구를 놓으면 Workbench가 벽 방향(`topWalls.ts`의 `exitWallSides`)으로 `exitSide`와 뒤집기의 후보를 좋은 순서로 내고, 고른 벌에 닫힌 문틀이 있는 첫 후보를 넣습니다. 위에서 본 방의 오른쪽 벽은 `side-right`(뒤집지 않음), 그다음 `side`(뒤집음)입니다. 다른 벽은 후보가 하나입니다. 모서리처럼 방향이 하나로 정해지지 않으면 후보가 없고 사람이 고릅니다. `exitWallSide`는 마지막 후보(W93의 답)입니다.
   - **그리는 층 `exitLayer` (W95).** 문틀 소품의 선택 필드 `exitLayer: "floor"`는 그 문틀을 상자 벽과 같은 바닥 층에 평평하게 그리라는 뜻입니다. 인물과 소품은 늘 그 위에 그려집니다. 필드가 없으면 W93처럼 칸 가운데를 기준으로 인물과 앞뒤를 정렬합니다. `exitFrame: true`인 소품에만 쓰고 값은 `"floor"`뿐입니다(`readExitLayer`). `exitSide` 세 필드와는 따로 넣거나 뺄 수 있습니다. 상자 벽에 놓을 문틀은 한 칸(`tileSize × tileSize`) 그림이고 `anchor`는 `[floor(tileSize / 2), tileSize]`입니다.
 - 레이어 소품의 `prop.json`에는 `layers: 1`을 씁니다. `exitFrame`은 생략합니다. `prop.png`에는 레이어를 겹친 첫 컷을 캔버스 크기로 잘라 넣습니다. 맵 편집기와 옛 Godot 애드온은 이 그림으로 소품을 표시합니다.
+- **소품의 상태 그림 (W159, W160).** 열린 상자나 깨진 항아리처럼 게임에서 바뀐 모습을 함께 보냅니다. `prop.json`에 `"states": { "open": { "file": "states/open.png" } }`를 적습니다.
+  - 이름은 `open`(열림), `broken`(부서짐), `flipped`(뒤집힘) 셋입니다. 원래 모습은 `prop.png`입니다. 상태가 없으면 `states`를 적지 않습니다.
+  - 상태마다 그림은 한 장이고 크기, 기준점, 팔레트, 표시 방식이 `prop.png`와 같습니다. 바닥 칸과 빛도 같은 값을 씁니다.
+  - `export.json.files`에 상태 그림의 SHA-256을 적습니다.
+  - Workbench는 `states`가 `layers`나 `exitFrame`과 함께 있거나, 이름이 셋 밖이거나, 그림 크기가 `prop.png`와 다르면 묶음을 거절합니다.
+  - 무엇을 하면 바뀌는지, 바뀐 뒤에 지나갈 수 있는지, 무엇이 나오는지는 방에서 정하므로 묶음에 넣지 않습니다.
 - `layers/layers.json`에는 `version: 1`, `canvas: { width, height }`와 `layers` 목록을 씁니다. 캔버스 크기는 `prop.png`와 같습니다. 레이어는 1~12개이며 각각 `id`, `name`, `file`, `cellWidth`, `cellHeight`, `columns`, `frameCount`, `durations`, `x`, `y`, `blend`, `order`를 적습니다. `file`은 `layers/<id>.png`입니다. `x`, `y`는 캔버스 왼쪽 위를 기준으로 한 픽셀 좌표이며 음수도 허용합니다. Godot은 `order`가 낮은 것부터 그리고, `blend`의 `normal`과 `add`를 적용합니다.
 - 레이어 시트는 한 줄에 `columns`칸씩 왼쪽부터 채웁니다. 시트 가로는 `cellWidth × columns`, 세로는 `cellHeight × ceil(frameCount ÷ columns)`이며 각 변은 1024px 이하입니다. 남은 칸은 투명하게 둡니다. 레이어마다 컷 수는 1~64장이고 `durations`에 컷마다 20~60000ms를 적습니다. Godot은 레이어마다 이 시간으로 반복합니다. `export.json.files`에는 목록과 시트의 SHA-256을 모두 적습니다.
 - 프레임 이펙트의 `effect.json`에는 `sheet`를 둡니다. `sheet`에 `file: "sheet.png"`, `frameWidth`, `frameHeight`, `frameCount`, `durations`(프레임 순서의 밀리초 배열), `loop`, `anchor: { x, y }`를 기록합니다. PNG는 프레임을 왼쪽부터 순서대로 한 줄에 넣습니다. 선택 항목인 `display`는 `"pixel"` 또는 `"smooth"`입니다. 기본값은 `"pixel"`이며, 반투명이나 부드러운 경계가 있는 2D 이펙트는 `"smooth"`를 씁니다. 가져올 때 해당 층의 표시 방식은 묶음이 정합니다. 이펙트 이름, 설명, 다른 층과 스킬 연결은 게임이 관리합니다.
@@ -174,6 +180,19 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 - 스킬 그림 묶음의 `effects/<UUID>/`에도 레이어 이펙트 묶음을 그대로 넣습니다.
 
 스킬 그림 묶음의 `kind`는 `effect-set`입니다. `asset.json`에는 종류와 버전 1을, `set.json`에는 버전 1과 `phases`를 기록합니다. `phases`의 `cast`, `travel`, `hit`, `end`에 aixel 이펙트 UUID를 쓰고, 비운 칸에는 `null`을 씁니다. `effects/<UUID>/`에는 해당 이펙트의 전체 묶음을 넣습니다. 바깥 `export.json.files`에 안쪽 묶음의 `export.json`과 에셋 파일까지 모두 기록합니다. Workbench는 안쪽 이펙트를 설치하고 게임 ID를 `assets/effect-sets/<ID>/set.json`에 기록합니다.
+
+## v2 배경 (W157, W159)
+
+`kind`는 `background`입니다. 묶음에는 두 파일을 넣습니다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `asset.json` | `{"version": 1, "kind": "background"}` |
+| `background.png` | 확정한 그림을 원래 크기로 합친 RGBA 한 장. 한 변은 1–4096px입니다. |
+
+`export.json.motions`와 리그 요약은 비우고, `profile`은 다른 종류처럼 적거나 `null`로 둡니다. Workbench는 두 파일의 SHA-256, 종류와 버전, PNG 크기를 확인합니다.
+
+배경은 게임 에셋으로 설치하지 않습니다. 방에 놓을 때 확인한 PNG를 그 방의 `pictures/`에 그대로 복사하고, 옆으로 이을지, 어디를 잘라 쓸지는 방의 `map.json`에 적습니다. 그래서 「aixel에서 가져오기」 목록과 새 묶음 수에는 배경이 나오지 않습니다. aixel에서 배경을 다시 보내도 이미 방에 놓은 그림은 바뀌지 않습니다.
 
 ## v2 재질, 타일셋, 벽 세트
 

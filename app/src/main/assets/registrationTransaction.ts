@@ -10,7 +10,7 @@ import { directoryExists } from '../infra/pathGuard'
 import { CHARACTER_SETTINGS_FILE } from '../../shared/characterSettings'
 import { isMapPictureFile } from '../../shared/maker/map'
 import { isEffectLayerPath } from '../../shared/playAssets'
-import { isPropLayerPath } from '../../shared/maker/prop'
+import { isPropPartPath } from '../../shared/maker/prop'
 import { isTilesetMotionPath } from '../../shared/maker/tileset'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
@@ -132,7 +132,7 @@ function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalF
     (record.kind === 'character' && !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') ||
       record.kind === 'item' && file.path === basename(record.dir) + '.poses.png' ||
       record.kind === 'tileset' && (file.path === TILESET_VARIANTS || isTilesetMotionPath(file.path)) ||
-      record.kind === 'prop' && isPropLayerPath(file.path) ||
+      record.kind === 'prop' && isPropPartPath(file.path) ||
       record.kind === 'effect' && isEffectLayerPath(file.path)) &&
     validHash(file.before) && Object.hasOwn(record.aixelDeletedFiles, file.path) &&
     record.aixelDeletedFiles[file.path] === file.before && !Object.hasOwn(record.files, file.path)
