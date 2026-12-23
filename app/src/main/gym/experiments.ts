@@ -1,6 +1,6 @@
 import { combatSceneProblems, type CombatScene } from '../../shared/combat'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import {
   adoptBlock, attemptState, attemptSummary, ATTEMPT_ID, checkResult, EXPERIMENT_ID, experimentState, inputHashSource, parseBundle, parseExperiment, proposalBase,
@@ -433,7 +433,9 @@ function newId(game: string, name: string): string {
     try {
       mkdirSync(join(root, id))
       return id
-    } catch { /* taken: next */ }
+    } catch (error) {
+      if (!isRecord(error) || error.code !== 'EEXIST') throw error
+    }
   }
   throw new Error('새 실험 ID를 만들 수 없습니다.')
 }
@@ -470,6 +472,7 @@ export function createExperiment(game: string, draft: NewExperiment): PlaySaveRe
  * attempt: its result (or input) becomes the new input with its feedback; the earlier attempt is not changed.
  */
 export function saveRequest(game: string, repo: string, id: string, request: ExperimentRequest, from: string | null, run?: import('../../shared/types').GymFailure | null, wiring?: Omit<WiringInput, 'names' | 'files'>): PlaySaveResult {
+  let made: string | undefined
   try {
     const experiment = readExperiment(game, id)
     if (experiment.kind !== 'wiring' && !request.want.trim() && !request.problem.trim()) return { ok: false, message: '원하는 결과나 현재 문제를 한 줄 이상 적으세요.' }
@@ -492,6 +495,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     mkdirSync(join(experimentDir(game, id), 'attempts'), { recursive: true })
     realDir(game, join(experimentDir(game, id), 'attempts'))
     mkdirSync(dir)
+    made = dir
     const body: Omit<AttemptInput, 'inputHash'> = { version: 1, experiment: id, attempt, kind: experiment.kind, request, feedback: base?.feedback ?? [], base: base?.id ?? null,
       staging, ...(wiringInput ? { wiring: wiringInput } : {}), logic: experiment.start.logic ? { ...experiment.start.logic, ...(failure ? { run: failure } : {}), files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
     const input: AttemptInput = { ...body, inputHash: sha(inputHashSource(body)) }
@@ -501,7 +505,11 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     experiment.attempts.push({ id: attempt, n, createdAt: now(), from: input.base, summary: attemptSummary(request), rejected: null, feedback: [] })
     writeExperiment(game, experiment)
     return { ok: true, id: attempt }
-  } catch (error) { return fail(error) }
+  } catch (error) {
+    // Left behind, it would hold the number of the next request.
+    if (made) rmSync(made, { recursive: true, force: true })
+    return fail(error)
+  }
 }
 
 export function addFeedback(game: string, id: string, attempt: string, item: Omit<ExperimentNote, 'id' | 'at'>): PlaySaveResult {

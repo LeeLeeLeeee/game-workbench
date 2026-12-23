@@ -63,7 +63,7 @@ function check(id: CheckId, status: CheckStatus, detail: string): AutoCheck {
 }
 
 /**
- * W99 g3 (s2-F11): a wall set's shade strip is half-transparent by contract and takes no palette check; its size is the
+ * A wall set's shade strip is half-transparent by contract and takes no palette check; its size is the
  * one `wall.json` sets (`size` null: the set could not be read for it).
  */
 export function shadeChecks(checks: AutoCheck[], image: { width: number; height: number }, size: { width: number; height: number }): AutoCheck[] {

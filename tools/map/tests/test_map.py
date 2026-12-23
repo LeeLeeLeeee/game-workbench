@@ -396,6 +396,28 @@ def test_editor_only_choices_stay_when_the_room_picture_is_made_again(map_dir):
     assert not editor.keys() & output.keys()
 
 
+def test_room_saved_in_the_editor_while_the_pictures_are_written_is_kept(map_dir, monkeypatch):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    decide(map_dir, "redo")
+    write = map_tool.write_png_atomic
+
+    def save_meanwhile(file, image):
+        write(file, image)
+        if file.name == "map-preview.png":
+            status.write_json_atomic(path, {**read(path), "seed": 77})
+
+    monkeypatch.setattr(map_tool, "write_png_atomic", save_meanwhile)
+    assert map_tool.run(map_dir) != 0
+    assert read(path)["seed"] == 77
+    monkeypatch.setattr(map_tool, "write_png_atomic", write)
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+    assert map_tool.run(map_dir) == 0
+    assert read(path)["seed"] == read(map_dir / "map.json")["seed"] == 77
+
+
 def test_tileset_taken_out_of_the_room_stays_out_when_the_picture_is_made_again(map_dir):
     finished_tileset(map_dir, "ground")
     settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})

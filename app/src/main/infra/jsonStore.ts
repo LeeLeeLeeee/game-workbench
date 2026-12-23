@@ -8,7 +8,10 @@ export const jsonBytes = (data: unknown): Buffer => Buffer.from(JSON.stringify(d
 
 /** UTF-8, 2-space JSON written to a temp file and renamed over the target. */
 export function writeJsonAtomic(file: string, data: unknown, createParent = true): void {
-  const bytes = jsonBytes(data)
+  writeFileAtomic(file, jsonBytes(data), createParent)
+}
+
+export function writeFileAtomic(file: string, bytes: Buffer, createParent = true): void {
   if (createParent) mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
   const fd = openSync(tmp, 'wx')

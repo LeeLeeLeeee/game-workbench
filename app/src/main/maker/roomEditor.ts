@@ -11,20 +11,20 @@ import { PROP_LAYER_API } from '../../shared/maker/prop'
 import { readPropLayers } from '../assets/propLayers'
 import type { AixelImportResult, AixelRoomFormatConflict, AixelRoomMaterial, AixelRoomTarget } from '../../shared/aixelImport'
 import { isGameScale } from '../../shared/contracts/assets'
-import type { ActionResult, GameEntry } from '../../shared/contracts/shell'
-import { GAME_GENRES } from '../../shared/gameGenre'
+import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
-import { readTerrainDetailEdits, type DetailSite, type PinnedDetail } from '../../shared/maker/terrainDetail'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings, type MapV2 } from '../../shared/maker/map'
-import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
+import { readTerrainDetailEdits } from '../../shared/maker/terrainDetail'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { cleanRoomDoodleApplied } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomNextOrder, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { blankRoom } from '../../shared/maker/blankRoom'
+import { gameRoom } from '../../shared/maker/roomFields'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { roomExitHeightBlocks } from '../../shared/maker/heightGeometry'
 import { isLoweringHeight, mapHeight, paletteHeightFaceColors, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
@@ -50,6 +50,8 @@ import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleIm
 import { readRoomWalls, roomResources } from './roomResources'
 import { previewScripts, refreshInstalledRoomRuntime, restorePublishedRoomRuntime, runtimeForRoomPublication, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
+import { gameClearColor, roomViewport } from './projectScreen'
+import { equal, mergeRoomDraft } from './roomDraftMerge'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
@@ -123,6 +125,13 @@ function roomPictures(game: string, map: RoomPlacement, locate: RoomFiles['sourc
     catch (error) { warnings.push(errorMessage(error)) }
   }
   return pictures.length ? Object.fromEntries(pictures) : undefined
+}
+
+/** The pictures only the newest saved version still has, for 「N판과 견주기」. One that no longer reads is told there. */
+function withVersionPictures(game: string, files: RoomFiles, map: RoomPlacement, pictures: ReturnType<typeof roomPictures>, latest: RoomPlacement | undefined) {
+  const gone = latest?.pictures?.filter(({ id }) => !map.pictures?.some((picture) => picture.id === id))
+  if (!latest || !gone?.length) return pictures
+  return { ...roomPictures(game, { ...latest, pictures: gone }, files.sourcePicture, []), ...pictures }
 }
 
 /** Copy originals when an installed room is opened for editing for the first time. */
@@ -493,7 +502,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
     tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
-    ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
+    pictures: withVersionPictures(game, files, placement, pictures, savedVersions.latest),
+    ...(placement.pictures?.length ? { pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), clearColor: gameClearColor(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, notices: resources.notices, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
@@ -532,14 +542,14 @@ export function sameWorkingRoomPictures(game: string, name: string, map: RoomPla
   }
 }
 
-/** Compare editable fields. Derived preview metadata can differ until export. */
-/** W60d: the game holds the layout draft 배치 초안 put in (a room format of this app), with nothing placed on it yet. */
+/** The game holds the layout draft 배치 초안 put in (a room format of this app), with nothing placed on it yet. */
 function inGameIsDraft(inGame: unknown, made: unknown): boolean {
   const empty = (value: unknown) => value === undefined || (Array.isArray(value) && value.length === 0)
   return isRecord(inGame) && (inGame.version === 2 || inGame.version === 3) && isDeepStrictEqual(inGame, made) &&
     empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items)
 }
 
+/** Compare editable fields. Derived preview metadata can differ until export. */
 export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
@@ -789,7 +799,7 @@ export function roomKeyItems(game: string): string[] {
 }
 
 /** 게임 지도: changes a room's working layout, opening one first for a room that is only in the game. */
-export function editMapRoom(game: string, name: string, change: (placement: RoomPlacement) => void): { file: string; before: string; after: string } | null {
+export function editMapRoom(game: string, name: string, change: (placement: RoomPlacement) => void): { room: string; file: string; before: string; after: string } | null {
   const files = roomFiles(game, name)
   return inRoom(game, files, () => {
     const { work, made, inGame } = readRoomData(files)
@@ -802,11 +812,17 @@ export function editMapRoom(game: string, name: string, change: (placement: Room
     if (equal(next, placement)) return null
     checkPlacement(next, settings, legacyExitCells)
     writeJsonAtomic(files.placement, keepLegacyShadowFields(next, JSON.parse(before)))
-    return { file: files.placement, before, after: readFileSync(files.placement, 'utf8') }
+    return { room: name, file: files.placement, before, after: readFileSync(files.placement, 'utf8') }
   })
 }
 
-/** W93 review 6: the cell size and view of each room of the game, so a wall set that fits one can be placed there. */
+/** Holds every one of the rooms at once, so what changes in several is checked and written together. */
+export function inRooms<T>(game: string, names: readonly string[], action: () => T): T {
+  const [name, ...rest] = names
+  return name === undefined ? action() : inRoom(game, roomFiles(game, name), () => inRooms(game, rest, action))
+}
+
+/** The cell size and view of each room of the game, so a wall set that fits one can be placed there. */
 export function gameRoomFormats(game: string): AixelRoomFormat[] {
   return [...sideRoomNames(game, '').keys()].flatMap((name) => {
     try {
@@ -836,8 +852,8 @@ function roomLinkTitle(game: string, files: RoomFiles): string {
 }
 
 /**
- * The rooms an exit here can lead to, and the other rooms' exits that lead here (B22, W99). The second counts every copy of
- * every side room, listed or not (W99 g1 review 4): the game plays its copy until that room goes in again.
+ * The rooms an exit here can lead to, and the other rooms' exits that lead here. The second counts every copy of
+ * every side room, listed or not: the game plays its copy until that room goes in again.
  */
 function sideRoomLinks(game: string, current: string, incomingOnly = false): { linkRooms: RoomLinkRoom[]; linksHere: RoomLinkHere[] } {
   const linkRooms: RoomLinkRoom[] = []
@@ -954,7 +970,7 @@ function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean 
 }
 
 /**
- * W60e: exits just placed in this room take up links other rooms left waiting for it (a room chosen, no exit yet). The
+ * Exits just placed in this room take up links other rooms left waiting for it (a room chosen, no exit yet). The
  * other room's exit gets this exit; the returned links are for the editor to put on this room's new exits.
  */
 function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { exit: string; link: RoomExitLink }[] {
@@ -987,7 +1003,7 @@ function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { 
 }
 
 /**
- * W65d: an exit renamed in this save (its old name gone, a new name on the same cell) keeps the links other rooms have to
+ * An exit renamed in this save (its old name gone, a new name on the same cell) keeps the links other rooms have to
  * it. Each other room's working copy is rewritten to the new name; `inGame` says its copy in the game still has the old one.
  */
 function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, string>): { renamed: RoomRenamedLink[]; problems: string[] } {
@@ -1022,7 +1038,7 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
           if (to) link.exit = to
         }
         writeJsonAtomic(target.placement, keepLegacyShadowFields(placement, readJsonOptional(target.placement)))
-        // In the game at all, whatever its copy there links to (review 1): putting in only this room breaks the pair.
+        // In the game at all, whatever its copy there links to: putting in only this room breaks the pair.
         const inGame = data.inGame !== undefined
         renamed.push(...found.map((exit) => ({ room: name, exit, inGame })))
       })
@@ -1329,8 +1345,6 @@ function roomDraftPath(name: string, session: string): string {
   return join(draftsFolder, `${name}--${session}.json`)
 }
 
-const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
-
 function stagedDraft(value: unknown): value is { base: unknown; placement: unknown; recovered?: unknown; decisions?: unknown } {
   return isRecord(value) && 'base' in value && 'placement' in value
 }
@@ -1348,483 +1362,6 @@ export function keepRoomDraft(game: string, name: string, session: string, place
   // A save can advance the stored base before its reply reaches the editor.
   writeJsonAtomic(path, { base: stagedDraft(previous) ? previous.base : base, placement })
   return draft
-}
-
-/** Reapply only the entries changed by the draft, leaving other changes on disk intact. */
-function reapply<T>(base: T[], draft: T[], current: T[], key: (value: T) => string): T[] {
-  const before = new Map(base.map((value) => [key(value), value]))
-  const after = new Map(draft.map((value) => [key(value), value]))
-  const result = new Map(current.map((value) => [key(value), value]))
-  for (const id of before.keys()) if (!after.has(id)) result.delete(id)
-  for (const [id, value] of after) if (!equal(before.get(id), value)) result.set(id, value)
-  return [...result.values()]
-}
-
-type TerrainDetailEntry = { kind: 'hidden'; value: DetailSite } | { kind: 'pinned'; value: PinnedDetail }
-function terrainDetails({ terrainDetailEdits: edits }: RoomPlacement): [string, TerrainDetailEntry][] {
-  return [
-    ...(edits?.hidden ?? []).map((value) => ({ kind: 'hidden' as const, value })),
-    ...(edits?.pinned ?? []).map((value) => ({ kind: 'pinned' as const, value }))
-  ].map((entry) => [JSON.stringify([entry.kind, entry.value.tileset, entry.value.terrain,
-    entry.kind === 'hidden' ? entry.value.place : entry.value.piece, ...entry.value.at]), entry])
-}
-
-/** Match unchanged instances first, then use an asset name only when one unmatched pair remains. */
-function matchRoomProps(base: MapProp[], current: MapProp[]): Map<number, number> {
-  const remaining = new Set(current.keys())
-  const matches = new Map<number, number>()
-  for (const [index, prop] of base.entries()) {
-    const match = [...remaining].find((i) => equal(prop, current[i]))
-    if (match === undefined) continue
-    matches.set(index, match)
-    remaining.delete(match)
-  }
-  for (const [index, prop] of base.entries()) {
-    if (matches.has(index) || prop.order === undefined) continue
-    const match = [...remaining].find((i) => current[i].order === prop.order && current[i].name === prop.name)
-    if (match === undefined) continue
-    matches.set(index, match)
-    remaining.delete(match)
-  }
-  for (const [index, prop] of base.entries()) {
-    if (matches.has(index) || prop.order !== undefined || base.some((other, i) => other.name === prop.name && i !== index && !matches.has(i))) continue
-    const candidates = [...remaining].filter((i) => current[i].name === prop.name && current[i].order === undefined)
-    if (candidates.length !== 1) continue
-    matches.set(index, candidates[0])
-    remaining.delete(candidates[0])
-  }
-  return matches
-}
-
-/** Compose the edits from both windows without writing the work or draft. */
-function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: RoomPlacement, recoveredIDs: string[],
-  decision: (id: string) => RoomRecoveryChoice['use'] | undefined, chosenID?: string) {
-  const recovered = new Set(recoveredIDs)
-  const conflicts: RoomConflict[] = []
-  let chosen = false
-  function apply(entry: RoomConflict, changedOnDisk: boolean): boolean {
-    if (recovered.has(entry.id)) return false
-    const use = decision(entry.id)
-    if (use && changedOnDisk) {
-      if (chosenID === entry.id) chosen = true
-      recovered.add(entry.id)
-      return use === 'mine'
-    }
-    if (changedOnDisk) {
-      conflicts.push(entry)
-      return false
-    }
-    recovered.add(entry.id)
-    return true
-  }
-
-  const cellMap = <T extends { x: number; y: number }>(cells: T[]) => new Map(cells.map((cell) => [mapCellKey(cell), cell]))
-  const oldPaint = cellMap(base.terrainEdits ?? [])
-  const draftPaint = cellMap(placement.terrainEdits ?? [])
-  const paint = cellMap(current.terrainEdits ?? [])
-  const terrain = current.terrain.map((row, y) => row.map((saved, x) => {
-    const key = mapCellKey({ x, y })
-    const before = base.terrain[y][x]
-    const edited = placement.terrain[y][x]
-    const beforePaint = oldPaint.get(key)?.terrain
-    const savedPaint = paint.get(key)?.terrain
-    const explicit = draftPaint.get(key)?.terrain
-    const paintChanged = beforePaint !== explicit
-    if (before === edited && !paintChanged) return saved
-    const mine = paintChanged && explicit !== undefined ? explicit : edited
-    if (saved === mine && savedPaint === explicit) return saved
-    if (!apply({ kind: 'terrain', id: `terrain:${key}`, x, y, saved, mine }, before !== saved || beforePaint !== savedPaint)) return saved
-    if (explicit === undefined) paint.delete(key)
-    else paint.set(key, { x, y, terrain: explicit })
-    return mine
-  }))
-
-  const oldDoodle = base.doodleApplied
-  const savedDoodle = current.doodleApplied
-  const draftDoodle = placement.doodleApplied
-  const oldDoodleID = roomDoodleSourceID(oldDoodle)
-  const savedDoodleID = roomDoodleSourceID(savedDoodle)
-  const draftDoodleID = roomDoodleSourceID(draftDoodle)
-  if (savedDoodleID !== draftDoodleID && savedDoodleID !== oldDoodleID && draftDoodleID !== oldDoodleID) {
-    throw new Error('저장한 방과 초안이 다른 낙서 판을 사용합니다. 방을 다시 열어 확인하세요.')
-  }
-  const doodle = savedDoodleID === oldDoodleID ? draftDoodle : savedDoodle
-  const doodleID = roomDoodleSourceID(doodle)
-  const doodlePass = cellMap(savedDoodleID === doodleID ? savedDoodle?.pass ?? [] : [])
-  const doodleExits = new Map(savedDoodleID === doodleID ? savedDoodle?.exits.map((exit) => [exit.id, exit]) : [])
-  const savedDoodlePass = cellMap(savedDoodle?.pass ?? [])
-  const savedDoodleExits = new Set(savedDoodle?.exits.map(({ id }) => id))
-  const oldDoodlePass = cellMap(oldDoodle?.pass ?? [])
-  const draftDoodlePass = cellMap(draftDoodle?.pass ?? [])
-  const oldDoodleExits = new Map(oldDoodle?.exits.map(({ id }) => [id, oldDoodleID]))
-  const draftDoodleExits = new Map(draftDoodle?.exits.map((exit) => [exit.id, exit]))
-
-  const oldPass = cellMap(base.passEdits)
-  const draftPass = cellMap(placement.passEdits)
-  const passEdits = cellMap(current.passEdits)
-  for (const [key, { x, y }] of new Map([...oldPass, ...draftPass])) {
-    const before = oldPass.get(key)?.pass ?? null
-    const saved = passEdits.get(key)?.pass ?? null
-    const mine = draftPass.get(key)?.pass ?? null
-    const beforeSource = oldDoodlePass.has(key) ? oldDoodleID : undefined
-    const savedSource = savedDoodlePass.has(key) ? savedDoodleID : undefined
-    const mineSource = draftDoodlePass.has(key) ? draftDoodleID : undefined
-    if ((before === mine && beforeSource === mineSource) || (saved === mine && savedSource === mineSource) ||
-        !apply({ kind: 'pass', id: `pass:${key}`, x, y, saved, mine }, before !== saved || beforeSource !== savedSource)) continue
-    if (mine === null) passEdits.delete(key)
-    else passEdits.set(key, { x, y, pass: mine })
-    if (mineSource && mineSource === doodleID) doodlePass.set(key, { x, y })
-    else doodlePass.delete(key)
-  }
-
-  const props = [...current.props]
-  const actors = [...current.actors]
-  let order = roomNextOrder(current)
-  const added: { originalOrder: number; save: (order: number) => void }[] = []
-  function mergeItem<T>(id: string, label: string, before: T | undefined, saved: T | undefined, mine: T | undefined,
-    describe: (value: T, other: T | undefined) => string, change: (value: T | undefined) => void) {
-    if (equal(before, mine) || equal(saved, mine)) return
-    const changedOnDisk = !equal(before, saved)
-    const savedText = saved === undefined ? '빠짐' : describe(saved, mine)
-    const mineText = mine === undefined ? '빠짐' : describe(mine, saved)
-    if (apply({ kind: 'placement', id, name: label, saved: savedText, mine: mineText }, changedOnDisk)) change(mine)
-  }
-  const matches = matchRoomProps(base.props, props)
-  const position = ({ x, y }: MapProp): Point => [x, y]
-  const passLabels = { walk: '걸음', block: '막힘', platform: '발판', hazard: '위험' }
-  const describeProp = (prop: MapProp, other: MapProp | undefined) => [
-    prop.name, `칸 ${position(prop).join(', ')}`,
-    !equal(prop.offset, other?.offset) && `칸 안 위치 ${(prop.offset ?? [0, 0]).join(', ')}`,
-    prop.scale !== other?.scale && `배율 ${prop.scale ?? 1}`,
-    prop.pass !== other?.pass && `통행 ${prop.pass ? passLabels[prop.pass] : '기본값'}`,
-    prop.front !== other?.front && (prop.front ? '캐릭터 앞' : '캐릭터 뒤')
-  ].filter(Boolean).join(' · ')
-  const draftMatches = matchRoomProps(base.props, placement.props)
-  const usedDraft = new Set(draftMatches.values())
-  const removed = new Set<number>()
-  for (const [index, original] of base.props.entries()) {
-    const draftIndex = draftMatches.get(index)
-    const prop = draftIndex === undefined ? undefined : placement.props[draftIndex]
-    const match = matches.get(index)
-    const saved = match === undefined ? undefined : props[match]
-    const change = (value: MapProp | undefined) => {
-      if (match === undefined && value) added.push({ originalOrder: value.order ?? index, save: (order) => props.push({ ...value, order }) })
-      if (match === undefined) return
-      if (value) props[match] = value
-      else removed.add(match)
-    }
-    if (prop && equal({ ...original, x: prop.x, y: prop.y }, prop) && !equal(position(original), position(prop))) {
-      if (apply({ kind: 'prop', id: `prop:${index}`, name: prop.name, base: position(original),
-        saved: saved ? position(saved) : null, mine: position(prop) }, !saved || !equal(position(original), position(saved)))) {
-        change(saved ? { ...saved, x: prop.x, y: prop.y } : prop)
-      }
-    } else mergeItem(`prop:${index}`, original.name, original, saved, prop, describeProp, change)
-  }
-  for (const [index, prop] of placement.props.entries()) {
-    const id = `new-prop:${index}`
-    if (usedDraft.has(index) || recovered.has(id)) continue
-    if (!props.some((saved, i) => ![...matches.values()].includes(i) && equal(saved, prop))) {
-      added.push({ originalOrder: prop.order ?? index, save: (order) => props.push({ ...prop, order }) })
-    }
-    recovered.add(id)
-  }
-  const actorKey = ({ order, asset }: RoomPlacement['actors'][number]) => `${order}:${asset}`
-  const oldActors = new Map(base.actors.map((actor) => [actorKey(actor), actor]))
-  const draftActors = new Map(placement.actors.map((actor) => [actorKey(actor), actor]))
-  const savedActors = new Map(current.actors.map((actor, index) => [actorKey(actor), index]))
-  const describeActor = (actor: RoomPlacement['actors'][number], other: typeof actor | undefined) => [
-    actor.asset, actor.at.join(', '),
-    actor.scale !== other?.scale && `배율 ${actor.scale}`,
-    actor.tag !== other?.tag && `꼬리표 ${actor.tag || '없음'}`,
-    actor.end !== other?.end && (actor.end ? '쓰러뜨리면 게임 끝' : '게임 끝 아님')
-  ].filter(Boolean).join(' · ')
-  const removedActors = new Set<number>()
-  for (const [key, before] of oldActors) {
-    const index = savedActors.get(key)
-    const mine = draftActors.get(key)
-    mergeItem(`actor:${before.order}`, before.asset, before, index === undefined ? undefined : actors[index], mine, describeActor, (value) => {
-      if (index === undefined && value) added.push({ originalOrder: before.order, save: (order) => actors.push({ ...value, order }) })
-      if (index === undefined) return
-      if (value) actors[index] = value
-      else removedActors.add(index)
-    })
-  }
-  for (const [key, actor] of draftActors) {
-    const id = `new-actor:${actor.order}`
-    if (oldActors.has(key) || recovered.has(id)) continue
-    if (!actors.some((saved) => equal(saved, actor))) added.push({ originalOrder: actor.order, save: (order) => actors.push({ ...actor, order }) })
-    recovered.add(id)
-  }
-  const items = new Map((current.items ?? []).map((item) => [item.order, item]))
-  const draftItems = new Map((placement.items ?? []).map((item) => [item.order, item]))
-  for (const before of base.items ?? []) {
-    const mine = draftItems.get(before.order)
-    draftItems.delete(before.order)
-    mergeItem(`item:${before.order}`, before.asset, before, items.get(before.order), mine,
-      ({ asset, at, role }) => [asset, at.join(', '), role === 'key' && '열쇠'].filter(Boolean).join(' · '), (value) => {
-        if (!value) items.delete(before.order)
-        else if (items.has(before.order)) items.set(before.order, value)
-        else added.push({ originalOrder: before.order, save: (order) => items.set(order, { ...value, order }) })
-      })
-  }
-  for (const item of draftItems.values()) {
-    const id = `new-item:${item.order}`
-    if (recovered.has(id)) continue
-    if (!equal(items.get(item.order), item)) {
-      added.push({ originalOrder: item.order, save: (order) => items.set(order, { ...item, order }) })
-    }
-    recovered.add(id)
-  }
-  for (const item of added.sort((a, b) => a.originalOrder - b.originalOrder)) item.save(order++)
-  const feet = { ...current.feet }
-  for (const asset of new Set([...Object.keys(base.feet), ...Object.keys(placement.feet)])) {
-    mergeItem(`feet:${asset}`, asset, base.feet[asset], current.feet[asset], placement.feet[asset],
-      (at) => `발밑 · ${at.join(', ')}`, (value) => {
-        if (value) feet[asset] = value
-        else delete feet[asset]
-      })
-  }
-  const oldExits = new Map(base.exits.map((exit) => [exit.id, exit]))
-  const draftExits = new Map(placement.exits.map((exit) => [exit.id, exit]))
-  const exits = new Map(current.exits.map((exit) => [exit.id, exit]))
-  const describeExit = (exit: RoomPlacement['exits'][number], other: typeof exit | undefined) => [
-    exit.id, `칸 ${exit.cell.join(', ')}`,
-    exit.frame !== other?.frame && `닫힌 문틀 ${exit.frame ?? '없음'}`,
-    exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`,
-    exit.lockedFrame !== other?.lockedFrame && `잠긴 문틀 ${exit.lockedFrame ?? '없음'}`,
-    exit.opens !== other?.opens && (exit.opens === 'key' ? '열쇠' : exit.opens === 'switch' ? '스위치를 누르면'
-      : exit.opens === 'enemy-clear' ? '적을 다 잡으면' : '늘 열림'),
-    !equal(exit.moreLinks, other?.moreLinks) && `다른 길 ${exit.moreLinks?.length ?? 0}개`,
-    exit.end !== other?.end && (exit.end ? '여기서 게임 끝' : '게임 끝 아님'),
-    !equal(exit.reward, other?.reward) && `보상 ${exit.reward?.asset ?? '없음'}`,
-    exit.framePosition !== other?.framePosition && `그림 위치 ${exit.framePosition === 'cell' ? '칸에 맞춤' : '예전 자리'}`
-  ].filter(Boolean).join(' · ')
-  const repairedExits = new Set<string>()
-  for (const group of duplicateExitCells(base.exits)) {
-    const cell = group[0].cell
-    const key = cell.join()
-    const savedGroup = group.flatMap(({ id }) => exits.get(id) ?? [])
-    const mineGroup = group.flatMap(({ id }) => draftExits.get(id) ?? [])
-    if (savedGroup.length !== 1 || mineGroup.length !== 1) continue
-    const [saved] = savedGroup
-    const [mine] = mineGroup
-    if (saved.id === mine.id || saved.cell.join() !== key) continue
-    const moved = mine.cell.join() !== key
-    const [x, y] = mine.cell
-    const blocker = moved ? [...exits.values()].find(({ cell }) => cell[0] === x && cell[1] === y) : undefined
-    const wall = current.walls[y][x]
-    const changedWall = moved && wall && wall !== base.walls[y][x] ? `벽 ${wall} · 칸 ${x}, ${y}` : null
-    // Resolving the same old overlap is one choice, even though each draft removed different IDs.
-    if (apply({ kind: 'placement', id: `exit-cell:${key}`, name: `겹친 출입구 · ${cell.join(', ')}`,
-      saved: [saved.id, blocker && describeExit(blocker, undefined), changedWall].filter(Boolean).join(' · '),
-      mine: moved ? describeExit(mine, saved) : mine.id }, true)) {
-      exits.delete(saved.id)
-      if (blocker) exits.delete(blocker.id)
-      exits.set(mine.id, mine)
-    }
-    for (const { id } of group) repairedExits.add(id)
-  }
-  const occupied = new Map([...exits.values()].map((exit) => [exit.cell.join(), exit]))
-  const exitEdits = new Map<string, RoomPlacement['exits'][number] | undefined>()
-  const exitConflicts = new Map<string, RoomConflict>()
-  const displaced = new Map<string, string>()
-  for (const id of new Set([...oldExits.keys(), ...draftExits.keys()])) {
-    if (repairedExits.has(id)) continue
-    const before = oldExits.get(id)
-    const mine = draftExits.get(id)
-    const saved = exits.get(id)
-    const beforeSource = oldDoodleExits.get(id)
-    const savedSource = savedDoodleExits.has(id) ? savedDoodleID : undefined
-    const mineSource = draftDoodleExits.has(id) ? draftDoodleID : undefined
-    if (recovered.has(`exit:${id}`) || (equal(before, mine) && beforeSource === mineSource) ||
-        (equal(saved, mine) && savedSource === mineSource)) continue
-    const wall = mine && current.walls[mine.cell[1]][mine.cell[0]]
-    const changedWall = mine && wall && wall !== base.walls[mine.cell[1]][mine.cell[0]] ? `벽 ${wall}` : null
-    if (changedWall || !equal(before, saved) || beforeSource !== savedSource) {
-      exitConflicts.set(id, { kind: 'placement', id: `exit:${id}`, name: id,
-        saved: [saved && describeExit(saved, mine), changedWall].filter(Boolean).join(' · ') || '빠짐',
-        mine: mine ? describeExit(mine, saved) : '빠짐' })
-    }
-    exitEdits.set(id, mine)
-  }
-  const acceptsMine = (id: string) => decision(`exit:${id}`) === 'mine'
-  const applicable = new Set([...exitEdits.keys()].filter((id) => !exitConflicts.has(id) || acceptsMine(id)))
-  // A move can use a cell freed by another accepted move, including swaps.
-  let removedExitEdit: boolean
-  do {
-    removedExitEdit = false
-    for (const [id, mine] of exitEdits) {
-      if (!mine) continue
-      const blocker = occupied.get(mine.cell.join())
-      if (!blocker || blocker.id === id || applicable.has(blocker.id) || displaced.has(id)) continue
-      const entry = exitConflicts.get(id)
-      const blockedBy = describeExit(blocker, undefined)
-      exitConflicts.set(id, { kind: 'placement', id: `exit:${id}`, name: id,
-        saved: entry && entry.saved !== '빠짐' ? `${entry.saved} · ${blockedBy}` : blockedBy,
-        mine: describeExit(mine, exits.get(id)) })
-      displaced.set(id, blocker.id)
-      if (!acceptsMine(id) && applicable.delete(id)) removedExitEdit = true
-    }
-  } while (removedExitEdit)
-  for (const [id, mine] of exitEdits) {
-    const entry = exitConflicts.get(id)
-    if (entry && !apply(entry, true)) continue
-    recovered.add(`exit:${id}`)
-    const blocker = displaced.get(id)
-    if (blocker) exits.delete(blocker)
-    if (mine) exits.set(id, mine)
-    else exits.delete(id)
-    const source = draftDoodleExits.get(id)
-    if (source && draftDoodleID === doodleID) doodleExits.set(id, source)
-    else doodleExits.delete(id)
-  }
-
-  const wallPieces = current.wallPieces.map((row) => row.slice())
-  const draftExitCells = new Set(placement.exits.map(({ cell: [x, y] }) => mapCellKey({ x, y })))
-  const walls = current.walls.map((row, y) => row.map((saved, x) => {
-    const before = base.walls[y][x]
-    const mine = placement.walls[y][x]
-    if (before === mine || saved === mine) return saved
-    // Removing a wall for an exit follows the exit's own recovery choice.
-    if (mine === null && draftExitCells.has(mapCellKey({ x, y }))) return saved
-    const blockingExits = mine === null ? [] : [...exits.values()].filter(({ cell }) => cell[0] === x && cell[1] === y)
-    const entry: RoomConflict = blockingExits.length
-      ? { kind: 'placement', id: `wall:${x},${y}`, name: `벽 · ${x}, ${y}`, saved: `출입구 ${blockingExits.map(({ id }) => id).join(', ')}`, mine: mine ?? '벽 없음' }
-      : { kind: 'wall', id: `wall:${x},${y}`, x, y, saved, mine }
-    if (!apply(entry, before !== saved || blockingExits.length > 0)) return saved
-    for (const { id } of blockingExits) exits.delete(id)
-    wallPieces[y][x] = placement.wallPieces[y][x]
-    return mine
-  }))
-
-  // Room brightness merges like the other single values; a missing field is 100%.
-  const level = (room: RoomPlacement): number => room.brightness ?? 100
-  let brightness = level(current)
-  if (level(placement) !== level(base)) {
-    if (level(placement) === brightness) recovered.add('brightness')
-    else if (apply({ kind: 'placement', id: 'brightness', name: '방 밝기', saved: `${brightness}%`, mine: `${level(placement)}%` },
-      level(base) !== brightness)) brightness = level(placement)
-  }
-  let rest = current.rest
-  mergeItem('rest', '모닥불', base.rest, current.rest, placement.rest, (at) => at.join(', '), (value) => { rest = value })
-  let lowFrontWalls = !!current.lowFrontWalls
-  mergeItem('lowFrontWalls', '앞벽', !!base.lowFrontWalls, lowFrontWalls, !!placement.lowFrontWalls,
-    (low) => low ? '낮게' : '높게', (value) => { lowFrontWalls = !!value })
-  // Each hidden or pinned piece is its own edit. One whose cell another window painted goes with the old terrain, as painting does.
-  const details = new Map(terrainDetails(current).filter(([, { value: { at: [x, y] } }]) => terrain[y][x] === current.terrain[y][x]))
-  const [oldDetails, draftDetails] = [new Map(terrainDetails(base)), new Map(terrainDetails(placement))]
-  for (const [key, entry] of new Map([...oldDetails, ...draftDetails])) {
-    const id = `detail:${key}`
-    const [x, y] = entry.value.at
-    if (oldDetails.has(key) === draftDetails.has(key) || recovered.has(id) ||
-        conflicts.some((open) => open.id === `terrain:${mapCellKey({ x, y })}`)) continue
-    if (!draftDetails.has(key)) details.delete(key)
-    else if (terrain[y][x] === placement.terrain[y][x]) details.set(key, entry)
-    recovered.add(id)
-  }
-  const pictures = new Map((current.pictures ?? []).map((picture) => [picture.id, picture]))
-  const draftPictures = new Map((placement.pictures ?? []).map((picture) => [picture.id, picture]))
-  const basePictures = new Map((base.pictures ?? []).map((picture) => [picture.id, picture]))
-  const describePicture = (picture: MapPicture | undefined) => picture
-    ? `${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}${picture.lit === undefined ? '' : picture.lit ? ' · 빛 받기' : ' · 빛 안 받기'}${picture.repeat ? ' · 옆으로 이어 그리기' : ''}${picture.crop ? ` · 자르기 (${picture.crop.join(', ')})` : ''}${picture.prop ? ` · 흐르는 그림 ${picture.prop}` : ''}`
-    : '그림 없음'
-  for (const id of new Set([...basePictures.keys(), ...draftPictures.keys()])) {
-    const before = basePictures.get(id)
-    const mine = draftPictures.get(id)
-    const saved = pictures.get(id)
-    if (equal(before, mine) || equal(saved, mine)) continue
-    if (!apply({ kind: 'placement', id: `picture:${id}`, name: `방 그림 · ${id}`, saved: describePicture(saved), mine: describePicture(mine) },
-      !equal(before, saved))) continue
-    if (mine) pictures.set(id, mine)
-    else pictures.delete(id)
-  }
-
-  const wallSets = new Map(reapply(base.wallSets, placement.wallSets, current.wallSets, ({ name }) => name)
-    .map((set) => [set.name, set]))
-  const declarations = new Map([...base.wallSets, ...placement.wallSets, ...current.wallSets].map((set) => [set.name, set]))
-  for (const name of usedWallNames(walls)) {
-    const declaration = declarations.get(name)
-    if (declaration && !wallSets.has(name)) wallSets.set(name, declaration)
-  }
-  const next: RoomPlacement = {
-    ...current, terrain, props: props.filter((_, i) => !removed.has(i)), passEdits: [...passEdits.values()],
-    actors: actors.filter((_, i) => !removedActors.has(i)), feet, exits: [...exits.values()],
-    ...((current.items || items.size) && { items: [...items.values()] }),
-    walls, wallPieces, wallSets: [...wallSets.values()],
-    ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
-  }
-  if (doodle) next.doodleApplied = { ...doodle, pass: [...doodlePass.values()], exits: [...doodleExits.values()] }
-  else delete next.doodleApplied
-  if (pictures.size) next.pictures = [...pictures.values()]
-  else delete next.pictures
-  if (brightness !== level(current)) {
-    if (brightness === 100) delete next.brightness
-    else next.brightness = brightness
-  }
-  const backdrop = current.backdrop ?? placement.backdrop
-  if (backdrop) next.backdrop = backdrop
-  if (rest) next.rest = rest
-  else delete next.rest
-  if (lowFrontWalls !== !!current.lowFrontWalls) {
-    if (lowFrontWalls) next.lowFrontWalls = true
-    else delete next.lowFrontWalls
-  }
-  const detailEdits = readTerrainDetailEdits({
-    hidden: [...details.values()].flatMap((entry) => entry.kind === 'hidden' ? [entry.value] : []),
-    pinned: [...details.values()].flatMap((entry) => entry.kind === 'pinned' ? [entry.value] : [])
-  }, next.size)
-  if (detailEdits) next.terrainDetailEdits = detailEdits
-  else delete next.terrainDetailEdits
-  if (!recovered.has('settings')) {
-    const before = new Map(base.terrains.map((entry) => [entry.id, entry]))
-    const edited = new Map(placement.terrains.map((entry) => [entry.id, entry]))
-    next.terrains = current.terrains.map((entry) => {
-      const draft = edited.get(entry.id)
-      if (!draft) return entry
-      const original = before.get(entry.id)
-      return {
-        ...entry,
-        ...(draft.pass !== original?.pass && { pass: draft.pass }),
-        ...((draft.draw === false) !== (original?.draw === false) && { draw: draft.draw }),
-        ...(draft.label !== original?.label && { label: draft.label })
-      }
-    })
-    const tileUses = (room: RoomPlacement) => [
-      ...room.tilesets.map((link) => ({ name: link.name, link })),
-      ...(room.unusedTilesets ?? []).map((name) => ({ name, link: null }))
-    ]
-    const tileChoices = reapply(tileUses(base), tileUses(placement), tileUses(current), ({ name }) => name)
-    next.tilesets = tileChoices.flatMap(({ link }) => link ? [link] : [])
-    const draftTerrainIDs = new Set([
-      ...(placement.terrainOrder ?? []),
-      ...next.tilesets.flatMap(({ upper, lower }) => lower === null ? [upper] : [upper, lower])
-    ])
-    const savedTerrainIDs = new Set(current.terrains.map(({ id }) => id))
-    next.terrains.push(...placement.terrains.filter(({ id }) =>
-      draftTerrainIDs.has(id) && !savedTerrainIDs.has(id)))
-    if (current.unusedTilesets || placement.unusedTilesets) next.unusedTilesets = tileChoices.filter(({ link }) => !link).map(({ name }) => name)
-    if (current.unusedWallSets || placement.unusedWallSets) {
-      next.unusedWallSets = reapply(base.unusedWallSets ?? [], placement.unusedWallSets ?? [], current.unusedWallSets ?? [], (name) => name)
-    }
-    if (base.passCheck && !placement.passCheck) delete next.passCheck
-    if (base.seed !== placement.seed) next.seed = placement.seed
-    recovered.add('settings')
-  }
-  if (base.terrainOrder || current.terrainOrder || placement.terrainOrder) {
-    const terrainNames = new Map(next.terrains.map(({ id, label, name }) => [id, label ?? name]))
-    mergeItem('terrainOrder', '지형 순서', base.terrainOrder, current.terrainOrder, placement.terrainOrder,
-      (ids) => ids.map((id) => terrainNames.get(id) ?? id).join(' → '), (value) => {
-        if (value) next.terrainOrder = value
-        else delete next.terrainOrder
-      })
-  }
-  if (next.terrainOrder) {
-    const ids = new Set(next.terrainOrder)
-    const terrains = new Map(next.terrains.map(({ id, draw }) => [id, draw]))
-    const ordered = [...next.terrainOrder.filter((id) => terrains.has(id)), ...[...terrains.keys()].filter((id) => !ids.has(id))]
-    next.terrainOrder = [...ordered.filter((id) => terrains.get(id) === false), ...ordered.filter((id) => terrains.get(id) !== false)]
-  }
-  return { next, recovered, conflicts, chosen }
 }
 
 function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, draft: string,
@@ -1871,7 +1408,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     if (room.revision !== files.revision()) throw new Error(conflict)
     if (selectedResources) writeJsonAtomic(files.placement, keepLegacyShadowFields(selected, readJsonOptional(files.placement)))
     rmSync(path)
-    const pictures = selectedResources ? roomPictures(game, selected, files.sourcePicture, selectedResources.warnings) : room.pictures
+    const pictures = selectedResources ? withVersionPictures(game, files, selected, roomPictures(game, selected, files.sourcePicture, selectedResources.warnings), room.versions?.latest) : room.pictures
     const recoveredRoom: RoomSnapshot = {
       ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
@@ -1954,7 +1491,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   else if (recovered.size !== new Set(recoveredIDs).size) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
   const sameTerrain = equal(current.terrain, validated.terrain)
   const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(current.terrains, validated.terrains)
-  const pictures = roomPictures(game, validated, files.sourcePicture, resources.warnings)
+  const pictures = withVersionPictures(game, files, validated, roomPictures(game, validated, files.sourcePicture, resources.warnings), room.versions?.latest)
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game, validated.version),
@@ -2033,7 +1570,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       }
       const remaining: RoomDraft | null = stagedDraft(staged)
         ? { base: next, placement: equal(staged.placement, placement) ? next : checkPlacement(staged.placement, settings) } : null
-      // Only renames the editor said (review 4), and only where the old name is gone and the new one is new in this save.
+      // Only renames the editor said, and only where the old name is gone and the new one is new in this save.
       const has = (exits: MapExit[], id: string) => exits.some((exit) => exit.id === id)
       const renamesHere = new Map((Array.isArray(renames) ? renames : []).flatMap((rename): [string, string][] =>
         isRecord(rename) && typeof rename.from === 'string' && typeof rename.to === 'string' &&
@@ -2143,7 +1680,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, unusedWallSets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...data } = room.placement
+    const { passCheck, resizeChanges } = room.placement
+    const data = gameRoom(room.placement)
     if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
     if ('reason' in state || existing?.state === 'recovery-needed' || existing?.nextAction === 'find-registration') {
       return roomRegistrationReview(existing, 'existing', revision)
@@ -2336,45 +1874,6 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
-}
-
-/** The game's screen from project.godot; `fallback` (480×270 unless given) where the project does not set it. */
-export function roomViewport(game: string, fallback: Point = [480, 270]): Point {
-  const file = resolveInside(game, 'project.godot')
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const display = text.match(/^\[display\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
-  const dimension = (axis: 'width' | 'height', fallback: number) => {
-    const value = Number(display.match(new RegExp(`^window/size/viewport_${axis}\\s*=\\s*(\\d+)`, 'm'))?.[1])
-    return value > 0 ? value : fallback
-  }
-  const own: Point = [dimension('width', fallback[0]), dimension('height', fallback[1])]
-  // pixel_screen.gd: a size that holds 480×270 twice or more is the window's, and the game still shows 480×270, unless
-  // the person chose it on the game map (own_size).
-  const pixel = text.match(/^\[workbench_pixel_screen\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
-  const on = (key: string) => new RegExp(`^${key}\\s*=\\s*true\\s*$`, 'm').test(pixel)
-  return on('enabled') && !on('own_size') && Math.min(own[0] / 480, own[1] / 270) >= 2 ? [480, 270] : own
-}
-
-/** What project.godot says the game shows at once, or undefined when it says nothing. */
-export function ownScreen(game: string): Point | undefined {
-  const own = roomViewport(game, [0, 0])
-  return own[0] > 0 && own[1] > 0 ? own : undefined
-}
-
-/** The screen a game is made for: project.godot's, else what its genre starts with. */
-export function gameScreen({ path, screen, genre }: Pick<GameEntry, 'path' | 'screen' | 'genre'>): Point {
-  const preset = screen ?? (genre ? GAME_GENRES[genre].screen : undefined)
-  return roomViewport(path, preset && [preset.width, preset.height])
-}
-
-/** Godot's own gray as its window shows it (0.3 lands on 76) where project.godot names no color. A named one may differ by 1. */
-export function gameClearColor(game: string): string {
-  const file = resolveInside(game, 'project.godot')
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const rendering = text.match(/^\[rendering\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
-  const saved = rendering.match(/^environment\/defaults\/default_clear_color\s*=\s*Color\(([^)]*)\)/m)?.[1].split(',').map(Number) ?? []
-  if (saved.length < 3 || !saved.every(Number.isFinite)) return '#4c4c4c'
-  return `#${saved.slice(0, 3).map((part) => Math.round(Math.min(1, Math.max(0, part)) * 255).toString(16).padStart(2, '0')).join('')}`
 }
 
 const sceneFingerprintFile = '.workbench-generated'
@@ -2586,7 +2085,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
     const set = room.tiles[name]
     const variantKeys = (variants: typeof set.variants) => variants
       ? [map.seed, ...[variants.upper, variants.lower].map(({ images, weights }) => [images.map(imageKey), weights])] : []
-    // M41: the water cuts decide map-ground-motion.png, so a changed motion bakes a new scene. Still tilesets keep their old key.
+    // The water cuts decide map-ground-motion.png, so a changed motion bakes a new scene. Still tilesets keep their old key.
     const motion = set?.motion ? [{ motion: set.motion.durations,
       cuts: set.motion.cuts.map((cut) => [imageKey(cut.lowerImage), imageKeys(cut.tiles), ...variantKeys(cut.variants)]) }] : []
     const sides = room.settings.floorThickness && set?.quarterSides ? [room.settings.floorThickness, set.quarterSides] : []
@@ -2724,7 +2223,7 @@ export function writeRegisteredRoomScene(game: string, name: string, scripts: st
   } catch (error) { return errorMessage(error) }
 }
 
-/** Give rooms installed before links were introduced (any view since W60g) a scene from their installed map. */
+/** Give rooms installed before links were introduced (any view) a scene from their installed map. */
 function prepareInstalledSideRooms(game: string, current: string, scripts: string) {
   for (const { name, kind } of registeredAssets(game).assets) {
     if (kind !== 'map' || name === current) continue
@@ -2782,7 +2281,7 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
 function writeRoomScene(game: string, name: string, files: RoomFiles, room: RoomSnapshot, revision: string, scripts: string,
   pick: (shows: (scene: RoomScene) => boolean) => number | RoomScene): RoomScene {
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, unusedWallSets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...map } = room.placement
+      const map = gameRoom(room.placement)
       const usedWalls = usedWallNames(map.walls)
       if (map.version === 3) usedWalls.add(map.heightFaces)
       const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)

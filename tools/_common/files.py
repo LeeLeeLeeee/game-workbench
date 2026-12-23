@@ -1,12 +1,8 @@
 """File operations shared by asset production tools."""
 import hashlib
-import os
-from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-
-import fcntl
 
 
 def sha256_file(path):
@@ -37,13 +33,3 @@ def png_bytes(image):
 
 def write_png_atomic(path, image):
     replace_bytes(path, png_bytes(image))
-
-
-@contextmanager
-def lock_dir(path):
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)

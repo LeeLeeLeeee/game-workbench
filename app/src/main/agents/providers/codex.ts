@@ -17,7 +17,7 @@ export const codexProvider: ReviewProvider = {
   buildRunArgs: codexRunArgs,
   buildManualCommand: codexCommand,
   prepareReview: (job) => { writeFileSync(join(job.dir, 'schema.json'), JSON.stringify(job.schema)) },
-  /** The fixed review command of tools/make/model_review.py: Codex read-only with the pictures. */
+  /** The fixed review command: Codex read-only with the pictures. */
   buildReviewArgs: (job) => ['exec', ...(job.picturesOnly ? ['--ephemeral', '--ignore-user-config', '--ignore-rules', '--disable', 'shell_tool', '--disable', 'shell_snapshot'] : []), '--skip-git-repo-check', '-s', 'read-only', '-C', job.dir, '-m', job.model,
     ...(job.effort ? ['-c', `model_reasoning_effort="${job.effort}"`] : []), ...job.pictures.flatMap((p) => ['-i', p]),
     '--output-schema', join(job.dir, 'schema.json'), '-o', join(job.dir, 'answer.json'), '--', job.prompt],

@@ -4,20 +4,26 @@ import { join } from 'node:path'
 import { parseSkill } from '../../../shared/playAssets'
 import { skillSoundIds } from '../../../shared/skillFeedback'
 import { createSkill, listPlayAssets, saveSkill } from '../../assets/playAssets'
-import { writeSkillChecks } from '../../gym/checks'
+import { CheckConflict, writeSkillChecks } from '../../gym/checks'
 import type { GymGame, GymService } from '../../gym/service'
 import { proposeSkillCases, runSkillCases } from '../../gym/skillAgent'
 import { proposeSkillBoxes, skillBoxParts } from '../../gym/skillBoxProposal'
 import { gameOf, ok, Refusal, type Handlers, type OpsDeps } from './context'
 import { effectsOf, ensureNotEditing, motionFrames, skillProblems } from './references'
 
+const skillPath = (id: string): string => `assets/skills/${id}/skill.json`
+const skillSha256 = (game: string, id: string): string => createHash('sha256').update(readFileSync(join(game, skillPath(id)))).digest('hex')
+
 export function skillsHandlers(deps: OpsDeps, gym: GymService, gymGame: (id: string) => GymGame): Pick<Handlers, 'save_skill' | 'propose_skill_boxes' | 'propose_skill_cases' | 'save_skill_checks' | 'run_skill_cases'> {
   return {
-    save_skill: async ({ gameId, skill }) => {
+    save_skill: async ({ gameId, skill, baseSha256 }) => {
       const game = gameOf(deps, gameId)
+      // Before reading: the user may save while the screen answers. Nothing below waits.
+      if (skill.id) await ensureNotEditing(deps, `skill:${skill.id}`, '스킬')
       const list = listPlayAssets(game.path)
       const existing = skill.id ? list.skills.find((entry) => entry.id === skill.id) : undefined
       if (skill.id && !existing) throw new Refusal('unknown-skill', `스킬 ${skill.id}가 없습니다.`, '새로 만들려면 id를 빼세요.')
+      if (existing && baseSha256 && skillSha256(game.path, existing.id) !== baseSha256) throw new CheckConflict('스킬이 바뀌었습니다. 다시 읽어 주세요.')
       const { id, ...body } = skill
       // The tool does not take a status, so a skill keeps the one it has.
       const status = existing?.skill?.combat?.status
@@ -28,12 +34,10 @@ export function skillsHandlers(deps: OpsDeps, gym: GymService, gymGame: (id: str
       const knownSounds = new Set((list.sounds ?? []).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
       problems.push(...skillSoundIds(parsed.value).filter((id) => !knownSounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`))
       if (problems.length) throw new Refusal('invalid', problems.join(' · '))
-      if (existing) await ensureNotEditing(deps, `skill:${existing.id}`, '스킬')
       const saved = existing ? saveSkill(game.path, parsed.value) : createSkill(game.path, parsed.value)
       if (!saved.ok) throw new Refusal('save-failed', saved.message)
-      const path = `assets/skills/${saved.id}/skill.json`
-      const sha256 = createHash('sha256').update(readFileSync(join(game.path, path))).digest('hex')
-      return ok({ id: saved.id, created: !existing, path, file: path, version: 2, sha256, warnings: [] })
+      const path = skillPath(saved.id)
+      return ok({ id: saved.id, created: !existing, path, file: path, version: 2, sha256: skillSha256(game.path, saved.id), warnings: [] })
     },
 
     propose_skill_boxes: async ({ gameId, skillId, ...selection }) => {

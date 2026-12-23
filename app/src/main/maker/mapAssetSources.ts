@@ -286,7 +286,7 @@ export function mapTerrainTiles(store: MapAssetSources, names: readonly string[]
 
 /**
  * Same-game resources with readable final output. Props still need approval before selection. Registered props without a
- * maker folder (aixel props) are props too: the room editor already places them, and a draft may use them (M6a flaw 18).
+ * maker folder (aixel props) are props too: the room editor already places them, and a draft may use them.
  */
 export function listMapAssets(store: MapAssetSources, only?: readonly string[]): MapAssets {
   const names = only ?? [...new Set([...store.listChars(), ...store.listRegisteredMapMaterials?.() ?? []])]

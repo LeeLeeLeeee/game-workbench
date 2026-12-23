@@ -570,7 +570,6 @@ export function styleRefOptions(gamePath: string): StyleRefOption[] {
     .map(({ name, title, kind }) => ({ name, title, kind }))
 }
 
-/** A registered asset's card picture: the first frame of its idle, reference or first motion, at most 64 px. */
 /** Rows from the first to the last painted one in the top-left `width`×`height`; 0 when nothing is painted. */
 function drawnHeight(source: PNG, width: number, height: number): number {
   let top = -1
@@ -584,6 +583,7 @@ function drawnHeight(source: PNG, width: number, height: number): number {
   return top < 0 ? 0 : bottom - top + 1
 }
 
+/** A registered asset's card picture: the first frame of its idle, reference or first motion, at most 64 px. */
 export function registeredThumb(gamePath: string, name: string): SpriteSheet | null {
   if (!isPlainName(name)) return null
   const settings = readSettings(gamePath)

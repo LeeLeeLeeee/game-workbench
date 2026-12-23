@@ -3,6 +3,7 @@ import { join, relative, resolve } from 'node:path'
 import type { CharacterReactions } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/types'
 import { resolveInside } from '../infra/pathGuard'
+import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { makeDir } from '../productionFiles'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { readReactions } from './readReactions'
@@ -22,6 +23,7 @@ export function saveReactions(game: string, character: string, reactions: Charac
     resolveInside(game, rel, { mustBeFile: true })
     return withRegistrationLock(game, maker, destination, () => {
       if (readSettings(game).characterDir !== characterDir) throw new Error('등록 폴더 설정이 바뀌었습니다. 새 폴더를 확인한 뒤 다시 시도하세요.')
+      if (migrationReservation(game, { maker, dir: destination })) throw new Error(migrationBusyText)
       const pending = pendingRegistration(game, maker, destination)
       if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요. ${pending}`)
       const file = resolveInside(game, rel, { mustBeFile: true })

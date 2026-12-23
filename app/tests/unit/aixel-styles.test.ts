@@ -1,6 +1,6 @@
 // 게임 설정 › 게임 화풍 (W79 plan 1절): the game names one saved version of a library style in its settings and its
 // profile (`styleRef`); a newer version is only announced, and an older profile without the field still reads.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -225,4 +225,22 @@ it('ignores retired drawing values and counts a change to the normalized outline
   json(join(library, 'styles', 'ink', 'v2.json'), newer)
   expect(choices().chosen).toMatchObject({ latest: 2, changedValues: 1 })
   expect(read(path)).toEqual(newer)
+})
+
+it('goes on from the newest version folder when the profile cannot be read, and leaves no half-made folder', () => {
+  const file = join(library, 'profiles', 'pk.json')
+  mkdirSync(join(library, 'profiles', 'pk', 'v7'), { recursive: true })
+  writeFileSync(file, '{"version": 7,')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', version: 8 })
+
+  // A folder a stopped write left, which cannot be replaced.
+  const stuck = join(library, 'profiles', 'pk', 'v9')
+  mkdirSync(stuck)
+  writeFileSync(join(stuck, 'keep'), '')
+  chmodSync(stuck, 0o500)
+  style('ink', 1, '먹선')
+  pick('ink')
+  try { expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'failed' }) } finally { chmodSync(stuck, 0o700) }
+  expect(readdirSync(join(library, 'profiles', 'pk')).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', version: 9 })
 })

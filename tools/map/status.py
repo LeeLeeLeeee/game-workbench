@@ -130,13 +130,6 @@ def input_files(status, step, d=None):
     return list(STEP_INPUTS.get(step, ())) + guides
 
 
-def can_revisit_review(steps, step, decisions):
-    """The step is still in review and no step or unhandled decision supersedes it."""
-    return (steps.get(step, {}).get("state") == "needs_review" and
-            all(record["state"] == "done" for key, record in steps.items() if key != step) and
-            not any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions))
-
-
 def prepare(d, now=None, live_confirmation=None):
     try:
         loaded = load(d)

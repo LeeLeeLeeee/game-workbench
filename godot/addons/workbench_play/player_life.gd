@@ -1,5 +1,5 @@
 extends Node
-## The hero's health in 「해 보기」 (W62a), for every view: hearts in the screen's top right corner, a short time without
+## The hero's health in 「해 보기」, for every view: hearts in the screen's top right corner, a short time without
 ## damage after each hit, and at 0 the hero falls and the room starts again from where the hero came in. The health left
 ## goes through doors with the hero (room_links.gd).
 ## room_preview.gd makes one when the room has a hero and calls setup(). A fight calls hit(damage) once per hit it lands

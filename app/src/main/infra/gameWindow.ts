@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { projectValue } from './projectGodot'
 
 interface Size { width: number; height: number }
 
@@ -18,9 +19,10 @@ const SHARE = 0.85
  * larger window would then show more of the room, not larger pixels.
  */
 export function gameWindowSize(project: string, area: Size): Size | null {
-  const number = (key: string): number => Number(new RegExp(`^window/size/${key}\\s*=\\s*(\\d+)\\s*$`, 'm').exec(project)?.[1] ?? 0)
+  const number = (key: string): number => Number(projectValue(project, 'display', `window/size/${key}`))
   const width = number('viewport_width'), height = number('viewport_height')
-  const stretched = /^window\/stretch\/mode\s*=\s*"(?:viewport|canvas_items)"/m.test(project) || /^\[workbench_pixel_screen\]\s*\nenabled\s*=\s*true\s*$/m.test(project)
+  const stretched = /^"(?:viewport|canvas_items)"$/.test(projectValue(project, 'display', 'window/stretch/mode') ?? '') ||
+    projectValue(project, 'workbench_pixel_screen', 'enabled') === 'true'
   if (!width || !height || !stretched) return null
   const times = Math.floor(Math.min(area.width * SHARE / width, area.height * SHARE / height))
   return times < 1 ? null : { width: width * times, height: height * times }

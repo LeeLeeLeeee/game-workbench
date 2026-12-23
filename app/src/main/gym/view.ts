@@ -226,7 +226,7 @@ export async function gymListRow(gamePath: string, name: string, live: ItemLive)
   return { name, displayName: data.def.displayName ?? name, kind: status.kind, badge: status.badge, sub: status.sub, inputs, judged: data.def.hasJudge, autoCheck: runEnabled(data.def, data.inputs.length) }
 }
 
-/** List kinds of every gym item of a game (for the sidebar count, gameAttentionCount). */
+/** List kinds of every gym item of a game. */
 export async function gymListKinds(gamePath: string): Promise<GymStatusKind[]> {
   const kinds: GymStatusKind[] = []
   for (const name of await listItemNames(gamePath)) {

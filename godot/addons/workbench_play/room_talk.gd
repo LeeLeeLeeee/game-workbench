@@ -1,5 +1,5 @@
 extends Node
-## Talking to a character of the room (map.json actors[].talk, W159). ↑ or Z beside the character opens the box, the same
+## Talking to a character of the room (map.json actors[].talk). ↑ or Z beside the character opens the box, the same
 ## keys go on, and the last line closes it. The game stands still meanwhile: the hero, enemies, shots and swings.
 ## The box goes over the health and other lines, on the side of the screen with more room above or below the hero.
 

@@ -1,11 +1,11 @@
 extends "side_fight.gd"
-## 「해 보기」 in a room seen from above or a quarter-view room (W62b): Z swings the hero's skill toward the way it last
+## 「해 보기」 in a room seen from above or a quarter-view room: Z swings the hero's skill toward the way it last
 ## walked, enemies walk about their spot, come at the hero in any direction and strike back. No gravity.
 ## Skill picking, the swing's sheets, flashing and defeat come from side_fight.gd; only the moving and aiming differ.
 ## Distances that decide what an enemy does (sight, ranged, patrol) are in cells of the room, so a quarter room's
 ## diamond cells count the same as square ones; how far a swing reaches stays in room pixels, as combat.gd tests hits.
 
-## How far down the facing line the hero aims a shot (review 3). combat.gd sends a shot from where it starts toward the
+## How far down the facing line the hero aims a shot. combat.gd sends a shot from where it starts toward the
 ## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
 ## the hero is when it is let go and flies the way the hero faced at the cast.
 const SHOT_AIM := 100000.0
@@ -39,7 +39,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			hint = NO_ATTACK # Review 4: says why the enemies, and a 「적을 다 잡으면」 exit, stay.
 	for enemy in enemies:
 		_enter(enemy)
-	# Hits on the hero go to player_life.gd through side_fight.gd's _on_player_hit (W62a).
+	# Hits on the hero go to player_life.gd through side_fight.gd's _on_player_hit.
 	if _life() != null:
 		_life().fell.connect(_let_go_of_hero)
 

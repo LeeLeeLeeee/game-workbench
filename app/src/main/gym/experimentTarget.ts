@@ -1,6 +1,7 @@
 // An experiment attempt as an agent target: how its run starts and its line on 할 일.
 import type { AgentTarget } from '../../shared/agents'
 import { queuePositionLabel } from '../../shared/agents'
+import type { ExperimentRow } from '../../shared/contracts/gym'
 import { experimentShowsInTodo, type TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
@@ -11,7 +12,12 @@ import { attemptRunLaunch, getExperiment, listExperiments } from './experiments'
 
 /** Only an experiment's latest attempt, as its own state is (experimentState): an older result was replaced by it. */
 function experiments(gameId: string, game: string, repo: string, runOf: RunOf, queued: QueuedOf): TodoItem[] {
-  return listExperiments(game).filter((row) => !row.archived && (row.problem !== null || experimentShowsInTodo(row.state))).flatMap((row): TodoItem[] => {
+  let rows: ExperimentRow[]
+  try { rows = listExperiments(game) } catch (error) {
+    const target: AgentTarget = { kind: 'experiment', gameId, experiment: '', attempt: '' }
+    return [{ ...stopped(target, '실험', `실험 폴더를 읽을 수 없습니다: ${messageOf(error)}`, 'gym/experiments를 확인하세요', null, ''), short: '읽을 수 없음' }]
+  }
+  return rows.filter((row) => !row.archived && (row.problem !== null || experimentShowsInTodo(row.state))).flatMap((row): TodoItem[] => {
     const title = `실험 · ${row.displayName ?? row.name}`
     let attempts
     try {

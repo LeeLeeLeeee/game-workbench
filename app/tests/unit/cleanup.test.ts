@@ -10,7 +10,7 @@ let game = ''
 const make = (...parts: string[]): string => join(game, 'art/make', ...parts)
 const now = Date.now()
 const ago = (path: string, ms: number): void => utimesSync(path, new Date(now - ms), new Date(now - ms))
-const idle: CleanupBusy = { animation: () => false, make: () => false }
+const idle: CleanupBusy = { make: () => false }
 
 /** An animation request folder as the app writes it (only what 정리 reads). */
 function request(id: string, asset: string, motion: string, marker: 'published' | 'superseded' | null = null): string {
@@ -79,7 +79,7 @@ it('lists what nothing reads again, with why, and leaves out finals, live reques
   job('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false, 2 * 24 * 60 * 60_000)
   job('dddddddd-dddd-4ddd-8ddd-dddddddddddd', false, 60_000)
 
-  const busy: CleanupBusy = { animation: (_asset, id) => id === ids.working, make: (char) => char === 'mouse' }
+  const busy: CleanupBusy = { make: (char) => char === 'mouse' }
   const { items } = scanCleanup(game, busy, now)
   const of = (id: string) => items.find((item) => item.id.endsWith(id))
 
@@ -226,7 +226,7 @@ it('checks only the folder about to go, not every asset again', async () => {
     attempt(`a${n}`, '02-pixel', 1)
   }
   let asked = 0
-  const counting: CleanupBusy = { animation: () => false, make: () => { asked += 1; return false } }
+  const counting: CleanupBusy = { make: () => { asked += 1; return false } }
   const picks = scanCleanup(game, counting, now).items.map((item) => ({ id: item.id, group: item.group }))
   asked = 0
   const r = await trashCleanup(game, picks, counting, async (path) => { rmSync(path, { recursive: true }) }, now)

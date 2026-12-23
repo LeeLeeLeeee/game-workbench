@@ -1,4 +1,4 @@
-// 게임 설정 › 게임 화풍 (W79 plan 1절 「게임의 기본 화풍」). aixel owns `<library>/styles/` (aixel src/core/styles.ts);
+// 게임 설정 › 게임 화풍. aixel owns `<library>/styles/` (aixel src/core/styles.ts);
 // the game names one saved version in its settings and its profile (`styleRef`), and aixel's new-asset screen starts
 // from that version. Assets already made keep the style copy they were made with, so a newer version is only announced.
 import { randomUUID } from 'node:crypto'

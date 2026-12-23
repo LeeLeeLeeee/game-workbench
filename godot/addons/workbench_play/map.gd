@@ -2,13 +2,13 @@ extends Node2D
 ## Coordinates are local to the ground image. Actor origins are their feet.
 
 const ASSETS := "res://assets/characters/"
-## "!" is a hazard cell (W60g): ground everyone walks on like ".", which hazard_at() names; play sends the player back.
+## "!" is a hazard cell: ground everyone walks on like ".", which hazard_at() names; play sends the player back.
 const PASS_VALUES := {46: "walk", 35: "block", 61: "platform", 33: "walk"}
 const PASS_MARKS := {"walk": ".", "block": "#", "platform": "=", "hazard": "!"}
 
 # Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
 const OUTSIDE_FLOOR := 0.42
-# The floor outside a quarter room (W11-M0): the room's own plain floor cells continued on the same 2:1 grid, darker away
+# The floor outside a quarter room: the room's own plain floor cells continued on the same 2:1 grid, darker away
 # from the room. OUTSIDE_FADE is 0.08 + 0.5·e^(−d/3) at d = 0..10 cells, read between points in a straight line and the
 # last value past 10. Kept in sync with app/src/shared/maker/roomLightRules.json (outsideFade) and roomOutsideFloor().
 const OUTSIDE_API := 1
@@ -24,10 +24,10 @@ const HEIGHT_MAX_LEVEL := 3
 const HEIGHT_TREADS := 4
 const HEIGHT_SORT_RATIO := 0.5
 const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
-# Background and foreground pictures (W10-N0 4). Kept in sync with app/src/shared/maker/map.ts readMapPictures and
+# Background and foreground pictures. Kept in sync with app/src/shared/maker/map.ts readMapPictures and
 # app/src/shared/display.ts pictureAt.
 const PICTURE_API := 1
-# Values a room can hold since W159: backdrop, a picture's lit, an exit's tall. The app asks for it only when a room uses one.
+# Values a newer room can hold: backdrop, a picture's lit, an exit's tall. The app asks for it only when a room uses one.
 const ROOM_VALUES_API := 1
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
@@ -94,7 +94,7 @@ var _exits: Dictionary = {}
 var _blocked_exits: Dictionary = {}
 var _collision_layer := 1
 var _ledges: Array[Rect2] = []
-## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)} (W159).
+## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)}.
 var _placed_props: Dictionary = {}
 ## What change_prop works the passage out from again: the open map, its rows before tall props, and the ledge thickness.
 var _map_data: Dictionary = {}
@@ -107,7 +107,7 @@ var _wall_floor: Node2D
 var _silhouettes := false
 var _silhouette_shader: Shader
 # Actor (Node2D) → GhostMask. Untyped like _lifted: a game frees its actors (an enemy dies) and a typed dictionary
-# cannot look up or drop a freed key (W7-B0).
+# cannot look up or drop a freed key.
 var _ghosts := {}
 var _wall_pieces: Array[Dictionary] = []
 var _floor_thickness := 0
@@ -137,7 +137,7 @@ var _lifted := {}
 var problems: Array[String] = []
 
 ## The loader's _process runs after nodes at the default priority 0, such as actors that move themselves in their own
-## _process, so their lift uses this frame's position (height close review P3-2). A game can still set
+## _process, so their lift uses this frame's position. A game can still set
 ## another priority after creating the loader.
 func _init() -> void:
 	process_priority = 1000
@@ -146,14 +146,14 @@ func _init() -> void:
 ## Remove an actor from tracking when it leaves the room.
 func _forget(node: Node) -> void:
 	_actors.erase(node)
-	# The picture goes back where the game had it, after this removal (the parent may be busy now) (W7-B1 review P3-3).
+	# The picture goes back where the game had it, after this removal (the parent may be busy now).
 	if _lifted.has(node):
 		_unwrap.call_deferred(_lifted[node])
 		_lifted.erase(node)
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var path := directory.path_join("map.json")
-	# Every refusal below leaves its reason in problems, in Korean, for the game to show (W7-B012 close P3-1).
+	# Every refusal below leaves its reason in problems, in Korean, for the game to show.
 	problems.clear()
 	if not FileAccess.file_exists(path):
 		push_error("Missing map.json: " + path)
@@ -221,7 +221,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	has_quarter_box_walls = false
 	_lights.clear()
 	_wall_pieces.clear()
-	# Actors stay registered across rooms; their pictures take the new room's heights right below (review P2-5).
+	# Actors stay registered across rooms; their pictures take the new room's heights right below.
 	_drop_unlifted()
 	_brightness = 1.0
 	_outside_below = 0.0
@@ -302,7 +302,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		sprite.position = _prop_foot(Vector2i(int(prop.x), int(prop.y)), footprint) + _point(prop.get("offset", [0, 0]))
 		sprite.scale = Vector2.ONE * float(prop.get("scale", 1))
 		if prop.get("facing") == "left":
-			# 「보는 쪽: 왼쪽」 (W60e): mirrored about the anchor; layers and light follow the scale.
+			# 「보는 쪽: 왼쪽」: mirrored about the anchor; layers and light follow the scale.
 			sprite.scale.x = -sprite.scale.x
 		_placed_props[prop._index] = {"sprite": sprite, "spot": sprite.position, "offset": sprite.offset}
 		_raise(sprite, _level(Vector2i(int(prop.x), int(prop.y))) * _height_step)
@@ -327,7 +327,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		else:
 			_add_room_node(sprite)
 	_build_pictures(folder, data.get("pictures", []))
-	# Last, so the walls and props that widen the camera's room are known (W11-M1).
+	# Last, so the walls and props that widen the camera's room are known.
 	if view == "quarter" and options.get("outside_floor", true):
 		_build_outside_floor(ground, data, bool(options.get("outside_floor_copies", false)))
 	return true
@@ -368,12 +368,12 @@ func height_at(at: Vector2) -> float:
 func can_move(from: Vector2, to: Vector2) -> bool:
 	return blocked_by(from, to).is_empty()
 
-## The point to walk to next on the way from `from` to `to` (W7-B5): the centre of the first neighbouring cell on the
+## The point to walk to next on the way from `from` to `to`: the centre of the first neighbouring cell on the
 ## shortest way through open cell edges (the can_move rules: stairs lead up and down; cliffs, stair sides and blocked
 ## cells do not). `to` itself once in its cell, or when there is no way or it is outside the room. Near a corner, where
 ## the straight move to that centre is closed, a point the actor can reach first (the middle of an edge of its cell).
 ## The way is searched once backwards from the goal cell and shared by every caller until the goal cell changes or
-## another room opens (W7-B5 review P2-1, P2-2, P3-2). An actor that can go straight can be sent straight by the game.
+## another room opens. An actor that can go straight can be sent straight by the game.
 func next_step(from: Vector2, to: Vector2) -> Vector2:
 	var start := Vector2i(_cell_point(from).floor())
 	var goal := Vector2i(_cell_point(to).floor())
@@ -423,7 +423,7 @@ func blocked_by(from: Vector2, to: Vector2) -> String:
 	for axis in 2:
 		var start := a[axis]
 		var end := b[axis]
-		# Any change counts: a tiny move across a cell line still crosses that edge (W6-B height review P2-3).
+		# Any change counts: a tiny move across a cell line still crosses that edge.
 		if start == end:
 			continue
 		var step := 1 if end > start else -1
@@ -454,7 +454,7 @@ func blocked_by(from: Vector2, to: Vector2) -> String:
 	return end if not end.is_empty() else _corner_closed(b, a)
 
 ## The end b of a move lying exactly on a cell corner: if going on in the same direction would cross the corner diagonally,
-## both L-shaped routes between the cell before it and the cell after it must be open (W6-B height review P2-2). Returns
+## both L-shaped routes between the cell before it and the cell after it must be open. Returns
 ## the reason it is closed, or "".
 func _corner_closed(a: Vector2, b: Vector2) -> String:
 	if a == b or not (is_equal_approx(b.x, roundf(b.x)) and is_equal_approx(b.y, roundf(b.y))):
@@ -497,7 +497,7 @@ func pass_at(cell: Vector2i) -> String:
 		return "block"
 	return PASS_VALUES[_pass[cell.y].unicode_at(cell.x)]
 
-## Side rooms (W60g): a prop whose pass is "block" also blocks the rows its picture reaches above its footprint (the
+## Side rooms: a prop whose pass is "block" also blocks the rows its picture reaches above its footprint (the
 ## prop's 「위쪽 여유」), so a tall door cannot be jumped over. The picture counts at the room's 「배치 배율」 (walk check G1).
 ## Only plain walk cells change; exits stay passable.
 func _block_tall_props(data: Dictionary) -> void:
@@ -537,7 +537,7 @@ func prop_cells(prop: Dictionary) -> Array[Vector2i]:
 			cells.append(Vector2i(x, y))
 	return cells
 
-## Turns a placed prop into its other state for good (map.json props[].change, W159): the state's picture when the prop
+## Turns a placed prop into its other state for good (map.json props[].change): the state's picture when the prop
 ## has it, else the picture stays, and the passage it leaves.
 func change_prop(index: int) -> void:
 	var prop: Dictionary = _map_data.props[index]
@@ -619,7 +619,7 @@ func hazard_at(cell: Vector2i) -> bool:
 		return false
 	return _pass[cell.y].unicode_at(cell.x) == 33
 
-## Where touching a hazard puts the player back (W60g review 3): at itself unless it stands in a hazard cell, else
+## Where touching a hazard puts the player back: at itself unless it stands in a hazard cell, else
 ## fallback (the room's player start) when that is safe, else the nearest walkable cell without a hazard (in side rooms
 ## one with floor under it). Feet on a cell's top edge count as the cell above, as exits do.
 func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
@@ -713,14 +713,14 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		if light != null:
 			entry.light = light
 
-## A closed gate blocks both pass_at() movers and physics bodies (side rooms since W59b, every view since W62b).
+## A closed gate blocks both pass_at() movers and physics bodies.
 func set_exit_blocked(id: String, blocked: bool) -> void:
 	if not _exits.has(id):
 		return
 	for cell in _exit_cells(id):
 		_block_cell(cell, blocked)
 
-## What a closed exit blocks: its cell, and with "tall" in a side room (W159) the cells over it up to the first blocked
+## What a closed exit blocks: its cell, and with "tall" in a side room the cells over it up to the first blocked
 ## one or another exit, so nobody jumps or flies over the door.
 func _exit_cells(id: String) -> Array[Vector2i]:
 	var cell := Vector2i(_point(_exits[id].data.cell))
@@ -860,7 +860,7 @@ func _add_ghost(actor: Node2D) -> void:
 	var mask := GhostMask.new()
 	mask.name = "Silhouette"
 	# Each wall piece's tint is drawn right after that piece in the y-sort, so a door frame or an actor in front of the
-	# wall still covers it (W6-B light review 2, P2-1).
+	# wall still covers it.
 	mask.y_sort_enabled = true
 	mask.material = material
 	add_child(mask, true)
@@ -868,7 +868,7 @@ func _add_ghost(actor: Node2D) -> void:
 	_sync_ghost(actor, mask)
 
 func _ghost_source(actor: Node2D) -> Node2D:
-	# A three-argument actor shows the picture it was added with (review P2-7).
+	# A three-argument actor shows the picture it was added with.
 	if _lifted.has(actor) and is_instance_valid(_lifted[actor].picture):
 		return _lifted[actor].picture
 	if actor is Sprite2D or actor is AnimatedSprite2D:
@@ -1050,7 +1050,7 @@ static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, r
 	var v := 4 * py - 2 * px + 1 + rows * tile
 	var cell := Vector2i(floori(u / float(twice)), floori(v / float(twice)))
 	var out := PackedByteArray([0, 0, 0, 0])
-	# The room's own cells keep what the old rule drew there (astra W11-M1 P1): this layer is clear on them.
+	# The room's own cells keep what the old rule drew there: this layer is clear on them.
 	if cell.x >= 0 and cell.y >= 0 and cell.x < columns and cell.y < rows:
 		return out
 	var pick: Vector2i = cells[(((cell.x * OUTSIDE_HASH.x) ^ (cell.y * OUTSIDE_HASH.y)) & 0xffff) % cells.size()]
@@ -1080,7 +1080,7 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 480)),
 		float(ProjectSettings.get_setting("display/window/size/viewport_height", 270)))
 	# A game that lets its viewport grow with the window (stretch aspect expand) shows more; take the size it has now.
-	# Growing the window after the room opened is not followed (astra W11-M1 P2).
+	# Growing the window after the room opened is not followed.
 	if is_inside_tree():
 		view = view.max(get_viewport().get_visible_rect().size)
 	var bounds := camera_bounds(Vector2(source.get_size()))
@@ -1209,7 +1209,7 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 			piece.set_meta(OUTSIDE, true)
 			_add_room_node(piece)
 
-## Inside the room the outside floor stays what the old rule drew (astra W11-M1 P1): the darker copies of the room around
+## Inside the room the outside floor stays what the old rule drew: the darker copies of the room around
 ## it only reach the room's own cells where the ground has pixels outside its cells (an edge pixel the tileset drew past the
 ## cell line). Those pixels are drawn here, each copy as its own sprite in the old order, so the room inside blends as before.
 func _build_outside_overlap(source: Image) -> void:
@@ -1308,7 +1308,7 @@ func _build_outside_copies(source: Image) -> void:
 			_add_room_node(copy)
 
 ## Forgets actors that were freed or left the room. The lambdas take untyped nodes: a freed one cannot be
-## passed as Node2D (W7-B0).
+## passed as Node2D.
 func _drop_gone() -> void:
 	_actors.assign(_actors.filter(func(node) -> bool: return is_instance_valid(node) and node.get_parent() == self))
 
@@ -1844,7 +1844,7 @@ func _prop_layer_sprite(row: Dictionary, sheet: Texture2D, cell: Vector2) -> Nod
 
 ## Pictures right behind the ground and walls (layer back) or in front of everything in the room (layer front). They have no collision
 ## silhouette, and do not widen camera_bounds(). "lit": true takes the room's brightness and lamps, false neither; without it
-## (made before W159) only the brightness. "crop" uses a part of the file, "repeat": "x" carries it on sideways without end,
+## (an older room) only the brightness. "crop" uses a part of the file, "repeat": "x" carries it on sideways without end,
 ## and "prop" draws that prop's flowing layers in place of the file, which stays for when they cannot be read.
 ## A picture with wrong values is left out with a reason in problems; the room still opens.
 func _build_pictures(folder: String, pictures: Variant) -> void:
@@ -1991,11 +1991,11 @@ func _picture_problem(entry: Variant, ids: Dictionary, pattern: RegEx) -> String
 		return "display와 resolution이 맞지 않습니다(pixel은 1, smooth는 1–16)"
 	return ""
 
-## Same rule as baked_effects.gd display_of (W10-N0 2). Kept here because the room review scene copies map.gd alone.
+## Same rule as baked_effects.gd display_of. Kept here because the room review scene copies map.gd alone.
 static func _display_of(entry: Dictionary) -> Dictionary:
 	var display = entry.get("display", "pixel")
 	var resolution = entry.get("resolution", 1)
-	# Comparing a number with a String stops the script, so the type comes first (W10-N1 review P3-2).
+	# Comparing a number with a String stops the script, so the type comes first.
 	if not display is String or not (resolution is int or resolution is float) or not is_finite(float(resolution)):
 		return {}
 	if display == "pixel":
@@ -2035,8 +2035,8 @@ func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 ## upward side and one at its own level on the other side.
 func _height_problem(data: Dictionary, dimensions: Vector2, width: int) -> Array:
 	var rows = data.get("heights")
-	# W99 g3 (B14): one level is the heightFaces set's low piece (checked when the faces are read), at most one cell and at
-	# least one px per tread (review 2: a lower ground tread sits at height 0 and its band -1 means every surface).
+	# One level is the heightFaces set's low piece (checked when the faces are read), at most one cell and at
+	# least one px per tread (a lower ground tread sits at height 0 and its band -1 means every surface).
 	var step = data.get("heightStep")
 	if not (step is float or step is int) or float(step) != floorf(float(step)) or int(step) < HEIGHT_TREADS or int(step) > width:
 		return ["heightStep is not a whole number of pixels from one per tread to the tile size", "한 단 높이(heightStep)가 계단 디딤 수(%d)px부터 칸 크기까지의 정수가 아닙니다" % HEIGHT_TREADS]
@@ -2133,7 +2133,7 @@ func _edge_open(a: Vector2i, b: Vector2i) -> bool:
 
 ## A three-argument actor's picture gets two loader nodes between it and its parent: Lift stands at the sort point
 ## (ground y + height × HEIGHT_SORT_RATIO) and is sorted as one item, Raise draws the picture the full height up from
-## the feet. The picture's own position and offset stay the game's, whatever it sets them to (W7-B1 review P3-1, P3-2).
+## the feet. The picture's own position and offset stay the game's, whatever it sets them to.
 func _wrap(picture: Node2D) -> Dictionary:
 	var parent := picture.get_parent()
 	var index := picture.get_index()
@@ -2190,7 +2190,7 @@ func _lift(actor: Node2D) -> void:
 		return
 	var height := height_at(actor.position)
 	var sort := height * HEIGHT_SORT_RATIO
-	# Room pixels in the lift's parent; the root may be scaled or turned (review P2-6). Lift itself is not.
+	# Room pixels in the lift's parent; the root may be scaled or turned. Lift itself is not.
 	var to_parent: Transform2D = global_transform.affine_inverse() * lift.get_parent().global_transform
 	var to_local := to_parent.affine_inverse()
 	lift.position = to_local.basis_xform(Vector2(0, sort))
@@ -2280,7 +2280,7 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 	if _levels.is_empty():
 		return
 	var faces := _height_faces(str(data.get("heightFaces", "")))
-	# One copy of the floor and of the side-face corner for every piece (W6-B height review P2-8).
+	# One copy of the floor and of the side-face corner for every piece.
 	var floor_image := ground.texture.get_image()
 	if floor_image.is_compressed():
 		floor_image.decompress()
@@ -2307,7 +2307,7 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 						if cell_at(Vector2(px + 0.5, py + 0.5)) == cell:
 							base.set_pixel(px, py, Color(0, 0, 0, 0))
 			# One piece per step band, each sorted like a one-step block at that height (ground y + band × 0.5), so a tall
-			# cliff's lower bands stay behind an actor standing right in front of it (W6-B height review P2-1).
+			# cliff's lower bands stay behind an actor standing right in front of it.
 			var bands: Array[int] = []
 			var probe := HeightPiece.new()
 			probe.room = self
@@ -2749,7 +2749,7 @@ class PieceTint extends Node2D:
 
 
 ## Holds the room's pictures and moves them with the camera: top-left = at + (1 − parallax) × camera top-left, in room
-## coordinates (W10-N0 4). Pixel pictures snap with round (halves away from zero), smooth ones do not. It runs after the
+## coordinates. Pixel pictures snap with round (halves away from zero), smooth ones do not. It runs after the
 ## usual nodes so a camera that moved this frame is already in place.
 ## The color behind everything a room draws, wide enough for any camera; the room's light reaches it.
 class Backdrop extends Node2D:

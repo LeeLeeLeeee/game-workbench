@@ -50,7 +50,7 @@ import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
 import { afterTerrainPaint } from '../../../shared/maker/roomTerrainDetail'
-import { RoomPopup, StageValue } from './RoomStageParts'
+import { RoomPopup, RoomViewMenu, StageValue } from './RoomStageParts'
 import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/RegistrationControls'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
@@ -3429,9 +3429,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (next.pass.visible !== layers.pass.visible) passToggled.current = true
         setLayers(next)
       }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} forceViewport={showComposition} />
-      <details className="room-view-menu">
-        <summary>보기</summary>
-        <div className="room-view-options">
+      <RoomViewMenu>
           {map.version === 3 && toggle('평면으로 보기', flatView, (next) => {
             cancelPointerEdit()
             setHover(null)
@@ -3451,8 +3449,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
               onClick={() => chooseComposition(mode)}>{label}</Button>)}
           </div></span>
-        </div>
-      </details>
+      </RoomViewMenu>
       {toggle('이름표', nameTags, setNameTags)}
       <span className="room-bar-pair">
       <div role="group" aria-label="방 배율" className="room-seg">
@@ -4119,7 +4116,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>
           </div>
           {comparing && versions.latest && newestVersion &&
-            <RoomCompare room={initial} before={versions.latest} after={map} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
+            <RoomCompare room={initial} before={versions.latest} after={map} pictures={pictureSources} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
           {/* The review covers the bottom of the stage, so the tool bar above stays where it is. */}
           {registrationReview && <section className="room-exit-repair room-stage-panel" aria-label="등록 미리보기">
             <div className="room-stage-panel-head"><h2>등록 미리보기</h2>

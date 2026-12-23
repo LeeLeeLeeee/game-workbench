@@ -12,6 +12,7 @@ import { refreshInstalledRoomRuntime } from './maker/roomRuntime'
 interface GameExportEntry {
   state: GameExportState
   stop?: () => void
+  ended: Promise<void>
 }
 
 const runningExports = new Set<string>()
@@ -29,6 +30,19 @@ export function cancelGameExport(gameId: string): void {
   gameExports.get(gameId)?.stop?.()
 }
 
+/** Those with something to stop: while the place is still being chosen, no Godot runs and no file is made. */
+const working = (): GameExportEntry[] => [...gameExports.values()]
+  .filter(({ state, stop }) => stop && !(state?.kind === 'running' && state.phase === 'choosing'))
+
+export const runningGameExports = (): number => working().length
+
+/** The app quits: resolves when their Godot processes and temporary folders are gone. */
+export async function stopGameExports(): Promise<void> {
+  const ending = working().map(({ ended }) => ended)
+  for (const { stop } of gameExports.values()) stop?.()
+  await Promise.all(ending)
+}
+
 export async function startGameExport(
   gameId: string,
   run: (progress: (phase: GameExportPhase) => void, signal: AbortSignal) => Promise<GameExportResult>,
@@ -36,8 +50,10 @@ export async function startGameExport(
 ): Promise<GameExportResult> {
   if (gameExports.get(gameId)?.stop) return { kind: 'error', message: '이 게임을 내보내고 있습니다.' }
   const controller = new AbortController()
+  let end = (): void => undefined
   const entry: GameExportEntry = {
     state: null,
+    ended: new Promise((resolve) => { end = resolve }),
     stop() {
       if (controller.signal.aborted) return
       controller.abort()
@@ -59,6 +75,7 @@ export async function startGameExport(
     result = { kind: 'error', message: error instanceof Error ? error.message : String(error) }
   }
   entry.stop = undefined
+  end()
   const state = result.kind === 'review' || result.kind === 'cancelled' ? null : result
   if (state === null) gameExports.delete(gameId)
   publish(state)

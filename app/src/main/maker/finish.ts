@@ -8,6 +8,7 @@ import { registeredDirectory, registerMake } from '../assets/transfer'
 import { readMapRegistrationVersions } from '../assets/staticRegistration'
 import { getGame } from '../config'
 import { makeDir, readSpec } from '../productionFiles'
+import { playAddonDir } from '../gym/addonFiles'
 import { writeRegisteredRoomScene } from './roomEditor'
 
 export function mapFinishCheck(game: string, char: string): { reason?: string; warning?: string } {
@@ -43,7 +44,7 @@ export async function finishMake(gameId: string, char: string, metadata?: AssetR
   const registered = registerMake(game, char, { metadata })
   if (registered.ok) {
     if (readSpec(game, char)?.kind !== 'map') return registered
-    const sceneProblem = writeRegisteredRoomScene(game, char, join(repo, 'godot', 'addons', 'workbench_play'))
+    const sceneProblem = writeRegisteredRoomScene(game, char, playAddonDir(repo))
     if (!sceneProblem) return registered
     const notice = `게임에 넣었지만 출구로 들어갈 장면을 만들지 못했습니다. ${sceneProblem}`
     return { ...registered, notice: registered.notice ? `${registered.notice} ${notice}` : notice }

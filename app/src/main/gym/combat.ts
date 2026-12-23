@@ -120,10 +120,10 @@ export function cancelCombat(gameId: string, requestId: string): ActionResult {
   return { ok: true }
 }
 
-/** The fixed native probes always run in their own isolated project. */
 type SelectedCombatResult = Extract<CombatRunResult, { ok: false }> |
   (Extract<CombatRunResult, { ok: true }> & { runId: string; mutations: SkillCheckMutation[] })
 
+/** The fixed native probes always run in their own isolated project. */
 export async function runCombat(game: GymGame, repo: string, input: CombatRunInput, onProgress?: (progress: CombatProgressEvent) => void, selection: CheckSelection = {}): Promise<SelectedCombatResult> {
   const godot = game.godot
   if (!godot) return { ok: false, message: '설정에서 Godot 실행 파일을 지정하세요.' }

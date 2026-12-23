@@ -1,4 +1,4 @@
-// 주인공 바꾸기 (W179): puts another registered character where the hero stands, with the old hero's values. The room open
+// 주인공 바꾸기: puts another registered character where the hero stands, with the old hero's values. The room open
 // in the editor changes itself; this changes the other rooms, workbench-characters.json and the skills, and takes it back.
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'

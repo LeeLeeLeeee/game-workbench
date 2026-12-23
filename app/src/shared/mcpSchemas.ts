@@ -214,7 +214,7 @@ export const TOOL_ARGS = {
     sampleMs: z.number().int().min(1).max(1000),
     paletteContext: z.strictObject({ attacker: z.array(hex).max(256).optional() }).optional()
   }),
-  save_skill: z.strictObject({ gameId, skill: skillInput }),
+  save_skill: z.strictObject({ gameId, skill: skillInput, baseSha256: sha256.optional() }),
   propose_skill_boxes: z.strictObject({ gameId, skillId, attackPart: z.string().max(64).optional(), hurtPart: z.string().max(64).optional() }),
   propose_skill_cases: z.strictObject({ gameId, skillId, targetAsset, view: z.enum(['side', 'top']).optional(), intent: z.string().max(2000).optional() }),
   save_skill_checks: z.strictObject({ gameId, skillId, checks: skillChecks, baseSha256: sha256.optional() }),
@@ -272,7 +272,7 @@ export const TOOL_TEXT: Record<McpToolName, { description: string; destructive: 
   workbench_status: { description: '실행 중인 Workbench 앱과의 연결을 확인합니다. 등록 게임 ID·이름, 지금 앱 화면, 저장하지 않은 사용자 편집이 있는지를 돌려줍니다. 다른 도구의 gameId는 여기서 얻습니다.', destructive: false },
   list_characters: { description: '등록 캐릭터(name·displayName)와 동작별 프레임 크기·수·프레임 시간(ms)·프레임 의도(애니 1부터)를 돌려줍니다. 그림 데이터는 넣지 않습니다.', destructive: false },
   list_effects_skills: { description: '이펙트·스킬의 전체 정의(파일 형식), 읽기 문제, 없는 참조, 캐릭터 기준 검사 결과, 이펙트를 쓰는 스킬을 돌려줍니다.', destructive: false },
-  save_skill: { description: `v2 스킬을 저장합니다. id가 없으면 새로 만들고, 있으면 그 스킬 파일을 고칩니다. 캐릭터·동작이 있어야 하고 프레임은 그 동작의 프레임 수 안이어야 하며, 참조한 이펙트가 있어야 합니다. 프레임 번호는 파일 형식(0부터)입니다.\n예시 ${skillExample}`, destructive: true },
+  save_skill: { description: `v2 스킬을 저장합니다. id가 없으면 새로 만들고, 있으면 그 스킬 파일을 고칩니다. 캐릭터·동작이 있어야 하고 프레임은 그 동작의 프레임 수 안이어야 하며, 참조한 이펙트가 있어야 합니다. 프레임 번호는 파일 형식(0부터)입니다. baseSha256에 읽은 스킬 파일의 sha256을 넣으면 그 뒤에 바뀐 스킬은 덮어쓰지 않습니다.\n예시 ${skillExample}`, destructive: true },
   propose_skill_boxes: { description: '등록 스킬의 프레임마다 공격 범위·맞는 범위·바닥점을 제안합니다. 부위를 생략하면 기본 부위를 씁니다. 부위 리그가 없으면 프레임 차이로 제안합니다. 파일은 쓰지 않습니다.', destructive: false },
   propose_skill_cases: { description: '등록 스킬과 피격자의 배치·기대값을 제안합니다. intent에 원하는 판정 조건을 적을 수 있습니다. 제안은 스킬 화면에 표시됩니다.', destructive: false },
   save_skill_checks: { description: '검증한 기대값을 checks.json에 저장합니다. 기존 파일을 고칠 때는 그 파일의 현재 baseSha256이 필요합니다.', destructive: true },

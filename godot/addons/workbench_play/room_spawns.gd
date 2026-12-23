@@ -1,5 +1,5 @@
 extends Node
-## Enemies that come in one after another from a spot (map.json actors[].spawn, W159). The spot itself shows nothing.
+## Enemies that come in one after another from a spot (map.json actors[].spawn). The spot itself shows nothing.
 ## Each spot counts by itself and does not wait for the enemy before to fall. In a game with a campfire those that fell
 ## stay gone; without one they all come again.
 
