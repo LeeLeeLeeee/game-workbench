@@ -36,6 +36,12 @@ const strideScript = readFileSync(stride, 'utf8')
 const updatedStride = strideScript.replace(/^const SECONDS := .*$/m, () => `const SECONDS := ${JSON.stringify(seconds)}`)
 if (updatedStride !== strideScript) writeFileSync(stride, updatedStride)
 
+const jump = join(app, '..', 'godot', 'addons', 'workbench_play', 'jump.gd')
+const jumpDefaults = JSON.parse(readFileSync(join(app, 'src/shared/jumpDefaults.json'), 'utf8'))
+const jumpScript = readFileSync(jump, 'utf8')
+const updatedJump = jumpScript.replace(/^const DEFAULTS := .*$/m, () => `const DEFAULTS := ${JSON.stringify(jumpDefaults)}`)
+if (updatedJump !== jumpScript) writeFileSync(jump, updatedJump)
+
 // The small pictures a status puts on a body (W192): five colours and nothing see-through, so each cell is a digit. The add-on
 // holds them in a script, because Godot writes an .import file beside every PNG and an update stops at files it does not know.
 const PIECES = { flame: 'fire', ice: 'ice', icicle: 'ice', drip: 'poison', bubble: 'poison', bolt: 'shock' }

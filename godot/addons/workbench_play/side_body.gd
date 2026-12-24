@@ -1,6 +1,6 @@
 extends Node
 ## Side-view moves for one character in a map.gd room whose view is "side": ← → walk, gravity, Space or ↑ jump from the
-## ground. "block" cells stop the body on every side (a jump bumps its head), "platform" cells only hold it from above, so
+## ground (jump.gd). "block" cells stop the body on every side (a jump bumps its head), "platform" cells only hold it from above, so
 ## it jumps up through them and stands on top. Falling out of the bottom of the room, or touching a hazard cell,
 ## puts it back where it started. With player_input off nothing reads the keys: side_fight.gd steps enemies itself.
 ## The moved node keeps the feet at its position; the body is a box above them. While its picture is a Sprite2D cut from
@@ -9,8 +9,9 @@ extends Node
 const MapLoader = preload("map.gd")
 const Status = preload("status.gd")
 const Stride = preload("stride.gd")
+const Jump = preload("jump.gd")
 ## The fastest fall, in cells per second.
-const FALL_CELLS := 20.0
+const FALL_CELLS: float = Jump.DEFAULTS.fallCells
 
 @export var speed := 80.0
 ## How high a jump lifts the feet, in cells.
@@ -54,6 +55,9 @@ var _motion_ms := 0.0
 var _stride := Stride.new()
 var _was_moving := false
 var _jump_was_down := false
+var _jump := Jump.new()
+var _left_y := 0.0 # Where its last jump left the floor.
+var _asked_by_up := false
 
 ## mover: the node whose position is the feet. picture: its Sprite2D, to turn and animate. asset_file: a picture next to
 ## the character's asset.json (map.json's actorAssets file), for the motions.
@@ -71,6 +75,17 @@ func setup(map: MapLoader, mover: Node2D, picture: Sprite2D = null, asset_file :
 	if picture.region_enabled and not asset_file.is_empty():
 		_read_motions(asset_file.get_base_dir())
 
+## What a person set for this character's jump (character_settings.gd); {} leaves it as it is.
+func set_jump(values: Dictionary) -> void:
+	jump_cells = values.get("cells", jump_cells)
+	if values.has("riseMs"):
+		rise_seconds = values.riseMs / 1000.0
+	_jump.set_up(values)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED: # A talk began: the key was for that.
+		_jump.forget()
+
 func _process(delta: float) -> void:
 	if not player_input:
 		return
@@ -79,11 +94,14 @@ func _process(delta: float) -> void:
 	var jump := jump_down and not _jump_was_down
 	if jump and up_taken.is_valid() and not Input.is_physical_key_pressed(KEY_SPACE) and up_taken.call():
 		jump = false
-	step(delta, direction, jump)
+	if jump:
+		_asked_by_up = not Input.is_physical_key_pressed(KEY_SPACE)
+	step(delta, direction, jump, jump_down)
 	_jump_was_down = jump_down
 
-## One frame: direction is -1, 0 or 1; jump asks for a jump this frame (taken only on the ground).
-func step(delta: float, direction: int, jump: bool) -> void:
+## One frame: direction is -1, 0 or 1; jump asks for a jump this frame (jump.gd says when it is taken); held: its key is
+## still down.
+func step(delta: float, direction: int, jump: bool, held := true) -> void:
 	if room == null or body == null:
 		return
 	delta = minf(delta, 0.05)
@@ -91,6 +109,8 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	if rate == 0.0:
 		direction = 0
 		jump = false
+		held = true
+		_jump.forget()
 	var cell := float(room.tile_size)
 	var gravity := _gravity()
 	if held_facing != 0 and rate > 0.0:
@@ -99,26 +119,36 @@ func step(delta: float, direction: int, jump: bool) -> void:
 		_face(direction)
 	on_floor = _grounded(body.position)
 	if on_floor:
-		jumped = jump
-	if jump and on_floor:
+		jumped = false
+		if _asked_by_up and not jump and up_taken.is_valid() and up_taken.call():
+			_jump.forget()
+	if _jump.starts(jump, on_floor, jumped, delta * 1000.0):
 		velocity.y = -gravity * rise_seconds
 		on_floor = false
+		jumped = true
+		if state_motion != null:
+			state_motion.leaps()
+		_left_y = body.position.y
+	if jumped and not held:
+		velocity.y = _jump.let_go(velocity.y, (_left_y - body.position.y) / cell, jump_cells, gravity, cell)
 	var strides := _strides()
 	var walks := on_floor
 	if strides and walks and rate > 0.0:
 		velocity.x = Stride.sped_up(Vector2(velocity.x, 0), Vector2(direction * speed * rate, 0), speed, delta).x
 	else:
 		velocity.x = direction * speed * rate
+	var fell := velocity.y
 	velocity.y = minf(velocity.y + gravity * delta, FALL_CELLS * cell)
 	var from := body.position.x
 	_move_x(velocity.x * delta)
 	var step_px := (body.position.x - from) * facing
 	if not walks or held_facing == 0 and step_px < 0.0: # In the air, or still stopping after it turned.
 		step_px = 0.0
-	_move_y(velocity.y * delta)
+	_move_y((fell + velocity.y) / 2.0 * delta if _jump.exact and not walks else velocity.y * delta)
 	if body.position.y - box_cells.y * cell > room.size.y * cell or _touches_hazard(body.position):
 		body.position = start
 		velocity = Vector2.ZERO
+		_jump.forget()
 	var moving := direction != 0 or strides and velocity.x != 0.0
 	if state_motion != null:
 		var state := "idle"

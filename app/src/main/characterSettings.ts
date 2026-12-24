@@ -1,6 +1,10 @@
+import { relative } from 'node:path'
 import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile, withCharacterSettings, type CharacterGame, type CharacterSettings } from '../shared/characterSettings'
+import { EASY_JUMP, JUMP_DEFAULTS, JUMP_LIMITS, type CharacterJump } from '../shared/jump'
 import type { ActionResult } from '../shared/types'
+import { registeredDirectory } from './assets/registeredDirectory'
 import { registrationJson, registrationPath } from './assets/registrationOutput'
+import { registeredAssets } from './assets/scan'
 import { characterMotionsForPlay } from './characterMotions'
 import { writeJsonAtomic } from './infra/jsonStore'
 import { codeStartScene, startSceneOf } from './maker/roomMainScene'
@@ -51,4 +55,44 @@ export function renamedCharacterMotions(bytes: Buffer | null, character: string,
   const motions = Object.fromEntries(Object.entries(entry.motions)
     .map(([state, name]) => [state, typeof name === 'string' ? renames.get(name) ?? name : name]))
   return { ...raw, characters: { ...raw.characters, [character]: { ...entry, motions } } }
+}
+
+/** The file with the easy jump a new character starts with, or undefined when it has a jump already or the file cannot be read. */
+export function withEasyJump(bytes: Buffer | null, character: string): unknown {
+  try {
+    const raw: unknown = bytes ? JSON.parse(bytes.toString('utf8')) : undefined
+    const own = new Map(Object.entries(readCharacterSettingsFile(raw))).get(character)
+    return own?.jump ? undefined : withCharacterSettings(raw, character, { ...own, jump: EASY_JUMP })
+  } catch { return undefined }
+}
+
+/** The heroes of the game's registered rooms. */
+function heroes(game: string): Set<string> {
+  const found = new Set<string>()
+  for (const { kind, name } of registeredAssets(game).assets) {
+    if (kind !== 'map') continue
+    try {
+      const map = registrationJson(game, `${relative(game, registeredDirectory(game, name))}/map.json`)
+      for (const actor of isRecord(map) && Array.isArray(map.actors) ? map.actors : []) {
+        if (isRecord(actor) && actor.tag === 'player' && typeof actor.asset === 'string') found.add(actor.asset)
+      }
+    } catch { /* A room that cannot be read has no hero to give the jump to. */ }
+  }
+  return found
+}
+
+/** Before the app replaces a side_body.gd changed by hand: its two numbers go to the heroes that have no jump of their own. */
+export function keepHandJump(game: string, script: string): void {
+  const number = (name: string, scale: number, key: 'cells' | 'riseMs'): CharacterJump => {
+    const written = Number(new RegExp(`^@export var ${name}\\b[^=\\n]*=\\s*([\\d.]+)`, 'm').exec(script)?.[1]) * scale
+    if (!Number.isFinite(written) || written === JUMP_DEFAULTS[key]) return {}
+    const { min, max, step } = JUMP_LIMITS[key]
+    return { [key]: Math.max(min, Math.min(max, Math.round(written / step) * step)) }
+  }
+  const jump = { ...number('jump_cells', 1, 'cells'), ...number('rise_seconds', 1000, 'riseMs') }
+  if (!Object.keys(jump).length) return
+  for (const hero of heroes(game)) {
+    const { settings, problem } = readCharacterGame(game, hero)
+    if (!problem && !settings.jump) saveCharacterSettings(game, hero, { ...settings, jump })
+  }
 }

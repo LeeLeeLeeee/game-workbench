@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { dirname, join, posix, relative, sep } from 'node:path'
 import { previewScripts } from '../gym/addonFiles'
 import versions from '../gym/playAddonVersions.json'
+import { keepHandJump } from '../characterSettings'
 import { isGeneratedRoomScene } from '../gym/tscn'
 import { gameStartRoom } from './roomMainScene'
 import { sha256 } from '../infra/jsonStore'
@@ -97,6 +98,8 @@ export function writeInstalledRoomRuntime(game: string, scripts: string, runtime
     } catch (error) {
       throw new Error(`직접 고친 방 실행 파일을 보관하지 못했습니다. 게임 폴더 안 ${backupFolder} 경로를 확인하세요.`, { cause: error })
     }
+    const body = edited.find(({ file }) => file === 'side_body.gd')
+    if (body) keepHandJump(game, body.original.toString('utf8'))
     notifyBackup?.(directory, edited.map(({ file }) => `${runtime}/${file}`), game)
   }
   for (const { target, bytes } of files) writeGeneratedFile(target, bytes)
