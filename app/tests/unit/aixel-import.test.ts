@@ -499,14 +499,98 @@ it('uses the journal baseline even when the game marker hash is edited', () => {
   expect(readFileSync(picture)).toEqual(local)
 })
 
-it('stops a newer edition when the last install journal is gone', () => {
+/** A game received through git has the record and the marker, but not the ignored install journals. */
+const dropJournals = () => rmSync(join(game, '.workbench/registration'), { recursive: true })
+const compared = () => ({ ...planAixelImport(bundle, game), planHash: null, comparison: null })
+
+it('updates an untouched install from its record and marker when the journal is gone', () => {
   importAixelBundle(bundle, game)
-  rmSync(join(game, '.workbench/registration'), { recursive: true })
+  dropJournals()
+  const next = writeEdition2()
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', from: 1, to: 2 })
+  expect(readFileSync(join(game, destination, png))).toEqual(next)
+  expect(record()).toMatchObject({ revision: 2, source: { exportVersion: 2 } })
+})
+
+it('never overwrites a hand-edited picture without the journal', () => {
+  importAixelBundle(bundle, game)
+  const picture = join(game, destination, png)
+  const edited = PNG.sync.read(readFileSync(picture))
+  edited.data.set([10, 20, 30, 255], 0)
+  const local = PNG.sync.write(edited)
+  writeFileSync(picture, local)
+  writeEdition2()
+  const withJournal = compared()
+  dropJournals()
+  expect(compared()).toEqual(withJournal)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.files).toContainEqual(expect.objectContaining({ path: png, state: 'both-changed', pixels: { game: 1, bundle: 1, overlap: 1 } }))
+  expect(() => importAixelBundle(bundle, game)).toThrow('가져오기 화면에서')
+  expect(readFileSync(picture)).toEqual(local)
+  expect(apply(plan, { ['file:' + png]: { kind: 'file', pick: 'keep-game' } })).toMatchObject({ status: 'updated' })
+  expect(readFileSync(picture)).toEqual(local)
+})
+
+it('keeps values set in the game without the journal', () => {
+  writeCutEdition(1, ['a', 'b'])
+  importAixelBundle(bundle, game)
+  editGameAttack({ sound: 'strike', hurtboxes: [{ from: 1, to: 1, box: { x: 0, y: 0, width: 1, height: 1 } }] })
+  writeCutEdition(2, ['b', 'a', 'c'])
+  const withJournal = compared()
+  dropJournals()
+  expect(compared()).toEqual(withJournal)
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(gameAttack()).toMatchObject({ frameCount: 3, sound: 'strike', hurtboxes: [{ from: 0, to: 0 }] })
+})
+
+it.each([
+  ['the marker lists no files', (marker: Json) => { delete marker.files }, undefined],
+  ['the marker misses the layout hash', (marker: Json) => { delete (marker.files as Json)['asset.json'] }, undefined],
+  ['the marker has another picture hash', (marker: Json) => { (marker.files as Json)[png] = sha256('edited') }, undefined],
+  ['the marker lists a file the record does not', (marker: Json) => { (marker.files as Json)['extra.png'] = sha256('extra') }, undefined],
+  ['the marker is from another edition', (marker: Json) => { (marker.source as Json).exportVersion = 7 }, undefined],
+  ['the record has another picture hash', undefined, (record: Json) => { ((record.files as Json)[png] as Json).sha256 = sha256('edited') }],
+  ['an old record has no installed layout', undefined, (record: Json) => { delete record.aixelLayout }],
+  ['an old record has no motion IDs', undefined, (record: Json) => { delete record.aixelMotions }]
+] as const)('stops a newer edition without the journal when %s', (_, editMarker, editRecord) => {
+  importAixelBundle(bundle, game)
+  dropJournals()
+  const recordFile = join(game, registrationRecordPath(`.workbench/aixel-imports/${fixture.assetId}`))
+  const markerFile = join(game, destination, '.workbench-registration')
+  if (editMarker) rewrite(markerFile, editMarker)
+  if (editRecord) rewrite(recordFile, editRecord)
   writeEdition2()
   expect(() => importAixelBundle(bundle, game)).toThrow('지난 설치 일지를 찾지 못해')
   expect(readFileSync(join(game, destination, png)).equals(readFileSync(join(fixtureDir, png)))).toBe(true)
   expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
 })
+
+it('stops without the journal when the marker hides an edited layout', () => {
+  importAixelBundle(bundle, game)
+  dropJournals()
+  const layoutFile = join(game, destination, 'asset.json')
+  rewrite(layoutFile, layout => { layout.gameScale = 3 })
+  rewrite(join(game, destination, '.workbench-registration'), marker => {
+    (marker.files as Json)['asset.json'] = sha256(readFileSync(layoutFile))
+  })
+  writeEdition2()
+  expect(() => importAixelBundle(bundle, game)).toThrow('지난 설치 일지를 찾지 못해')
+})
+
+it('stops when the journal is there but unfinished, even though the record and marker agree', () => {
+  importAixelBundle(bundle, game)
+  const [journal] = registrationJournalPaths(game)
+  rewrite(join(game, journal), raw => { raw.nextHash = sha256('other') })
+  writeEdition2()
+  expect(() => importAixelBundle(bundle, game)).toThrow('지난 설치 일지를 찾지 못해')
+})
+
+type Json = Record<string, unknown>
+function rewrite(path: string, edit: (raw: Json) => void) {
+  const raw = JSON.parse(readFileSync(path, 'utf8')) as Json
+  edit(raw)
+  writeFileSync(path, JSON.stringify(raw))
+}
 
 it('stops an older edition after a newer one', () => {
   writeEdition2()
@@ -924,8 +1008,11 @@ function writeCutEdition(edition: number, cuts: string[], hand?: MotionHand) {
 it.each([
   { repainted: false, handEdit: false },
   { repainted: true, handEdit: false },
-  { repainted: false, handEdit: true }
-])('installs the basis and any pending hand edits on the first update after adoption (%j)', ({ repainted, handEdit }) => {
+  { repainted: false, handEdit: true },
+  { repainted: false, handEdit: false, journal: false },
+  { repainted: true, handEdit: false, journal: false },
+  { repainted: false, handEdit: true, journal: false }
+])('installs the basis and any pending hand edits on the first update after adoption (%j)', ({ repainted, handEdit, journal = true }) => {
   const registeredDir = 'assets/characters/knight'
   const target = join(game, registeredDir)
   mkdirSync(target, { recursive: true })
@@ -981,6 +1068,11 @@ it.each([
     manifest.files[png] = sha256(expected)
     writeFileSync(manifestPath, JSON.stringify(manifest))
   }
+  if (!journal) {
+    const withJournal = compared()
+    dropJournals()
+    expect(compared()).toEqual(withJournal)
+  }
   const update = planAixelImport(bundle, game)
   expect(update).toMatchObject({ status: 'update', choices: [] })
   expect(apply(update)).toMatchObject({ status: 'updated' })
@@ -989,6 +1081,21 @@ it.each([
   expect(record()).toMatchObject({ source: { exportVersion: 2 }, aixelMotions: fixture.motions })
   expect(record()).not.toHaveProperty('aixelMigrationHandEdits')
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same' })
+  if (journal) return
+
+  // A picture painted in the game after adoption is still asked about.
+  dropJournals()
+  const painted = cutPicture(['a', 'b'], 90)
+  writeFileSync(join(target, 'attack.png'), painted)
+  writeCutEdition(3, ['c', 'd'])
+  const manifestPath = join(bundle, 'export.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  writeFileSync(join(bundle, png), expected)
+  manifest.files[png] = sha256(expected)
+  writeFileSync(manifestPath, JSON.stringify(manifest))
+  expect(planAixelImport(bundle, game).files).toContainEqual(expect.objectContaining({ path: 'attack.png', state: 'both-changed' }))
+  expect(() => importAixelBundle(bundle, game)).toThrow('가져오기 화면에서')
+  expect(readFileSync(join(target, 'attack.png'))).toEqual(painted)
 })
 
 function editGameAttack(fields: Record<string, unknown>) {

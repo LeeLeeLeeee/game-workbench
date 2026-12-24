@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { aixelBundleLabel } from '../../shared/aixelImport'
 import { aixelCutIds, aixelEdition, motionIds, type AixelBundle } from './aixelBundle'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
@@ -8,7 +9,7 @@ import {
 } from './registrationOutput'
 import {
   matchingMarker, parseV2, REGISTRATION_MARKER, registrationRecordPath, registrationSiblings,
-  registrationWorkPath, validHash
+  registrationWorkPath, validHash, type RegistrationV2
 } from './registrationState'
 import { isRecord } from '../workbench'
 
@@ -89,6 +90,29 @@ export function readMigratedAixel(game: string, source: AixelBundle['source'], s
   return found[0]
 }
 
+/**
+ * The hashes the last install wrote, for a game that came without its journals (git leaves them out). The import writes the
+ * record and the marker together, so both must list the same files. Undefined when they leave any doubt.
+ */
+function installedWithoutJournal(game: string, dir: string, primary: string, raw: Record<string, unknown>, record: RegistrationV2, marker: unknown) {
+  if (!isRecord(marker) || !isRecord(marker.source) || !isRecord(raw.source) ||
+      marker.source.exportVersion !== raw.source.exportVersion) return undefined
+  const installed = hashes(marker.files)
+  const layoutHash = installed?.get(primary)
+  if (!installed || !layoutHash || installed.size !== new Set([primary, ...Object.keys(record.files)]).size ||
+      Object.entries(record.files).some(([path, file]) => installed.get(path) !== file.sha256)) return undefined
+  // Only the marker has the hash of the layout, so check it against what else the record knows about that file.
+  const written = isRecord(raw.aixelTransactionFiles) ? raw.aixelTransactionFiles[primary] : undefined
+  if (written !== undefined && written !== layoutHash) return undefined
+  if (record.kind !== 'character') return installed
+  // Records from before these fields kept the installed layout only beside the journal.
+  if (!isRecord(raw.aixelLayout) || !isRecord(raw.aixelMotions)) return undefined
+  const path = dir + '/' + primary
+  if (registrationHash(game, path) === layoutHash &&
+      !isDeepStrictEqual(registrationJson(game, path), raw.aixelLayout)) return undefined
+  return installed
+}
+
 export function readInstalledAixel(game: string, asset: string, bundle: AixelBundle) {
   const { source } = bundle
   const maker = aixelMaker(source.assetId)
@@ -133,6 +157,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const work = registrationWorkPath(record.registrationId, record.transactionId)
   const path = work + '/journal'
   const journal = compareInstalled ? registrationJson(game, path) : undefined
+  const marker = dir === record.dir ? originalMarker : registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
   const installed = new Map<string, string>()
   let oldMarker: unknown
   let legacyLayout: unknown
@@ -152,12 +177,13 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
       }
     }
     const primary = record.kind === 'effect' ? 'effect.json' : 'asset.json'
-    if ([primary, REGISTRATION_MARKER, ...Object.keys(record.files)].some(file => !installed.has(file))) {
+    const recorded = journal === undefined ? installedWithoutJournal(game, dir, primary, raw, record, marker) : undefined
+    for (const [file, hash] of recorded ?? []) installed.set(file, hash)
+    if (!recorded && [primary, REGISTRATION_MARKER, ...Object.keys(record.files)].some(file => !installed.has(file))) {
       throw new Error(`지난 설치 일지를 찾지 못해 게임에서 고친 파일을 확인할 수 없습니다. ${path}`)
     }
     checks.push({ path, hash: registrationHash(game, path) })
   }
-  const marker = dir === record.dir ? originalMarker : registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
   const savedMotions = raw.aixelMotions ?? (isRecord(oldMarker) ? oldMarker.motions : undefined)
   // Adoption leaves the game's files intact. A basis synthesized for the comparison bundle enters the game on its first update.
   const synthesizedBasis = raw.aixelMigration === true && !Object.hasOwn(record.files, '기준그림.png') &&

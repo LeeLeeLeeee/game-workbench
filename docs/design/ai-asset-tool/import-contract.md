@@ -17,7 +17,7 @@
 
 셋을 비교합니다. 지난 설치, 지금 게임 파일, 새 묶음입니다. 지난 설치는 두 곳에서 옵니다(`AixelBase`).
 
-- `import`: 지난 aixel 가져오기의 완료 일지 `files[].after`. M3-merge는 설치할 때 설치한 파일의 기준 사본을 `.workbench/aixel-imports/<assetId>/` 아래에 남기고, 그 사본으로 그림의 칸 수를 셉니다. 사본이 없는 옛 설치는 `pixels`와 `images.base`가 `null`이고, 화면은 칸 수 없이 「둘 다 고침」만 보입니다.
+- `import`: 지난 aixel 가져오기의 완료 일지 `files[].after`. git으로 받은 게임처럼 일지 파일이 없으면 등록 기록과 `.workbench-registration`의 해시로 대신합니다. 두 기록의 파일 목록이나 해시가 다르거나, 캐릭터의 등록 기록에 `aixelLayout`과 `aixelMotions`가 없으면 가져오기를 막습니다. M3-merge는 설치할 때 설치한 파일의 기준 사본을 `.workbench/aixel-imports/<assetId>/` 아래에 남기고, 그 사본으로 그림의 칸 수를 셉니다. 사본이 없는 옛 설치는 `pixels`와 `images.base`가 `null`이고, 화면은 칸 수 없이 「둘 다 고침」만 보입니다.
 - `migrate`: 게임 파일은 잠금 파일의 `gameFiles`와, 새 묶음 파일은 이전 때 내보낸 `bundleFiles`와 비교합니다. 옛 잠금 파일에 `bundleFiles`가 없으면 양쪽에 `gameFiles`를 씁니다. 기준 그림 바이트가 없으면 `pixels`와 `images.base`는 `null`입니다.
 
 ## 파일마다 비교 (`AixelFileCompare.state`)
