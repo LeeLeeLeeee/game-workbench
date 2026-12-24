@@ -84,6 +84,22 @@ it('plays the sounds of the cuts a body enters, in turn, and one music from room
   expect(play('motion-sounds.gd', ['--fixed-fps', '60'])).toContain('MOTION_SOUNDS_OK')
 })
 
+/** Measured in real time from what the game sends to the speakers. */
+it('is heard, with the pixel screen on too, and fades between rooms', () => {
+  const output = play('sound-loudness.gd', [])
+  const row = JSON.parse(/^LOUD (.*)$/m.exec(output)?.[1] ?? 'null') as { cut: [number, number]; skill: [number, number]; silent: number; music: number; fade: number[] }
+  // [pixel screen off, on]
+  for (const [off, on] of [row.cut, row.skill]) {
+    expect(off, output).toBeGreaterThan(0.05)
+    expect(on, output).toBeGreaterThan(off * 0.7)
+  }
+  expect(row.silent, output).toBe(0)
+  expect(row.music, output).toBeGreaterThan(0.1)
+  // Every 0.1 s after the change: half as loud on the way, silent after half a second.
+  expect(row.fade.some((loud) => loud > row.music * 0.2 && loud < row.music * 0.8), output).toBe(true)
+  expect(row.fade.slice(8).every((loud) => loud < 0.005), output).toBe(true)
+})
+
 /** silent-game.json: every fifth frame, written by the add-on of 7ccf1204, before there were sounds on cuts. */
 it('leaves a game without the new values as it was', () => {
   const output = play('silent-game.gd', ['--fixed-fps', '60'], true)
