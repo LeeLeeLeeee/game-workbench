@@ -53,7 +53,8 @@ export function liveGameView(game: string, pid: number | undefined, of: LiveGame
     const now = parsed(game, skillPath(of.skill)), was = at(live.files[skillPath(of.skill)]?.data, 'damage'), next = at(now, 'damage')
     const character = at(now, 'character')
     if (typeof character === 'string') asset = assetOf(character)
-    if (typeof was === 'number' && typeof next === 'number') damage = { game: was, now: next }
+    // A broken file has no new damage to tell.
+    if (typeof was === 'number') damage = { game: was, now: typeof next === 'number' ? next : was }
   } else {
     const { character } = of, folder = join(game, 'assets/skills')
     const own = existsSync(folder) ? readdirSync(folder).filter((id) => at(parsed(game, skillPath(id)), 'character') === character) : []

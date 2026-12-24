@@ -77,5 +77,5 @@ it('게임이 켜진 뒤 만든 스킬은 아직 없고, 방이 아직 쓰지 �
 it('못 읽었으면 어느 파일이 왜 그런지 말한다', () => {
   live({ failed: { at: '2026-12-24T05:01:00Z', files: [{ path: SKILL, why: '파일이 중간에서 끊겼습니다.' }, { path: PEOPLE, why: '빈 파일입니다.' }] } })
   put(SKILL, '{"version": 1, "dam')
-  expect(ofSkill()).toMatchObject({ state: 'failed', failed: [{ name: '「베기」', why: '파일이 중간에서 끊겼습니다.' }, { name: PEOPLE }] })
+  expect(ofSkill()).toMatchObject({ state: 'failed', damage: { game: 3 }, failed: [{ name: '「베기」', why: '파일이 중간에서 끊겼습니다.' }, { name: PEOPLE }] })
 })
