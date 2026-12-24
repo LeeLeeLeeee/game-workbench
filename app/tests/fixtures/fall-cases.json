@@ -1,13 +1,13 @@
 [
-  {"name": "떨어지기가 먼저다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}, "떨어지기": {}}, "chosen": {}, "move": "걷기", "falls": "떨어지기", "stands": null},
-  {"name": "떨어지기도 뜬 컷을 적으면 선 컷으로 내려선다", "motions": {"뛰기": {}, "점프": {}, "떨어지기": {"grounded": [true, false, false, true]}}, "chosen": {}, "move": "걷기", "falls": "떨어지기", "stands": "떨어지기"},
-  {"name": "뜬 컷을 적은 점프로 떨어진다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}}, "chosen": {}, "move": "걷기", "falls": "점프", "stands": "점프"},
-  {"name": "선 컷으로 끝나지 않는 점프로 떨어지면 바로 선다", "motions": {"뛰기": {}, "점프": {"grounded": [false, false, false, false]}}, "chosen": {}, "move": "걷기", "falls": "점프", "stands": null},
-  {"name": "뜬 컷이 없는 점프는 쓰지 않는다", "motions": {"뛰기": {}, "점프": {}, "걷기": {}}, "chosen": {}, "move": "걷기", "falls": "뛰기", "stands": null},
-  {"name": "고른 점프가 먼저다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}, "도약": {"grounded": [true, false, false, true]}}, "chosen": {"jump": "도약"}, "move": "걷기", "falls": "도약", "stands": "도약"},
-  {"name": "고른 점프에 뜬 컷이 없으면 「점프」를 본다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}, "도약": {}}, "chosen": {"jump": "도약"}, "move": "걷기", "falls": "점프", "stands": "점프"},
-  {"name": "고른 이동보다 뛰기가 먼저다", "motions": {"뛰기": {}, "살금": {}, "걷기": {}}, "chosen": {"move": "살금"}, "move": "걷기", "falls": "뛰기", "stands": null},
-  {"name": "뛰기가 없으면 고른 이동이다", "motions": {"살금": {}, "걷기": {}}, "chosen": {"move": "살금"}, "move": "걷기", "falls": "살금", "stands": null},
-  {"name": "게임이 정한 이름의 걷기다", "motions": {"걷기": {}, "달음질": {}}, "chosen": {}, "move": "달음질", "falls": "달음질", "stands": null},
-  {"name": "아무것도 없으면 기준 그림이다", "motions": {"대기": {}}, "chosen": {}, "move": "걷기", "falls": "기준그림", "stands": null}
+  {"name": "떨어지기가 먼저다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}, "떨어지기": {}}, "chosen": {}, "move": "걷기", "falls": "떨어지기", "stands": null, "jumps": "점프"},
+  {"name": "떨어지기도 뜬 컷을 적으면 선 컷으로 내려선다", "motions": {"뛰기": {}, "점프": {}, "떨어지기": {"grounded": [true, false, false, true]}}, "chosen": {}, "move": "걷기", "falls": "떨어지기", "stands": "떨어지기", "jumps": "점프"},
+  {"name": "뜬 컷을 적은 점프로 떨어진다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}}, "chosen": {}, "move": "걷기", "falls": "점프", "stands": "점프", "jumps": "점프"},
+  {"name": "선 컷으로 끝나지 않는 점프로 떨어지면 바로 선다", "motions": {"뛰기": {}, "점프": {"grounded": [false, false, false, false]}}, "chosen": {}, "move": "걷기", "falls": "점프", "stands": null, "jumps": "점프"},
+  {"name": "뜬 컷이 없는 점프는 쓰지 않는다", "motions": {"뛰기": {}, "점프": {}, "걷기": {}}, "chosen": {}, "move": "걷기", "falls": "뛰기", "stands": null, "jumps": "점프"},
+  {"name": "고른 점프가 먼저다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}, "도약": {"grounded": [true, false, false, true]}}, "chosen": {"jump": "도약"}, "move": "걷기", "falls": "도약", "stands": "도약", "jumps": "도약"},
+  {"name": "고른 점프에 뜬 컷이 없으면 「점프」를 본다", "motions": {"뛰기": {}, "점프": {"grounded": [true, false, false, true]}, "도약": {}}, "chosen": {"jump": "도약"}, "move": "걷기", "falls": "점프", "stands": "점프", "jumps": "도약"},
+  {"name": "고른 이동보다 뛰기가 먼저다", "motions": {"뛰기": {}, "살금": {}, "걷기": {}}, "chosen": {"move": "살금"}, "move": "걷기", "falls": "뛰기", "stands": null, "jumps": "뛰기"},
+  {"name": "뛰기가 없으면 고른 이동이다", "motions": {"살금": {}, "걷기": {}}, "chosen": {"move": "살금"}, "move": "걷기", "falls": "살금", "stands": null, "jumps": "살금"},
+  {"name": "게임이 정한 이름의 걷기다", "motions": {"걷기": {}, "달음질": {}}, "chosen": {}, "move": "달음질", "falls": "달음질", "stands": null, "jumps": "달음질"},
+  {"name": "아무것도 없으면 기준 그림이다", "motions": {"대기": {}}, "chosen": {}, "move": "걷기", "falls": "기준그림", "stands": null, "jumps": "기준그림"}
 ]

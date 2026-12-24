@@ -40,7 +40,7 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
   const airborne = side && !body.floored && body.fighter.tag === 'player'
   const going = airborne ? 'jump' : body.moving && !isStuck(body) ? 'move' : 'idle'
   const falls = airborne && !body.jumped
-  const shown = falls ? pictures.fall ?? art.base : pictures[going] ?? pictures.idle ?? art.base
+  const shown = airborne ? pictures[falls ? 'fall' : 'jump'] ?? art.base : pictures[going] ?? pictures.idle ?? art.base
   const state = falls ? stateOf(shown) : going
   if (clock.name !== shown.motion.name || body.news?.kind === 'jump') { clock.name = shown.motion.name; clock.since = now }
   const { strides, grounded } = shown.motion

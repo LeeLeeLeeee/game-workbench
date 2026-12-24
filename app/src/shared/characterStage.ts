@@ -47,7 +47,7 @@ export function statePick<T extends StageMotion>(state: CharacterState, motions:
     case 'move': return pick(!side || !move ? first(names.move) : tag === 'player' ? first('뛰기', names.move) : first(names.move, '뛰기'))
     case 'jump': {
       const jump = first('점프')
-      return jump ? pick(jump) : pick(first('뛰기', names.move), true)
+      return jump ? pick(jump) : pick(find('뛰기') ?? find(settings.motions?.move) ?? find(names.move), true)
     }
     case 'land': return pick(first('착지'))
     case 'hit': return pick(first(names.hit, ...(names.hit === CHARACTER_MOTION_DEFAULTS.hit ? ['맞기'] : [])))

@@ -1,5 +1,5 @@
 extends SceneTree
-## W202: the picture off a ledge, and the cut it stands on after it (tests/godot/fall-picture.test.ts).
+## W202: the picture off a ledge and of a jump, and the cut it stands on after a ledge (tests/godot/fall-picture.test.ts).
 
 const CharacterMotion = preload("res://addons/workbench_play/character_motion.gd")
 
@@ -28,9 +28,13 @@ func _initialize() -> void:
 		var stands: Variant = null
 		if pictures.get("_event") == "land":
 			stands = str(sprite.get_meta(&"workbench_motion", "")) if int(sprite.get_meta(&"workbench_cut", 0)) == 3 else "?"
-		if falls != one.falls or stands != one.stands:
+		pictures.set("_event", "")
+		pictures.report_state("jump", Vector2.RIGHT)
+		pictures._process(0.01)
+		var jumps := str(sprite.get_meta(&"workbench_motion", ""))
+		if falls != one.falls or stands != one.stands or jumps != one.jumps:
 			wrong += 1
-			print("WRONG %s: %s, %s" % [one.name, falls, stands])
+			print("WRONG %s: %s, %s, %s" % [one.name, falls, stands, jumps])
 		sprite.free()
 	print("FALL_PICTURE_OK %d" % cases.size() if wrong == 0 else "FALL_PICTURE_FAILED")
 	quit(0 if wrong == 0 else 1)

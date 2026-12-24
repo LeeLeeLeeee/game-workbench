@@ -22,7 +22,7 @@ const run = (strides?: number[]): Art => art('뛰기', RUN_MS, { strides }, RUN_
 const jump = art('점프', [100, 80, 140, 100, 130], { grounded: [true, false, false, false, true] })
 const idle = art('대기', [400, 400]), base = art('기준그림', [100])
 
-function stage(move: Art, scale = 1, tag: FighterTag = 'player', speed = 160, air: { jump: Art; land: Art | null; fall?: Art | null; settings?: CharacterSettings } = { jump, land: null }) {
+function stage(move: Art, scale = 1, tag: FighterTag = 'player', speed = 160, air: { jump: Art | null; land: Art | null; fall?: Art | null; settings?: CharacterSettings } = { jump, land: null }) {
   const pictures: StatePictures = { idle, move, jump: air.jump, fall: air.fall ?? null, land: air.land, hit: null, defeat: null }
   const fighter = (who: FighterTag): StageFighter => ({ tag: who, settings: { speed, ...air.settings }, stats: fighterStats(who, { speed }), skills: [], motions: [], rules: arenaRules('side', DEFAULT_SCENE),
     strides: move.motion.strides !== undefined, lengths: { land: air.land ? 200 : 0, settle: air.land ? 0 : 130, fell: air.fall?.motion.grounded?.at(-1) ? 130 : 0, hit: 0, defeat: 0 } })
@@ -91,12 +91,12 @@ describe('컷을 간 거리로 넘긴다', () => {
     }
   })
   // The game answers the same cases in tests/godot/fall-picture.test.ts.
-  it.each(fallCases)('발판에서 걸어 떨어질 때: $name', ({ motions, chosen, move, falls, stands }) => {
+  it.each(fallCases)('발판에서 걸어 떨어질 때와 뛸 때: $name', ({ motions, chosen, move, falls, stands, jumps }) => {
     const all = Object.entries<{ grounded?: boolean[] } | undefined>(motions).map(([name, extra]) => art(name, [100, 100, 100, 100], extra))
     const own = (motion: { name: string } | null): Art | null => all.find((one) => one.motion.name === motion?.name) ?? null
     const views = all.map((one) => one.motion), settings: CharacterSettings = { motions: chosen }, names = { ...CHARACTER_MOTION_DEFAULTS, move }
     const fall = own(fallMotion(views, settings, names))
-    const { at, step } = stage(own(statePick('move', views, settings, names, 'player', true).motion) ?? base, 1, 'player', 160, { jump: own(statePick('jump', views, settings, names, 'player', true).motion) ?? base, land: null, fall })
+    const { at, step } = stage(own(statePick('move', views, settings, names, 'player', true).motion) ?? base, 1, 'player', 160, { jump: own(statePick('jump', views, settings, names, 'player', true).motion), land: null, fall })
     at.ground = { pass: ['........', '###.....', '........', '........', '........', '########'], left: 100, top: -32 }
     Object.assign(at.hero, { x: 185, home: 185 })
     step(200, { dx: 1 })
@@ -105,6 +105,8 @@ describe('컷을 간 거리로 넘긴다', () => {
     while (!at.hero.floored) step(1)
     const landed = step(1)[0]
     expect(at.hero.event?.kind === 'fell' ? [landed.art.motion.name, landed.frame] : null).toEqual(stands === null ? null : [stands, 3])
+    step(1000)
+    expect(step(5, { jump: true }).at(-1)?.art.motion.name).toBe(jumps)
   })
   it('적은 가속 없이 걷고, 달려 보기에서 제 속도로 오간다', () => {
     const { at, treads, step } = stage(run([15, 15, 15, 15, 15, 15]), 1, 'enemy', 60)
