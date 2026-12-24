@@ -3,6 +3,7 @@ import type { CharacterRoom, CharacterRoomGround } from '../shared/characterSett
 import { registeredDirectory } from './assets/registeredDirectory'
 import { readImage, registrationBytes, registrationJson } from './assets/registrationOutput'
 import { registeredAssets } from './assets/scan'
+import { emptyRoomPicture } from './maker/roomEditor'
 import { gameStartRoom } from './maker/roomMainScene'
 import { isRecord } from './workbench'
 
@@ -54,11 +55,16 @@ function passage(game: string, map: Record<string, unknown>, at: [number, number
   return { pass: rows, tile: tileSize, at }
 }
 
-/** The saved picture of the room this character is in; else of the room the game starts in, or its first room. */
+/** The room without the characters placed in it, who would stand there twice; the saved picture when it cannot be drawn so. */
+function roomPicture(game: string, name: string, saved: Buffer, origin: [number, number]): { png: Buffer; origin: [number, number] } {
+  try { return emptyRoomPicture(game, name) ?? { png: saved, origin } } catch { return { png: saved, origin } }
+}
+
+/** The picture of the room this character is in; else of the room the game starts in, or its first room. */
 export function characterRoom(game: string, character: string): CharacterRoom | null {
   const start = gameStartRoom(game)?.room
   const rooms = registeredAssets(game).assets.filter(({ kind }) => kind === 'map').sort((a, b) => Number(b.name === start) - Number(a.name === start))
-  let first: CharacterRoom | null = null
+  let first: (() => CharacterRoom) | null = null
   for (const { name } of rooms) {
     try {
       const folder = relative(game, registeredDirectory(game, name))
@@ -68,13 +74,17 @@ export function characterRoom(game: string, character: string): CharacterRoom | 
       if (!found || first && !found.own) continue
       const bytes = registrationBytes(game, `${folder}/map-preview.png`)
       if (!bytes) continue
-      const [left, top] = map.preview.origin
-      const room: CharacterRoom = { image: `data:image/png;base64,${bytes.toString('base64')}`, at: [found.at[0] + left, found.at[1] + top] }
-      const ground = passage(game, map, [left, top])
-      if (ground) room.ground = ground
-      if (found.own) return room
-      first = room
+      const origin = map.preview.origin
+      const read = (): CharacterRoom => {
+        const { png, origin: [left, top] } = roomPicture(game, name, bytes, origin)
+        const room: CharacterRoom = { image: `data:image/png;base64,${png.toString('base64')}`, at: [found.at[0] + left, found.at[1] + top] }
+        const ground = passage(game, map, [left, top])
+        if (ground) room.ground = ground
+        return room
+      }
+      if (found.own) return read()
+      first = read
     } catch { /* A room that cannot be read is only passed over: this is a backdrop. */ }
   }
-  return first
+  return first?.() ?? null
 }

@@ -1626,14 +1626,60 @@ function bakedGround({ width, height, floor }: RoomImage) {
   return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }) }
 }
 
+function encodePng(image: RoomImage): Buffer {
+  const png = new PNG({ width: image.width, height: image.height })
+  png.data = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength)
+  return PNG.sync.write(png)
+}
+
 function writePng(file: string, image: RoomImage): void {
   const temp = `${file}.${randomUUID()}.tmp`
   try {
-    const png = new PNG({ width: image.width, height: image.height })
-    png.data = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength)
-    writeFileSync(temp, PNG.sync.write(png))
+    writeFileSync(temp, encodePng(image))
     renameSync(temp, file)
   } finally { rmSync(temp, { force: true }) }
+}
+
+function drawRoomPreview(room: RoomSnapshot, map: RoomPlacement, ground: RoomImage, faceColors: RoomSnapshot['heightFaceColors']) {
+  const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, ground.floor), room.items)
+  const frame = roomFrame(ground, roomRenderPlacement(map, faceColors), sprites, room.wallSets)
+  return roomLitPreview(frame.ground, ground, map, frame.sprites, room.pictures, room.outsideFloor)
+}
+
+interface EmptyRoomPicture { png: Buffer; origin: Point }
+const emptyRoomPictures = new Map<string, { key: string; picture: EmptyRoomPicture | null }>()
+
+/** The installed room as its map-preview.png shows it, without the characters placed in it. Null when it cannot be drawn whole. */
+export function emptyRoomPicture(game: string, name: string): EmptyRoomPicture | null {
+  const files = roomFiles(game, name)
+  const { inGame } = readRoomData(files)
+  const map = readRoomMapOutput(inGame, roomSettings(game, name, inGame), legacyExitCells)
+  if (!map || map.version === 1) return null
+  // The ground is the baked picture, so only what is drawn over it can change the look without the room changing.
+  const used = [...roomPropNames(map), ...roomItemNames(map), ...usedWallNames(map.walls, map.version === 3 ? map.heightFaces : undefined)]
+  const folders = [...new Set(used)].sort().flatMap((asset) => [relative(game, registeredDirectory(game, asset)), join('art', 'make', asset)])
+  const stamps = folders.flatMap((folder) => {
+    const path = resolveInside(game, folder)
+    if (!existsSync(path)) return []
+    return readdirSync(path).sort().map((file) => {
+      const { mtimeMs, size } = lstatSync(join(path, file))
+      return [folder, file, mtimeMs, size]
+    })
+  })
+  const key = JSON.stringify([files.revision(), stamps])
+  const id = files.inGame('map.json')
+  const kept = emptyRoomPictures.get(id)
+  if (kept?.key === key) return kept.picture
+  const room = inspectRoomLayout(game, name, 'installed')
+  let picture: EmptyRoomPicture | null = null
+  if (!room.warnings.length) {
+    const { width, height, data } = readInstalledGround(game, files.inGame('map-ground.png'))
+    const ground: RoomImage = { width, height, data: new Uint8Array(data), ...(map.ground.floor && { floor: map.ground.floor }) }
+    const { image, geometry } = drawRoomPreview(room, { ...room.placement, actors: [] }, ground, room.heightFaceColors)
+    picture = { png: encodePng(image), origin: geometry.origin }
+  }
+  emptyRoomPictures.set(id, { key, picture })
+  return picture
 }
 
 function roomRegistrationReview(registration: MaterialRegistrationPreview | undefined, phase: RoomPublishApproval['phase'], revision: string, message?: string): RoomPublishResult {
@@ -1821,12 +1867,10 @@ export function publishRoom(game: string, name: string, revision: string, readLe
         map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []),
         room.materials, ground.image)
       const stillGround = bakedGround(image)
-      const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, image.floor), room.items)
       const { made, inGame } = readRoomData(files)
       const legacyMap = keepLegacyShadowFields(keepLegacyShadowFields(map, made), inGame)
       const faceColors = map.version === 3 ? map.heightFaceColors ?? legacyHeightFaceColors(game, legacyMap) : undefined
-      const frame = roomFrame(image, roomRenderPlacement(map, faceColors), sprites, room.wallSets)
-      const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures, room.outsideFloor)
+      const preview = drawRoomPreview(room, map, image, faceColors)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
         writePng(join(staging, 'map-ground.png'), image)
