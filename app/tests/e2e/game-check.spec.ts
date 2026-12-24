@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { launchApp } from '../fixtures/launch'
 import { captureDir } from '../fixtures/test-run'
@@ -108,4 +109,50 @@ test('「그대로 둠」 folds a card away, survives a restart of the screen, c
   await page.keyboard.press('Meta+z')
   await expect(check().locator('.gc-put')).toHaveCount(0)
   expect(JSON.parse(readFileSync(file, 'utf8'))).not.toHaveProperty('kept')
+})
+
+/** Holds the answers of an app call, each read when it was asked for, until let go. */
+async function hold(channel: string): Promise<{ asked: () => Promise<number>; letGo: () => Promise<void> }> {
+  await app!.evaluate(({ ipcMain }, name) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers
+    const answer = handlers.get(name)!
+    const held = { asked: 0, letGo: () => undefined as void }
+    const free = new Promise<void>((resolve) => { held.letGo = resolve })
+    Object.assign(globalThis, { [`held ${name}`]: held })
+    handlers.set(name, async (...args) => {
+      const result = await answer(...args)
+      held.asked++
+      await free
+      return result
+    })
+  }, channel)
+  return {
+    asked: () => app!.evaluate((_, name) => (Reflect.get(globalThis, `held ${name}`) as { asked: number }).asked, channel),
+    letGo: () => app!.evaluate((_, name) => (Reflect.get(globalThis, `held ${name}`) as { letGo: () => void }).letGo(), channel)
+  }
+}
+
+test('a look that read the kept cards before a change does not bring the old ones back', async () => {
+  const overview = await hold(IPC.assetOverview)
+  await page.getByRole('button', { name: '다시 검사' }).click()
+  await expect.poll(overview.asked).toBe(1)
+  await card('palette:bat').getByRole('button', { name: 'bat 그대로 둠' }).click()
+  await expect(check().locator('.gc-put')).toHaveCount(1)
+  await overview.letGo()
+  await expect(page.getByRole('button', { name: '다시 검사' })).toBeEnabled()
+  await expect(check().locator('.gc-put [data-check="palette:bat"]')).toHaveCount(1)
+})
+
+test('⌘Z twice in a row takes back two changes, even before the first is saved', async () => {
+  await card('palette:bat').getByRole('button', { name: 'bat 그대로 둠' }).click()
+  await card('unused:asset/spare').getByRole('button', { name: 'spare 그대로 둠' }).click()
+  await expect(check().locator('.gc-put .gc-card')).toHaveCount(2)
+  const saving = await hold(IPC.setGameCheckKept)
+  await page.keyboard.press('Meta+z')
+  await page.keyboard.press('Meta+z')
+  await expect.poll(saving.asked).toBeGreaterThan(0)
+  await saving.letGo()
+  await expect(check().locator('.gc-put')).toHaveCount(0)
+  await expect(check().locator('.gc-group .gc-card')).toHaveCount(2)
+  expect(JSON.parse(readFileSync(join(game, '.workbench/judgments.json'), 'utf8'))).not.toHaveProperty('kept')
 })
