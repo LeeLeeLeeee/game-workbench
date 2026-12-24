@@ -277,3 +277,16 @@ test('맵에서 싸워 보기와 조건 바꿔 돌리기에도 상태가 걸리�
   await expect.poll(() => icy(map.locator('canvas').first())).toBeGreaterThan(200)
   if (process.env.W192_SHOT) await page.screenshot({ path: process.env.W192_SHOT })
 })
+
+test('잇달아 때리는 스킬은 건너뛴 번쩍임을 시간줄에 적고, 옛 애드온이면 흔들림을 알린다', async () => {
+  const slash = JSON.parse(readFileSync(path('slash'), 'utf8')) as SkillFile, box = { x: 0, y: -60, width: 200, height: 60 }
+  writeFileSync(path('slash'), JSON.stringify({ ...slash, staging: { ...slash.staging, knockback: 0 }, activeStart: 1, activeEnd: 3, hitboxes: [1, 2, 3].map((cut) => ({ id: `box${cut}`, from: cut, to: cut, group: cut, box })) }))
+  const addon = join(game, 'addons/workbench_play'), main = join(addon, 'workbench_play.gd')
+  cpSync(join(__dirname, '../../../godot/addons/workbench_play'), addon, { recursive: true })
+  writeFileSync(main, readFileSync(main, 'utf8').replace(/^const SCREEN_FEEL_API := .*\n/m, ''))
+  await open('베기')
+  await expect(stage().locator('.st-row', { has: page.locator('.st-skip') })).toContainText('번쩍임1번 건너뜀 · 1초에 세 번까지')
+  await expect(page.locator('.sk-head-addon').getByTitle(/흔들림과 번쩍임을 게임에서 쓰려면/)).toBeVisible()
+  await open('찍기')
+  await expect(stage().locator('.st-skip')).toHaveCount(0)
+})

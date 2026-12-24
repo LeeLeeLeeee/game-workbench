@@ -1084,11 +1084,12 @@ func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 		# Two shots in one step can land on a body and its hand, each with its own copy of the health.
 		var left := int(event.get("hpAfter", enemy.hp)) if enemy.parts.is_empty() else maxi(0, before - int(event.get("damage", 0)))
 		enemy.roused_until = _clock + ROUSED
-		_hurt(enemy, one, left, play)
+		_hurt(enemy, one, left, play, play.has_method("flashes") and play.flashes(event))
 		return
 
 ## Leaves the enemy this much health. one: it or the hand that was hit. play: the skill that did it, null for its status.
-func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null) -> void:
+## flashed: the skill has a flash of its own (screen_feel.gd).
+func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null, flashed := false) -> void:
 	var before: int = enemy.hp
 	enemy.hp = left
 	var hud := _screen_hud()
@@ -1107,7 +1108,7 @@ func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null) -
 		return
 	for each: Dictionary in [enemy] + enemy.parts if enemy.hp <= 0 else [one]:
 		var pictures := _character_motion(each)
-		if pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit"):
+		if (pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit")) and not flashed:
 			_flash(each)
 	if enemy.hp <= 0:
 		_defeat(enemy)
@@ -1135,8 +1136,21 @@ func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	play.set_target_hp("player", PLAYER_HP)
 	var damage: Variant = event.get("damage")
 	var life := _life()
-	if life != null and (damage is int or damage is float) and life.hit(int(damage)) and not life.reaction_picture:
+	if life != null and (damage is int or damage is float) and life.hit(int(damage)) and not life.reaction_picture \
+			and not (play.has_method("flashes") and play.flashes(event)):
 		_flash(player)
+
+## The guide line's word for turning shakes and flashes down, "" when no skill of the room has any.
+func screen_hint() -> String:
+	var plays: Array = []
+	plays.append_array(player_plays)
+	for enemy in _with_parts():
+		plays.append_array(enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
+	for play in plays:
+		var word: String = play.screen_hint() if play.has_method("screen_hint") else ""
+		if not word.is_empty():
+			return word
+	return ""
 
 func _screen_hud() -> Node:
 	return _host.get("screen_hud") if is_instance_valid(_host) and "screen_hud" in _host else null

@@ -22,7 +22,8 @@ import { ArenaReplay, type ReplayParts } from './ArenaReplay'
 import { effectMirrored } from '../../shared/effectPixels'
 import { rectangle } from '../../shared/arenaGeometry'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
-import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView } from './combatPlayback'
+import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, flashRgb, useCombatView } from './combatPlayback'
+import { feedbackFlash, feedbackShake, screenFlash } from '../../shared/screenFeel'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
 import { idleMotion, motionDurations } from '../../shared/motionUse'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
@@ -305,8 +306,9 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       }
     }
     ctx.restore()
-    if (effectsOn && sinceHit >= 0 && sinceHit < 100 && staging.screenFlash > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${staging.screenFlash / 100 * (1 - sinceHit / 100)})`
+    const white = replay.contacts ? screenFlash(replay.contacts, time, staging.screenFlash) : sinceHit >= 0 && sinceHit < 100 ? staging.screenFlash / 100 * (1 - sinceHit / 100) : 0
+    if (effectsOn && white > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${white})`
       ctx.fillRect(0, 0, COMBAT_WIDTH, 186)
     }
     playhead.publish()

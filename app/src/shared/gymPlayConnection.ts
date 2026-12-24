@@ -28,6 +28,8 @@ export interface PlayAddonState {
   ownScreen: boolean
   /** workbench_play.gd puts the status of a skill on whom it hits. */
   status: boolean
+  /** workbench_play.gd shakes and flashes as a skill says. */
+  screenFeel: boolean
   /**
    * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
    * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put

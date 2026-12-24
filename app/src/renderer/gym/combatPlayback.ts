@@ -162,28 +162,6 @@ export function feedbackEffects(events: CombatEvent[], weaponAt?: WeaponAt) {
   })
 }
 
-export function feedbackFlash(events: CombatEvent[] | undefined, time: number, targetId: string | null, duration: number, strength: number, color: string) {
-  const explicit = events?.findLast(({ feedback, targetId: id, time: start }) => feedback?.kind === 'flash' &&
-    (feedback.target === 'attacker' ? targetId === null : targetId !== null && id === targetId) && time >= start && time < start + feedback.ms)?.feedback
-  if (explicit?.kind === 'flash') return { strength: 1, color: explicit.color }
-  const contact = events?.findLast((event) => event.targetId === targetId && time >= event.time && (event.kind === 'hit' || event.kind === 'block'))
-  return { strength: contact && time < contact.time + duration && !contact.replaces?.includes('flash') ? strength : 0, color }
-}
-
-export function feedbackShake(events: CombatEvent[] | undefined, time: number, duration: number, amount: number, fallback: number | null = null): ArenaPoint {
-  const explicit = events?.findLast(({ feedback, time: start }) => feedback?.kind === 'shake' && time >= start && time < start + feedback.ms)
-  const contact = events?.findLast((event) => time >= event.time && (event.kind === 'hit' || event.kind === 'block'))
-  if (explicit?.feedback?.kind === 'shake') {
-    duration = explicit.feedback.ms
-    amount = explicit.feedback.amount
-  }
-  const at = explicit?.time ?? (contact?.replaces?.includes('shake') ? null : contact?.time ?? fallback)
-  const age = at === null ? -1 : time - at
-  if (age < 0 || age >= duration) return { x: 0, y: 0 }
-  const decay = amount * (1 - age / duration)
-  return { x: Math.round(Math.sin(age * 0.43) * decay), y: Math.round(Math.cos(age * 0.31) * decay / 2) }
-}
-
 export function flashRgb(hex: string): string {
   const value = Number.parseInt(hex.slice(1), 16)
   return `${value >> 16},${(value >> 8) & 255},${value & 255}`

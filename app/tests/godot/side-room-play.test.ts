@@ -79,8 +79,8 @@ it('clears a side room with the player and walks out into the linked room', () =
     const result = /SIDE_ROOM_PLAY (\{.*\})/.exec(output)
     expect(result, output).not.toBeNull()
     expect(JSON.parse(result![1])).toEqual({
-      hint: '← → 이동 · Space 점프 · Z 공격', fights: 1, turned_in_swing: true, picture_after_swing: true,
-      cleared: true, opened: true, arrived: true, arrived_hint: '← → 이동 · Space 점프 · Z 공격', arrived_fights: 1,
+      hint: '← → 이동 · Space 점프 · Z 공격 · F2 흔들림 줄이기', fights: 1, turned_in_swing: true, picture_after_swing: true,
+      cleared: true, opened: true, arrived: true, arrived_hint: '← → 이동 · Space 점프 · Z 공격 · F2 흔들림 줄이기', arrived_fights: 1,
       start: [24, 64], moves: true, fell_back: [24, 64]
     })
   } finally {

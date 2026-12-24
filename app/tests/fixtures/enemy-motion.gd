@@ -81,7 +81,7 @@ func _moving(view: String) -> void:
 	_check(not is_instance_valid(sprite), view + " is gone after the fall")
 	scene.free()
 
-## No walking, hit or falling picture: the placed picture, the red flash and the short fade, as before.
+## No walking, hit or falling picture: the placed picture, the skill's own flash and the short fade.
 func _still(view: String) -> void:
 	var scene := await _open(view + "_still")
 	var fight = scene.get("fight")
@@ -91,8 +91,10 @@ func _still(view: String) -> void:
 	await _frames(20)
 	_check(sprite.texture == texture and not sprite.has_meta(&"workbench_motion"), view + " keeps the placed picture while it walks")
 	await _hit(scene, fighter)
-	_check(sprite.modulate != Color.WHITE, view + " flashes")
+	_check(sprite.modulate == Color.WHITE and sprite.has_node("WorkbenchFlash"), view + " flashes as the skill says")
+	fight.player_play.skill.staging.flash = 0
 	await _hit(scene, fighter)
+	_check(sprite.modulate != Color.WHITE, view + " flashes red for a skill without a flash")
 	await _hit(scene, fighter)
 	_check(_count() == 0, view + " without motions leaves the fight at once")
 	await _frames(6)
