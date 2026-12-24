@@ -1,8 +1,8 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { listFights, saveFight } from '../../src/main/gym/fightRecords'
+import { deleteFight, listFights, saveFight } from '../../src/main/gym/fightRecords'
 import { ARENA_STEP, simulateArena, type ArenaScene } from '../../src/shared/arena'
 import { arenaRules, laneArena } from '../../src/shared/arenaCombat'
 import { DEFAULT_SCENE } from '../../src/shared/combat'
@@ -57,6 +57,20 @@ it('says when a picture is no longer the recorded one, and leaves a broken file 
   expect(fights[0].picturesChanged).toBe(true)
   expect(problems).toEqual(['망가짐.json · 싸움 기록의 형식이 아닙니다.'])
   expect(readFileSync(join(game, 'gym/fights/망가짐.json'), 'utf8')).toBe('{"version":1}')
+})
+
+it('deletes only the chosen fight, to the trash; put back, it is listed as it was', async () => {
+  saveFight(game, draft()); saveFight(game, draft())
+  const before = listFights(game).fights, [first, second] = before, kept = join(game, 'trashed.json')
+  let from = ''
+  expect(await deleteFight(game, first.id, () => Promise.reject(new Error('휴지통을 열 수 없습니다.')))).toEqual({ ok: false, message: '휴지통을 열 수 없습니다.' })
+  expect(listFights(game).fights).toEqual(before)
+  const trash = async (path: string): Promise<void> => { from = path; renameSync(path, kept) }
+  expect(await deleteFight(game, first.id, trash)).toEqual({ ok: true })
+  expect(listFights(game).fights).toEqual([second])
+  expect(await deleteFight(game, first.id, () => Promise.reject(new Error('다시 부르면 안 됨')))).toEqual({ ok: true })
+  renameSync(kept, from)
+  expect(listFights(game).fights).toEqual(before)
 })
 
 it('a name cannot leave the folder, and values that are not a fight are refused', () => {

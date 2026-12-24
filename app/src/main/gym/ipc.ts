@@ -4,7 +4,7 @@ import type { GymPlayConnectionResult, PlayAddonUpdateResult } from '../../share
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { playAddonDir } from './addonFiles'
 import { playArena } from './arena'
-import { listFights, saveFight } from './fightRecords'
+import { deleteFight, listFights, saveFight } from './fightRecords'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
 import { dirname, join, relative } from 'node:path'
@@ -121,6 +121,11 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('gymFights', (gameId) => listFights(game(gameId)))
   handle('gymSaveFight', (gameId, fight) => {
     const result = saveFight(game(gameId), fight)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
+  handle('gymDeleteFight', async (gameId, id) => {
+    const result = await deleteFight(game(gameId), id, (path) => shell.trashItem(path))
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })

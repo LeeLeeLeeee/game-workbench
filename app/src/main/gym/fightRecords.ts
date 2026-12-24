@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parseFightDraft, type FightList, type FightRecord, type FightValues } from '../../shared/fightRecord'
-import type { PlaySaveResult } from '../../shared/types'
+import type { ActionResult, PlaySaveResult } from '../../shared/types'
 import { isRecord } from '../../shared/validators'
 import { playRoot } from '../assets/playAssets'
 import { readJsonOptional, sha256File, writeJsonAtomic } from '../infra/jsonStore'
@@ -59,6 +59,19 @@ export function saveFight(game: string, draft: unknown): PlaySaveResult {
     const record: FightRecord = { ...fight, name, version: 1, id: randomUUID(), savedAt: new Date().toISOString(), pictures: pictureHashes(game, fight.values) }
     writeJsonAtomic(resolveInside(game, join(FIGHTS, `${name}.json`)), record)
     return { ok: true, id: record.id }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** The file of the fight with this id, whatever it is called; one that is already gone is no failure. */
+export async function deleteFight(game: string, id: string, trash: (path: string) => Promise<void>): Promise<ActionResult> {
+  try {
+    const dir = join(game, FIGHTS)
+    const file = (existsSync(dir) ? readdirSync(dir) : []).filter((name) => name.endsWith('.json') && !name.startsWith('.')).map((name) => resolveInside(game, join(FIGHTS, name)))
+      .find((path) => { try { return parseRecord(readJsonOptional(path)).id === id } catch { return false } })
+    if (file) await trash(file)
+    return { ok: true }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }

@@ -7,7 +7,7 @@ import { canonical, type PlayBundle } from '../../shared/playAssets'
 import { motionWord } from '../../shared/skillFeedback'
 import type { CharacterView } from '../../shared/types'
 import { errorText } from '../input'
-import { Button, Spinner } from '../ui'
+import { Button, Icon, Spinner } from '../ui'
 import { ArenaReplay } from './ArenaReplay'
 import { fightSeconds, FightView, recordedFight, type FightEdit, type FightNow } from './FightView'
 import type { Fights } from './useFights'
@@ -471,7 +471,8 @@ function FightBar({ fights, undo }: { fights: Fights; undo: ReactNode }) {
       <div className="sk-seg" role="group" aria-label="저장한 싸움">
         <button type="button" aria-pressed={!chosen} onClick={() => fights.choose(null)}>기본 장면</button>
         {saved.map((fight) => <button key={fight.id} type="button" aria-pressed={chosen === fight} onClick={() => fights.choose(fight.id)}>{fight.name} · {fightSeconds(fight)}</button>)}
-      </div><span className="fx-grow" />{undo}</div>}
+      </div>
+      {chosen?.id && <Button variant="icon" aria-label={`${chosen.name} 지우기`} title="지우기 · 휴지통으로 옮깁니다" icon={<Icon name="trash" size={18} />} disabled={fights.busy} onClick={() => void fights.remove(chosen.id!)} />}<span className="fx-grow" />{undo}</div>}
     {(fights.problem || fights.error) && <p role="alert" className="sk-problem">{fights.problem || `저장한 싸움 읽기 실패 · ${fights.error}`}</p>}
     {fights.problems.length > 0 && <p role="alert" className="sk-problem">읽지 못한 싸움 기록: {fights.problems.join(', ')}</p>}
   </>

@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -176,4 +176,15 @@ test('싸움을 기록해 저장하고, 다시 켠 뒤 무기 자리와 닿는 �
   await expect.poll(blue).toBe(held)
   await button('기본 장면').click()
   await expect(map().locator('.fight-under')).toHaveCount(0)
+  await expect(button(/ 지우기$/)).toHaveCount(0)
+
+  // Deleting moves the file to the Mac trash (kept in the fixture here); put back, the fight is there again.
+  const file = join(game, 'gym/fights/창병과 한 판.json'), trashed = join(root, 'trashed.json')
+  await app.evaluate(({ shell }, to) => { shell.trashItem = async (path: string) => process.getBuiltinModule('fs').renameSync(path, to) }, trashed)
+  await button(/^창병과 한 판 · /).click()
+  await button('창병과 한 판 지우기').click()
+  await expect(map().locator('.fight-bar, .fight-under')).toHaveCount(0)
+  expect(existsSync(file)).toBe(false)
+  renameSync(trashed, file)
+  await expect(button(/^창병과 한 판 · /)).toBeVisible()
 })

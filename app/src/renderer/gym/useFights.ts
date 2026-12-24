@@ -23,7 +23,16 @@ export function useFights(gameId: string, skill: string) {
       setPicked(result.id); reload()
     } catch (cause) { setProblem(errorText(cause)) } finally { setBusy(false) }
   }
-  return { saved, problems: data?.problems ?? [], error, chosen, draft: unsaved, busy, problem, save,
+  const remove = async (id: string): Promise<void> => {
+    if (busy) return
+    setBusy(true); setProblem('')
+    try {
+      const result = await window.wb.gymDeleteFight(gameId, id)
+      if (!result.ok) { setProblem(result.message); return }
+      setPicked(null); setDraft(null); reload()
+    } catch (cause) { setProblem(errorText(cause)) } finally { setBusy(false) }
+  }
+  return { saved, problems: data?.problems ?? [], error, chosen, draft: unsaved, busy, problem, save, remove,
     choose: (id: string | null) => { setProblem(''); setDraft(null); setPicked(id) },
     record: (fight: FightDraft) => { setProblem(''); setPicked(null); setDraft(fight) } }
 }

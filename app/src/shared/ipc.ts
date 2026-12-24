@@ -78,6 +78,7 @@ export const IPC = {
   gymArenaPlay: 'wb:gym-arena-play',
   gymFights: 'wb:gym-fights',
   gymSaveFight: 'wb:gym-save-fight',
+  gymDeleteFight: 'wb:gym-delete-fight',
   gymRun: 'wb:gym-run',
   gymRunAll: 'wb:gym-run-all',
   gymBugList: 'wb:gym-bug-list',
