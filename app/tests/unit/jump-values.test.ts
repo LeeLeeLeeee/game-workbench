@@ -11,7 +11,7 @@ import { dropBelow, floorRuns } from '../../src/renderer/assets/character/jumpLa
 const TILE = 32
 const fighter = (jump?: CharacterJump): StageFighter => {
   const settings: CharacterSettings = { speed: 160, jump }
-  return { tag: 'player', settings, stats: fighterStats('player', settings), skills: [], motions: [], rules: arenaRules('side', DEFAULT_SCENE), strides: false, lengths: { land: 0, settle: 0, hit: 0, defeat: 0 } }
+  return { tag: 'player', settings, stats: fighterStats('player', settings), skills: [], motions: [], rules: arenaRules('side', DEFAULT_SCENE), strides: false, lengths: { land: 0, settle: 0, fell: 0, hit: 0, defeat: 0 } }
 }
 const PASS = ['..........', '..........', '..........', '..........', '..........', '...===....', '..........', '..........', '##########']
 const world = (jump: CharacterJump | undefined, x: number, row: number): StageWorld => {

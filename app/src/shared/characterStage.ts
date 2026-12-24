@@ -11,7 +11,7 @@ import { defaultHitFrame, newSkill } from './playAssets'
 
 // What the character screen shows and saves. The picks below follow character_motion.gd and side_fight.gd.
 
-export type StageMotion = Pick<MotionView, 'name' | 'of' | 'dir' | 'durations' | 'fps' | 'frameIntents' | 'unregistered'> & { sheet: Pick<MotionView['sheet'], 'frameCount'> }
+export type StageMotion = Pick<MotionView, 'name' | 'of' | 'dir' | 'durations' | 'fps' | 'frameIntents' | 'unregistered' | 'grounded'> & { sheet: Pick<MotionView['sheet'], 'frameCount'> }
 
 export const motionMs = (motion: Pick<StageMotion, 'durations' | 'fps' | 'sheet'>): number[] =>
   motion.durations ?? Array.from({ length: motion.sheet.frameCount }, () => Math.round(1000 / (motion.fps || 10)))
@@ -23,12 +23,17 @@ export const statesFor = (tag: FighterTag, side: boolean): CharacterState[] =>
 /** `own`: named for this character. `instead`: a motion made for something else stands in. */
 export interface StatePick<T> { motion: T | null; own: boolean; instead: boolean }
 
+function finder<T extends StageMotion>(motions: readonly T[]): (name: string | undefined) => T | null {
+  const usable = motions.filter((motion) => !motion.unregistered)
+  return (name) => name === undefined ? null
+    : usable.find((motion) => motion.name === name) ?? usable.find((motion) => motion.of === name && motion.dir) ?? null
+}
+
 /** The motion the game shows in a state: the character's own choice, the game-wide name, then the names the code looks for. */
 export function statePick<T extends StageMotion>(state: CharacterState, motions: readonly T[], settings: CharacterSettings,
   names: CharacterMotionNames, tag: FighterTag, side: boolean): StatePick<T> {
   const usable = motions.filter((motion) => !motion.unregistered)
-  const find = (name: string | undefined): T | null => name === undefined ? null
-    : usable.find((motion) => motion.name === name) ?? usable.find((motion) => motion.of === name && motion.dir) ?? null
+  const find = finder(motions)
   const own = find(settings.motions?.[state])
   if (own) return { motion: own, own: true, instead: false }
   const first = (...wanted: string[]): T | null => {
@@ -48,6 +53,14 @@ export function statePick<T extends StageMotion>(state: CharacterState, motions:
     case 'hit': return pick(first(names.hit, ...(names.hit === CHARACTER_MOTION_DEFAULTS.hit ? ['맞기'] : [])))
     case 'defeat': return pick(first(names.defeat, ...(names.defeat === CHARACTER_MOTION_DEFAULTS.defeat ? ['die', 'death', '쓰러지기'] : [])))
   }
+}
+
+/** The motion a hero of a side view falls off a ledge with, without having jumped; null shows its base picture. */
+export function fallMotion<T extends StageMotion>(motions: readonly T[], settings: CharacterSettings, names: CharacterMotionNames): T | null {
+  const find = finder(motions), own = settings.motions
+  // A jump that tells its cuts in the air can also fall from its highest one.
+  const jump = [find(own?.jump), find('점프')].find((motion) => motion?.grounded)
+  return find('떨어지기') ?? jump ?? find('뛰기') ?? find(own?.move) ?? find(names.move)
 }
 
 /** A dash with no hit box only moves the body, so the fight never picks it by itself. */

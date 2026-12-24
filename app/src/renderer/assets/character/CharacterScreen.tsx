@@ -81,11 +81,9 @@ function CarriedHand({ row, scale }: { row: CharacterRow | undefined; scale: num
 }
 
 function picturesOf(art: CharacterArt, settings: CharacterSettings, names: Parameters<typeof rules.statePick>[3], tag: FighterTag, side: boolean): StatePictures {
-  const of = (state: CharacterState): Art | null => {
-    const { motion } = rules.statePick(state, art.view.motions, settings, names, tag, side)
-    return motion ? art.all.get(motion.name) ?? null : null
-  }
-  return { idle: of('idle'), move: of('move'), jump: of('jump'), land: of('land'), hit: of('hit'), defeat: of('defeat') }
+  const artOf = (motion: { name: string } | null): Art | null => motion ? art.all.get(motion.name) ?? null : null
+  const of = (state: CharacterState): Art | null => artOf(rules.statePick(state, art.view.motions, settings, names, tag, side).motion)
+  return { idle: of('idle'), move: of('move'), jump: of('jump'), fall: artOf(rules.fallMotion(art.view.motions, settings, names)), land: of('land'), hit: of('hit'), defeat: of('defeat') }
 }
 
 /** The speed its walk was drawn for, in px a second; null when the walk does not say how far it goes. */
@@ -94,12 +92,14 @@ const fitOf = (art: CharacterArt, move: Art | null): number | null => move?.moti
 const LEGS = { slow: 0.75, fast: 1.2 }
 
 const msOf = (art: Art | null): number => art ? art.ms.reduce((sum, ms) => sum + ms, 0) : 0
+/** How long the last cut stays after landing, when it is one that stands. */
+const standsOf = (art: Art | null): number => art?.motion.grounded?.at(-1) ? art.ms.at(-1) ?? 0 : 0
 
 function fighterOf(art: CharacterArt, tag: FighterTag, settings: CharacterSettings, skills: SkillFile[], pictures: StatePictures, view: CombatView): StageFighter {
   return { tag, settings, stats: fighterStats(tag, settings), skills, motions: art.view.motions,
     rules: arenaRules(view, { ...DEFAULT_SCENE, reactions: targetReactions(art.view) }, art.view),
     strides: pictures.move?.motion.strides !== undefined,
-    lengths: { land: msOf(pictures.land), settle: pictures.jump?.motion.grounded?.at(-1) ? pictures.jump.ms.at(-1) ?? 0 : 0, hit: msOf(pictures.hit), defeat: msOf(pictures.defeat) } }
+    lengths: { land: msOf(pictures.land), settle: standsOf(pictures.jump), fell: standsOf(pictures.fall), hit: msOf(pictures.hit), defeat: msOf(pictures.defeat) } }
 }
 
 /**
