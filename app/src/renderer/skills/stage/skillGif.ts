@@ -1,6 +1,7 @@
 import { COMBAT_FLOOR, type CombatView } from '../../../shared/play/types'
-import type { GifFrame } from '../../../shared/gif'
+import type { GifFrame, GifResult } from '../../../shared/gif'
 import type { Backdrop } from '../../assets/character/stagePicture'
+import type { GifJob } from './gifWorker'
 import { drawFight, type Camera, type Cast, type EffectSpot } from './skillPicture'
 import { clockPast, HOME, stateAt, timeOfClock, type Fight } from './skillFight'
 
@@ -106,4 +107,17 @@ export async function gifFrames(draw: (ctx: CanvasRenderingContext2D, time: numb
   }
   timer.end(to)
   return timer.frames.map(({ picture, at, ms }) => ({ rgba: picture, at, ms }))
+}
+
+/** Null once it was stopped; the work ends with it. */
+export function encodeAway({ width, height }: Camera, frames: readonly GifCut[], scale: GifJob['scale'], stop: AbortSignal): Promise<GifResult | null> {
+  if (stop.aborted) return Promise.resolve(null)
+  const worker = new Worker(new URL('./gifWorker.ts', import.meta.url), { type: 'module' })
+  return new Promise<GifResult | null>((resolve, reject) => {
+    stop.addEventListener('abort', () => resolve(null), { once: true })
+    worker.onmessage = ({ data }: MessageEvent<GifResult>) => resolve(data)
+    worker.onerror = ({ message }) => reject(new Error(message || 'GIF를 만들지 못했습니다.'))
+    const job: GifJob = { size: { width, height }, frames: frames.map(({ rgba, ms }) => ({ rgba, ms })), scale }
+    worker.postMessage(job)
+  }).finally(() => worker.terminate())
 }

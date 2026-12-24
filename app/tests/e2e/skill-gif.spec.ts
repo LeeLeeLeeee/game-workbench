@@ -120,6 +120,32 @@ test('시간줄에서 구간을 끌고 크기를 골라 저장한다. 스킬 파
   await expect(stage().locator('[data-box]').first()).toBeVisible()
 })
 
+test('저장하는 동안 닫거나 값을 바꾸면 그 결과를 버린다', async () => {
+  await launch()
+  const save = panel().getByRole('button', { name: 'GIF로 저장' })
+  // Both presses at once, before the file can be ready.
+  const saveThen = (name: string): Promise<void> => panel().evaluate((node, other) => {
+    const button = (text: string): HTMLButtonElement => [...node.querySelectorAll('button')].find((one) => one.textContent === text)!
+    button('GIF로 저장').click()
+    button(other).click()
+  }, name)
+  await saveThen('4배')
+  await expect(save).toBeEnabled()
+  await page.waitForTimeout(1500)
+  expect(existsSync(saved)).toBe(false)
+  await expect(panel().getByRole('status')).toHaveCount(0)
+  await saveThen('닫기')
+  await expect(panel()).toHaveCount(0)
+  await page.waitForTimeout(1500)
+  expect(existsSync(saved)).toBe(false)
+
+  await stage().getByRole('button', { name: 'GIF로 저장' }).click()
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(panel().getByRole('status')).toContainText('저장했습니다')
+  expect(existsSync(saved)).toBe(true)
+})
+
 test('방 배경을 넣고 저장하고, 배경의 색이 넘치면 까닭을 알리고 배경을 빼면 저장된다', async () => {
   room((x, y) => [Math.floor(x / 40) * 10, Math.floor(y / 40) * 20, 90])
   await launch()
