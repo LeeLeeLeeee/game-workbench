@@ -7,6 +7,7 @@ import { idleMotion } from '../../../shared/motionUse'
 import type { CharacterView, MotionView } from '../../../shared/types'
 import { itemHandFrame, type ItemHold } from '../../../shared/weapon'
 import { dataUrlToBlob, readPixels } from '../sprite'
+import { solesOf, type Sole } from './footprints'
 
 /** One motion ready to draw: where its painted pixels are in any frame, and the row its feet stand on. */
 export interface Art {
@@ -15,6 +16,8 @@ export interface Art {
   ms: number[]
   box: { x0: number; y0: number; x1: number; y1: number }
   feet: number
+  /** Per frame, where feet stand on the floor: from this column up to that one. */
+  soles: Sole[][]
 }
 export interface CharacterArt {
   view: CharacterView
@@ -27,9 +30,8 @@ export interface CharacterArt {
   shadow: { rx: number; ry: number }
 }
 
-function painted(bitmap: ImageBitmap, motion: MotionView): Art['box'] {
+function painted(data: Uint8ClampedArray | null, bitmap: ImageBitmap, motion: MotionView): Art['box'] {
   const { frameWidth, frameHeight, frameCount } = motion.sheet
-  const data = readPixels(bitmap)
   const box = { x0: frameWidth, y0: frameHeight, x1: 0, y1: 0 }
   for (let y = 0; data && y < Math.min(frameHeight, bitmap.height); y++) {
     for (let x = 0; x < Math.min(frameWidth * frameCount, bitmap.width); x++) {
@@ -80,7 +82,9 @@ export function shotStartOf(art: CharacterArt | null, motion: string, cut: numbe
 async function artOf(view: CharacterView): Promise<CharacterArt | null> {
   const loaded = await Promise.all(view.motions.map(async (motion): Promise<Art | null> => {
     const bitmap = await createImageBitmap(dataUrlToBlob(motion.sheet.image), { colorSpaceConversion: 'none' }).catch(() => null)
-    return bitmap && { motion, bitmap, ms: motionMs(motion), box: painted(bitmap, motion), feet: motion.groundY ?? motion.sheet.frameHeight }
+    if (!bitmap) return null
+    const data = readPixels(bitmap), box = painted(data, bitmap, motion), feet = motion.groundY ?? motion.sheet.frameHeight
+    return { motion, bitmap, ms: motionMs(motion), box, feet, soles: solesOf(data, bitmap.width, motion.sheet, Math.min(feet, box.y1 - 1)) }
   }))
   const list = loaded.filter((item) => item !== null)
   const standing = basePicture(view.motions) ?? idleMotion(view.motions) ?? view.motions[0]

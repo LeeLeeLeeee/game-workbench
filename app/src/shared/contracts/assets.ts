@@ -224,6 +224,8 @@ export interface MotionView {
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
   loop?: boolean
+  strides?: number[]
+  grounded?: boolean[]
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout & { image: string }
   of?: string

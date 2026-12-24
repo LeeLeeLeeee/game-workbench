@@ -5,6 +5,7 @@ import { motionMs, plainAttacks, skillReach, type StageMotion } from './characte
 import { castLength, deliveryOf } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaInput, type ArenaScene, type CombatView, type SkillFile } from './play/types'
 import { attackBoxToFeet, drawnAtBodyHeight } from './playAssets'
+import { STRIDE_SECONDS, spedUp } from './stride'
 
 // The character screen's stage: one hero and one enemy on a flat floor, stepped a millisecond at a time. Hits, dashes and
 // shots are stepCombatArena, as in the skill screen; walking and choosing an attack follow side_fight.gd, side_body.gd and
@@ -29,8 +30,10 @@ export interface StageFighter {
   motions: StageMotion[]
   /** How this body is hit (arenaRules of its view). */
   rules: ArenaRules
-  /** How long its own pictures of landing, being hit and falling take; 0 without one. */
-  lengths: { land: number; hit: number; defeat: number }
+  /** Its walk goes by how far it walks (stride.ts), so a hero takes a moment to reach its speed. */
+  strides: boolean
+  /** How long its own pictures of landing, being hit and falling take; 0 without one. `settle`: the last cut of a jump that stands. */
+  lengths: { land: number; settle: number; hit: number; defeat: number }
 }
 
 /** `auto` goes by itself, beside whatever the keys do. */
@@ -41,10 +44,16 @@ export interface StageBody {
   /** 0 on the floor, less in the air. */
   y: number
   vy: number
+  vx: number
+  /** The speed a jump leaves the floor with. */
+  leap: number
+  /** How far this walk went since its first cut, in px, and how long it has been getting nowhere. */
+  walked: number
+  stillMs: number
   facing: 1 | -1
   hp: number
   casts: StageCast[]
-  event: { kind: 'land' | 'hit' | 'defeat'; ms: number } | null
+  event: { kind: keyof StageFighter['lengths']; ms: number } | null
   moving: boolean
   flashMs: number
   safeMs: number
@@ -63,10 +72,12 @@ export interface StageWorld {
   awake: boolean
   /** The enemy does not walk its round, so its handles hold still under the pointer. */
   still: boolean
+  /** Set: the enemy only walks this way at its full speed, or stands. */
+  pace?: -1 | 0 | 1
 }
 
 export function stageBody(fighter: StageFighter, x: number, facing: 1 | -1): StageBody {
-  return { fighter, x, y: 0, vy: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
+  return { fighter, x, y: 0, vy: 0, vx: 0, leap: 0, walked: 0, stillMs: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
     safeMs: 0, restMs: 0, home: x, homeY: 0, dir: facing, sees: false }
 }
 
@@ -154,28 +165,56 @@ function stepCasts(world: StageWorld, body: StageBody, target: StageBody): void 
 /** Held by the other's hit. */
 const held = (by: StageBody): boolean => by.casts.some(({ state }) => state.time < Math.max(state.targets[0].stunUntil, state.targets[0].stopUntil))
 
+/** It walks but gets nowhere: a wall is in the way. */
+export const isStuck = (body: StageBody): boolean => body.fighter.strides && body.stillMs > STRIDE_SECONDS.stuck * 1000
+
+function startWalk(body: StageBody): void {
+  body.walked = 0
+  body.stillMs = 0
+}
+
+/** Its own steps of this millisecond. A walk that starts or turns starts from its first cut. */
+function walk(body: StageBody, turned: boolean, distance: number): void {
+  if (turned || !body.moving) startWalk(body)
+  body.moving = true
+  if (distance === 0) { body.stillMs++; return }
+  if (isStuck(body)) body.walked = 0
+  body.walked += distance
+  body.stillMs = 0
+}
+
 function stepHero(world: StageWorld, input: StageInput): void {
   const { hero, tile, width } = world
   if (hero.event?.kind === 'defeat') {
     if (hero.event.ms >= DOWN_MS) Object.assign(hero, { hp: hero.fighter.stats.hp, event: null, safeMs: SAFE_MS })
     return
   }
-  hero.moving = input.dx !== 0
-  if (input.dx) {
-    hero.facing = input.dx > 0 ? 1 : -1
-    hero.x = Math.max(EDGE, Math.min(width - EDGE, hero.x + hero.facing * hero.fighter.stats.speed / 1000))
-  }
+  const { speed } = hero.fighter.stats, floored = hero.y === 0, before = hero.facing, from = hero.x
+  if (input.dx) hero.facing = input.dx > 0 ? 1 : -1
+  const wanted = Math.sign(input.dx) * speed
+  hero.vx = hero.fighter.strides && floored ? spedUp(hero.vx, wanted, speed, 1) : wanted
+  if (hero.vx) hero.x = Math.max(EDGE, Math.min(width - EDGE, from + hero.vx / 1000))
+  if (hero.x === from) hero.vx = 0
+  // In the air nothing is walked, nor while it still stops after it turned.
+  if (!input.dx && !hero.vx) hero.moving = false
+  else if (floored) walk(hero, hero.facing !== before, Math.max(0, (hero.x - from) * hero.facing))
+  else hero.moving = true
+  if (hero.event?.kind === 'settle' && hero.moving) hero.event = null
   if (world.view === 'side') {
     const gravity = 2 * JUMP_CELLS * tile / RISE_SECONDS ** 2
-    if (input.jump && hero.y === 0) hero.vy = -gravity * RISE_SECONDS
+    hero.leap = gravity * RISE_SECONDS
+    if (input.jump && hero.y === 0) hero.vy = -hero.leap
     if (hero.vy || hero.y) {
       hero.vy = Math.min(hero.vy + gravity / 1000, FALL_CELLS * tile)
       hero.y += hero.vy / 1000
       if (hero.y >= 0) {
         hero.y = 0
         hero.vy = 0
-        if (!hero.event && hero.fighter.lengths.land > 0) hero.event = { kind: 'land', ms: 0 }
-      } else if (hero.event?.kind === 'land') hero.event = null
+        startWalk(hero)
+        const { land, settle } = hero.fighter.lengths
+        if (!hero.event && land > 0) hero.event = { kind: 'land', ms: 0 }
+        else if (!hero.event && settle > 0 && !hero.moving) hero.event = { kind: 'settle', ms: 0 }
+      } else if (hero.event?.kind === 'land' || hero.event?.kind === 'settle') hero.event = null
     }
   }
   const free = !held(world.enemy)
@@ -207,6 +246,7 @@ function stepEnemy(world: StageWorld): void {
   const { enemy, hero, tile, width } = world
   // Seen from above a flying enemy walks like the others.
   const flies = world.view === 'side' && enemy.fighter.settings.fly === true
+  const walking = enemy.moving, before = enemy.facing
   enemy.moving = false
   if (enemy.event?.kind === 'defeat') {
     enemy.y = Math.min(0, enemy.y + FALL_CELLS * tile / 2000)
@@ -216,6 +256,17 @@ function stepEnemy(world: StageWorld): void {
     return
   }
   if (!flies) enemy.y = 0
+  const go = (dx: number, dy: number, speed: number): void => {
+    const length = Math.hypot(dx, dy)
+    if (length === 0) return
+    const step = Math.min(length, speed / 1000), from = { x: enemy.x, y: enemy.y }
+    if (dx) enemy.facing = dx > 0 ? 1 : -1
+    enemy.x = Math.max(EDGE, Math.min(width - EDGE, enemy.x + dx / length * step))
+    enemy.y = Math.min(0, enemy.y + dy / length * step)
+    enemy.moving = walking
+    walk(enemy, enemy.facing !== before, Math.hypot(enemy.x - from.x, enemy.y - from.y))
+  }
+  if (world.pace !== undefined) { go(world.pace * tile, 0, enemy.fighter.stats.speed); return }
   enemy.restMs = Math.max(0, enemy.restMs - 1)
   const to = hero.x - enemy.x, rise = flies ? hero.y - enemy.y : 0
   const level = flies || world.view === 'top' || Math.abs(hero.y) <= SAME_HEIGHT_TILES * tile
@@ -223,15 +274,6 @@ function stepEnemy(world: StageWorld): void {
     ? enemyPlan(enemy.fighter, enemy.hp, Math.hypot(to, rise), tile) : { act: 'patrol' }
   enemy.sees = plan.act !== 'patrol'
   if (held(hero) || enemy.restMs > 0 || enemy.casts.some((cast) => !ready(cast))) return
-  const go = (dx: number, dy: number, speed: number): void => {
-    const length = Math.hypot(dx, dy)
-    if (length === 0) return
-    const step = Math.min(length, speed / 1000)
-    if (dx) enemy.facing = dx > 0 ? 1 : -1
-    enemy.x = Math.max(EDGE, Math.min(width - EDGE, enemy.x + dx / length * step))
-    enemy.y = Math.min(0, enemy.y + dy / length * step)
-    enemy.moving = true
-  }
   if (plan.act === 'patrol') {
     if (!world.awake || world.still) return
     const { patrolSpeed, speed } = enemy.fighter.stats

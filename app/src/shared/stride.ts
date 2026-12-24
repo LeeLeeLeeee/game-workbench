@@ -21,6 +21,9 @@ export function readGrounded(value: unknown, count: number): boolean[] | undefin
 
 export const strideTotal = (strides: readonly number[]): number => strides.reduce((sum, length) => sum + length, 0)
 
+/** The speed at which the legs turn as fast as they were drawn, in px of the picture a second. */
+export const fittingSpeed = (strides: readonly number[], ms: readonly number[]): number => strideTotal(strides) / strideTotal(ms) * 1000
+
 export function walkCut(strides: readonly number[], distance: number): number {
   const round = strideTotal(strides)
   let left = ((distance % round) + round) % round

@@ -19,6 +19,9 @@ import { GameCodeHandoff } from '../GameCodeHandoff'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { RenameDialog } from '../maker/MakerActions'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
+import { drawTreads, noTreads, tread } from './footprints'
+import { runningWay, type Running } from './running'
+import { fittingSpeed } from '../../../shared/stride'
 import { MotionThumb, attackBoxOf, basePicture, shotStartOf, useCharacterArt, useHandArts, type Art, type CharacterArt } from './characterArt'
 import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
 import { drawAttacks, drawBody, drawGround, drawHands, pictureOf, type PictureClock, type StageLayout, type StatePictures } from './stagePicture'
@@ -37,10 +40,14 @@ const BAND_COLORS = ['#e08a3c', '#8fa8ff', '#58c4a8', '#d58ad5']
 const POSE_LABEL: Record<WeaponPose, string> = { held: '들기', raised: '치켜들기', swing_a: '휘두르기 1', swing_b: '휘두르기 2' }
 const WAY_WORD = { roll: '피하기', dash: '돌진', projectile: '쏘기', melee: '휘두르기', area: '장판' } as const
 const WIDE_WORLD = 20000
+const FIT_ROW = 24
+/** How far an enemy runs from where it stands, in cells. */
+const RUN_CELLS = 4
 const NO_PARTS: readonly CharacterPart[] = []
 const HELP: ScreenHelp = { topic: 'motion', items: [
   '← → 로 걷고 Space로 뜁니다. 키에 놓은 스킬은 그 키를 누르면 나갑니다.',
   '위쪽 동작을 상태 칸, 키, 거리 띠에 끌어 놓습니다. 끌지 않고 누르면 할 수 있는 일이 옆에 뜹니다.',
+  '「달려 보기」를 누르면 저절로 오갑니다. 달리는 동안에도 속도 화살표를 끌 수 있습니다. 바닥의 초록 띠는 발이 제자리에 붙은 곳이고, 빨간 띠는 밀린 거리입니다.',
   '손잡이는 화살표 키로도 움직이고, Shift를 함께 누르면 크게 움직입니다. 숫자는 눌러서 칩니다.',
   '왼쪽 무기를 몸에 끌어 놓으면 손에 듭니다. 손의 초록 점을 끌면 쥐는 자리를 컷마다 맞춥니다.',
   '적과 보스는 왼쪽 아이템을 발밑에 끌어 놓으면 쓰러질 때 떨어뜨립니다. 아이템 밑의 막대를 끌면 나올 확률이 바뀝니다.',
@@ -79,12 +86,18 @@ function picturesOf(art: CharacterArt, settings: CharacterSettings, names: Param
   return { idle: of('idle'), move: of('move'), jump: of('jump'), land: of('land'), hit: of('hit'), defeat: of('defeat') }
 }
 
+/** The speed its walk was drawn for, in px a second; null when the walk does not say how far it goes. */
+const fitOf = (art: CharacterArt, move: Art | null): number | null => move?.motion.strides ? Math.round(fittingSpeed(move.motion.strides, move.ms) * art.scale) : null
+/** The legs still look right this many times as fast as drawn. */
+const LEGS = { slow: 0.75, fast: 1.2 }
+
 const msOf = (art: Art | null): number => art ? art.ms.reduce((sum, ms) => sum + ms, 0) : 0
 
 function fighterOf(art: CharacterArt, tag: FighterTag, settings: CharacterSettings, skills: SkillFile[], pictures: StatePictures, view: CombatView): StageFighter {
   return { tag, settings, stats: fighterStats(tag, settings), skills, motions: art.view.motions,
     rules: arenaRules(view, { ...DEFAULT_SCENE, reactions: targetReactions(art.view) }, art.view),
-    lengths: { land: msOf(pictures.land), hit: msOf(pictures.hit), defeat: msOf(pictures.defeat) } }
+    strides: pictures.move?.motion.strides !== undefined,
+    lengths: { land: msOf(pictures.land), settle: pictures.jump?.motion.grounded?.at(-1) ? pictures.jump.ms.at(-1) ?? 0 : 0, hit: msOf(pictures.hit), defeat: msOf(pictures.defeat) } }
 }
 
 /**
@@ -139,6 +152,11 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const ghost = useRef<HTMLDivElement>(null)
   const world = useRef<StageWorld | null>(null)
   const frozen = useRef(false)
+  const running = useRef<Running | null>(null)
+  const [runs, setRuns] = useState(false)
+  const treads = useRef(noTreads())
+  /** How the speed arrow is drawn now: which way, and how many screen px a px of speed is. */
+  const arrow = useRef({ way: 1, scale: 1 })
   /** What was drawn last, and where its feet were on the stage. */
   const drawn = useRef<{ motion: string; cut: number; facing: number; x: number; y: number; scale: number } | null>(null)
   const held = useRef(new Set<string>())
@@ -196,7 +214,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
 
   // The feet stand where the film above and the keys (or the distances) below leave room for the whole body.
   const compact = size.width <= 1180
-  const floor = size.height - (hero ? compact ? 226 : 252 : compact ? 206 : 216)
+  const pictures = useMemo(() => art && picturesOf(art, settings, names, tag, side), [art, settings, names, tag, side])
+  const fit = art && pictures && fitOf(art, pictures.move)
+  // The mark of the speed that fits takes a row of its own.
+  const floor = size.height - (hero ? compact ? 226 : 252 : compact ? 206 : 216) - (fit === null ? 0 : FIT_ROW)
   const zoom = useMemo(() => {
     if (!art || size.width === 0) return 1
     const across = hero ? Infinity : (size.width - 220) / ((tag === 'boss' ? 14 : 8) * cell)
@@ -206,7 +227,6 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   /** Half as wide as it stands, on the screen. */
   const standHalf = art ? Math.max(art.base.box.x1 - art.base.motion.sheet.frameWidth / 2, art.base.motion.sheet.frameWidth / 2 - art.base.box.x0) * art.scale * zoom : 0
 
-  const pictures = useMemo(() => art && picturesOf(art, settings, names, tag, side), [art, settings, names, tag, side])
   const otherPictures = useMemo(() => otherArt && opponent && picturesOf(otherArt, opponent.settings, names, opponent.tag, side), [otherArt, opponent, names, side])
   const own = useMemo(() => art && pictures && fighterOf(art, tag, settings, skills, pictures, combatView), [art, pictures, tag, settings, skills, combatView])
   const other = useMemo(() => otherArt && opponent && otherPictures && fighterOf(otherArt, opponent.tag, opponent.settings,
@@ -217,6 +237,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   if (own && other && art && size.width > 0) {
     if (!world.current || started.current !== startKey) {
       started.current = startKey
+      treads.current = noTreads()
       const width = hero ? size.width / zoom : WIDE_WORLD
       const mine = stageBody(own, hero ? width * 0.36 : WIDE_WORLD / 2, 1)
       const theirs = stageBody(other, hero ? width * 0.74 : mine.x + Math.min(Math.max((sight + 1.5) * cell, art.half + 40), (size.width * 0.72) / zoom), -1)
@@ -249,15 +270,20 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       if (showing.ms >= showing.length) preview.current = null
     } else if (!frozen.current && !fitting) {
       const dx = Number(held.current.has('ArrowRight')) - Number(held.current.has('ArrowLeft'))
+      const run = running.current, reach = Math.max(cell / 2, Math.min(RUN_CELLS * cell, Math.abs(theirs.x - mine.home) - cell))
+      const [low, high] = hero ? [standHalf / zoom, at.width - standHalf / zoom] : [mine.home - reach, mine.home + reach]
       if (hero && (dx || asked.current.jump || asked.current.skill)) awakeUntil.current = clock.now + 6000
       if (hero) at.awake = clock.now < awakeUntil.current
       at.still = node.querySelector('.cs-handle:hover, .cs-handle:focus-visible, .cs-band:hover') !== null
       clock.rest += dt
       while (clock.rest >= 1) {
-        stepStage(at, { dx, ...asked.current })
+        const went = run ? runningWay(run, mine.x, low, high) : 0
+        at.pace = run && !hero ? went : undefined
+        stepStage(at, { dx: hero && run ? went : dx, ...asked.current })
         asked.current = { jump: false, skill: null }
         clock.rest--
         clock.now++
+        tread(treads.current, mine, pictureOf(mine, art, pictures, clock.now, clock.mine, side), art.scale, clock.now)
       }
     }
     const way = hero || theirs.x >= mine.x ? 1 : -1
@@ -278,6 +304,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     const rise = hero ? Math.max(0, Math.min(-mine.y * zoom, (compact ? 144 : 158) - (floor + (mine.y - art.tall) * zoom))) : 0
     const layout: StageLayout = { width: size.width, height: size.height, floor: Math.round(floor + rise), zoom }
     drawGround(ctx, layout, cell, camera, room, mine.home)
+    if (!showing && !fitting) drawTreads(ctx, treads.current, layout, camera, clock.now)
     const facing = pictureOf(theirs, otherArt, otherPictures, clock.now, clock.theirs, side), theirWeapon = weaponOf(opponent?.settings.weapon)
     const theirHand = theirWeapon && handsOf(otherArt.view, facing.art.motion.name, theirWeapon)[facing.frame]
     drawBody(ctx, theirs, otherArt, facing, layout, camera, theirWeapon && theirHand && { weapon: theirWeapon, hand: theirHand, alpha: 1 })
@@ -304,6 +331,13 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       node.style.setProperty('--hx', px(drawn.current.x + mine.facing * (hand.at[0] + 0.5 - Math.floor(sheet.frameWidth / 2)) * scale))
       node.style.setProperty('--hy', px(drawn.current.y + (hand.at[1] + 0.5 - feet) * scale))
     }
+    // The arrow starts at the feet and gets shorter where the stage ends.
+    const goes = hero || running.current ? mine.facing : way, feetAt = mine.x * zoom - camera
+    const space = Math.max(24, (goes > 0 ? size.width - feetAt : feetAt) - 24)
+    arrow.current = { way: goes, scale: Math.min(zoom, space / Math.max(stats.speed, fit ?? 0, 1)) }
+    node.style.setProperty('--goes', String(goes))
+    node.style.setProperty('--long', px(stats.speed * arrow.current.scale))
+    node.style.setProperty('--fit', px((fit ?? 0) * arrow.current.scale))
     node.style.setProperty('--floor', px(layout.floor))
     node.style.setProperty('--x', px(mine.x * zoom - camera))
     node.style.setProperty('--lift', px(mine.y * zoom))
@@ -339,15 +373,30 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const self = (): StageWorld['hero'] | null => world.current && (hero ? world.current.hero : world.current.enemy)
 
   /** A handle being dragged: the picture follows, and the change is saved when it is let go. */
-  const pull = (event: ReactPointerEvent, change: (current: CharacterSettings, dx: number, dy: number) => CharacterSettings, click?: () => void): void => {
+  const pull = (event: ReactPointerEvent, change: (current: CharacterSettings, dx: number, dy: number) => CharacterSettings, click?: () => void, live = false): void => {
     const from = save.settings
     let next = from
     setPop(null)
     drag(event, {
-      move: (dx, dy) => { frozen.current = true; next = change(from, dx, dy); setDraft(next) },
+      move: (dx, dy) => { frozen.current = !live; next = change(from, dx, dy); setDraft(next) },
       end: (_event, cancelled) => { frozen.current = false; setDraft(null); if (!cancelled) save.commit(() => next) },
       click,
     })
+  }
+
+  const setRunning = (on: boolean): void => {
+    preview.current = null
+    running.current = on ? { dir: self()?.facing ?? 1, restMs: 0 } : null
+    setRuns(on)
+  }
+  /** Follows the pointer from move to move: the arrow turns and changes its scale while the character runs. */
+  const pullSpeed = (event: ReactPointerEvent): void => {
+    let speed = stats.speed, last = 0
+    pull(event, (current, dx) => {
+      speed = Math.max(1, Math.min(600, speed + arrow.current.way * (dx - last) / arrow.current.scale))
+      last = dx
+      return withSpeed(current, speed)
+    }, undefined, hero || runs)
   }
 
   // ── The weapon and the hand it is held in ──
@@ -713,7 +762,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       if (step) { event.preventDefault(); setFitting({ ...fitting, cut: (fitting.cut + step + count) % count }) }
       return
     }
-    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') { event.preventDefault(); preview.current = null; held.current.add(event.code); return }
+    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') { event.preventDefault(); if (running.current) setRunning(false); preview.current = null; held.current.add(event.code); return }
     if (event.code === 'Space') {
       if (controlTarget(event.target)) return
       event.preventDefault()
@@ -795,7 +844,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   ]
   const problem = save.problem || notice || skillsProblem
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
-    '--half': `${standHalf}px` }
+    '--half': `${standHalf}px`, '--fit-row': `${fit === null ? 0 : FIT_ROW}px` }
   const bodyPress = (node: Element): void => openPop(node, title, <>
     {act('발밑 그림자', () => save.commit((current) => rules.setFlag(current, 'shadow', !current.shadow)), settings.shadow === true)}
     {!hero && side && act('날기', () => save.commit((current) => rules.setFlag(current, 'fly', !current.fly)), settings.fly === true)}
@@ -828,7 +877,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {goneHands.length > 0 && <div className="cs-notice" role="alert"><span>손으로 붙인 「{[...new Set(goneHands)].join('」, 「')}」 캐릭터가 이 게임에 없습니다. 게임에서는 그 손이 빠집니다.</span>
       <Button onClick={() => save.commit((current) => rules.removeHands(current, ({ character: name }) => goneHands.includes(name)))}>없는 손 떼기</Button></div>}
     {parts.length > 0 && <PlayAddonUpdate gameId={gameId} feature="bossHands" renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
-    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} style={vars}>
+    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-running={runs || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {
           const skill = hero && !pop ? button === 0 ? keys.MouseLeft : button === 2 ? keys.MouseRight : undefined : undefined
@@ -871,6 +920,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             onClick={(event) => { if (event.detail === 0) pressItem(name, event.currentTarget) }}><ItemThumb row={row} /></button></div>
         })}</div>}
       {art && save.game && <>
+        {!fitting && <Button className="cs-run" icon={<Icon name={runs ? 'pause' : 'play'} />} onClick={() => setRunning(!runs)}>{runs ? '멈추기' : '달려 보기'}</Button>}
         <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
           onPointerDown={(event) => {
             const body = world.current && (hero ? world.current.enemy : world.current.hero)
@@ -967,10 +1017,12 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             }}
             onClick={(event) => { if (event.detail === 0) addPhase(Math.max(1, Math.round((splitAt.at(-1) ?? stats.hp) / 2))) }}>✂</button>}
         </div>
-        <button type="button" className="cs-speed cs-handle" style={{ '--long': `${stats.speed * zoom}px` } as Vars} data-plain={settings.speed === undefined || undefined} aria-label={`빠르기, 1초에 ${stats.speed}px`}
-          onPointerDown={(event) => { const turn = way(); pull(event, (current, dx) => withSpeed(current, stats.speed + turn * dx / zoom)) }}
+        {fit !== null && <><i className="cs-fit" aria-hidden="true" /><span className="cs-fit-text">그림에 맞는 자리 {fit}</span></>}
+        <button type="button" className="cs-speed cs-handle" data-plain={settings.speed === undefined || undefined} aria-label={`빠르기, 1초에 ${stats.speed}px`}
+          onPointerDown={pullSpeed}
           onKeyDown={arrowKeys((dx, dy) => save.commit((current) => withSpeed(current, stats.speed + (dx || -dy) * 5)))} />
-        <StageNumber className="cs-speed-text" text={`1초에 ${stats.speed}px`} value={stats.speed} label="빠르기" plain={settings.speed === undefined} onValue={(value) => save.commit((current) => withSpeed(current, value))} />
+        <div className="cs-speed-text"><StageNumber text={`1초에 ${stats.speed}px`} value={stats.speed} label="빠르기" plain={settings.speed === undefined} onValue={(value) => save.commit((current) => withSpeed(current, value))} />
+          {fit !== null && <span className="cs-legs" data-off={stats.speed / fit < LEGS.slow || stats.speed / fit > LEGS.fast || undefined}>다리 <b>{(stats.speed / fit).toFixed(2)}배</b></span>}</div>
         {!hero && <>
           {attacks.map((attack, index) => <div key={index} className="cs-band" data-drop={`band:${index}`} data-plain={plainBands || undefined}
             style={{ '--a': attacks[index - 1]?.to ?? 0, '--b': attack.to, '--c': BAND_COLORS[index % 4] } as Vars}>{skillPiece(attack.skill, 'cs-mini')}</div>)}
