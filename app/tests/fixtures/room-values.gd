@@ -216,6 +216,7 @@ func _talk() -> Dictionary:
 		seen.first = talk.line
 		swings.clear()
 		seen.stopped = paused
+		seen.hints = [scene.info_label.self_modulate.a]
 		var places := [scene.player.position, scene.fight.enemies[0].node.position]
 		_key(KEY_RIGHT, true)
 		await _frames(30)
@@ -240,6 +241,7 @@ func _talk() -> Dictionary:
 		seen.held = {"line": talk.line, "paused": paused}
 		_key(KEY_Z, false)
 		await _frames(10)
+		seen.hints.append(scene.info_label.self_modulate.a)
 		seen.after = {"paused": paused, "chest": scene.objects._changing[0].done,
 			"swung": not swings.is_empty()}
 		await _press(KEY_Z)

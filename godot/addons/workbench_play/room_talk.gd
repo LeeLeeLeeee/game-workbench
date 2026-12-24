@@ -132,6 +132,7 @@ func _read_keys() -> void:
 		line = ""
 		_closing = true
 		_layer.hide()
+		_show_hints(true)
 
 func _start() -> void:
 	if get_tree().paused or not is_instance_valid(_picture) or (_host.life != null and _host.life.down):
@@ -148,7 +149,16 @@ func _start() -> void:
 	_index = 0
 	get_tree().paused = true
 	_layer.show()
+	_show_hints(false)
 	_show_line()
+
+## In a pixel font the lines at the top left are long enough to reach under the box and look cut off there. They keep their room.
+func _show_hints(seen: bool) -> void:
+	if UiLook.font == null:
+		return
+	for label: Label in [_host.info_label, _host.exit_label]:
+		if label != null:
+			label.self_modulate.a = 1.0 if seen else 0.0
 
 static func _rect(sprite: Sprite2D) -> Rect2:
 	return sprite.get_global_transform() * sprite.get_rect()
