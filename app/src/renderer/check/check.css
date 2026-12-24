@@ -6,9 +6,9 @@
 .gc-sizes-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
 .gc-floor-scroll { overflow-x: auto; border-radius: var(--radius-stage); background: var(--midnight); padding: 14px 0 0; }
 .gc-floor { position: relative; display: flex; align-items: flex-end; width: max-content; min-width: 100%; padding-right: 24px; margin-bottom: 78px; border-bottom: 2px solid var(--iron); }
-/* No height of its own, so the line marks the height exactly; the words stand on it, clear of whoever is that tall. */
-.gc-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed #5b6675; pointer-events: none; }
-.gc-line span { position: sticky; left: 0; display: inline-block; transform: translateY(-100%); padding: 0 8px; background: var(--midnight); color: var(--fog); font-size: var(--text-xs); font-style: normal; }
+/* No height of its own, so the line marks the height exactly; the words stand on it at the right, away from the hero's first place. */
+.gc-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed #5b6675; pointer-events: none; text-align: right; }
+.gc-line span { position: sticky; right: 0; z-index: 1; display: inline-block; transform: translateY(-100%); padding: 0 8px; background: var(--midnight); color: var(--fog); font-size: var(--text-xs); font-style: normal; }
 .gc-line[data-hero] { border-color: var(--todo-review); }
 .gc-stand { position: relative; flex: none; display: block; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .gc-stand img { display: block; min-width: 0; image-rendering: pixelated; }
