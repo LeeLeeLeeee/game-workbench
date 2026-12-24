@@ -128,7 +128,7 @@
 .gs-card.minimap i { color: #ffd078; text-shadow: -9px 4px #9c84ac, 9px 4px #9c84ac; }
 .gs-card.damageNumbers i { color: #ffe7a5; font-size: 20px; }
 .gs-end { position: absolute; inset: 0; background: rgb(0 0 0 / .82); }
-.gs-end input, .gs-end span { position: absolute; left: 0; width: 100%; padding: 0; border: 0; background: none; color: #fff; font-family: system-ui, sans-serif; font-weight: 400; line-height: 1; text-align: center; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke-color: rgb(0 0 0 / .85); }
+.gs-end input, .gs-end-again { position: absolute; left: 0; width: 100%; padding: 0; border: 0; background: none; color: #fff; font-family: system-ui, sans-serif; font-weight: 400; line-height: 1; text-align: center; white-space: nowrap; paint-order: stroke fill; -webkit-text-stroke-color: rgb(0 0 0 / .85); }
 .gs-end input { outline: 0; cursor: text; user-select: text; }
 .gs-end input:hover, .gs-end input:focus { background: rgb(255 208 128 / .14); }
 .gs-hint { margin: 0; color: #a8a5b0; font-size: 12px; }
@@ -152,4 +152,36 @@
 .gs-icon-options { bottom: calc(100% + 8px); }
 .gs-room-options { right: 0; top: calc(100% + 8px); }
 .gs-icon-options img { width: 16px; height: 16px; object-fit: contain; image-rendering: pixelated; }
+/* W209: drawn UI parts and pixel fonts. The canvases hold the game's own dots; only CSS enlarges them. */
+.gs-ui { display: block; image-rendering: pixelated; pointer-events: none; }
+.gs-piece > .gs-ui { position: absolute; inset: 0; }
+.gs-piece > .gs-hp-bar.drawn { position: absolute; inset: 0; height: auto; border: 0; background: none; }
+.gs-hp-bar.drawn img { left: 1px; top: 50%; transform: translateY(-50%); }
+.gs-minimap.drawn { background: none; }
+.gs-handle.down { left: 50%; right: auto; top: 100%; width: 8px; height: 6px; transform: translate(-50%, -40%); cursor: ns-resize; }
+.gs-talk { position: absolute; box-sizing: border-box; }
+.gs-talk.plain { border: 1px solid #e8d9b5; background: #14171e; }
+.gs-talk .gs-ui { position: absolute; inset: 0; }
+.gs-text { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; white-space: pre; font-family: system-ui, sans-serif; }
+.gs-text:disabled { cursor: default; }
+.gs-text:not(:disabled):hover, .gs-text[aria-pressed=true] { outline: 1px dashed #ffd080; outline-offset: 1px; }
+.gs-end-box { position: absolute; }
+.gs-end-again { pointer-events: none; }
+.gs-zone { position: absolute; box-sizing: border-box; border: 1px dashed #ffd080; background: rgb(255 208 128 / .14); pointer-events: none; }
+.gs-zone.over { border-style: solid; background: none; }
+.gs-ghost { position: fixed; z-index: 10; transform: translate(-50%, -50%); opacity: .8; pointer-events: none; }
+.gs-look { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.gs-look-parts { display: flex; gap: 6px; }
+.gs-ui-card { min-height: 54px; justify-items: center; }
+.gs-look .gs-to-dots { border: 1px solid #a58b65; background: #322d30; }
+.gs-set span { display: inline-flex; align-items: center; gap: 6px; }
+.gs-set em { padding: 1px 6px; border-radius: 6px; background: #ffd078; color: #241f2b; font-style: normal; font-size: 11px; }
+.gs-look .gs-icon-options { right: 0; }
+.gs-fonts { width: 400px; min-width: 0; max-height: 62vh; }
+.gs-fonts .gs-font { display: grid; justify-content: start; justify-items: start; gap: 2px; height: auto; padding: 8px 10px; text-align: left; white-space: normal; }
+.gs-font-sample { line-height: 1.2; -webkit-font-smoothing: none; }
+.gs-fonts small, .gs-fonts p { margin: 0; color: #a8a5b0; font-size: 12px; }
+.gs-fonts p { padding: 6px 10px; }
+.gs-sizes { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; color: #a8a5b0; font-size: 12px; }
+.gs-too-big { margin: 0; color: #ffd49a; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .gs-number span { animation: none; } }

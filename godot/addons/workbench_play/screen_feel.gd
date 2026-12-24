@@ -5,6 +5,8 @@ extends CanvasLayer
 ## The world under this layer moves by whole game px and its edge is mirrored, so nothing empty shows at a room's end.
 ## The camera stays, so aiming does too, and so does the HUD, which is on the layers above.
 
+const ScreenLayout = preload("screen_layout.gd")
+const UiLook = preload("ui_look.gd")
 const META := &"workbench_screen_feel"
 const FLASH_GAP_MS := 334 # No more than three flashes a second (WCAG 2.3.1), counted from the last one shown.
 const SCREEN_FLASH_MS := 90.0
@@ -273,6 +275,7 @@ func _say(words: String) -> void:
 		add_child(over)
 		if get_viewport() != get_window():
 			over.custom_viewport = get_window()
+		UiLook.setup(ScreenLayout.read()) # A room reads its own copy of these scripts.
 		_notice = Label.new()
 		_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -282,7 +285,8 @@ func _say(words: String) -> void:
 	var units := maxi(1, floori(minf(area.x / 480.0, area.y / 270.0)))
 	_notice.add_theme_font_size_override("font_size", 11 * units)
 	_notice.add_theme_constant_override("outline_size", 4 * units)
-	_notice.text = words
+	UiLook.style(_notice, "text", units)
+	_notice.text = UiLook.shown(words)
 	_notice.position = Vector2(0, roundf(area.y * 0.2))
 	_notice.size = Vector2(area.x, 0)
 	_notice.show()

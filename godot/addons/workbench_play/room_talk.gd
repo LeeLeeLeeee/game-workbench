@@ -5,6 +5,7 @@ extends Node
 
 const CharacterShadow = preload("character_shadow.gd")
 const PixelScreen = preload("pixel_screen.gd")
+const UiLook = preload("ui_look.gd")
 
 const FONT_SIZE := 12
 const LINE_GAP := 4.0
@@ -69,7 +70,7 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 	_layer.add_child(_box)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.add_theme_color_override("font_color", Color("#f4ead6"))
+	_label.add_theme_color_override("font_color", _ink())
 	_box.add_child(_label)
 
 func _exit_tree() -> void:
@@ -165,6 +166,13 @@ func _face_side() -> float:
 	var face: Texture2D = _faces.get(_talk.get("face", ""))
 	return 0.0 if face == null else float(face.get_width() * maxi(1, FACE_SIZE / face.get_width())) * _units
 
+## Clear of the drawn edge of the box.
+func _padding() -> float:
+	return (maxf(PADDING, UiLook.edge("talk") + 3.0) if UiLook.has("talk") else PADDING) * _units
+
+func _ink() -> Color:
+	return UiLook.ink("talk") if UiLook.has("talk") else Color("#f4ead6")
+
 func _lay_out() -> void:
 	_area = _screen()
 	var screen: PixelScreen = _host.pixel_screen
@@ -178,10 +186,13 @@ func _lay_out() -> void:
 	var above := top - _area.position.y
 	var below := _area.end.y - feet
 	var margin := MARGIN * _units
-	var padding := PADDING * _units
+	var padding := _padding()
 	var side := _face_side()
 	var width := minf(_area.size.x - margin * 2.0, MAX_WIDTH * _units)
 	var font_size := roundi(FONT_SIZE * _units)
+	if UiLook.font != null:
+		font_size = roundi(UiLook.px("talk") * _units)
+		_label.add_theme_font_override("font", UiLook.font)
 	_label.add_theme_font_size_override("font_size", font_size)
 	_label.add_theme_constant_override("line_spacing", roundi(LINE_GAP * _units))
 	var row := _label.get_theme_font("font").get_height(font_size) + LINE_GAP * _units
@@ -190,20 +201,27 @@ func _lay_out() -> void:
 	_label.lines_skipped = 0
 	_label.max_lines_visible = clampi(floori((maxf(above, below) - margin * 2.0 - padding * 2.0) / row), 1, MAX_LINES)
 	_label.size = Vector2(width - left - padding * 2.0, 0)
+	if UiLook.font != null:
+		_label.text = UiLook.wrapped(line, font_size, _label.size.x)
 	var rows := clampi(_label.get_line_count(), 1, _label.max_lines_visible)
 	_label.size.y = rows * row
 	_box.size = Vector2(width, maxf(rows * row, side) + padding * 2.0)
+	if UiLook.has("talk"):
+		_box.size = (_box.size / _units).ceil() * _units
 	_box.position = Vector2(_area.position.x + (_area.size.x - width) / 2.0,
 		_area.position.y + margin if above > below else _area.end.y - margin - _box.size.y).round()
 	_box.queue_redraw()
 
 func _draw_box() -> void:
 	var whole := Rect2(Vector2.ZERO, _box.size)
-	_box.draw_rect(whole, Color("#e8d9b5"))
-	_box.draw_rect(whole.grow(-_units), Color("#14171e"))
-	var padding := PADDING * _units
+	if UiLook.has("talk"):
+		UiLook.draw_box(_box, "talk", whole, _units)
+	else:
+		_box.draw_rect(whole, Color("#e8d9b5"))
+		_box.draw_rect(whole.grow(-_units), Color("#14171e"))
+	var padding := _padding()
 	var side := _face_side()
 	if side > 0.0:
 		_box.draw_texture_rect(_faces[_talk.face], Rect2(padding, padding, side, side), false)
 	var corner := _box.size - Vector2(padding, padding)
-	_box.draw_colored_polygon([corner + Vector2(-6, -4) * _units, corner + Vector2(0, -4) * _units, corner + Vector2(-3, 0) * _units], Color("#e8d9b5"))
+	_box.draw_colored_polygon([corner + Vector2(-6, -4) * _units, corner + Vector2(0, -4) * _units, corner + Vector2(-3, 0) * _units], _ink() if UiLook.has("talk") else Color("#e8d9b5"))

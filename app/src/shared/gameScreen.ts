@@ -1,3 +1,4 @@
+import { isScreenFont, isScreenUi, type ScreenFont, type ScreenUi } from './screenUi'
 import { isRecord } from './validators'
 
 export const GAME_SCREEN_FILE = 'workbench-screen.json'
@@ -7,8 +8,8 @@ export type ScreenAnchor = Partial<Record<'left' | 'right' | 'center' | 'top' | 
 type Placed = { at: ScreenAnchor }
 export type GameScreen = {
   version: 1
-  health?: Placed & { style: 'hearts' | 'bar' | 'number'; width?: number; image?: string }
-  boss?: Placed & { width: number }
+  health?: Placed & { style: 'hearts' | 'bar' | 'number'; width?: number; /** Of a bar. */ height?: number; image?: string }
+  boss?: Placed & { width: number; /** Of the bar alone, without the name. */ height?: number }
   coin?: Placed & { image?: string }
   key?: Placed & { image?: string }
   /** Shows by itself while a weapon that counts shots is held. Kept only once it is moved or given a picture: an older app refuses the whole file. */
@@ -17,6 +18,9 @@ export type GameScreen = {
   damageNumbers?: true
   /** What the end of the game says. Kept only when it differs from DEFAULT_END_TEXT: an older app refuses the whole file. */
   end?: { text: string }
+  /** Drawn parts of UI sets in the game (assets/ui/<set>) and the pixel font (assets/fonts/<id>). A game without them looks as before (W209). */
+  ui?: ScreenUi
+  font?: ScreenFont
 }
 
 /** As room_end.gd and screen_layout.gd. */
@@ -52,19 +56,22 @@ export function readGameScreen(raw: unknown): GameScreen | null {
   for (const [key, piece] of Object.entries(raw)) {
     if (key === 'version') continue
     if (key === 'damageNumbers' && piece === true) continue
+    if (key === 'ui' && isScreenUi(piece)) continue
+    if (key === 'font' && isScreenFont(piece)) continue
     if (key === 'end') {
       if (!isRecord(piece) || Object.keys(piece).length !== 1 || !isEndText(piece.text)) return null
       continue
     }
     if (!isRecord(piece) || !isAnchor(piece.at)) return null
     if (key === 'boss' || key === 'minimap') {
-      if (!whole(piece.width, 1) || Object.keys(piece).some(field => !['at', 'width'].includes(field))) return null
+      if (!whole(piece.width, 1) || Object.keys(piece).some(field => !['at', 'width', ...(key === 'boss' ? ['height'] : [])].includes(field)) ||
+        (Object.hasOwn(piece, 'height') && !whole(piece.height, 1))) return null
     } else if (key === 'health' || key === 'coin' || key === 'key' || key === 'ammo') {
-      const fields = key === 'health' ? ['at', 'style', 'width', 'image'] : ['at', 'image']
+      const fields = key === 'health' ? ['at', 'style', 'width', 'height', 'image'] : ['at', 'image']
       if (Object.keys(piece).some(field => !fields.includes(field))) return null
       if (Object.hasOwn(piece, 'image') && !isScreenImage(piece.image)) return null
       if (key === 'health' && ((piece.style !== 'hearts' && piece.style !== 'bar' && piece.style !== 'number') ||
-        (Object.hasOwn(piece, 'width') && !whole(piece.width, 1)))) return null
+        (Object.hasOwn(piece, 'width') && !whole(piece.width, 1)) || (Object.hasOwn(piece, 'height') && !whole(piece.height, 1)))) return null
     } else return null
   }
   return raw as GameScreen

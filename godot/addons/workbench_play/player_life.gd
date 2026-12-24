@@ -8,6 +8,7 @@ extends Node
 const Assets = preload("assets.gd")
 const RoomLinks = preload("room_links.gd")
 const PixelScreen = preload("pixel_screen.gd")
+const UiLook = preload("ui_look.gd")
 const CharacterSettings = preload("character_settings.gd")
 
 ## The numbers in one place; the usual health is in character_settings.gd.
@@ -264,7 +265,8 @@ class Hearts extends Control:
 		_units = 1 if pixel_screen else PixelScreen.hud_units(get_viewport())
 		var width: float = _count() * (SIZE + GAP) - GAP
 		if life.max_hp > MOST:
-			width += GAP + ThemeDB.fallback_font.get_string_size(_number(life.max_hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT).x
+			width += GAP + (ThemeDB.fallback_font.get_string_size(_number(life.max_hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT).x if UiLook.font == null
+				else UiLook.width(_number(life.max_hp), UiLook.px("text")))
 		size = Vector2(width, SIZE) * _units
 		position = Vector2(get_viewport().get_visible_rect().size.x - (MARGIN + width) * _units, MARGIN * _units)
 		queue_redraw()
@@ -278,8 +280,11 @@ class Hearts extends Control:
 	func _draw() -> void:
 		if life.max_hp > MOST:
 			var at := Vector2(SIZE + GAP, SIZE - 3.0) * _units
-			draw_string_outline(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units, 2 * _units, Color(0, 0, 0, 0.8))
-			draw_string(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units)
+			if UiLook.font != null:
+				UiLook.words(self, at, _number(life.hp), UiLook.px("text") * _units, Color.WHITE, _units)
+			else:
+				draw_string_outline(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units, 2 * _units, Color(0, 0, 0, 0.8))
+				draw_string(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units)
 		for i in _count():
 			var shape := _heart(Vector2(i * (SIZE + GAP), 0) * _units, SIZE * _units)
 			# Full: red. Lost: dark with the same light edge, so both read on dark and light rooms.

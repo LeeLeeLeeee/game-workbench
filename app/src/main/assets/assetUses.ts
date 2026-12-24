@@ -258,7 +258,7 @@ export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & 
   }
 
   // The game's own files. Pictures' folders hold no code but what somebody put there.
-  const assetFolders = [assetRootPath, 'assets/effects', effectSetRoot, 'assets/skills', 'assets/sounds']
+  const assetFolders = [assetRootPath, 'assets/effects', effectSetRoot, 'assets/skills', 'assets/sounds', 'assets/ui', 'assets/fonts']
   const code: { path: string; source: string }[] = []
   const walk = (folder: string, pattern: RegExp): void => {
     for (const entry of list(folder || '.', folder || '게임 폴더')) {

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const RoomLinks = preload("room_links.gd")
+const UiLook = preload("ui_look.gd")
 const FILE := "res://workbench-rooms.json"
 # In HUD pixels. Matches the room size limit in the game screen editor.
 const MAX_ROOM_SIZE := Vector2(24.0, 16.0)
@@ -50,8 +51,12 @@ func _add_room(id: String, data: Dictionary, at: Vector2) -> void:
 func draw(canvas: Control, area: Rect2, visited: Dictionary, routes: Dictionary, units: int) -> void:
 	if rooms.is_empty() or area.size.x <= 0 or area.size.y <= 0:
 		return
-	canvas.draw_rect(area, Color("#171621da"))
 	var padding := minf(4.0 * units, minf(area.size.x, area.size.y) / 4.0)
+	if UiLook.has("minimap"):
+		UiLook.draw_box(canvas, "minimap", area, units)
+		padding = minf((UiLook.edge("minimap") + 1.0) * units, minf(area.size.x, area.size.y) / 3.0)
+	else:
+		canvas.draw_rect(area, Color("#171621da"))
 	var usable := area.size - Vector2.ONE * padding * 2.0
 	var scale_down := minf(usable.x / bounds.size.x, usable.y / bounds.size.y)
 	scale_down = minf(scale_down, minf(MAX_ROOM_SIZE.x / largest_room.x, MAX_ROOM_SIZE.y / largest_room.y) * units)

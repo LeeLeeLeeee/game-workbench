@@ -339,10 +339,14 @@ const madeForGame = (bundle: LibraryBundle, gameId: string): boolean =>
   !!bundle.targetProfile || bundle.profile === null || bundle.profile.gameId === gameId
 
 /** The backgrounds sent from aixel that a room of this game can place. */
-export function readBackgrounds(game: Pick<GameEntry, 'id' | 'aixelLibrary'>): LibraryBundle[] {
+export const readBackgrounds = (game: Pick<GameEntry, 'id' | 'aixelLibrary'>): LibraryBundle[] => readSent(game, 'background')
+/** The UI sets sent from aixel that the game screen can use. */
+export const readUiInterfaces = (game: Pick<GameEntry, 'id' | 'aixelLibrary'>): LibraryBundle[] => readSent(game, 'ui')
+
+function readSent(game: Pick<GameEntry, 'id' | 'aixelLibrary'>, kind: 'background' | 'ui'): LibraryBundle[] {
   const library = game.aixelLibrary
   if (!library || 'why' in readLibraryInfo(library)) return []
-  return readBundles(library, game.id).filter((bundle) => bundle.kind === 'background' && madeForGame(bundle, game.id))
+  return readBundles(library, game.id).filter((bundle) => bundle.kind === kind && madeForGame(bundle, game.id))
 }
 
 export interface LibraryReadOptions {
@@ -394,8 +398,8 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   const installed = installedAixel(game.path)
   const byId = new Map(installed.map((entry) => [entry.source.assetId, entry]))
   const bundles = readBundles(library, options.gameId)
-  // A background is not installed: a room copies its picture (readBackgrounds).
-  const mine = bundles.filter((bundle) => bundle.kind !== 'background' && madeForGame(bundle, options.gameId))
+  // A background is not installed: a room copies its picture (readBackgrounds). The game screen copies a UI set (screenLook.ts).
+  const mine = bundles.filter((bundle) => bundle.kind !== 'background' && bundle.kind !== 'ui' && madeForGame(bundle, options.gameId))
   const sets = new Map(mine.flatMap((set) => set.contains.map((id) => [id, { assetId: set.source.assetId, name: set.name }] as const)))
   const currentFormat = gameRoomFormat(game.path)
   let roomFormats: AixelRoomFormat[] | undefined
@@ -478,7 +482,7 @@ export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'
   const installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry]))
   let fresh = 0
   const newVersions = bundles.flatMap((bundle) => {
-    if (bundle.kind === 'background' || !madeForGame(bundle, game.id)) return []
+    if (bundle.kind === 'background' || bundle.kind === 'ui' || !madeForGame(bundle, game.id)) return []
     const current = installed.get(bundle.source.assetId)
     const { status } = entryStatus(bundle, current)
     if (status === 'new') fresh++

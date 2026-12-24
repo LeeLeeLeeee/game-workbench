@@ -31,6 +31,7 @@ const failed = (why: string): AixelImportResult => ({ status: 'failed', why, unc
 function buildPlan(folder: string, game: string, bundle: AixelBundle) {
   if (bundle.kind === 'effect-set') return { kind: 'set' as const, context: buildSetPlan(folder, game, bundle) }
   if (bundle.kind === 'background') throw new Error('배경은 방에서 놓습니다. 방의 「방 그림」에서 고르세요.')
+  if (bundle.kind === 'ui') throw new Error('UI 한 벌은 「방」의 「게임 화면」에서 골라 놓습니다.')
   return bundle.kind === 'character'
     ? { kind: 'character' as const, context: buildCharacterPlan(folder, game, bundle) }
     : 'materials' in bundle ? { kind: 'tile' as const, context: buildTilePlan(folder, game, bundle) }

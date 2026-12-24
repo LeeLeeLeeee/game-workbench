@@ -5,6 +5,7 @@ extends Node
 ## PROCESS_MODE_ALWAYS, as the tree is paused.
 
 const PixelScreen = preload("pixel_screen.gd")
+const UiLook = preload("ui_look.gd")
 const DEFAULT_TEXT := "끝까지 왔습니다"
 const AGAIN := "처음부터 다시"
 const DARK_SECONDS := 0.6
@@ -40,6 +41,7 @@ func setup(host: Node2D, layout: Dictionary) -> void:
 	screen.hide()
 	add_child(screen)
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_canvas.draw.connect(_draw_end)
 	screen.add_child(_canvas)
 
@@ -94,21 +96,63 @@ func _draw_end() -> void:
 	var units := pixel.units() if pixel != null else float(PixelScreen.hud_units(get_viewport()))
 	var seen := clampf(_age / DARK_SECONDS, 0.0, 1.0)
 	_canvas.draw_rect(_canvas.get_viewport_rect(), Color(0, 0, 0, DARK * seen))
-	var font := ThemeDB.fallback_font
-	var size := FONT_SIZE * units
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(size)).x
-	size *= minf(1.0, (area.size.x - 2.0 * MARGIN * units) / width) # One line, however long.
-	_line(text, area.get_center() - Vector2(0, 8.0 * units), floori(size), units, seen)
-	_button = _line(AGAIN, area.get_center() + Vector2(0, 32.0 * units), roundi(AGAIN_SIZE * units), units, seen)
+	var panel := UiLook.has("end")
+	var padding := (UiLook.edge("end") + 10.0) * units if panel else 0.0
+	var room := area.size.x - 2.0 * (MARGIN * units + padding) # One line, however long.
+	var font := _font()
+	var size: int
+	if UiLook.font != null:
+		size = UiLook.px_within("end", text, units, room)
+	else:
+		var usual := FONT_SIZE * units
+		size = floori(usual * minf(1.0, room / font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(usual)).x))
+	var again := roundi((UiLook.px("text") if UiLook.font != null else AGAIN_SIZE) * units)
+	var title_at := area.get_center() - Vector2(0, 8.0 * units)
+	var again_at := area.get_center() + Vector2(0, 32.0 * units)
+	var button := _again_box(again_at, again, units) if UiLook.has("again") else Rect2()
+	if panel:
+		var bottom := maxf(again_at.y + font.get_descent(again), button.end.y)
+		var width := maxf(_width(text, size), maxf(_width(AGAIN, again), button.size.x)) + 2.0 * padding
+		var top := title_at.y - font.get_ascent(size) - padding
+		UiLook.draw_box(_canvas, "end", _on_dots(Rect2(area.get_center().x - width / 2.0, top, width, bottom + padding - top), area, units), units, "normal", seen)
+	_line(text, title_at, size, units, seen, Color.WHITE if not panel else UiLook.ink("end"), not panel)
+	if UiLook.has("again"):
+		_button = _on_dots(button, area, units)
+		var held := _was_down and _age >= DARK_SECONDS
+		UiLook.draw_box(_canvas, "again", _button, units,
+			"pressed" if held else "hover" if _button.has_point(_canvas.get_local_mouse_position()) else "normal", seen)
+		_line(AGAIN, again_at, again, units, seen, UiLook.ink("again"), false)
+		return
+	_button = _line(AGAIN, again_at, again, units, seen, Color.WHITE if not panel else UiLook.ink("end"), not panel)
 	var tip := Vector2(_button.position.x - 6.0 * units, _button.get_center().y)
-	_canvas.draw_colored_polygon([tip, tip + Vector2(-5, -4) * units, tip + Vector2(-5, 4) * units], Color(1, 1, 1, seen))
+	_canvas.draw_colored_polygon([tip, tip + Vector2(-5, -4) * units, tip + Vector2(-5, 4) * units], Color(Color.WHITE if not panel else UiLook.ink("end"), seen))
 	_button = _button.grow(8.0 * units)
 
+func _font() -> Font:
+	return UiLook.font if UiLook.font != null else ThemeDB.fallback_font
+
+func _width(words: String, font_size: int) -> float:
+	return _font().get_string_size(UiLook.shown(words), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+
+## The drawn button around its words, whose baseline is centred on `at`.
+func _again_box(at: Vector2, font_size: int, units: float) -> Rect2:
+	var edge := UiLook.edge("again") * units
+	var words := Vector2(_width(AGAIN, font_size), _font().get_ascent(font_size) + _font().get_descent(font_size))
+	return Rect2(at - Vector2(words.x / 2.0, _font().get_ascent(font_size)), words).grow_individual(edge + 6.0 * units, edge, edge + 6.0 * units, edge)
+
+## Whole dots of the game, counted from its corner.
+static func _on_dots(box: Rect2, area: Rect2, units: float) -> Rect2:
+	return Rect2(area.position + ((box.position - area.position) / units).floor() * units, (box.size / units).ceil() * units)
+
 ## Centred on `at`, which is its baseline. Returns the box around the words.
-func _line(words: String, at: Vector2, font_size: int, units: float, seen: float) -> Rect2:
-	var font := ThemeDB.fallback_font
-	var width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+func _line(words: String, at: Vector2, font_size: int, units: float, seen: float, color := Color.WHITE, outline := true) -> Rect2:
+	var width := _width(words, font_size)
 	var from := (at - Vector2(width / 2.0, 0)).round()
-	_canvas.draw_string_outline(font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, roundi(OUTLINE * units), Color(0, 0, 0, seen * 0.85))
-	_canvas.draw_string(font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, seen))
+	var shade := Color(color, seen)
+	if UiLook.font != null:
+		UiLook.words(_canvas, from, words, font_size, shade, units if outline else 0.0)
+	else:
+		if outline:
+			_canvas.draw_string_outline(_font(), from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, roundi(OUTLINE * units), Color(0, 0, 0, seen * 0.85))
+		_canvas.draw_string(_font(), from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, shade)
 	return Rect2(from - Vector2(0, font_size * 0.8), Vector2(width, font_size))
