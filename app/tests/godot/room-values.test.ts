@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { installFont } from '../../src/main/maker/screenLook'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 const godot = requirePrereqs('godot').godot ?? ''
@@ -192,9 +193,15 @@ it('W159 J3: talks beside a character while the game stands still, and the press
   write('assets/chest/prop.json', JSON.stringify({ image: 'chest.png', tileSize: 16, footprint: [1, 1], anchor: [8, 16] }))
   room('talk-side', { view: 'side', ...extra })
   room('talk-top-down', { view: 'top-down', pass: Array<string>(10).fill('.'.repeat(20)), ...extra })
-  const seen = run('talk')
-  for (const view of ['side', 'top-down']) {
-    expect.soft(seen[view], view).toEqual({
+  const plain = run('talk')
+  // W209: only a pixel font hides the lines that would reach under the box.
+  installFont(root, join(__dirname, '../../resources/fonts'), 'neodgm')
+  write('workbench-screen.json', JSON.stringify({ version: 1, font: { id: 'neodgm' } }))
+  const dots = run('talk')
+  rmSync(join(root, 'workbench-screen.json'))
+  for (const [seen, during] of [[plain, 1], [dots, 0]] as const) for (const view of ['side', 'top-down']) {
+    expect.soft(seen[view], `${view} ${during}`).toEqual({
+      hints: [during, 1],
       far: { line: '', swung: true }, first: '안녕하세요.', stopped: true, stood: true, clear: true, face: true, pages: true, last: '조심하세요.',
       held: { line: '', paused: true }, after: { paused: false, chest: false, swung: false }, again: '안녕하세요.', left: false
     })
