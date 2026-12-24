@@ -350,6 +350,21 @@ it.each([true, false])('blocks a change of quarter wall format before overwritin
   for (const [file, bytes] of Object.entries(installed)) expect(readFileSync(join(game, dir, file))).toEqual(bytes)
 })
 
+it('finds a hand-edited wall picture without the install journal', () => {
+  const first = publishTileBundle(library, 'wall', 1, wallFiles())
+  const dir = join(game, importAixelBundle(first, game).dir)
+  const edited = tileImage(96, 16, 88)
+  writeFileSync(join(dir, 'walls-low.png'), edited)
+  const next = publishTileBundle(library, 'wall', 2, { ...wallFiles(), 'walls-low.png': tileImage(96, 16, 99) })
+  const compared = () => ({ ...planAixelImport(next, game), planHash: null, comparison: null })
+  const withJournal = compared()
+  expect(withJournal.choices).not.toEqual([])
+  rmSync(join(game, '.workbench/registration'), { recursive: true })
+  expect(compared()).toEqual(withJournal)
+  expect(() => importAixelBundle(next, game)).toThrow('가져오기 화면에서')
+  expect(readFileSync(join(dir, 'walls-low.png'))).toEqual(edited)
+})
+
 it('offers one wall picture choice when only the low wall was edited and preserves the old editor file', () => {
   const old = wallFiles()
   const bundle = publishTileBundle(library, 'wall', 1, old)

@@ -907,6 +907,42 @@ it('bakes the Aixel scaled ring at the same anchor-relative pixels as its previe
   expect(pixels.sort()).toEqual(expected)
 })
 
+it.each(['prop', 'item', 'effect'] as const)('finds a hand-edited %s picture without the install journal', kind => {
+  const outputs = (shade: number): Record<string, Buffer> => kind === 'effect'
+    ? { ...layerEffectFiles, 'layers/rune.png': image(4, 2, shade) }
+    : kind === 'prop' ? layeredOutputs(shade)
+    : { 'item.json': data({ size: 16, grip: [8, 14] }), 'item.png': image(16, 16, shade) }
+  publish(kind, 1, outputs(32))
+  const { dir } = apply() as { dir: string }
+  const picture = join(game, dir, kind === 'effect' ? 'layers/rune.png' : kind === 'prop' ? 'layers/rock.png' : basename(dir) + '.png')
+  const { width, height } = PNG.sync.read(readFileSync(picture))
+  const edited = image(width, height, 88)
+  writeFileSync(picture, edited)
+  publish(kind, 2, outputs(77))
+  const compared = () => ({ ...planAixelImport(bundle, game), planHash: null, comparison: null })
+  const withJournal = compared()
+  expect(withJournal.choices).not.toEqual([])
+  rmSync(join(game, '.workbench/registration'), { recursive: true })
+  expect(compared()).toEqual(withJournal)
+  // Layered props and effects default to the game's group; a single picture has to be chosen.
+  if (kind === 'item') expect(() => importAixelBundle(bundle, game)).toThrow('가져오기 화면에서')
+  else importAixelBundle(bundle, game)
+  expect(readFileSync(picture)).toEqual(edited)
+})
+
+it('stops without the journal when the marker and record disagree about an effect definition', () => {
+  publish('effect', 1, layerEffectFiles)
+  const { dir } = apply() as { dir: string }
+  rmSync(join(game, '.workbench/registration'), { recursive: true })
+  const edited = data({ ...read(join(game, dir, 'effect.json')), name: '게임에서 수정' })
+  writeFileSync(join(game, dir, 'effect.json'), edited)
+  const marker = join(game, dir, '.workbench-registration')
+  const raw = read(marker)
+  writeFileSync(marker, data({ ...raw, files: { ...raw.files, 'effect.json': sha256(edited) } }))
+  publish('effect', 2, { ...layerEffectFiles, 'layers/rune.png': image(4, 2, 77) })
+  expect(() => importAixelBundle(bundle, game)).toThrow('지난 설치 일지를 찾지 못해')
+})
+
 it('imports a picture layer at its authored game scale with the original source and placement', () => {
   const rune = { ...layerEffect.layers[0], scale: 1.5, offsetX: 3, offsetY: -2 }
   publish('effect', 1, { 'layers/rune.png': layerEffectFiles['layers/rune.png'], 'effect.json': data({ ...layerEffect, layers: [rune] }) })
