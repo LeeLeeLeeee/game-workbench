@@ -273,7 +273,7 @@ static func _kind(skill: Dictionary) -> String:
 static func _read(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		return null
-	return JSON.parse_string(FileAccess.get_file_as_string(path))
+	return JSON.parse_string(Assets.text(path))
 
 static func read_skills() -> Dictionary:
 	var skills := {}

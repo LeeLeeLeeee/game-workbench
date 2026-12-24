@@ -3,6 +3,7 @@ extends RefCounted
 ## src/shared/characterSettings.ts, whose reading and numbers this file repeats (tests/godot/character-settings.test.ts).
 ## Every value is optional: a missing or wrong one plays as before.
 
+const Assets = preload("assets.gd")
 const FILE := "res://workbench-characters.json"
 const STATES := ["idle", "move", "jump", "land", "hit", "defeat"]
 const KEYS := {"Q": KEY_Q, "W": KEY_W, "E": KEY_E, "A": KEY_A, "S": KEY_S, "D": KEY_D, "Shift": KEY_SHIFT, "Z": KEY_Z, "X": KEY_X, "C": KEY_C,
@@ -32,7 +33,7 @@ static func read_file() -> Dictionary:
 	if not FileAccess.file_exists(FILE):
 		return {}
 	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(FILE)) != OK:
+	if json.parse(Assets.text(FILE)) != OK:
 		return {}
 	var raw: Variant = json.data
 	if not raw is Dictionary or not _whole(raw.get("version"), 1, 1) or not raw.get("characters") is Dictionary:

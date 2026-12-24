@@ -59,6 +59,7 @@ var fight: SideFight
 const ScreenLayout = preload("screen_layout.gd")
 const ScreenHud = preload("screen_hud.gd")
 const Weapons = preload("weapons.gd")
+const LiveGame = preload("live_game.gd")
 
 var life: PlayerLife
 var screen_hud: ScreenHud
@@ -367,6 +368,7 @@ func add_enemy(mark: Dictionary, id: String, data: Dictionary) -> void:
 		fight.add_enemy(actor, data)
 
 func _ready() -> void:
+	LiveGame.enter(self)
 	var folder := scene_file_path.get_base_dir() if map_folder.is_empty() else map_folder
 	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")) if map_json.is_empty() else map_json)
 	if not data is Dictionary:

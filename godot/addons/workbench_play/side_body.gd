@@ -272,9 +272,10 @@ func _face(side: int) -> void:
 
 func _read_motions(folder: String) -> void:
 	# Only this file and map.gd sit next to a room's preview scene, so asset.json is read here rather than by assets.gd.
-	if not FileAccess.file_exists(folder.path_join("asset.json")):
+	var file := folder.path_join("asset.json")
+	if not FileAccess.file_exists(file):
 		return
-	var asset: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("asset.json")))
+	var asset: Variant = JSON.parse_string(Engine.get_meta(&"workbench_live").text(file) if Engine.has_meta(&"workbench_live") else FileAccess.get_file_as_string(file))
 	if not asset is Dictionary or not asset.get("motions") is Dictionary:
 		return
 	for name in ["대기", "뛰기", "걷기"]:
