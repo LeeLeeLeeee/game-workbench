@@ -27,6 +27,7 @@ import { AssetRemovalProvider } from './assets/removal/AssetRemoval'
 import type { RemovalPlace } from '../shared/assetRemoval'
 import { Button, HelpPanel, HelpProvider, Icon, Spinner, useHelpState, type GuideTopic, type ScreenHelp } from './ui'
 import { Dropdown } from './ui/Dropdown'
+import { ShellNotices, type ShellNotice } from './ShellNotices'
 import './shell.css'
 
 const MENU: readonly { id: TabId; label: string }[] = [
@@ -248,7 +249,7 @@ export function App() {
     setGodotImportWaits((current) => ({ ...current, [gameId]: Math.max(0, (current[gameId] ?? 0) + (waiting ? 1 : -1)) }))
   }), [])
   const godotImportNotice = game?.pathExists && godotImportWaits[game.id] > 0
-    ? <p role="status" className="shell-notice shell-import-wait">새 그림 Godot에 가져오는 중</p>
+    ? <p role="status" className="shell-import-wait">새 그림 Godot에 가져오는 중</p>
     : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
   const toCharacter = (name: string): void => {
@@ -379,6 +380,16 @@ export function App() {
     onOpenSkill={fromExport ? undefined : (id, character) => toSkills('library', { kind: 'skill', id }, null, character)} onRequestMotion={onRequestMotion}
     onOpenSettings={fromExport ? backToExport : (tab) => setSettingsOpen(tab ?? true)} />
 
+  // One of the game's own notices at a time, under what was asked from outside.
+  const gameNotice: ShellNotice | null = game && addProblem ? { id: 'add', text: addProblem, role: 'alert', onClose: () => setAddProblem(null) }
+    : !game?.pathExists ? null
+      : godotImportProblem ? { id: 'import', text: godotImportProblem, role: 'alert', onClose: () => setGodotImportProblems((current) => ({ ...current, [game.id]: null })) }
+        : aixelNotice ? { id: 'aixel', text: aixelNotice.text, role: aixelNotice.problem ? 'alert' : 'status', onClose: () => setAixelNotice(null) } : null
+  const notices: ShellNotice[] = [
+    ...openProblem ? [{ id: 'open', text: openProblem, role: 'alert' as const, onClose: () => setOpenProblem(null) }] : [],
+    ...gameNotice ? [gameNotice] : []
+  ]
+
   return (
     <AgentSettingsContext.Provider value={agentSettings}><SessionMemoryContext.Provider value={memory}><HelpProvider value={help}><div className="app">
       {exportRoute ? <header className="topbar">게임 설정 · 내보내기</header> : <header className="topbar">
@@ -434,15 +445,9 @@ export function App() {
         </div>
       </header>}
 
+      <ShellNotices notices={notices} />
       <TodoContext.Provider value={todo}><div className="body">
         {!settingsOpen && godotImportNotice}
-        {openProblem && <p role="alert" className="shell-notice shell-aixel-notice">{openProblem}
-          <Button variant="text" onClick={() => setOpenProblem(null)}>닫기</Button></p>}
-        {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
-        {game?.pathExists && !addProblem && godotImportProblem && <p role="alert" className="shell-notice shell-aixel-notice">{godotImportProblem}
-          <Button variant="text" onClick={() => setGodotImportProblems((current) => ({ ...current, [game.id]: null }))}>닫기</Button></p>}
-        {game?.pathExists && !addProblem && !godotImportProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
-          <Button variant="text" onClick={() => setAixelNotice(null)}>닫기</Button></p>}
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && !game.pathExists && <MissingGame key={game.id} game={game} onPicked={refresh} />}

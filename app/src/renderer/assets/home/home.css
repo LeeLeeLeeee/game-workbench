@@ -1,5 +1,5 @@
 /* 에셋 목록 · 새 에셋 · 에셋 한 장: spacing and type tokens only. */
-.assets-home, .new-asset { flex: 1; min-width: 0; height: calc(100vh - 44px); overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
+.assets-home, .new-asset { flex: 1; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
 /* 에셋 목록 (ux-redesign U0): 화면 머리 stays; only the list below it scrolls. */
 .assets-home:not(.placeholder) { padding: 0; gap: 0; overflow: hidden; }
 .ah-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
