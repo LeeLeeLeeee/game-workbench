@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { analyzePcm, pickSound, soundPitch, type SoundAnalysis, type SoundDetail } from '../../../shared/sounds'
 import type { SoundWindow } from '../../../shared/playAssets'
 import { soundDue } from '../../gym/effects'
+import type { SoundPlay } from './SoundParts'
 
 export interface DecodedSound {
   detail: SoundDetail | null
@@ -18,7 +19,8 @@ export class SoundAudio {
   items = new Map<string, DecodedSound>()
   loading = false
   private context: AudioContext | null = null
-  private sources = new Set<AudioBufferSourceNode>()
+  private sources = new Map<AudioBufferSourceNode, { gain: GainNode; at: number; duration: number }>()
+  private listeners = new Set<(id: string, play: SoundPlay) => void>()
   private generation = 0
   /** The file each sound was heard from last. */
   private last = new Map<string, number>()
@@ -70,14 +72,16 @@ export class SoundAudio {
     try {
       const source = this.context.createBufferSource()
       const gain = this.context.createGain()
-      source.buffer = item.takes[at]?.buffer ?? item.buffer
+      const buffer = item.takes[at]?.buffer ?? item.buffer, rate = take === undefined && pitch ? soundPitch(pitch, Math.random()) : 1
+      source.buffer = buffer
       source.loop = loop ?? item.detail?.sound?.loop ?? false
-      source.playbackRate.value = take === undefined && pitch ? speed * soundPitch(pitch, Math.random()) : speed
+      source.playbackRate.value = speed * rate
       gain.gain.value = volume / 100
       source.connect(gain).connect(this.context.destination)
       source.onended = () => { this.sources.delete(source); source.disconnect(); gain.disconnect() }
-      this.sources.add(source)
+      this.sources.set(source, { gain, at: this.context.currentTime, duration: buffer.duration })
       source.start()
+      for (const heard of this.listeners) heard(id, { file: at, rate })
       return true
     } catch {
       item.problem = '재생 실패'
@@ -97,8 +101,32 @@ export class SoundAudio {
     }, minimum)
   }
   stop(): void {
-    for (const source of this.sources) { try { source.stop() } catch { /* Already ended. */ } }
+    for (const source of this.sources.keys()) { try { source.stop() } catch { /* Already ended. */ } }
     this.sources.clear()
+  }
+  /** Hears every play started here: which file it was and how high. */
+  listen(heard: (id: string, play: SoundPlay) => void): () => void {
+    this.listeners.add(heard)
+    return () => { this.listeners.delete(heard) }
+  }
+  /** Gets quieter for this long, then stops. */
+  fade(seconds: number): void {
+    const now = this.context?.currentTime ?? 0
+    for (const [source, { gain }] of this.sources) {
+      gain.gain.setValueAtTime(gain.gain.value, now)
+      gain.gain.linearRampToValueAtTime(0, now + seconds)
+      source.stop(now + seconds)
+    }
+    this.sources.clear()
+  }
+  /** How loud what sounds now is. */
+  setVolume(volume: number): void {
+    for (const { gain } of this.sources.values()) gain.gain.value = volume / 100
+  }
+  /** How far the sound started last has got, from 0 to 1; null while nothing sounds. */
+  position(): number | null {
+    const last = [...this.sources.values()].at(-1)
+    return last && this.context && last.duration > 0 ? (this.context.currentTime - last.at) % last.duration / last.duration : null
   }
   /** A sound started here is still sounding (not ended, stopped or dropped by a reload). */
   isPlaying(): boolean {

@@ -22,6 +22,7 @@ import { ASSET_NAME } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, Icon, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
+import { RoomMusicBar, RoomMusicList, newRoomMusic, roomMusicDrag, useRoomMusic } from './RoomMusic'
 import { RoomExitConditionFields, RoomExitEnd, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, roomActorHeight, roomActorTagName, roomAssetDrag } from './RoomPlacementPanel'
 import { roomAssetName, RoomThumb, type RoomAsset } from './RoomThumb'
 import { RoomPlayerAttack } from './RoomPlayerAttack'
@@ -599,6 +600,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [stageSize, setStageSize] = useState<Point>([0, 0])
   const [acknowledgingResize, setAcknowledgingResize] = useState(false)
   const [creatingRoom, setCreatingRoom] = useState(false)
+  const [musicListed, setMusicListed] = useState(false)
+  const roomMusic = useRoomMusic(gameId, musicListed && tool === 'place', map.music)
+  // Its 멈추기 is only on the stage of 놓기.
+  useEffect(() => { if (tool !== 'place') { roomMusic.stop(); setMusicListed(false) } }, [tool])
   const [resizingRoom, setResizingRoom] = useState(false)
   const [shortPictures, setShortPictures] = useState<ShortPictures | null>(null)
   const [edgePull, setEdgePull] = useState<EdgePull | null>(null)
@@ -719,7 +724,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(tool === 'picture' ? ['pictures' as const] : []),
     ...(needsPropLayerAddon ? ['propLayers' as const] : []),
     ...(needsGroundMotionAddon ? ['groundMotion' as const] : []),
-    ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : [])
+    ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : []),
+    ...(map.music ? ['sounds' as const] : [])
   ]
   const registrationAddonFeatures = addon[0]?.installed && !addon[0].shadowFreeRoom
     ? [...addonFeatures, 'shadowFreeRoom' as const] : addonFeatures
@@ -924,6 +930,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (next === current) return false
     return edit(next.walls !== current.walls || next.exits !== current.exits ? resolveWalls(next, current) : next,
       false, remember)
+  }
+
+  function putMusic(id: string): void {
+    const music = newRoomMusic(id, latest.current.music)
+    if (!updatePlacement({ ...latest.current, music })) return
+    if (roomMusic.playing !== null) roomMusic.play(id, music.volume)
+    setNotice(`이 방의 음악으로 정했습니다 · ${roomMusic.sounds.find((entry) => entry.id === id)?.sound?.name ?? id}`)
   }
 
   /** Walls and pieces after an edit, with the door frames of exits whose wall side changed. */
@@ -2660,11 +2673,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             // The dark margin around the room is empty in every tool.
             if (event.target instanceof HTMLElement && event.target.matches('.room-stage, .room-stage-pad') && event.button < 2) startPanning(event)
           }} onDragOver={(event) => {
+            if (!locked && event.dataTransfer.types.includes(roomMusicDrag)) {
+              event.preventDefault()
+              event.dataTransfer.dropEffect = 'copy'
+              event.currentTarget.dataset.musicOver = ''
+            }
             if (!pictureCard || locked || !boardRef.current) return
             event.preventDefault()
             event.dataTransfer.dropEffect = 'copy'
             setPictureDrop(mapPoint(event))
-          }} onDragLeave={() => setPictureDrop(null)} onDrop={(event) => {
+          }} onDragLeave={(event) => { delete event.currentTarget.dataset.musicOver; setPictureDrop(null) }} onDrop={(event) => {
+            delete event.currentTarget.dataset.musicOver
+            const music = event.dataTransfer.getData(roomMusicDrag)
+            if (music && !locked) { event.preventDefault(); putMusic(music) }
             if (!pictureCard || locked || !boardRef.current) return
             event.preventDefault()
             setPictureDrop(null)
@@ -3060,6 +3081,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </Button>)}
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </section>}
+          {tool === 'place' && !comparing && !edgePull && map.music && <RoomMusicBar state={roomMusic} music={map.music} disabled={locked} onChange={(music) => {
+            const { music: _, ...rest } = latest.current
+            updatePlacement(music ? { ...rest, music } : rest)
+          }} />}
           {(tool === 'place' || tool === 'picture') && !comparing && !edgePull && shortPictures?.map !== map && <RoomSun brightness={brightness} saved={savedBrightness} disabled={locked} onPull={setSunPull} onChange={(value) => {
             const { brightness: _, ...rest } = latest.current
             updatePlacement({ ...rest, ...(value !== 100 && { brightness: value }), ...ownBackdrop })
@@ -3129,7 +3154,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             addonUpdate={<PlayAddonUpdate gameId={gameId} addon={addon} features={registrationAddonFeatures} wallReasons={wallReasons} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { addonUpdated(note, addon.outsideFloor); void publish(undefined, true) }} />} />}
         </div>
         <div className="room-under">
-        {tool === 'place' && <div className="room-dock"><RoomPalette room={initial} map={map} savedAt={newestVersion?.savedAt} acknowledged={acknowledgedImports} selected={asset} disabled={locked} onSelect={(next) => {
+        {tool === 'place' && <div className="room-dock"><RoomPalette room={initial} map={map} savedAt={newestVersion?.savedAt} acknowledged={acknowledgedImports} selected={asset} disabled={locked}
+          music={{ count: roomMusic.sounds.length, onShown: setMusicListed, list: <RoomMusicList gameId={gameId} state={roomMusic} music={map.music} disabled={locked} onPut={putMusic} onNotice={setNotice} /> }} onSelect={(next) => {
           setAsset(next)
           setItem(null)
           setSelectedCell(null)

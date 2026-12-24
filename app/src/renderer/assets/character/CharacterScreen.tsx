@@ -19,6 +19,8 @@ import { GameCodeHandoff } from '../GameCodeHandoff'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { RenameDialog } from '../maker/MakerActions'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
+import { CutSounds } from './CutSounds'
+import { useCutSounds } from './useCutSounds'
 import { drawTreads, noTreads, tread } from './footprints'
 import { runningWay, type Running } from './running'
 import { fittingSpeed } from '../../../shared/stride'
@@ -145,6 +147,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const [said, setSaid] = useState('')
   const [notice, setNotice] = useState('')
   const [renaming, setRenaming] = useState(false)
+  const cuts = useCutSounds(gameId, character, save.note, setNotice)
+  /** The motion whose cuts take sounds, and how much of the stage its panel covers. */
+  const cutting = cuts.motion !== null && art?.all.get(cuts.motion)
+  const [cutsHeight, setCutsHeight] = useState(0)
   const [opening, setOpening] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const stage = useRef<HTMLDivElement>(null)
@@ -217,7 +223,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const pictures = useMemo(() => art && picturesOf(art, settings, names, tag, side), [art, settings, names, tag, side])
   const fit = art && pictures && fitOf(art, pictures.move)
   // The mark of the speed that fits takes a row of its own.
-  const floor = size.height - (hero ? compact ? 226 : 252 : compact ? 206 : 216) - (fit === null ? 0 : FIT_ROW)
+  const floor = size.height - (cutting ? cutsHeight + 52 : hero ? compact ? 226 : 252 : compact ? 206 : 216) - (fit === null ? 0 : FIT_ROW)
   const zoom = useMemo(() => {
     if (!art || size.width === 0) return 1
     const across = hero ? Infinity : (size.width - 220) / ((tag === 'boss' ? 14 : 8) * cell)
@@ -284,7 +290,9 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         asked.current = { jump: false, skill: null }
         clock.rest--
         clock.now++
-        tread(treads.current, mine, pictureOf(mine, art, pictures, clock.now, clock.mine, side), art.scale, clock.now)
+        const picture = pictureOf(mine, art, pictures, clock.now, clock.mine, side)
+        tread(treads.current, mine, picture, art.scale, clock.now)
+        cuts.hear(picture, clock.now)
       }
     }
     const way = hero || theirs.x >= mine.x ? 1 : -1
@@ -315,6 +323,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       const length = msOf(motion)
       shown = motion ? { state, art: motion, alpha: 1, frame: frameOf(motion, motion.motion.loop === false || state === 'defeat' ? Math.min(ms, length - 1) : ms % length) }
         : { state, art: shown.art, frame: 0, alpha: state === 'defeat' ? Math.max(0, 1 - ms / 900) : 1 }
+      if (motion) cuts.hearShown(motion, showing, ms, shown.frame, clock.now)
       if (!motion && state === 'hit') mine.flashMs = Math.max(0, 300 - ms)
     }
     const still = fitting && art.all.get(fitting.motion)
@@ -674,6 +683,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       {hero && settings.auto !== id && act('저절로 나가게', () => void drop({ kind: 'skill', id }, 'body', 0))}
       {!hero && !on && attacks.length < rules.MAX_DISTANCES && act('이 거리 다음에 쓰기', () => void drop({ kind: 'skill', id }, `band:${attacks.length}`, 0))}
       {onOpenSkill && act('스킬 열기', () => onOpenSkill(id))}
+      {onOpenSkill && act('스킬에서 소리 놓기', () => onOpenSkill(id))}
       {on && act('빼기', () => save.commit((current) => hero ? rules.takeOff(current, plainKeys, id)
         : rules.setDistances(current, shownPhase, rules.distancesOf(current, shownPhase, plainAttacks).filter((attack) => attack.skill !== id))))}
     </>, true)
@@ -701,6 +711,11 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (body) { body.event = null; body.casts = [] }
     preview.current = { art: motion, state, ms: 0, length: Math.max(1200, msOf(motion)) }
   }
+  const openSounds = (state: CharacterState | null, name: string): void => {
+    cuts.open(name)
+    if (state === 'move') setRunning(true)
+    else show(state, art?.all.get(name) ?? null)
+  }
   const choice = (name: string, run: () => void, pressed = false): ReactNode => <button key={name} type="button" className="cs-pop-motion" aria-pressed={pressed} onClick={() => { closePop(); run() }}>
     <MotionThumb art={art?.all.get(name)} width={40} height={40} />{name}</button>
   const pressState = (pick: typeof picks[number], node: Element): void => {
@@ -710,6 +725,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       {motions.map(({ name }) => choice(name, () => save.commit((current) => rules.setMotion(current, state, name)), name === motion?.name))}
       {chosen && act('떼기', () => save.commit((current) => rules.setMotion(current, state, null)))}
       {onRequestMotion && act('aixel에서 만들기', () => onRequestMotion(character.name, STATE_LABEL[state]))}
+      {motion && act('소리 놓기', () => openSounds(state, motion.name))}
       {motion && act('그림 살피기', () => onInspect(motion.name))}
     </>)
   }
@@ -718,6 +734,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     openPop(node, name, <>
       {states.map((state) => <span key={state}>{act(STATE_LABEL[state], () => save.commit((current) => rules.setMotion(current, state, name)))}</span>)}
       {name !== basePicture(character.motions)?.name && act('스킬로', () => void skillFor(name).then((id) => { if (id) setPicked(id) }))}
+      {act('소리 놓기', () => openSounds(null, name))}
       {act('그림 살피기', () => onInspect(name))}
     </>)
   }
@@ -757,6 +774,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (event.code === 'Escape') {
       closePop()
       if (fitting) { setFitting(null); return }
+      if (cutting) { cuts.open(null); return }
       // Let go of a value, so the arrow keys walk again.
       if (document.activeElement instanceof HTMLElement && document.activeElement.matches('.cs-handle')) document.activeElement.blur()
       return
@@ -848,6 +866,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     { label: '검사 장면에서 시험', onSelect: () => onGym((picks[0].motion ?? character.motions[0]).name) },
     ...(removal ? [{ label: '게임에서 빼기', onSelect: () => removal({ type: 'asset', id: character.name }, onBack) }] : []),
   ]
+  const skillOfMotion = cutting ? skills.find((skill) => skill.motion === cutting.motion.name) : undefined
   const problem = save.problem || notice || skillsProblem
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
     '--half': `${standHalf}px`, '--fit-row': `${fit === null ? 0 : FIT_ROW}px` }
@@ -883,8 +902,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {goneDrop >= 0 && <div className="cs-notice" role="alert"><span>「{drops[goneDrop].item}」 아이템이 이 게임에 없습니다. 쓰러져도 나오지 않습니다.</span><Button onClick={() => save.commit((current) => rules.removeDrop(current, goneDrop))}>빼기</Button></div>}
     {goneHands.length > 0 && <div className="cs-notice" role="alert"><span>손으로 붙인 「{[...new Set(goneHands)].join('」, 「')}」 캐릭터가 이 게임에 없습니다. 게임에서는 그 손이 빠집니다.</span>
       <Button onClick={() => save.commit((current) => rules.removeHands(current, ({ character: name }) => goneHands.includes(name)))}>없는 손 떼기</Button></div>}
-    {parts.length > 0 && <PlayAddonUpdate gameId={gameId} feature="bossHands" renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
-    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-running={runs || undefined} style={vars}>
+    {(parts.length > 0 || cuts.any) && <PlayAddonUpdate gameId={gameId} features={[...parts.length > 0 ? ['bossHands' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
+    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {
           const skill = hero && !pop ? button === 0 ? keys.MouseLeft : button === 2 ? keys.MouseRight : undefined : undefined
@@ -928,6 +947,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         })}</div>}
       {placed && art && save.game && <>
         {!fitting && <Button className="cs-run" icon={<Icon name={runs ? 'pause' : 'play'} />} onClick={() => setRunning(!runs)}>{runs ? '멈추기' : '달려 보기'}</Button>}
+        {(cutting || cuts.any) && <Button className="cs-sound-on" aria-pressed={cuts.on} onClick={() => cuts.setOn(!cuts.on)}>{cuts.on ? '소리 켜짐' : '소리 꺼짐'}</Button>}
         <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
           onPointerDown={(event) => {
             const body = world.current && (hero ? world.current.enemy : world.current.hero)
@@ -1048,7 +1068,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             <StageNumber className="cs-edge-text cs-sight-text" text={`알아챔 ${sight}칸`} value={sight} label="알아채는 거리" plain={settings.sight === undefined} onValue={(value) => save.commit((current) => withSight(current, value))} /></span>
         </>}
       </>}
-      {fitting && weapon && art ? <div className="cs-keys cs-hand" role="group" aria-label="손 자리 맞추기">
+      {cutting && !fitting ? <CutSounds key={cutting.motion.name} gameId={gameId} cuts={cuts} art={cutting} note={save.note} onSay={setSaid} onProblem={setNotice} onHeight={setCutsHeight}
+        skill={skillOfMotion && onOpenSkill && (() => onOpenSkill(skillOfMotion.id))}
+        onReplay={pictures?.move === cutting ? undefined : () => show(picks.find(({ motion }) => motion?.name === cutting.motion.name)?.state ?? null, cutting)} />
+      : fitting && weapon && art ? <div className="cs-keys cs-hand" role="group" aria-label="손 자리 맞추기">
         <div>{character.motions.filter(({ unregistered }) => !unregistered).map(({ name }) => {
           const frames = hands(name), count = frames.filter(Boolean).length
           return <button key={name} type="button" className={`cs-piece ${count ? '' : 'cs-none'}`} data-picked={name === fitting.motion || undefined} aria-label={`동작 ${name}, 손 ${count}/${frames.length}컷`}

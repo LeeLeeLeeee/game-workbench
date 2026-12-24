@@ -1,0 +1,18 @@
+.room-palette-list[data-over] { outline: 2px dashed var(--room-accent); outline-offset: -2px; }
+.room-music-card { flex: none; display: grid; align-content: space-between; width: 220px; padding: 5px; border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal); font-size: 12px; }
+.room-music-card[data-here] { border-color: var(--room-accent); }
+.room-music-card > button:first-child { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: grab; }
+.room-music-card > button:first-child:hover:not(:disabled) { background: var(--graphite); }
+.room-music-card span { min-width: 0; }
+.room-music-card :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-music-card small { color: var(--fog); }
+.room-music-add { flex: none; width: 150px; padding: 8px; border: 1px dashed var(--iron); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 12px; word-break: keep-all; cursor: pointer; }
+.room-music { position: absolute; z-index: 12; left: 12px; top: 12px; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 90px); box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--iron); border-radius: 10px; background: #0c0c0cee; font-size: 12px; }
+.room-music b { overflow: hidden; max-width: 160px; text-overflow: ellipsis; white-space: nowrap; }
+.room-music-wave { position: relative; }
+.room-music-wave i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
+.room-music-volume { min-width: 32px; }
+.room-stage-shell:has(> .room-music) :is(.room-stage-notes, .room-stage-alerts) { top: 62px; }
+.room-stage[data-music-over] { outline: 3px dashed var(--room-accent); outline-offset: -4px; }
+/* Four kinds in the height that held three. */
+.room-palette-tabs:has(> :nth-child(4)) button { height: 21px; }

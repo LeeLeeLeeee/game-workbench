@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { SoundFile } from '../../../shared/sounds'
+import { soundSources, type SoundFile } from '../../../shared/sounds'
 import { errorText, isEditableTarget } from '../../input'
 import { Badge, Button, Card, Icon, Keycap, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp } from '../../ui'
+import { useAssetRemoval } from '../removal/AssetRemoval'
+import { SoundFiles } from './SoundFiles'
+import { soundEdit, type SoundStep } from './soundEdit'
 import { useSoundAudio } from './useSoundAudio'
 import { controlTarget, decisionKeyIgnored } from '../../ui/decisionKeys'
 import '../asset-sheet.css'
 import './sound.css'
+import './sound-parts.css'
 
-/**
- * What the game does with a sound (gaps.md G-037): workbench_play plays a skill's sounds when the game uses the skill;
- * nothing plays a sound on its own, and 반복 재생 is not read by the game.
- */
-const GAME_NOTE = '게임과 연결한 스킬을 쓰면 붙인 소리가 납니다. 반복 재생은 이 미리 보기에서만 적용됩니다.'
+/** What the game does with a sound: workbench_play plays those of skills, cuts and rooms, and does not read 반복 재생. */
+const GAME_NOTE = '게임에서는 스킬과 동작의 컷에 붙인 소리, 방에 놓은 음악이 납니다. 반복 재생은 이 미리 보기에서만 적용됩니다.'
 
 const HELP: ScreenHelp = { topic: 'start', items: [
   GAME_NOTE,
+  '소리 파일을 더 끌어 넣으면 낼 때마다 다른 파일이 번갈아 납니다. 주황 손잡이를 위아래로 끌면 소리마다 달라지는 높낮이의 폭이 바뀝니다.',
   '새로 가져온 소리가 게임에서 들리지 않으면 Godot 에디터로 게임을 한 번 열어 가져오기를 마치세요.',
   '최대 크기는 0 dBFS에 가까울수록 큽니다. 앞 무음이 길면 소리가 늦게 들립니다.'
 ] }
@@ -45,9 +47,14 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
   embedded?: boolean
 }) {
   const audio = useSoundAudio(gameId, [id])
+  const removal = useAssetRemoval()
   const item = audio.items.get(id)
   const sound = item?.detail?.sound ?? null
-  const analysis = item?.analysis
+  /** The file on show, of a sound that has several. */
+  const [chosen, setChosen] = useState(0)
+  const takes = item?.takes ?? [], file = Math.min(chosen, Math.max(0, takes.length - 1))
+  const analysis = takes[file]?.analysis ?? item?.analysis
+  const [steps, setSteps] = useState<{ past: SoundStep[]; future: SoundStep[] }>({ past: [], future: [] })
   const [name, setName] = useState('')
   const [loop, setLoop] = useState(false)
   const [notice, setNotice] = useState('')
@@ -70,6 +77,19 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
       setNotice(result.ok ? '저장됨' : result.message)
     } catch (error) { setNotice(errorText(error)) } finally { setSaving(false) }
   }
+  const edit = soundEdit(gameId, (step) => setSteps(({ past }) => ({ past: [...past, step], future: [] })), setNotice)
+  const undo = (): void => {
+    const step = steps.past.at(-1)
+    if (!step) return
+    setSteps(({ past, future }) => ({ past: past.slice(0, -1), future: [...future, step] }))
+    step.back()
+  }
+  const redo = (): void => {
+    const step = steps.future.at(-1)
+    if (!step) return
+    setSteps(({ past, future }) => ({ past: [...past, step], future: future.slice(0, -1) }))
+    step.forth()
+  }
   // A reload (the file changed, or saved here) stops the sound at once and decodes it again. From its start the play mark
   // is off and play waits for the new sound; the old one is never played again.
   const openEditor = async (): Promise<void> => {
@@ -83,7 +103,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
   const play = (): void => {
     if (audio.loading) return
     audio.unlock(); audio.stop()
-    if (audio.play(id, 100, 1, loop)) setPlayingSince(performance.now())
+    if (audio.play(id, 100, 1, loop, file)) setPlayingSince(performance.now())
   }
   const stop = (): void => { audio.stop(); setPlayingSince(null) }
   const buffer = item?.buffer ?? null
@@ -92,7 +112,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
   const duration = (analysis?.durationMs ?? 0) / 1000
   const position = usePosition(since, duration, loop, () => setPlayingSince(null))
   const warnings = analysis ? [analysis.silent ? '무음' : '', analysis.late ? '앞 무음 김' : '', analysis.hot ? '소리 왜곡 가능' : ''].filter(Boolean) : []
-  const format = sound?.file.endsWith('.ogg') ? 'OGG' : 'WAV'
+  const format = sound && soundSources(sound)[file]?.endsWith('.ogg') ? 'OGG' : 'WAV'
   const facts = analysis ? [
     ['길이', `${duration.toFixed(2)}초`],
     ['형식', `${format} · ${analysis.sampleRate.toLocaleString()} Hz · ${analysis.channels}채널`],
@@ -128,10 +148,13 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
     </section>
   }
   return soundSheet({ title: sound?.name ?? '소리', meta: `소리 · ${format}${analysis ? ` · ${duration.toFixed(2)}초` : ''}`, onBack,
+    onRemove: removal && onBack ? () => removal({ type: 'sound', id }, onBack) : undefined,
     state: { word: !analysis ? (item?.problem ?? '분석 중') : warnings[0] ?? '문제 없음', more: warnings.slice(1) },
     changed: sound !== null && (name !== sound.name || loop !== sound.loop), notice, godotImportRequired, openEditor: () => void openEditor(),
     save: { disabled: saving || !sound || !name.trim() || (name === sound.name && loop === sound.loop), run: () => void save() },
-    wave, facts,
+    wave, facts, steps: { undo: steps.past.length ? undo : undefined, redo: steps.future.length ? redo : undefined },
+    files: sound && takes.length > 0 ? <SoundFiles id={id} audio={audio} picked={takes.length > 1 ? file : undefined} onHear={(next) => { setPlayingSince(null); if (next !== null) setChosen(next) }}
+      onPitch={(pitch) => void edit.pitch(sound, pitch)} onAdd={(files) => void edit.add(sound, files)} onRemove={(index) => void edit.remove(sound, index)} onWrong={() => setNotice('WAV나 OGG 파일만 넣을 수 있습니다')}>{wave}</SoundFiles> : null,
     play: { canPlay: Boolean(item?.buffer) && !reloading, playing: since !== null, isPlaying: () => audio.isPlaying(), position, duration, loop, onPlay: play, onStop: stop, onLoop: (on) => { stop(); setLoop(on) } },
     name: sound ? { value: name, onChange: setName } : null, problem: item?.problem ?? null })
 }
@@ -140,17 +163,20 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
  * 소리 한 장 (Sound-Sheet.dc.html): the same 화면 머리 as the other registered assets with 저장 as its 주 버튼, the
  * waveform on the stage, play in the 읽는 줄, and the file's numbers and its name in the side panel. No 목록 칸: one file.
  */
-function soundSheet({ title, meta, onBack, state, changed, notice, godotImportRequired, openEditor, save, wave, facts, play, name, problem }: {
-  title: string; meta: string; onBack?: () => void
+function soundSheet({ title, meta, onBack, onRemove, state, changed, notice, godotImportRequired, openEditor, save, wave, facts, files, steps, play, name, problem }: {
+  title: string; meta: string; onBack?: () => void; onRemove?: () => void
   state: { word: string; more: string[] }; changed: boolean; notice: string; godotImportRequired: boolean; openEditor: () => void
   save: { disabled: boolean; run: () => void }
-  wave: ReactNode; facts: string[][]
+  wave: ReactNode; facts: string[][]; files: ReactNode
+  /** The files and their pitch, back and forth; the name and 반복 are kept with 저장. */
+  steps: { undo?: () => void; redo?: () => void }
   play: { canPlay: boolean; playing: boolean; isPlaying: () => boolean; position: number; duration: number; loop: boolean; onPlay: () => void; onStop: () => void; onLoop: (on: boolean) => void }
   name: { value: string; onChange: (value: string) => void } | null
   problem: string | null
 }): ReactNode {
   const rest = [...state.more, changed ? '저장할 변경 있음' : notice === '저장됨' ? notice : ''].filter(Boolean).join(' · ')
   const head = <ScreenHeader back={onBack ? { label: '에셋', onClick: onBack } : undefined} title={title} meta={meta} status={{ word: state.word, rest }}
+    more={onRemove && [{ label: '게임에서 빼기', onSelect: onRemove }]}
     primary={<Button variant="primary" disabled={save.disabled} onClick={save.run}>저장</Button>} />
   const side = <div className="review-side as-side">
     <section aria-label="소리 파일" className="review-section">
@@ -160,8 +186,10 @@ function soundSheet({ title, meta, onBack, state, changed, notice, godotImportRe
     {name && <label className="as-field sound-name">이름<input className="input" aria-label="소리 이름" maxLength={40} value={name.value} onChange={(event) => name.onChange(event.target.value)} /></label>}
   </div>
   return <ReviewLayout rootLabel="소리 상세" label="소리" head={head} view={<b className="view-title">파형</b>}
-    stage={<div className="sound-stage">{wave ?? <p className="secondary">{problem ?? '분석 중'}</p>}</div>}
+    stage={<div className="sound-stage">{files ?? wave ?? <p className="secondary">{problem ?? '분석 중'}</p>}</div>}
     read={<>
+      <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기" disabled={!steps.undo} onClick={steps.undo} />
+      <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기" disabled={!steps.redo} onClick={steps.redo} />
       <Button className="as-play" aria-label="재생" pressed={play.playing} disabled={!play.canPlay} icon={<Icon name="play" size={14} />} onClick={play.onPlay}>재생<Keycap hidden>Space</Keycap></Button>
       <Button onClick={play.onStop}>멈추기</Button>
       <b>{play.position.toFixed(2)} / {play.duration.toFixed(2)}초</b>

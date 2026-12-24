@@ -1,0 +1,26 @@
+/* The parts every place that handles sounds shares: the character stage, the room and the sound's own screen. */
+.snd-wave { flex: none; display: block; fill: currentColor; }
+.snd-volume { width: 88px; height: 24px; margin: 0; accent-color: #ec7a55; cursor: ew-resize; touch-action: none; }
+.snd-files { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; font-size: 12px; }
+.snd-files[data-over] { outline: 2px dashed #58c478; outline-offset: 4px; }
+.snd-files button { color: var(--white); font: inherit; }
+.snd-file { display: flex; border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal); overflow: hidden; }
+.snd-file[data-picked] { border-color: var(--white); }
+.snd-file[data-flash] { border-color: #ec7a55; background: #3a1d14; }
+.snd-file button { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 8px; border: 0; background: none; cursor: pointer; }
+.snd-file button:hover { background: var(--graphite); }
+.snd-file .snd-out { padding: 0 8px; border-left: 1px solid var(--iron); font-size: 14px; }
+.snd-add { height: 36px; padding: 0 10px; border: 1px dashed var(--slate); border-radius: 8px; background: none; cursor: pointer; }
+.snd-lane { position: relative; flex: none; width: 226px; }
+.snd-lane::before { content: ''; position: absolute; left: 0; right: 8px; top: 50%; height: 1px; background: #777; }
+.snd-lane i { position: absolute; left: 0; right: 8px; background: #ec7a5538; }
+.snd-lane b { position: absolute; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: #d4d4d4; color: #000; font-size: 11px; line-height: 16px; text-align: center; pointer-events: none; }
+.snd-lane b[data-last] { background: #fff; }
+.snd-pitch { position: absolute; right: -4px; width: 24px; height: 24px; margin-top: -12px; padding: 0; border: 0; background: none; cursor: ns-resize; touch-action: none; }
+.snd-pitch::before { content: ''; position: absolute; inset: 3px; border: 2px solid #000; border-radius: 50%; background: #ec7a55; box-shadow: 0 0 0 1px #ec7a55; }
+.snd-pitch:focus-visible { outline: 2px solid var(--white); border-radius: 50%; }
+.snd-pitch-text { min-width: 78px; font-weight: 600; }
+/* On the sound's own screen the whole stage takes files, with the waveform above them. */
+.sound-stage .snd-files { align-content: center; justify-content: center; width: 100%; height: 100%; }
+.sound-stage .snd-files .sound-wave { order: -1; }
+.snd-pitch-group { display: inline-flex; flex: none; align-items: center; gap: inherit; }

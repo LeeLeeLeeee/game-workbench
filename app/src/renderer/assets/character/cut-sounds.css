@@ -1,0 +1,38 @@
+/* 소리 놓기: over the lower part of the character stage. */
+.cs-cuts { position: absolute; z-index: 8; left: 16px; right: 16px; bottom: 12px; display: grid; grid-template-columns: 226px minmax(0, 1fr); border: 1px solid var(--graphite); border-radius: 16px; background: #0c0c0cf2; overflow: hidden; font-size: 12px; }
+.cs-cuts h3 { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 0 6px; color: var(--fog); font-size: 12px; font-weight: 600; }
+.cs-cuts p { margin: 0 0 6px; color: var(--fog); }
+.cs-cuts-gap { flex: 1; }
+.cs-cuts-files { grid-column: 1 / 3; padding: 8px 12px; border-bottom: 1px solid var(--graphite); }
+.cs-cuts-tray { padding: 8px 12px 10px; border-right: 1px solid var(--graphite); }
+.cs-cuts-tray[data-over] { outline: 2px dashed var(--pick); outline-offset: -4px; }
+.cs-cuts-tray > div { display: grid; gap: 6px; max-height: 132px; overflow-y: auto; scrollbar-width: thin; }
+.cs-cuts-main { min-width: 0; padding: 8px 12px 10px; }
+.cs-sound { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 3px 9px; border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal); text-align: left; cursor: grab; touch-action: none; }
+.cs-sound:hover { border-color: var(--fog); }
+.cs-sound span { min-width: 0; }
+.cs-sound :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.cs-sound small { color: var(--fog); }
+.cs-sound-add { min-height: 40px; padding: 4px 8px; border: 1px dashed var(--slate); border-radius: 8px; background: none; cursor: pointer; word-break: keep-all; }
+.cs-cuts-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+.cs-cut-cell { position: relative; flex: 1 0 78px; min-width: 0; height: 128px; box-sizing: border-box; padding: 3px; border: 1px solid var(--graphite); border-radius: 8px; background: #121212; text-align: center; }
+.cs-cut-cell > small { position: absolute; left: 6px; top: 2px; color: var(--fog); }
+.cs-cut-cell canvas { display: block; margin: auto; }
+.cs-cut-cell[data-now] { border-color: var(--white); }
+.cs-slot { display: grid; place-items: center; width: 100%; height: 34px; margin-top: 3px; padding: 0; border: 1px dashed var(--iron); border-radius: 6px; background: none; overflow: hidden; touch-action: none; cursor: pointer; }
+.cs-cut-cell[data-step] .cs-slot { border-color: var(--pick); background: #14301e; color: #a8d7b1; }
+.cs-cut-cell[data-full] .cs-slot { border: 1px solid #b8583a; background: #3a1d14; color: #ffcbb8; cursor: grab; }
+.cs-cut-cell[data-hit] .cs-slot { background: #ec7a55; color: #000; }
+.cs-cut-out { position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: #000c; line-height: 1; cursor: pointer; }
+.cs-cut-cell .snd-volume { display: block; width: 100%; height: 22px; }
+.cs-sound-ghost { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #b8583a; border-radius: 8px; background: #3a1d14; color: #ffcbb8; font-size: 12px; white-space: nowrap; }
+.cs-sound-ghost[hidden] { display: none; }
+.cs-stage .cs-sound-on { position: absolute; z-index: 9; right: 76px; top: 122px; background: #101010e6; }
+.cs-stage .cs-sound-on[aria-pressed='true'] { border-color: var(--pick); color: #a8d7b1; }
+.cs-stage[data-compact] .cs-cuts { grid-template-columns: 186px minmax(0, 1fr); }
+/* What is set below the floor waits meanwhile. */
+.cs-stage[data-cutting] :is(.cs-hp, .cs-speed, .cs-speed-text, .cs-fit, .cs-fit-text, .cs-band, .cs-edge, .cs-edge-text, .cs-drops) { display: none; }
+.cs-stage[data-cutting] .cs-steps { bottom: auto; right: 16px; top: calc(var(--floor) - 52px); }
+/* The files, their pitch and the buttons stay on one line in the narrowest window (1100px). */
+.cs-stage[data-compact] .snd-files { column-gap: 8px; }
+.cs-stage[data-compact] .snd-file svg:not(.snd-wave) { display: none; }

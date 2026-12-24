@@ -10,9 +10,9 @@ const windows: SoundWindow[] = [{ index: 0, t0: 0, ref: { sound: 'sound-1', at: 
 function setup() {
   const sources: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; playbackRate: { value: number }; loop: boolean }[] = []
   const buffer = { numberOfChannels: 1, sampleRate: 1000, duration: 0.8, getChannelData: () => new Float32Array(800).fill(0.5) }
-  const gain = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }
+  const gain = { gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() }
   const context = {
-    destination: {}, resume: vi.fn().mockResolvedValue(undefined), close: vi.fn().mockResolvedValue(undefined),
+    currentTime: 0, destination: {}, resume: vi.fn().mockResolvedValue(undefined), close: vi.fn().mockResolvedValue(undefined),
     decodeAudioData: vi.fn().mockResolvedValue(buffer),
     createGain: () => gain,
     createBufferSource: () => {
@@ -120,5 +120,25 @@ describe('attached sound playback', () => {
     await loading
     expect(audio.items.size).toBe(0)
     expect(audio.play('sound-1')).toBe(false)
+  })
+
+  it('tells who listens which file was heard, how far it has got, and fades out', async () => {
+    const { audio, sources, context, gain } = setup()
+    await audio.load(['sound-1'], async () => detail)
+    const heard = vi.fn(), off = audio.listen(heard)
+    expect(audio.position()).toBeNull()
+    audio.play('sound-1', 40, 1, true, 0)
+    expect(heard).toHaveBeenCalledWith('sound-1', { file: 0, rate: 1 })
+    context.currentTime = 1
+    expect(audio.position()).toBeCloseTo(0.25)
+    audio.setVolume(70)
+    expect(gain.gain.value).toBe(0.7)
+    audio.fade(0.5)
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 1.5)
+    expect(sources[0].stop).toHaveBeenCalledWith(1.5)
+    expect(audio.isPlaying()).toBe(false)
+    off()
+    audio.play('sound-1')
+    expect(heard).toHaveBeenCalledOnce()
   })
 })
