@@ -8,6 +8,7 @@ const PlayerLife = preload("player_life.gd")
 const CharacterSettings = preload("character_settings.gd")
 const RoomLinks = preload("room_links.gd")
 const Weapons = preload("weapons.gd")
+const UiLook = preload("ui_look.gd")
 const DAMAGE_SECONDS := 0.65
 const DAMAGE_FONT_SIZE := 16
 const DEFAULT_AMMO := {"at": {"right": 8, "bottom": 8}}
@@ -95,11 +96,21 @@ func _draw() -> void:
 		var words := "−%d" % entry.amount
 		var color := Color("#ffe7a5")
 		color.a = minf(1.0, (DAMAGE_SECONDS - entry.age) * 5.0)
+		if UiLook.font != null:
+			_draw_damage(point, words, color, entry.age)
+			continue
 		var font_size := DAMAGE_FONT_SIZE * _units
 		var width := _damage_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var at := Vector2(clampf(point.x - width / 2, 2.0 * _units, maxf(2.0 * _units, _screen.x - width - 2.0 * _units)),
 			maxf((DAMAGE_FONT_SIZE + 2) * _units, point.y - (4 + 24 * entry.age) * _units))
 		_text(at.round(), words, color, DAMAGE_FONT_SIZE, _damage_font)
+
+func _draw_damage(point: Vector2, words: String, color: Color, age: float) -> void:
+	var size := UiLook.px("damage") * _units
+	var width := UiLook.width(words, size)
+	var at := Vector2(clampf(point.x - width / 2, 2.0 * _units, maxf(2.0 * _units, _screen.x - width - 2.0 * _units)),
+		maxf(size + 2.0 * _units, point.y - (4 + 24 * age) * _units))
+	UiLook.words(self, at, words, size, color, _units, true)
 
 func has_placed_pieces() -> bool:
 	return ["health", "boss", "coin", "key", "ammo", "minimap"].any(func(key: String) -> bool: return layout.has(key))
@@ -111,7 +122,7 @@ func placed_boxes() -> Array[Rect2]:
 	if is_instance_valid(life) and layout.has("health"):
 		boxes.append(_health_box(layout.health))
 	if layout.has("boss"):
-		boxes.append(_box(layout.boss, Vector2(_width(layout.boss.width), 24)))
+		boxes.append(_boss_box(layout.boss))
 	if layout.has("coin"):
 		boxes.append(_counter_box("coin", links.hud_coin_count()))
 	if layout.has("key"):
@@ -136,15 +147,36 @@ func _box(piece: Dictionary, size_px: Vector2) -> Rect2:
 	return Rect2(Layout.place(piece.at, _screen / _units, drawn / _units) * _units, drawn)
 
 func _text(at: Vector2, words: String, color := Color.WHITE, font_size := 11, font: Font = null) -> void:
+	if UiLook.font != null:
+		UiLook.words(self, at, words, UiLook.px("text") * _units, color, _units)
+		return
 	if font == null:
 		font = ThemeDB.fallback_font
 	draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size * _units, 4 * _units, Color(0, 0, 0, color.a * 0.85))
 	draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size * _units, color)
 
 func _text_width(words: String) -> float:
+	if UiLook.font != null:
+		return UiLook.width(words, UiLook.px("text"))
 	return ThemeDB.fallback_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 
-func _bar(rect: Rect2, hp: int, max_hp: int, color: Color) -> void:
+## A line of a picture and its words: how high, where the picture starts and where the words stand.
+func _row() -> float:
+	return 14.0 if UiLook.font == null else maxf(14.0, UiLook.height(UiLook.px("text")))
+
+func _icon_top() -> float:
+	return floorf((_row() - 14.0) / 2.0)
+
+func _baseline() -> float:
+	if UiLook.font == null:
+		return 11.0
+	var size := UiLook.px("text")
+	return floorf((_row() - UiLook.height(size)) / 2.0) + UiLook.font.get_ascent(size)
+
+func _bar(rect: Rect2, hp: int, max_hp: int, color: Color, slot: String) -> void:
+	if UiLook.has(slot):
+		UiLook.draw_bar(self, slot, rect, _units, float(hp) / max_hp)
+		return
 	draw_rect(rect, Color("#171621"))
 	var inside := rect.grow(-_units)
 	if inside.has_area():
@@ -153,26 +185,26 @@ func _bar(rect: Rect2, hp: int, max_hp: int, color: Color) -> void:
 
 func _health_box(piece: Dictionary) -> Rect2:
 	if piece.style == "bar":
-		return _box(piece, Vector2(_width(piece.get("width", 80)), 14))
+		return _box(piece, Vector2(_width(piece.get("width", 80)), _bar_height(piece, "health", 14)))
 	if piece.style == "number" or life.max_hp > 12:
 		var padding := 18 if _images.has("health") or piece.style == "hearts" else 0
 		var max_words := "%d/%d" % [life.max_hp, life.max_hp]
-		return _box(piece, Vector2(padding + _text_width(max_words), 14))
+		return _box(piece, Vector2(padding + _text_width(max_words), _row()))
 	return _box(piece, Vector2(life.max_hp * 18 - 4, 14))
 
 func _draw_health(piece: Dictionary) -> void:
 	var box := _health_box(piece)
 	var icon: Texture2D = _images.get("health")
 	if piece.style == "bar":
-		_bar(box, life.hp, life.max_hp, Color("#e8506a"))
+		_bar(box, life.hp, life.max_hp, Color("#e8506a"), "health")
 		if icon != null:
-			draw_texture_rect(icon, Rect2(box.position + Vector2.ONE * _units, Vector2.ONE * 12 * _units), false)
+			draw_texture_rect(icon, Rect2(box.position + Vector2(1.0, floorf((box.size.y / _units - 12.0) / 2.0)) * _units, Vector2.ONE * 12 * _units), false)
 		return
 	if piece.style == "number" or life.max_hp > 12:
 		var has_icon: bool = icon != null or piece.style == "hearts"
 		if has_icon:
-			_heart(box.position, icon, life.hp > 0, 14 * _units)
-		_text(box.position + Vector2(18 if has_icon else 0, 11) * _units, "%d/%d" % [life.hp, life.max_hp])
+			_heart(box.position + Vector2(0, _icon_top()) * _units, icon, life.hp > 0, 14 * _units)
+		_text(box.position + Vector2(18 if has_icon else 0, _baseline()) * _units, "%d/%d" % [life.hp, life.max_hp])
 		return
 	for i in life.max_hp:
 		_heart(box.position + Vector2(i * 18 * _units, 0), icon, i < life.hp, 14 * _units)
@@ -187,12 +219,12 @@ func _heart(at: Vector2, icon: Texture2D, full: bool, side: float) -> void:
 	draw_polyline(shape, Color("#f1dce4"), _units)
 
 func _counter_box(key: String, count: int) -> Rect2:
-	return _box(layout[key], Vector2(18 + _text_width(str(count)), 14))
+	return _box(layout[key], Vector2(18 + _text_width(str(count)), _row()))
 
 func _counter(key: String, count: int, color: Color) -> void:
 	var words := str(count)
-	var box := _counter_box(key, count)
-	var at := box.position
+	var row := _counter_box(key, count).position
+	var at := row + Vector2(0, _icon_top()) * _units
 	if _images.has(key):
 		draw_texture_rect(_images[key], Rect2(at, Vector2.ONE * 14 * _units), false)
 	elif key == "coin":
@@ -202,7 +234,7 @@ func _counter(key: String, count: int, color: Color) -> void:
 		draw_arc(at + Vector2(5, 5) * _units, 3 * _units, 0, TAU, 12, color, 2 * _units)
 		draw_line(at + Vector2(7, 7) * _units, at + Vector2(13, 13) * _units, color, 2 * _units)
 		draw_line(at + Vector2(10, 11) * _units, at + Vector2(9, 13) * _units, color, 2 * _units)
-	_text(at + Vector2(18, 11) * _units, words)
+	_text(row + Vector2(18, _baseline()) * _units, words)
 
 func _shows_ammo() -> bool:
 	return is_instance_valid(weapons) and weapons.counts_shots()
@@ -211,33 +243,48 @@ func _ammo_words() -> String:
 	return str(weapons.held.loaded) + (" / %d" % weapons.held.reserve if weapons.held.has("reserve") else "")
 
 func _ammo_box() -> Rect2:
-	return _box(layout.get("ammo", DEFAULT_AMMO), Vector2(18 + _text_width(_ammo_words()), 14))
+	return _box(layout.get("ammo", DEFAULT_AMMO), Vector2(18 + _text_width(_ammo_words()), _row()))
 
 func _draw_ammo() -> void:
 	var box := _ammo_box()
+	var at := box.position + Vector2(0, _icon_top()) * _units
 	if _images.has("ammo"):
-		draw_texture_rect(_images.ammo, Rect2(box.position, Vector2.ONE * 14 * _units), false)
+		draw_texture_rect(_images.ammo, Rect2(at, Vector2.ONE * 14 * _units), false)
 	else:
-		draw_rect(Rect2(box.position + Vector2(5, 5) * _units, Vector2(5, 8) * _units), Color("#d9a04a"))
-		draw_rect(Rect2(box.position + Vector2(6, 2) * _units, Vector2(3, 3) * _units), Color("#f3e2b8"))
-	_text(box.position + Vector2(18, 11) * _units, _ammo_words(), Color("#ff6b6b") if weapons.short_left > 0.0 else Color.WHITE)
+		draw_rect(Rect2(at + Vector2(5, 5) * _units, Vector2(5, 8) * _units), Color("#d9a04a"))
+		draw_rect(Rect2(at + Vector2(6, 2) * _units, Vector2(3, 3) * _units), Color("#f3e2b8"))
+	_text(box.position + Vector2(18, _baseline()) * _units, _ammo_words(), Color("#ff6b6b") if weapons.short_left > 0.0 else Color.WHITE)
 	if weapons.reloading():
-		var line := Rect2(box.position + Vector2(0, 15 * _units), Vector2(box.size.x, 2 * _units))
+		var line := Rect2(box.position + Vector2(0, box.size.y + _units), Vector2(box.size.x, 2 * _units))
 		draw_rect(line, Color("#171621"))
 		draw_rect(Rect2(line.position, Vector2(roundf(line.size.x * weapons.reload_part()), line.size.y)), Color("#f3e2b8"))
 
+## The name over the bar.
+func _boss_title() -> float:
+	return 13.0 if UiLook.font == null else UiLook.height(UiLook.px("text")) + 1.0
+
+## As high as the person made it, else as it was drawn; `usual` for the plain bar.
+func _bar_height(piece: Dictionary, slot: String, usual: int) -> float:
+	return float(piece.get("height", UiLook.bar_height(slot) if UiLook.has(slot) else usual))
+
+func _boss_box(piece: Dictionary) -> Rect2:
+	return _box(piece, Vector2(_width(piece.width), _boss_title() + _bar_height(piece, "boss", 10) + 1.0))
+
 func _draw_boss(boss: Dictionary) -> void:
 	var piece: Dictionary = layout.get("boss", DEFAULT_BOSS)
-	var box := _box(piece, Vector2(_width(piece.width), 24))
-	var bar := Rect2(box.position + Vector2(0, 13 * _units), Vector2(box.size.x, 10 * _units))
+	var box := _boss_box(piece)
+	var bar := Rect2(box.position + Vector2(0, _boss_title() * _units), Vector2(box.size.x, _bar_height(piece, "boss", 10) * _units))
 	var color := Color("#bb576c")
 	for phase: Dictionary in boss.settings.get("phases", []):
 		if boss.hp <= CharacterSettings.phase_hp(boss.max_hp, phase.belowPercent):
 			color = Color("#da7951")
-	_bar(bar, boss.hp, boss.max_hp, color)
+	_bar(bar, boss.hp, boss.max_hp, color, "boss")
+	if UiLook.has("boss"): # The marks stand on the filled part, not on the frame.
+		var inside := UiLook.bar_inside("boss", Vector2i(bar.size / _units))
+		bar = Rect2(bar.position + Vector2(inside.position) * _units, Vector2(inside.size) * _units)
 	for phase: Dictionary in boss.settings.get("phases", []):
 		var edge: float = float(CharacterSettings.phase_hp(boss.max_hp, phase.belowPercent)) / boss.max_hp
 		var x := bar.position.x + roundf(bar.size.x * edge)
 		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color("#fbd7a2"), _units)
 	var title := str(boss.asset.get("displayName", boss.mark.asset))
-	_text(Vector2(maxf(box.position.x, box.get_center().x - _text_width(title) * _units / 2), box.position.y + 10 * _units), title)
+	_text(Vector2(maxf(box.position.x, box.get_center().x - _text_width(title) * _units / 2), box.position.y + (10.0 if UiLook.font == null else UiLook.font.get_ascent(UiLook.px("text"))) * _units), title)

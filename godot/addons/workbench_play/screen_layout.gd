@@ -3,6 +3,10 @@ extends RefCounted
 const FILE := "res://workbench-screen.json"
 const SAFE := 9007199254740991
 const END_LENGTH := 40 # As MAX_END_TEXT in gameScreen.ts.
+## Which part of a UI set goes where, and the kinds of text a pixel font can enlarge. As screenUi.ts.
+const SLOTS := {"health": ["bar"], "boss": ["bar"], "minimap": ["window", "dialog"], "talk": ["dialog", "window"], "end": ["window", "dialog"], "again": ["button"]}
+const TEXT_ROLES := ["text", "damage", "talk", "end"]
+const FONT_TIMES := 4
 
 static func read() -> Dictionary:
 	if not FileAccess.file_exists(FILE):
@@ -16,6 +20,10 @@ static func parse(raw: Variant) -> Dictionary:
 		if key == "version" or (key == "damageNumbers" and is_same(raw[key], true)):
 			continue
 		var piece: Variant = raw[key]
+		if key == "ui" or key == "font":
+			if not (_ui(piece) if key == "ui" else _font(piece)):
+				return {}
+			continue
 		if key == "end":
 			if not piece is Dictionary or piece.size() != 1 or not _line(piece.get("text")):
 				return {}
@@ -28,20 +36,41 @@ static func parse(raw: Variant) -> Dictionary:
 				if not _whole(piece.get("width"), 1):
 					return {}
 				fields.append("width")
+				if key == "boss":
+					if piece.has("height") and not _whole(piece.height, 1):
+						return {}
+					fields.append("height")
 			"health", "coin", "key", "ammo":
 				if piece.has("image") and not _image(piece.image):
 					return {}
 				fields.append("image")
 				if key == "health":
-					if piece.get("style") not in ["bar", "hearts", "number"] or (piece.has("width") and not _whole(piece.width, 1)):
+					if piece.get("style") not in ["bar", "hearts", "number"] or (piece.has("width") and not _whole(piece.width, 1)) \
+							or (piece.has("height") and not _whole(piece.height, 1)):
 						return {}
-					fields.append_array(["style", "width"])
+					fields.append_array(["style", "width", "height"])
 			_:
 				return {}
 		for field: String in piece:
 			if field not in fields:
 				return {}
 	return raw
+
+static func _ui(value: Variant) -> bool:
+	return value is Dictionary and not value.is_empty() and value.keys().all(func(slot: String) -> bool:
+		var use: Variant = value[slot]
+		return SLOTS.has(slot) and use is Dictionary and use.size() == 2 and _name(use.get("set")) and use.get("part") in SLOTS[slot])
+
+static func _font(value: Variant) -> bool:
+	if not value is Dictionary or not _name(value.get("id")) or value.size() != (2 if value.has("sizes") else 1):
+		return false
+	var sizes: Variant = value.get("sizes", {"text": 1})
+	return sizes is Dictionary and not sizes.is_empty() and sizes.keys().all(func(role: String) -> bool:
+		return role in TEXT_ROLES and _whole(sizes[role], 1) and sizes[role] <= FONT_TIMES)
+
+## A folder of assets/ui or assets/fonts.
+static func _name(value: Variant) -> bool:
+	return value is String and RegEx.create_from_string("^[a-z0-9][a-z0-9-]{0,63}$").search(value) != null
 
 static func _whole(value: Variant, low: int) -> bool:
 	return (value is float or value is int) and value == floor(value) and value >= low and value <= SAFE

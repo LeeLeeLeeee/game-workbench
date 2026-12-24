@@ -8,6 +8,7 @@ import { readKindBundle } from './aixelKindBundle'
 import { isAixelTileKind, readTileBundle } from './aixelTileBundle'
 import { AIXEL_SET_PHASES, type AixelAssetKind, type AixelSetPhases } from '../../shared/aixelImport'
 import { readRoomPicture } from './mapPictures'
+import { readUiSet } from './uiParts'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
 import { isGroundY, parseProductionPalette, readAssetLayout } from './layout'
@@ -19,7 +20,7 @@ export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
 /** The export.json versions this importer reads; the library list shows only these. v3 is a character with a 모형 motion. */
 export const aixelBundleVersion = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3
 export const aixelBundleKind = (version: unknown, kind: unknown): kind is AixelAssetKind =>
-  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || kind === 'effect-set' || kind === 'background' || isAixelTileKind(kind)))
+  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || kind === 'effect-set' || kind === 'background' || kind === 'ui' || isAixelTileKind(kind)))
 export const aixelEdition = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const aixelMotionName = (name: unknown): name is string =>
@@ -39,7 +40,7 @@ export function aixelBundleExportedAt(folder: string, exportedAt: unknown): stri
 }
 
 /** The kinds aixel can send to a game other than the one they were made for. */
-const PER_GAME: readonly unknown[] = ['character', 'prop', 'item', 'material', 'tileset', 'wall', 'background', 'effect', 'effect-set']
+const PER_GAME: readonly unknown[] = ['character', 'prop', 'item', 'material', 'tileset', 'wall', 'background', 'effect', 'effect-set', 'ui']
 export const sentPerGame = (kind: unknown): boolean => PER_GAME.includes(kind)
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
@@ -204,6 +205,13 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
       const hashes = kindHashes(inputs)
       const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes }))
       return { ...common, kind, picture, ...(raw.pixel === true && { pixel: true as const }), width, height, inputs, hash, hashes }
+    }
+    if (kind === 'ui') {
+      if (manifest.madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
+      const { parts, pictures: inputs } = readUiSet(layout, read)
+      const hashes = kindHashes(inputs)
+      const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes }))
+      return { ...common, kind, parts, layout, inputs, hash, hashes }
     }
     const data = readKindBundle(kind, layout, manifest.madeFor, read)
     const hashes = kindHashes(data.inputs)

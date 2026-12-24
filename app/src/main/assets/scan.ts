@@ -105,9 +105,9 @@ export function isPlainName(name: string): boolean {
   return name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
 }
 
-/** `assets/effects` and `assets/skills` hold effect/skill assets, never characters (even with characterDir `assets`). */
+/** `assets/effects`, `assets/skills` and the like hold other assets, never characters (even with characterDir `assets`). */
 function isPlayFolder(charRoot: string, name: string): boolean {
-  return (name === 'effects' || name === 'skills' || name === 'sounds') && basename(charRoot) === 'assets'
+  return (name === 'effects' || name === 'skills' || name === 'sounds' || name === 'ui' || name === 'fonts') && basename(charRoot) === 'assets'
 }
 
 function characterNames(gamePath: string, charRoot: string | null): string[] {

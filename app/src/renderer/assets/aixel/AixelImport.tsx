@@ -20,7 +20,7 @@ import { EffectThumb } from '../play/EffectThumb'
 import { ComparisonDivider } from '../maker/ComparisonDivider'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
-  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음', background: '배경'
+  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음', background: '배경', ui: 'UI'
 }
 const CHIP: Partial<Record<AixelLibraryEntry['status'], string>> = { newer: '새 묶음', new: '새로' }
 type Filter = ImportFilter

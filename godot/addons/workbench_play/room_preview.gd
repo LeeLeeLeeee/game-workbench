@@ -58,6 +58,7 @@ var fight: SideFight
 ## The hero's health, falling and starting the room again, in every view (player_life.gd).
 const ScreenLayout = preload("screen_layout.gd")
 const ScreenHud = preload("screen_hud.gd")
+const UiLook = preload("ui_look.gd")
 const Weapons = preload("weapons.gd")
 const LiveGame = preload("live_game.gd")
 
@@ -374,6 +375,8 @@ func _ready() -> void:
 	if not data is Dictionary:
 		push_error("Cannot read the room snapshot: " + folder)
 		return
+	var screen_layout := ScreenLayout.read()
+	UiLook.setup(screen_layout)
 	var game_canvas: Node = self
 	if ProjectSettings.get_setting("workbench_pixel_screen/enabled", false):
 		pixel_screen = PixelScreen.new()
@@ -473,7 +476,6 @@ func _ready() -> void:
 	fight.start(self, data, placed)
 	if weapons != null:
 		weapons.changed.connect(_show_weapon.bind(player_picture, player_file))
-	var screen_layout := ScreenLayout.read()
 	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \
 			or (weapons != null and weapons.all.values().any(func(weapon: Dictionary) -> bool: return weapon.has("magazine"))):
 		if life != null and screen_layout.has("health"):
@@ -501,7 +503,7 @@ func _ready() -> void:
 		ending.name = "RoomEnd"
 		add_child(ending)
 		ending.setup(self, screen_layout)
-	controls = _keys_line()
+	controls = UiLook.shown(_keys_line())
 	var lines: Array[String] = []
 	if not controls.is_empty():
 		lines.append(controls)

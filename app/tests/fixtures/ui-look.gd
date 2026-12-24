@@ -1,0 +1,29 @@
+extends SceneTree
+# Reads the layouts and draws the boxes of cases.json with the game's own code; ui-look.test.ts compares them with the app's.
+
+const Layout = preload("res://addon/screen_layout.gd")
+const UiLook = preload("res://addon/ui_look.gd")
+
+func _init() -> void:
+	var cases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://cases.json"))
+	var result := {"read": [], "boxes": [], "wrapped": [], "sizes": {}}
+	for layout: Dictionary in cases.layouts:
+		result.read.append(not Layout.parse(layout).is_empty())
+	UiLook.setup({"version": 1})
+	result.plain = [UiLook.font == null, UiLook.has("health"), UiLook.has("talk"), UiLook.shown("↑ −1")]
+	var plain := Label.new()
+	result.plain.append(UiLook.style(plain, "text", 2.0))
+	plain.free()
+	UiLook.setup(Layout.read())
+	for box: Dictionary in cases.boxes:
+		var image := UiLook.compose(UiLook._image("basic", box.file), box.slice, Vector2i(box.size[0], box.size[1]))
+		result.boxes.append(Marshalls.raw_to_base64(image.get_data()))
+	for role: String in ["text", "damage", "talk", "end"]:
+		result.sizes[role] = UiLook.px(role)
+	result.ink = UiLook.ink("talk").to_html(false)
+	result.barHeight = UiLook.bar_height("health")
+	result.shown = UiLook.shown("↑ −1")
+	for words: String in cases.words:
+		result.wrapped.append(UiLook.wrapped(words, 16, cases.room))
+	print("UI_LOOK " + JSON.stringify(result))
+	quit()

@@ -1,0 +1,61 @@
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { expect, it } from 'vitest'
+import { installFont } from '../../src/main/maker/screenLook'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
+import { readGameScreen } from '../../src/shared/gameScreen'
+import { inkOver, nineSlice, readUiParts, type UiPicture } from '../../src/shared/screenUi'
+import { requirePrereqs } from '../fixtures/test-prereqs'
+
+const godot = requirePrereqs('godot').godot ?? ''
+const addon = join(__dirname, '../../../godot/addons/workbench_play'), resources = join(__dirname, '../../resources')
+
+// W209: the editor and the game read the same values and draw the same dots.
+it('reads and draws the UI set and the pixel font as the app does, and neither without values', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-ui-look-'))
+  try {
+    mkdirSync(join(root, 'addon'))
+    for (const file of previewScripts) copyFileSync(join(addon, file), join(root, 'addon', file))
+    cpSync(join(resources, 'ui/basic'), join(root, 'assets/ui/basic'), { recursive: true })
+    installFont(root, join(resources, 'fonts'), 'neodgm')
+    copyFileSync(join(__dirname, '../fixtures/ui-look.gd'), join(root, 'test.gd'))
+    writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="UI look test"\n')
+    const parts = readUiParts(JSON.parse(readFileSync(join(resources, 'ui/basic/asset.json'), 'utf8')))!
+    const bar = { at: { left: 8, top: 8 }, style: 'bar', height: 20 }
+    const layout = { version: 1, health: bar, ui: { health: { set: 'basic', part: 'bar' }, talk: { set: 'basic', part: 'dialog' } }, font: { id: 'neodgm', sizes: { damage: 2 } } }
+    const layouts = [layout, { version: 1, health: { at: { left: 8, top: 8 }, style: 'hearts' } }, { version: 1, ui: {} }, { version: 1, ui: { health: { set: 'basic', part: 'window' } } },
+      { version: 1, ui: { talk: { set: '../basic', part: 'dialog' } } }, { version: 1, font: { id: 'neodgm', sizes: { damage: 5 } } }, { version: 1, font: { id: 'neodgm', extra: 1 } },
+      { version: 1, font: { id: 'neodgm', sizes: {} } }, { version: 1, boss: { at: { center: 0, top: 8 }, width: 200, height: 12 } }, { version: 1, health: { ...bar, height: 0 } },
+      { version: 1, minimap: { at: { right: 8, top: 8 }, width: 84, height: 9 } }]
+    const drawn: UiPicture[] = [parts.window!, parts.dialog!, parts.bar!.frame, parts.bar!.fill, { file: parts.button!.normal.file, slice: parts.button!.slice }]
+    const boxes = drawn.flatMap(({ file, slice }) => [[140, 14], [61, 47], [5, 5]].map((size) => ({ file, slice, size: size as [number, number] })))
+    writeFileSync(join(root, 'workbench-screen.json'), JSON.stringify(layout))
+    writeFileSync(join(root, 'cases.json'), JSON.stringify({ layouts, boxes, room: 100, words: ['등불이 꺼지기 전에 레버를 당기세요.', '아주긴낱말하나가한줄보다길때만자릅니다 끝'] }))
+    const run = spawnSync(godot, ['--headless', '--path', root, '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 40_000 })
+    const line = run.stdout.split('\n').find((text) => text.startsWith('UI_LOOK '))
+    expect(line, run.stdout + run.stderr).toBeDefined()
+    expect(run.stderr).not.toContain('SCRIPT ERROR')
+    const game = JSON.parse(line!.slice('UI_LOOK '.length))
+    expect(game.read).toEqual(layouts.map((each) => readGameScreen(each) !== null))
+    expect(game.plain).toEqual([true, false, false, '↑ −1', false])
+    boxes.forEach(({ file, slice, size }, index) => {
+      const source = PNG.sync.read(readFileSync(join(resources, 'ui/basic', file)))
+      const made = new PNG({ width: size[0], height: size[1] })
+      made.data.fill(0)
+      for (const { from, to, size: [w, h] } of nineSlice([source.width, source.height], slice, size)) PNG.bitblt(source, made, ...from, w, h, ...to)
+      expect(game.boxes[index] === made.data.toString('base64'), `${file} ${size}`).toBe(true)
+    })
+    expect(game.sizes).toEqual({ text: 16, damage: 32, talk: 16, end: 32 })
+    const dialog = PNG.sync.read(readFileSync(join(resources, 'ui/basic', parts.dialog!.file)))
+    expect(`#${game.ink}`).toBe(inkOver(dialog.data, [dialog.width, dialog.height], parts.dialog!.slice))
+    expect(game.barHeight).toBe(PNG.sync.read(readFileSync(join(resources, 'ui/basic', parts.bar!.frame.file))).height)
+    expect(game.shown).toBe('▲ -1')
+    expect(game.wrapped[0].split('\n').join(' ')).toBe('등불이 꺼지기 전에 레버를 당기세요.')
+    expect(game.wrapped[0].split('\n').length).toBeGreaterThan(1)
+    expect(game.wrapped[1].replaceAll('\n', '')).toBe('아주긴낱말하나가한줄보다길때만자릅니다 끝')
+    expect(game.wrapped[1].split('\n').length).toBeGreaterThan(2)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})

@@ -302,6 +302,8 @@ func control_hero(room, hero: Sprite2D, asset_file: String) -> void:
 
 게임의 끝은 `map.json`이 정합니다. 출구에 `"end": true`가 있으면 그 문으로 나갈 때, 적이나 보스의 `actors[]` 항목에 `"end": true`가 있으면 그 적이 쓰러지는 동작을 마친 뒤 `room_end.gd` 노드(`ending`)가 끝 화면을 띄웁니다. 갈 방이 정해진 문의 `end`는 쓰지 않습니다. 끝 화면의 「처음부터 다시」는 게임이 시작된 방을 처음 상태로 엽니다. 큰 글은 `workbench-screen.json`의 `"end": {"text": "…"}`(40자까지)이고, 없으면 「끝까지 왔습니다」입니다.
 
+`workbench-screen.json`의 `ui`와 `font`는 게임 화면을 그린 그림과 도트 글꼴로 바꿉니다. 둘 다 없으면 화면은 예전 모습 그대로입니다. `ui`는 자리마다 쓸 그림을 적습니다. 예를 들어 `"ui": {"health": {"set": "basic", "part": "bar"}}`는 `assets/ui/basic/asset.json`의 막대로 체력을 그립니다. 자리는 `health`, `boss`(막대), `minimap`, `end`(창이나 대화 상자), `talk`(대화 상자나 창), `again`(단추)입니다. `font`는 `{"id": "neodgm", "sizes": {"damage": 2}}`처럼 `assets/fonts/<id>/font.json`의 글꼴과, 글자 종류(`text`, `damage`, `talk`, `end`)마다 처음 크기의 몇 배로 쓸지(1–4)를 적습니다. 배수를 적지 않으면 예전 글자 크기에 가까운 정수 배를 씁니다. 도트 글꼴을 쓰면 대사는 띄어쓰기에서만 줄을 바꿉니다. 그리는 코드는 `ui_look.gd`입니다. 게임을 내보내도 글꼴 조건 글이 남도록 `font.json`에도 조건 글 전문을 넣습니다.
+
 끝 화면을 직접 만들려면 방 장면의 `ending.ended` 신호를 받아 `ending.screen.hide()`로 기본 화면을 감추고, 다시 시작할 때 `ending.start_over()`를 부릅니다. 이때 게임이 멈춰 있으므로 직접 만든 화면의 `process_mode`는 `PROCESS_MODE_ALWAYS`로 둡니다.
 
 싸움이 주인공을 맞히면 그 피해를 넘깁니다. 위에서 보는 방이나 쿼터뷰 방의 싸움도 같은 방법으로 잇습니다.

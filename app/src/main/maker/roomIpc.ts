@@ -15,6 +15,7 @@ import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { playAddonDir } from '../gym/addonFiles'
 import { gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
+import { installFont, installUiSet, readScreenLook } from './screenLook'
 import { cutDoorReturns, editGameMap, readGameMap, settleRoomPlaces, stepDoorReturns } from './gameMap'
 import { changePlayer, stepPlayerChange } from './playerChange'
 import { makePlannedRooms } from './plannedRooms'
@@ -165,6 +166,10 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('gameScreenSave', (gameId, layout) => saveGameScreenLayout(getGame(gameId).path, layout))
   handle('gameScreenIcons', (gameId) => gameScreenIcons(getGame(gameId).path))
   handle('gameScreenIcon', (gameId, path) => gameScreenIcon(getGame(gameId).path, path))
+  const basicUi = join(app.getAppPath(), 'resources/ui/basic')
+  handle('gameScreenLook', (gameId) => readScreenLook(getGame(gameId), basicUi))
+  handle('gameScreenUiInstall', (gameId, key) => installUiSet(getGame(gameId), basicUi, key))
+  handle('gameScreenFontInstall', (gameId, id) => installFont(getGame(gameId).path, join(app.getAppPath(), 'resources/fonts'), id))
   handle('makerMap', (gameId) => readGameMap(...mapOf(gameId)))
   handle('roomKeyItems', (gameId) => roomKeyItems(getGame(gameId).path))
   handle('makerMapEdit', (gameId, edit) => {

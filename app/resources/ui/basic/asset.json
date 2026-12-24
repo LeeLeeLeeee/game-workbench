@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "kind": "ui",
+  "palette": {
+    "file": null,
+    "colors": [
+      "#1a1423",
+      "#4a3b52",
+      "#7d6272",
+      "#b89a83",
+      "#f0dcb0",
+      "#2c2438",
+      "#211a2c",
+      "#d9a441",
+      "#8c2740",
+      "#d14a4a",
+      "#f59a74"
+    ]
+  },
+  "parts": {
+    "window": {
+      "file": "window.png",
+      "slice": [
+        7,
+        7,
+        7,
+        7
+      ]
+    },
+    "dialog": {
+      "file": "dialog.png",
+      "slice": [
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    "bar": {
+      "frame": {
+        "file": "bar-frame.png",
+        "slice": [
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      "fill": {
+        "file": "bar-fill.png",
+        "slice": [
+          3,
+          2,
+          1,
+          2
+        ]
+      },
+      "inset": [
+        3,
+        2,
+        3,
+        2
+      ]
+    },
+    "button": {
+      "normal": {
+        "file": "button-normal.png"
+      },
+      "hover": {
+        "file": "button-hover.png"
+      },
+      "pressed": {
+        "file": "button-pressed.png"
+      },
+      "slice": [
+        5,
+        5,
+        5,
+        6
+      ]
+    }
+  }
+}

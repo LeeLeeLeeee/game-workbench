@@ -1,4 +1,5 @@
 import type { GameScreen } from '../gameScreen'
+import type { GameScreenLook } from '../screenUi'
 import type { GameMap, GameMapEdit, GameMapResult } from '../maker/gameMap'
 import type { GameGenre } from '../gameGenre'
 import type { AssetRegistrationMetadata, AssetRole } from './assets'
@@ -212,6 +213,12 @@ export interface MakerApi extends RoomDoodleApi {
   gameScreenSave(gameId: string, layout: GameScreen): Promise<void>
   gameScreenIcons(gameId: string): Promise<{ path: string; title: string }[]>
   gameScreenIcon(gameId: string, path: string): Promise<string | null>
+  /** The UI sets the game screen can use, in the game or not yet. */
+  gameScreenLook(gameId: string): Promise<GameScreenLook>
+  /** Copies a set into the game when it is not there yet and says its folder under assets/ui. */
+  gameScreenUiInstall(gameId: string, key: string): Promise<string>
+  /** Copies a pixel font of the app and its licence into the game. */
+  gameScreenFontInstall(gameId: string, id: string): Promise<void>
   /** 「Godot에서 해 보기」: saves a version when the working room is not one yet, and makes that version's scene. */
   /** 「해 보기」 (K1): puts every changed room in, then `scene` is what to open. `skip`: rooms the user left out. */
   /** 게임 지도: reading writes no file. */

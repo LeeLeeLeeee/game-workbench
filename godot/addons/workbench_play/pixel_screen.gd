@@ -4,6 +4,7 @@ extends Node
 ## The usual screen: hearts and text are drawn once their usual size for each of these a screen holds (hud_units).
 const BASE := Vector2i(480, 270)
 const MARGIN := 8.0
+const UiLook = preload("ui_look.gd")
 ## Reads workbench_pixel_screen/own_size, so a screen of BASE twice over or more can be the game's own.
 const OWN_SCREEN_API := 1
 
@@ -67,6 +68,8 @@ func _fit() -> void:
 
 func style(label: Label) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if UiLook.style(label, "text", _scale):
+		return
 	label.add_theme_font_size_override("font_size", 11 * _scale)
 	label.add_theme_constant_override("outline_size", 2 * _scale)
 	label.add_theme_color_override("font_outline_color", Color("#14171e"))
@@ -81,6 +84,8 @@ static func hud_units(viewport: Viewport) -> int:
 
 ## At the usual size the text keeps the game's own theme; `zoom` is how far a camera already enlarges it.
 static func size_text(label: Label, hud: int, zoom := 1.0) -> void:
+	if UiLook.style(label, "text", hud / zoom):
+		return
 	label.remove_theme_font_size_override("font_size")
 	var wanted := roundi(11 * hud / zoom)
 	if hud > 1 and wanted > label.get_theme_font_size("font_size"):
