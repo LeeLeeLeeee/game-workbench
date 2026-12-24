@@ -72,3 +72,31 @@
 /* A hidden tab panel stays hidden though its class shows it as a column. */
 .combat-under[hidden] { display: none; }
 .combat-problem { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+/* 맵에서 싸워 보기: a recorded fight against the values now. */
+.fight-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: none; }
+.fight-bar input { width: 160px; }
+.arena-replay .combat-stage[data-side] { gap: 4px; }
+.sk-stage-col .combat-stage[data-side] .arena-stage-paint { width: min(50cqw - 2px, 100cqh * var(--arena-ratio, 1.5)); }
+.fight-side { position: absolute; left: 6px; bottom: 6px; padding: 0 6px; border-radius: 5px; background: #000b; font-size: 12px; line-height: 20px; pointer-events: none; }
+.fight-reach-text { margin-top: 14px; }
+.fight-grip::before { background: #76e3ff; }
+.fight-under { display: flex; flex-direction: column; gap: 4px; }
+.fight-under > p { margin: 0; }
+.fight-row { flex-wrap: wrap; }
+.fight-sum { font-size: 12px; }
+[data-side='past'] { --side: #6db4ff; }
+[data-side='now'] { --side: #ff8b98; }
+.fight-side b, .fight-under b[data-side], .fight-lane > b { color: var(--side); }
+.fight-damage { display: flex; align-items: center; }
+.fight-lanes { position: relative; display: flex; flex-direction: column; gap: 3px; touch-action: none; cursor: pointer; user-select: none; }
+.fight-lane { display: flex; height: 20px; font-size: 11px; line-height: 20px; }
+.fight-lane > b { flex: none; width: 40px; }
+.fight-lane > div { position: relative; flex: 1; overflow: hidden; border-radius: 4px; background: #14181d; }
+.fight-lane span { position: absolute; top: 0; bottom: 0; box-sizing: border-box; padding-left: 4px; overflow: hidden; white-space: nowrap; }
+.fight-walk { background: #262c33; color: var(--fog); }
+.fight-cast { background: #3d444d; }
+.fight-lane i { position: absolute; top: 0; bottom: 0; border-left: 3px solid var(--side); padding-left: 3px; color: var(--side); font-style: normal; font-weight: 600; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.fight-marks { position: absolute; inset: 0 0 0 40px; pointer-events: none; }
+.fight-changed { position: absolute; top: 0; bottom: 0; right: 0; border-left: 2px solid #f2c94c; background: #f2c94c1f; }
+.fight-now { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--white, #fff); }

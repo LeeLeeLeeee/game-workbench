@@ -1,6 +1,6 @@
 import type { WeaponItem } from '../../shared/types'
 import type { CharacterRow } from '../../shared/types'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CombatCheck, CombatPrepareResult, CombatRunInput, CombatRunResult, CombatScene, Expectation, SkillCase } from '../../shared/combat'
 import type { SkillAgentReport } from '../../shared/gymAgent'
 import { canonical, type PlayBundle } from '../../shared/playAssets'
@@ -9,6 +9,9 @@ import type { CharacterView } from '../../shared/types'
 import { errorText } from '../input'
 import { Button, Spinner } from '../ui'
 import { ArenaReplay } from './ArenaReplay'
+import { fightSeconds, FightView, recordedFight, type FightEdit, type FightNow } from './FightView'
+import type { Fights } from './useFights'
+import type { ArenaScene } from '../../shared/arena'
 import { eventName } from './combatPlayback'
 import { SkillGamePreparation, usePlayConnection } from './PlayConnection'
 import { useSessionSlot } from '../wb/SessionMemoryContext'
@@ -415,7 +418,9 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
 }
 
 /** 맵에서 싸워 보기: the skill on a map with three targets, and the same scene opened in Godot to play by hand. */
-export function MapView({ gameId, named, bundle, attacker, target, targetName, map, prop, item, scene, playhead, sheets, ready, onOpenSettings, onCombat }: ViewProps & { named: NamedStatuses; map: CharacterView | null; prop: CharacterView | null; item?: WeaponItem | null }) {
+export function MapView({ gameId, named, bundle, attacker, target, targetName, map, prop, item, scene, playhead, sheets, ready, onOpenSettings, onCombat, fights = null, now, fightAttacker = null, fightTarget = null, edits = null, undo }: ViewProps & { named: NamedStatuses; map: CharacterView | null; prop: CharacterView | null; item?: WeaponItem | null
+  /** Recording here, and the recorded fights; without it the tab only plays the scene. */
+  fights?: Fights | null; now: FightNow; fightAttacker?: CharacterView | null; fightTarget?: CharacterView | null; edits?: FightEdit | null; undo?: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const arena = scene.arena
@@ -427,10 +432,21 @@ export function MapView({ gameId, named, bundle, attacker, target, targetName, m
     } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
   }
   if (!arena) return <p className="sk-meta">맵 전투 장면 없음</p>
+  const chosen = fights?.chosen ?? null
+  const record = (recorded: ArenaScene, from: CombatScene, by: FightNow, hit: CharacterView): void => {
+    const fight = recordedFight(recorded, from, by, hit, `${hit.displayName ?? hit.name} 싸움`)
+    if (fight) fights?.record(fight)
+  }
   return <div className="sk-view sk-map-view">
     {ready === false && <GodotGuide onOpenSettings={onOpenSettings} />}
     {item && <p className="sk-meta">{attacker?.displayName ?? bundle.skill.character} · 들고 있는 무기: {item.displayName ?? item.name}</p>}
-    <ArenaReplay gameId={gameId} named={named} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} prop={prop} playhead={playhead} effectSheets={sheets} inspect quiet effectRows />
+    {fights && <FightBar fights={fights} undo={chosen && undo} />}
+    {chosen ? now.attacker && fightAttacker && fightTarget
+      ? <FightView key={chosen.id ?? 'new'} gameId={gameId} fight={chosen} now={{ ...now, attacker: now.attacker }} recorded={fightAttacker} target={fightTarget} map={map} prop={prop} playhead={playhead} sheets={sheets} edits={edits}
+        onRecord={(recorded) => record(recorded, chosen.scene, now, fightTarget)} />
+      : <p className="sk-meta" role="status">캐릭터 읽는 중…</p>
+      : <ArenaReplay gameId={gameId} named={named} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} prop={prop} playhead={playhead} effectSheets={sheets} inspect quiet effectRows
+        onRecord={fights && attacker && target ? (recorded) => record(recorded, scene, { ...now, bundle, named, item: item ?? null, attacker }, target) : undefined} stopWord="조작 끝내기" />}
     <div className="sk-row">
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기</Button>}
       <span className="fx-grow" />
@@ -438,4 +454,25 @@ export function MapView({ gameId, named, bundle, attacker, target, targetName, m
     </div>
     {message && <p role="status" className="sk-meta">{message}</p>}
   </div>
+}
+
+/** The recorded fights to pick from; one just recorded gets its name here. */
+function FightBar({ fights, undo }: { fights: Fights; undo: ReactNode }) {
+  const [name, setName] = useState('')
+  const { draft, saved, chosen } = fights
+  useEffect(() => { if (draft) setName(draft.name) }, [draft])
+  return <>
+    {draft && <form className="fight-bar" onSubmit={(event) => { event.preventDefault(); if (name.trim()) void fights.save(name) }}>
+      <label className="sk-inline">방금 한 싸움 <input aria-label="싸움 이름" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} /></label>
+      <Button type="submit" disabled={fights.busy || !name.trim()}>저장</Button><Button variant="text" disabled={fights.busy} onClick={() => fights.choose(null)}>버리기</Button>
+      <span className="sk-meta">저장하지 않으면 이 화면을 떠날 때 사라집니다</span><span className="fx-grow" />{undo}
+    </form>}
+    {!draft && saved.length > 0 && <div className="fight-bar"><span className="sk-meta">저장한 싸움</span>
+      <div className="sk-seg" role="group" aria-label="저장한 싸움">
+        <button type="button" aria-pressed={!chosen} onClick={() => fights.choose(null)}>기본 장면</button>
+        {saved.map((fight) => <button key={fight.id} type="button" aria-pressed={chosen === fight} onClick={() => fights.choose(fight.id)}>{fight.name} · {fightSeconds(fight)}</button>)}
+      </div><span className="fx-grow" />{undo}</div>}
+    {(fights.problem || fights.error) && <p role="alert" className="sk-problem">{fights.problem || `저장한 싸움 읽기 실패 · ${fights.error}`}</p>}
+    {fights.problems.length > 0 && <p role="alert" className="sk-problem">읽지 못한 싸움 기록: {fights.problems.join(', ')}</p>}
+  </>
 }
