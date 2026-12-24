@@ -179,3 +179,27 @@
 .cs-stage[data-compact] .cs-space { width: 140px; }
 .cs-stage[data-compact] .cs-skills > div { max-height: 113px; }
 .cs-stage[data-compact] .cs-weapons { top: 110px; }
+
+/* 뛰어 보기: the room fills the stage, and only the jump and the speed are set there (JumpTry). */
+.cs-stage .cs-try { left: 116px; }
+.cs-stage .cs-try[aria-pressed='true'] { border-color: var(--pick); background: #1d382b; }
+.cs-stage[data-jumping] { --row: calc(var(--floor) + 44px + var(--fit-row)); }
+.cs-stage[data-jumping] :is(.cs-hp, .cs-other, .cs-body, .cs-grip, .cs-model-tag, .cs-weapons, .cs-faces) { display: none; }
+.cs-grip-jump { position: absolute; z-index: 8; width: 36px; height: 36px; margin: -18px 0 0 -18px; padding: 0; border: 0; background: none; }
+.cs-grip-jump::before { content: ''; position: absolute; inset: 9px; border: 2px solid #000; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--white); }
+.cs-grip-jump:is(:hover, :focus-visible)::before { inset: 7px; }
+.cs-jump-chip { position: absolute; z-index: 7; display: flex; border-radius: 5px; background: #000d; transform: translate(-50%, -50%); }
+.cs-jump-chip .cs-num { background: none; font-weight: 600; }
+.cs-jump { align-items: center; gap: 18px; padding: 10px 14px; }
+.cs-jump > div { display: flex; gap: 6px; }
+.cs-start { width: 72px; padding: 4px 2px; border: 1px solid var(--iron); border-radius: 8px; background: #0c0c0c; font-size: 12px !important; line-height: 17px; cursor: pointer; }
+.cs-start svg { display: block; margin: auto; }
+.cs-start[aria-pressed='true'] { border-color: var(--white); background: var(--graphite); }
+.cs-ease { display: grid; border: 1px solid var(--iron); border-radius: 8px; background: #0c0c0c; overflow: hidden; }
+.cs-ease[data-on] { border-color: var(--c); }
+.cs-ease button { height: 28px; padding: 0 10px; border: 0; background: none; font-size: 12px; text-align: left; white-space: nowrap; cursor: pointer; }
+.cs-ease button:first-child::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 7px; border: 2px solid var(--c); border-radius: 3px; vertical-align: -1px; }
+.cs-ease[data-on] button:first-child::before { background: var(--c); }
+.cs-ease button + button { border-top: 1px solid var(--graphite); color: var(--fog); }
+.cs-ease button:hover { background: var(--graphite); }
+.cs-ease button:focus-visible { outline-offset: -2px; }

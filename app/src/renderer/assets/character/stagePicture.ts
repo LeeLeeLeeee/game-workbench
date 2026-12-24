@@ -1,4 +1,4 @@
-import type { CharacterPart, CharacterState } from '../../../shared/characterSettings'
+import type { CharacterPart, CharacterRoomGround, CharacterState } from '../../../shared/characterSettings'
 import { COMBAT_FLOOR } from '../../../shared/play/types'
 import { frameAt } from '../../../shared/play/combatPrimitives'
 import { deliveryOf } from '../../../shared/arena'
@@ -46,7 +46,7 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
 }
 
 /** A room of the game behind the stage. Its floor line meets the stage's under `home`; the fight does not know its walls. */
-export interface Backdrop { bitmap: ImageBitmap; at: [number, number]; edge: Rgb }
+export interface Backdrop { bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
 export type Rgb = [number, number, number]
 
 const NIGHT: Rgb = [11, 15, 21]
