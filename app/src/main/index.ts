@@ -10,7 +10,7 @@ import { defaultTargets } from './targets'
 import { registerAssetsIpc } from './assets/ipc'
 import { configLoadWarning, loadConfig, registerConfigIpc } from './config'
 import { setWorkArea } from './infra/gameWindow'
-import { createContext, handle } from './context'
+import { createContext, handle, onWritten } from './context'
 import { parseOpenRequest, readOpenRequest, resolveOpenRequest } from './openRequest'
 import { EVENTS } from '../shared/ipc'
 import { FLUSH_SAVES_MS } from '../shared/openRequest'
@@ -19,7 +19,7 @@ import { enableGym } from './gym/playConnection'
 import { registerMakerIpc } from './maker/ipc'
 import { registerRoomIpc } from './maker/roomIpc'
 import { onRoomRuntimeBackup, roomRuntimeBackupDetail } from './maker/roomRuntime'
-import { startWatchers, watchGame } from './watch'
+import { lookNow, startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
 import { registerAixelIpc } from './aixel/ipc'
 import { quietWindow } from './quietWindow'
@@ -183,6 +183,7 @@ app.whenReady().then(() => {
     return resolveOpenRequest(request, config.games, openGameId ?? config.last.gameId)
   })
   startWatchers(ctx)
+  onWritten(lookNow)
   setWorkArea(() => {
     const { workAreaSize: { width, height }, scaleFactor } = screen.getPrimaryDisplay()
     return { width: width * scaleFactor, height: height * scaleFactor }
