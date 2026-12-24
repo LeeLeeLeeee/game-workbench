@@ -81,10 +81,12 @@ test('planned rooms are confirmed over the game map, then made with their doors'
 
   await send(ask([{ piece: 'c', name: '종탑', at: [1400, 0] }, { piece: 'd', name: '지하', at: [1400, 500] }], [{ a: 'a', b: 'b' }, { a: 'b', b: 'c' }, { a: 'b', b: 'd' }]))
   await expect(dialog.getByRole('region', { name: '문만 이을 방' }).getByRole('listitem')).toHaveCount(2)
+  await expect(dialog.getByRole('region', { name: '이을 문' }).getByRole('listitem')).toHaveText(['촛불 복도 ↔ 종탑'])
+  await expect(dialog.getByRole('region', { name: '직접 놓아야 할 문' }).getByRole('listitem')).toHaveText(['촛불 복도 ↔ 지하'])
   await expect(dialog.getByText('이미 이어진 문 1개는 그대로 둡니다.')).toBeVisible()
   await page.screenshot({ path: join(SHOTS, 'planned-rooms.png') })
   await dialog.getByRole('button', { name: '방 만들기' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: '「촛불 복도」 ↔ 「지하」 문은 놓을 자리가 없어' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: '문 1개는 놓을 자리가 없어 만들지 않았습니다. 방을 열어 직접 놓으세요: 촛불 복도 ↔ 지하' })).toBeVisible()
   expect(JSON.parse(readFileSync(join(folder, '.workbench', 'planned.json'), 'utf8')).rooms).toEqual({ a: 'room', b: 'room_2', c: 'room_3', d: 'room_4' })
   await expect(page.getByText('방 4개', { exact: true })).toBeVisible()
   await page.getByRole('toolbar', { name: '지도 도구' }).getByRole('button', { name: '맞춤' }).click()

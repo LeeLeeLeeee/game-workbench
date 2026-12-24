@@ -8,7 +8,7 @@ import './start.css'
 export function PlannedRoomsDialog({ planned, onMade, onClose }: {
   planned: PlannedRooms; onMade: (result: Exclude<PlannedRoomsResult, { problem: string }>) => void; onClose: () => void
 }) {
-  const { game, request, make, join, doors, joined } = planned
+  const { game, request, make, join, doors, byHand, joined } = planned
   const ref = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -44,8 +44,13 @@ export function PlannedRoomsDialog({ planned, onMade, onClose }: {
         <h3>이을 문 {doors.length}</h3>
         <ul>{doors.map(({ a, b }) => <li key={`${a} ${b}`}>{names.get(a)} ↔ {names.get(b)}</li>)}</ul>
       </section>}
+      {byHand.length > 0 && <section aria-label="직접 놓아야 할 문">
+        <h3>직접 놓아야 할 문 {byHand.length}</h3>
+        <ul>{byHand.map(({ a, b }) => <li key={`${a} ${b}`}>{names.get(a)} ↔ {names.get(b)}</li>)}</ul>
+        <p className="field-help">방에 놓을 자리가 없어 만들지 않습니다. 만든 뒤 방을 열어 직접 놓으세요.</p>
+      </section>}
     </div>
-    <p className="field-help">{joined > 0 && `이미 이어진 문 ${joined}개는 그대로 둡니다. `}문의 자리는 방의 모양에 맞춰 정하고, 놓을 자리가 없는 문은 만들지 않고 알립니다.</p>
+    <p className="field-help">{joined > 0 && `이미 이어진 문 ${joined}개는 그대로 둡니다. `}문의 자리는 방의 모양에 맞춰 정합니다.</p>
     {problem && <p role="alert">{problem}</p>}
     <div className="settings-foot">
       <Button disabled={busy} onClick={onClose}>취소</Button>

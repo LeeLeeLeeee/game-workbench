@@ -40,6 +40,8 @@ export interface PlannedRooms {
   /** Rooms the game has already: only doors are added. */
   join: { piece: string; name: string; room: string }[]
   doors: { a: string; b: string }[]
+  /** Doors that find no place in the rooms as they are: the person puts these in the room. */
+  byHand: { a: string; b: string }[]
   /** Doors asked for between rooms that already lead to each other. */
   joined: number
 }

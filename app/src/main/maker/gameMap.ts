@@ -440,25 +440,25 @@ function planDoor(ground: DoorGround, side: Side): { id: string } | { cell: Poin
   return cell && !taken && apart(cell) ? { cell } : null
 }
 
-/** What a set of new rooms brings to the map: where they stand, the room the game starts in and the doors asked for, all in one step to undo.
- * Doors a room has stay as they are. Answers with how many doors were joined and what could not be done. */
-export function addRoomsToMap(game: string, screen: Point, { made, places, start, doors }: {
-  made: readonly string[]; places: Record<string, Point>; start?: string; doors: readonly (readonly [string, string])[]
-}): { doors: number; notes: string[] } {
-  const map = readGameMap(game, screen)
-  const notes: string[] = []
-  const sizes = new Map(map.rooms.map(({ name, size }) => [name, size]))
-  const at = arrangeRooms({ ...map, rooms: map.rooms.filter(({ name }) => !made.includes(name)) })
-  for (const [name, wanted] of Object.entries(places)) {
-    const size = sizes.get(name)!
+type DoorPair = readonly [string, string]
+/** A room about to be made. `layout` is given while it has no folder yet. */
+export interface AddedRoom { name: string; size: Point; at?: Point; layout?: RoomPlacement }
+
+/** Where new rooms go on the map and where the doors asked for go. `left`: the doors that find no place. Writes nothing, so what is shown
+ * before the rooms are made is what is made. */
+export function planAddedRooms(game: string, map: GameMap, added: readonly AddedRoom[], doors: readonly DoorPair[]) {
+  const names = new Set(added.map(({ name }) => name))
+  const sizes = new Map([...map.rooms, ...added].map(({ name, size }) => [name, size]))
+  const at = arrangeRooms({ ...map, rooms: map.rooms.filter(({ name }) => !names.has(name)) })
+  for (const { name, size, at: wanted } of added) {
+    if (!wanted) continue
     const others = Object.entries(at).map(([other, place]) => ({ at: place, size: sizes.get(other)! }))
     const covered = others.some((other) => [0, 1].every((axis) => wanted[axis] < other.at[axis] + other.size[axis] && other.at[axis] < wanted[axis] + size[axis]))
     at[name] = covered ? freePlace(wanted, size, others) : wanted
   }
 
-  const layouts = new Map(mapRooms(game).map(({ name, layout }) => [name, layout && structuredClone(layout)]))
-  const reserved = new Map([...new Set(doors.flat())].map((name) => [name, incomingRoomLinks(game, name).map(({ to }) => to)]))
-  const titleOf = (name: string) => map.rooms.find((room) => room.name === name)?.title ?? name
+  const layouts = new Map([...mapRooms(game), ...added.filter(({ layout }) => layout)].map(({ name, layout }) => [name, layout && structuredClone(layout)]))
+  const reserved = new Map(map.rooms.map(({ name }) => [name, doors.some((pair) => pair.includes(name)) ? incomingRoomLinks(game, name).map(({ to }) => to) : []]))
   const changes = new Map<string, { cell?: Point; id: string; link: RoomExitLink }[]>()
   /** The side of `from` that faces `to`. */
   const facing = (from: string, to: string, first: boolean): Side => {
@@ -483,10 +483,10 @@ export function addRoomsToMap(game: string, screen: Point, { made, places, start
       return null
     })
     if (!picked[0] || !picked[1]) return false
-    const ids = picked.map((end, index) => 'id' in end!.door ? end!.door.id : addDoor(end!.ground, end!.door.cell, reserved.get(ends[index][0])!))
+    const ids = picked.map((end, index) => 'id' in end!.door ? end!.door.id : addDoor(end!.ground, end!.door.cell, reserved.get(ends[index][0]) ?? []))
     ends.forEach(([from, to], index) => {
       const { ground, door } = picked[index]!
-      const link = { room: to, exit: ids[1 - index], roomTitle: titleOf(to) }
+      const link = { room: to, exit: ids[1 - index] }
       addWay(ground.exits.find(({ id }) => id === ids[index])!, link)
       changes.set(from, [...changes.get(from) ?? [], { ...('cell' in door && { cell: door.cell }), id: ids[index], link }])
     })
@@ -494,25 +494,29 @@ export function addRoomsToMap(game: string, screen: Point, { made, places, start
   }
   // Doors that fit on the sides facing each other come first; the rest take what is left.
   const left = doors.filter(([a, b]) => !join(a, b, false)).filter(([a, b]) => !join(a, b, true))
-  for (const [a, b] of left) {
-    const making = [a, b].find((name) => !layouts.get(name))
-    notes.push(making ? `「${titleOf(making)}」은(는) 배치가 아직 없어 「${titleOf(a)}」 ↔ 「${titleOf(b)}」 문을 잇지 못했습니다.`
-      : `「${titleOf(a)}」 ↔ 「${titleOf(b)}」 문은 놓을 자리가 없어 만들지 않았습니다.`)
-  }
+  return { at, changes, left }
+}
 
+/** What a set of new rooms brings to the map: where they stand, the room the game starts in and the doors asked for, all in one step to undo.
+ * Doors a room has stay as they are. `problem`: why the places could not be kept. */
+export function addRoomsToMap(game: string, screen: Point, { made, start, doors }: {
+  made: readonly { name: string; at?: Point }[]; start?: string; doors: readonly DoorPair[]
+}): { left: DoorPair[]; problem?: string } {
+  const map = readGameMap(game, screen)
+  const titleOf = (name: string) => map.rooms.find((room) => room.name === name)?.title ?? name
+  const { at, changes, left } = planAddedRooms(game, map, made.map((room) => ({ ...room, size: map.rooms.find(({ name }) => name === room.name)!.size })), doors)
   const written: Change = []
   try {
     for (const [name, added] of changes) {
       const done = editMapRoom(game, name, (placement) => {
         for (const { cell, id, link } of added) {
           if (cell) placement.exits.push({ id, cell, ...(placement.view === 'side' && { tall: true as const }) })
-          addWay(doorOf(placement, id), link)
+          addWay(doorOf(placement, id), { ...link, roomTitle: titleOf(link.room) })
         }
       })
       if (done) written.push(done)
     }
-    if (map.problem) notes.push(map.problem)
-    else {
+    if (!map.problem) {
       const saved = readSaved(game)
       written.push(...writeSaved(game, { ...saved, rooms: { ...saved.rooms, ...at }, ...(start !== undefined && { start }) }))
     }
@@ -521,5 +525,5 @@ export function addRoomsToMap(game: string, screen: Point, { made, places, start
     throw error
   }
   if (written.length) history.set(game, { undo: [...historyOf(game).undo, written].slice(-50), redo: [] })
-  return { doors: doors.length - left.length, notes }
+  return { left, ...(map.problem && { problem: map.problem }) }
 }

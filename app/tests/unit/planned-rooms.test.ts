@@ -111,9 +111,21 @@ it('makes nothing when a linked room is gone, the plan is another or the mark ca
 it('leaves out a side room door that has no place, and says so', () => {
   const hub = ask([{ piece: 'h', name: '광장', at: [0, 0] }, ...['b', 'c', 'd'].map((piece, index) => ({ piece, name: `방 ${piece}`, at: [700, index * 500] as [number, number] }))],
     [['h', 'b'], ['h', 'c'], ['h', 'd']])
-  const result = make(hub)
-  expect(result).toMatchObject({ made: 4, doors: 2, notes: [expect.stringContaining('놓을 자리가 없어')] })
+  const before = readdirSync(game, { recursive: true })
+  expect(sortPlannedRooms(entry, hub)).toMatchObject({ doors: [{ a: 'h', b: 'b' }, { a: 'h', b: 'c' }], byHand: [{ a: 'h', b: 'd' }] })
+  expect(readdirSync(game, { recursive: true })).toEqual(before)
+  expect(make(hub)).toEqual({ made: 4, doors: 2, notes: ['문 1개는 놓을 자리가 없어 만들지 않았습니다. 방을 열어 직접 놓으세요: 광장 ↔ 방 d'] })
   expect(doors('room').map(({ at }) => at[0]).sort((a, b) => a - b)).toEqual([8, 472])
+  // Asked again, only the door without a place is left: there is nothing to press for.
+  expect(sortPlannedRooms(entry, hub)).toEqual({ problem: expect.stringMatching(/이미 모두 있습니다.*광장 ↔ 방 d/) })
+})
+
+it('tells of several doors without a place in one line', () => {
+  const pieces = Array.from({ length: 9 }, (_, index) => `p${index}`)
+  const hub = ask([{ piece: 'h', name: '광장' }, ...pieces.map((piece) => ({ piece, name: piece }))], pieces.map((piece) => ['h', piece]))
+  const sorted = sortPlannedRooms(entry, hub)
+  expect(sorted).toMatchObject({ doors: { length: 2 }, byHand: { length: 7 } })
+  expect(make(hub)).toMatchObject({ doors: 2, notes: [expect.stringMatching(/^문 7개는 .* 외 2개$/)] })
 })
 
 it('puts doors of rooms seen from above on the wall that faces the other room, apart from each other', () => {

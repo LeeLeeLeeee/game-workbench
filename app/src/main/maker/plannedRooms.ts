@@ -7,9 +7,9 @@ import type { Point } from '../../shared/maker/projection'
 import type { NewRoomsRequest, PlannedRooms, PlannedRoomsResult } from '../../shared/openRequest'
 import { readPlanned, writePlanned, type Planned } from '../planned'
 import { getGameMake, productionAssetDir, productionSettings } from '../productionFiles'
-import { addRoomsToMap, readGameMap } from './gameMap'
+import { addRoomsToMap, planAddedRooms, readGameMap } from './gameMap'
 import { gameScreen } from './projectScreen'
-import { createBlankRoom } from './roomEditor'
+import { blankRoomLayout, createBlankRoom } from './roomEditor'
 import { startSceneOf } from './roomMainScene'
 
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error)
@@ -18,6 +18,12 @@ const errorMessage = (error: unknown): string => error instanceof Error ? error.
 function roomFormat(entry: GameEntry, size?: Point) {
   const { view, tileSize = DEFAULT_TILE_SIZE } = getGameMake(productionSettings(entry.path))
   return { view, tileSize, size: screenRoomSize(view, tileSize, size ?? gameScreen(entry)) ?? [32, 24] as Point }
+}
+
+/** One line for all of them; a long list names the first few. */
+function byHandNote(doors: PlannedRooms['byHand'], names: ReadonlyMap<string, string>): string {
+  const shown = doors.slice(0, 5).map(({ a, b }) => `${names.get(a)} ↔ ${names.get(b)}`).join(', ')
+  return `문 ${doors.length}개는 놓을 자리가 없어 만들지 않았습니다. 방을 열어 직접 놓으세요: ${shown}${doors.length > 5 ? ` 외 ${doors.length - 5}개` : ''}`
 }
 
 export function sortPlannedRooms(entry: GameEntry, request: NewRoomsRequest): PlannedRooms | { problem: string } {
@@ -47,9 +53,23 @@ export function sortPlannedRooms(entry: GameEntry, request: NewRoomsRequest): Pl
   }
   const asked = request.doors.filter(({ a, b }, index) =>
     request.doors.findIndex((door) => (door.a === a && door.b === b) || (door.a === b && door.b === a)) === index)
-  const doors = asked.filter(({ a, b }) => !leads(a, b) && !leads(b, a))
-  if (!make.length && !doors.length) return { problem: `요청한 방과 문이 「${game}」에 이미 모두 있습니다.` }
-  return { screen: 'new-rooms', gameId: entry.id, game, request, make, join, doors, joined: asked.length - doors.length }
+  const open = asked.filter(({ a, b }) => !leads(a, b) && !leads(b, a))
+  if (!make.length && !open.length) return { problem: `요청한 방과 문이 「${game}」에 이미 모두 있습니다.` }
+
+  // A name no room folder can have, until the room is made.
+  const nameOf = (piece: string) => folder.get(piece) ?? `new:${piece}`
+  const sent = new Map(request.rooms.map((room) => [room.piece, room]))
+  const added = make.map(({ piece, size }) => {
+    const { at, size: asked } = sent.get(piece)!
+    return { name: nameOf(piece), size, at, layout: blankRoomLayout(entry.path, roomFormat(entry, asked), null) }
+  })
+  const pairs = open.map(({ a, b }) => [nameOf(a), nameOf(b)] as const)
+  const { left } = planAddedRooms(entry.path, map, added, pairs)
+  const byHand = open.filter((_, index) => left.includes(pairs[index]))
+  const doors = open.filter((door) => !byHand.includes(door))
+  const names = new Map([...make, ...join].map(({ piece, name }) => [piece, name]))
+  if (!make.length && !doors.length) return { problem: `요청한 방은 「${game}」에 이미 모두 있습니다. ${byHandNote(byHand, names)}` }
+  return { screen: 'new-rooms', gameId: entry.id, game, request, make, join, doors, byHand, joined: asked.length - open.length }
 }
 
 /** All the missing rooms or none; a door that finds no place is left out with a note. */
@@ -72,13 +92,15 @@ export function makePlannedRooms(entry: GameEntry, request: NewRoomsRequest): Pl
       writePlanned(entry.path, { version: 1, plan: request.plan.id, rooms: { ...readPlanned(entry.path)?.rooms, ...marks } })
     }
     const start = sorted.make.find((room) => room.start)
-    const result = addRoomsToMap(entry.path, gameScreen(entry), {
-      made,
-      places: Object.fromEntries(sorted.make.flatMap(({ piece }) => { const at = asked.get(piece)!.at; return at ? [[folders.get(piece)!, at]] : [] })),
-      ...(start && { start: folders.get(start.piece) }),
-      doors: sorted.doors.map(({ a, b }) => [folders.get(a)!, folders.get(b)!] as const)
+    const doors = [...sorted.doors, ...sorted.byHand]
+    const pairs = doors.map(({ a, b }) => [folders.get(a)!, folders.get(b)!] as const)
+    const { left, problem } = addRoomsToMap(entry.path, gameScreen(entry), {
+      made: sorted.make.map(({ piece }) => ({ name: folders.get(piece)!, at: asked.get(piece)!.at })),
+      ...(start && { start: folders.get(start.piece) }), doors: pairs
     })
-    return { made: made.length, ...result }
+    const byHand = doors.filter((_, index) => left.includes(pairs[index]))
+    const names = new Map([...sorted.make, ...sorted.join].map(({ piece, name }) => [piece, name]))
+    return { made: made.length, doors: doors.length - left.length, notes: [...byHand.length ? [byHandNote(byHand, names)] : [], ...problem ? [problem] : []] }
   } catch (error) {
     // Only the folders createBlankRoom made just now.
     for (const room of made) rmSync(productionAssetDir(entry.path, room), { recursive: true, force: true })
