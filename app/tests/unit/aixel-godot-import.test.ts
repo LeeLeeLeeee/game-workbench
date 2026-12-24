@@ -260,7 +260,7 @@ it('shows the wait while opening a room in Godot after an import', async () => {
     writeFileSync(release, '')
     await opening
     expect(notice.mock.calls).toEqual([[true], [false]])
-    expect(spawn).toHaveBeenLastCalledWith(godot, ['--path', game, '--scene', scene], expect.anything())
+    expect(spawn).toHaveBeenLastCalledWith(godot, ['--path', game, '--scene', scene, '--', '--workbench-live'], expect.anything())
   } finally {
     writeFileSync(release, '')
     await Promise.allSettled([importing, opening])

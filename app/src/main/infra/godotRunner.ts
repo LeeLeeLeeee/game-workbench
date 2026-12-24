@@ -2,16 +2,19 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
+import { LIVE_ARGS } from '../../shared/liveGame'
 import { gameWindowArgs } from './gameWindow'
 
 const roomPreviews = new Map<string, ChildProcess>()
+/** The game window playGodotScene opened, while it is open. */
+export const openGamePid = (gamePath: string): number | undefined => roomPreviews.get(gamePath)?.pid
 
 /** Run a saved room scene and replace the preview this app last started for the game. */
-export function playGodotScene(executable: string, gamePath: string, scene: string, onWaiting?: ImportWaitNotice): Promise<void> {
+export function playGodotScene(executable: string, gamePath: string, scene: string, onWaiting?: ImportWaitNotice, onClosed?: () => void): Promise<void> {
   const key = gameKey(gamePath)
   // A new game has no .godot yet: without the first import the gym autoload cannot find GymJudge and GymItem.
   return launchAfterImports(key, importForRun(executable, gamePath, key), () => {
-    const child = spawn(executable, ['--path', gamePath, ...gameWindowArgs(gamePath), '--scene', scene], { stdio: 'ignore', detached: true })
+    const child = spawn(executable, ['--path', gamePath, ...gameWindowArgs(gamePath), '--scene', scene, ...LIVE_ARGS], { stdio: 'ignore', detached: true })
     return new Promise<void>((resolve, reject) => {
       child.once('spawn', () => {
         const previous = roomPreviews.get(gamePath)
@@ -21,7 +24,9 @@ export function playGodotScene(executable: string, gamePath: string, scene: stri
         resolve()
       })
       child.once('exit', () => {
-        if (roomPreviews.get(gamePath) === child) roomPreviews.delete(gamePath)
+        if (roomPreviews.get(gamePath) !== child) return
+        roomPreviews.delete(gamePath)
+        onClosed?.()
       })
       child.once('error', reject)
     })

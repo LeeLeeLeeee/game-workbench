@@ -4,6 +4,7 @@ import { readdirSync, statSync, watch as watchFs, type Dirent, type FSWatcher as
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
 import { CHARACTER_SETTINGS_FILE } from '../shared/characterSettings'
+import { LIVE_FILE } from '../shared/liveGame'
 import { STATUSES_FILE } from '../shared/status/status'
 import { WEAPONS_FILE } from '../shared/weapons'
 import { EVENTS } from '../shared/ipc'
@@ -87,6 +88,7 @@ function targets(root: string): { list: Target[]; characterDir: string | null } 
   const list: Target[] = [
     { path: resolve(root, 'gym'), scope: 'gym' },
     { path: settingsPath(root), scope: 'settings' },
+    { path: resolve(root, LIVE_FILE), scope: 'liveGame' },
     { path: resolve(root, CHARACTER_SETTINGS_FILE), scope: 'characterSettings' },
     { path: resolve(root, WEAPONS_FILE), scope: 'characterSettings' },
     { path: resolve(root, STATUSES_FILE), scope: 'effects' },

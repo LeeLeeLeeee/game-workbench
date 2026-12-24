@@ -29,12 +29,12 @@ const waitForCalls = async (count: number) => {
 it('imports a new game once before opening its room scene', async () => {
   await playGodotScene(godot, game, scene)
   await waitForCalls(2)
-  expect(calls()).toEqual([`--headless --path ${game} --import`, `--path ${game} --scene ${scene}`])
+  expect(calls()).toEqual([`--headless --path ${game} --import`, `--path ${game} --scene ${scene} -- --workbench-live`])
 })
 
 it('opens the room scene straight away once the game was imported', async () => {
   mkdirSync(join(game, '.godot'))
   await playGodotScene(godot, game, scene)
   await waitForCalls(1)
-  expect(calls()).toEqual([`--path ${game} --scene ${scene}`])
+  expect(calls()).toEqual([`--path ${game} --scene ${scene} -- --workbench-live`])
 })

@@ -71,7 +71,7 @@ export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusA
   return made
 }
 
-export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { testAt: number | null; targetLeft: boolean }): void {
+export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean }): void {
   const { skill, durations, view, fight, attack, idle, attacker, target, effects, sheets, palettes, weapon } = cast
   const combat = skill.combat ?? DEFAULT_COMBAT, lead = castLead(skill), state = stateAt(fight.states, time), events = fight.events.filter((event) => event.time <= state.time)
   const motionMs = durations.reduce((sum, ms) => sum + ms, 0)
@@ -94,12 +94,21 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
     ctx.save()
     ctx.translate(Math.round(x * zoom) / zoom, Math.round(y * zoom) / zoom)
     ctx.scale(scale, scale)
-    ctx.imageSmoothingEnabled = scale * zoom < 1
+    ctx.imageSmoothingEnabled = !extra.asGame && scale * zoom < 1
     sprite(ctx, actor, frame, 0, 0, flip, flash.strength, alpha, flashRgb(flash.color))
     ctx.restore()
   }
   const shadow = (x: number, y: number, of: CharacterArt): void => {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
+    if (extra.asGame) {
+      // character_shadow.gd: whole rows of pixels.
+      const { rx, ry } = of.shadow
+      for (let row = 0; row < Math.floor(ry) * 2; row++) {
+        const half = Math.round(rx * Math.sqrt(1 - ((row + 0.5) / ry - 1) ** 2))
+        ctx.fillRect(Math.round(x) - half, Math.round(y - ry) + row, half * 2, 1)
+      }
+      return
+    }
     ctx.beginPath()
     ctx.ellipse(x, y, of.shadow.rx, of.shadow.ry, 0, 0, Math.PI * 2)
     ctx.fill()
@@ -164,7 +173,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   drawEffects('front')
 
   ctx.lineWidth = 1 / zoom
-  for (const shape of state.hurtShapes ?? []) {
+  for (const shape of extra.asGame ? [] : state.hurtShapes ?? []) {
     if (shape.kind !== 'rect') continue
     ctx.beginPath()
     shape.corners.forEach(({ x, y }, index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
@@ -176,7 +185,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   ctx.setLineDash([])
   ctx.fillStyle = 'rgba(255, 179, 92, 0.24)'
   ctx.strokeStyle = 'rgba(255, 179, 92, 0.85)'
-  for (const shape of state.attackShapes ?? []) {
+  for (const shape of extra.asGame ? [] : state.attackShapes ?? []) {
     if (shape.kind !== 'circle') continue // The boxes are handles over the picture.
     ctx.beginPath(); ctx.arc(shape.x, shape.y, shape.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
   }
