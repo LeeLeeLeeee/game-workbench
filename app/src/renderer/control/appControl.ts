@@ -116,10 +116,20 @@ const refuse = (code: string, message: string, hint?: string): AppControlReply =
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Lets React commit what a paint published (DOM readouts) before a window screenshot. */
-const settle = (): Promise<void> => new Promise((resolve) => {
-  const timer = setTimeout(resolve, 250)
-  requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve() }))
+/**
+ * Waits until the window shows what was painted, before a window screenshot. A frame callback alone does not say so: with
+ * nothing new to draw, the next ones come within milliseconds while the painted frame is still on its way, and the capture
+ * got the moment before it. Painting in each callback makes every frame wait for the one ahead of it to go out.
+ */
+const settle = (paint: () => void): Promise<void> => new Promise((resolve) => {
+  // A hidden window gets no frame callbacks.
+  const timer = setTimeout(resolve, 1000)
+  const next = (left: number): void => {
+    if (!left) { clearTimeout(timer); resolve(); return }
+    paint()
+    requestAnimationFrame(() => next(left - 1))
+  }
+  next(5)
 })
 
 class Hard extends Error {}
@@ -218,7 +228,7 @@ async function run(command: AppControlCommand): Promise<AppControlReply> {
   if (!handle.paint()) return refuse('not-ready', '무대 표시 실패')
   if (command.area === 'window') {
     handle.reveal()
-    await settle()
+    await settle(handle.paint)
     return ok(handle, null, true)
   }
   const png = handle.png()
