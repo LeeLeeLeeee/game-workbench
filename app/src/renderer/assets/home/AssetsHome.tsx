@@ -176,7 +176,7 @@ function SoundCard({ row, onOpen }: { row: SoundEntry; onOpen: () => void }) {
   return <button type="button" className="ah-card" data-state="registered" data-card={`sound:${row.id}`} onClick={onOpen}>
     <span className="ah-thumb" aria-hidden="true"><span className="ah-placeholder">소리</span></span>
     <span className="ah-name">{row.sound?.name ?? row.id}</span>
-    <span className="ah-meta caption">소리{row.sound ? ` · ${row.sound.file.endsWith('.ogg') ? 'OGG' : 'WAV'}` : ''}{row.sound?.loop ? ' · 반복 재생' : ''}</span>
+    <span className="ah-meta caption">소리{row.sound ? ` · ${row.sound.file.endsWith('.ogg') ? 'OGG' : 'WAV'}` : ''}{row.sound?.more ? ` · ${row.sound.more.length + 1}개 번갈아` : ''}{row.sound?.loop ? ' · 반복 재생' : ''}</span>
     {row.problem && <span className="ah-task caption">{row.problem}</span>}
   </button>
 }

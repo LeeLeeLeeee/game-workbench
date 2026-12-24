@@ -127,8 +127,8 @@ export function useCharacterArt(view: CharacterView | null): CharacterArt | null
   return art?.view.name === view?.name ? art : null
 }
 
-/** One frame of a motion, cropped to what is painted. */
-export function MotionThumb({ art, width, height }: { art: Art | undefined | null; width: number; height: number }) {
+/** One frame of a motion, cropped to what is painted: the middle one unless `cut` says which. */
+export function MotionThumb({ art, cut, width, height }: { art: Art | undefined | null; cut?: number; width: number; height: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d')
@@ -142,9 +142,9 @@ export function MotionThumb({ art, width, height }: { art: Art | undefined | nul
     const fit = Math.min(ctx.canvas.width / w, ctx.canvas.height / h)
     const scale = fit >= 1 ? Math.floor(fit) : fit
     ctx.imageSmoothingEnabled = scale < 1
-    const frame = Math.floor((motion.sheet.frameCount - 1) / 2)
+    const frame = cut ?? Math.floor((motion.sheet.frameCount - 1) / 2)
     ctx.drawImage(bitmap, frame * motion.sheet.frameWidth + box.x0, box.y0, w, h,
       Math.round((ctx.canvas.width - w * scale) / 2), Math.round(ctx.canvas.height - h * scale), Math.round(w * scale), Math.round(h * scale))
-  }, [art, width, height])
+  }, [art, cut, width, height])
   return <canvas ref={canvas} aria-hidden="true" style={{ width, height }} />
 }

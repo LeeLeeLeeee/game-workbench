@@ -10,7 +10,7 @@ import { JUMP_COLORS, TEXT_HEIGHT, drawJump, drawJumpRoom, drawText, textWidth, 
 import { JUMP_STARTS, beforeLanding, changeJump, fitting, isStart, jumpPath, latePath, msFromHeight, topOf } from './jumpValues'
 import { StageNumber, arrowKeys } from './pointer'
 import { runningWay, type Running } from './running'
-import { drawBody, pictureOf, type Backdrop, type InHand, type PictureClock, type StatePictures } from './stagePicture'
+import { drawBody, pictureOf, type Backdrop, type InHand, type Picture, type PictureClock, type StatePictures } from './stagePicture'
 
 const EASES: { kind: Ease; key: 'lateMs' | 'earlyMs' | 'lowCells'; title: string; handle: string }[] = [
   { kind: 'late', key: 'lateMs', title: '벗어난 뒤에도 뛰기', handle: '발판을 벗어난 뒤 뛸 수 있는 시간' },
@@ -45,7 +45,7 @@ function placeOf(room: Backdrop | null, cell: number): Place {
 }
 
 /** 「뛰어 보기」: the hero runs and jumps in the room behind it, and its jump is set by dragging on the curve it makes. */
-export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other, fit, fitRow, running, onRun, held, asked, letGo, frozen, arrow, inHand, commit, pull, say }: {
+export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other, fit, fitRow, running, onRun, held, asked, letGo, frozen, arrow, inHand, commit, pull, say, hear }: {
   stage: RefObject<HTMLDivElement | null>
   size: { width: number; height: number }
   cell: number
@@ -70,6 +70,8 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
   commit: (change: (current: CharacterSettings) => CharacterSettings) => void
   pull: Pull
   say: (text: string) => void
+  /** The sounds on the cuts it shows, once for every step. */
+  hear: (picture: Picture, now: number) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null), panel = useRef<HTMLDivElement>(null), chip = useRef<HTMLDivElement>(null)
   const grips = useRef<Partial<Record<Ease | 'top', HTMLButtonElement | null>>>({})
@@ -137,6 +139,7 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     stepStage(at, { dx: shown ? shown.dx : dx || runs, jump: jumps, held: shown ? shown.held : !letGo.current, skill: null })
     asked.current = { jump: false, skill: null }
     tell(now, jumps)
+    hear(pictureOf(hero, art, pictures, now, time.current.clock, true), now)
     if (hero.floored) from.current = { x: hero.x, y: hero.y }
     else if (hero.jumped && now % 12 === 0) trail.current.push([hero.x, hero.y])
   }
@@ -198,7 +201,7 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     const area: Rect = { x: 8, y: ABOVE, w: size.width - 16, h: panel.current.offsetTop - ABOVE - 4 }
     const inside = ([x, y]: readonly [number, number]): [number, number] => [Math.max(area.x + 20, Math.min(area.x + area.w - 20, x)), Math.max(area.y + 20, Math.min(area.y + area.h - 20, y))]
     const origin = node.getBoundingClientRect()
-    const taken = [...node.querySelectorAll('.cs-run, .cs-speed, .cs-speed-text, .cs-fit-text')].map((item): Rect => {
+    const taken = [...node.querySelectorAll('.cs-run, .cs-sound-on, .cs-speed, .cs-speed-text, .cs-fit-text')].map((item): Rect => {
       const box = item.getBoundingClientRect()
       return { x: box.x - origin.x, y: box.y - origin.y, w: box.width, h: box.height }
     })

@@ -33,14 +33,18 @@ export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterRe
 }
 
 /** 「놓을 것」: what the game has registered, one kind at a time. */
-export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, onSelect, onDragEnd }: {
+export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, music, onSelect, onDragEnd }: {
   room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight' | 'unusableProps'>
   map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
+  /** 「음악」 is one for the whole room, so it has a list of its own. */
+  music?: { count: number; list: ReactNode; onShown: (shown: boolean) => void }
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
   const [shown, setShown] = useState<RoomItem['kind']>(selected?.kind ?? 'actor')
+  const [musicShown, setMusicShown] = useState(false)
+  const showMusic = (on: boolean) => { setMusicShown(on); music?.onShown(on) }
   // A tab shows another kind even while something is being placed; picking a card shows its own kind.
-  useEffect(() => { if (selected) setShown(selected.kind) }, [selected])
+  useEffect(() => { if (selected) { setShown(selected.kind); showMusic(false) } }, [selected])
   const kind = shown
   const names = {
     actor: Object.keys(room.actors).sort(),
@@ -51,10 +55,11 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
     : (kind === 'actor' ? map.actors : map.items ?? []).filter((entry) => entry.asset === name).length
   return <section className="room-palette" aria-label="놓을 것">
     <div className="room-seg room-palette-tabs" role="group" aria-label="놓을 것의 종류">
-      {(['actor', 'prop', 'item'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id}
-        onClick={() => setShown(id)}>{kindNames[id]} {names[id].length}</button>)}
+      {(['actor', 'prop', 'item'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id && !musicShown}
+        onClick={() => { setShown(id); showMusic(false) }}>{kindNames[id]} {names[id].length}</button>)}
+      {music && <button type="button" aria-pressed={musicShown} onClick={() => showMusic(true)}>음악 {music.count}</button>}
     </div>
-    <div className="room-palette-list">
+    {musicShown && music ? music.list : <div className="room-palette-list">
       {names[kind].length === 0 && <p className="room-tool-hint">가져온 {kindNames[kind]} 없음</p>}
       {names[kind].map((name) => {
         const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : room.items?.[name])?.image
@@ -85,7 +90,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
           <RoomThumb image={image} size={48} />
           <span className="room-palette-text"><strong>{displayName ?? name}</strong><span className="room-palette-why">{why}</span></span>
         </button>)}
-    </div>
+    </div>}
   </section>
 }
 
