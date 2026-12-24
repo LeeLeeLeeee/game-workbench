@@ -574,6 +574,18 @@ test('the speed stays in sight over a long list of skills', async () => {
   }
 })
 
+test('W202: 폭이 좁은 주인공도 달려 보기에서 양쪽 끝을 돌아서 오간다', async () => {
+  character('runner', '달리는 이', 'player', 28, { 기준그림: 1, 대기: 2, 뛰기: 4 }, [90, 160, 200])
+  writeFileSync(file(), JSON.stringify({ version: 1, characters: { runner: { speed: 400 } } }))
+  await launch([1280, 800])
+  await open('달리는 이')
+  const goes = (): Promise<string> => stage().locator('.cs-stage').evaluate((node) => node.style.getPropertyValue('--goes'))
+  await button('달려 보기').click()
+  const first = await goes()
+  await expect.poll(goes, { timeout: 8000 }).not.toBe(first)
+  await expect.poll(goes, { timeout: 8000 }).toBe(first)
+})
+
 test('W201: 달려 보면서 속도 화살표를 끌고, 그림에 맞는 자리와 다리 빠르기를 본다', async () => {
   character('runner', '달리는 이', 'player', 60, { 기준그림: 1, 대기: 2, 뛰기: 4 }, [90, 160, 200])
   const asset = join(game, 'assets/characters/runner/asset.json'), entry = JSON.parse(readFileSync(asset, 'utf8'))

@@ -9,7 +9,7 @@ import { confirmationReason, designReadyForRejectedPick } from '../../../shared/
 import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePosition, type StrongerRetry } from '../../../shared/agents'
 import { registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
-import { towardsPart } from './progress/partReview'
+import { towards } from '../../../shared/particle'
 import { currentStage, failedStageUserTask, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome, makerStepFailure } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
@@ -917,7 +917,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             onClick={finish}>게임에 넣기</Button>{materialHint}{publishHint}</>
         )}
         {!failedTerrain && !terrainView && active.state === 'failed' && !view.stale && !frozen && stage.id !== failureRedoStage.id &&
-          <Button onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{towardsPart(failureRedoStage.label)} 이동</Button>}
+          <Button onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{towards(failureRedoStage.label)} 이동</Button>}
         {!failedTerrain && runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
           : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
         {firstRoomPublish && onOpenAsset && <Button variant="primary" onClick={onOpenAsset}>방 편집기에서 열기</Button>}

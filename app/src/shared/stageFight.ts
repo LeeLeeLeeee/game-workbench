@@ -19,7 +19,7 @@ const REST_MS = 600
 const SAFE_MS = 1000
 const DOWN_MS = 2500
 const FALL_CELLS = JUMP_DEFAULTS.fallCells
-const EDGE = 12
+export const EDGE = 12
 const OPEN_TOP = -100000
 
 export interface StageFighter {
