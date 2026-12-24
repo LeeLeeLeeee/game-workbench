@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { arenaRules, hurtMiddle, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
-import { attackBoxes, castLead, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
+import { attackBoxes, castLead, castLength, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatBox, type CombatView, type FrameBox } from '../../../shared/play/types'
 import type { EffectFile, SkillEffect, SkillFile } from '../../../shared/playAssets'
 import { attackBoxToFeet, drawnAtBodyHeight, findSkillMotion, hurtBoxToFeet } from '../../../shared/playAssets'
@@ -34,6 +34,8 @@ import { groundAt, setGround, splitBox } from '../skillRange'
 import { drawGuide } from './guideLine'
 import { EffectPop, PicturePop, TimelinePop, type PopContext, type TimelinePick } from './skillPops'
 import { drawFight, effectSpots, statusArt, type Camera, type Cast } from './skillPicture'
+import { GifPanel } from './GifPanel'
+import { drawGif, endClock, gifCamera, onStops, rangeStops, spanTimes, type Extent, type Span } from './skillGif'
 import { clockOf, clockPast, farthest, HOME, mouseOf, runFight, standing, stateAt, timeOfClock } from './skillFight'
 import { NewEvent } from './NewEvent'
 import { SkillTimeline } from './SkillTimeline'
@@ -115,7 +117,7 @@ export function SkillStage(props: SkillStageProps) {
   const [open, setOpen] = useState<Open | null>(null)
   const [asking, setAsking] = useState<Asking | null>(null)
   const [box, setBox] = useState<string | null>(null)
-  const [mode, setMode] = useState<{ kind: 'hurt' } | { kind: 'ground'; frame: number } | { kind: 'layers' } | null>(null)
+  const [mode, setMode] = useState<{ kind: 'hurt' } | { kind: 'ground'; frame: number } | { kind: 'layers' } | { kind: 'gif'; span: Span; room: boolean } | null>(null)
   const [newEvent, setNewEvent] = useState<number | null>(null)
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
   const [testAt, setTestAt] = useState<number | null>(null)
@@ -124,7 +126,7 @@ export function SkillStage(props: SkillStageProps) {
   const [cell, setCell] = useState(DEFAULT_TILE_SIZE)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hurtSave, setHurtSave] = useState<{ busy: boolean; note: string }>({ busy: false, note: '' })
-  const root = useRef<HTMLElement>(null), stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
+  const root = useRef<HTMLElement>(null), stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), gifCanvas = useRef<HTMLCanvasElement | null>(null)
   /** While something is dragged the cast waits at the moment that shows it. */
   const held = useRef<number | null>(null)
   const now = draft ?? skill, side = view === 'side'
@@ -168,18 +170,41 @@ export function SkillStage(props: SkillStageProps) {
 
   // ── The picture's size ──
   const far = farthest(skill, enemy)
-  const camera: Camera = useMemo(() => {
-    const { width, height } = size, boxes = attackBoxes(skill).map((entry) => entry.box)
+  const extent: Extent = useMemo(() => {
+    const boxes = attackBoxes(skill).map((entry) => entry.box)
     const up = Math.max(24, art?.tall ?? 0, otherArt?.tall ?? 0, ...boxes.map(({ y }) => -y), -edit.muzzleOf(skill).y) + 6
     const down = side ? 0 : Math.max(16, ...boxes.map(({ y, height: deep }) => y + deep), delivery?.kind === 'area' ? delivery.radius : 0)
     const across = Math.max(150, Math.min(far, 280) + 70, Math.min(stands, 420) + (otherArt?.half ?? 20) + 20)
+    return { up, down, across, half: art?.half ?? 0 }
+  }, [skill, art, otherArt, side, far, stands])
+  const camera: Camera = useMemo(() => {
+    const { width, height } = size, { up, down, across, half } = extent
     const fit = Math.min((height - 128) / (up + down), width * 0.66 / across)
     const zoom = fit >= 1 ? Math.min(6, Math.floor(fit)) : Math.max(0.2, Math.floor(fit * 20) / 20)
-    return { width, height, zoom, floor: round(height - 66 - down * zoom), home: round(Math.max(width * 0.3, (art?.half ?? 0) * zoom + 20)), origin: HOME }
-  }, [size, skill, art, otherArt, side, far, stands])
+    return { width, height, zoom, floor: round(height - 66 - down * zoom), home: round(Math.max(width * 0.3, half * zoom + 20)), origin: HOME }
+  }, [size, extent])
   const { zoom, floor, home } = camera
   const X = (x: number): number => home + x * zoom, Y = (y: number): number => floor + y * zoom
   const cells = (px: number): number => round(px / cell * 10) / 10
+
+  // ── A part of the cast as a GIF ──
+  const gifStops = useMemo(() => {
+    const starts = edit.cutStarts(durations)
+    return rangeStops(lead, starts, castLength(now, durations) + (now.combat ?? DEFAULT_COMBAT).recoveryMs, endClock(fight, lead))
+  }, [now, durations, fight, lead])
+  const gif = useMemo(() => {
+    if (mode?.kind !== 'gif') return null
+    const span = onStops(gifStops, mode.span)
+    return { span, times: spanTimes(fight, lead, span), camera: gifCamera(extent, spots, view), room: mode.room ? room : null }
+  }, [mode, gifStops, fight, lead, extent, spots, view, room])
+  const openGif = (): void => {
+    if (mode?.kind === 'gif') { setMode(null); return }
+    const recovered = castLength(now, durations) + (now.combat ?? DEFAULT_COMBAT).recoveryMs
+    close()
+    // A shot lands after the recovery: its hit belongs in the picture.
+    setMode({ kind: 'gif', room: true, span: { from: -lead, to: (fight.hitAt ?? 0) >= recovered ? endClock(fight, lead) : recovered } })
+    setPlaying(true)
+  }
 
   // ── Time ──
   const cues = useMemo(() => {
@@ -191,6 +216,19 @@ export function SkillStage(props: SkillStageProps) {
     }
     return list
   }, [fight, now, sound])
+  /** The GIF's own picture, as large as it fits left of its choices. */
+  const paintGif = (ctx: CanvasRenderingContext2D, { width, height }: Camera, draw: (ctx: CanvasRenderingContext2D) => void): void => {
+    const own = (gifCanvas.current ??= document.createElement('canvas'))
+    if (own.width !== width || own.height !== height) { own.width = width; own.height = height }
+    const to = own.getContext('2d')
+    if (!to) return
+    draw(to)
+    const wide = size.width - GIF_PANEL, fit = Math.min((wide - 32) / width, (size.height - 32) / height), times = fit >= 1 ? Math.floor(fit) : fit
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, size.width, size.height)
+    ctx.imageSmoothingEnabled = times < 1
+    ctx.drawImage(own, round((wide - width * times) / 2), round((size.height - height * times) / 2), width * times, height * times)
+  }
   const paint = useRef<(dt: number) => void>(() => undefined)
   paint.current = (dt) => {
     const ctx = canvas.current?.getContext('2d'), node = root.current
@@ -201,7 +239,8 @@ export function SkillStage(props: SkillStageProps) {
       const before = time
       time += dt * (slow ? 0.25 : 1)
       for (const cue of cues) if (cue.time > before && cue.time <= time) cue.run()
-      if (time >= fight.length) { time = 0; sound.attached.stop(); props.onWrap?.() }
+      const { from, to } = gif?.times ?? { from: 0, to: fight.length }
+      if (time >= to || time < from) { time = from; sound.attached.stop(); props.onWrap?.() }
     }
     playhead.t = Math.min(time, fight.length)
     const state = stateAt(fight.states, playhead.t), dpr = window.devicePixelRatio || 1
@@ -210,9 +249,12 @@ export function SkillStage(props: SkillStageProps) {
       ctx.canvas.height = round(size.height * dpr)
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    drawGround(ctx, camera, cell, 0, room, home / zoom)
-    drawFight(ctx, cast, playhead.t, camera, { testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft })
-    if (props.guide) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, stateAt(fight.states, timeOfClock(fight, edit.cutStarts(durations)[props.guide.startFrame] ?? 0)).x - HOME)
+    if (gif) paintGif(ctx, gif.camera, (to) => drawGif(to, cast, playhead.t, gif.camera, gif.room, props.facesLeft))
+    else {
+      drawGround(ctx, camera, cell, 0, room, home / zoom)
+      drawFight(ctx, cast, playhead.t, camera, { testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft })
+    }
+    if (props.guide && !gif) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, stateAt(fight.states, timeOfClock(fight, edit.cutStarts(durations)[props.guide.startFrame] ?? 0)).x - HOME)
     playhead.publish()
     node.style.setProperty('--go', `${round((state.x - HOME) * zoom)}px`)
     node.style.setProperty('--at', String(status ? clockPast(fight, state, lead) : clockOf(state, lead)))
@@ -627,15 +669,17 @@ export function SkillStage(props: SkillStageProps) {
       <div className="ss-layer" inert={locked !== null || !cast}>
         {mode?.kind === 'hurt' ? hurtLayer : mode?.kind === 'ground' ? ground && knob('ground', X(ground.x), Y(ground.y), `${mode.frame + 1}번 컷 바닥점`,
           (from, dx, dy) => moveGround(mode.frame)(from, round(dx / zoom), round(dy / zoom)), moveGround(mode.frame), { className: 'ss-cross', look: () => edit.cutStarts(durations)[mode.frame] + 1 })
-          : mode?.kind === 'layers' && status ? null : <>{targetLayer}{coverLayer()}{areaLayer}{boxLayer}{proposing && <div className="ss-moving"><AgentBoxOverlay skill={now} frame={range.state.frame} layout={{ width: size.width / zoom, height: size.height / zoom, ax: home / zoom, floor: floor / zoom }} scale={zoom} view={view} /></div>}{effectLayer}{shotLayer()}{dashLayer}</>}
+          : gif || mode?.kind === 'layers' && status ? null : <>{targetLayer}{coverLayer()}{areaLayer}{boxLayer}{proposing && <div className="ss-moving"><AgentBoxOverlay skill={now} frame={range.state.frame} layout={{ width: size.width / zoom, height: size.height / zoom, ax: home / zoom, floor: floor / zoom }} scale={zoom} view={view} /></div>}{effectLayer}{shotLayer()}{dashLayer}</>}
       </div>
+      {gif && cast ? <GifPanel cast={cast} camera={gif.camera} times={gif.times} room={gif.room} targetLeft={props.facesLeft} hasRoom={room !== null}
+        onRoom={(on) => setMode((was) => was?.kind === 'gif' ? { ...was, room: on } : was)} onClose={() => setMode(null)} /> : <>
       <div className="ss-name">
         <button type="button" className="ss-motion" aria-label={`동작 ${now.motion}`} title={now.motion} disabled={locked !== null} onClick={(event) => press({ kind: 'motion' }, '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
         <div><Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} /></div>
       </div>
       <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold, side ? hurtMiddle(rules) : undefined)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       <StatusTray named={named} holds={holds} blocked={locked ?? (hits ? null : '때리지 않는 스킬에는 걸 수 없습니다')} target={() => stage.current?.querySelector('.ss-target')?.getBoundingClientRect() ?? null} onOver={setOverTarget} onSpread={status && !locked ? () => { close(); setMode({ kind: 'layers' }) } : null}
-        onSample={(kind) => putStatus((from) => putSample(from, kind))} onNamed={(id) => putStatus((from) => putNamed(from, id))} />
+        onSample={(kind) => putStatus((from) => putSample(from, kind))} onNamed={(id) => putStatus((from) => putNamed(from, id))} /></>}
       {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
       {!enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
         {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}
@@ -669,7 +713,9 @@ export function SkillStage(props: SkillStageProps) {
         <span className="ss-said" role="status">{said}</span>
         {lowered && !locked && <Button onClick={() => put(lowered)}>상대 높이로 내리기</Button>}
       </>}
+      range={gif && { stops: gifStops, span: gif.span, look: (clock) => { held.current = clock }, set: (span) => setMode((was) => was?.kind === 'gif' ? { ...was, span } : was) }}
       undo={<>
+        <button type="button" className="st-plain" aria-pressed={gif !== null} disabled={!cast} onClick={openGif}>GIF로 저장</button>
         <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!undo.can || locked !== null} onClick={undo.run} />
         <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!undo.canRedo || locked !== null} onClick={undo.redo} />
       </>} />
@@ -680,6 +726,8 @@ export function SkillStage(props: SkillStageProps) {
 }
 
 const FLOOR = 146
+/** Room for the GIF's choices, right of its picture. */
+const GIF_PANEL = 250
 const popSpot = (node: HTMLElement | null): { x: number; y: number } => { const area = node?.getBoundingClientRect(); return { x: (area?.left ?? 0) + (area?.width ?? 0) / 2, y: (area?.top ?? 0) + 120 } }
 /** The test shot first reaches the body in the middle of the band. */
 const middle = (skill: SkillFile): number => { const band = skill.combat?.safe ?? skill.combat?.guard; return band ? round((band.fromMs + band.toMs) / 20) * 10 : 0 }

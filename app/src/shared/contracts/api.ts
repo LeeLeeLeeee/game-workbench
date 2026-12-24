@@ -80,6 +80,8 @@ export interface ConfigApi {
   playGodotScene(gameId: string, scene: string): Promise<ActionResult>
   /** Reveal an absolute path, or a path relative to the game folder, in Finder. */
   revealInFinder(gameId: string, relPath: string): Promise<void>
+  /** Asks where to save it. False when nothing was picked. */
+  saveGif(name: string, bytes: Uint8Array): Promise<boolean>
   /** Reveal the add-on folder bundled with the app (gym 애드온이 없는 게임). */
   revealAddon(): Promise<void>
 

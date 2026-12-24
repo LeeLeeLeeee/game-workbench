@@ -36,6 +36,7 @@ export const IPC = {
   openGodotEditor: 'wb:open-godot-editor',
   playGodotScene: 'wb:play-godot-scene',
   revealInFinder: 'wb:reveal-in-finder',
+  saveGif: 'wb:save-gif',
   revealAddon: 'wb:reveal-addon',
   listCharacters: 'wb:list-characters',
   assetSetRole: 'wb:asset-set-role',

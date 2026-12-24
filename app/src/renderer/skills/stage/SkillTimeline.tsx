@@ -12,6 +12,7 @@ import { STATUS_END_MS, STATUS_LIMITS, STATUS_RAMPS, STATUS_STOP_LIMIT, type Ski
 import type { Art } from '../../assets/character/characterArt'
 import { arrowKeys, drag, StageNumber } from '../../assets/character/pointer'
 import { stateAt, testShot, type Fight } from './skillFight'
+import { pullStop, type Span } from './skillGif'
 import { setStaging, type TimelinePick } from './skillPops'
 import type { Pressed, Pull } from './SkillStage'
 
@@ -44,7 +45,7 @@ interface Cue {
   drop: (from: SkillFile) => SkillFile
 }
 
-export function SkillTimeline({ skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guide, meter, sweep, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status }: {
+export function SkillTimeline({ skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guide, meter, sweep, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status, range }: {
   /** As shown now, also while something is dragged; `saved` keeps the scale still meanwhile. */
   skill: SkillFile; saved: SkillFile; locked: boolean
   durations: number[]; attack: Art | null; fight: Fight; lead: number; enemy: boolean
@@ -59,8 +60,10 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
   newBox: () => CombatBox
   bar: ReactNode; undo: ReactNode
   status: StatusLane | null
+  /** The part to save as a GIF. Its ends stick to the stops. */
+  range: { stops: readonly number[]; span: Span; set: (span: Span) => void; look: (clock: number | null) => void } | null
 }) {
-  const [tab, setTab] = useState<Tab>('time')
+  const [chosenTab, setTab] = useState<Tab>('time'), tab = range ? 'time' : chosenTab
   const [carry, setCarry] = useState<{ chip: Chip; x: number; y: number; at: number | null } | null>(null)
   const tracks = useRef<HTMLDivElement>(null)
   const [wide, setWide] = useState(900)
@@ -91,7 +94,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     const x = Math.max(againX, plainX(touch + Math.max(saved.staging.hitstop, saved.staging.shakeMs)) + 12), clock = plainClock(x)
     fold = { clock, x, scale: FOLD_WIDTH / Math.max(1, touch + STATUS_LIMITS.ms.max - clock) }
   }
-  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 110, fold ? fold.x + FOLD_WIDTH + RULES_WIDTH : 0)
+  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 110, fold ? fold.x + FOLD_WIDTH + RULES_WIDTH : 0, range ? X(range.stops[range.stops.length - 1]) + 24 : 0)
   const toClock = (clientX: number): number => foldClock(fold, clientX - (tracks.current?.getBoundingClientRect().left ?? 0) + (tracks.current?.scrollLeft ?? 0), plainClock)
   const ms = (dx: number): number => dx / scale
 
@@ -293,6 +296,14 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     onPointerDown={(event) => { const from = test.at; drag(event, { move: (dx) => { const at = clamp(Math.round((from + ms(dx)) / 10) * 10, 0, endOf(skill)); test.set(at); seek(at) } }) }}
     onKeyDown={arrowKeys((dx, dy) => test.set(clamp(test.at + (dx || -dy) * 10, 0, endOf(skill))))}><span>시험 탄 · {{ safe: '지나감', guard: '막음', hit: '맞음' }[testShot(skill, test.at)]}</span></button>
 
+  const rangeEnd = (end: keyof Span, name: string): ReactNode => {
+    if (!range) return null
+    const { stops, span, set, look } = range, at = span[end], go = (clock: number): void => set(pullStop(stops, span, end, clock))
+    return <button type="button" role="slider" className="st-range-end" data-range={end} aria-label={`GIF ${name}`} aria-valuemin={stops[0]} aria-valuemax={stops[stops.length - 1]} aria-valuenow={at} aria-valuetext={seconds(at)} style={{ left: X(at) }}
+      onPointerDown={(event) => drag(event, { move: (_dx, _dy, moved) => { const next = pullStop(stops, span, end, toClock(moved.clientX)); set(next); look(next[end]) }, end: () => look(null) })}
+      onKeyDown={arrowKeys((dx, dy) => { const by = dx || -dy, here = stops.indexOf(at); go(stops[clamp(here + by, 0, stops.length - 1)]) })} />
+  }
+
   return <section className="st-root" aria-label="시간줄">
     <div className="st-bar">{bar}<span className="ss-grow-space" />
       <span className="ss-group" role="group" aria-label="아래 보기">{TABS.map(([id, name]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>)}</span>{undo}</div>
@@ -330,6 +341,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       {touchLane}{skippedLane}{statusLane()}{shakeLane}{cueLanes}
       {guideLane()}
       {testLine}
+      {range && <><i className="st-range" style={{ left: X(range.span.from), width: X(range.span.to) - X(range.span.from) }} />{rangeEnd('from', '시작')}{rangeEnd('to', '끝')}</>}
       <i className="st-head" style={{ '--from': `${NAMES + rest * scale}px`, '--scale': `${scale}px`, ...(fold && { '--fold': fold.clock, '--fold-scale': `${fold.scale}px` }) } as CSSProperties} />
     </div></div></div>
     {tab !== 'time' && <div className="st-other">{tab === 'meter' ? meter : sweep}</div>}</div>
