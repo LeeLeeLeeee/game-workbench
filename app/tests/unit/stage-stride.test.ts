@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fighterStats, type FighterTag } from '../../src/shared/characterSettings'
+import { fighterStats, type CharacterSettings, type FighterTag } from '../../src/shared/characterSettings'
 import { DEFAULT_SCENE } from '../../src/shared/play/types'
 import { arenaRules } from '../../src/shared/arenaCombat'
 import { stageBody, stepStage, type StageFighter, type StageInput, type StageWorld } from '../../src/shared/stageFight'
@@ -19,10 +19,10 @@ const run = (strides?: number[]): Art => art('뛰기', RUN_MS, { strides }, RUN_
 const jump = art('점프', [100, 80, 140, 100, 130], { grounded: [true, false, false, false, true] })
 const idle = art('대기', [400, 400])
 
-function stage(move: Art, scale = 1, tag: FighterTag = 'player', speed = 160) {
-  const pictures: StatePictures = { idle, move, jump, land: null, hit: null, defeat: null }
-  const fighter = (who: FighterTag): StageFighter => ({ tag: who, settings: { speed }, stats: fighterStats(who, { speed }), skills: [], motions: [], rules: arenaRules('side', DEFAULT_SCENE),
-    strides: move.motion.strides !== undefined, lengths: { land: 0, settle: 130, hit: 0, defeat: 0 } })
+function stage(move: Art, scale = 1, tag: FighterTag = 'player', speed = 160, air: { jump: Art; land: Art | null; settings?: CharacterSettings } = { jump, land: null }) {
+  const pictures: StatePictures = { idle, move, jump: air.jump, land: air.land, hit: null, defeat: null }
+  const fighter = (who: FighterTag): StageFighter => ({ tag: who, settings: { speed, ...air.settings }, stats: fighterStats(who, { speed }), skills: [], motions: [], rules: arenaRules('side', DEFAULT_SCENE),
+    strides: move.motion.strides !== undefined, lengths: { land: air.land ? 200 : 0, settle: air.land ? 0 : 130, hit: 0, defeat: 0 } })
   const at: StageWorld = { view: 'side', tile: 32, width: 960, hero: stageBody(fighter('player'), 200, 1), enemy: stageBody(fighter('enemy'), 700, -1), awake: false, still: true }
   const mine = tag === 'player' ? at.hero : at.enemy
   const treads: Treads = noTreads(), clock = { name: '', since: 0 }
@@ -76,6 +76,26 @@ describe('컷을 간 거리로 넘긴다', () => {
     expect(stood.slice(0, 4)).toEqual(['점프2', '점프3', '점프4', '점프5'])
     expect(stood[4]).toMatch(/^대기/)
     expect(cuts([...step(1, { jump: true, dx: 1 }), ...step(900, { dx: 1 })]).slice(0, 5)).toEqual(['점프2', '점프3', '점프4', '뛰기1', '뛰기2'])
+  })
+  it('착지하자마자 다시 뛰면 시간으로 넘기는 점프 그림이 첫 컷부터 다시 나온다', () => {
+    const timed = art('점프', [300, 300, 300], { loop: false })
+    for (const land of [null, art('착지', [200])]) {
+      const { at, step } = stage(run(), 1, 'player', 160, { jump: timed, land, settings: { jump: { earlyMs: 100 } } })
+      expect(cuts(step(740, { jump: true })).at(-1)).toBe('점프3')
+      const again = step(150, { jump: true })
+      expect(at.hero.jumped && at.hero.vy < 0).toBe(true)
+      expect(cuts(again).at(-1)).toBe('점프1')
+    }
+  })
+  it('발판에서 걸어 떨어지면 뜬 컷이 있는 점프 그림만 쓰고, 없으면 달리는 그림이다', () => {
+    for (const [air, shown] of [[jump, /^점프[34]/], [art('점프', [300, 300, 300]), /^뛰기/]] as const) {
+      const { at, step } = stage(run(), 1, 'player', 160, { jump: air, land: null })
+      at.ground = { pass: ['........', '###.....', '........', '........', '........', '########'], left: 100, top: -32 }
+      Object.assign(at.hero, { x: 185, home: 185 })
+      step(200, { dx: 1 })
+      expect([at.hero.floored, at.hero.jumped]).toEqual([false, false])
+      expect(cuts(step(20, { dx: 1 }))[0]).toMatch(shown)
+    }
   })
   it('적은 가속 없이 걷고, 달려 보기에서 제 속도로 오간다', () => {
     const { at, treads, step } = stage(run([15, 15, 15, 15, 15, 15]), 1, 'enemy', 60)

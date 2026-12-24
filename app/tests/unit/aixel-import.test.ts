@@ -2239,3 +2239,28 @@ it('installs a character with a different source camera and flags a later destin
   expect(() => importAixelBundle(bundle, game)).not.toThrow()
   expect(existsSync(join(game, destination))).toBe(true)
 })
+
+it('W202: a new character of a side-view game starts with the easy jump, and no one else is given it', () => {
+  const file = join(game, 'workbench-characters.json')
+  const read = (): Json => JSON.parse(readFileSync(file, 'utf8')) as Json
+  const easy = { jump: { lateMs: 100, earlyMs: 100, lowCells: 1.5 } }
+  expect(saveGameMake(productionSettings(game), 'top-down').ok).toBe(true)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  expect(existsSync(file)).toBe(false)
+
+  // Registered before the game was seen from the side: a new edition or a role leaves it as it is.
+  expect(saveGameMake(productionSettings(game), 'side').ok).toBe(true)
+  writeEdition2()
+  expect(importAixelBundle(bundle, game).status).toBe('updated')
+  expect(existsSync(file)).toBe(false)
+
+  for (const path of [destination, '.workbench/registration', '.workbench/aixel-imports']) rmSync(join(game, path), { recursive: true })
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  expect(read()).toEqual({ version: 1, characters: { [shortName]: easy } })
+
+  for (const path of [destination, '.workbench/registration', '.workbench/aixel-imports']) rmSync(join(game, path), { recursive: true })
+  const others = { version: 1, later: true, characters: { hunter: { speed: 160 } } }
+  writeFileSync(file, JSON.stringify(others))
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  expect(read()).toEqual({ ...others, characters: { ...others.characters, [shortName]: easy } })
+})
