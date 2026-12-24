@@ -1,5 +1,5 @@
 import { effectImageSources } from '../gym/playDraw'
-import { motionDurations } from '../../shared/motionUse'
+import { idleMotion, motionDurations } from '../../shared/motionUse'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -24,6 +24,8 @@ import { defaultMotion, toCandidate } from '../gym/effects'
 import { bundleDiff, FeedbackBox, StagingReview, useCharacters, type ExperimentFocus } from './AttemptStage'
 import { CombatSettingsFields, type CombatLabStart } from '../gym/CombatLab'
 import { CombatCheckVenue, GodotView, MapView, type GodotPrimary } from '../gym/SkillViews'
+import { useFights } from '../gym/useFights'
+import type { MotionHand } from '../../shared/weapon'
 import { mapPreviewScene } from '../gym/mapPreviewScene'
 import { NumberInput } from '../gym/NumberInput'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
@@ -31,7 +33,7 @@ import { hasFeel } from '../../shared/screenFeel'
 import { Playhead, useHitSound } from '../gym/playback'
 import { StageView, type StagePlay } from '../gym/StageView'
 import { useAttackerItem } from '../gym/heldWeapon'
-import { errorText } from '../input'
+import { errorText, isEditableTarget } from '../input'
 import { Button, FloatingPanel, Icon, ReviewLayout, ScreenHeader, Spinner, useHelp, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { LiveGameLine } from '../wb/LiveGameLine'
 import { useAgentRun } from '../ui/useAgentRun'
@@ -128,8 +130,10 @@ function useGodotReady(gameId: string): boolean | null {
   return ready
 }
 
-/** `statuses` holds only the named ones that step changed; null where there was none. */
-interface Step { skill: SkillFile; statuses: StatusEdits }
+/** Weapon hands by "character/motion"; null where the motion has none. */
+type HandEdits = Record<string, MotionHand | null>
+/** `statuses` and `hands` hold only what that step changed; null where there was none. */
+interface Step { skill: SkillFile; statuses: StatusEdits; hands: HandEdits }
 
 /**
  * 스킬 한 장: the stage with 앱 / Godot / 맵 views and 지금 값 / 에이전트 제안 / 번갈아 보기, 바뀐 곳,
@@ -269,12 +273,19 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mapName = savedArena ? savedArena.map ?? '' : conditions?.combat?.map ?? characters.find((row) => row.kind === 'map')?.name ?? ''
   const mapPropName = savedArena?.prop ?? ''
   const mapTargetName = (savedArena && mapStaging?.conditions.target.name) || shownStage.target
-  const loadedViews = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', mapStaging?.bundle.skill.character ?? '', shownStage.target, mapTargetName, mapName, mapPropName])
+  const fights = useFights(gameId, entry.id), fight = decision ? null : fights.chosen
+  const loadedViews = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', mapStaging?.bundle.skill.character ?? '', shownStage.target, mapTargetName, mapName, mapPropName,
+    ...(fight ? [fight.values.attacker.name, fight.values.target.name, fight.scene.map ?? '', fight.scene.prop ?? ''] : [])])
   // Hurt boxes saved from the range card ("character/motion"): laid over the loaded characters so the condition table,
   // the replays and the card all judge with the saved box before the sheet reopens.
   const [savedHurt, setSavedHurt] = useState<Record<string, FrameBox[]>>({})
+  // Weapon hands dragged on a recorded fight, laid over the same way.
+  const [savedHands, setSavedHands] = useState<HandEdits>({})
   const views = useMemo(() => Object.fromEntries(Object.entries(loadedViews).map(([name, view]) => [name, view && {
-    ...view, motions: view.motions.map((m) => savedHurt[`${name}/${m.name}`] ? { ...m, hurtboxes: savedHurt[`${name}/${m.name}`] } : m) }])), [loadedViews, savedHurt])
+    ...view, motions: view.motions.map((m) => {
+      const key = `${name}/${m.name}`
+      return { ...m, ...(savedHurt[key] && { hurtboxes: savedHurt[key] }), ...(Object.hasOwn(savedHands, key) && { hand: savedHands[key] ?? undefined }) }
+    }) }])), [loadedViews, savedHurt, savedHands])
 
   const frameCount = draft ? findSkillMotion(views[draft.character]?.motions, draft.motion)?.sheet.frameCount ?? null : null
   const issues = draft ? [...(draft.version === 1 ? ['옛 형식 · 공격 방식을 골라 새 형식으로 저장'] : []), ...(() => { const parsed = parseSkill(draft); return parsed.ok ? [] : parsed.problems })(), ...skillIssues(draft, frameCount, effects)] : []
@@ -321,7 +332,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const side: Side = mode === 'alternate' ? slot : mode === 'proposal' ? 'proposal' : 'current'
   const shown = side === 'proposal' && proposal ? proposal : current
   const mapReplay = savedArena && side === 'current' ? mapStaging?.bundle ?? shown : shown
-  const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : view === 'map' ? mapReplay?.skill.character : shown?.skill.character) ?? null)
+  const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : view === 'map' && !fight ? mapReplay?.skill.character : shown?.skill.character) ?? null)
   const itemSkills = item?.combat?.skills ?? []
   const missingItemSkill = itemSkills.length > 0 && !entry.gameNames?.some((name) => itemSkills.includes(name))
   // A projectile or an area attack has no attack boxes, and the file then drops them. This screen keeps the last ones
@@ -381,7 +392,29 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     if (Object.keys(changed).length) statuses.edit(changed)
   }
   /** The skill now, with these named statuses as they are now. */
-  const stepOf = (changed: StatusEdits): Step => ({ skill: draft, statuses: Object.fromEntries(Object.keys(changed).map((id) => [id, statuses.named[id] ?? null])) })
+  const stepOf = (changed: StatusEdits, hands: HandEdits = {}): Step => ({ skill: draft, statuses: Object.fromEntries(Object.keys(changed).map((id) => [id, statuses.named[id] ?? null])),
+    hands: Object.fromEntries(Object.keys(hands).map((key) => [key, handAt(key)])) })
+  const handAt = (key: string): MotionHand | null => {
+    const [character, motion] = key.split('/')
+    return views[character]?.motions.find(({ name }) => name === motion)?.hand ?? null
+  }
+  /** Written at once, to the character's asset.json. */
+  const writeHands = (hands: HandEdits): void => {
+    for (const [key, hand] of Object.entries(hands)) {
+      const before = handAt(key), [character, motion] = key.split('/')
+      setSavedHands((all) => ({ ...all, [key]: hand }))
+      void window.wb.saveHand(gameId, character, motion, hand).catch((error: unknown) => ({ ok: false as const, message: errorText(error) })).then((result) => {
+        if (result.ok) return
+        setSavedHands((all) => all[key] === hand ? { ...all, [key]: before } : all)
+        tell(`무기 자리를 저장하지 못했습니다 · ${result.message}`)
+      })
+    }
+  }
+  const putHand = (character: string, motion: string, hand: MotionHand | null): void => {
+    const hands = { [`${character}/${motion}`]: hand }
+    setHistory(({ back }) => ({ back: [...back.slice(-99), stepOf({}, hands)], forth: [] }))
+    writeHands(hands)
+  }
   const set = (patch: Partial<SkillFile>): void => put({ ...draft, ...patch })
   /** Values are changed on the picture. An old or undecided skill keeps the form until it can be saved. */
   const onStage = !decision && draft.version === 2 && way !== null
@@ -411,8 +444,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const step = (from: 'back' | 'forth', to: 'back' | 'forth'): void => {
     const next = history[from].at(-1)
     if (!next) return
-    setHistory({ ...history, [from]: history[from].slice(0, -1), [to]: [...history[to], stepOf(next.statuses)] })
+    setHistory({ ...history, [from]: history[from].slice(0, -1), [to]: [...history[to], stepOf(next.statuses, next.hands)] })
     setDraft(next.skill)
+    writeHands(next.hands)
     if (Object.keys(next.statuses).length) statuses.edit(next.statuses)
   }
   const effectEntry = openEffect === null ? null : plays.effects.find((item) => item.id === openEffect) ?? null
@@ -535,7 +569,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
-  const mapView = <MapView gameId={gameId} named={statuses.named} item={item} bundle={mapBundle} attacker={mapAttacker} target={mapTarget} targetName={mapTargetName} map={mapAsset} prop={mapProp}
+  const undo = { can: history.back.length > 0, run: () => step('back', 'forth'), canRedo: history.forth.length > 0, redo: () => step('forth', 'back') }
+  const fightEdits = !onStage || side !== 'current' ? null : { skill: put, hand: putHand, sharing: (character: string, motion: string) => plays.skills.flatMap(({ id, skill }) =>
+    skill && id !== entry.id && skill.character === character && (skill.motion === motion || idleMotion(views[character]?.motions ?? [])?.name === motion) ? [skill.name] : []) }
+  const mapView = <MapView gameId={gameId} named={statuses.named} item={item} bundle={mapBundle} attacker={mapAttacker} target={mapTarget} targetName={mapTargetName} map={fight ? views[fight.scene.map ?? ''] ?? null : mapAsset} prop={fight ? views[fight.scene.prop ?? ''] ?? null : mapProp}
+    fights={decision ? null : fights} now={{ bundle: withCombat(shown), named: statuses.named, item, attacker: aView, view: combatView }} fightAttacker={fight ? views[fight.values.attacker.name] ?? null : null} fightTarget={fight ? views[fight.values.target.name] ?? null : null} edits={fightEdits}
+    undo={fightEdits && <FightUndo undo={undo} />}
     scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={side === 'current' && savedArena ? '실험 값' : sideLabel}
     onCombat={onCombat ? () => onCombat(entry.id, savedArena ? { bundle: mapBundle, scene: savedArena, target: mapTargetName } : undefined) : undefined} />
   // The basis that only says "from the values now" is in the help; one that names a result or a hand edit stays.
@@ -742,7 +781,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <StageNumber text={`맞고 ${draft.staging.soundOffset / 1000}초 뒤`} value={draft.staging.soundOffset / 1000} label="합성 타격음 시점 초" onValue={(at) => set({ staging: { ...draft.staging, soundOffset: Math.round(Math.max(-60, Math.min(120, at * 1000))) } })} /></span>
   </>
   const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={shown.skill} locked={locked} onChange={put}
-    undo={{ can: history.back.length > 0, run: () => step('back', 'forth'), canRedo: history.forth.length > 0, redo: () => step('forth', 'back') }}
+    undo={undo}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
     attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={new Map([...effects, ...play.effects])} sheets={sheets}
     result={shownResult} onResult={(next) => { setResult(next); setStage({ ...shownStage, scene: next === 'miss' ? 'miss' : 'hit' }) }} gap={gap} onGap={setGap}
@@ -829,6 +868,22 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {!mcpAttempt && view === 'map' && mapView}
       </div>} />
   </AgentBoxProvider>
+}
+
+/** ↶ ↷ of the map tab: the same steps as the stage's. */
+function FightUndo({ undo }: { undo: { can: boolean; run: () => void; canRedo: boolean; redo: () => void } }) {
+  const latest = useRef(undo); latest.current = undo
+  useEffect(() => {
+    const press = (event: KeyboardEvent): void => {
+      if (isEditableTarget(event.target) || event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.code !== 'KeyZ') return
+      event.preventDefault()
+      if (event.shiftKey) latest.current.redo(); else latest.current.run()
+    }
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [])
+  return <><Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!undo.can} onClick={undo.run} />
+    <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!undo.canRedo} onClick={undo.redo} /></>
 }
 
 function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, character: string) {

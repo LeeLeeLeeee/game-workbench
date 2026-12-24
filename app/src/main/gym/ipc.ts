@@ -4,6 +4,7 @@ import type { GymPlayConnectionResult, PlayAddonUpdateResult } from '../../share
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { playAddonDir } from './addonFiles'
 import { playArena } from './arena'
+import { deleteFight, listFights, saveFight } from './fightRecords'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
 import { dirname, join, relative } from 'node:path'
@@ -117,6 +118,17 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     return gym.runAll(resolveGame(gameId), scenes)
   })
   handle('gymArenaPlay', (gameId, input) => playArena(resolveGame(gameId), repo, input))
+  handle('gymFights', (gameId) => listFights(game(gameId)))
+  handle('gymSaveFight', (gameId, fight) => {
+    const result = saveFight(game(gameId), fight)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
+  handle('gymDeleteFight', async (gameId, id) => {
+    const result = await deleteFight(game(gameId), id, (path) => shell.trashItem(path))
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
   const gymSource = join(repo, 'godot/addons/gym')
   handle('gymPlayConnection', (gameId) => validatePlayConnection(resolveGame(gameId), gymSource))
   handle('gymPlayConnect', async (gameId, action): Promise<GymPlayConnectionResult> => {

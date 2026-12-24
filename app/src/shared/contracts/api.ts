@@ -306,6 +306,12 @@ export interface GymApi {
   gymSaveAttempt(gameId: string, item: string, session: string, attempt: number): Promise<ActionResult & { failureRunId?: string }>
   /** R: runs every saved input (or one no-input run). Resolves when finished. */
   gymArenaPlay(gameId: string, input: import('../combat').CombatRunInput): Promise<import('../arena').ArenaPlayResult>
+  /** 맵에서 싸워 보기: the recorded fights in gym/fights, each with the values it was played with. */
+  gymFights(gameId: string): Promise<import('../fightRecord').FightList>
+  /** Writes gym/fights/<name>.json, under another name when it is taken. The answer's `id` is the record's. */
+  gymSaveFight(gameId: string, fight: import('../fightRecord').FightDraft): Promise<PlaySaveResult>
+  /** Moves the fight's file to the Mac 휴지통; put back from there, it is listed again. */
+  gymDeleteFight(gameId: string, id: string): Promise<ActionResult>
   gymCombatRun(gameId: string, input: import('../combat').CombatRunInput): Promise<import('../combat').CombatRunResult>
   /** G1: writes assets/skills/<skillId>/checks.json (main/gym/checks.ts). A command can also adopt a case from the current agent report. */
   saveSkillChecks(gameId: string, skillId: string, checks: SkillChecksFile | SkillChecksAdoptCommand): Promise<ActionResult>
