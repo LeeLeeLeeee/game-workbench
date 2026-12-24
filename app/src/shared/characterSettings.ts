@@ -1,4 +1,5 @@
 import type { CharacterMotionNames } from './characterMotions'
+import { readJump, type CharacterJump } from './jump'
 import { FieldReader, PLAY_ID, isRecord } from './validators'
 
 // Per-character game settings, one file per game. Every value is optional: a missing one plays as before.
@@ -37,6 +38,8 @@ export interface CharacterSettings extends FighterValues {
   weapon?: string
   /** Enemies and bosses only. The same item may be there more than once. */
   drops?: CharacterDrop[]
+  /** How the hero jumps in a side view. */
+  jump?: CharacterJump
 }
 
 /** What the character screen reads besides the pictures. */
@@ -52,8 +55,10 @@ export interface CharacterGame {
   startScene: string | null
 }
 
+/** A side room's passage as the game walks it: the rows of map.json, and where their first cell's corner is in the picture. */
+export interface CharacterRoomGround { pass: string[]; tile: number; at: [number, number] }
 /** The saved picture of a room of the game, and where in it a character's feet stand. */
-export interface CharacterRoom { image: string; at: [number, number] }
+export interface CharacterRoom { image: string; at: [number, number]; ground?: CharacterRoomGround }
 
 const MAX_ATTACKS = 8
 const MAX_PHASES = 2
@@ -175,6 +180,8 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (phases) result.phases = phases
   const parts = raw.parts === undefined ? undefined : readParts(raw.parts, problems)
   if (parts) result.parts = parts
+  const jump = raw.jump === undefined ? undefined : readJump(raw.jump, problems)
+  if (jump) result.jump = jump
   for (const key of ['shadow', 'fly'] as const) {
     if (raw[key] === true) result[key] = true
     else if (raw[key] !== undefined) problems.push(`${key}: 켤 때만 true로 적습니다`)
@@ -197,7 +204,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'weapon', 'drops'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'weapon', 'drops', 'jump'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this
@@ -213,7 +220,7 @@ export function withCharacterSettings(raw: unknown, character: string, settings:
   const saved = characters.get(character)
   const entry: Record<string, unknown> = isRecord(saved) ? { ...saved } : {}
   for (const key of SETTING_KEYS) {
-    if (settings[key] === undefined) delete entry[key]
+    if (settings[key] === undefined || key === 'jump' && !Object.keys(settings.jump ?? {}).length) delete entry[key]
     else entry[key] = settings[key]
   }
   if (Object.keys(entry).length) characters.set(character, entry)

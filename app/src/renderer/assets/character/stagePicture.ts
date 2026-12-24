@@ -33,8 +33,9 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
   if (swing && attack) return { state: null, art: attack, frame: Math.min(swing.frame, attack.ms.length - 1), alpha: 1 }
   if (event?.kind === 'land' && pictures.land) return held('land', pictures.land, event.ms)
   if (event?.kind === 'settle' && pictures.jump) return { state: 'jump', art: pictures.jump, frame: pictures.jump.ms.length - 1, alpha: 1 }
-  const airborne = side && body.y < 0 && body.fighter.tag === 'player'
-  const state: CharacterState = airborne ? 'jump' : body.moving && !isStuck(body) ? 'move' : 'idle'
+  const airborne = side && !body.floored && body.fighter.tag === 'player'
+  // Off a ledge only a jump that tells its cuts in the air can fall from its highest one.
+  const state: CharacterState = airborne ? body.jumped || pictures.jump?.motion.grounded ? 'jump' : 'move' : body.moving && !isStuck(body) ? 'move' : 'idle'
   const shown = pictures[state] ?? pictures.idle ?? art.base
   if (clock.name !== shown.motion.name) { clock.name = shown.motion.name; clock.since = now }
   const { strides, grounded } = shown.motion
