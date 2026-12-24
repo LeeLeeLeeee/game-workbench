@@ -1077,21 +1077,29 @@ function freeRoomName(game: string, base: string): string {
   }
 }
 
+type BlankFormat = Pick<MapSettings, 'view' | 'tileSize' | 'size'>
+const blankSettings = (format: BlankFormat): MapSettings => ({ ...format, tilesets: [], props: [], description: '' })
+
+/** The layout createBlankRoom gives a room of this size. Writes nothing. */
+export function blankRoomLayout(game: string, format: BlankFormat, door: 'left' | 'right' | null): RoomPlacement {
+  const settings = blankSettings(format)
+  return blankRoom(settings, roomResources(game, settings, { terrains: [], tilesets: [], props: [] }, []).tiles, door)
+}
+
 /** 게임 지도 「빈 방」 (E1): a room of this size made without AI, saved as a working room. */
-export function createBlankRoom(game: string, format: Pick<MapSettings, 'view' | 'tileSize' | 'size'>, door: 'left' | 'right'): RoomCreated {
+export function createBlankRoom(game: string, format: BlankFormat, door: 'left' | 'right' | null, displayName = '새 방'): RoomCreated {
   try {
     const name = freeRoomName(game, 'room')
-    const settings: MapSettings = { ...format, tilesets: [], props: [], description: '' }
+    const settings = blankSettings(format)
     const sizeProblem = mapSizeProblem(settings)
     if (sizeProblem) throw new Error(sizeProblem)
     if (!isMapSettings(settings)) throw new Error('방 크기는 가로·세로 각각 8–128칸이어야 합니다.')
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
-      const { tiles } = roomResources(game, settings, { terrains: [], tilesets: [], props: [] }, [])
-      const placement = blankRoom(settings, tiles, door)
+      const placement = blankRoomLayout(game, format, door)
       const names = displayNames(game, files)
       createRoomWork(game, files, name, { ...settings, tilesets: placement.tilesets.map((link) => link.name) }, placement,
-        names.has('새 방') ? numberedRoomName('새 방', names) : '새 방')
+        names.has(displayName) ? numberedRoomName(displayName, names) : displayName)
       return { ok: true, room: name }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }

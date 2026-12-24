@@ -12,6 +12,7 @@ export type InvokeMethod = Exclude<keyof WorkbenchApi, keyof EventsApi>
 export const IPC = {
   getState: 'wb:get-state',
   addGame: 'wb:add-game',
+  makePlannedGame: 'wb:make-planned-game',
   renameGame: 'wb:rename-game',
   removeGame: 'wb:remove-game',
   takeOpenRequest: 'wb:take-open-request',
@@ -121,6 +122,7 @@ export const IPC = {
   makerMapCompatibility: 'wb:maker-map-compatibility',
   makerRoomOpen: 'wb:maker-room-open',
   makerRoomNew: 'wb:maker-room-new',
+  makePlannedRooms: 'wb:make-planned-rooms',
   makerRoomCreate: 'wb:maker-room-create',
   makerRoomSave: 'wb:maker-room-save',
   makerRoomImportPicture: 'wb:maker-room-import-picture',

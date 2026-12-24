@@ -6,7 +6,7 @@ import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ip
 import { isRecord } from '../../shared/validators'
 import { pythonToolProblem, toolEnv } from '../agents/executable'
 import { registeredAssets } from '../assets/scan'
-import { getGame } from '../config'
+import { getGame, loadConfig } from '../config'
 import { handle, type MainContext } from '../context'
 import type { AixelRoomBatchResult, AixelRoomTarget } from '../../shared/aixelImport'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
@@ -17,10 +17,13 @@ import { playAddonDir } from '../gym/addonFiles'
 import { gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
 import { cutDoorReturns, editGameMap, readGameMap, settleRoomPlaces, stepDoorReturns } from './gameMap'
 import { changePlayer, stepPlayerChange } from './playerChange'
+import { makePlannedRooms } from './plannedRooms'
 import { playRooms } from './playRooms'
 import { importRoomBackground } from './roomBackground'
 import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
+import { newRoomsProblem } from '../../shared/openRequest'
+import { listedGame } from '../openRequest'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
 import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, importRoomPicture, incomingExitIds, keepRoomDraft, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
@@ -96,6 +99,15 @@ export function registerRoomIpc(ctx: MainContext): void {
     const result = 'copy' in from ? copyRoom(entry.path, from.copy)
       : createBlankRoom(entry.path, { view, tileSize, size: screenRoomSize(view, tileSize, gameScreen(entry)) ?? [32, 24] }, from.door)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makePlannedRooms', (request) => {
+    const problem = newRoomsProblem({ ...request })
+    if (problem) return { problem }
+    const game = listedGame(request.folder, loadConfig().games)
+    if ('problem' in game) return game
+    const result = makePlannedRooms(game, request)
+    if (!('problem' in result)) ctx.emit(EVENTS.changed, { gameId: game.id, scope: 'maker' })
     return result
   })
   handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter) => {

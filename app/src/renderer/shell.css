@@ -11,8 +11,9 @@
 .tab-count { min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--graphite); color: var(--white); font-size: var(--text-xs); font-weight: 500; line-height: 18px; text-align: center; }
 .topbar-actions .btn-icon { color: var(--fog); }
 .topbar-hint { font-size: 12px; color: var(--fog); }
-.shell-notice { position: absolute; top: 8px; right: 16px; z-index: 5; padding: 10px; background: var(--graphite); border: 1px solid var(--iron); border-radius: 8px; }
-.shell-import-wait { inset: auto 16px 16px auto; margin: 0; pointer-events: none; }
+.shell-notice { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 4px 16px; background: var(--graphite); border-bottom: 1px solid var(--iron); overflow-wrap: anywhere; }
+.shell-notice .btn { flex: none; }
+.shell-import-wait { position: absolute; right: 16px; bottom: 16px; z-index: 5; margin: 0; padding: 10px; background: var(--graphite); border: 1px solid var(--iron); border-radius: 8px; pointer-events: none; }
 .registered-asset { padding: 0; gap: 0; }
 .registered-asset .h-page { font-size: 20px; }
 
@@ -25,4 +26,3 @@
   .topbar { gap: 16px; } .project-switcher label { display: none; } .project-switcher .wb-dropdown-game { max-width: 140px; }
 }
 @media (max-width: 760px) { .wordmark { display: none; } .topbar-actions > .btn:first-of-type { display: none; } }
-.shell-aixel-notice { display: flex; align-items: center; gap: 12px; max-width: 520px; margin: 0; }

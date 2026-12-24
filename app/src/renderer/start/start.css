@@ -63,3 +63,11 @@
   min-block-size: 3em;
   overflow-wrap: anywhere;
 }
+
+.settings.planned-dialog { height: fit-content; gap: var(--space-3); overflow-wrap: anywhere; }
+.planned-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+.planned-facts dt { color: var(--fog); }
+.planned-facts dd { margin: 0; }
+.planned-lists { display: flex; flex-direction: column; gap: 16px; max-height: 50vh; overflow-y: auto; }
+.planned-lists h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--fog); }
+.planned-lists ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }

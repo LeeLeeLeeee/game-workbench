@@ -11,7 +11,7 @@ import { registerAssetsIpc } from './assets/ipc'
 import { configLoadWarning, loadConfig, registerConfigIpc } from './config'
 import { setWorkArea } from './infra/gameWindow'
 import { createContext, handle, onWritten } from './context'
-import { parseOpenRequest, readOpenRequest, resolveOpenRequest } from './openRequest'
+import { parseOpenRequest, readOpenValue, resolveOpenRequest } from './openRequest'
 import { EVENTS } from '../shared/ipc'
 import { FLUSH_SAVES_MS } from '../shared/openRequest'
 import { registerGymIpc } from './gym/ipc'
@@ -29,11 +29,12 @@ import { runningGameExports, stopGameExports } from './gameExport'
 
 // Tests point userData at a temp folder so they never touch the real config.
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
-let pendingOpen = readOpenRequest(process.env.GW_OPEN)
+const openValue = readOpenValue(process.env.GW_OPEN)
+let pendingOpen = parseOpenRequest(openValue)
 const handoff = process.env.GW_OPEN_HANDOFF === '1'
 delete process.env.GW_OPEN
 delete process.env.GW_OPEN_HANDOFF
-const ownsWindow = app.requestSingleInstanceLock(pendingOpen ? { open: pendingOpen } : {})
+const ownsWindow = app.requestSingleInstanceLock(pendingOpen ? { open: openValue } : {})
 if (handoff) process.exit(ownsWindow ? 3 : 0)
 if (!ownsWindow) process.exit(0)
 

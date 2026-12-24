@@ -33,7 +33,7 @@
 .more-menu-list button:disabled { background: transparent; color: var(--ash); cursor: default; }
 
 /* ── 확인 화면 (Todo-Review.dc.html): 머리 아래 목록 칸 · 무대 · 옆 패널, 창 높이 안에 ── */
-.review-screen { flex: 1; min-width: 0; height: calc(100vh - 44px); display: flex; flex-direction: column; overflow: hidden; }
+.review-screen { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .stage-area { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
 .view-bar .view-gap { flex: 1; }
 /* One line: the groups in it never wrap onto a second line over the 화면 머리 or under the stage. */

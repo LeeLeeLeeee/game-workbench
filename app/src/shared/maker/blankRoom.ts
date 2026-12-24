@@ -9,7 +9,7 @@ const GROUND_ROWS = 2
  * E1: a room to paint in, made without AI. Side rooms have ground along the bottom, other rooms are floor all over. The
  * floor comes from the first tileset that fits, else from a plain colour. One exit waits on the `door` side.
  */
-export function blankRoom(settings: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, tiles: RoomSnapshot['tiles'], door: 'left' | 'right'): RoomPlacement {
+export function blankRoom(settings: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, tiles: RoomSnapshot['tiles'], door: 'left' | 'right' | null): RoomPlacement {
   const { size: [cols, rows], tileSize, view } = settings
   const side = view === 'side'
   const sky: MapTerrain = { id: 'color:sky', name: '빈 곳', label: '빈 곳', color: '#1a2230', pass: 'walk', draw: false }
@@ -34,6 +34,6 @@ export function blankRoom(settings: Pick<MapSettings, 'size' | 'tileSize' | 'vie
     ...room, terrain,
     terrains: room.terrains.filter(({ id }) => used.has(id))
       .map((entry) => ({ ...entry, pass: side && entry.id === ground ? 'block' as const : 'walk' as const })),
-    exits: [{ id: 'exit_1', cell: [door === 'left' ? 0 : cols - 1, side ? rows - GROUND_ROWS - 1 : Math.floor(rows / 2)], ...(side && { tall: true as const }) }]
+    exits: door === null ? [] : [{ id: 'exit_1', cell: [door === 'left' ? 0 : cols - 1, side ? rows - GROUND_ROWS - 1 : Math.floor(rows / 2)], ...(side && { tall: true as const }) }]
   }, {})
 }

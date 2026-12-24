@@ -1,4 +1,4 @@
-.asset-library { display: flex; flex-direction: column; width: 100%; height: calc(100vh - 44px); min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
+.asset-library { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
 /* 목록 칸 240px (ux-redesign Main.dc.html), 200px under 1280px. */
 .al-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0,1fr) auto; }
 @media (max-width: 1279px) { .al-workspace { grid-template-columns: 200px minmax(0,1fr) auto; } }

@@ -2,7 +2,7 @@
 // rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { separateRooms, type GameMap, type GameMapEdit, type GameMapEnd, type GameMapResult, type GameMapRoom } from '../../shared/maker/gameMap'
+import { arrangeRooms, freePlace, separateRooms, type GameMap, type GameMapEdit, type GameMapEnd, type GameMapResult, type GameMapRoom } from '../../shared/maker/gameMap'
 import { actorEndsGame, endsGame, exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, type MapExit, type RoomExitLink } from '../../shared/maker/map'
 import type { DoorReturns, DoorReturnsResult } from '../../shared/contracts/maker'
 import type { Point } from '../../shared/maker/projection'
@@ -137,6 +137,21 @@ function addWay(exit: MapExit, link: RoomExitLink): void {
   setLinks(exit, [...links, link])
 }
 
+type DoorGround = Pick<RoomPlacement, 'size' | 'view' | 'pass' | 'walls' | 'exits'>
+
+/** Whether a cell can take a new door: walkable, with a floor under it in side rooms. */
+function openForDoor({ view, pass, walls, exits }: DoorGround): (x: number, y: number) => boolean {
+  const used = new Set(exits.map(({ cell }) => cell.join()))
+  return (x, y) => pass[y][x] === '.' && !walls[y][x] && !used.has(`${x},${y}`) && (view !== 'side' || ['#', '='].includes(pass[y + 1]?.[x] ?? ''))
+}
+
+function addDoor({ view, exits }: DoorGround, cell: Point, reserved: string[]): string {
+  let number = 1
+  while (exits.some(({ id }) => id === `exit_${number}`) || reserved.includes(`exit_${number}`)) number++
+  exits.push({ id: `exit_${number}`, cell, ...(view === 'side' && { tall: true as const }) })
+  return `exit_${number}`
+}
+
 /** The free door nearest the side a line was dropped on, or a new one at the edge there. */
 function doorAt(placement: RoomPlacement, end: GameMapEnd, reserved: string[]): string {
   if ('exit' in end) return doorOf(placement, end.exit).id
@@ -145,19 +160,14 @@ function doorAt(placement: RoomPlacement, end: GameMapEnd, reserved: string[]): 
   const free = placement.exits.filter((exit) => !exitLinks(exit).length && !exit.end)
   const here = free.find(({ cell }) => (cell[0] < cols / 2) === left) ?? free[0]
   if (here) return here.id
-  const used = new Set(placement.exits.map(({ cell }) => cell.join()))
-  const open = (x: number, y: number) => placement.pass[y][x] === '.' && !placement.walls[y][x] && !used.has(`${x},${y}`) &&
-    (placement.view !== 'side' || ['#', '='].includes(placement.pass[y + 1]?.[x] ?? ''))
+  const open = openForDoor(placement)
   const columns = Array.from({ length: cols }, (_, index) => left ? index : cols - 1 - index)
   const lines = Array.from({ length: rows }, (_, index) => index)
     .sort((a, b) => placement.view === 'side' ? b - a : Math.abs(a - rows / 2) - Math.abs(b - rows / 2))
   for (const x of columns) {
     const y = lines.find((row) => open(x, row))
     if (y === undefined) continue
-    let number = 1
-    while (placement.exits.some(({ id }) => id === `exit_${number}`) || reserved.includes(`exit_${number}`)) number++
-    placement.exits.push({ id: `exit_${number}`, cell: [x, y], ...(placement.view === 'side' && { tall: true as const }) })
-    return `exit_${number}`
+    return addDoor(placement, [x, y], reserved)
   }
   throw new Error('이 방에는 문을 놓을 자리가 없습니다. 방을 열어 문을 놓으세요.')
 }
@@ -395,4 +405,125 @@ export function stepDoorReturns(game: string, id: string, direction: 'undo' | 'r
     } catch { skipped.push(entry.links.find((to) => to.room === room)?.roomTitle ?? room) }
   }
   return { ok: true, id, rooms: new Set(entry.taken.map(({ room }) => room)).size - skipped.length, skipped }
+}
+
+type Side = 'left' | 'right' | 'top' | 'bottom'
+const SIDES: readonly Side[] = ['left', 'right', 'top', 'bottom']
+const OPPOSITE: Record<Side, Side> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }
+/** Cells kept between two doors, so stepping through one does not touch the next. */
+const DOOR_GAP = 3
+
+/** Cells between a cell and that side of the room. */
+const fromSide = ([cols, rows]: Point, [x, y]: Point, side: Side): number => ({ left: x, right: cols - 1 - x, top: y, bottom: rows - 1 - y })[side]
+const doorSide = ({ size, view }: DoorGround, cell: Point): Side => (view === 'side' ? SIDES.slice(0, 2) : [...SIDES])
+  .sort((a, b) => fromSide(size, cell, a) - fromSide(size, cell, b))[0]
+
+/** A door for a way out on that side: one there that leads nowhere yet, or the cell for a new one. A side room gets one door on each side of a
+ * floor: a door takes whoever touches it, so a second would stand in the way of the first. */
+function planDoor(ground: DoorGround, side: Side): { id: string } | { cell: Point } | null {
+  const free = ground.exits.find((exit) => !exitLinks(exit).length && !exit.end && doorSide(ground, exit.cell) === side)
+  if (free) return { id: free.id }
+  const [cols, rows] = ground.size
+  const open = openForDoor(ground)
+  const upright = side === 'left' || side === 'right'
+  const middle = ([x, y]: Point) => upright ? Math.abs(y - rows / 2) : Math.abs(x - cols / 2)
+  const cells = Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, (_, x): Point => [x, y])).flat()
+    .filter((cell) => doorSide(ground, cell) === side && open(...cell))
+    .sort((a, b) => fromSide(ground.size, a, side) - fromSide(ground.size, b, side) || (ground.view === 'side' ? b[1] - a[1] : middle(a) - middle(b)))
+  const apart = ([x, y]: Point) => ground.exits.every(({ cell }) => Math.max(Math.abs(cell[0] - x), Math.abs(cell[1] - y)) > DOOR_GAP)
+  if (ground.view !== 'side') {
+    const cell = cells.find(apart)
+    return cell ? { cell } : null
+  }
+  const [cell] = cells
+  const taken = cell && ground.exits.some((exit) => doorSide(ground, exit.cell) === side && exit.cell[1] === cell[1])
+  return cell && !taken && apart(cell) ? { cell } : null
+}
+
+type DoorPair = readonly [string, string]
+/** A room about to be made. `layout` is given while it has no folder yet. */
+export interface AddedRoom { name: string; size: Point; at?: Point; layout?: RoomPlacement }
+
+/** Where new rooms go on the map and where the doors asked for go. `left`: the doors that find no place. Writes nothing, so what is shown
+ * before the rooms are made is what is made. */
+export function planAddedRooms(game: string, map: GameMap, added: readonly AddedRoom[], doors: readonly DoorPair[]) {
+  const names = new Set(added.map(({ name }) => name))
+  const sizes = new Map([...map.rooms, ...added].map(({ name, size }) => [name, size]))
+  const at = arrangeRooms({ ...map, rooms: map.rooms.filter(({ name }) => !names.has(name)) })
+  for (const { name, size, at: wanted } of added) {
+    if (!wanted) continue
+    const others = Object.entries(at).map(([other, place]) => ({ at: place, size: sizes.get(other)! }))
+    const covered = others.some((other) => [0, 1].every((axis) => wanted[axis] < other.at[axis] + other.size[axis] && other.at[axis] < wanted[axis] + size[axis]))
+    at[name] = covered ? freePlace(wanted, size, others) : wanted
+  }
+
+  const layouts = new Map([...mapRooms(game), ...added.filter(({ layout }) => layout)].map(({ name, layout }) => [name, layout && structuredClone(layout)]))
+  const reserved = new Map(map.rooms.map(({ name }) => [name, doors.some((pair) => pair.includes(name)) ? incomingRoomLinks(game, name).map(({ to }) => to) : []]))
+  const changes = new Map<string, { cell?: Point; id: string; link: RoomExitLink }[]>()
+  /** The side of `from` that faces `to`. */
+  const facing = (from: string, to: string, first: boolean): Side => {
+    if (!at[from] || !at[to]) return first ? 'right' : 'left'
+    const [x, y] = [0, 1].map((axis) => {
+      const [a, b] = [sizes.get(from)![axis], sizes.get(to)![axis]]
+      return (at[to][axis] + b / 2 - at[from][axis] - a / 2) / (a + b)
+    })
+    if (layouts.get(from)?.view !== 'side' && Math.abs(y) > Math.abs(x)) return y < 0 ? 'top' : 'bottom'
+    return x === 0 ? first ? 'right' : 'left' : x < 0 ? 'left' : 'right'
+  }
+  const join = (a: string, b: string, anySide: boolean): boolean => {
+    const ends = [[a, b, true], [b, a, false]] as const
+    const picked = ends.map(([from, to, first]) => {
+      const ground = layouts.get(from)
+      if (!ground) return null
+      const side = facing(from, to, first)
+      for (const next of anySide ? [side, OPPOSITE[side], ...ground.view === 'side' ? [] : SIDES] : [side]) {
+        const door = planDoor(ground, next)
+        if (door) return { ground, door }
+      }
+      return null
+    })
+    if (!picked[0] || !picked[1]) return false
+    const ids = picked.map((end, index) => 'id' in end!.door ? end!.door.id : addDoor(end!.ground, end!.door.cell, reserved.get(ends[index][0]) ?? []))
+    ends.forEach(([from, to], index) => {
+      const { ground, door } = picked[index]!
+      const link = { room: to, exit: ids[1 - index] }
+      addWay(ground.exits.find(({ id }) => id === ids[index])!, link)
+      changes.set(from, [...changes.get(from) ?? [], { ...('cell' in door && { cell: door.cell }), id: ids[index], link }])
+    })
+    return true
+  }
+  // Doors that fit on the sides facing each other come first; the rest take what is left.
+  const left = doors.filter(([a, b]) => !join(a, b, false)).filter(([a, b]) => !join(a, b, true))
+  return { at, changes, left }
+}
+
+/** What a set of new rooms brings to the map: where they stand, the room the game starts in and the doors asked for, all in one step to undo.
+ * Doors a room has stay as they are. `problem`: why the places could not be kept. */
+export function addRoomsToMap(game: string, screen: Point, { made, start, doors }: {
+  made: readonly { name: string; at?: Point }[]; start?: string; doors: readonly DoorPair[]
+}): { left: DoorPair[]; problem?: string } {
+  const map = readGameMap(game, screen)
+  const titleOf = (name: string) => map.rooms.find((room) => room.name === name)?.title ?? name
+  const { at, changes, left } = planAddedRooms(game, map, made.map((room) => ({ ...room, size: map.rooms.find(({ name }) => name === room.name)!.size })), doors)
+  const written: Change = []
+  try {
+    for (const [name, added] of changes) {
+      const done = editMapRoom(game, name, (placement) => {
+        for (const { cell, id, link } of added) {
+          if (cell) placement.exits.push({ id, cell, ...(placement.view === 'side' && { tall: true as const }) })
+          addWay(doorOf(placement, id), { ...link, roomTitle: titleOf(link.room) })
+        }
+      })
+      if (done) written.push(done)
+    }
+    if (!map.problem) {
+      const saved = readSaved(game)
+      written.push(...writeSaved(game, { ...saved, rooms: { ...saved.rooms, ...at }, ...(start !== undefined && { start }) }))
+    }
+  } catch (error) {
+    for (const { file, before } of written) if (before !== null) writeFileAtomic(file, Buffer.from(before))
+    throw error
+  }
+  if (written.length) history.set(game, { undo: [...historyOf(game).undo, written].slice(-50), redo: [] })
+  return { left, ...(map.problem && { problem: map.problem }) }
 }
