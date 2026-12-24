@@ -13,11 +13,13 @@ const BakedEffects = preload("baked_effects.gd")
 const Judgment = preload("judgment_draw.gd")
 const Status = preload("status.gd")
 const StatusLook = preload("status_look.gd")
+const ScreenFeel = preload("screen_feel.gd")
 const PROJECTILE_PICTURE_API := 1
 const TARGET_BODY_API := 1 # add_target reads options.body.
 const STATUS_API := 1 # A skill can put a status on whom it hits (combat.status, status.gd).
 # baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
+const SCREEN_FEEL_API := 1 # The shakes and flashes of a skill show in the game (screen_feel.gd).
 ## 잔상: one copy of the character this often, each gone after this long (combat.trail).
 const TRAIL_EVERY_MS := 45
 const TRAIL_MS := 225.0
@@ -31,6 +33,8 @@ const IDLE_NAMES := Directions.IDLE_NAMES
 ## cells (side_fight.gd). Pushes and dashes stay free.
 var shot_test: Callable
 @export var draw_judgment := false
+## Off for a game that shakes and flashes by itself on combat_event.
+@export var plays_feel := true
 var skill: Dictionary
 var combat: Dictionary
 var delivery: Dictionary
@@ -62,6 +66,11 @@ var _debug_contact = null
 var _debug_time := -1
 var _warn: Array = []
 var _ghosts: Array[Dictionary] = []
+var _felt: Array[Dictionary] = [] # Touches, shakes and flashes screen_feel.gd has not heard of yet.
+
+## The key that turns shakes and flashes down works before anything is hit.
+func _enter_tree():
+	if plays_feel: ScreenFeel.of(get_viewport())
 
 func _item_damage(path: Variant) -> Dictionary:
 	if not path is String or path.is_empty(): return {}
@@ -133,6 +142,7 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	_warn = []
 	for ghost in _ghosts: ghost.sprite.queue_free()
 	_ghosts.clear()
+	_felt.clear()
 	_sync_areas([])
 	return true
 
@@ -239,6 +249,7 @@ func _physics_process(delta: float):
 	for i in steps:
 		_step({"aimX":_pending_aim.x,"aimY":_pending_aim.y,"dx":0,"dy":0,"fire":_pending_fire})
 		_pending_fire = false
+	_tell_screen()
 	_sync_areas(state.get("attackShapes", []))
 	_show_warning()
 	_fade_ghosts()
@@ -287,6 +298,7 @@ func _step(input: Dictionary):
 		for cast_state in casts: _weapon_anchor(cast_state, false)
 	var events: Array = state.events
 	state.events = []
+	_feel(events)
 	for event in events:
 		if event.contact and event.kind != "feedback":
 			_debug_contact = event
@@ -319,6 +331,32 @@ func _step(input: Dictionary):
 	_leave_ghost(current)
 	if draw_judgment: queue_redraw()
 
+## Keeps the picture a flash is for, as a target can be gone by the end of the step.
+func _feel(events: Array):
+	if not plays_feel: return
+	for event in events:
+		var piece: Dictionary = event.feedback if event.kind == "feedback" else {}
+		if not ScreenFeel.touches(event) and piece.get("kind") not in ["shake", "flash"]: continue
+		var sprite: Variant = _sprite if piece.get("target") == "attacker" else _targets[event.targetId].sprite if _targets.has(event.targetId) else null
+		_felt.append({"event":event,"sprite":sprite if sprite is Sprite2D or sprite is AnimatedSprite2D else null})
+
+func _tell_screen():
+	if _felt.is_empty() or not is_inside_tree(): return
+	ScreenFeel.of(get_viewport()).take(self, _felt)
+	_felt = []
+
+## True when the skill itself says how a body flashes as this touches it, so the game's own flash stays away.
+func flashes(event: Dictionary) -> bool:
+	return plays_feel and (event.get("replaces", []).has("flash") or ScreenFeel.is_flash(event, skill.staging, combat))
+
+## The guide line's word for the key that turns shakes and flashes down, "" when this skill has none or the game uses it.
+func screen_hint() -> String:
+	var staging: Dictionary = skill.staging
+	var any: bool = (staging.get("shake", 0) > 0 and staging.get("shakeMs", 0) > 0) or staging.get("screenFlash", 0) > 0 \
+		or (staging.get("flash", 0) > 0 and combat.get("flashStrength", 0) > 0) \
+		or skill.get("feedbacks", []).any(func(piece: Dictionary) -> bool: return piece.kind in ["shake", "flash"])
+	return "F2 흔들림 줄이기" if any and plays_feel and ScreenFeel.has_key() else ""
+
 func _show_status(link: Dictionary):
 	if link.data.statusShared or link.has("look") or not (link.sprite is Sprite2D or link.sprite is AnimatedSprite2D): return
 	link.look = StatusLook.new()
@@ -350,11 +388,8 @@ func _leave_ghost(current):
 	if clock == current.get("ghostAt") or clock < trail.fromMs or clock >= mini(int(trail.toMs), _motion_ms) or (clock - int(trail.fromMs)) % TRAIL_EVERY_MS: return
 	current.ghostAt = clock # Hitstop holds the clock, and the copy is left once.
 	var ghost := Sprite2D.new()
-	if _sprite is Sprite2D:
-		for key in ["texture", "hframes", "vframes", "frame", "region_enabled", "region_rect"]: ghost.set(key, _sprite.get(key))
-	else:
-		ghost.texture = _sprite.sprite_frames.get_frame_texture(_sprite.animation, _sprite.frame)
-	for key in ["centered", "offset", "flip_h", "flip_v", "texture_filter", "material"]: ghost.set(key, _sprite.get(key))
+	ScreenFeel.copy_picture(_sprite, ghost)
+	ghost.material = _sprite.material
 	ghost.top_level = true
 	ghost.z_index = clampi(get_attacker_z_index() - 1, -4096, 4096)
 	add_child(ghost)

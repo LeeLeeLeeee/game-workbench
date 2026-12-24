@@ -27,6 +27,7 @@ import { CombatCheckVenue, GodotView, MapView, type GodotPrimary } from '../gym/
 import { mapPreviewScene } from '../gym/mapPreviewScene'
 import { NumberInput } from '../gym/NumberInput'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
+import { hasFeel } from '../../shared/screenFeel'
 import { Playhead, useHitSound } from '../gym/playback'
 import { StageView, type StagePlay } from '../gym/StageView'
 import { useAttackerItem } from '../gym/heldWeapon'
@@ -602,7 +603,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const locked = side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : null
   const olderFeature = usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : null
   const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
-    <PlayAddonUpdate gameId={gameId} features={[...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status !== undefined ? ['status'] as const : [])]} install inline />
+    <PlayAddonUpdate gameId={gameId} features={[...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status !== undefined ? ['status'] as const : []), ...(hasFeel(draft) ? ['screenFeel'] as const : [])]} install inline />
   </div>
   const openGameNames = (): void => {
     if (onStage) { setNamesOpen(!namesOpen); setGameNameFocus((request) => request + 1); return }
@@ -624,7 +625,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <div className="view-tabs" role="group" aria-label="보기">
       {(onStage ? STAGE_VIEWS : VIEWS).map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={!mcp && view === item.id} onClick={() => pickView(item.id)}>{item.label}</button>)}
     </div>
-    {onStage && (usesEffects || usesAdditions) && addonNotice}
+    {onStage && (usesEffects || usesAdditions || hasFeel(draft)) && addonNotice}
     <span className="view-gap" />
     {onStage && gameNamesButton}
     {(!onStage || proposal || (view === 'map' && savedArena)) && compareGroup}

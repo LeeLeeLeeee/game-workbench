@@ -39,7 +39,8 @@ const featureAddons = {
   bossHands: { missing: (state: PlayAddonState) => !state.bossHands, subject: '손이 붙은 보스', particle: '를' },
   shadowFreeRoom: { missing: (state: PlayAddonState) => !state.shadowFreeRoom, subject: '그림자 없는 방', particle: '을' },
   ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' },
-  status: { missing: (state: PlayAddonState) => !state.status, subject: '맞으면 걸리는 상태', particle: '를' }
+  status: { missing: (state: PlayAddonState) => !state.status, subject: '맞으면 걸리는 상태', particle: '를' },
+  screenFeel: { missing: (state: PlayAddonState) => !state.screenFeel, subject: '흔들림과 번쩍임', particle: '을' }
 }
 
 type AddonFeature = keyof typeof featureAddons

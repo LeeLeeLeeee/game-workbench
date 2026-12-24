@@ -22,7 +22,8 @@ import { atShot, drawWarning, trailStamps } from './skillExtras'
 import { drawStatus } from '../skills/stage/drawStatus'
 import { statusArt } from '../skills/stage/skillPicture'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
-import { attachedEffectEvents, combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
+import { attachedEffectEvents, combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
+import { feedbackFlash, feedbackShake } from '../../shared/screenFeel'
 import { useSkillStatus, type NamedStatuses } from './useSkillStatus'
 
 /**

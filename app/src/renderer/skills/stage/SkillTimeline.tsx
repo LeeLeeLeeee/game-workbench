@@ -5,12 +5,13 @@ import type { EffectFile, SkillFile } from '../../../shared/playAssets'
 import { isSkillGuidePath, skillPathRange, type SkillPathLink } from '../../../shared/paths'
 import type { PlayAssetList } from '../../../shared/types'
 import { eventBase, eventWord, FEEDBACK_LABEL, fires, pieceLength, RESULT_LABEL, triggerText, type Feedback, type MotionEvent } from '../../../shared/skillFeedback'
+import { skippedFlashes } from '../../../shared/screenFeel'
 import * as edit from '../../../shared/skillStage'
 import { FOLD_WIDTH, foldClock, foldX, MOVE_WORDS, nextMove, setDot, setMs, STATUS_WORDS, type Fold } from '../../../shared/skillStatus'
 import { STATUS_END_MS, STATUS_LIMITS, STATUS_RAMPS, STATUS_STOP_LIMIT, type SkillStatus } from '../../../shared/status/status'
 import type { Art } from '../../assets/character/characterArt'
 import { arrowKeys, drag, StageNumber } from '../../assets/character/pointer'
-import { testShot, type Fight } from './skillFight'
+import { stateAt, testShot, type Fight } from './skillFight'
 import { setStaging, type TimelinePick } from './skillPops'
 import type { Pressed, Pull } from './SkillStage'
 
@@ -179,6 +180,11 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     move: still, stop: shakeBy, step: still, stepStop: (now, by) => shakeBy(now, by * 10), drop: (now) => setStaging(now, { shake: 0 }),
     top: (now, dy) => setStaging(now, { shake: clamp(Math.round(now.staging.shake - dy / 6), 1, 12) }) }))
 
+  const skipped = [...new Set(skippedFlashes(fight.events, staging, combat).map(({ time }) => stateAt(fight.states, time).clock ?? 0))]
+  const skippedLane = skipped.length > 0 && lane('skipped-flash', '번쩍임', COLOR.touch, <>
+    {skipped.map((at) => <i key={at} className="st-skip" style={{ left: X(at) }} />)}
+    <span className="st-ms" style={{ left: X(Math.max(...skipped)) + 14 }}>{skipped.length}번 건너뜀 · 1초에 세 번까지</span></>)
+
   const statusLane = (): ReactNode => {
     if (!status || !hits) return null
     const { look, name } = status, { on } = STATUS_WORDS[look.kind], color = STATUS_RAMPS[look.kind][3], label = name ?? on, what = { kind: 'status' } as const
@@ -321,7 +327,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       {boxLanes}{shotLane}
       {delivery?.kind === 'area' && goLane('area', '바닥', delivery.lifetimeMs)}
       {WINDOWS.slice(1).map(windowLane)}
-      {touchLane}{statusLane()}{shakeLane}{cueLanes}
+      {touchLane}{skippedLane}{statusLane()}{shakeLane}{cueLanes}
       {guideLane()}
       {testLine}
       <i className="st-head" style={{ '--from': `${NAMES + rest * scale}px`, '--scale': `${scale}px`, ...(fold && { '--fold': fold.clock, '--fold-scale': `${fold.scale}px` }) } as CSSProperties} />

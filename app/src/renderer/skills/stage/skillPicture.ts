@@ -5,9 +5,10 @@ import { castLead, castLength, deliveryOf } from '../../../shared/play/combatPri
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatScene, type CombatView } from '../../../shared/combat'
 import type { EffectFile, EffectPalettes, SkillEffect, SkillFile } from '../../../shared/playAssets'
 import { effectLayers } from '../../../shared/playAssets'
+import { feedbackFlash, feedbackShake, screenFlash } from '../../../shared/screenFeel'
 import { weaponTipPosition } from '../../../shared/weapon'
 import type { Art, CharacterArt } from '../../assets/character/characterArt'
-import { combatCastEnd, combatEffectEvents, combatLayerOptions, feedbackEffects, feedbackFlash, feedbackShake, flashRgb } from '../../gym/combatPlayback'
+import { combatCastEnd, combatEffectEvents, combatLayerOptions, feedbackEffects, flashRgb } from '../../gym/combatPlayback'
 import { sprite, type ActorSprite } from '../../gym/effectsDraw'
 import { actorSprite } from '../../gym/heldWeapon'
 import { drawEffect, layerSheetRect, type EffectDrawOptions } from '../../gym/playDraw'
@@ -186,11 +187,11 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   }
   ctx.restore()
 
-  const contact = events.findLast((event) => event.kind === 'hit' || event.kind === 'block')
-  if (contact && skill.staging.screenFlash > 0 && state.time - contact.time < 90) {
+  const white = screenFlash(events, state.time, skill.staging.screenFlash)
+  if (white > 0) {
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.fillStyle = `rgba(255, 255, 255, ${skill.staging.screenFlash / 100 * (1 - (state.time - contact.time) / 90)})`
+    ctx.fillStyle = `rgba(255, 255, 255, ${white})`
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     ctx.restore()
   }
