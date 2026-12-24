@@ -55,12 +55,7 @@ async function open(title: string): Promise<void> {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByText(title, { exact: true }).first().click()
   await expect(stage().getByRole('heading', { name: title })).toBeVisible()
-  await stageReady()
-}
-/** The handles come with the picture, and the first frame after that puts them in place: until then they are at the top left. */
-async function stageReady(): Promise<void> {
   await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
-  await expect(stage().locator('.cs-stage')).toHaveAttribute('style', /--x:/)
 }
 async function drag(from: Locator, to: Locator | { dx: number; dy: number }): Promise<void> {
   const a = (await from.boundingBox())!
@@ -163,6 +158,27 @@ test('W176: 주인공의 상대는 보스보다 적이 먼저다', async () => {
   await launch()
   await open('사냥꾼')
   await expect(button('상대 창병, 끌어서 옮기기')).toBeVisible()
+})
+
+test('W202: 무대 위 단추는 처음 그려질 때부터 제자리에 있다', async () => {
+  await launch()
+  // Told right after the screen puts the handles in, before anything is painted.
+  await page.evaluate(() => {
+    const seen: number[] = []
+    Object.assign(window, { firstPlaces: seen })
+    let last: Element | null = null
+    new MutationObserver(() => {
+      const body = document.querySelector('.cs-body')
+      if (body && body !== last) seen.push(body.getBoundingClientRect().left - body.closest('.cs-stage')!.getBoundingClientRect().left)
+      last = body
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await open('사냥꾼')
+  await stage().getByRole('navigation', { name: '캐릭터 바꾸기' }).getByRole('button', { name: /바위 거인/ }).click()
+  await expect(stage().getByRole('heading', { name: '바위 거인' })).toBeVisible()
+  const places = (): Promise<number[]> => page.evaluate(() => (window as unknown as { firstPlaces: number[] }).firstPlaces)
+  await expect.poll(async () => (await places()).length).toBe(2)
+  for (const left of await places()) expect(left).toBeGreaterThan(50)
 })
 
 test('키보드만으로 동작을 키에 놓고 체력을 바꾼다', async () => {
@@ -504,7 +520,7 @@ test('손을 목록에서 끌어 보스의 몸에 붙이고, 옮기고, 뒤집�
 
   await face('바위 거인').click()
   await expect(stage().getByRole('heading', { name: '바위 거인' })).toBeVisible()
-  await stageReady()
+  await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
   const body = (await stage().locator('.cs-body').boundingBox())!
   const from = (await face('거인 손').boundingBox())!
   const point = [body.x + body.width + 40, body.y + body.height * 0.6]
