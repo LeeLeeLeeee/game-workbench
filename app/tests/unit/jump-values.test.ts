@@ -45,6 +45,25 @@ describe('「뛰어 보기」의 값', () => {
     expect(seen.at(-1)?.[0]).toBeLessThanOrEqual((path.at(-1)?.[0] ?? 0) + 0.01)
   })
 
+  test.each([10, 100, 250])('발판을 벗어나 %dms까지 뛰는 그림의 끝이 무대에서 마지막으로 뛰어지는 자리다', (lateMs) => {
+    // The ledge ends at 192; the body, half a cell wide, still stands with its feet 8px past it.
+    const edge = 192, half = 8
+    const press = (after: number): StageWorld['hero'] & { from: number[] } => {
+      const at = world({ lateMs }, 150, 5), { hero } = at
+      let from = [0, 0]
+      for (let ms = 0; ms < 2000 && hero.news?.how !== 'late'; ms++) {
+        from = [hero.x, hero.y]
+        stepStage(at, { dx: 1, jump: !hero.floored && hero.airMs === after - 1, held: true, skill: null })
+      }
+      return { ...hero, from }
+    }
+    const last = press(lateMs), [far, down] = latePath({ lateMs }, TILE, 160).at(-1)!
+    expect(last.news).toMatchObject({ kind: 'jump', how: 'late' })
+    expect(press(lateMs + 1).news).toMatchObject({ kind: 'miss', how: 'late' })
+    expect(Math.abs(last.from[0] - (edge + half + far))).toBeLessThan(0.5)
+    expect(Math.abs(last.from[1] - down)).toBeLessThan(0.8)
+  })
+
   test('착지 전 시간과 높이는 서로 되돌아온다', () => {
     const path = jumpPath({ cells: 3.25, riseMs: 320 }, TILE, 160)
     expect(msFromHeight(path, path[beforeLanding(path, 90)][1])).toBe(90)

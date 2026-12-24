@@ -183,7 +183,6 @@
 /* 뛰어 보기: the room fills the stage, and only the jump and the speed are set there (JumpTry). */
 .cs-stage .cs-try { left: 116px; }
 .cs-stage .cs-try[aria-pressed='true'] { border-color: var(--pick); background: #1d382b; }
-.cs-stage[data-jumping] { --row: calc(var(--floor) + 44px + var(--fit-row)); }
 .cs-stage[data-jumping] :is(.cs-hp, .cs-other, .cs-body, .cs-grip, .cs-model-tag, .cs-weapons, .cs-faces) { display: none; }
 .cs-grip-jump { position: absolute; z-index: 8; width: 36px; height: 36px; margin: -18px 0 0 -18px; padding: 0; border: 0; background: none; }
 .cs-grip-jump::before { content: ''; position: absolute; inset: 9px; border: 2px solid #000; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--white); }

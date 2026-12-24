@@ -28,6 +28,9 @@ const NEAR_MS = 260
 const MARK_MS = 3500
 /** From the floor to the panel: how far a jump goes, and the speed. */
 const BELOW = 122
+/** The speed's arrow under the floor, and how high it is with its text. */
+const SPEED_ROW = 44
+const SPEED_TALL = 48
 const ABOVE = 118
 
 interface Place { ground: SideGround; tile: number; start: number; picture: Parameters<typeof drawJumpRoom>[4] }
@@ -187,7 +190,9 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     const feet = view.x(start.x), space = Math.max(24, (way > 0 ? size.width - feet : feet) - 24)
     arrow.current = { way, scale: Math.min(zoom, space / Math.max(speed, fit ?? 0, 1)) }
     for (const [name, value] of [['--goes', way], ['--long', `${speed * arrow.current.scale}px`], ['--fit', `${(fit ?? 0) * arrow.current.scale}px`],
-      ['--floor', `${view.y(start.y)}px`], ['--x', `${feet}px`], ['--lift', `${(hero.y - start.y) * zoom}px`]] as const) node.style.setProperty(name, String(value))
+      ['--floor', `${view.y(start.y)}px`], ['--x', `${feet}px`], ['--lift', `${(hero.y - start.y) * zoom}px`],
+      // The view goes down with a high jump; the speed stays above the panel.
+      ['--row', `${Math.min(view.y(start.y) + SPEED_ROW + fitRow, panel.current.offsetTop - SPEED_TALL)}px`]] as const) node.style.setProperty(name, String(value))
 
     // ── Handles and texts, none over another ──
     const area: Rect = { x: 8, y: ABOVE, w: size.width - 16, h: panel.current.offsetTop - ABOVE - 4 }
@@ -261,7 +266,7 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     leave()
     node.addEventListener('click', leave)
     window.addEventListener('pointerup', leave)
-    return () => { node.removeEventListener('click', leave); window.removeEventListener('pointerup', leave) }
+    return () => { node.style.removeProperty('--row'); node.removeEventListener('click', leave); window.removeEventListener('pointerup', leave) }
   }, [stage])
 
   const set = (key: keyof CharacterJump, value: number) => (current: CharacterSettings): CharacterSettings => changeJump(current, { [key]: fitting(key, value) })
