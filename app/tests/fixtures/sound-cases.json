@@ -3,8 +3,8 @@
   "about": {
     "pick": "파일 count개 가운데 바로 앞에 난 last(없으면 -1)를 빼고 random(0 이상 1 미만)으로 고른 번호 at.",
     "pitch": "percent 폭에서 random으로 정한 빠르기 rate. 1이 원래 소리다.",
-    "entered": "컷 수 count인 동작이 from 자리에서 to 자리로 갈 때 들어선 컷들. 자리는 시작부터 센 컷 수이고 뒤로 걸으면 음수다. from이 null이면 막 시작했다. first는 시작할 때 세기 시작하는 자리(없으면 0).",
-    "due": "steps를 차례로 넣었을 때 나는 소리. at은 ms, round가 바뀌면 동작을 새로 시작한 것이고, place가 null이면 아직 시작하지 않은 것이다. 같은 컷은 100ms 안에 다시 나지 않고, 한 번에 같은 소리는 하나만 난다.",
+    "entered": "컷 수 count인 동작이 from 자리에서 to 자리로 갈 때 들어선 컷들. 자리는 시작부터 센 컷 수이고 뒤로 걸으면 음수다. from이 null이면 막 시작했다. first는 시작할 때 세기 시작하는 자리(없으면 첫 컷).",
+    "due": "steps를 차례로 넣었을 때 나는 소리. at은 ms, round가 바뀌면 동작을 새로 시작한 것이고, place가 null이면 아직 시작하지 않은 것이다. walk는 다른 그림에 가려도 이어지는 걸음의 round다. 같은 컷은 100ms 안에 다시 나지 않고, 한 번에 같은 소리는 하나만 난다.",
     "read": "asset.json의 motions[동작].sounds와 컷 수를 읽은 결과. 못 쓰는 항목은 빠진다."
   },
   "pick": [
@@ -48,7 +48,10 @@
     { "name": "짧게 여러 번 누르면 누를 때마다", "count": 6, "sounds": [{ "cut": 0, "sound": "step", "volume": 60 }], "steps": [
       { "at": 0, "round": 1, "place": 0, "heard": ["step"] }, { "at": 200, "round": 2, "place": 0, "heard": ["step"] }, { "at": 250, "round": 3, "place": 0, "heard": [] } ] },
     { "name": "조용한 동안 지나간 컷은 나중에도 나지 않음", "count": 4, "sounds": [{ "cut": 1, "sound": "step", "volume": 60 }], "steps": [
-      { "at": 0, "round": 1, "place": 0, "heard": [] }, { "at": 100, "round": 1, "place": 1, "quiet": true, "heard": [] }, { "at": 200, "round": 1, "place": 2, "heard": [] }, { "at": 400, "round": 1, "place": 5, "heard": ["step"] } ] }
+      { "at": 0, "round": 1, "place": 0, "heard": [] }, { "at": 100, "round": 1, "place": 1, "quiet": true, "heard": [] }, { "at": 200, "round": 1, "place": 2, "heard": [] }, { "at": 400, "round": 1, "place": 5, "heard": ["step"] } ] },
+    { "name": "맞았다가 하던 걸음으로 돌아오면 가려진 컷은 나지 않음", "count": 4, "sounds": [{ "cut": 0, "sound": "step", "volume": 60 }, { "cut": 2, "sound": "step", "volume": 60 }], "steps": [
+      { "at": 0, "round": "walk:1", "place": 0, "walk": "walk:1", "heard": ["step"] }, { "at": 200, "round": "hit", "place": null, "walk": "walk:1", "heard": [] },
+      { "at": 400, "round": "walk:1", "place": 7, "walk": "walk:1", "heard": [] }, { "at": 500, "round": "walk:1", "place": 8, "walk": "walk:1", "heard": ["step"] } ] }
   ],
   "read": [
     { "name": "없음", "count": 6, "entry": {}, "sounds": [] },

@@ -21,11 +21,12 @@ export const REMOVED_ROOT = '.workbench/removed-assets'
 export const SKILL_NAMES_FILE = 'workbench-skills.json'
 export const skillFolder = (id: string): string => `assets/skills/${id}`
 export const effectFolder = (id: string): string => `assets/effects/${id}`
+const soundFolder = (id: string): string => `assets/sounds/${id}`
 const posix = (path: string): string => path.split(sep).join('/')
 const text = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim() : null
 
 /** What is taken out: the target, or a set with the effects only it has. */
-export interface RemovalSubject { title: string; kind: RemovalKind; asset: string | null; effects: string[]; sets: string[]; folders: string[] }
+export interface RemovalSubject { title: string; kind: RemovalKind; asset: string | null; effects: string[]; sets: string[]; sounds: string[]; folders: string[] }
 
 function effectSet(game: string, id: string): { name: string; effects: string[] } {
   const raw: unknown = JSON.parse(readFileSync(join(game, effectSetRoot, id, 'set.json'), 'utf8'))
@@ -34,12 +35,24 @@ function effectSet(game: string, id: string): { name: string; effects: string[] 
     effects: [...new Set(Object.values(raw.phases).filter((value): value is string => typeof value === 'string' && PLAY_ID.test(value)))] }
 }
 
+/** A broken sound goes under its folder's name. */
+export function soundName(game: string, id: string): string {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(join(game, soundFolder(id), 'sound.json'), 'utf8'))
+    return isRecord(raw) && text(raw.name) || id
+  } catch { return id }
+}
+
 export function removalSubject(game: string, { type, id }: RemovalTarget): RemovalSubject {
   if (type === 'asset') {
     const found = registeredAsset(game, id)
     if (!found) throw new Error('게임에서 이 에셋을 찾을 수 없습니다.')
     if (found.kind === 'map') throw new Error('방은 여기서 뺄 수 없습니다.')
-    return { title: readAssetInfo(found.dir).displayName ?? id, kind: found.kind, asset: id, effects: [], sets: [], folders: [posix(relative(game, found.dir))] }
+    return { title: readAssetInfo(found.dir).displayName ?? id, kind: found.kind, asset: id, effects: [], sets: [], sounds: [], folders: [posix(relative(game, found.dir))] }
+  }
+  if (type === 'sound') {
+    if (!PLAY_ID.test(id) || !existsSync(join(game, soundFolder(id)))) throw new Error('게임에서 이 소리를 찾을 수 없습니다.')
+    return { title: soundName(game, id), kind: 'sound', asset: null, effects: [], sets: [], sounds: [id], folders: [soundFolder(id)] }
   }
   const folder = type === 'effect' ? effectFolder(id) : `${effectSetRoot}/${id}`
   if (!PLAY_ID.test(id) || !existsSync(join(game, folder))) throw new Error('게임에서 이 이펙트를 찾을 수 없습니다.')
@@ -49,7 +62,7 @@ export function removalSubject(game: string, { type, id }: RemovalTarget): Remov
       const raw: unknown = JSON.parse(readFileSync(join(game, folder, 'effect.json'), 'utf8'))
       if (isRecord(raw)) name = text(raw.name)
     } catch { /* A broken effect can still be taken out, under its folder's name. */ }
-    return { title: name ?? id, kind: 'effect', asset: null, effects: [id], sets: [], folders: [folder] }
+    return { title: name ?? id, kind: 'effect', asset: null, effects: [id], sets: [], sounds: [], folders: [folder] }
   }
   const set = effectSet(game, id)
   const others = new Set<string>()
@@ -59,7 +72,7 @@ export function removalSubject(game: string, { type, id }: RemovalTarget): Remov
     try { for (const effect of effectSet(game, entry.name).effects) others.add(effect) } catch { /* see above */ }
   }
   const effects = set.effects.filter((effect) => !others.has(effect) && existsSync(join(game, effectFolder(effect))))
-  return { title: set.name, kind: 'effect-set', asset: null, effects, sets: [id], folders: [folder, ...effects.map(effectFolder)] }
+  return { title: set.name, kind: 'effect-set', asset: null, effects, sets: [id], sounds: [], folders: [folder, ...effects.map(effectFolder)] }
 }
 
 /** Where each value of a JSON file stands, as its keys (list places left out). */
@@ -74,7 +87,7 @@ const names = (value: string, id: string): boolean => value === id || value.spli
 const ROOM_USES: Record<string, string> = {
   props: '소품', frame: '문 그림', openFrame: '문 그림', lockedFrame: '문 그림', pictures: '방 그림', actors: '세워 둔 캐릭터', spawn: '나오는 적',
   talk: '말하는 얼굴', items: '놓은 아이템', reward: '문이 주는 아이템', drop: '부수면 나오는 아이템', tilesets: '타일셋', terrains: '바닥 재질',
-  walls: '벽', wallSets: '방 재료로 고른 벽', heightFaces: '벽'
+  walls: '벽', wallSets: '방 재료로 고른 벽', heightFaces: '벽', music: '방 음악'
 }
 const CHARACTER_USES: Record<string, string> = {
   weapon: '시작 무기', drops: '쓰러지면 떨어뜨리는 것', parts: '몸에 붙은 손', keys: '키에 넣은 스킬', auto: '저절로 쓰는 스킬', attacks: '쓰는 공격', phases: '단계별 공격'
@@ -120,7 +133,7 @@ export function gitIgnoresRemoved(game: string): boolean {
 /** Reads only. */
 export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & { subject: RemovalSubject } {
   const subject = removalSubject(game, target)
-  const ids = [...(subject.asset ? [subject.asset] : []), ...subject.effects, ...subject.sets]
+  const ids = [...(subject.asset ? [subject.asset] : []), ...subject.effects, ...subject.sets, ...subject.sounds]
   const titles = [...new Set([subject.title, ...subject.effects.map((id) => removalSubject(game, { type: 'effect', id }).title)])]
   const uses = new Map<string, AssetUse>()
   const unread = new Map<string, string>()
@@ -215,6 +228,11 @@ export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & 
   const byWeapons = (id: string, own: string | null): [string, string[]][] => weapons.flatMap(([name, value]) => name === own ? []
     : [[name, found(value, id, {}, '무기로 쓰는 스킬')]])
   for (const id of ids) for (const [name, how] of [...byCharacters(id, subject.asset), ...byWeapons(id, subject.asset)]) asset(name, how)
+  if (subject.sounds.length) for (const name of folders(assetRootPath, '에셋 폴더')) {
+    const layout = existsSync(join(assetRoot, name, 'asset.json')) ? read(`${assetRootPath}/${name}/asset.json`, `캐릭터 「${assetTitle(name)}」의 동작`) : undefined
+    const motions = isRecord(layout) && isRecord(layout.motions) ? Object.entries(layout.motions) : []
+    asset(name, motions.flatMap(([motion, value]) => isRecord(value) && any((id) => found(value.sounds, id, {}, motion)).length ? [`「${motion}」의 컷 소리`] : []))
+  }
   const screen = read(GAME_SCREEN_FILE, '게임 화면')
   use({ title: '게임 화면', how: any((id) => found(screen, id, {}, '화면 조각 그림')), open: { view: 'game-screen' } })
 
@@ -230,7 +248,7 @@ export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & 
   const ownSkills = subject.asset === null ? [] : skills.filter(({ character }) => character === subject.asset)
   for (const entry of skills) {
     if (ownSkills.includes(entry)) continue
-    useSkill(entry, any((id) => found(entry.skill, id, {}, subject.asset ? '스킬' : '스킬에 붙인 이펙트', (keys) => keys[0] === 'name' || keys[0] === 'description')))
+    useSkill(entry, any((id) => found(entry.skill, id, {}, subject.asset ? '스킬' : subject.sounds.length ? '스킬에 붙인 소리' : '스킬에 붙인 이펙트', (keys) => keys[0] === 'name' || keys[0] === 'description')))
     if (projectiles.some(([skill, effect]) => skill === entry.id && subject.effects.includes(String(effect)))) useSkill(entry, ['날아가는 이펙트'])
   }
   for (const id of folders(effectSetRoot, '이펙트 세트 폴더')) {
@@ -240,7 +258,7 @@ export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & 
   }
 
   // The game's own files. Pictures' folders hold no code but what somebody put there.
-  const assetFolders = [assetRootPath, 'assets/effects', effectSetRoot, 'assets/skills']
+  const assetFolders = [assetRootPath, 'assets/effects', effectSetRoot, 'assets/skills', 'assets/sounds']
   const code: { path: string; source: string }[] = []
   const walk = (folder: string, pattern: RegExp): void => {
     for (const entry of list(folder || '.', folder || '게임 폴더')) {

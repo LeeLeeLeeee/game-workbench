@@ -20,9 +20,10 @@ import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide,
 import { getGameMake, productionSettings } from '../productionFiles'
 import { CAMERA_VIEWS, gameReferenceHeight } from '../../shared/maker/kinds'
 import { migrationHandEditNote } from '../../shared/migration'
+import { soundName } from './assetUses'
 import { aixelMaker, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
-  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, handOnNewCuts, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
+  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, handOnNewCuts, lostHandFrames, lostHurtboxes, lostSounds, mergeProductionMotion, moveHand, moveSounds, productionMotion,
   readAixelLayout, renameReactionMotions, sameHand, widenHand
 } from './aixelMerge'
 import { isGroundY, readDirections } from './layout'
@@ -49,6 +50,7 @@ function cutTimes(value: unknown, count: number | null): number[] | undefined {
 const frameCount = (motion: Record<string, unknown> | undefined) =>
   typeof motion?.frameCount === 'number' && Number.isSafeInteger(motion.frameCount) && motion.frameCount > 0 ? motion.frameCount : null
 const isModel = (motion: Record<string, unknown> | undefined) => motion?.pictureSource === 'model'
+const soundCutId = (motionId: string, index: number) => 'sound-cut:' + motionId + ':' + index
 const handFrameId = (motionId: string, frame: number) => 'hand-frame:' + motionId + ':' + frame
 
 /** The 사람 기준 키 aixel saved with the character's request: it stays when the game profile moves to a later edition. */
@@ -270,6 +272,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
           label: '피격 영역 · ' + label, file: dir + '/asset.json', from, to })),
         ...hands.map(frame => ({ id: handFrameId(next.id, frame), where: 'hand' as const, label: '손 위치',
           file: dir + '/asset.json', from: frame, to: frame })),
+        ...lostSounds(local?.sounds, mapping.at).map(({ index, cut, sound }) => ({ id: soundCutId(next.id, index), where: 'motion-sound' as const,
+          label: '컷 소리 · ' + soundName(game, sound), file: dir + '/asset.json', from: cut, to: cut })),
         ...references.flatMap(reference => reference.frames.values)
       ]
       const lostFrames = count === null ? [] : Array.from({ length: count }, (_, index) => index).filter(index => mapping.at(index) === null)
@@ -651,11 +655,15 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       const changes = new Map(takeCut && !areBodyBoxes(old?.hurtboxes) ? lostHurtboxes(old, at).map(({ index }) => [index, cut.pick === 'drop'
         ? { action: 'drop' as const } : { action: 'remap' as const, frame: cut.moves['hurtbox:' + motionId + ':' + index] }]) : [])
       if ((changes.size || follow) && Array.isArray(old?.hurtboxes) && !areBodyBoxes(old.hurtboxes)) updated.hurtboxes = editHurtboxes(old.hurtboxes, changes, follow?.at)
+      const sounds = moveSounds(old?.sounds, at, index => takeCut && cut.pick === 'move' ? cut.moves[soundCutId(motionId, index)] ?? null : null)
+      if (sounds === undefined) delete updated.sounds
+      else updated.sounds = sounds
       for (const { path, frames } of moves.skills) {
         const answer = takeCut && frames.values.length ? cut : undefined
         if (answer || (follow && frames.moved)) frames.apply(skillEdits.get(path)!, answer)
       }
-      if (follow && (JSON.stringify(updated.hurtboxes) !== JSON.stringify(old?.hurtboxes) || moves.skills.some(({ frames }) => frames.moved))) {
+      if (follow && (JSON.stringify(updated.hurtboxes) !== JSON.stringify(old?.hurtboxes) ||
+          JSON.stringify(updated.sounds) !== JSON.stringify(old?.sounds) || moves.skills.some(({ frames }) => frames.moved))) {
         received.push(bundleName + ' 동작에 붙인 게임 값을 같은 그림 컷 자리로 옮겼습니다.')
       }
     }

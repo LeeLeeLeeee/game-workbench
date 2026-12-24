@@ -2,9 +2,9 @@
 import type { ReadyAssetKind } from './maker/kinds'
 import type { SpriteSheet } from './contracts/assets'
 
-export type RemovalKind = Exclude<ReadyAssetKind, 'map'> | 'effect' | 'effect-set'
+export type RemovalKind = Exclude<ReadyAssetKind, 'map'> | 'effect' | 'effect-set' | 'sound'
 /** `asset`: a folder of the registered asset folder. */
-export interface RemovalTarget { type: 'asset' | 'effect' | 'effect-set'; id: string }
+export interface RemovalTarget { type: 'asset' | 'effect' | 'effect-set' | 'sound'; id: string }
 
 /** The screen where a use is cleared. `file` has no screen of its own: its place is shown in Finder. */
 export type RemovalPlace =
@@ -56,5 +56,5 @@ export interface RemovedAsset {
 export interface RemovedAssets { items: RemovedAsset[]; unread: string[] }
 
 export const REMOVAL_KIND_LABELS: Record<RemovalKind, string> = {
-  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '이펙트 세트'
+  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '이펙트 세트', sound: '소리'
 }

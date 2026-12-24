@@ -14,12 +14,14 @@ const Judgment = preload("judgment_draw.gd")
 const Status = preload("status.gd")
 const StatusLook = preload("status_look.gd")
 const ScreenFeel = preload("screen_feel.gd")
+const SoundBox = preload("sound_box.gd")
 const PROJECTILE_PICTURE_API := 1
 const TARGET_BODY_API := 1 # add_target reads options.body.
 const STATUS_API := 1 # A skill can put a status on whom it hits (combat.status, status.gd).
 # baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
 const SCREEN_FEEL_API := 1 # The shakes and flashes of a skill show in the game (screen_feel.gd).
+const SOUND_API := 1 # Sounds of several files, sounds on cuts and room music are heard (sound_box.gd, room_music.gd).
 ## 잔상: one copy of the character this often, each gone after this long (combat.trail).
 const TRAIL_EVERY_MS := 45
 const TRAIL_MS := 225.0
@@ -585,14 +587,15 @@ func _log_effect(key: String, message: String):
 	print(message)
 
 func _play_sound(id: String, volume: float):
-	var stream := Assets.sound(id)
-	if not stream:
+	var heard: Dictionary = SoundBox.of(get_viewport()).next(id)
+	if heard.is_empty():
 		push_warning("소리 없음 · " + id)
 		return
 	var player := AudioStreamPlayer2D.new()
 	add_child(player)
 	player.global_position = _attacker.global_position
-	player.stream = stream
+	player.stream = heard.stream
+	player.pitch_scale = heard.pitch
 	player.volume_db = linear_to_db(clampf(volume / 100.0, 0.0, 1.0))
 	player.finished.connect(player.queue_free)
 	player.play()

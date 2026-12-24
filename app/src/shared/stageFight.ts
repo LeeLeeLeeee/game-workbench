@@ -50,6 +50,9 @@ export interface StageBody {
   /** How far this walk went since its first cut, in px, and how long it has been getting nowhere. */
   walked: number
   stillMs: number
+  /** How many times a walk began, and how many times it left the floor. */
+  walks: number
+  leaps: number
   facing: 1 | -1
   hp: number
   casts: StageCast[]
@@ -77,7 +80,7 @@ export interface StageWorld {
 }
 
 export function stageBody(fighter: StageFighter, x: number, facing: 1 | -1): StageBody {
-  return { fighter, x, y: 0, vy: 0, vx: 0, leap: 0, walked: 0, stillMs: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
+  return { fighter, x, y: 0, vy: 0, vx: 0, leap: 0, walked: 0, stillMs: 0, walks: 0, leaps: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
     safeMs: 0, restMs: 0, home: x, homeY: 0, dir: facing, sees: false }
 }
 
@@ -165,12 +168,14 @@ function stepCasts(world: StageWorld, body: StageBody, target: StageBody): void 
 /** Held by the other's hit. */
 const held = (by: StageBody): boolean => by.casts.some(({ state }) => state.time < Math.max(state.targets[0].stunUntil, state.targets[0].stopUntil))
 
+export const getsNowhere = (body: StageBody): boolean => body.stillMs > STRIDE_SECONDS.stuck * 1000
 /** It walks but gets nowhere: a wall is in the way. */
-export const isStuck = (body: StageBody): boolean => body.fighter.strides && body.stillMs > STRIDE_SECONDS.stuck * 1000
+export const isStuck = (body: StageBody): boolean => body.fighter.strides && getsNowhere(body)
 
 function startWalk(body: StageBody): void {
   body.walked = 0
   body.stillMs = 0
+  body.walks++
 }
 
 /** Its own steps of this millisecond. A walk that starts or turns starts from its first cut. */
@@ -178,7 +183,7 @@ function walk(body: StageBody, turned: boolean, distance: number): void {
   if (turned || !body.moving) startWalk(body)
   body.moving = true
   if (distance === 0) { body.stillMs++; return }
-  if (isStuck(body)) body.walked = 0
+  if (isStuck(body)) startWalk(body)
   body.walked += distance
   body.stillMs = 0
 }
@@ -203,7 +208,7 @@ function stepHero(world: StageWorld, input: StageInput): void {
   if (world.view === 'side') {
     const gravity = 2 * JUMP_CELLS * tile / RISE_SECONDS ** 2
     hero.leap = gravity * RISE_SECONDS
-    if (input.jump && hero.y === 0) hero.vy = -hero.leap
+    if (input.jump && hero.y === 0) { hero.vy = -hero.leap; hero.leaps++ }
     if (hero.vy || hero.y) {
       hero.vy = Math.min(hero.vy + gravity / 1000, FALL_CELLS * tile)
       hero.y += hero.vy / 1000

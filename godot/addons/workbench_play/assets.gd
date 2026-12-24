@@ -71,9 +71,16 @@ static func _motion_timing(entry: Variant, fps: float) -> Dictionary:
 		if entry.has(key): result[key] = entry[key]
 	return result
 
-static func sound(id: String) -> AudioStream:
-	if id.is_empty() or id.contains("/") or id.contains("\\") or id in [".", ".."]: return null
+## A sound's files and how far each play may be higher or lower, in percent; {} without its first file.
+static func sound(id: String) -> Dictionary:
+	if id.is_empty() or id.contains("/") or id.contains("\\") or id in [".", ".."]: return {}
 	var base := "res://assets/sounds".path_join(id)
-	var file: String = read(base.path_join("sound.json")).get("file", "")
-	if file.is_empty() or file.get_file() != file or not ResourceLoader.exists(base.path_join(file)): return null
-	return load(base.path_join(file)) as AudioStream
+	var entry := read(base.path_join("sound.json"))
+	var more: Variant = entry.get("more")
+	var files: Array[AudioStream] = []
+	for file: Variant in [entry.get("file")] + (more if more is Array else []):
+		if file is String and not file.is_empty() and file.get_file() == file and ResourceLoader.exists(base.path_join(file)):
+			files.append(load(base.path_join(file)) as AudioStream)
+		elif files.is_empty(): return {}
+	var pitch: Variant = entry.get("pitch")
+	return {"files": files, "pitch": clampf(pitch, 0.0, 20.0) if pitch is int or pitch is float else 0.0}

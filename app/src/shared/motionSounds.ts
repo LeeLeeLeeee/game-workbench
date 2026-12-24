@@ -53,17 +53,19 @@ export interface CutStep {
   round: unknown
   /** Cuts since it began: a second time through a motion of six starts at 6, and a walk backwards goes below 0. null: not begun. */
   place: number | null
-  /** The first cut that counts when it begins, if not 0. */
+  /** Where counting starts when it begins, if not at its first cut. */
   first?: number
   /** Nothing is heard, though the cuts go by. */
   quiet?: boolean
+  /** The round of a walk that goes on, also under the picture of a blow or a skill: back on show it does not begin again. */
+  walk?: string
 }
-export interface CutClock { round: unknown; place: number | null; heard: Map<string, number> }
+export interface CutClock { round: unknown; place: number | null; walk?: string; heard: Map<string, number> }
 export const newCutClock = (): CutClock => ({ round: undefined, place: null, heard: new Map() })
 
-/** The cuts entered on the way from one place to another, in order; at most one time through. `from` null: it begins. */
-export function enteredCuts(count: number, from: number | null, to: number, first = 0): number[] {
-  const start = from ?? (to < 0 ? 0 : first - 1)
+/** The cuts entered on the way from one place to another, in order; at most one time through. `from` null: it begins, at `first` if given. */
+export function enteredCuts(count: number, from: number | null, to: number, first?: number): number[] {
+  const start = from ?? (first !== undefined ? first - 1 : to < 0 ? 0 : -1)
   const way = Math.sign(to - start)
   const places = Array.from({ length: Math.min(count, Math.abs(to - start)) }, (_, back) => to - way * back).reverse()
   return places.map((place) => ((place % count) + count) % count)
@@ -71,7 +73,8 @@ export function enteredCuts(count: number, from: number | null, to: number, firs
 
 /** The sounds of the cuts entered since the last call. `now`: ms on a clock that goes on. */
 export function soundsDue(clock: CutClock, motion: string, count: number, sounds: readonly MotionSound[], step: CutStep, now: number): MotionSound[] {
-  const from = clock.round === step.round ? clock.place : null
+  const from = clock.round === step.round ? clock.place : clock.walk !== undefined && step.round === clock.walk ? step.place : null
+  clock.walk = step.walk
   clock.round = step.round
   clock.place = step.place
   if (step.place === null || step.quiet || step.place === from) return []

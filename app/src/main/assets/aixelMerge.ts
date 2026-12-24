@@ -108,6 +108,26 @@ export function editHurtboxes(
   })
 }
 
+/** Sounds on cuts that are gone from the new sheet. */
+export function lostSounds(sounds: unknown, at: FrameAt) {
+  return !Array.isArray(sounds) ? [] : sounds.flatMap((entry: unknown, index) =>
+    isRecord(entry) && typeof entry.cut === 'number' && at(entry.cut) === null ? [{ index, cut: entry.cut, sound: String(entry.sound) }] : [])
+}
+
+/** The sounds follow their cuts; `lost` says where one of a cut that is gone goes, null to take it out. */
+export function moveSounds(sounds: unknown, at: FrameAt, lost: (index: number) => number | null): unknown {
+  if (!Array.isArray(sounds)) return sounds
+  const taken = new Set<string>()
+  const moved = sounds.flatMap((entry: unknown, index) => {
+    if (!isRecord(entry) || typeof entry.cut !== 'number') return [entry]
+    const cut = at(entry.cut) ?? lost(index), key = `${cut}:${String(entry.sound)}`
+    if (cut === null || taken.has(key)) return []
+    taken.add(key)
+    return [{ ...entry, cut }]
+  })
+  return moved.length ? moved : undefined
+}
+
 /** Game hand positions on cuts that are gone from the new sheet. */
 export function lostHandFrames(hand: unknown, at: FrameAt) {
   if (!isRecord(hand) || !Array.isArray(hand.frames)) return []

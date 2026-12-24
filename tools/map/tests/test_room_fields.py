@@ -9,7 +9,7 @@ KEPT = {
     "terrainDetailEdits": {"hidden": [{**GROUND, "place": "inside"}], "pinned": [{**GROUND, "piece": "stone"}]},
     "actors": [{"asset": "hero", "at": [20, 40], "scale": 1, "tag": "player", "order": 1}], "feet": {"hero": [8, 30]},
     "items": [{"asset": "key", "at": [40, 40], "order": 2}], "exits": [{"id": "west", "cell": [0, 5]}],
-    "rest": [30, 40], "passEdits": [{"x": 2, "y": 2, "pass": "block"}], "seed": 7, "brightness": 40, "backdrop": "#102030",
+    "rest": [30, 40], "passEdits": [{"x": 2, "y": 2, "pass": "block"}], "seed": 7, "music": {"sound": "song", "volume": 40}, "brightness": 40, "backdrop": "#102030",
     "lowFrontWalls": True, "terrainEdits": [{"x": 3, "y": 3, "terrain": "ground"}], "terrainMigratedFrom": "0" * 64,
     "unusedTilesets": ["old_ground"], "unusedWallSets": ["old_wall"], "nextOrder": 9, "propPassageMigrated": True, "passCheck": "needed",
     "resizeChanges": [{"added": [2, 0], "anchor": [0, 0]}],
