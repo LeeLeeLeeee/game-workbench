@@ -85,6 +85,26 @@ it('rewrites the aixel profile when the tile size is saved, and only for _game.j
   expect(tileOf()).toBe(24)
 })
 
+it('rewrites the profile and tells the screens when a tile size is saved, though the watcher sees nothing', () => {
+  // The first save makes art/make, and chokidar can miss a file written into a folder just made.
+  const told: unknown[] = []
+  ctx.emit = (_channel, payload) => { told.push(payload) }
+  registerAixelIpc(ctx)
+  startWatchers(ctx)
+  watchGame(game)
+  try {
+    vi.advanceTimersByTime(2500) // Opening the game writes the profile once.
+    told.length = 0
+    // The clock is moved without giving the watcher a turn.
+    expect(saveMake('side', 24)).toEqual({ ok: true })
+    vi.advanceTimersByTime(5000)
+    expect(tileOf()).toBe(24)
+    expect(told).toContainEqual({ gameId: 'g', scope: 'maker' })
+  } finally {
+    watchGame(null)
+  }
+})
+
 it('catches up on a tile size changed while the game was not open, once watching it starts', async () => {
   vi.useRealTimers()
   startWatchers(ctx)
