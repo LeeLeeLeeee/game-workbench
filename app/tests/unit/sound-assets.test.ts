@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { getSound, importSound, listSounds, saveSound } from '../../src/main/assets/sounds'
+import { addSoundFiles, getSound, importSound, importSoundFiles, listSounds, saveSound, soundFiles } from '../../src/main/assets/sounds'
+import { withSources } from '../../src/shared/sounds'
 import { listCharacters } from '../../src/main/assets/scan'
 
 let dir = ''
@@ -56,6 +57,38 @@ it('isolates damaged entries and rejects ID/file traversal and directory symlink
   expect(getSound(game, result.id).audio).toBeNull()
   const other = join(dir, 'other'); mkdirSync(other); symlinkSync(other, join(game, 'assets/sounds/link'))
   expect(getSound(game, 'link').audio).toBeNull()
+})
+it('makes one sound of several files, adds and takes out files, and puts one back', () => {
+  const [wav, ogg] = [source('wav'), source('ogg')]
+  const dropped = [wav, ogg].map((path, index) => ({ name: `발소리 ${index}${path.slice(-4)}`, bytes: new Uint8Array(readFileSync(path)) }))
+  const made = importSoundFiles(game, dropped); if (!made.ok) throw new Error(made.message)
+  const dir = join(game, 'assets/sounds', made.id)
+  const two = getSound(game, made.id).sound; if (!two) throw new Error('sound')
+  expect(two).toEqual({ version: 2, id: made.id, name: '발소리 0', file: 'source.wav', more: ['source-2.ogg'], pitch: 8, loop: false })
+  expect(getSound(game, made.id).audios).toHaveLength(2)
+  expect(soundFiles(game, [made.id])).toEqual(['sound.json', 'source.wav', 'source-2.ogg'].map((file) => `assets/sounds/${made.id}/${file}`))
+
+  expect(saveSound(game, withSources(two, ['source.wav'])).ok).toBe(true)
+  expect(existsSync(join(dir, 'source-2.ogg'))).toBe(true)
+  // The number of a file taken out is not used again, so taking it out can still be undone.
+  expect(addSoundFiles(game, made.id, [wav]).ok).toBe(true)
+  expect(getSound(game, made.id).sound?.more).toEqual(['source-3.wav'])
+  expect(saveSound(game, two).ok).toBe(true)
+  expect(getSound(game, made.id).sound).toEqual(two)
+
+  const before = readFileSync(join(dir, 'sound.json'))
+  expect(addSoundFiles(game, made.id, null)).toEqual({ ok: false, canceled: true, message: '' })
+  expect(addSoundFiles(game, made.id, [dropped[0], { name: 'bad.wav', bytes: new Uint8Array(4) }]).ok).toBe(false)
+  expect(addSoundFiles(game, made.id, Array(11).fill(wav)).ok).toBe(false)
+  expect(saveSound(game, withSources(two, ['source.wav', 'source-9.wav'])).ok).toBe(false)
+  expect(readFileSync(join(dir, 'sound.json'))).toEqual(before)
+  expect(importSoundFiles(game, []).ok).toBe(false)
+})
+it('gives a sound of one file a pitch when it gets a second', () => {
+  const made = importSound(game, source('wav')); if (!made.ok) throw new Error(made.message)
+  expect(getSound(game, made.id).sound).not.toHaveProperty('pitch')
+  addSoundFiles(game, made.id, [source('wav')])
+  expect(getSound(game, made.id).sound).toMatchObject({ version: 2, more: ['source-2.wav'], pitch: 8 })
 })
 it('never scans sounds as a character when characterDir is assets', async () => {
   importSound(game, source('wav'))

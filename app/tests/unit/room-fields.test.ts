@@ -40,7 +40,7 @@ beforeAll(() => {
     walls: put(flat.walls, 'brick'), wallPieces: put(flat.wallPieces, 3), wallSets: [{ name: 'brick', height: 32, lowHeight: 8 }], lowFrontWalls: true,
     props: [{ name: 'barrel', x: at[0], y: at[1], order: 0 }], actors: [{ asset: 'hero', at: [200, 100], scale: 1, tag: 'player', order: 0 }],
     feet: { hero: [8, 30] }, items: [{ asset: 'key', at: [200, 100], order: 0 }], exits: [...flat.exits, { id: 'east', cell: [19, 9] }],
-    pictures: [{ id: 'sky', file: 'pictures/sky.png', at: [0, 0], layer: 'back', order: 0 }], rest: [240, 150],
+    pictures: [{ id: 'sky', file: 'pictures/sky.png', at: [0, 0], layer: 'back', order: 0 }], rest: [240, 150], music: { sound: 'sound-2', volume: 40 },
     pass: flat.pass.map((row, y) => y === at[1] ? row.replaceAll('.', '#') : row), passEdits: [{ x: at[0], y: at[1], pass: 'block' }], seed: flat.seed + 1,
     brightness: 40, backdrop: '#102030',
     heightStep: 16, heights: flat.terrain.map((row) => '1'.repeat(row.length)), stairs: [{ cell: at, up: 'N' }], heightFaces: 'rock', heightFaceColors: ['#102030', '#203040'],

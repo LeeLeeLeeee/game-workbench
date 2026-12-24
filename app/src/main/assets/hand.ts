@@ -11,7 +11,8 @@ import { registeredDirectoryForWrite } from './registeredDirectory'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
 
-export function saveHand(game: string, character: string, motion: string, hand: MotionHand | null): ActionResult {
+/** Changes one motion of a registered character's asset.json, keeping every other field. `edit` throws to refuse. */
+export function editMotion(game: string, character: string, motion: string, edit: (entry: unknown) => unknown): ActionResult {
   try {
     if (!readSettings(game).characterDir) throw new Error('게임 설정에 캐릭터 폴더가 없습니다.')
     const destination = registeredDirectoryForWrite(game, character)
@@ -29,21 +30,25 @@ export function saveHand(game: string, character: string, motion: string, hand: 
       if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions) || !Object.hasOwn(raw.motions, motion)) {
         throw new Error(`asset.json에 ${motion} 동작이 없습니다.`)
       }
-      const entry = raw.motions[motion]
-      if (hand === null) {
-        if (isRecord(entry)) delete entry.hand
-        writeJsonAtomic(file, raw)
-        return { ok: true }
-      }
-      const { frameCount, frameWidth, frameHeight } = parseMotionLayout(motion, entry)
-      if (!isRecord(entry) || !isMotionHand(hand, frameCount, frameWidth, frameHeight)) {
-        throw new Error('손 정보의 프레임 수, 좌표, 자세를 확인해 주세요.')
-      }
-      raw.motions[motion] = { ...entry, hand }
+      raw.motions[motion] = edit(raw.motions[motion])
       writeJsonAtomic(file, raw)
       return { ok: true }
     })
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
+}
+
+export function saveHand(game: string, character: string, motion: string, hand: MotionHand | null): ActionResult {
+  return editMotion(game, character, motion, (entry) => {
+    if (hand === null) {
+      if (isRecord(entry)) delete entry.hand
+      return entry
+    }
+    const { frameCount, frameWidth, frameHeight } = parseMotionLayout(motion, entry)
+    if (!isRecord(entry) || !isMotionHand(hand, frameCount, frameWidth, frameHeight)) {
+      throw new Error('손 정보의 프레임 수, 좌표, 자세를 확인해 주세요.')
+    }
+    return { ...entry, hand }
+  })
 }

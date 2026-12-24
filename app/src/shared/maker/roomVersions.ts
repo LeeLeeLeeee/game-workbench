@@ -128,7 +128,7 @@ function entryChanges(a: readonly unknown[], b: readonly unknown[]): number {
 }
 
 /** The room's own settings, counted as 「방 설정」 apart from what is placed and painted. */
-const ROOM_SETTINGS = ['size', 'tileSize', 'view', 'brightness', 'backdrop', 'rest', 'wallSets', 'seed', 'designBackground',
+const ROOM_SETTINGS = ['size', 'tileSize', 'view', 'brightness', 'backdrop', 'rest', 'music', 'wallSets', 'seed', 'designBackground',
   'terrainReviewSettings', 'heightStep'] as const
 
 /** W84 layer mode: turned on or off, or the terrains both versions have in a different order (a new terrain alone is not). */

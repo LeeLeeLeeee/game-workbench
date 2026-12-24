@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { analyzePcm, type SoundAnalysis, type SoundDetail } from '../../../shared/sounds'
+import { analyzePcm, pickSound, soundPitch, type SoundAnalysis, type SoundDetail } from '../../../shared/sounds'
 import type { SoundWindow } from '../../../shared/playAssets'
 import { soundDue } from '../../gym/effects'
 
 export interface DecodedSound {
   detail: SoundDetail | null
+  /** Its first file. */
   buffer: AudioBuffer | null
   analysis: SoundAnalysis | null
+  /** Every file, in the order of soundSources. */
+  takes: { buffer: AudioBuffer; analysis: SoundAnalysis }[]
   problem: string | null
 }
 
@@ -17,6 +20,8 @@ export class SoundAudio {
   private context: AudioContext | null = null
   private sources = new Set<AudioBufferSourceNode>()
   private generation = 0
+  /** The file each sound was heard from last. */
+  private last = new Map<string, number>()
   private closed = false
   constructor(private changed: () => void = () => undefined, private create: () => AudioContext = () => new AudioContext()) {}
   activate(): void { this.closed = false }
@@ -38,13 +43,16 @@ export class SoundAudio {
       try {
         detail = await read(id)
         if (!detail.sound || !detail.audio || detail.problem) throw new Error('소리 파일 없음')
-        if (generation !== this.generation || this.closed) return [id, { detail, buffer: null, analysis: null, problem: null }]
-        const bytes = Uint8Array.from(atob(detail.audio.slice(detail.audio.indexOf(',') + 1)), (c) => c.charCodeAt(0))
-        const buffer = await this.audio().decodeAudioData(bytes.buffer)
-        const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
-        return [id, { detail, buffer, analysis: analyzePcm(channels, buffer.sampleRate), problem: null }]
+        if (generation !== this.generation || this.closed) return [id, { detail, buffer: null, analysis: null, takes: [], problem: null }]
+        const takes = await Promise.all(detail.audios.map(async (url) => {
+          const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+          const buffer = await this.audio().decodeAudioData(bytes.buffer)
+          const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
+          return { buffer, analysis: analyzePcm(channels, buffer.sampleRate) }
+        }))
+        return [id, { detail, ...takes[0], takes, problem: null }]
       } catch {
-        return [id, { detail, buffer: null, analysis: null, problem: detail?.audio ? '재생 실패' : '소리 파일 없음' }]
+        return [id, { detail, buffer: null, analysis: null, takes: [], problem: detail?.audio ? '재생 실패' : '소리 파일 없음' }]
       }
     }))
     if (generation !== this.generation || this.closed) return
@@ -52,15 +60,19 @@ export class SoundAudio {
     this.loading = false
     this.changed()
   }
-  play(id: string, volume = 100, speed = 1, loop?: boolean): boolean {
+  /** One of its files at a pitch, as the game picks them; `take` plays that file as it was recorded. */
+  play(id: string, volume = 100, speed = 1, loop?: boolean, take?: number): boolean {
     const item = this.items.get(id)
     if (!item?.buffer || !this.context || this.closed || volume <= 0) return false
+    const at = take ?? pickSound(item.takes.length, this.last.get(id) ?? -1, Math.random())
+    const pitch = item.detail?.sound?.pitch
+    if (take === undefined) this.last.set(id, at)
     try {
       const source = this.context.createBufferSource()
       const gain = this.context.createGain()
-      source.buffer = item.buffer
+      source.buffer = item.takes[at]?.buffer ?? item.buffer
       source.loop = loop ?? item.detail?.sound?.loop ?? false
-      source.playbackRate.value = speed
+      source.playbackRate.value = take === undefined && pitch ? speed * soundPitch(pitch, Math.random()) : speed
       gain.gain.value = volume / 100
       source.connect(gain).connect(this.context.destination)
       source.onended = () => { this.sources.delete(source); source.disconnect(); gain.disconnect() }
@@ -81,7 +93,7 @@ export class SoundAudio {
   end(windows: readonly SoundWindow[], minimum: number): number {
     return windows.reduce((end, window) => {
       const item = this.items.get(window.ref.sound)
-      return Math.max(end, window.t0 + (item?.detail?.sound?.loop ? 1 : (item?.buffer?.duration ?? 0) * 1000))
+      return Math.max(end, window.t0 + (item?.detail?.sound?.loop ? 1 : Math.max(0, ...item?.takes.map(({ buffer }) => buffer.duration) ?? []) * 1000))
     }, minimum)
   }
   stop(): void {

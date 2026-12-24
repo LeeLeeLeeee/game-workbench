@@ -4,7 +4,7 @@ import { Playhead } from '../../src/renderer/gym/playback'
 import type { SoundDetail } from '../../src/shared/sounds'
 import type { SoundWindow } from '../../src/shared/playAssets'
 
-const detail: SoundDetail = { id: 'sound-1', dir: 'assets/sounds/sound-1', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: 'data:audio/wav;base64,AAAA', problem: null }
+const detail: SoundDetail = { id: 'sound-1', dir: 'assets/sounds/sound-1', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: 'data:audio/wav;base64,AAAA', audios: ['data:audio/wav;base64,AAAA'], problem: null }
 const windows: SoundWindow[] = [{ index: 0, t0: 0, ref: { sound: 'sound-1', at: 'start', frame: 0, when: 'always', volume: 60 } }]
 
 function setup() {

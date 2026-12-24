@@ -1140,6 +1140,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["backdrop"] = layout["backdrop"]
             if "rest" in layout:
                 output["rest"] = layout["rest"]
+            if "music" in layout:
+                output["music"] = layout["music"]
             if details := kept_terrain_details(layout, {terrain["id"] for terrain in layers}):
                 output["terrainDetailEdits"] = details
             footprints = {name: prop["footprint"] for name, prop in placed_props.items()}

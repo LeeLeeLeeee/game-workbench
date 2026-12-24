@@ -559,7 +559,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
     (b.version !== 3 || heights.every((key) => isDeepStrictEqual(a[key], b[key]))) &&
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
-    isDeepStrictEqual(a.rest, b.rest) &&
+    isDeepStrictEqual(a.rest, b.rest) && isDeepStrictEqual(a.music, b.music) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
     isDeepStrictEqual(readTerrainDetailEdits(a.terrainDetailEdits, b.size), readTerrainDetailEdits(b.terrainDetailEdits, b.size)) &&

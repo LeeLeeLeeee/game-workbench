@@ -365,6 +365,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   }
   let rest = current.rest
   mergeItem('rest', '모닥불', base.rest, current.rest, placement.rest, (at) => at.join(', '), (value) => { rest = value })
+  let music = current.music
+  mergeItem('music', '음악', base.music, current.music, placement.music, ({ sound, volume }) => `${sound} · 음량 ${volume}`, (value) => { music = value })
   let backdrop = current.backdrop
   mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })
   let lowFrontWalls = !!current.lowFrontWalls
@@ -425,6 +427,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.backdrop
   if (rest) next.rest = rest
   else delete next.rest
+  if (music) next.music = music
+  else delete next.music
   if (lowFrontWalls !== !!current.lowFrontWalls) {
     if (lowFrontWalls) next.lowFrontWalls = true
     else delete next.lowFrontWalls
