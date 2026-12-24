@@ -552,3 +552,43 @@ test('the speed stays in sight over a long list of skills', async () => {
     await app.close()
   }
 })
+
+test('W201: 달려 보면서 속도 화살표를 끌고, 그림에 맞는 자리와 다리 빠르기를 본다', async () => {
+  character('runner', '달리는 이', 'player', 60, { 기준그림: 1, 대기: 2, 뛰기: 4 }, [90, 160, 200])
+  const asset = join(game, 'assets/characters/runner/asset.json'), entry = JSON.parse(readFileSync(asset, 'utf8'))
+  // 60px in 0.4s: the picture fits 150px a second.
+  Object.assign(entry.motions.뛰기, { strides: [15, 15, 15, 15], loop: true })
+  writeFileSync(asset, JSON.stringify(entry))
+  await launch([1280, 800])
+  await open('달리는 이')
+  await expect(stage().getByText('그림에 맞는 자리 150')).toBeVisible()
+  await expect(stage().getByText('다리 0.53배')).toBeVisible()
+  const at = (): Promise<number> => stage().locator('.cs-stage').evaluate((node) => parseFloat(node.style.getPropertyValue('--x')))
+  const before = await at()
+  await button('달려 보기').click()
+  await expect.poll(async () => Math.abs(await at() - before)).toBeGreaterThan(40)
+
+  // The end of the arrow is taken while it runs, and it goes on running.
+  const box = (await button('빠르기, 1초에 80px').boundingBox())!
+  const turned = await stage().locator('.cs-stage').evaluate((node) => node.style.getPropertyValue('--goes'))
+  await page.mouse.move(box.x + (turned === '1' ? box.width - 14 : 14), box.y + 12)
+  await page.mouse.down()
+  for (let i = 1; i <= 6; i++) await page.mouse.move(box.x + (turned === '1' ? box.width - 14 + i * 20 : 14 - i * 20), box.y + 12)
+  const during = await at()
+  await expect.poll(async () => Math.abs(await at() - during)).toBeGreaterThan(5)
+  await page.mouse.up()
+  await expect.poll(() => saved('runner')?.speed ?? 0).toBeGreaterThan(85)
+  await button('되돌리기').click()
+  await expect.poll(() => saved('runner')).toBeUndefined()
+
+  // An arrow key takes over.
+  await expect(button('멈추기')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('ArrowLeft')
+  await expect(button('달려 보기')).toBeVisible()
+
+  // A picture that does not say how far it goes shows no place for it.
+  await button('사냥꾼').click()
+  await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
+  await expect(stage().getByText(/그림에 맞는 자리/)).toHaveCount(0)
+})

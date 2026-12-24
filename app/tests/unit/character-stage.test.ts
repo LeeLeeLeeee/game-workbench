@@ -134,7 +134,7 @@ it('orders skills as the fight picks them', () => {
 
 const fighter = (tag: FighterTag, skills: SkillFile[], settings: CharacterSettings = {}): StageFighter => ({
   tag, settings, stats: fighterStats(tag, settings), skills, motions: [...new Set(skills.map((one) => one.motion))].map((name) => motion(name)),
-  rules: arenaRules('side', DEFAULT_SCENE), lengths: { land: 0, hit: 0, defeat: 0 }
+  rules: arenaRules('side', DEFAULT_SCENE), strides: false, lengths: { land: 0, settle: 0, hit: 0, defeat: 0 }
 })
 const world = (hero: StageFighter, enemy: StageFighter, gap: number): StageWorld =>
   ({ view: 'side', tile: 32, width: 2000, hero: stageBody(hero, 500, 1), enemy: stageBody(enemy, 500 + gap, -1), awake: true, still: false })

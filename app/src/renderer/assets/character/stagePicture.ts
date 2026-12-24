@@ -3,7 +3,8 @@ import { COMBAT_FLOOR } from '../../../shared/play/types'
 import { frameAt } from '../../../shared/play/combatPrimitives'
 import { deliveryOf } from '../../../shared/arena'
 import { warnShapes } from '../../../shared/arenaCombat'
-import { swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
+import { airCut, walkCut } from '../../../shared/stride'
+import { isStuck, swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
 import { drawWarning } from '../../gym/skillExtras'
 import type { Art, CharacterArt } from './characterArt'
 import { drawWeapon, type Weapon } from './weapon'
@@ -31,10 +32,14 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
   const attack = swing && art.all.get(swing.skill.motion)
   if (swing && attack) return { state: null, art: attack, frame: Math.min(swing.frame, attack.ms.length - 1), alpha: 1 }
   if (event?.kind === 'land' && pictures.land) return held('land', pictures.land, event.ms)
+  if (event?.kind === 'settle' && pictures.jump) return { state: 'jump', art: pictures.jump, frame: pictures.jump.ms.length - 1, alpha: 1 }
   const airborne = side && body.y < 0 && body.fighter.tag === 'player'
-  const state: CharacterState = airborne ? 'jump' : body.moving ? 'move' : 'idle'
+  const state: CharacterState = airborne ? 'jump' : body.moving && !isStuck(body) ? 'move' : 'idle'
   const shown = pictures[state] ?? pictures.idle ?? art.base
   if (clock.name !== shown.motion.name) { clock.name = shown.motion.name; clock.since = now }
+  const { strides, grounded } = shown.motion
+  if (state !== 'idle' && strides) return { state, art: shown, frame: walkCut(strides, body.walked / art.scale), alpha: 1 }
+  if (state === 'jump' && grounded) return { state, art: shown, frame: airCut(grounded, body.vy, body.leap), alpha: 1 }
   const ms = now - clock.since, length = lengthOf(shown)
   return { state, art: shown, frame: frameAt(shown.motion.loop === false ? Math.min(ms, length - 1) : ms % length, shown.ms), alpha: 1 }
 }

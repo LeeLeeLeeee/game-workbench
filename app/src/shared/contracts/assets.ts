@@ -58,6 +58,10 @@ export interface SheetLayout {
   durations?: number[]
   hand?: MotionHand
   directionGroundY?: number
+  /** How far the body goes while each cut is on show, in px of the picture (stride.ts). */
+  strides?: number[]
+  /** Which cuts of a jump stand on the floor (stride.ts). */
+  grounded?: boolean[]
   partRig?: MotionPartRig
   partRigSheetSha256?: string
   hurtboxes?: FrameBox[]
@@ -220,6 +224,8 @@ export interface MotionView {
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
   loop?: boolean
+  strides?: number[]
+  grounded?: boolean[]
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout & { image: string }
   of?: string

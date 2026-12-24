@@ -1650,6 +1650,38 @@ it('installs motion foot rows with their sheets and keeps the row of a game-edit
   expect(installed()).not.toHaveProperty('directionGroundY')
 })
 
+it('installs the walking distances and floor cuts of the picture that stays, and never leaves old ones on a new picture', () => {
+  const publish = (edition: number, cuts: string[], values: { strides?: unknown; grounded?: unknown }) => {
+    writeCutEdition(edition, cuts)
+    const asset = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
+    Object.assign(asset.motions.attack, values)
+    addBundleFiles({ 'asset.json': JSON.stringify(asset) })
+  }
+  const dir = join(game, destination)
+  const installed = () => JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8')).motions.attack
+  publish(1, ['a', 'b'], { strides: [14, 12.5], grounded: [true, false] })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  expect(installed()).toMatchObject({ strides: [14, 12.5], grounded: [true, false] })
+
+  // Only the distances changed.
+  publish(2, ['a', 'b'], { strides: [13, 13], grounded: [true, false] })
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(installed()).toMatchObject({ strides: [13, 13], grounded: [true, false] })
+
+  // The game's own picture stays with its own values.
+  writeFileSync(join(dir, 'attack.png'), cutPicture(['a', 'b'], 123))
+  publish(3, ['a', 'b'], { strides: [9, 9] })
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(installed()).toMatchObject({ strides: [13, 13], grounded: [true, false] })
+
+  // A new picture without usable values goes by time again, and still installs.
+  publish(4, ['a', 'c'], { strides: [9, 0] })
+  const answers = { 'file:attack.png': { kind: 'file', pick: 'take-bundle' } } as const
+  expect(apply(planAixelImport(bundle, game), answers)).toMatchObject({ status: 'updated' })
+  expect(installed()).not.toHaveProperty('strides')
+  expect(installed()).not.toHaveProperty('grounded')
+})
+
 it('updates or clears the motion foot row when it keeps the same pixels in a different encoding', () => {
   writeCutEdition(1, ['a'])
   expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })

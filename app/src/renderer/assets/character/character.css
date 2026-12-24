@@ -58,12 +58,24 @@
 .cs-num { height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: #000b; font-size: 12px !important; line-height: 22px; white-space: nowrap; cursor: text; }
 .cs-type { width: 56px; height: 22px; padding: 0 5px; border: 1px solid var(--pick); border-radius: 5px; background: #000; color: var(--white); text-align: center; }
 
-.cs-speed { position: absolute; z-index: 6; --wide: clamp(24px, var(--long), calc(var(--w) - 340px)); left: clamp(8px, calc(var(--x) - (1 - var(--way)) / 2 * var(--wide)), calc(var(--w) - 90px - var(--wide))); top: calc(var(--floor) + 4px); width: var(--wide); height: 24px; padding: 0; border: 0; background: none; transform: scaleX(var(--way)); cursor: ew-resize; }
+.cs-stage { --row: calc(var(--floor) + 4px + var(--fit-row)); }
+.cs-speed { position: absolute; z-index: 6; --wide: max(24px, var(--long)); left: calc(var(--x) - (1 - var(--goes)) / 2 * var(--wide)); top: var(--row); width: var(--wide); height: 24px; padding: 0; border: 0; background: none; transform: scaleX(var(--goes)); cursor: ew-resize; }
 .cs-speed::before { content: ''; position: absolute; left: 0; right: 10px; top: 11px; height: 3px; background: #8fd0ff; }
 .cs-speed::after { content: ''; position: absolute; right: 0; top: 4px; border: 8px solid transparent; border-right: 0; border-left: 12px solid #8fd0ff; }
-.cs-speed-text { position: absolute; z-index: 6; left: clamp(60px, calc(var(--x) + 8px), calc(var(--w) - 160px)); top: calc(var(--floor) + 24px); }
-.cs-stage:not([data-hero]) .cs-speed { top: calc(var(--floor) + 100px); }
-.cs-stage:not([data-hero]) .cs-speed-text { top: calc(var(--floor) + 101px); left: calc(var(--x) - 96px); }
+.cs-speed-text { position: absolute; z-index: 6; left: clamp(60px, calc(var(--x) + 8px), calc(var(--w) - 220px)); top: calc(var(--row) + 20px); display: flex; border-radius: 5px; background: #000b; }
+.cs-speed-text .cs-num { background: none; }
+.cs-legs { padding-right: 6px; font-size: 12px; line-height: 22px; white-space: nowrap; pointer-events: none; }
+.cs-legs b { color: #86efac; font-weight: 600; }
+.cs-legs[data-off] b { color: #ff9a8f; }
+.cs-fit { position: absolute; z-index: 5; left: calc(var(--x) + var(--goes) * var(--fit) - 2px); top: calc(var(--row) - 3px); width: 4px; height: 30px; background: #5fd48a; pointer-events: none; }
+.cs-fit-text { position: absolute; z-index: 6; left: clamp(70px, calc(var(--x) + var(--goes) * var(--fit)), calc(var(--w) - 70px)); top: calc(var(--row) - 22px); padding: 0 6px; border-radius: 5px; background: #000b; color: #86efac; font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+/* The hearts of a hero at the left end stay clear of the button. */
+.cs-stage[data-hero] .cs-hp { left: clamp(250px, var(--x), calc(var(--w) - 220px)); }
+.cs-stage .cs-run { position: absolute; z-index: 9; left: 16px; top: 122px; background: #101010e6; }
+.cs-stage:not([data-hero]) { --row: calc(var(--floor) + 100px); }
+.cs-stage:not([data-hero]) .cs-speed-text { top: calc(var(--row) + 1px); left: calc(var(--x) - var(--goes) * 8px); transform: translateX(calc((-1 - var(--goes)) * 50%)); }
+.cs-stage:not([data-hero]) .cs-fit-text { top: calc(var(--row) + 26px); }
+.cs-stage[data-running]:not([data-hero]) :is(.cs-band, .cs-edge, .cs-edge-text) { display: none; }
 .cs-band { position: absolute; z-index: 5; left: calc(var(--x) + min(var(--way) * var(--a), var(--way) * var(--b)) * var(--cell)); top: calc(var(--floor) + 3px); width: calc((var(--b) - var(--a)) * var(--cell)); height: 72px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-top: 5px solid var(--c); border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--c) 15%, transparent); }
 .cs-walk { text-shadow: 0 0 4px #000, 0 0 4px #000; container-type: inline-size; border-top-style: dashed; background: none; color: var(--fog); font-size: 12px; white-space: nowrap; }
 @container (max-width: 90px) { .cs-walk > span { display: none; } }
@@ -109,12 +121,12 @@
 .cs-stage [data-hot] { outline: 3px solid var(--pick) !important; background-color: #1d382b; }
 /* A hand is put beside the body, so the body stays in sight. */
 .cs-stage .cs-place[data-drop^='part'][data-hot] { outline-offset: -3px; background: none; }
-.cs-weapons { position: absolute; z-index: 7; left: 16px; top: 128px; max-height: calc(var(--floor) - 150px); display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; }
+.cs-weapons { position: absolute; z-index: 7; left: 16px; top: 166px; max-height: calc(var(--floor) - 188px); display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; }
 .cs-weapons > div { display: flex; align-items: center; gap: 6px; }
 .cs-weapons .cs-face { cursor: grab; touch-action: none; }
 .cs-weapons .cs-face[data-plain] { border-style: dashed; }
 .cs-weapons .cs-num { cursor: pointer; }
-.cs-stage:not([data-hero]) .cs-weapons { max-height: calc(var(--floor) - 180px); }
+.cs-stage:not([data-hero]) .cs-weapons { max-height: calc(var(--floor) - 218px); }
 .cs-weapons [data-key-item] { opacity: 0.35; cursor: default; }
 .cs-weapons small { padding: 1px 6px; border-radius: 5px; background: #000b; color: var(--fog); font-size: 12px; white-space: nowrap; }
 /* While something is carried to an enemy, its hand is named above and its feet below. */
@@ -137,7 +149,7 @@
 /* While fitting, the pixel under the pointer is taken, also right beside the mark. */
 .cs-stage[data-fitting] .cs-grip { z-index: 6; pointer-events: none; }
 .cs-place { position: absolute; z-index: 5; inset: 0 0 auto; height: var(--floor); cursor: crosshair; touch-action: none; }
-.cs-stage[data-fitting] :is(.cs-hp, .cs-speed, .cs-speed-text, .cs-band, .cs-edge, .cs-edge-text) { display: none; }
+.cs-stage[data-fitting] :is(.cs-hp, .cs-speed, .cs-speed-text, .cs-fit, .cs-fit-text, .cs-band, .cs-edge, .cs-edge-text) { display: none; }
 .cs-hand { flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; }
 .cs-hand > div { display: flex; align-items: center; gap: 6px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .cs-hand i { flex: none; width: 1px; height: 48px; margin: 0 6px; background: var(--iron); }

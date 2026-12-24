@@ -39,6 +39,8 @@ export function mergeProductionMotion(
   for (const field of motionProductionFields) delete merged[field]
   delete merged.partRig
   delete merged.partRigSheetSha256
+  delete merged.strides
+  delete merged.grounded
   return { ...merged, ...next }
 }
 

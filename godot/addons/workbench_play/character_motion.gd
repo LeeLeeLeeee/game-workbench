@@ -3,6 +3,7 @@ extends Node
 
 const Directions = preload("directions.gd")
 const Status = preload("status.gd")
+const Stride = preload("stride.gd")
 const SETTINGS := "res://workbench-character-motions.json"
 # Generated from app/src/shared/characterMotionDefaults.json by npm run addon-versions.
 const DEFAULT_NAMES := {"move":"걷기","attack":"쏘기","hit":"맞음","defeat":"쓰러짐"}
@@ -43,6 +44,10 @@ var _attack_frame := 0
 var _legacy_fall := false
 var _sheet: Dictionary = {}
 var _ms := 0.0
+var _stride := Stride.new()
+var _way_on_show := "" # The walking sheet and the side it faces: another one starts from its first cut.
+var _fall_speed := 0.0
+var _leap := 0.0
 
 ## The sprite shows its base picture when bound. Its offset places the feet at its origin.
 func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
@@ -54,6 +59,8 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_event = ""
 	_attack_sheet = {}
 	_attack_frame = 0
+	_way_on_show = ""
+	_leap = 0.0
 	_select({}, true)
 	_sprite = sprite
 	_asset = _read(asset_path)
@@ -104,7 +111,11 @@ func _names_for(state: String) -> Array:
 			names.append(_idle_name)
 		"jump", "fall":
 			if _side:
-				names.append_array([JUMP_NAME if state == "jump" else FALL_NAME, "뛰기"])
+				names.append(JUMP_NAME if state == "jump" else FALL_NAME)
+				if state == "fall": # A jump that tells its cuts in the air can also fall from its highest one.
+					names.append_array([_chosen.get("jump", ""), JUMP_NAME].filter(func(name: String) -> bool:
+						return name != "" and not _pick(name, facing).get("grounded", []).is_empty()))
+				names.append("뛰기")
 			names.append_array([_chosen.get("move", ""), _names.move])
 		"land":
 			names.append(LAND_NAME)
@@ -127,6 +138,21 @@ func _first(names: Array, way: Vector2, idle := false) -> Dictionary:
 			return sheet
 	return {}
 
+## Whether the cuts of its walk go by how far it walks.
+func strides() -> bool:
+	return is_instance_valid(_sprite) and not _first(_names_for("move"), facing).get("strides", []).is_empty()
+
+## Its own steps since the last report, in px of the room: forward is more than 0. A push or a blow is not a step.
+## Report the state first: a new walk starts from its first cut.
+func walked(distance: float) -> void:
+	if is_instance_valid(_sprite):
+		_stride.walk(distance / absf(_sprite.global_scale.x))
+
+## In the air: its speed downwards, and the speed a jump leaves the floor with.
+func in_air(fall_speed: float, leap: float) -> void:
+	_fall_speed = fall_speed
+	_leap = leap
+
 ## How long the hit or defeat picture on show takes, in seconds.
 func event_seconds() -> float:
 	return _sheet.get("total", 0.0) / 1000.0
@@ -141,22 +167,35 @@ func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) 
 	if state in ["idle", "move", "jump", "fall"]:
 		var airborne := state in ["jump", "fall"]
 		var lands := _side and _travel in ["jump", "fall"] and not airborne
+		var flown := _first(_names_for(_travel), facing) if lands else {}
+		var before := _travel
 		_travel = state
-		if airborne and _event == "land":
+		if _event == "land" and (airborne or state == "move" and _sheet.has("last_cut")):
 			_event = ""
 		if way != Vector2.ZERO and way != facing:
 			facing = way
 			if _side and not _attack_sheet.is_empty():
 				_attack_sheet = _pick(_attack_sheet.name, facing)
 			if _side and _event in ["attack", "hit", "land"]:
-				_sheet = _pick(_sheet.name, facing)
+				_sheet = _last_cut(_pick(_sheet.name, facing)) if _sheet.has("last_cut") else _pick(_sheet.name, facing)
 				_place(_sheet.size, _sheet.flip, _sheet.ground)
+		if state != before and not (airborne and before != "idle"): # In the air it keeps the cut it left the floor with.
+			_stride.restart()
+		if state == "move":
+			var walk := _first(_names_for("move"), facing)
+			var shown := "%s:%s" % [walk.get("name"), walk.get("flip")]
+			if shown != _way_on_show:
+				_stride.restart()
+			_way_on_show = shown
 		if lands and _event.is_empty():
 			var landing := _first(_names_for("land"), facing)
+			# The jump's own last cut only for one that stands: under a runner it would slide.
+			if landing.is_empty() and state == "idle" and flown.get("grounded", []).slice(-1) == [true]:
+				landing = _last_cut(_pick(flown.name, facing))
 			if not landing.is_empty():
 				_event = "land"
 				_select(landing, true)
-				_show_frame(0)
+				_show_frame(landing.get("last_cut", 0))
 		return true
 	if not PRIORITY.has(state) or _event == "defeat":
 		return false
@@ -214,6 +253,7 @@ func attack_pose(skill: String, way: Vector2) -> Dictionary:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_sprite) or Status.stops(status):
 		return
+	_stride.wait(delta)
 	delta *= Status.rate(status)
 	if _event.is_empty():
 		_show_travel(delta * 1000.0)
@@ -232,8 +272,16 @@ func _process(delta: float) -> void:
 		return
 	_timed_frame(false)
 
+## This sheet as one cut, its last, held for its own time.
+static func _last_cut(sheet: Dictionary) -> Dictionary:
+	var held := sheet.duplicate()
+	held.last_cut = sheet.count - 1
+	held.total = float(sheet.durations.back())
+	return held
+
 func _show_travel(ms: float) -> void:
-	var sheet := _first(_names_for(_travel), facing, _travel == "idle")
+	var stands := _travel == "idle" or _travel == "move" and _stride.stuck() and strides()
+	var sheet := _first(_names_for("idle" if stands else _travel), facing, stands)
 	if sheet.is_empty():
 		sheet = _pick(_base_name, facing) if not _side and facing != Vector2.ZERO else {}
 		_select(sheet)
@@ -245,6 +293,12 @@ func _show_travel(ms: float) -> void:
 			_show_frame(0)
 		return
 	_select(sheet)
+	if not stands and not _sheet.strides.is_empty():
+		_show_frame(Stride.walk_cut(_sheet.strides, _stride.px))
+		return
+	if _travel in ["jump", "fall"] and _leap > 0.0 and not _sheet.grounded.is_empty():
+		_show_frame(Stride.air_cut(_sheet.grounded, _fall_speed, _leap))
+		return
 	_ms += ms
 	_timed_frame(bool(_sheet.loop))
 
@@ -326,7 +380,8 @@ func _load_sheet(name: String) -> Dictionary:
 			return {}
 		total += float(duration)
 	return {"name": name, "texture": texture, "size": Vector2(width, height), "count": count,
-		"columns": columns, "rows": rows, "durations": durations, "total": total, "loop": entry.get("loop", true)}
+		"columns": columns, "rows": rows, "durations": durations, "total": total, "loop": entry.get("loop", true),
+		"strides": Stride.strides_of(entry, count), "grounded": Stride.grounded_of(entry, count)}
 
 func _select(sheet: Dictionary, restart := false) -> void:
 	if restart or _sheet.get("name") != sheet.get("name"):
@@ -335,6 +390,9 @@ func _select(sheet: Dictionary, restart := false) -> void:
 	motion = sheet.get("name", "")
 
 func _timed_frame(loop: bool) -> void:
+	if _sheet.has("last_cut"):
+		_show_frame(_sheet.last_cut)
+		return
 	var time := fmod(_ms, _sheet.total) if loop else _ms
 	var frame := 0
 	for duration: Variant in _sheet.durations:

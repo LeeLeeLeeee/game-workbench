@@ -101,6 +101,14 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 
 AI 계획으로 만든 동작과 부위 리그 없이 모형으로 그린 동작은 `asset.json.motions[동작 이름].directionGroundY`에 발 줄을 씁니다. 발 줄은 동작이 실제로 사용한 기준 판에서 발이 딛는 행입니다. 컷 위에서 0부터 세며 `frameHeight`보다 작은 정수입니다. 칼끝이나 옛 묶음의 그림자가 발보다 아래에 있어도 발이 딛는 행을 쓰며, 발이 뜨는 컷에도 같은 줄을 적용합니다. AI 계획 동작에는 `hand`와 `partRig`를 싣지 않습니다. 다만 모형 자세를 정해 새로 그린 동작에는 그림에서 찾은 손의 칸을 `hand`로 싣습니다. 가려진 손은 확정한 자세에서 계산한 자리를 그림에 맞춰 옮겨 쓰고, 앞뒤(`layer`)는 확정한 자세를 따릅니다. 찾은 손을 남기기 전에 받은 컷은 확정한 자세에서 계산한 값을 그대로 씁니다. 그 방향의 부위를 확정했고 무기 부위에 끝점이 있으면 `partRig`에 무기 부위 하나를 함께 싣습니다. 부위 리그 동작과 옛 `rig + drawn` 동작은 기존대로 `partRig.groundY`와 해당하는 손 정보를 보냅니다.
 
+걷기와 뛰기처럼 반복하며 나아가는 동작은 `asset.json.motions[동작 이름].strides`에 컷마다 몸이 나아가는 거리를 씁니다. 단위는 그림의 px이고 소수도 씁니다. 길이는 `frameCount`와 같고 값은 모두 1 이상이며, 합계가 한 바퀴 거리입니다. 앱이 그린 그림의 디딘 발에서 재거나 사람이 고친 값입니다. 발을 잴 수 없는 그림에는 모형의 거리를 고르게 나눠 씁니다. 정면과 뒷모습에는 같은 동작의 옆모습에서 잰 한 바퀴 거리를 고르게 나눠 씁니다. 모형 없이 그린 동작, 떠다니는 몸, 바퀴에는 쓰지 않습니다.
+
+「점프」 동작은 `asset.json.motions[동작 이름].grounded`에 컷마다 발이 바닥에 닿는지를 참, 거짓으로 씁니다. 길이는 `frameCount`와 같고, 뜬 컷이 하나도 없으면 쓰지 않습니다.
+
+두 칸은 선택 항목이고 묶음 `version`은 2 그대로입니다. 값이 없거나 형식이 틀리면 그 칸만 쓰지 않고 컷을 시간으로 넘깁니다. 가져오기는 막지 않습니다. 그림이 같아도 두 값이 지난 묶음과 다르면 aixel은 다시 보낼 수 있게 합니다.
+
+Workbench는 동작 시트와 함께 두 값을 설치합니다. 게임 쪽 그림을 지키면 그 그림의 값을 지키고, 새 그림을 받으면 옛 값을 지운 뒤 묶음의 값을 씁니다. 게임에서 컷을 고르는 규칙은 `godot/addons/workbench_play/stride.gd`와 `app/src/shared/stride.ts`에 있습니다.
+
 창처럼 긴 무기가 캔버스 밖으로 나가는 캐릭터 동작은 그 동작의 `frameWidth`만 기준그림보다 넓을 수 있습니다. aixel은 왼쪽과 오른쪽에 같은 열 수를 더하므로 두 너비의 차이는 짝수입니다. `frameHeight`와 발 줄은 그대로이고, `hand`와 `partRig`의 좌표는 넓힌 컷의 왼쪽 위에서 셉니다. 넓힌 폭을 따로 적는 필드는 없습니다. Workbench와 Godot은 두 너비로 발 기준점을 계산해 몸을 제자리에 그립니다.
 
 ```text
@@ -511,7 +519,7 @@ aixel의 「문틀 벌」은 상자 벽 세트 하나에 맞춰 규칙으로 그
 | 종류 | 묶음에 넣을 파일 | Workbench 계약 |
 |---|---|---|
 | 캐릭터 기준 그림 (M0) | `기준그림.png`, `asset.json`의 한 프레임 동작 | 기존 등록도 `기준그림.png`를 설치합니다. 목록은 이 이름을 기준 그림으로 표시하고 크기와 개수를 동작 메타데이터에서 읽습니다. `app/src/main/assets/registrationOutput.ts:281`, `app/src/main/assets/scan.ts:424`, `app/src/main/assets/layout.ts:114` |
-| 캐릭터 방향과 동작 | `기준그림-<방향>.png`, `<동작>.png`, `keyPoses.file`의 참조 PNG. `asset.json`의 `directions`와 동작별 `durations`, `loop`, `keyPoses`, `of`, `dir`, `hand`, `directionGroundY`는 해당하는 경우 기록 | 동작 PNG는 한 줄의 가로 시트입니다. 프레임 시간은 정수 밀리초이며 `keyPoses`는 1부터 셉니다. `app/src/main/assets/registrationOutput.ts:269`, `app/src/main/assets/layout.ts:114`, `docs/asset-layout.md:27` |
+| 캐릭터 방향과 동작 | `기준그림-<방향>.png`, `<동작>.png`, `keyPoses.file`의 참조 PNG. `asset.json`의 `directions`와 동작별 `durations`, `loop`, `keyPoses`, `of`, `dir`, `hand`, `directionGroundY`, `strides`, `grounded`는 해당하는 경우 기록 | 동작 PNG는 한 줄의 가로 시트입니다. 프레임 시간은 정수 밀리초이며 `keyPoses`는 1부터 셉니다. `app/src/main/assets/registrationOutput.ts:269`, `app/src/main/assets/layout.ts:114`, `docs/asset-layout.md:27` |
 | 재질과 타일셋 | `tiles.png`와 `material.json` 또는 `tileset.json`. 타일셋에 `lower.png`와 선택 파일 `variants.png`, 움직이는 타일셋의 `motion/*` | `app/src/main/assets/registrationOutput.ts:305` |
 | 벽 세트 | 쿼터뷰 판 1은 `walls.png`, `walls-low.png`, `wall.json`. 위에서 봄 「앞면만」(W93), 「상자 안」(W95), 쿼터뷰 상자 벽(W96)은 `walls.png`, `wall.json`. 옛 상자 벽 묶음의 `shade.png`는 가져올 때 보존 | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313`. 위에서 봄은 [위에서 본 벽 세트](#위에서-본-벽-세트-w93) |
 

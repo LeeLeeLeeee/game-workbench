@@ -27,6 +27,7 @@ import type {
 } from '../../shared/types'
 import { isRecord, readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
+import { readGrounded, readStrides } from '../../shared/stride'
 import { readAixelManagement, readAixelRegistration } from '../aixel/library'
 import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
@@ -250,6 +251,8 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
       layout.frameWidth === analysis.frameWidth && layout.frameHeight === analysis.frameHeight && layout.frameCount === analysis.frameCount
       ? layout.partRig : undefined,
     loop: layout.loop,
+    strides: readStrides(layout.strides, analysis.frameCount),
+    grounded: readGrounded(layout.grounded, analysis.frameCount),
     frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
     keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,
     checks,

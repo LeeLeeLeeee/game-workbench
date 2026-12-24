@@ -14,6 +14,7 @@ const RoomEnd = preload("room_end.gd")
 const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
+const Stride = preload("stride.gd")
 const CharacterSettings = preload("character_settings.gd")
 const CharacterShadow = preload("character_shadow.gd")
 const Held = preload("held.gd")
@@ -35,6 +36,7 @@ enum CameraMode { FIXED, FOLLOW_1X, FOLLOW_2X, AUTO }
 var room: MapLoader
 var player: Node2D
 var character_motion: CharacterMotion
+var _walk_velocity := Vector2.ZERO # Seen from above.
 ## What a person set for each character of the game (character_settings.gd).
 var character_settings: Dictionary = {}
 var exit_label: Label
@@ -597,7 +599,11 @@ func _process(delta: float) -> void:
 		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
 	)
 	var before := player.position
-	var remaining := direction.normalized() * walk_speed * fight.hero_rate() * delta
+	var wanted: Vector2 = direction.normalized() * walk_speed * fight.hero_rate()
+	if character_motion.strides() and fight.hero_rate() > 0.0:
+		wanted = Stride.sped_up(_walk_velocity, wanted, walk_speed, delta)
+	_walk_velocity = wanted
+	var remaining := wanted * delta
 	var stopped := ""
 	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too:
 	# the last step is the remainder itself, so this ends at exactly zero.
@@ -607,11 +613,13 @@ func _process(delta: float) -> void:
 		# Rooms with heights walk by cell edges (cliffs, stairs); version 2 rooms keep the old cell check.
 		stopped = room.blocked_by(player.position, next) if heights else ("" if room.pass_at(room.cell_at(next)) == "walk" else "blocked")
 		if not stopped.is_empty():
+			_walk_velocity = Vector2.ZERO
 			break
 		player.position = next
 		remaining -= step
 	var moved := player.position - before
 	character_motion.report_state("idle" if moved == Vector2.ZERO else "move", moved)
+	character_motion.walked(moved.length())
 	if room.hazard_at(room.cell_at(player.position)):
 		player.position = walk_start
 	if links == null:

@@ -301,12 +301,13 @@ func _check_opt_in() -> void:
 func _check_direction_cache() -> void:
 	var preview := _open("top-down")
 	var pictures: CharacterMotion = preview.get("character_motion")
+	var before := pictures._choices.size()
 	var right_fallback := pictures._pick("휘두르기", Vector2(0.1, -1))
 	var left_fallback := pictures._pick("휘두르기", Vector2(-0.1, -1))
 	_check(not right_fallback.flip and left_fallback.flip, "missing north pictures keep their horizontal fallback")
 	_check(pictures._pick("없는동작", Vector2.UP).is_empty(), "missing motions have no sheet")
 	var count := pictures._choices.size()
-	_check(count == 3, "caches both fallback flips and missing motions")
+	_check(count == before + 3, "caches both fallback flips and missing motions")
 	for i in range(1, 30):
 		pictures._pick("휘두르기", Vector2(i / 100.0, -1))
 		pictures._pick("없는동작", Vector2(0, -i))
