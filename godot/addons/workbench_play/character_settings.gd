@@ -13,6 +13,8 @@ const MAX_PHASES := 2
 const MAX_DROPS := 8
 const MAX_PARTS := 4
 const MAX_PART_AT := 2000
+## What a jump's values may be (src/shared/jump.ts JUMP_LIMITS): lowest, highest and step.
+const JUMP := {"cells": [0.5, 10, 0.25], "riseMs": [100, 1000, 10], "lateMs": [10, 300, 10], "earlyMs": [10, 300, 10], "lowCells": [0.5, 10, 0.25]}
 
 # The numbers used when nothing is set. Speeds are px/s, sights cells of the room.
 const HP := {"player": 5, "enemy": 3, "boss": 10}
@@ -66,6 +68,9 @@ static func read(raw: Variant) -> Dictionary:
 	var parts: Variant = _parts(raw.get("parts"))
 	if parts != null:
 		result.parts = parts
+	var jump := _jump(raw.get("jump"))
+	if not jump.is_empty():
+		result.jump = jump
 	for key: String in ["shadow", "fly"]:
 		if raw.get(key) is bool and raw[key]:
 			result[key] = true
@@ -182,6 +187,17 @@ static func _parts(raw: Variant) -> Variant:
 		if item.has("facing"):
 			part.facing = "left"
 		result.append(part)
+	return result
+
+static func _jump(raw: Variant) -> Dictionary:
+	var result := {}
+	if not raw is Dictionary:
+		return result
+	for key: String in JUMP:
+		var value: Variant = raw.get(key)
+		var limit: Array = JUMP[key]
+		if (value is int or value is float) and value >= limit[0] and value <= limit[1] and value / limit[2] == floor(value / limit[2]):
+			result[key] = float(value)
 	return result
 
 static func _whole(value: Variant, low: int, high: int) -> bool:

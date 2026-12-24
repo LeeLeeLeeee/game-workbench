@@ -37,7 +37,7 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
   // Off a ledge only a jump that tells its cuts in the air can fall from its highest one.
   const state: CharacterState = airborne ? body.jumped || pictures.jump?.motion.grounded ? 'jump' : 'move' : body.moving && !isStuck(body) ? 'move' : 'idle'
   const shown = pictures[state] ?? pictures.idle ?? art.base
-  if (clock.name !== shown.motion.name) { clock.name = shown.motion.name; clock.since = now }
+  if (clock.name !== shown.motion.name || body.news?.kind === 'jump') { clock.name = shown.motion.name; clock.since = now }
   const { strides, grounded } = shown.motion
   if (state !== 'idle' && strides) return { state, art: shown, frame: walkCut(strides, body.walked / art.scale), alpha: 1 }
   if (state === 'jump' && grounded) return { state, art: shown, frame: airCut(grounded, body.vy, body.leap), alpha: 1 }
