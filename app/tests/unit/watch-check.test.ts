@@ -99,6 +99,29 @@ it('does not repeat what a look found when its signal comes late, but tells of t
   expect(events).toEqual([{ gameId: 'g', scope: 'assets' }])
 })
 
+it('does not repeat it either when another look came before the signal', async () => {
+  const file = put('assets/characters/knight/idle.png')
+  expect(await told()).toEqual(['assets'])
+  expect(await told()).toEqual([])
+  h.listeners.get('all')!('add', file)
+  vi.advanceTimersByTime(300)
+  expect(events).toEqual([])
+})
+
+it('tells of a file removed, made and removed again', async () => {
+  const file = join(resolve(game), 'assets/characters/knight/walk.png')
+  rmSync(file)
+  expect(await told()).toEqual(['assets'])
+  events = []
+  put('assets/characters/knight/walk.png')
+  h.listeners.get('all')!('add', file)
+  vi.advanceTimersByTime(300)
+  rmSync(file)
+  h.listeners.get('all')!('unlink', file)
+  vi.advanceTimersByTime(300)
+  expect(events).toHaveLength(2)
+})
+
 it('is not misled by a file the watcher reports while it looks', async () => {
   // The look has just read walk.png when it is painted.
   h.afterRead = () => h.listeners.get('all')!('change', put('assets/characters/knight/walk.png', 'painted'))
