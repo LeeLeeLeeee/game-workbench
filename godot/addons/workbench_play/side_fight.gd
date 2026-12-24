@@ -691,7 +691,10 @@ func _physics_process(delta: float) -> void:
 			_think(enemy, delta * Status.rate(enemy.status))
 	_keep_apart(delta)
 	for enemy in enemies:
-		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, not enemy.fly and not enemy.body.on_floor)
+		var airborne: bool = not enemy.fly and not enemy.body.on_floor
+		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, airborne)
+		if airborne and enemy.pictures_node != null:
+			enemy.pictures_node.in_air(enemy.body.velocity.y, enemy.body.leap())
 		_move_parts(enemy, delta)
 	_protect()
 	for fighter: Dictionary in [player] + enemies:
@@ -781,6 +784,9 @@ func _show_travel(enemy: Dictionary, moved: bool, way: Vector2, airborne := fals
 		enemy.walked_at = _clock
 	var state := "fall" if airborne else "move" if _clock - enemy.get("walked_at", -1.0) < WALK_HOLD else "idle"
 	enemy.pictures_node.report_state(state, way)
+	# From `before` on only its own steps moved it: skills and falling come at other times.
+	var step: Vector2 = enemy.node.position - enemy.before
+	enemy.pictures_node.walked(-step.length() if step.dot(way) < 0.0 else step.length())
 
 func _think(enemy: Dictionary, delta: float) -> void:
 	if _busy(enemy) or _clock < enemy.rest_until:

@@ -8,6 +8,7 @@ extends Node
 
 const MapLoader = preload("map.gd")
 const Status = preload("status.gd")
+const Stride = preload("stride.gd")
 ## The fastest fall, in cells per second.
 const FALL_CELLS := 20.0
 
@@ -50,6 +51,8 @@ var _rest_texture: Texture2D
 var _rest_region := Rect2()
 var _motions := {}
 var _motion_ms := 0.0
+var _stride := Stride.new()
+var _was_moving := false
 var _jump_was_down := false
 
 ## mover: the node whose position is the feet. picture: its Sprite2D, to turn and animate. asset_file: a picture next to
@@ -89,8 +92,7 @@ func step(delta: float, direction: int, jump: bool) -> void:
 		direction = 0
 		jump = false
 	var cell := float(room.tile_size)
-	var gravity := 2.0 * jump_cells * cell / (rise_seconds * rise_seconds)
-	velocity.x = direction * speed * rate
+	var gravity := _gravity()
 	if held_facing != 0 and rate > 0.0:
 		_face(held_facing)
 	elif direction != 0:
@@ -101,22 +103,57 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	if jump and on_floor:
 		velocity.y = -gravity * rise_seconds
 		on_floor = false
+	var strides := _strides()
+	var walks := on_floor
+	if strides and walks and rate > 0.0:
+		velocity.x = Stride.sped_up(Vector2(velocity.x, 0), Vector2(direction * speed * rate, 0), speed, delta).x
+	else:
+		velocity.x = direction * speed * rate
 	velocity.y = minf(velocity.y + gravity * delta, FALL_CELLS * cell)
+	var from := body.position.x
 	_move_x(velocity.x * delta)
+	var step_px := (body.position.x - from) * facing
+	if not walks or held_facing == 0 and step_px < 0.0: # In the air, or still stopping after it turned.
+		step_px = 0.0
 	_move_y(velocity.y * delta)
 	if body.position.y - box_cells.y * cell > room.size.y * cell or _touches_hazard(body.position):
 		body.position = start
 		velocity = Vector2.ZERO
+	var moving := direction != 0 or strides and velocity.x != 0.0
 	if state_motion != null:
 		var state := "idle"
 		if not on_floor:
 			state = "jump" if jumped else "fall"
-		elif direction != 0:
+		elif moving:
 			state = "move"
 		state_motion.report_state(state, Vector2(facing, 0))
+		state_motion.walked(step_px)
+		state_motion.in_air(velocity.y, leap())
 		motion = state_motion.motion
 	elif animate and rate > 0.0:
-		_animate(delta * 1000.0 * rate, direction != 0)
+		if moving and not _was_moving or on_floor and not walks:
+			_stride.restart()
+		_was_moving = moving
+		_stride.wait(delta)
+		if _picture != null:
+			_stride.walk(step_px / absf(_picture.global_scale.x))
+		_animate(delta * 1000.0 * rate, moving)
+
+func _gravity() -> float:
+	return 2.0 * jump_cells * float(room.tile_size) / (rise_seconds * rise_seconds)
+
+## The speed a jump leaves the floor with, in px/s.
+func leap() -> float:
+	return _gravity() * rise_seconds
+
+## Whether the cuts of its walk go by how far it walks. It then takes a moment to reach its speed and to stop.
+func _strides() -> bool:
+	if state_motion != null:
+		return state_motion.strides()
+	return not _motions.get(_walk_name(), {}).get("strides", []).is_empty()
+
+func _walk_name() -> String:
+	return "뛰기" if _motions.has("뛰기") else "걷기"
 
 func _move_x(distance: float) -> void:
 	while absf(distance) > 0.0001:
@@ -194,6 +231,7 @@ func _face(side: int) -> void:
 	if side == facing:
 		return
 	facing = side
+	_stride.restart()
 	if _picture == null:
 		return
 	# Mirrored about the foot point, as the room editor's 「보는 쪽: 왼쪽」.
@@ -223,7 +261,8 @@ func _read_motions(folder: String) -> void:
 			continue
 		var texture := _texture(folder.path_join(name + ".png"))
 		if texture != null:
-			_motions[name] = {"texture": texture, "size": size, "durations": durations, "loop": entry.get("loop", true)}
+			_motions[name] = {"texture": texture, "size": size, "durations": durations, "loop": entry.get("loop", true),
+				"strides": Stride.strides_of(entry, durations.size())}
 
 static func _texture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path, "Texture2D"):
@@ -235,8 +274,8 @@ func _animate(ms: float, moving: bool) -> void:
 	if _picture == null:
 		return
 	var want := "대기"
-	if moving:
-		want = "뛰기" if _motions.has("뛰기") else "걷기"
+	if moving and not (_strides() and on_floor and _stride.stuck()):
+		want = _walk_name()
 	if not _motions.has(want):
 		want = ""
 	if want != motion:
@@ -249,8 +288,11 @@ func _animate(ms: float, moving: bool) -> void:
 		_picture.offset.x -= (_picture.get_rect().size.x - width) / 2.0
 	if want.is_empty():
 		return
-	_motion_ms += ms
 	var entry: Dictionary = _motions[want]
+	if want != "대기" and not entry.strides.is_empty():
+		_picture.region_rect.position.x = Stride.walk_cut(entry.strides, _stride.px) * entry.size.x
+		return
+	_motion_ms += ms
 	var total := 0.0
 	for duration in entry.durations:
 		total += float(duration)
