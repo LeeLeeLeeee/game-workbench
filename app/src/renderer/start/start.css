@@ -63,3 +63,8 @@
   min-block-size: 3em;
   overflow-wrap: anywhere;
 }
+
+.settings.planned-dialog { height: fit-content; gap: var(--space-3); overflow-wrap: anywhere; }
+.planned-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+.planned-facts dt { color: var(--fog); }
+.planned-facts dd { margin: 0; }

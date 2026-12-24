@@ -51,6 +51,8 @@ export interface ConfigApi {
   getState(): Promise<AppStateView>
   /** Add an existing Godot project or create one in an empty folder. Null when cancelled. */
   addGame(): Promise<AddGameResult>
+  /** 기획판의 요청을 사람이 확인한 뒤: makes the folder and the game in it. */
+  makePlannedGame(request: import('../openRequest').NewGameRequest): Promise<Exclude<AddGameResult, null>>
   renameGame(gameId: string, name: string): Promise<void>
   /** listOnly confirms in the app and removes only the list entry. False when cancelled. */
   removeGame(gameId: string, listOnly?: true): Promise<void | false>

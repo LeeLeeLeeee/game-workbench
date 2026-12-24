@@ -2,7 +2,7 @@ import { queuePositionLabel } from '../shared/agents'
 import { Activity, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readTab, type AddGameResult, type AppStateView, type GameView, type StageTarget, type TabId } from '../shared/types'
 import type { AssetLocation } from './assets/AssetsTab'
-import { FLUSH_SAVES_MS, type OpenDelivery } from '../shared/openRequest'
+import { FLUSH_SAVES_MS, type NewGameRequest, type OpenDelivery } from '../shared/openRequest'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
 import { RoomEditorActive } from './assets/maker/RoomEditor'
 import type { ListMemory } from './assets/home/AssetsHome'
@@ -17,6 +17,7 @@ import { SettingsDialog } from './settings/SettingsDialog'
 import { flushPendingSaves } from './wb/pendingSaves'
 import { AgentSettingsContext, createAgentSettingsHub } from './wb/AgentSettingsContext'
 import { SessionMemoryContext, createSessionMemory } from './wb/SessionMemoryContext'
+import { PlannedGameDialog } from './start/PlannedGameDialog'
 import { StartScreen } from './start/StartScreen'
 import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
@@ -121,6 +122,8 @@ export function App() {
 
   const [openRequest, setOpenRequest] = useState<OpenDelivery | null>(null)
   const [openProblem, setOpenProblem] = useState<string | null>(null)
+  /** 기획판이 보낸 「새 게임」: nothing is made until its button is pressed. */
+  const [plannedGame, setPlannedGame] = useState<NewGameRequest | null>(null)
   const [importBusy, setImportBusy] = useState(false)
   useEffect(() => {
     let active = true
@@ -145,6 +148,13 @@ export function App() {
       setOpenRequest(null)
       return
     }
+    // A dialog over the screen in use: nothing there is left until the game is made.
+    if ('screen' in openRequest && openRequest.screen === 'new-game') {
+      setOpenProblem(null)
+      setPlannedGame(openRequest)
+      setOpenRequest(null)
+      return
+    }
     let active = true
     let timeout: ReturnType<typeof setTimeout>
     void Promise.race([
@@ -160,6 +170,14 @@ export function App() {
         setSettingsOpen(false)
         setExperimentFocus(null)
         setGameId(openRequest.gameId)
+        if ('screen' in openRequest) {
+          const { gameId, room } = openRequest
+          setTab('assets')
+          setAssetsRoute((current) => ({ key: current.key + 1, route: !room ? { view: 'rooms' }
+            : room.registered ? { view: 'registered', name: room.name, location: null, roomList: true } : { view: 'make', char: room.name, roomList: true } }))
+          void window.wb.setLast({ gameId, tab: 'assets', item: null })
+          return
+        }
         setTab('assets')
         setAssetsRoute((current) => ({ key: current.key + 1, route: {
           view: 'aixel-import', focus: openRequest.assetId, requestedVersion: openRequest.exportVersion,
@@ -281,6 +299,10 @@ export function App() {
       setAddProblem(added.problem)
       return
     }
+    await showAdded(added)
+  }
+
+  const showAdded = async (added: { game: GameView; warning?: string }): Promise<void> => {
     await refresh()
     go(added.game.id, tab)
     setAddProblem(added.warning ?? null)
@@ -440,6 +462,8 @@ export function App() {
       </div></TodoContext.Provider>
 
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} onOpen={game ? openMenu : undefined} />}
+      {plannedGame && <PlannedGameDialog key={plannedGame.folder} request={plannedGame} onClose={() => setPlannedGame(null)}
+        onMade={(added) => { setPlannedGame(null); leaveNewAsset(() => void showAdded(added)) }} />}
       {managing && game && <GameManagement key={game.id} game={game} onClose={() => setManaging(false)}
         onRemove={() => removeGame(game.id, game.pathExists ? undefined : true)} />}
       {settingsOpen && game?.pathExists && (

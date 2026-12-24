@@ -12,6 +12,7 @@ export type InvokeMethod = Exclude<keyof WorkbenchApi, keyof EventsApi>
 export const IPC = {
   getState: 'wb:get-state',
   addGame: 'wb:add-game',
+  makePlannedGame: 'wb:make-planned-game',
   renameGame: 'wb:rename-game',
   removeGame: 'wb:remove-game',
   takeOpenRequest: 'wb:take-open-request',

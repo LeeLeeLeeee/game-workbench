@@ -145,6 +145,37 @@ it('keeps the ID when a game is re-added, and gives a copy its own ID', async ()
   expect(loadConfig().games.map(game => game.id)).toEqual([copyId, id])
 })
 
+it('makes a game from a plan with its name, screen, view and mark', async () => {
+  const folder = join(h.dir, 'games', 'lantern')
+  const { invoke, loadConfig } = await register()
+  const request = { screen: 'new-game', folder, name: '등불지기', size: [480, 270] as [number, number], view: 'side', genre: 'side-action', plan: { id: 'plan-1' } } as const
+  const made = await invoke('makePlannedGame', request)
+  expect(made).toMatchObject({ game: { name: '등불지기', path: folder, genre: 'side-action', screen: { width: 480, height: 270, scale: 3 } } })
+  const read = (name: string): unknown => JSON.parse(readFileSync(join(folder, name), 'utf8'))
+  expect(read('.workbench/planned.json')).toEqual({ version: 1, plan: 'plan-1', rooms: {} })
+  expect(read('.workbench/settings.json')).toMatchObject({ view: 'side' })
+  expect(read('art/make/_game.json')).toMatchObject({ view: 'side', tileSize: 16, characterHeightRatio: 3 })
+  const project = readFileSync(join(folder, 'project.godot'), 'utf8')
+  expect(project).toContain('config/name="등불지기"')
+  expect(project).toContain('viewport_width=480\nwindow/size/viewport_height=270\nwindow/size/window_width_override=1440\nwindow/size/window_height_override=810\n')
+  expect(loadConfig().games).toHaveLength(1)
+
+  await expect(invoke('makePlannedGame', request)).resolves.toEqual({ problem: expect.stringContaining('이미 있는 폴더') })
+  const other = { ...request, folder: join(h.dir, 'other') }
+  await expect(invoke('makePlannedGame', { ...other, name: '' })).resolves.toEqual({ problem: expect.stringContaining('이름') })
+  expect(readdirSync(h.dir)).not.toContain('other')
+  expect(loadConfig().games).toHaveLength(1)
+})
+
+it('sets only the view for a planned game without a genre', async () => {
+  const folder = join(h.dir, 'angled')
+  const { invoke, loadConfig } = await register()
+  await invoke('makePlannedGame', { screen: 'new-game', folder, name: 'Angled', size: [640, 360], view: 'angled', plan: { id: 'p' } })
+  expect(JSON.parse(readFileSync(join(folder, 'art/make/_game.json'), 'utf8'))).toEqual({ version: 1, view: 'quarter' })
+  expect(JSON.parse(readFileSync(join(folder, '.workbench/settings.json'), 'utf8'))).toMatchObject({ view: 'top' })
+  expect(loadConfig().games[0].genre).toBeUndefined()
+})
+
 it('preserves an already listed legacy game ID when it has no profiled imports', async () => {
   const game = join(h.dir, 'game')
   mkdirSync(game)

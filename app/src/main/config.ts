@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, dialog, shell, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
-import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
+import { combatViewOf, GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
-import type { ActionResult, AppConfig, GameEntry, GameView, SettingsView } from '../shared/types'
+import { isScreenSize, newGameProblem, PLAN_VIEWS } from '../shared/openRequest'
+import type { ActionResult, AddGameResult, AppConfig, GameEntry, GameView, SettingsView } from '../shared/types'
 import { playAddonDir } from './gym/addonFiles'
 import { projectValue } from './infra/projectGodot'
 import { installedAixelProfileCandidate } from './aixel/library'
@@ -24,6 +25,7 @@ import { checkEditor, writeGymProject } from './gym/projectFile'
 import { openEditor, openGamePid, playGodotScene } from './infra/godotRunner'
 import { directoryExists, resolveInside } from './infra/pathGuard'
 import { liveGameView } from './liveGame'
+import { newGameFolderTaken, writePlanned } from './planned'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { ownScreen } from './maker/projectScreen'
 import { assertRoomPixelScreenCompatible, refreshInstalledRoomRuntime } from './maker/roomRuntime'
@@ -40,7 +42,9 @@ const pixelDisplayOf = ([width, height]: readonly [number, number], times: numbe
   `window/size/window_width_override=${width * times}\nwindow/size/window_height_override=${height * times}\n\n` +
   '[workbench_pixel_screen]\nenabled=true\n'
 const pixelDisplay = pixelDisplayOf([480, 270], 3)
-const newGameDisplay = pixelDisplayOf([960, 540], 1) + 'own_size=true\n'
+/** The largest whole scale at which this screen still fits the first window. */
+const windowTimes = ([width, height]: readonly [number, number]): number => Math.max(1, Math.floor(Math.min(1440 / width, 810 / height)))
+const ownDisplayOf = (size: readonly [number, number]): string => pixelDisplayOf(size, windowTimes(size)) + 'own_size=true\n'
 
 /** project.godot with these two values in `[display]`, and marked as the game's own size where the pixel screen is on (pixel_screen.gd reads it); every other line kept. */
 export function withScreenSize(text: string, [width, height]: readonly [number, number]): string {
@@ -68,8 +72,8 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
 
 // project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
 // universal or arm64 export works without changing project settings first.
-export function newGameProject(name: string): string {
-  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${newGameDisplay}\n[rendering]\n` +
+export function newGameProject(name: string, size: readonly [number, number] = [960, 540]): string {
+  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${ownDisplayOf(size)}\n[rendering]\n` +
     'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n'
 }
 
@@ -430,31 +434,12 @@ export function registerConfigIpc(
     }
   })
 
-  let addRetryFolder: string | undefined
-  handle('addGame', async () => {
-    const folder = await pick({
-      title: '게임 폴더 추가',
-      message: '기존 Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.',
-      properties: ['openDirectory', 'createDirectory'],
-      defaultPath: addRetryFolder
-    })
-    addRetryFolder = undefined
-    if (folder === null) return null
-    const project = readProject(folder)
-    if (project === null) {
-      const occupied = readdirSync(folder, { withFileTypes: true })
-        .some((entry) => !entry.isFile() || (entry.name !== '.DS_Store' && !entry.name.startsWith('._')))
-      if (occupied) {
-        addRetryFolder = folder
-        return { problem: `${basename(folder) || folder} · Godot 게임 폴더 또는 빈 폴더 필요` }
-      }
-      writeFileSync(join(folder, 'project.godot'), newGameProject(basename(folder)), { flag: 'wx' })
-    }
+  /** Puts a folder with a project.godot in the game list with the two add-ons. `made`: this app just made the game. */
+  const putInList = async (folder: string, name: string, made: boolean, preset?: Pick<GameEntry, 'genre' | 'screen'>): Promise<Exclude<AddGameResult, null>> => {
     const current = loadConfig()
     const canonical = canonicalFolder(folder)
     const existing = current.games.find((g) => canonicalFolder(g.path) === canonical)
     if (existing) return { game: await view(existing) }
-    const name = project === null ? basename(folder) : gameName(folder, project)
     const identity = readGameIdentity(folder)
     const candidate = identity ? identity.id : installedAixelProfileCandidate(folder)
     const reuse = availableGameId(candidate, current.games) && (identity
@@ -462,7 +447,7 @@ export function registerConfigIpc(
       : confirmInstalledProfile(name, '새 프로필로 추가'))
     const game: GameEntry = {
       id: reuse ? candidate : randomUUID(), path: folder, name,
-      godotPath: null, suggestFirstPalette: project === null ? true : undefined
+      godotPath: null, suggestFirstPalette: made ? true : undefined, ...preset
     }
     saveGameIdentity(folder, game.id)
     saveConfig({ ...current, games: [...current.games, game] })
@@ -493,9 +478,53 @@ export function registerConfigIpc(
       }
     }
     // Only a game the app made opens the app's rooms for sure; an existing one keeps the code handoff.
-    if (playAddonAdded) writeMapCompatibility(folder, project === null ? PLAY_ADDON_MAPS : [])
+    if (playAddonAdded) writeMapCompatibility(folder, made ? PLAY_ADDON_MAPS : [])
     changed()
     return { game: await view(game), warning: addonProblems.length ? addonProblems.join(' ') : undefined }
+  }
+
+  let addRetryFolder: string | undefined
+  handle('addGame', async () => {
+    const folder = await pick({
+      title: '게임 폴더 추가',
+      message: '기존 Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: addRetryFolder
+    })
+    addRetryFolder = undefined
+    if (folder === null) return null
+    const project = readProject(folder)
+    if (project === null) {
+      const occupied = readdirSync(folder, { withFileTypes: true })
+        .some((entry) => !entry.isFile() || (entry.name !== '.DS_Store' && !entry.name.startsWith('._')))
+      if (occupied) {
+        addRetryFolder = folder
+        return { problem: `${basename(folder) || folder} · Godot 게임 폴더 또는 빈 폴더 필요` }
+      }
+      writeFileSync(join(folder, 'project.godot'), newGameProject(basename(folder)), { flag: 'wx' })
+    }
+    return project === null ? putInList(folder, basename(folder), true) : putInList(folder, gameName(folder, project), false)
+  })
+
+  handle('makePlannedGame', async (request) => {
+    const problem = newGameProblem({ ...request }) ?? newGameFolderTaken(request.folder)?.problem
+    if (problem) return { problem }
+    const { folder, name, size, view, genre, plan } = request
+    const preset = genre && GAME_GENRES[genre]
+    mkdirSync(dirname(folder), { recursive: true })
+    mkdirSync(folder)
+    try {
+      writeFileSync(join(folder, 'project.godot'), newGameProject(name, size), { flag: 'wx' })
+      const saved = saveGameMake(productionSettings(folder), PLAN_VIEWS[view], preset?.tileSize, preset?.characterHeightRatio)
+      if (!saved.ok) throw new Error(saved.problems.map((entry) => entry.message).join(' '))
+      saveRegistrationSettings(folder, { view: combatViewOf(PLAN_VIEWS[view]) })
+      writePlanned(folder, { version: 1, plan: plan.id, rooms: {} })
+    } catch (error) {
+      // Only what was made here a moment ago: mkdirSync above fails on a folder that was there.
+      rmSync(folder, { recursive: true, force: true })
+      throw error
+    }
+    return putInList(folder, name, true, genre && { genre, screen: { width: size[0], height: size[1], scale: windowTimes(size) } })
   })
 
   handle('renameGame', (gameId, name) => {
@@ -634,7 +663,7 @@ export function registerConfigIpc(
   })
 
   handle('setGameScreen', async (gameId, size) => {
-    if (!size.every((value) => Number.isInteger(value) && value >= 64 && value <= 4096)) throw new Error('화면 크기를 읽을 수 없습니다.')
+    if (!isScreenSize(size)) throw new Error('화면 크기를 읽을 수 없습니다.')
     const game = getGame(gameId)
     const file = resolveInside(game.path, 'project.godot')
     const original = readFileSync(file)
@@ -643,7 +672,7 @@ export function registerConfigIpc(
     if (status === 'available') {
       assertRoomPixelScreenCompatible(game.path)
       const [width, height] = size
-      const times = Math.max(1, Math.floor(Math.min(1440 / width, 810 / height)))
+      const times = windowTimes(size)
       const options: MessageBoxOptions = {
         type: 'question', buttons: ['취소', '배율 적용'], defaultId: 0, cancelId: 0,
         message: `게임 화면을 ${width} × ${height}px로 정할까요?`,
@@ -655,7 +684,7 @@ export function registerConfigIpc(
       assertRoomPixelScreenCompatible(game.path)
       refreshInstalledRoomRuntime(game.path, roomScripts())
       const eol = text.includes('\r\n') ? '\r\n' : '\n'
-      writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + (pixelDisplayOf([width, height], times) + 'own_size=true\n').replaceAll('\n', eol))
+      writeGymProject(game.path, original, text + (text.endsWith('\n') ? eol : eol + eol) + ownDisplayOf(size).replaceAll('\n', eol))
     } else {
       const next = withScreenSize(text, size)
       if (next === text) return { changed: false }
