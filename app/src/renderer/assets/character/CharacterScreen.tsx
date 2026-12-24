@@ -254,6 +254,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     you.fighter = other
     now.width = hero ? size.width / zoom : WIDE_WORLD
   }
+  const placed = world.current !== null
 
   // One loop for the life of the screen; it reads this render's values through the ref.
   const tick = useRef<(dt: number) => void>(() => undefined)
@@ -353,6 +354,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       for (const item of node.querySelectorAll<HTMLElement>('[data-state]')) item.toggleAttribute('data-now', item.dataset.state === state)
     }
   }
+  // The handles are first painted where they belong, not at the top left until the loop comes round.
+  useLayoutEffect(() => tick.current(0), [placed])
   useEffect(() => {
     let id = 0, last = performance.now()
     const frame = (now: number): void => {
@@ -923,7 +926,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             onPointerDown={(event) => { const node = event.currentTarget; carry(event, { kind: 'item', id: name }, { click: () => pressItem(name, node) }) }}
             onClick={(event) => { if (event.detail === 0) pressItem(name, event.currentTarget) }}><ItemThumb row={row} /></button></div>
         })}</div>}
-      {art && save.game && <>
+      {placed && art && save.game && <>
         {!fitting && <Button className="cs-run" icon={<Icon name={runs ? 'pause' : 'play'} />} onClick={() => setRunning(!runs)}>{runs ? '멈추기' : '달려 보기'}</Button>}
         <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
           onPointerDown={(event) => {
