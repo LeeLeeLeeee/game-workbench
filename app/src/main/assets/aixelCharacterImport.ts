@@ -575,9 +575,15 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     // PNG encoding changes can retain the local bytes without retaining the old foot row.
     const sameLayout = updated.frameWidth === motion.frameWidth && updated.frameHeight === motion.frameHeight &&
       updated.frameCount === motion.frameCount
-    const groundY = useLocal && (row.state !== 'unchanged' || !sameLayout) ? old?.directionGroundY : bundleGroundY
+    const keepsPicture = useLocal && (row.state !== 'unchanged' || !sameLayout)
+    const groundY = keepsPicture ? old?.directionGroundY : bundleGroundY
     delete updated.directionGroundY
     if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.directionGroundY = groundY
+    for (const field of ['strides', 'grounded'] as const) { // As measured on the picture that is installed.
+      const value: unknown = (keepsPicture ? old : motion)?.[field]
+      delete updated[field]
+      if (Array.isArray(value) && value.length === updated.frameCount) updated[field] = value
+    }
     delete updated.partRig
     delete updated.partRigSheetSha256
     if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&
