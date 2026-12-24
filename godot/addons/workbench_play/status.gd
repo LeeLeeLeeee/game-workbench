@@ -22,7 +22,9 @@ static func of_skill(combat: Dictionary) -> Dictionary:
 	if status == null:
 		return {}
 	if status is String:
-		var file: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE)) if FileAccess.file_exists(FILE) else null
+		# assets.gd does not come along everywhere this file does.
+		var words: String = "" if not FileAccess.file_exists(FILE) else Engine.get_meta(&"workbench_live").text(FILE) if Engine.has_meta(&"workbench_live") else FileAccess.get_file_as_string(FILE)
+		var file: Variant = JSON.parse_string(words) if not words.is_empty() else null
 		var all: Variant = file.get("statuses") if file is Dictionary and file.get("version") == 1 else null
 		if all is Dictionary and _usable(all.get(status)):
 			return all[status]

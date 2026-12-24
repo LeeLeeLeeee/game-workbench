@@ -22,6 +22,7 @@ const STATUS_API := 1 # A skill can put a status on whom it hits (combat.status,
 const EFFECT_LAYER_API := 1
 const SCREEN_FEEL_API := 1 # The shakes and flashes of a skill show in the game (screen_feel.gd).
 const SOUND_API := 1 # Sounds of several files, sounds on cuts and room music are heard (sound_box.gd, room_music.gd).
+const LIVE_API := 1 # Values come through assets.gd text, so an open game can go on with the ones it read (live_game.gd).
 ## 잔상: one copy of the character this often, each gone after this long (combat.trail).
 const TRAIL_EVERY_MS := 45
 const TRAIL_MS := 225.0

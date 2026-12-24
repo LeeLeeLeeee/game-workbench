@@ -21,8 +21,9 @@ import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
 import { checkEditor, writeGymProject } from './gym/projectFile'
-import { openEditor, playGodotScene } from './infra/godotRunner'
+import { openEditor, openGamePid, playGodotScene } from './infra/godotRunner'
 import { directoryExists, resolveInside } from './infra/pathGuard'
+import { liveGameView } from './liveGame'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { ownScreen } from './maker/projectScreen'
 import { assertRoomPixelScreenCompatible, refreshInstalledRoomRuntime } from './maker/roomRuntime'
@@ -712,8 +713,24 @@ export function registerConfigIpc(
       return result.canceled ? undefined : result.filePath
     }, progress, signal)
   }, (update) => ctx.emit(EVENTS.gameExportChanged, update)))
-  handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene, importWait(gameId))))
+  handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene, importWait(gameId),
+    () => ctx.emit(EVENTS.changed, { gameId, scope: 'liveGame' }))))
+  handle('liveGame', (gameId, of) => { const { path } = getGame(gameId); return liveGameView(path, openGamePid(path), of) })
 
+  handle('saveGif', async (name, bytes) => {
+    const options: SaveDialogOptions = {
+      title: 'GIF로 저장',
+      defaultPath: join(app.getPath('downloads'), `${name.replace(/[/\\:]/g, '-')}.gif`),
+      buttonLabel: '저장',
+      filters: [{ name: 'GIF', extensions: ['gif'] }],
+      properties: ['createDirectory']
+    }
+    const win = ctx.getWindow()
+    const { filePath } = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (!filePath) return false
+    writeFileSync(filePath, bytes)
+    return true
+  })
   handle('revealInFinder', (gameId, relPath) => shell.showItemInFolder(resolve(getGame(gameId).path, relPath)))
 
   // The add-on source bundled with the app: <repo>/godot/addons/gym next to app/.

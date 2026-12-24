@@ -1,16 +1,19 @@
 extends RefCounted
 
+## A value file as the game plays with it: as it is on disk, or as an open game last read it (live_game.gd).
+static func text(path: String) -> String:
+	return Engine.get_meta(&"workbench_live").text(path) if Engine.has_meta(&"workbench_live") else FileAccess.get_file_as_string(path)
+
 static func read(path: String) -> Dictionary:
-	var value = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var value = JSON.parse_string(text(path))
 	return value if value is Dictionary else {}
 
 ## 대응표(res://workbench-skills.json)에서 skill.json 경로를 읽습니다. 없거나 틀리면 "".
 static func skill_path(name: String) -> String:
 	if RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}$").search(name) == null: return ""
-	var file := FileAccess.open("res://workbench-skills.json", FileAccess.READ)
-	if file == null: return ""
+	if not FileAccess.file_exists("res://workbench-skills.json"): return ""
 	var json := JSON.new()
-	if json.parse(file.get_as_text()) != OK: return ""
+	if json.parse(text("res://workbench-skills.json")) != OK: return ""
 	var table: Variant = json.data
 	if not table is Dictionary: return ""
 	var version: Variant = table.get("version")

@@ -67,6 +67,11 @@ func play_cut(entry: Dictionary, at: Vector2, enemy: bool) -> void:
 	player.play()
 	played.emit({"sound": entry.sound, "file": heard.file, "pitch": heard.pitch, "volume": entry.volume, "enemy": enemy})
 
+## Cuts off what is still heard.
+func silence() -> void:
+	for player in get_children():
+		player.queue_free()
+
 ## Any file but the one heard last (-1 for none).
 static func pick(count: int, last: int, number: float) -> int:
 	if count < 2:

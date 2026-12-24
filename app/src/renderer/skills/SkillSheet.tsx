@@ -35,6 +35,7 @@ import { StageView, type StagePlay } from '../gym/StageView'
 import { useAttackerItem } from '../gym/heldWeapon'
 import { errorText, isEditableTarget } from '../input'
 import { Button, FloatingPanel, Icon, ReviewLayout, ScreenHeader, Spinner, useHelp, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
+import { LiveGameLine } from '../wb/LiveGameLine'
 import { useAgentRun } from '../ui/useAgentRun'
 import { useQueued } from '../todo/TodoContext'
 import { saveText, useAutosave } from './autosave'
@@ -854,7 +855,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // (이 스킬 화면 열기 goes to the skill's own sheet).
   const decided = decision ? decisionFrame() : null
   return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled={!decision}>
-    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide={!decision} head={decided?.head ?? head} view={viewBar} sideHead={decided || onStage ? undefined : sideHead} notice={onStage && !agentOpen ? undefined : sideNotice} hideSide={hideSide}
+    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide={!decision} head={decided?.head ?? <>{head}<LiveGameLine gameId={gameId} of={{ skill: draft.id }} /></>} view={viewBar} sideHead={decided || onStage ? undefined : sideHead} notice={onStage && !agentOpen ? undefined : sideNotice} hideSide={hideSide}
       side={decided?.side ?? (onStage ? <>{agentCards}{way === 'melee' || way === 'dash' ? <section className="sk-card" aria-label="상자 제안"><div className="sk-card-head"><h2 className="sk-card-title">그림에서 상자 찾기</h2></div><div className="sk-row"><AgentBoxButton outsideAttackSpan={false} /></div></section> : null}{boxCard}</> : panel)} foot={decided?.foot} onSideUse={touched} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록 읽기 실패 · {experiment.problem}</p>}

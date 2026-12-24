@@ -51,6 +51,7 @@ it('reads the settings, numbers, phases and distances as the app does', () => {
   try {
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Character settings test"\n')
     copyFileSync(join(__dirname, '../../../godot/addons/workbench_play/character_settings.gd'), join(root, 'character_settings.gd'))
+    copyFileSync(join(__dirname, '../../../godot/addons/workbench_play/assets.gd'), join(root, 'assets.gd'))
     writeFileSync(join(root, 'cases.json'), JSON.stringify({ files, stats, healths, distances, boss }))
     writeFileSync(join(root, 'test.gd'), `extends SceneTree
 const Settings = preload("res://character_settings.gd")

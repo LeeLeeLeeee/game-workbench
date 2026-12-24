@@ -169,7 +169,7 @@ export interface SettingsView extends GameGenreSettings {
 
 // ───────────────────────── Events (main → renderer) ─────────────────────────
 
-export type ChangeScope = 'games' | 'assets' | 'gym' | 'settings' | 'maker' | 'effects' | 'assetEffects' | 'characterSettings'
+export type ChangeScope = 'games' | 'assets' | 'gym' | 'settings' | 'maker' | 'effects' | 'assetEffects' | 'characterSettings' | 'liveGame'
 
 export interface ChangedEvent {
   /** null for app-wide changes (scope `games`). */
