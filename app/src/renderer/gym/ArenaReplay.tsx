@@ -6,7 +6,8 @@ import type { PlayBundle } from '../../shared/playAssets'
 import type { SkillLookCapture } from '../../shared/skillAgentTools'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
-import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, openArena, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
+import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, bodyFrame, openArena, openFight, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
+import { fightCamera, seenState, type FightCamera, type FightLook } from './fightCamera'
 import { Playhead, usePlayhead } from './playback'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { attachedEffectEvents, useCombatView } from './combatPlayback'
@@ -34,18 +35,23 @@ export interface ArenaReplayProps {
   effectRows?: boolean
   /** The words on the button that ends playing by hand. */
   stopWord?: string
+  /** What lies behind the figures while a fight is recorded: they are then as large as when it is looked at again. */
+  recordLook?: Omit<FightLook, 'extent'>
   onRecord?: (arena: ArenaScene) => void; onCell?: (x: number, y: number) => void
 }
 
 /** The fight drawn beside or under this one, by the values it was recorded with. */
-export interface PastArena { picture: ArenaPicture; mode: 'over' | 'side'; label: string }
+export interface PastArena {
+  picture: ArenaPicture; mode: 'over' | 'side'; label: string
+  look: FightLook
+  /** Drawn over one side: `state` is what it shows, `under` the past drawn beneath it, `before` that it is the past side. */
+  drawMarks: (marks: ArenaMarks, state: ArenaState, under: ArenaState | null, before: boolean) => void
+}
 interface ArenaStageProps extends Omit<ArenaReplayProps, 'bundle' | 'scene' | 'attacker' | 'target' | 'item' | 'named' | 'map' | 'prop' | 'effectSheets'> {
   picture: ArenaPicture
   past?: PastArena | null
-  /** Drawn with the boxes, on the canvas of that side. */
-  drawMarks?: (picture: ArenaPicture, state: ArenaState, marks: ArenaMarks) => void
-  /** Handles over the stage; places are in per cent of it. Not while it is played by hand. */
-  handles?: (state: ArenaState) => ReactNode
+  /** Handles over the stage; places are in per cent of it, by the camera. Not while it is played by hand. */
+  handles?: (state: ArenaState, camera: FightCamera) => ReactNode
   /** Under the time slider, in place of the hit points and the event list. */
   under?: ReactNode
   onLive?: (live: boolean) => void
@@ -57,7 +63,7 @@ export function ArenaReplay({ bundle, scene, attacker, target, item, named, map,
   return <ArenaStage {...rest} picture={picture} />
 }
 
-export function ArenaStage({ picture, past = null, drawMarks, handles, under, stopWord = '조작 끝내기 (기록 저장)', onLive, playhead, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout, effectRows }: ArenaStageProps) {
+export function ArenaStage({ picture, past = null, handles, under, stopWord = '조작 끝내기 (기록 저장)', onLive, recordLook, playhead, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout, effectRows }: ArenaStageProps) {
   const { bundle, arena, view, rules, durations, replay, attack, attackImage, targetImage } = picture
   const skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT
   const paintRef = useRef<(at?: number) => boolean>(() => false)
@@ -67,7 +73,7 @@ export function ArenaStage({ picture, past = null, drawMarks, handles, under, st
   const pastCanvas = useRef<HTMLCanvasElement>(null), pastOverlay = useRef<HTMLCanvasElement>(null)
   const livePoses = useRef<ArenaPose[]>([])
   const keys = useRef(new Set<string>()), aim = useRef(arena.aim), inputs = useRef<ArenaInput[]>([])
-  const [live, setLive] = useState(false), [, setLiveTick] = useState(0), [showBoxes, setBoxes] = useState(true)
+  const [live, setLive] = useState(false), [, setLiveTick] = useState(0), [showBoxes, setBoxes] = useState(!past)
   const boxes = showBoxes && !onLookFrames
   const [speed, setSpeed] = useState(1), [loop, setLoop] = useState(false)
   const settings = useRef({ speed, loop }); settings.current = { speed, loop }
@@ -80,6 +86,10 @@ export function ArenaStage({ picture, past = null, drawMarks, handles, under, st
     const cues = effectRows ? attachedEffectEvents(skill, events, replay.at(-1)?.frameEntries ?? EMPTY_EVENTS, bundle.effects) : EMPTY_EVENTS
     return cues.length ? [...events, ...cues].sort((a, b) => a.timeMs - b.timeMs) : events
   }, [effectRows, skill, events, replay, bundle.effects])
+  const sided = !live && past?.mode === 'side', look = live ? null : past?.look ?? null, liveLook = live ? past?.look ?? recordLook : undefined
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const fitted = useMemo(() => look && size.width && size.height ? fightCamera(look.extent, size, window.devicePixelRatio || 1) : null, [look, size])
+  const liveView = liveLook ? recordView(picture) : WHOLE_MAP
   const camera = useMemo(() => caseView ? caseCamera(arena, godotEvents ?? EMPTY_EVENTS) : null, [arena, caseView, godotEvents])
   const [picked, setPicked] = useState<CombatEvent | null>(focus?.event ?? null)
   const selected = !live && !playhead.playing && picked?.timeMs === time && (listed.includes(picked) || appEvents?.includes(picked)) ? picked : null
@@ -143,37 +153,49 @@ export function ArenaStage({ picture, past = null, drawMarks, handles, under, st
   useEffect(() => {
     const stage = canvas.current
     if (onLookFrames || !stage || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => paintRef.current())
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = stage
+      setSize((was) => was.width === width && was.height === height ? was : { width, height })
+      paintRef.current()
+    })
     observer.observe(stage)
     return () => observer.disconnect()
-  }, [onLookFrames])
+  }, [onLookFrames, look !== null])
+  /** Each side by its own values, all in the one view that holds both fights. */
+  const paintFight = (at: number, state: ArenaState): void => {
+    if (!past || !fitted) return
+    const was = past.picture.ready ? sampleArena(past.picture.replay, at, arena.durationMs) : null
+    const side = (base: HTMLCanvasElement | null, over: HTMLCanvasElement | null, main: ArenaPicture, moment: ArenaState, under: ArenaState | null): void => {
+      const to = base?.getContext('2d')
+      if (!base || !to) return
+      const pixels = window.devicePixelRatio || 1, width = Math.round(size.width * pixels), height = Math.round(size.height * pixels)
+      if (base.width !== width) base.width = width
+      if (base.height !== height) base.height = height
+      const shake = arenaShake(main, moment), seen = seenState(moment, fitted), before = under && seenState(under, fitted), marks = marksOn(over, fitted, shake)
+      const room = openFight(to, fitted, past.look, shake, seen)
+      drawArenaGround(to, main, boxes ? marks : null, boxes, room)
+      if (before) drawArenaGhost(to, past.picture, { at, state: before, game: true }, arenaShake(past.picture, under), fitted, width / fitted.width)
+      drawArena(to, main, { at, state: seen, marks: boxes ? marks : null, boxes, inspect, game: true })
+      if (marks) past.drawMarks(marks, seen, before, main === past.picture)
+    }
+    if (was && sided) side(pastCanvas.current, pastOverlay.current, past.picture, was, null)
+    side(canvas.current, overlayCanvas.current, picture, state, sided ? null : was)
+  }
   useEffect(() => {
     paintRef.current = (at = playhead.t) => {
     const state = live && liveState.current ? liveState.current : sampleArena(replay, at, arena.durationMs)
     const ctx = canvas.current?.getContext('2d')
     if (!ctx || !picture.ready) return false
     const shake = arenaShake(picture, state, selected)
-    const marks = marksOn(overlayCanvas.current, camera, shake)
-    const before = past && !live && past.picture.ready ? past : null
-    openArena(ctx, camera, shake)
-    drawArenaGround(ctx, picture, marks, boxes)
-    if (before) {
-      const was = sampleArena(before.picture.replay, at, arena.durationMs), moved = arenaShake(before.picture, was)
-      if (before.mode === 'over') {
-        drawArenaGhost(ctx, before.picture, { at, state: was }, moved)
-        if (marks) drawMarks?.(before.picture, was, marks)
-      } else {
-        const beside = pastCanvas.current?.getContext('2d'), pastMarks = marksOn(pastOverlay.current, camera, moved)
-        if (beside) {
-          openArena(beside, camera, moved)
-          drawArenaGround(beside, before.picture, pastMarks, boxes)
-          drawArena(beside, before.picture, { at, state: was, marks: pastMarks, boxes, inspect })
-          if (pastMarks) drawMarks?.(before.picture, was, pastMarks)
-        }
-      }
+    if (past && fitted && !live) {
+      paintFight(at, state)
+      return true
     }
-    drawArena(ctx, picture, { at, state, poses: live ? livePoses.current : null, marks, boxes, selected, caseView: !!caseView, inspect, hp: targetHp })
-    if (marks && !live) drawMarks?.(picture, state, marks)
+    const marks = marksOn(overlayCanvas.current, liveLook ? liveView : camera, shake)
+    const room = liveLook ? openFight(ctx, liveView, liveLook, shake, state) : false
+    if (!liveLook) openArena(ctx, camera, shake)
+    drawArenaGround(ctx, picture, marks, boxes, room)
+    drawArena(ctx, picture, { at, state, poses: live ? livePoses.current : null, marks, boxes, game: !!liveLook, selected, caseView: !!caseView, inspect, hp: targetHp })
     return true
     }
     if (!onLookFrames) { paintRef.current(); return }
@@ -243,10 +265,9 @@ export function ArenaStage({ picture, past = null, drawMarks, handles, under, st
       </>
     })
   }
-  const sided = !live && past?.mode === 'side'
   return <section className="combat-replay arena-replay" aria-label={caseView ? '스킬 판정 재생' : '맵 전투 재생'}>
-    {inspect && !caseView && <p className="caption combat-view-mode">{view === 'side' ? '옆보기' : '위보기'}</p>}
-    <div className="combat-stage" data-side={sided || undefined}>{sided && <div className="arena-stage-paint" style={{ '--arena-ratio': ARENA_W / ARENA_H } as CSSProperties}><canvas ref={pastCanvas} width={ARENA_W * 3} height={ARENA_H * 3} aria-label="기록할 때의 화면" /><canvas ref={pastOverlay} className="arena-stage-overlay" aria-hidden="true" /><span className="fight-side">{past?.label}</span></div>}<div className="arena-stage-paint" style={{ '--arena-ratio': (camera?.width ?? ARENA_W) / (camera?.height ?? ARENA_H) } as CSSProperties}><canvas ref={canvas} width={(camera?.width ?? ARENA_W) * 3} height={(camera?.height ?? ARENA_H) * 3} tabIndex={placementOnly ? undefined : 0} aria-label={caseView ? '스킬 판정 화면' : '맵 전투 화면'} onKeyDown={(e) => { if (!live) return; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) { e.preventDefault(); keys.current.add(e.key) } }} onKeyUp={(e) => keys.current.delete(e.key)} onBlur={() => keys.current.clear()} onPointerMove={(e) => { if (!live) return; const r = e.currentTarget.getBoundingClientRect(); aim.current = { x: Math.max(6, Math.min(314, (e.clientX - r.left) / r.width * ARENA_W)), y: Math.max(6, Math.min(202, (e.clientY - r.top) / r.height * ARENA_H)) } }} onClick={(e) => { if (live || !onCell) return; const r = e.currentTarget.getBoundingClientRect(); onCell((e.clientX - r.left) / r.width * ARENA_W, (e.clientY - r.top) / r.height * ARENA_H) }} /><canvas ref={overlayCanvas} className="arena-stage-overlay" aria-hidden="true" />{!live && past && <span className="fight-side">{sided ? '지금' : <><b data-side="past">파랑 = 전</b> · 제 색 = 지금</>}</span>}{!live && handles?.(state)}</div></div>
+    {inspect && !caseView && !look && <p className="caption combat-view-mode">{view === 'side' ? '옆보기' : '위보기'}</p>}
+    <div className="combat-stage" data-side={sided || undefined} data-fight={look ? true : undefined}>{sided && <div className="arena-stage-paint" style={{ '--arena-ratio': ARENA_W / ARENA_H } as CSSProperties}><canvas ref={pastCanvas} aria-label="기록할 때의 화면" /><canvas ref={pastOverlay} className="arena-stage-overlay" aria-hidden="true" /><span className="fight-side">{past?.label}</span></div>}<div className="arena-stage-paint" style={{ '--arena-ratio': (camera?.width ?? ARENA_W) / (camera?.height ?? ARENA_H) } as CSSProperties}><canvas ref={canvas} key={look ? 'fight' : 'map'} width={look ? undefined : (camera?.width ?? ARENA_W) * 3} height={look ? undefined : (camera?.height ?? ARENA_H) * 3} tabIndex={placementOnly ? undefined : 0} aria-label={caseView ? '스킬 판정 화면' : '맵 전투 화면'} onKeyDown={(e) => { if (!live) return; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) { e.preventDefault(); keys.current.add(e.key) } }} onKeyUp={(e) => keys.current.delete(e.key)} onBlur={() => keys.current.clear()} onPointerMove={(e) => { if (!live) return; const r = e.currentTarget.getBoundingClientRect(); aim.current = { x: Math.max(6, Math.min(314, (e.clientX - r.left) / r.width * ARENA_W)), y: Math.max(6, Math.min(202, liveView.y + (e.clientY - r.top) / r.height * ARENA_H)) } }} onClick={(e) => { if (live || !onCell) return; const r = e.currentTarget.getBoundingClientRect(); onCell((e.clientX - r.left) / r.width * ARENA_W, (e.clientY - r.top) / r.height * ARENA_H) }} /><canvas ref={overlayCanvas} className="arena-stage-overlay" aria-hidden="true" />{!live && past && <span className="fight-side">{sided ? '지금' : <><b data-side="past">파랑 = 전</b> · 제 색 = 지금</>}{fitted && fitted.hidden.size > 0 && ` · 화면 밖: ${[...fitted.hidden].join(', ')}`}</span>}{fitted && handles?.(state, fitted)}</div></div>
     {placementOnly ? <div className="combat-readout"><b>실행 전 배치</b>{arena.targets.map((t) => <span key={t.id}>{t.id} · HP {t.hp}</span>)}</div> : <>
     <div className="combat-toolbar"><Button disabled={live} onClick={() => playhead.playing ? playhead.seek(playhead.t) : playhead.play(playhead.t >= arena.durationMs ? 0 : playhead.t)}>{playhead.playing ? '일시정지' : '기록 재생'}</Button><Button disabled={live} variant="text" onClick={() => playhead.seek(0)}>처음</Button>{onRecord && <Button onClick={() => { if (live) { stop(); return }; playhead.seek(0); liveState.current = createArena(arena); livePoses.current = []; inputs.current = []; aim.current = arena.aim; setLive(true); onLive?.(true); canvas.current?.focus() }}>{live ? stopWord : '직접 조작해 기록하기'}</Button>}<label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 범위 보기</label></div>
     {onRecord && (live || !quiet) && <p className="caption">{live ? '장면 한 번 누르기 → WASD·방향키 이동 · 마우스 조준 · Space 발사(누르고 있으면 계속) · 15초 뒤 끝남' : '기록 재생 · 직접 조작해 기록하기 · 지형 칸 편집 중 칸 누르기 = 막기'}</p>}
@@ -263,6 +284,14 @@ export function ArenaStage({ picture, past = null, drawMarks, handles, under, st
 }
 
 const EMPTY_EVENTS: CombatEvent[] = []
+const WHOLE_MAP = { x: 0, y: 0, width: ARENA_W, height: ARENA_H }
+/** While recording the map keeps its size on screen. From the side nobody moves up or down, so it goes up as far as the highest head needs and the lowest feet allow. */
+function recordView({ arena, view, attack, victim, scale }: ArenaPicture): typeof WHOLE_MAP {
+  if (view !== 'side' || !attack || !victim) return WHOLE_MAP
+  const head = Math.min(arena.attacker.y - bodyFrame(attack, scale.attacker, true).top, ...arena.targets.map(({ y }) => y - bodyFrame(victim, scale.target, true).top))
+  const feet = Math.max(arena.attacker.y, ...arena.targets.map(({ y }) => y))
+  return { ...WHOLE_MAP, y: Math.min(0, Math.max(Math.floor(head) - 4, feet + 24 - ARENA_H)) }
+}
 
 function caseCamera(arena: ArenaScene, events: CombatEvent[]) {
   const points = [arena.attacker, ...arena.targets]

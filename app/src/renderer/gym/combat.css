@@ -77,9 +77,14 @@
 .fight-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: none; }
 .fight-bar input { width: 160px; }
 .arena-replay .combat-stage[data-side] { gap: 4px; }
-.sk-stage-col .combat-stage[data-side] .arena-stage-paint { width: min(50cqw - 2px, 100cqh * var(--arena-ratio, 1.5)); }
 .fight-side { position: absolute; left: 6px; bottom: 6px; padding: 0 6px; border-radius: 5px; background: #000b; font-size: 12px; line-height: 20px; pointer-events: none; }
-.fight-reach-text { margin-top: 14px; }
+.arena-replay .combat-stage[data-fight] { padding: 0; }
+.sk-stage-col .combat-stage[data-fight] .arena-stage-paint { flex: 1 1 0; width: auto; min-width: 0; height: 100%; }
+.combat-stage[data-fight] canvas { height: 100%; }
+.fight-reach-text { margin-top: 8px; }
+.fight-lead { position: absolute; z-index: 7; width: 1px; height: 1px; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.fight-lead line { stroke: #76e3ff; stroke-width: 1.5; }
+.fight-lead circle { fill: none; stroke: #76e3ff; stroke-width: 1.5; }
 .fight-grip::before { background: #76e3ff; }
 .fight-under { display: flex; flex-direction: column; gap: 4px; }
 .fight-under > p { margin: 0; }

@@ -12,7 +12,8 @@ import { ArenaReplay } from './ArenaReplay'
 import { fightSeconds, FightView, recordedFight, type FightEdit, type FightNow } from './FightView'
 import type { Fights } from './useFights'
 import type { ArenaScene } from '../../shared/arena'
-import { eventName } from './combatPlayback'
+import { eventName, useCombatView } from './combatPlayback'
+import { useRoom } from '../assets/character/useCharacterGame'
 import { SkillGamePreparation, usePlayConnection } from './PlayConnection'
 import { useSessionSlot } from '../wb/SessionMemoryContext'
 import './gym.css'
@@ -423,7 +424,7 @@ export function MapView({ gameId, named, bundle, attacker, target, targetName, m
   fights?: Fights | null; now: FightNow; fightAttacker?: CharacterView | null; fightTarget?: CharacterView | null; edits?: FightEdit | null; undo?: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const arena = scene.arena
+  const arena = scene.arena, room = useRoom(gameId, bundle.skill.character), view = useCombatView(gameId)
   const open = async (): Promise<void> => {
     setBusy(true); setMessage('')
     try {
@@ -446,7 +447,8 @@ export function MapView({ gameId, named, bundle, attacker, target, targetName, m
         onRecord={(recorded) => record(recorded, chosen.scene, now, fightTarget)} />
       : <p className="sk-meta" role="status">캐릭터 읽는 중…</p>
       : <ArenaReplay gameId={gameId} named={named} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} prop={prop} playhead={playhead} effectSheets={sheets} inspect quiet effectRows
-        onRecord={fights && attacker && target ? (recorded) => record(recorded, scene, { ...now, bundle, named, item: item ?? null, attacker }, target) : undefined} stopWord="조작 끝내기" />}
+        onRecord={fights && attacker && target ? (recorded) => record(recorded, scene, { ...now, bundle, named, item: item ?? null, attacker }, target) : undefined} stopWord="조작 끝내기"
+        recordLook={fights ? { room: view === 'side' ? room : null, floor: arena.attacker.y, home: arena.attacker.x } : undefined} />}
     <div className="sk-row">
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기</Button>}
       <span className="fx-grow" />

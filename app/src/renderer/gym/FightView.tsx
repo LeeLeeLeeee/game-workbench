@@ -1,5 +1,5 @@
-import { useMemo, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { ARENA_H, ARENA_W, simulateArena, type ArenaScene, type ArenaShape, type ArenaState } from '../../shared/arena'
+import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { simulateArena, type ArenaScene, type ArenaShape, type ArenaState } from '../../shared/arena'
 import { DEFAULT_COMBAT, type CombatScene, type CombatView } from '../../shared/combat'
 import { fightHits, fightValues, pastCharacter, sameFightValues, totalDamage, type FightDraft, type FightHit, type FightScene } from '../../shared/fightRecord'
 import { attackBoxes, findSkillMotion, type PlayBundle, type SkillFile } from '../../shared/playAssets'
@@ -10,10 +10,12 @@ import * as edit from '../../shared/skillStage'
 import type { CharacterView, WeaponItem } from '../../shared/types'
 import { editHand, handFrames, placeHand, type MotionHand } from '../../shared/weapon'
 import { arrowKeys, drag, StageNumber } from '../assets/character/pointer'
+import { useRoom } from '../assets/character/useCharacterGame'
 import { Button } from '../ui'
 import { ArenaStage, type PastArena } from './ArenaReplay'
 import { attackerCut, sampleArena, NOW_COLOR, PAST_COLOR, useArenaPicture, type ArenaMarks, type ArenaPicture } from './arenaPicture'
 import { combatLabel } from './combatPlayback'
+import { fightExtent, shapeBounds, type FightCamera, type FightLook } from './fightCamera'
 import { reachOf, setReach } from './fightReach'
 import { usePlayhead, type Playhead } from './playback'
 import { useFirstDifference } from './useFirstDifference'
@@ -61,31 +63,38 @@ export function FightView({ gameId, fight, now, recorded, target, map, prop, pla
   const past = useArenaPicture(gameId, { bundle: pastBundle, scene, attacker: pastAttacker, target: pastTarget, item: values.item, named: values.statuses, map, prop, effectSheets: sheets }, values.view, true)
   const current = useArenaPicture(gameId, { bundle, scene, attacker, target, item: now.item, named: now.named, map, prop, effectSheets: sheets }, now.view, true)
   const same = useMemo(() => sameFightValues(values, fightValues({ bundle, named: now.named, item: now.item, attacker, target, view: now.view })), [values, bundle, now.named, now.item, attacker, target, now.view])
-  const { found } = useFirstDifference(past, current, same)
+  const extent = useMemo(() => fightExtent([past, current]), [past, current])
+  const { found } = useFirstDifference(past, current, extent, same)
+  // While a handle is dragged the stage keeps its place, whatever the values tried do.
+  const kept = useRef(extent), trying = tried.skill !== undefined || tried.hand !== undefined
+  if (!trying) kept.current = extent
+  const held = kept.current, room = useRoom(gameId, now.attacker.name)
+  const look = useMemo((): FightLook => ({ extent: held, room: now.view === 'side' ? room : null, floor: scene.arena.attacker.y, home: scene.arena.attacker.x }), [held, room, now.view, scene])
   const pastHits = useMemo(() => fightHits(past.replay), [past.replay]), hits = useMemo(() => fightHits(current.replay), [current.replay])
   const rulesChanged = fight.id !== undefined && JSON.stringify(pastHits) !== JSON.stringify(fight.hits)
 
   const lost = findSkillMotion(pastAttacker.motions, values.skill.motion) ? null : values.skill.motion
   if (lost) return <p role="alert" className="sk-meta">기록할 때 쓴 ‘{lost}’ 동작이 지금은 없거나 컷 수가 바뀌어 견줄 수 없습니다</p>
 
-  const drawMarks = (picture: ArenaPicture, state: ArenaState, marks: ArenaMarks): void => {
-    const before = picture === past, reach = reachOf(picture.bundle.skill, state, picture.view)
-    if (reach?.shape) outline(marks, reach.shape, before ? PAST_COLOR : NOW_COLOR, before)
-    if (!before || mode !== 'over') return
-    const after = sampleArena(current.replay, playhead.t, scene.arena.durationMs)
-    for (const one of state.targets) {
-      if (after.targets.find(({ id }) => id === one.id)?.hp === one.hp) continue
-      const at = marks.overlay.point({ x: one.x, y: one.y - 46 })
-      combatLabel(marks.ctx, `전 HP ${one.hp}`, at.x - 20, at.y, marks.width)
+  const drawMarks = (marks: ArenaMarks, state: ArenaState, under: ArenaState | null, before: boolean): void => {
+    const show = (moment: ArenaState, picture: ArenaPicture, was: boolean): void => {
+      const reach = reachOf(picture.bundle.skill, moment, picture.view)
+      if (reach?.shape) outline(marks, reach.shape, was ? PAST_COLOR : NOW_COLOR, was, !!moment.attackShapes?.length)
     }
+    if (under) show(under, past, true)
+    show(state, before ? past : current, before)
+    const topOf = (id: string): number => marks.overlay.point({ x: 0, y: Math.min(held.main.top, held.rest.get(id)?.top ?? held.main.top) }).y
+    drawHitPoints(marks, topOf, state, under, before, scene.arena.targets)
   }
   const skill = bundle.skill
-  const handles = (state: ArenaState) => {
+  const handles = (state: ArenaState, camera: FightCamera) => {
     if (!edits) return null
     const reach = reachOf(skill, state, now.view), before = reachOf(values.skill, state, now.view), cut = attackerCut(current, state)
     const frames = cut && now.item ? handFrames(cut.motion.hand, cut.motion.sheet.frameCount, now.item.hold) : []
     const hand = cut && frames[cut.cut]
     const reachBy = (px: number): SkillFile => setReach(now.bundle.skill, px)
+    const spot = (at: { x: number; y: number }): CSSProperties => ({ left: `${percent((at.x - camera.x) / camera.width)}%`, top: `${percent((at.y - camera.y) / camera.height)}%` })
+    const pixelsPer = (event: ReactPointerEvent<HTMLElement>): number => (event.currentTarget.parentElement?.clientWidth || camera.width) / camera.width
     const pullReach = (event: ReactPointerEvent<HTMLElement>): void => {
       if (!reach) return
       const perPx = pixelsPer(event), { way, px } = reach
@@ -106,26 +115,31 @@ export function FightView({ gameId, fight, now, recorded, target, map, prop, pla
       const perPx = pixelsPer(event), [x, y] = hand.at, motion = cut.motion.name
       let next: MotionHand | null = null
       drag(event, {
-        move: (dx, dy) => { next = handAt(x + dx * cut.way * 2 / perPx, y + dy * 2 / perPx); setTried({ hand: { motion, hand: next } }) },
+        move: (dx, dy) => { next = handAt(x + dx * cut.way / cut.size / perPx, y + dy / cut.size / perPx); setTried({ hand: { motion, hand: next } }) },
         end: (_event, cancelled) => { setTried({}); if (!cancelled && next) edits.hand(attacker.name, motion, next) }
       })
       playhead.seek(playhead.t)
     }
-    const grip = cut && hand ? cut.place(hand.at) : null
+    // Beside the weapon, away from where it points, so that a small one stays in sight.
+    const pose = hand && now.item?.poseSet.poses[hand.pose], grip = cut && hand ? cut.place(hand.at) : null
+    const tip = pose ? [(pose.tip[0] - pose.grip[0]) * cut!.way, pose.tip[1] - pose.grip[1]] : [cut?.way ?? 1, 0], far = Math.hypot(tip[0], tip[1]) || 1
+    const away = { x: -tip[0] / far * GRIP_AWAY, y: -tip[1] / far * GRIP_AWAY }
+    const foot = reach?.shape ? shapeBounds(reach.shape).bottom : reach?.end.y ?? 0
     return <>
       {reach && <>
         <button type="button" className="ss-knob ss-up fight-reach" style={spot(reach.end)} aria-label={`닿는 거리 ${Math.round(reach.px)}px`} onPointerDown={pullReach}
           onKeyDown={arrowKeys((dx, dy) => { playhead.seek(playhead.t); edits.skill(reachBy(reach.px + (dx * (reach.way.x < 0 ? -1 : 1) || -dy))) })} />
-        <span className="ss-text fight-reach-text" style={spot(reach.end)}>닿는 거리 {before && Math.round(before.px) !== Math.round(reach.px) ? `${Math.round(before.px)} → ` : ''}{Math.round(reach.px)}px</span>
+        <span className="ss-text fight-reach-text" style={spot({ x: reach.end.x, y: foot })}>닿는 거리 {before && Math.round(before.px) !== Math.round(reach.px) ? `${Math.round(before.px)} → ` : ''}{Math.round(reach.px)}px</span>
       </>}
-      {grip && <button type="button" className="ss-knob fight-grip" style={spot(grip)} aria-label={`무기 자리 · ${cut!.cut + 1}번 컷`} onPointerDown={pullHand}
+      {grip && <svg className="fight-lead" aria-hidden="true" style={spot(grip)}><line x1="0" y1="0" x2={away.x} y2={away.y} /><circle r="3" /></svg>}
+      {grip && <button type="button" className="ss-knob fight-grip" style={{ ...spot(grip), translate: `${away.x}px ${away.y}px` }} aria-label={`무기 자리 · ${cut!.cut + 1}번 컷`} onPointerDown={pullHand}
         onKeyDown={arrowKeys((dx, dy) => { playhead.seek(playhead.t); edits.hand(attacker.name, cut!.motion.name, handAt(hand!.at[0] + dx * cut!.way, hand!.at[1] + dy)) })} />}
     </>
   }
   const total = totalDamage(pastHits), nowTotal = totalDamage(hits), change = nowTotal - total
   return <>
-    <ArenaStage gameId={gameId} picture={current} past={{ picture: past, mode, label: fight.savedAt ? `전 · ${dayOf(fight.savedAt)} 기록할 때` : '전 · 방금 기록할 때' }} playhead={playhead} inspect quiet effectRows
-      drawMarks={drawMarks} handles={handles} onRecord={onRecord} stopWord="조작 끝내기" under={<div className="fight-under">
+    <ArenaStage gameId={gameId} picture={current} past={{ picture: past, mode, look, drawMarks, label: fight.savedAt ? `전 · ${dayOf(fight.savedAt)} 기록할 때` : '전 · 방금 기록할 때' }} playhead={playhead} inspect quiet effectRows
+      handles={handles} onRecord={onRecord} stopWord="조작 끝내기" under={<div className="fight-under">
         <div className="sk-row fight-row">
           <div className="sk-seg" role="group" aria-label="견주어 보기">
             <button type="button" aria-pressed={mode === 'over'} onClick={() => setMode('over')}>겹쳐 보기</button>
@@ -161,11 +175,32 @@ function damageGroups(skill: SkillFile): { group: number | null; damage: number 
   return [...(shared ? [{ group: null, damage: skill.damage }] : []), ...own.map(({ group }) => ({ group, damage: damageForGroup(skill, group) }))]
 }
 
-const spot = ({ x, y }: { x: number; y: number }): CSSProperties => ({ left: `${Math.max(0, Math.min(100, x / ARENA_W * 100))}%`, top: `${Math.max(0, Math.min(100, y / ARENA_H * 100))}%` })
-/** Screen pixels to one map pixel. */
-const pixelsPer = (event: ReactPointerEvent<HTMLElement>): number => (event.currentTarget.parentElement?.clientWidth || ARENA_W) / ARENA_W
+const percent = (part: number): number => Math.max(0, Math.min(1, part)) * 100
+/** Screen pixels from the weapon to its handle. */
+const GRIP_AWAY = 38
+const BAR = { width: 92, height: 6 }
 
-function outline({ ctx, overlay }: ArenaMarks, shape: ArenaShape, color: string, dashed: boolean): void {
+/** Hit points over the figures, those at one height in one row, side by side when they stand close. */
+function drawHitPoints({ ctx, overlay, width }: ArenaMarks, topOf: (id: string) => number, state: ArenaState, under: ArenaState | null, before: boolean, start: readonly { id: string; hp: number }[]): void {
+  for (const top of new Set(state.targets.map(({ id }) => topOf(id)))) {
+    const row = state.targets.filter(({ id }) => topOf(id) === top).map((one) => ({ one, x: overlay.point(one).x - BAR.width / 2 })).sort((a, b) => a.x - b.x)
+    row.forEach((item, index) => { if (index) item.x = Math.max(item.x, row[index - 1].x + BAR.width + 12) })
+    row.toReversed().forEach((item, index, back) => { item.x = Math.min(item.x, index ? back[index - 1].x - BAR.width - 12 : width - BAR.width - 6) })
+    for (const { one, x } of row) {
+      const was = under?.targets.find(({ id }) => id === one.id)?.hp, left = Math.max(6, Math.round(x))
+      combatLabel(ctx, `${one.id} · HP ${one.hp}${was !== undefined && was !== one.hp ? ` (전 ${was})` : ''}`, left, top - 30, width)
+      const full = Math.max(1, start.find(({ id }) => id === one.id)?.hp ?? one.hp)
+      const bar = (y: number, hp: number, color: string): void => {
+        ctx.fillStyle = '#000'; ctx.fillRect(left, y, BAR.width, BAR.height + 2)
+        ctx.fillStyle = color; ctx.fillRect(left + 1, y + 1, Math.round((BAR.width - 2) * Math.max(0, Math.min(1, hp / full))), BAR.height)
+      }
+      if (was !== undefined) bar(top - 25, was, PAST_COLOR)
+      bar(top - 15, one.hp, before ? PAST_COLOR : NOW_COLOR)
+    }
+  }
+}
+
+function outline({ ctx, overlay }: ArenaMarks, shape: ArenaShape, color: string, dashed: boolean, on: boolean): void {
   ctx.save()
   ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dashed ? [6, 5] : [])
   ctx.beginPath()
@@ -176,6 +211,7 @@ function outline({ ctx, overlay }: ArenaMarks, shape: ArenaShape, color: string,
     shape.corners.map((point) => overlay.point(point)).forEach(({ x, y }, index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
     ctx.closePath()
   }
+  if (on) { ctx.globalAlpha = 0.25; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1 }
   ctx.stroke(); ctx.restore()
 }
 

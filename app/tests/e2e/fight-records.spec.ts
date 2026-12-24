@@ -56,7 +56,7 @@ test.beforeEach(async () => {
       writeFileSync(join(dir, `${motion}.png`), PNG.sync.write(png))
       return [motion, { frameWidth: 84, frameHeight: 84, frameCount: 4, durations: [100, 100, 100, 100], loop: motion === '대기', ...(name === 'hunter' && { hand: { version: 1, source: 'marked', frames } }) }]
     }))
-    writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: title, role, swapWeapon: name === 'hunter', note: '남아야 하는 값', motions }))
+    writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: title, role, ...(name === 'hunter' && { gameScale: 0.5 }), swapWeapon: name === 'hunter', note: '남아야 하는 값', motions }))
   }
   const dir = join(game, 'assets/characters/pick'), png = new PNG({ width: 64, height: 16 })
   mkdirSync(dir)
@@ -115,6 +115,7 @@ test('싸움을 기록해 저장하고, 다시 켠 뒤 무기 자리와 닿는 �
   await openMap()
   await button(/^창병과 한 판 · /).click()
   await expect(button('달라진 곳이 없습니다')).toBeDisabled()
+  await expect(map().getByLabel('공격·피격 범위 보기')).not.toBeChecked()
 
   // The weapon alone: no number changes, so the pictures say where.
   const cast = map().locator('.fight-lane[data-side=now] .fight-cast').first()
@@ -122,7 +123,17 @@ test('싸움을 기록해 저장하고, 다시 켠 뒤 무기 자리와 닿는 �
   await page.mouse.click(box.x + 4, box.y + box.height / 2)
   await expect(button(/^무기 자리 · 1번 컷/)).toBeVisible()
   await expect(map().getByText(/‘공격’ 동작 1번 컷에 저장됩니다 · 같은 동작을 쓰는 스킬도 함께 바뀝니다: 찍기/)).toBeVisible()
+  // One pixel of the weapon is enough, at the size the game draws the attacker: half here.
+  await button(/^무기 자리/).press('ArrowUp')
+  await expect.poll(() => handAt(0)).toEqual([60, 39])
+  await expect(map().getByText('그림만 달라졌습니다')).toBeVisible()
+  await page.keyboard.press('Meta+z')
+  await expect.poll(() => handAt(0)).toEqual([60, 40])
+  await expect(button('달라진 곳이 없습니다')).toBeVisible()
+  // Dragged, the weapon follows the pointer: by its own pixels, at the size it is drawn.
+  const grip = map().locator('.fight-lead'), was = (await grip.boundingBox())!.y
   await pull(button(/^무기 자리/), 0, -24)
+  await expect.poll(async () => Math.abs((await grip.boundingBox())!.y - was + 24)).toBeLessThan(4)
   await expect(map().getByText('그림만 달라졌습니다')).toBeVisible()
   await expect.poll(() => handAt(0)?.[1]).toBeLessThan(40)
   expect(handAt(1)).toEqual([60, 40])
@@ -167,13 +178,14 @@ test('싸움을 기록해 저장하고, 다시 켠 뒤 무기 자리와 닿는 �
   })
   await button('나란히').click()
   await expect.poll(blue).toBeGreaterThan(0)
-  const held = await blue()
   writeFileSync(join(game, 'assets/skills/slash/skill.json'), JSON.stringify({ ...skillFile(), character: 'spear' }))
   await expect(button('달라진 곳이 없습니다')).toHaveCount(0)
   await expect(map().getByText('들고 있는 무기')).toHaveCount(0)
   // Another character starts the inside of the skill screen over, so 겹쳐 보기 is back.
   await button('나란히').click()
-  await expect.poll(blue).toBe(held)
+  // The stage may be taller now and so closer: the same weapon, by its own pixels (12 × 4).
+  await expect.poll(async () => Math.sqrt(await blue() / 48) % 0.5).toBe(0)
+  expect(await blue()).toBeGreaterThan(0)
   await button('기본 장면').click()
   await expect(map().locator('.fight-under')).toHaveCount(0)
   await expect(button(/ 지우기$/)).toHaveCount(0)

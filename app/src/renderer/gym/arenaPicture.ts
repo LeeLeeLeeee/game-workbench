@@ -11,6 +11,8 @@ import type { CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 import { feedbackFlash, feedbackShake } from '../../shared/screenFeel'
 import { useSheetBitmap } from '../assets/sprite'
+import { drawGround } from '../assets/character/stagePicture'
+import type { FightCamera, FightLook } from './fightCamera'
 import { drawStatus } from '../skills/stage/drawStatus'
 import { statusArt } from '../skills/stage/skillPicture'
 import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, flashRgb, type CombatOverlay } from './combatPlayback'
@@ -56,12 +58,18 @@ export function useArenaPicture(gameId: string | undefined, { bundle, scene, att
       rectangle(box, t, t.facing ?? { x: -1, y: 0 }, view)))
     return [placement]
   }, [skill, c, arena, durations, rules, exact, placementOnly, view])
+  const scale = useMemo(() => ({ attacker: attacker?.gameScale ?? 1, target: target?.gameScale ?? 1 }), [attacker, target])
   /** Who fights can be drawn. */
   const ready = !!(attackImage || idleImage) && (arena.targets.length === 0 || !!targetImage)
   /** Nothing is still being read. */
   const complete = !!attackImage && !!idleImage && (arena.targets.length === 0 || !!targetImage && targetImages.size >= targetSheets.size) && effectImages.size >= effectSheets.size
-  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, ready, complete }),
-    [bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, ready, complete])
+  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, scale, ready, complete }),
+    [bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, scale, ready, complete])
+}
+
+/** From a figure's place to the left and top of its frame: half size with the frame's end at the place, or (`game`) the size the game draws it, with its feet there. */
+export function bodyFrame({ sheet, groundY }: MotionView, scale: number, game: boolean): { scale: number; left: number; top: number } {
+  return game ? { scale, left: sheet.frameWidth * scale / 2, top: (groundY ?? sheet.frameHeight) * scale } : { scale: 0.5, left: sheet.frameWidth / 4, top: sheet.frameHeight / 2 }
 }
 
 export function sampleArena<T extends { time: number }>(replay: readonly T[], time: number, duration: number): T {
@@ -83,6 +91,8 @@ export interface ArenaDrawOptions {
   poses?: readonly ArenaPose[] | null
   /** Names, hit points and boxes, on their own canvas. */
   marks?: ArenaMarks | null; boxes?: boolean
+  /** 저장한 싸움 and recording one: figures as large as the game draws them. A saved fight's hit points are written by the screen. */
+  game?: boolean
   selected?: CombatEvent | null; caseView?: boolean; inspect?: boolean
   hp?: (target: ArenaState['targets'][number], at: number) => number
 }
@@ -97,11 +107,26 @@ export function openArena(ctx: CanvasRenderingContext2D, camera: { x: number; y:
   ctx.translate(shake.x, shake.y)
 }
 
+/** The same for a recorded fight, whose view may go past the map: the game's room behind it, dark, its floor at the attacker's height. Without a room, false: the grid is drawn. */
+export function openFight(ctx: CanvasRenderingContext2D, camera: Pick<FightCamera, 'x' | 'y' | 'width'>, { room, floor, home }: Omit<FightLook, 'extent'>, shake: { x: number; y: number }, state: ArenaState): boolean {
+  const { width, height } = ctx.canvas, scale = width / camera.width, line = Math.round((floor - camera.y) * scale)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.fillStyle = '#121b24'; ctx.fillRect(0, 0, width, height)
+  if (room) {
+    drawGround(ctx, { width, height, floor: line, zoom: scale }, room.ground?.tile ?? 32, 0, room, home - camera.x)
+    // Who stands at another height gets a short floor of their own.
+    ctx.fillStyle = '#8d98a6'
+    for (const { x, y } of [state, ...state.targets]) if (Math.abs(y - floor) >= 1) ctx.fillRect(Math.round((x - 18 - camera.x) * scale), Math.round((y - camera.y) * scale), Math.round(36 * scale), Math.max(2, Math.round(scale)))
+  }
+  ctx.setTransform(scale, 0, 0, scale, (shake.x - camera.x) * scale, (shake.y - camera.y) * scale); ctx.imageSmoothingEnabled = false
+  return room !== null
+}
+
 /** The floor, its grid and what stands in the way. */
-export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, propImage }: ArenaPicture, marks?: ArenaMarks | null, boxes = false): void {
+export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, propImage }: ArenaPicture, marks?: ArenaMarks | null, boxes = false, room = false): void {
   const annotations = marks?.ctx, overlay = marks?.overlay
   const data = map?.presentation?.kind === 'map' ? map.presentation.data : null
-  if (data) {
+  if (data && !room) {
     const [cols, rows] = data.size
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       ctx.globalAlpha = 0.35; ctx.fillStyle = data.terrains.find((t) => t.id === data.terrain[y]?.[x])?.color ?? '#37444b'
@@ -110,8 +135,8 @@ export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, pro
     ctx.globalAlpha = 1
   }
   ctx.strokeStyle = '#ffffff0c'; ctx.lineWidth = 0.4
-  for (let x = 0; x <= ARENA_W; x += 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ARENA_H); ctx.stroke() }
-  for (let y = 0; y <= ARENA_H; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ARENA_W, y); ctx.stroke() }
+  if (!room) for (let x = 0; x <= ARENA_W; x += 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ARENA_H); ctx.stroke() }
+  if (!room) for (let y = 0; y <= ARENA_H; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ARENA_W, y); ctx.stroke() }
   for (const b of arena.obstacles) {
     ctx.fillStyle = b.kind === 'prop' ? '#584e68' : '#475460'; ctx.fillRect(b.x, b.y, b.width, b.height)
     if (b.kind === 'prop' && propImage) ctx.drawImage(propImage, 0, 0, propImage.width, propImage.height, b.x - 6, b.y - 15, b.width + 12, b.height + 15)
@@ -125,8 +150,8 @@ export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, pro
 }
 
 /** Everyone, what they shoot and their effects at one moment, without the floor. */
-export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, { at, state, poses = null, marks = null, boxes = false, selected = null, caseView = false, inspect = false, hp: targetHp = (t) => t.hp }: ArenaDrawOptions): void {
-  const { bundle, scene, arena, attacker, target, view, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, targetImages, effectImages } = picture
+export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, { at, state, poses = null, marks = null, boxes = false, game = false, selected = null, caseView = false, inspect = false, hp: targetHp = (t) => t.hp }: ArenaDrawOptions): void {
+  const { bundle, scene, arena, attacker, target, view, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, targetImages, effectImages, scale } = picture
   const skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, d = legacyArenaDelivery(skill)
   const live = poses !== null, log = state.eventsV2
   const annotations = marks?.ctx, width = marks?.width ?? 0, height = marks?.height ?? 0
@@ -141,7 +166,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
   const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number, equipped = false, held?: ArenaState['targets'][number]['status']): void => {
     if (!image || !m) return
     const px = Math.round(x), py = Math.round(y)
-    const halfWidth = m.sheet.frameWidth / 4, frameHeight = m.sheet.frameHeight / 2
+    const { scale: size, left: halfWidth, top: frameHeight } = bodyFrame(m, equipped ? scale.attacker : scale.target, game)
     if (!caseView && annotations) {
       const start = overlay.point({ x: px - halfWidth, y: py - frameHeight })
       const end = overlay.point({ x: px + halfWidth, y: py })
@@ -150,14 +175,14 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     const feet = m.groundY ?? m.sheet.frameHeight, art = held && statusArt({ bitmap: image, motion: m, feet })
     if (held && art) {
       ctx.save(); ctx.globalAlpha = alpha
-      drawStatus(ctx, { art, frame: frameAt(clock, motionDurations(m)), x: px, y: py - (m.sheet.frameHeight - feet) / 2, flip, scale: 0.5, status: held.look, age: state.time - held.at,
+      drawStatus(ctx, { art, frame: frameAt(clock, motionDurations(m)), x: px, y: py - frameHeight + feet * size, flip, scale: size, status: held.look, age: state.time - held.at,
         standing: (targetImage && victim && statusArt({ bitmap: targetImage, motion: victim, feet: victim.groundY ?? victim.sheet.frameHeight })) || undefined,
         flash: { strength: flash.strength, color: flashRgb(flash.color) }, ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
       ctx.restore()
       return
     }
-    ctx.save(); ctx.translate(px, py); ctx.scale(0.5, 0.5)
-    sprite(ctx, actorSprite(image, m, equipped ? weapon : undefined), frame ?? frameAt(clock, motionDurations(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash.strength, alpha, flashRgb(flash.color))
+    ctx.save(); ctx.translate(px, py); ctx.scale(size, size)
+    sprite(ctx, actorSprite(image, m, equipped ? weapon : undefined), frame ?? frameAt(clock, motionDurations(m)), -halfWidth / size, -frameHeight / size, flip, flash.strength, alpha, flashRgb(flash.color))
     ctx.restore()
   }
   const palettes = { game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
@@ -182,10 +207,10 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     const casting = clock < attackDuration
     const motion = casting ? attack : idle, bitmap = casting ? attackImage : idleImage
     if (!motion || !bitmap) return null
-    const actor = actorSprite(bitmap, motion, weapon)
+    const actor = actorSprite(bitmap, motion, weapon), body = bodyFrame(motion, scale.attacker, game)
     return { actor, frame: casting ? frameAt(clock, durations) : frameAt(pose.time % idleDuration, idleDurations),
-      x: Math.round(pose.x) - actor.frameWidth / 4, y: Math.round(pose.y) - actor.frameHeight / 2,
-      flip: (pose.facing?.x ?? pose.aimX - pose.x) < 0, scale: 0.5 }
+      x: Math.round(pose.x) - body.left, y: Math.round(pose.y) - body.top,
+      flip: (pose.facing?.x ?? pose.aimX - pose.x) < 0, scale: body.scale }
   }
   const tipAt = (at: number) => {
     const picture = trail(at)
@@ -198,8 +223,9 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     if (event.time > end) return tipAt(end) ?? poseAt(end)
     const point = event.anchors.attacker
     if (!attack || !point || event.animFrame === null) return null
-    return weaponTipPosition(attack.partRig, event.animFrame, { x: Math.round(point.x) - attack.sheet.frameWidth / 4,
-      y: Math.round(point.y) - attack.sheet.frameHeight / 2, width: attack.sheet.frameWidth, scale: 0.5, flip: event.direction.x < 0 })
+    const body = bodyFrame(attack, scale.attacker, game)
+    return weaponTipPosition(attack.partRig, event.animFrame, { x: Math.round(point.x) - body.left,
+      y: Math.round(point.y) - body.top, width: attack.sheet.frameWidth, scale: body.scale, flip: event.direction.x < 0 })
   }
   const layerSample = (at: number, targetId: string | null, shotId?: number) => {
     const pose = poseAt(at)
@@ -297,7 +323,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     actor(targetImages.get(motion?.name ?? '') ?? targetImage, motion, x, y, clock, (t.facing?.x ?? -1) < 0, flash, hp ? 1 : 0.2, undefined, false, t.status)
     if (!annotations) continue
     drawCombatCross(annotations, { x, y }, '', overlay)
-    hpLabels.push({ text: `${t.id} · HP ${hp}`, x, y })
+    if (!game || live) hpLabels.push({ text: `${t.id} · HP ${hp}`, x, y })
   }
   const castClock = state.clock ?? state.time - state.castAt
   const casting = castClock < attackDuration
@@ -357,16 +383,16 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
 
 let ghost: HTMLCanvasElement | null = null
 /** The same moment by other values, in blue under what is drawn next. */
-export function drawArenaGhost(ctx: CanvasRenderingContext2D, picture: ArenaPicture, options: ArenaDrawOptions, shake: { x: number; y: number }): void {
+export function drawArenaGhost(ctx: CanvasRenderingContext2D, picture: ArenaPicture, options: ArenaDrawOptions, shake: { x: number; y: number }, camera: { x: number; y: number }, scale: number): void {
   ghost ??= document.createElement('canvas')
-  const { width, height } = ctx.canvas, scale = width / ARENA_W
+  const { width, height } = ctx.canvas
   if (ghost.width !== width || ghost.height !== height) { ghost.width = width; ghost.height = height }
   const layer = ghost.getContext('2d')
   if (!layer) return
   layer.setTransform(1, 0, 0, 1, 0, 0)
   layer.clearRect(0, 0, width, height)
   layer.save()
-  layer.setTransform(scale, 0, 0, scale, shake.x * scale, shake.y * scale); layer.imageSmoothingEnabled = false
+  layer.setTransform(scale, 0, 0, scale, (shake.x - camera.x) * scale, (shake.y - camera.y) * scale); layer.imageSmoothingEnabled = false
   drawArena(layer, picture, options)
   layer.restore()
   layer.save()
@@ -380,16 +406,16 @@ export function drawArenaGhost(ctx: CanvasRenderingContext2D, picture: ArenaPict
   ctx.restore()
 }
 
-/** The attacker's cut at one moment, and where its sheet lies on the map (half size). */
-export function attackerCut({ attack, idle, durations }: ArenaPicture, state: ArenaState) {
+/** The attacker's cut at one moment, and where its sheet lies on the map, at the size the game draws it. */
+export function attackerCut({ attack, idle, durations, scale }: ArenaPicture, state: ArenaState) {
   const clock = state.clock ?? state.time - state.castAt, casting = clock < durations.reduce((sum, ms) => sum + ms, 0)
   const motion = casting ? attack : idle
   if (!motion) return null
   const own = motionDurations(motion), cut = casting ? frameAt(clock, durations) : frameAt(state.time % own.reduce((sum, ms) => sum + ms, 0), own)
-  const { frameWidth, frameHeight } = motion.sheet, way = (state.facing?.x ?? state.aimX - state.x) < 0 ? -1 : 1
-  return { motion, cut, way,
+  const { left, top, scale: size } = bodyFrame(motion, scale.attacker, true), way = (state.facing?.x ?? state.aimX - state.x) < 0 ? -1 : 1
+  return { motion, cut, way, size,
     /** The middle of a sheet pixel on the map. */
-    place: ([x, y]: readonly [number, number]) => ({ x: Math.round(state.x) + (x + 0.5 - frameWidth / 2) * way / 2, y: Math.round(state.y) + (y + 0.5 - frameHeight) / 2 }) }
+    place: ([x, y]: readonly [number, number]) => ({ x: Math.round(state.x) + ((x + 0.5) * size - left) * way, y: Math.round(state.y) + (y + 0.5) * size - top }) }
 }
 
 export const PAST_COLOR = '#6db4ff', NOW_COLOR = '#ff6b7d'
