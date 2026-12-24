@@ -18,7 +18,6 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "chokidar": "4.0.3",
     "pngjs": "7.0.0",
     "zod": "4.6.7"
   },

@@ -86,7 +86,7 @@ it('rewrites the aixel profile when the tile size is saved, and only for _game.j
 })
 
 it('rewrites the profile and tells the screens when a tile size is saved, though the watcher sees nothing', () => {
-  // The first save makes art/make, and chokidar can miss a file written into a folder just made.
+  // The first save makes art/make, and the watcher can miss a file written into a folder just made.
   const told: unknown[] = []
   ctx.emit = (_channel, payload) => { told.push(payload) }
   registerAixelIpc(ctx)
