@@ -55,7 +55,12 @@ async function open(title: string): Promise<void> {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByText(title, { exact: true }).first().click()
   await expect(stage().getByRole('heading', { name: title })).toBeVisible()
+  await stageReady()
+}
+/** The handles come with the picture, and the first frame after that puts them in place: until then they are at the top left. */
+async function stageReady(): Promise<void> {
   await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
+  await expect(stage().locator('.cs-stage')).toHaveAttribute('style', /--x:/)
 }
 async function drag(from: Locator, to: Locator | { dx: number; dy: number }): Promise<void> {
   const a = (await from.boundingBox())!
@@ -499,7 +504,7 @@ test('손을 목록에서 끌어 보스의 몸에 붙이고, 옮기고, 뒤집�
 
   await face('바위 거인').click()
   await expect(stage().getByRole('heading', { name: '바위 거인' })).toBeVisible()
-  await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
+  await stageReady()
   const body = (await stage().locator('.cs-body').boundingBox())!
   const from = (await face('거인 손').boundingBox())!
   const point = [body.x + body.width + 40, body.y + body.height * 0.6]
