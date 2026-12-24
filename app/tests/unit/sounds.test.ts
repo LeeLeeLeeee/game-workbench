@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { analyzePcm, parseSound, withSources, type SoundFile } from '../../src/shared/sounds'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { analyzePcm, parseSound, soundRate, withSources, type SoundFile } from '../../src/shared/sounds'
+import { wav } from '../fixtures/wav'
 
 describe('sound metadata and PCM', () => {
   it('validates fixed source paths, IDs, names and loop values', () => {
@@ -18,6 +21,20 @@ describe('sound metadata and PCM', () => {
     expect(parseSound(JSON.parse(JSON.stringify(three)))).toEqual({ ok: true, value: three })
     expect(withSources(three, ['source.wav'], 0)).toEqual(one)
     expect(withSources(three, ['source-2.wav'], 0)).toEqual({ ...one, version: 2, file: 'source-2.wav' })
+  })
+  it('reads the Hz written in a WAV and an OGG', () => {
+    const plain = wav(0.1)
+    expect(soundRate(plain)).toBe(22050)
+    // Other chunks may come before the format; one of an odd size has a byte after it.
+    const note = Buffer.from('LIST\x03\0\0\0abc\0', 'latin1')
+    expect(soundRate(Buffer.concat([plain.subarray(0, 12), note, plain.subarray(12)]))).toBe(22050)
+    const ogg = Buffer.from(readFileSync(join(__dirname, 'fixtures/sounds/tone.ogg')))
+    expect(soundRate(ogg)).toBe(8000)
+    ogg.writeUInt32LE(32000, ogg[26] + 39)
+    expect(soundRate(ogg)).toBe(32000)
+    for (const cut of [Buffer.alloc(0), plain.subarray(0, 12), plain.subarray(0, 26), ogg.subarray(0, 27), ogg.subarray(0, 41), Buffer.from('RIFF0000WAVE')]) {
+      expect(soundRate(cut)).toBeNull()
+    }
   })
   it('includes all channels in duration, peak, leading silence and waveform', () => {
     const right = new Float32Array(100)

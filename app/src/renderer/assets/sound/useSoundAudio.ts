@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { analyzePcm, pickSound, soundPitch, type SoundAnalysis, type SoundDetail } from '../../../shared/sounds'
+import { analyzePcm, pickSound, soundPitch, soundRate, type SoundAnalysis, type SoundDetail } from '../../../shared/sounds'
 import type { SoundWindow } from '../../../shared/playAssets'
 import { soundDue } from '../../gym/effects'
 import type { SoundPlay } from './SoundParts'
@@ -9,8 +9,10 @@ export interface DecodedSound {
   /** Its first file. */
   buffer: AudioBuffer | null
   analysis: SoundAnalysis | null
+  /** The Hz written in that file. */
+  rate?: number | null
   /** Every file, in the order of soundSources. */
-  takes: { buffer: AudioBuffer; analysis: SoundAnalysis }[]
+  takes: { buffer: AudioBuffer; analysis: SoundAnalysis; rate: number | null }[]
   problem: string | null
 }
 
@@ -48,9 +50,10 @@ export class SoundAudio {
         if (generation !== this.generation || this.closed) return [id, { detail, buffer: null, analysis: null, takes: [], problem: null }]
         const takes = await Promise.all(detail.audios.map(async (url) => {
           const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+          const rate = soundRate(bytes) // Decoding takes the bytes away.
           const buffer = await this.audio().decodeAudioData(bytes.buffer)
           const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
-          return { buffer, analysis: analyzePcm(channels, buffer.sampleRate) }
+          return { buffer, analysis: analyzePcm(channels, buffer.sampleRate), rate }
         }))
         return [id, { detail, ...takes[0], takes, problem: null }]
       } catch {
