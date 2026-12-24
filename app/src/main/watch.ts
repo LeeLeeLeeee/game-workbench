@@ -109,7 +109,7 @@ function schedule(gameId: string, scope: Target['scope'], onFire: () => void): v
   )
 }
 
-/** A saved request can be the first write in a folder chokidar missed entirely. */
+/** A saved request or the game's maker settings can be the first write in a folder chokidar missed entirely. */
 export function refreshMakerWatch(gameId: string): void {
   if (currentWatch?.gameId !== gameId) return
   schedule(gameId, 'maker', () => currentWatch?.watchMissedMakerFolders())

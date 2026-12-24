@@ -11,6 +11,7 @@ import { dirname, join, relative } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { execFile } from 'node:child_process'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
+import { refreshMakerWatch } from '../watch'
 import { finishMake, mapFinishCheck } from './finish'
 import { pythonToolProblem, toolEnv } from '../agents/executable'
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
@@ -414,6 +415,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const result = saveGameMake(store, view, tileSize, heightRatio, floorThickness)
     // A game keeps a 전투 시점 that differs from its production view until the user changes the production view.
     if (result.ok && previous !== view) saveRegistrationSettings(game, { view: combatViewOf(view) })
+    if (result.ok) refreshMakerWatch(gameId)
     return result
   })
   handle('makerImage', (gameId, char, relPath, source) => {
