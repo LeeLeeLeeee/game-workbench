@@ -166,6 +166,12 @@ func in_air(fall_speed: float, leap: float) -> void:
 	_fall_speed = fall_speed
 	_leap = leap
 
+## It jumps now, maybe in the very step it landed, with no step on the floor between: the jump's picture starts over.
+func leaps() -> void:
+	if _event.is_empty():
+		_ms = 0.0
+		_shows += 1
+
 ## How long the hit or defeat picture on show takes, in seconds.
 func event_seconds() -> float:
 	return _sheet.get("total", 0.0) / 1000.0

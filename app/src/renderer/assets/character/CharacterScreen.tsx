@@ -22,6 +22,7 @@ import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import { CutSounds } from './CutSounds'
 import { useCutSounds } from './useCutSounds'
 import { drawTreads, noTreads, tread } from './footprints'
+import { JumpTry } from './JumpTry'
 import { runningWay, type Running } from './running'
 import { fittingSpeed } from '../../../shared/stride'
 import { MotionThumb, attackBoxOf, basePicture, shotStartOf, useCharacterArt, useHandArts, type Art, type CharacterArt } from './characterArt'
@@ -50,6 +51,7 @@ const HELP: ScreenHelp = { topic: 'motion', items: [
   '← → 로 걷고 Space로 뜁니다. 키에 놓은 스킬은 그 키를 누르면 나갑니다.',
   '위쪽 동작을 상태 칸, 키, 거리 띠에 끌어 놓습니다. 끌지 않고 누르면 할 수 있는 일이 옆에 뜹니다.',
   '「달려 보기」를 누르면 저절로 오갑니다. 달리는 동안에도 속도 화살표를 끌 수 있습니다. 바닥의 초록 띠는 발이 제자리에 붙은 곳이고, 빨간 띠는 밀린 거리입니다.',
+  '「뛰어 보기」를 누르면 방의 발판을 밟으며 점프를 맞춥니다. 곡선의 꼭대기를 위아래로 끌면 높이가, 옆으로 끌면 오르는 시간이 바뀝니다.',
   '손잡이는 화살표 키로도 움직이고, Shift를 함께 누르면 크게 움직입니다. 숫자는 눌러서 칩니다.',
   '왼쪽 무기를 몸에 끌어 놓으면 손에 듭니다. 손의 초록 점을 끌면 쥐는 자리를 컷마다 맞춥니다.',
   '적과 보스는 왼쪽 아이템을 발밑에 끌어 놓으면 쓰러질 때 떨어뜨립니다. 아이템 밑의 막대를 끌면 나올 확률이 바뀝니다.',
@@ -81,11 +83,9 @@ function CarriedHand({ row, scale }: { row: CharacterRow | undefined; scale: num
 }
 
 function picturesOf(art: CharacterArt, settings: CharacterSettings, names: Parameters<typeof rules.statePick>[3], tag: FighterTag, side: boolean): StatePictures {
-  const of = (state: CharacterState): Art | null => {
-    const { motion } = rules.statePick(state, art.view.motions, settings, names, tag, side)
-    return motion ? art.all.get(motion.name) ?? null : null
-  }
-  return { idle: of('idle'), move: of('move'), jump: of('jump'), land: of('land'), hit: of('hit'), defeat: of('defeat') }
+  const artOf = (motion: { name: string } | null): Art | null => motion ? art.all.get(motion.name) ?? null : null
+  const of = (state: CharacterState): Art | null => artOf(rules.statePick(state, art.view.motions, settings, names, tag, side).motion)
+  return { idle: of('idle'), move: of('move'), jump: of('jump'), fall: artOf(rules.fallMotion(art.view.motions, settings, names)), land: of('land'), hit: of('hit'), defeat: of('defeat') }
 }
 
 /** The speed its walk was drawn for, in px a second; null when the walk does not say how far it goes. */
@@ -94,12 +94,14 @@ const fitOf = (art: CharacterArt, move: Art | null): number | null => move?.moti
 const LEGS = { slow: 0.75, fast: 1.2 }
 
 const msOf = (art: Art | null): number => art ? art.ms.reduce((sum, ms) => sum + ms, 0) : 0
+/** How long the last cut stays after landing, when it is one that stands. */
+const standsOf = (art: Art | null): number => art?.motion.grounded?.at(-1) ? art.ms.at(-1) ?? 0 : 0
 
 function fighterOf(art: CharacterArt, tag: FighterTag, settings: CharacterSettings, skills: SkillFile[], pictures: StatePictures, view: CombatView): StageFighter {
   return { tag, settings, stats: fighterStats(tag, settings), skills, motions: art.view.motions,
     rules: arenaRules(view, { ...DEFAULT_SCENE, reactions: targetReactions(art.view) }, art.view),
     strides: pictures.move?.motion.strides !== undefined,
-    lengths: { land: msOf(pictures.land), settle: pictures.jump?.motion.grounded?.at(-1) ? pictures.jump.ms.at(-1) ?? 0 : 0, hit: msOf(pictures.hit), defeat: msOf(pictures.defeat) } }
+    lengths: { land: msOf(pictures.land), settle: standsOf(pictures.jump), fell: standsOf(pictures.fall), hit: msOf(pictures.hit), defeat: msOf(pictures.defeat) } }
 }
 
 /**
@@ -160,6 +162,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const frozen = useRef(false)
   const running = useRef<Running | null>(null)
   const [runs, setRuns] = useState(false)
+  const [jumps, setJumps] = useState(false)
   const treads = useRef(noTreads())
   /** How the speed arrow is drawn now: which way, and how many screen px a px of speed is. */
   const arrow = useRef({ way: 1, scale: 1 })
@@ -167,6 +170,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const drawn = useRef<{ motion: string; cut: number; facing: number; x: number; y: number; scale: number } | null>(null)
   const held = useRef(new Set<string>())
   const asked = useRef<{ jump: boolean; skill: string | null }>({ jump: false, skill: null })
+  /** Space is up again, so a jump may be cut short. */
+  const letGo = useRef(false)
   const awakeUntil = useRef(0)
   /** A motion shown because its cell was pressed; the fight waits meanwhile. */
   const preview = useRef<{ art: Art | null; state: CharacterState | null; ms: number; length: number } | null>(null)
@@ -261,11 +266,13 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     now.width = hero ? size.width / zoom : WIDE_WORLD
   }
   const placed = world.current !== null
+  const trying = jumps && hero && side
 
   // One loop for the life of the screen; it reads this render's values through the ref.
   const tick = useRef<(dt: number) => void>(() => undefined)
   const time = useRef({ now: 0, rest: 0, camera: null as number | null, mine: { name: '', since: 0 } as PictureClock, theirs: { name: '', since: 0 } as PictureClock, state: '' })
   tick.current = (dt) => {
+    if (trying) return
     const at = world.current, ctx = canvas.current?.getContext('2d'), node = stage.current
     if (!at || !art || !otherArt || !pictures || !otherPictures || !ctx || !node) return
     const clock = time.current
@@ -286,7 +293,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       while (clock.rest >= 1) {
         const went = run ? runningWay(run, mine.x, low, high) : 0
         at.pace = run && !hero ? went : undefined
-        stepStage(at, { dx: hero && run ? went : dx, ...asked.current })
+        stepStage(at, { dx: hero && run ? went : dx, held: !letGo.current, ...asked.current })
         asked.current = { jump: false, skill: null }
         clock.rest--
         clock.now++
@@ -707,12 +714,13 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const show = (state: CharacterState | null, motion: Art | null): void => {
     const body = self()
     setFitting(null)
-    if (state === 'jump' && hero && side) { preview.current = null; asked.current.jump = true; return }
+    if (state === 'jump' && hero && side) { preview.current = null; letGo.current = false; asked.current.jump = true; return }
     if (body) { body.event = null; body.casts = [] }
     preview.current = { art: motion, state, ms: 0, length: Math.max(1200, msOf(motion)) }
   }
   const openSounds = (state: CharacterState | null, name: string): void => {
     cuts.open(name)
+    setJumps(false)
     if (state === 'move') setRunning(true)
     else show(state, art?.all.get(name) ?? null)
   }
@@ -788,9 +796,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (event.code === 'Space') {
       if (controlTarget(event.target)) return
       event.preventDefault()
-      if (!event.repeat && side) { preview.current = null; asked.current.jump = true }
+      if (!event.repeat && side) { preview.current = null; letGo.current = false; asked.current.jump = true }
       return
     }
+    if (trying) return
     const theirs = opponent ? rules.ownSkills(plays?.skills ?? [], opponent.view.name) : []
     const heroKeys = hero ? keys : opponent ? opponent.settings.keys ?? rules.plainKeys(theirs) : {}
     const skill = key && ((key === 'Z' && (hero ? armed : opponent && armedSkill(opponent.settings, theirs))) || heroKeys[key])
@@ -798,8 +807,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   }
   useEffect(() => {
     const down = (event: KeyboardEvent): void => onKey.current(event)
-    const up = (event: KeyboardEvent): void => { held.current.delete(event.code) }
-    const clear = (): void => held.current.clear()
+    const up = (event: KeyboardEvent): void => { held.current.delete(event.code); if (event.code === 'Space') letGo.current = true }
+    const clear = (): void => { held.current.clear(); letGo.current = true }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', clear)
@@ -903,7 +912,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {goneHands.length > 0 && <div className="cs-notice" role="alert"><span>손으로 붙인 「{[...new Set(goneHands)].join('」, 「')}」 캐릭터가 이 게임에 없습니다. 게임에서는 그 손이 빠집니다.</span>
       <Button onClick={() => save.commit((current) => rules.removeHands(current, ({ character: name }) => goneHands.includes(name)))}>없는 손 떼기</Button></div>}
     {(parts.length > 0 || cuts.any) && <PlayAddonUpdate gameId={gameId} features={[...parts.length > 0 ? ['bossHands' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
-    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} style={vars}>
+    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} data-jumping={trying || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {
           const skill = hero && !pop ? button === 0 ? keys.MouseLeft : button === 2 ? keys.MouseRight : undefined : undefined
@@ -947,6 +956,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         })}</div>}
       {placed && art && save.game && <>
         {!fitting && <Button className="cs-run" icon={<Icon name={runs ? 'pause' : 'play'} />} onClick={() => setRunning(!runs)}>{runs ? '멈추기' : '달려 보기'}</Button>}
+        {!fitting && hero && side && <Button className="cs-run cs-try" pressed={trying} onClick={() => { closePop(); cuts.open(null); preview.current = null; asked.current = { jump: false, skill: null }; setJumps(!jumps) }}>뛰어 보기</Button>}
+        {trying && own && other && pictures && <JumpTry stage={stage} size={size} cell={cell} room={room} art={art} pictures={pictures} fighter={own} other={other} fit={fit} fitRow={fit === null ? 0 : FIT_ROW}
+          running={running} onRun={setRunning} held={held} asked={asked} letGo={letGo} frozen={frozen} arrow={arrow} commit={save.commit} pull={pull} say={setSaid} hear={cuts.hear}
+          inHand={(motion, cut) => { const hand = weapon && hands(motion)[cut]; return weapon && hand ? { weapon, hand, alpha: previewWeapon ? 0.45 : 1 } : null }} />}
         {(cutting || cuts.any) && <Button className="cs-sound-on" aria-pressed={cuts.on} onClick={() => cuts.setOn(!cuts.on)}>{cuts.on ? '소리 켜짐' : '소리 꺼짐'}</Button>}
         <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
           onPointerDown={(event) => {
@@ -1091,7 +1104,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
               <button type="button" onClick={() => changeCut(null)}>이 컷은 빈손</button></div>
           </> : <span>손이 있는 곳을 누르세요</span>}
           <Button onClick={() => setFitting(null)}>맞춤 끝</Button></div>
-      </div> : hero ? <div className="cs-keys">
+      </div> : trying ? null : hero ? <div className="cs-keys">
         <div className="cs-skills"><span>{settings.auto ? `저절로 · ${skillOf(settings.auto)?.name ?? '없는 스킬'}` : '스킬'}</span>
           <div>{settings.auto && skillPiece(settings.auto, 'cs-mini', { miss: () => save.commit((current) => rules.takeOff(current, plainKeys, settings.auto ?? '')) })}{free.map(({ id }) => skillPiece(id, 'cs-mini'))}{newPiece}</div></div>
         {[KEY_ROWS, [Object.keys(MOUSE_KEYS) as SkillKey[]]].map((rows, board) => <div key={board} className={board ? 'cs-board cs-mouse' : 'cs-board'} role="group" aria-label={board ? '마우스' : '키보드'}>{board > 0 && <small>마우스</small>}{rows.map((row, index) => <div key={index}>{row.map((key) => {

@@ -172,6 +172,29 @@ test('파일 고르기 창과 키보드만으로 놓고 뺀다. 스킬이 쓰는
   await expect(page.getByRole('region', { name: '캐릭터', exact: true })).toHaveCount(0)
 })
 
+test('뛰어 보기 중에도 컷 소리가 나고, 소리 놓기와 번갈아 열린다', async () => {
+  sound('sound-1', '발소리', wave(60, 240))
+  const file = join(game, 'assets/characters/hunter/asset.json')
+  const asset = read<{ motions: Record<string, object> }>('assets/characters/hunter/asset.json')
+  Object.assign(asset.motions.걷기, { sounds: [0, 3].map((cut) => ({ cut, sound: 'sound-1', volume: 60 })) })
+  writeFileSync(file, JSON.stringify(asset))
+  await launch()
+  await page.getByText('사냥꾼', { exact: true }).first().click()
+  await button('소리 꺼짐').click()
+  await button('달려 보기').click()
+  await expect.poll(starts).toBeGreaterThan(20)
+  // The clock there starts from 0 again: what was heard here, seconds later on this one, does not hold its steps back.
+  await button('뛰어 보기').click()
+  const before = await starts()
+  await expect.poll(starts, { intervals: [50], timeout: 1500 }).toBeGreaterThan(before + 2)
+
+  await button(/^걷기 ·/).click()
+  await button('소리 놓기').click()
+  await expect(button('뛰어 보기')).toHaveAttribute('aria-pressed', 'false')
+  await button('뛰어 보기').click()
+  await expect(page.locator('.cs-cuts')).toHaveCount(0)
+})
+
 test('소리 화면에서 파일을 더하고 빼며 높낮이 폭을 바꾸고 되돌린다', async () => {
   sound('sound-1', '발소리', wave(60, 240))
   await launch()

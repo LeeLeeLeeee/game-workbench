@@ -5,9 +5,11 @@ import { motionMs, plainAttacks, skillReach, type StageMotion } from './characte
 import { castLength, deliveryOf } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaInput, type ArenaScene, type CombatView, type SkillFile } from './play/types'
 import { attackBoxToFeet, drawnAtBodyHeight } from './playAssets'
+import { JUMP_DEFAULTS, askJump, fallStep, jumpRule, leapOf, letGo, type JumpNews, type JumpState } from './jump'
+import { isLost, moveAcross, moveDown, standsOn, type SideGround } from './sideGround'
 import { STRIDE_SECONDS, spedUp } from './stride'
 
-// The character screen's stage: one hero and one enemy on a flat floor, stepped a millisecond at a time. Hits, dashes and
+// The character screen's stage: one hero and one enemy on a flat floor or in a room's passage, stepped a millisecond at a time. Hits, dashes and
 // shots are stepCombatArena, as in the skill screen; walking and choosing an attack follow side_fight.gd, side_body.gd and
 // player_life.gd, whose numbers are named here.
 
@@ -16,9 +18,7 @@ const SAME_HEIGHT_TILES = 1.5
 const REST_MS = 600
 const SAFE_MS = 1000
 const DOWN_MS = 2500
-const JUMP_CELLS = 3.25
-const RISE_SECONDS = 0.4
-const FALL_CELLS = 20
+const FALL_CELLS = JUMP_DEFAULTS.fallCells
 const EDGE = 12
 const OPEN_TOP = -100000
 
@@ -32,17 +32,23 @@ export interface StageFighter {
   rules: ArenaRules
   /** Its walk goes by how far it walks (stride.ts), so a hero takes a moment to reach its speed. */
   strides: boolean
-  /** How long its own pictures of landing, being hit and falling take; 0 without one. `settle`: the last cut of a jump that stands. */
-  lengths: { land: number; settle: number; hit: number; defeat: number }
+  /** How long its own pictures of landing, being hit and falling take; 0 without one. `settle`: the last cut of a jump that stands, `fell`: that of the picture it falls off a ledge with. */
+  lengths: { land: number; settle: number; fell: number; hit: number; defeat: number }
 }
 
 /** `auto` goes by itself, beside whatever the keys do. */
 export interface StageCast { auto: boolean; skill: SkillFile; durations: number[]; scene: ArenaScene; state: ArenaState; fired: boolean }
-export interface StageBody {
+export interface StageBody extends JumpState {
   fighter: StageFighter
   x: number
-  /** 0 on the floor, less in the air. */
+  /** 0 on the floor it started on, less above it. */
   y: number
+  /** It stands: on the floor, or on a ledge of the room. */
+  floored: boolean
+  /** Where its last jump left the floor. */
+  leftY: number
+  /** What became of the jump key in this millisecond. */
+  news: JumpNews | null
   vy: number
   vx: number
   /** The speed a jump leaves the floor with. */
@@ -68,7 +74,8 @@ export interface StageBody {
   /** An enemy that sees the hero. */
   sees: boolean
 }
-export interface StageInput { dx: number; jump: boolean; skill: string | null }
+/** `jump`: Space went down. `held`: it is still down; missing means it is, as for a full jump. */
+export interface StageInput { dx: number; jump: boolean; held?: boolean; skill: string | null }
 export interface StageWorld {
   view: CombatView; tile: number; width: number; hero: StageBody; enemy: StageBody
   /** False: the enemy only stands, so the hero's keys can be set in peace. */
@@ -77,10 +84,12 @@ export interface StageWorld {
   still: boolean
   /** Set: the enemy only walks this way at its full speed, or stands. */
   pace?: -1 | 0 | 1
+  /** The room the hero runs in, in a side view; `tile` is then the room's. Missing: a flat floor. The enemy keeps to the flat floor. */
+  ground?: SideGround
 }
 
 export function stageBody(fighter: StageFighter, x: number, facing: 1 | -1): StageBody {
-  return { fighter, x, y: 0, vy: 0, vx: 0, leap: 0, walked: 0, stillMs: 0, walks: 0, leaps: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
+  return { fighter, x, y: 0, floored: true, leftY: 0, news: null, jumped: false, airMs: 0, askedMs: Infinity, vy: 0, vx: 0, leap: 0, walked: 0, stillMs: 0, walks: 0, leaps: 0, facing, hp: fighter.stats.hp, casts: [], event: null, moving: false, flashMs: 0,
     safeMs: 0, restMs: 0, home: x, homeY: 0, dir: facing, sees: false }
 }
 
@@ -140,6 +149,12 @@ function hurt(target: StageBody, damage: number, hpAfter: number): void {
   if (kind === 'defeat') target.casts = []
 }
 
+/** A dash or a blow stops at the room's walls. */
+function push(world: StageWorld, body: StageBody, x: number): void {
+  if (world.ground && body === world.hero) moveAcross(world.ground, world.tile, body, x - body.x)
+  else body.x = x
+}
+
 function stepCasts(world: StageWorld, body: StageBody, target: StageBody): void {
   for (const cast of [...body.casts]) {
     const { state, scene } = cast
@@ -156,8 +171,8 @@ function stepCasts(world: StageWorld, body: StageBody, target: StageBody): void 
     const input: ArenaInput = { time: state.time, dx: 0, dy: 0, fire: !cast.fired, aimX: body.x + body.facing * 1000, aimY: state.y }
     stepCombatArena(state, scene, cast.skill, settingsOf(cast.skill), cast.durations, input, target.fighter.rules)
     cast.fired = true
-    body.x = state.x
-    target.x = victim.x
+    push(world, body, state.x)
+    push(world, target, victim.x)
     for (const event of state.eventsV2?.slice(seen) ?? []) {
       if (event.kind === 'hit') hurt(target, event.damage ?? 0, event.hpAfter ?? target.hp)
     }
@@ -188,40 +203,61 @@ function walk(body: StageBody, turned: boolean, distance: number): void {
   body.stillMs = 0
 }
 
+/** Up and down: the jump key, gravity and what is under the feet. */
+function stepJump(world: StageWorld, input: StageInput): void {
+  const { hero, tile, ground } = world, rule = jumpRule(hero.fighter.settings.jump)
+  hero.leap = leapOf(rule, tile)
+  hero.news = askJump(hero, rule, hero.floored, input.jump, 1)
+  const stood = hero.floored && !hero.jumped
+  if (hero.news?.kind === 'jump') {
+    hero.vy = -hero.leap
+    hero.leaps++
+    hero.leftY = hero.y
+  }
+  if (stood && (ground ? standsOn(ground, tile, hero) : true)) return
+  if (hero.jumped && input.held === false) hero.vy = letGo(rule, tile, hero.vy, hero.leftY - hero.y)
+  const { vy, dy } = fallStep(rule, tile, hero.vy, 1)
+  hero.vy = vy
+  const met = ground ? moveDown(ground, tile, hero, dy) : dropFlat(hero, dy)
+  if (met) hero.vy = 0
+  hero.floored = met === 'floor'
+  if (ground && isLost(ground, tile, hero)) Object.assign(hero, { x: hero.home, y: 0, vx: 0, vy: 0, floored: true, askedMs: Infinity })
+  if (!hero.floored) {
+    if (hero.event && ['land', 'settle', 'fell'].includes(hero.event.kind)) hero.event = null
+    return
+  }
+  startWalk(hero)
+  const { lengths } = hero.fighter, stands = hero.jumped ? 'settle' : 'fell'
+  if (!hero.event && lengths.land > 0) hero.event = { kind: 'land', ms: 0 }
+  else if (!hero.event && lengths[stands] > 0 && !hero.moving) hero.event = { kind: stands, ms: 0 }
+}
+
+function dropFlat(hero: StageBody, distance: number): 'floor' | null {
+  hero.y = Math.min(0, hero.y + distance)
+  return hero.y === 0 ? 'floor' : null
+}
+
 function stepHero(world: StageWorld, input: StageInput): void {
-  const { hero, tile, width } = world
+  const { hero, width, ground, tile } = world
+  hero.news = null
   if (hero.event?.kind === 'defeat') {
+    hero.askedMs = Infinity
     if (hero.event.ms >= DOWN_MS) Object.assign(hero, { hp: hero.fighter.stats.hp, event: null, safeMs: SAFE_MS })
     return
   }
-  const { speed } = hero.fighter.stats, floored = hero.y === 0, before = hero.facing, from = hero.x
+  const { speed } = hero.fighter.stats, floored = hero.floored, before = hero.facing, from = hero.x
   if (input.dx) hero.facing = input.dx > 0 ? 1 : -1
   const wanted = Math.sign(input.dx) * speed
   hero.vx = hero.fighter.strides && floored ? spedUp(hero.vx, wanted, speed, 1) : wanted
-  if (hero.vx) hero.x = Math.max(EDGE, Math.min(width - EDGE, from + hero.vx / 1000))
+  if (ground) moveAcross(ground, tile, hero, hero.vx / 1000)
+  else if (hero.vx) hero.x = Math.max(EDGE, Math.min(width - EDGE, from + hero.vx / 1000))
   if (hero.x === from) hero.vx = 0
   // In the air nothing is walked, nor while it still stops after it turned.
   if (!input.dx && !hero.vx) hero.moving = false
   else if (floored) walk(hero, hero.facing !== before, Math.max(0, (hero.x - from) * hero.facing))
   else hero.moving = true
-  if (hero.event?.kind === 'settle' && hero.moving) hero.event = null
-  if (world.view === 'side') {
-    const gravity = 2 * JUMP_CELLS * tile / RISE_SECONDS ** 2
-    hero.leap = gravity * RISE_SECONDS
-    if (input.jump && hero.y === 0) { hero.vy = -hero.leap; hero.leaps++ }
-    if (hero.vy || hero.y) {
-      hero.vy = Math.min(hero.vy + gravity / 1000, FALL_CELLS * tile)
-      hero.y += hero.vy / 1000
-      if (hero.y >= 0) {
-        hero.y = 0
-        hero.vy = 0
-        startWalk(hero)
-        const { land, settle } = hero.fighter.lengths
-        if (!hero.event && land > 0) hero.event = { kind: 'land', ms: 0 }
-        else if (!hero.event && settle > 0 && !hero.moving) hero.event = { kind: 'settle', ms: 0 }
-      } else if (hero.event?.kind === 'land' || hero.event?.kind === 'settle') hero.event = null
-    }
-  }
+  if ((hero.event?.kind === 'settle' || hero.event?.kind === 'fell') && hero.moving) hero.event = null
+  if (world.view === 'side') stepJump(world, input)
   const free = !held(world.enemy)
   if (input.skill && free) castSkill(world, hero, input.skill)
   if (hero.fighter.settings.auto && world.awake && free) castSkill(world, hero, hero.fighter.settings.auto, true)
@@ -302,7 +338,7 @@ function stepClock(body: StageBody): void {
   if (body.event.kind !== 'defeat' && body.event.ms >= Math.max(1, body.fighter.lengths[body.event.kind])) body.event = null
 }
 
-/** One millisecond. `input.jump` and `input.skill` are asked for once. */
+/** One millisecond. `input.jump` and `input.skill` are asked for once, `input.held` as long as Space is down. */
 export function stepStage(world: StageWorld, input: StageInput): void {
   const { hero, enemy } = world
   stepClock(hero)

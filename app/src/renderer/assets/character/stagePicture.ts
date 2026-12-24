@@ -1,4 +1,4 @@
-import type { CharacterPart, CharacterState } from '../../../shared/characterSettings'
+import type { CharacterPart, CharacterRoomGround, CharacterState } from '../../../shared/characterSettings'
 import { COMBAT_FLOOR } from '../../../shared/play/types'
 import { frameAt } from '../../../shared/play/combatPrimitives'
 import { deliveryOf } from '../../../shared/arena'
@@ -11,7 +11,8 @@ import type { Art, CharacterArt } from './characterArt'
 import { drawWeapon, type Weapon } from './weapon'
 import type { HandFrame } from '../../../shared/weapon'
 
-export type StatePictures = Record<CharacterState, Art | null>
+/** `fall`: off a ledge, without having jumped. */
+export type StatePictures = Record<CharacterState | 'fall', Art | null>
 /** `step`: for the sounds on its cuts (soundsDue), counted as character_motion.gd does; pictureOf gives it. */
 export interface Picture { state: CharacterState | null; art: Art; frame: number; alpha: number; step?: CutStep }
 /** How long the picture on show has been up; it starts over when another takes its place. */
@@ -23,36 +24,42 @@ const lengthOf = (art: Art): number => art.ms.reduce((sum, ms) => sum + ms, 0)
 
 /** What the body shows now, in character_motion.gd's order: fallen, hurt, attacking, landing, then how it travels. */
 export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePictures, now: number, clock: PictureClock, side: boolean): Picture {
+  /** Falling is not one of the states on the screen: it counts as the one whose picture it borrows. */
+  const stateOf = (shown: Art): CharacterState | null => shown === pictures.move ? 'move' : shown === pictures.jump ? 'jump' : null
   const round = `walk:${body.walks}`
-  const going = body.walked === 0 ? {} : { walk: round }
+  const walk = body.walked === 0 ? {} : { walk: round }
   const event = body.event
   const held = (state: CharacterState, shown: Art, ms: number): Picture => {
     const frame = frameAt(Math.min(ms, lengthOf(shown) - 1), shown.ms)
-    return { state, art: shown, frame, alpha: 1, step: { round: event, place: frame, ...going } }
+    return { state, art: shown, frame, alpha: 1, step: { round: event, place: frame, ...walk } }
   }
   if (event?.kind === 'defeat') {
     if (pictures.defeat) return held('defeat', pictures.defeat, event.ms)
-    return { state: 'defeat', art: pictures.idle ?? art.base, frame: 0, alpha: body.fighter.tag === 'player' ? 0.45 : Math.max(0, 1 - event.ms / 600), step: { round: null, place: null, ...going } }
+    return { state: 'defeat', art: pictures.idle ?? art.base, frame: 0, alpha: body.fighter.tag === 'player' ? 0.45 : Math.max(0, 1 - event.ms / 600), step: { round: null, place: null, ...walk } }
   }
   if (event?.kind === 'hit' && pictures.hit) return held('hit', pictures.hit, event.ms)
   const swing = swingOf(body)
   const attack = swing && art.all.get(swing.skill.motion)
-  if (swing && attack) return { state: null, art: attack, frame: Math.min(swing.frame, attack.ms.length - 1), alpha: 1, step: { round: null, place: null, ...going } }
+  if (swing && attack) return { state: null, art: attack, frame: Math.min(swing.frame, attack.ms.length - 1), alpha: 1, step: { round: null, place: null, ...walk } }
   if (event?.kind === 'land' && pictures.land) return held('land', pictures.land, event.ms)
-  if (event?.kind === 'settle' && pictures.jump) {
-    const frame = pictures.jump.ms.length - 1
-    return { state: 'jump', art: pictures.jump, frame, alpha: 1, step: { round: event, place: frame, first: frame } }
+  const stands = (state: CharacterState | null, shown: Art): Picture => {
+    const frame = shown.ms.length - 1
+    return { state, art: shown, frame, alpha: 1, step: { round: event, place: frame, first: frame } }
   }
-  const airborne = side && body.y < 0 && body.fighter.tag === 'player'
-  const state: CharacterState = airborne ? 'jump' : body.moving && !isStuck(body) ? 'move' : 'idle'
-  const shown = pictures[state] ?? pictures.idle ?? art.base
-  if (clock.name !== shown.motion.name) { clock.name = shown.motion.name; clock.since = now }
+  if (event?.kind === 'settle' && pictures.jump) return stands('jump', pictures.jump)
+  if (event?.kind === 'fell' && pictures.fall) return stands(stateOf(pictures.fall), pictures.fall)
+  const airborne = side && !body.floored && body.fighter.tag === 'player'
+  const going = airborne ? 'jump' : body.moving && !isStuck(body) ? 'move' : 'idle'
+  const falls = airborne && !body.jumped
+  const shown = airborne ? pictures[falls ? 'fall' : 'jump'] ?? art.base : pictures[going] ?? pictures.idle ?? art.base
+  const state = falls ? stateOf(shown) : going
+  if (clock.name !== shown.motion.name || body.news?.kind === 'jump') { clock.name = shown.motion.name; clock.since = now }
   const { strides, grounded } = shown.motion
-  if (state !== 'idle' && strides) {
+  if (going !== 'idle' && strides) {
     const px = body.walked / art.scale
-    return { state, art: shown, frame: walkCut(strides, px), alpha: 1, step: { round, place: px === 0 ? null : walkPlace(strides, px), ...going } }
+    return { state, art: shown, frame: walkCut(strides, px), alpha: 1, step: { round, place: px === 0 ? null : walkPlace(strides, px), ...walk } }
   }
-  if (state === 'jump' && grounded) {
+  if (airborne && grounded) {
     const frame = airCut(grounded, body.vy, body.leap)
     return { state, art: shown, frame, alpha: 1, step: { round: `air:${clock.since}:${body.leaps}`, place: frame, ...(frame !== grounded.indexOf(false) && { first: frame }) } }
   }
@@ -65,7 +72,7 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
 }
 
 /** A room of the game behind the stage. Its floor line meets the stage's under `home`; the fight does not know its walls. */
-export interface Backdrop { bitmap: ImageBitmap; at: [number, number]; edge: Rgb }
+export interface Backdrop { bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
 export type Rgb = [number, number, number]
 
 const NIGHT: Rgb = [11, 15, 21]

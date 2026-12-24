@@ -36,12 +36,12 @@ function stageRecord(): Heard[] {
   const art = (name: string, count: number, extra: Partial<MotionView> = {}): Art =>
     ({ motion: { name, sheet: { frameWidth: 16, frameHeight: 16, frameCount: count }, ...extra }, ms: Array(count).fill(100), soles: [], feet: 16 }) as unknown as Art
   const step = (cut: number) => ({ cut, sound: 'step', volume: 60 + cut })
+  const jump = art('점프', 5, { loop: false, grounded: [true, false, false, false, true], sounds: [{ cut: 0, sound: 'jump', volume: 60 }, { cut: 4, sound: 'land', volume: 64 }] })
   const pictures: StatePictures = {
-    idle: art('대기', 6), move: art('뛰기', 6, { strides: Array(6).fill(15), sounds: [step(0), step(3)] }), land: null, hit: null, defeat: null,
-    jump: art('점프', 5, { loop: false, grounded: [true, false, false, false, true], sounds: [{ cut: 0, sound: 'jump', volume: 60 }, { cut: 4, sound: 'land', volume: 64 }] })
+    idle: art('대기', 6), move: art('뛰기', 6, { strides: Array(6).fill(15), sounds: [step(0), step(3)] }), land: null, hit: null, defeat: null, jump, fall: jump
   }
   const fighter = (tag: FighterTag): StageFighter => ({ tag, settings: { speed: 160 }, stats: fighterStats(tag, { speed: 160 }), skills: [], motions: [], rules: arenaRules('side', DEFAULT_SCENE),
-    strides: true, lengths: { land: 0, settle: 100, hit: 0, defeat: 0 } })
+    strides: true, lengths: { land: 0, settle: 100, fell: 100, hit: 0, defeat: 0 } })
   const world: StageWorld = { view: 'side', tile: 16, width: 1280, hero: stageBody(fighter('player'), 200, 1), enemy: stageBody(fighter('enemy'), 1200, -1), awake: false, still: true }
   const heard: Heard[] = [], clock = newCutClock(), shownFor = { name: '', since: 0 }
   let now = 0, used = 0, last = -1

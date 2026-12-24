@@ -447,6 +447,7 @@ func _ready() -> void:
 	if room.view == "side" and player != null:
 		side_body = SideBody.new()
 		side_body.speed = walk_speed
+		side_body.set_jump(player_settings.get("jump", {}))
 		add_child(side_body)
 		side_body.setup(room, player)
 		side_body.state_motion = character_motion

@@ -68,10 +68,13 @@ export function useCutSounds(gameId: string, character: CharacterView, note: (st
     note({ back: () => void store(name, before, sorted), forth: () => void store(name, sorted, before) })
   }
 
-  const heard = useRef({ clock: newCutClock(), marked: null as number | null })
+  const heard = useRef({ clock: newCutClock(), now: 0, marked: null as number | null })
   const sound = (name: string, step: CutStep | undefined, now: number): void => {
     const last = heard.current, shown = motions.find((entry) => entry.name === name)
     if (!shown || !step) return
+    // Another stage counts from 0 again: what was heard there does not hold these back.
+    if (now < last.now) last.clock = newCutClock()
+    last.now = now
     const count = shown.sheet.frameCount, cut = step.place === null || name !== motion ? null : ((step.place % count) + count) % count
     if (cut !== last.marked) {
       last.marked = cut

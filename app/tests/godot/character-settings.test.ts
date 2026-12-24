@@ -28,6 +28,8 @@ const wrong: [string, unknown][] = [
   ['drops', [{ item: 'coin' }, { item: '빨간 물약', chance: 1 }, { item: 'coin', chance: 100, later: 1 }]], ['drops', []], ['drops', {}], ['drops', ['coin']],
   ['drops', [{ item: 'coin' }, { chance: 5 }]], ['drops', [{ item: '../coin' }]], ['drops', Array.from({ length: 9 }, () => ({ item: 'coin' }))],
   ...[0, 101, 1.5, '50', null, true].map((chance): [string, unknown] => ['drops', [{ item: 'coin', chance }]]),
+  ['jump', { cells: 3.75, riseMs: 500, lateMs: 100, earlyMs: 100, lowCells: 1.5 }], ['jump', { cells: 10, riseMs: 100, lateMs: 300, earlyMs: 10, lowCells: 0.5, later: 1 }],
+  ['jump', { cells: 10.25, riseMs: 1010, lateMs: 5, earlyMs: 310, lowCells: 1.6 }], ['jump', { cells: 0, riseMs: 405, lateMs: 0, earlyMs: '100', lowCells: true }], ['jump', {}], ['jump', []], ['jump', 3],
   ['motions', { move: '../뛰기', hit: '맞기', jump: ' 점프', land: '', idle: 'a:b', defeat: '쓰러지기', attack: '쏘기' }], ['motions', 'x']
 ]
 const files: unknown[] = [
