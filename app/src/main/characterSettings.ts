@@ -57,13 +57,11 @@ export function renamedCharacterMotions(bytes: Buffer | null, character: string,
   return { ...raw, characters: { ...raw.characters, [character]: { ...entry, motions } } }
 }
 
-/** The file with the easy jump a new character starts with, or undefined when it has a jump already or the file cannot be read. */
-export function withEasyJump(bytes: Buffer | null, character: string): unknown {
-  try {
-    const raw: unknown = bytes ? JSON.parse(bytes.toString('utf8')) : undefined
-    const own = new Map(Object.entries(readCharacterSettingsFile(raw))).get(character)
-    return own?.jump ? undefined : withCharacterSettings(raw, character, { ...own, jump: EASY_JUMP })
-  } catch { return undefined }
+/** A new character of a side-view game starts with the easy jump. */
+export function giveEasyJump(game: string, character: string): void {
+  const own = new Map(Object.entries(characterSettingsOf(game))).get(character)
+  // A file that cannot be read stays as it is.
+  if (!own?.jump) saveCharacterSettings(game, character, { ...own, jump: EASY_JUMP })
 }
 
 /** The heroes of the game's registered rooms. */

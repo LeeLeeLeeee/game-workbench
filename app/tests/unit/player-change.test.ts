@@ -9,6 +9,7 @@ import { changePlayer, stepPlayerChange } from '../../src/main/maker/playerChang
 import { saveWeaponArms, weaponArms } from '../../src/main/weapons'
 import { createBlankRoom } from '../../src/main/maker/roomEditor'
 import type { CharacterSettings } from '../../src/shared/characterSettings'
+import { EASY_JUMP } from '../../src/shared/jump'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
 import { resizeSkill } from '../../src/shared/play/resizeSkill'
 import { readPlacement } from '../fixtures/rooms'
@@ -164,6 +165,17 @@ it('keeps what the new hero already has', () => {
   expect(characterSettingsOf(game).new).toEqual({ hp: 7, speed: 100, keys: { Q: mine } })
   step(result.id, 'undo')
   expect(characterSettingsOf(game).new).toEqual({ hp: 7, keys: { Q: mine } })
+})
+
+it('gives a new hero with the easy jump the old one\'s height beside it, and takes back only that', () => {
+  settings({ old: { jump: { cells: 3.75, riseMs: 500, lateMs: 200 } }, new: { jump: EASY_JUMP } })
+  const result = change()
+  expect(characterSettingsOf(game).new).toEqual({ jump: { cells: 3.75, riseMs: 500, lateMs: 100, earlyMs: 100, lowCells: 1.5 } })
+  step(result.id, 'undo')
+  expect(characterSettingsOf(game).new).toEqual({ jump: EASY_JUMP })
+  settings({ old: { hp: 3 }, new: { jump: EASY_JUMP } })
+  change()
+  expect(characterSettingsOf(game).new).toEqual({ hp: 3, jump: EASY_JUMP })
 })
 
 it('puts the new hero\'s own skill of the same motion on the key instead of a copy', () => {
