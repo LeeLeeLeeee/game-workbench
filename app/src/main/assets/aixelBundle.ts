@@ -16,8 +16,8 @@ import { validHash } from './registrationState'
 
 export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
 
-/** The export.json versions this importer reads; the library list shows only these. */
-export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
+/** The export.json versions this importer reads; the library list shows only these. v3 is a character with a 모형 motion. */
+export const aixelBundleVersion = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3
 export const aixelBundleKind = (version: unknown, kind: unknown): kind is AixelAssetKind =>
   aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || kind === 'effect-set' || kind === 'background' || isAixelTileKind(kind)))
 export const aixelEdition = (value: unknown): value is number =>
@@ -124,7 +124,7 @@ function parseBodySize(raw: unknown): AixelBodySize | null {
 
 function readBasicBundle(folder: string, manifest = registrationJson(folder, 'export.json')) {
   if (!isRecord(manifest) || !aixelBundleVersion(manifest.version)) {
-    throw new Error('export.json의 묶음 형식은 v1이나 v2여야 합니다.')
+    throw new Error('export.json의 묶음 형식은 v1, v2나 v3이어야 합니다.')
   }
   if (!aixelBundleKind(manifest.version, manifest.kind) ||
       !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
@@ -218,6 +218,12 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   }
   const palette = parseProductionPalette(raw.palette)
   if (raw.palette !== undefined && !palette) throw new Error('asset.json의 제작 팔레트를 확인하세요.')
+  // A 모형 only comes marked in v3, so an older importer cannot take it for a drawn picture.
+  const models = Object.values(raw.motions).filter(motion => motion.pictureSource !== undefined).length
+  if (manifest.version === 3 ? !models : models) throw new Error('모형 표시는 모형 동작이 든 v3 묶음에만 있어야 합니다.')
+  if (raw.motions.기준그림.pictureSource !== undefined || isRecord(raw.directions) && raw.directions.pictureSources !== undefined) {
+    throw new Error('기준 그림이 모형인 캐릭터는 아직 가져올 수 없습니다. aixel에서 기준 그림을 확정한 뒤 보내세요.')
+  }
   if (manifest.version === 1 && raw.directions !== undefined) throw new Error('방향 그림 목록은 v2 묶음에만 넣을 수 있습니다.')
   const { directions } = readAssetLayout(folder, layout)
   if (raw.directions !== undefined && !directions) throw new Error('asset.json의 방향 목록을 확인하세요.')
@@ -234,7 +240,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     }
     inputs.set(path, png)
     const entry = isRecord(manifest.motions) ? manifest.motions[name] : undefined
-    const cutIds = manifest.version === 2 ? aixelCutIds(isRecord(entry) ? entry.cutIds : undefined, motion.frameCount) : null
+    const cutIds = manifest.version !== 1 ? aixelCutIds(isRecord(entry) ? entry.cutIds : undefined, motion.frameCount) : null
     if (cutIds === undefined) throw new Error(`export.json의 ${name} 동작 cutIds를 확인하세요. 컷 수만큼 서로 다른 ID가 PNG 순서로 있어야 합니다.`)
     return [name, { id, path, motion, cutIds }]
   }))
@@ -287,7 +293,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const groundY = isGroundY(rigY, basis.frameHeight) ? rigY : baseDirectionGroundY
   const motionRefs = Object.fromEntries([...ids].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, motionId]) => [name, { motionId }]))
   const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))
-  const cutIds = manifest.version === 2
+  const cutIds = manifest.version !== 1
     ? Object.fromEntries([...motions].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, { cutIds }]) => [name, cutIds]))
     : null
   // Keep the first format's digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.

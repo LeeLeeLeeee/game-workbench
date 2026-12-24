@@ -17,6 +17,7 @@ import { readMakeDisplayName } from '../maker/management'
 import type { QueuedOf, RunOf } from '../todoItems'
 import { isRecord } from '../workbench'
 import { hasSavedSkill } from './playAssets'
+import { readAssetLayout } from './layout'
 import { readPresentation } from './metadata'
 import { withRegistrationDirectoryListing } from './registrationOutput'
 import { registeredAssets } from './scan'
@@ -84,10 +85,13 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => {
       const rig = asset.kind === 'character' && found.characterDir !== null
         ? readAixelRegistration(resolve(game, found.characterDir, asset.name))?.rig : undefined
+      const models = asset.kind === 'character' && found.characterDir !== null
+        ? Object.entries(readAssetLayout(resolve(game, found.characterDir, asset.name)).motions).filter(([, motion]) => motion.pictureSource) : []
       return {
         ...asset, reviews: 0, working: 0, made: !asset.aixelManaged && !managed.has(asset.name) && madeHere.has(asset.name),
         ...(managed.has(asset.name) ? { aixelManaged: true } : {}),
         ...(rig ? { rigLabel: partRigLabel(rig) } : {}),
+        ...(models.length ? { models: [...new Set(models.map(([name, { of }]) => of ?? name))] } : {}),
         ...(asset.kind === 'map' ? { room: room(asset.name, true) } : {}),
         ...(asset.kind === 'map' && madeHere.get(asset.name)?.mapDesign ? { mapDesign: true } : {}),
       }

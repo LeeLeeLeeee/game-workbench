@@ -52,7 +52,7 @@
 | `file` (`propLayers`) | 소품의 새 판을 받을 때, 어느 한 판에 레이어나 상태 그림이 있고 게임에서 첫 컷, 소품 정보나 레이어를 고침 | `keep-game`(기본값, 설치한 판 유지) / `take-bundle`(「묶음 판으로 바꾸기」) |
 | `file` (`tileMotion`) | 타일셋의 지난 판이나 새 판에 `motion/`이 있고 게임에서 첫 컷 그림, `tileset.json`이나 `motion/` 파일을 고침. 파일마다 따로 묻지 않고 이 한 줄만 냄 | `keep-game`(기본값, 설치한 판을 통째로 유지) / `take-bundle`(「묶음 판으로 바꾸기」, 첫 컷과 `motion/`을 모두 새 판으로) |
 | `lost-frames` | 새 판의 동작 컷이 줄었고, 게임 값(`AixelFrameValue`)이 사라질 컷을 가리킴. 게임에서 그 시트를 고치지 않았어도 냄 | `keep-game`(옛 시트와 값을 모두 지킴) / `move`(값마다 새 컷 번호) / `drop`(새 판으로 바꾸고 그 값을 지움) |
-| `removed-motion` | 동작이 `removed` | `keep` / `delete` |
+| `removed-motion` | 동작이 `removed` | `keep` / `delete`. 게임의 그 동작이 모형이면(`model: true`) 답하지 않아도 `keep`으로 봅니다. |
 | `hand` | 게임에서 `hand`를 고쳤고 새 판의 `hand`와 다르며, 새 판에서도 `hand`를 고쳤거나 게임의 손 위치가 새 컷 수 또는 크기에 맞지 않음 | `keep-game` / `take-bundle`. `keepGameDisabledReason`이 있으면 이유를 표시하고 `take-bundle`만 허용 |
 
 `hand` 답은 새 판의 동작을 적용할 때 쓰입니다. `file`이나 `lost-frames`에서 기존 동작 전체를 유지하면 그 동작의 손 위치도 유지합니다.
@@ -66,6 +66,15 @@
 `AixelFrameValue`가 가리키는 게임 값은 `asset.json` 동작의 `hurtboxes`(`from`, `to`), 스킬 파일의 `activeStart`·`activeEnd`·`hitFrame`과 `hitboxes[].from`·`to`, 소리와 이펙트의 `frame`입니다. 컷 번호는 모두 0부터 세고, 끝 컷을 포함합니다.
 
 `move`의 `moves`에는 그 고를 것에 든 값마다 새 컷 번호가 있어야 합니다. 새 판의 컷 수를 넘는 번호는 `needs-choices`로 거절합니다. 옮긴 범위의 자리와 크기는 가져온 뒤 게임에서 다듬습니다(시안 4-1b).
+
+## 모형과 그림 바꾸기
+
+v3 묶음의 모형 동작([묶음 규격](export-bundle-spec.md#v3-모형))은 다른 동작처럼 설치합니다. 다음 규칙만 다릅니다.
+
+- 게임에 깔린 모형은 컷 ID로만 새 시트와 맞춥니다. 컷 ID를 모르거나 이어지는 ID가 없으면 번호가 같아도 이어 쓰지 않고, 그 컷에 붙은 게임 값은 `lost-frames`로 묻습니다. 피해, 맞는 컷, 때리는 범위, 무기 자리는 이 대응을 따라 옮깁니다.
+- 일반 보내기 묶음(v2)에는 모형 동작이 들어 있지 않습니다. 게임의 모형이 새 묶음에 없으면 `removed-motion`의 기본 답은 `keep`이고, 「한꺼번에 가져오기」도 멈추지 않습니다. 남긴 모형의 `motionId`와 컷 ID도 등록 기록에 남겨, 나중에 온 그림이 같은 자리에 들어갑니다.
+- `AixelMotionPair`의 `gameModel`과 `bundleModel`은 각 쪽이 모형인지 알립니다. 게임 쪽이 모형일 때 `times`에는 시각이 달라지는 스킬 값의 전후(ms)를, `reshaped`에는 컷 크기나 발 줄이 달라졌을 때의 전후 값을 담습니다. 화면은 바뀐 컷과 시간을 가져오기 전에 보여 줍니다.
+- 게임 쪽 그림을 지키면 그 그림의 모형 표시도 지킵니다.
 
 ## 계획 해시
 
@@ -142,7 +151,7 @@ W96 쿼터뷰 문틀은 `exitWallHeight`(high 또는 low)와 방향, 상태를 �
 
 ## 새 판 알림
 
-`AixelNotices`는 설정의 라이브러리 폴더에서 기존 묶음과 아래 받는 게임별 묶음을 읽고, 설치한 aixel 에셋(등록 표식의 `source`나 잠금 파일)보다 높은 `exportVersion`이 있는 것만 담습니다. 에셋 목록과 등록 화면은 「aixel 새 판 v3 · 가져오기에서 보기」처럼 글로 보입니다. 라이브러리가 없거나 읽을 수 없으면 `library: null`, 알림은 없습니다.
+`AixelNotices`는 설정의 라이브러리 폴더에서 기존 묶음과 아래 받는 게임별 묶음을 읽고, 설치한 aixel 에셋(등록 표식의 `source`나 잠금 파일)보다 높은 `exportVersion`이 있는 것만 담습니다. 에셋 목록과 등록 화면은 「aixel 새 판 v3 · 가져오기에서 보기」처럼 글로 보입니다. 새 묶음에 게임의 모형 동작이 그림으로 들어 있으면 `pictures`에 그 동작 이름을 담고, 캐릭터 화면의 「aixel에서 가져오기」에 개수로 보입니다. 방향만 다른 동작은 하나로 셉니다. 라이브러리가 없거나 읽을 수 없으면 `library: null`, 알림은 없습니다.
 
 ## 게임 프로필
 

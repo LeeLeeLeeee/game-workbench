@@ -23,6 +23,24 @@ export function readAixelSkills(game: string, asset: string, read: Read) {
 }
 
 type Skill = ReturnType<typeof readAixelSkills>[number]
+
+/** The skill's ranges that keep their cuts but fall on another time in the new sheet, in ms from the motion's start. */
+export function movedSkillTimes(skill: Skill, at: FrameAt, before: readonly number[], after: readonly number[]) {
+  const { raw } = skill
+  const boxes = Array.isArray(raw.hitboxes) ? raw.hitboxes.filter(isRecord) : []
+  const sum = (ms: readonly number[], end: number) => ms.slice(0, end).reduce((total, value) => total + value, 0)
+  return [
+    { label: '맞는 컷', from: raw.hitFrame, to: raw.hitFrame },
+    { label: '발동 구간', from: raw.activeStart, to: raw.activeEnd },
+    ...boxes.map((box, index) => ({ label: '타격 영역 ' + (index + 1), from: box.from, to: box.to }))
+  ].flatMap(({ label, from, to }) => {
+    const moved = typeof from === 'number' && typeof to === 'number' ? moveRange(at, from, to) : null
+    if (!moved || typeof from !== 'number' || typeof to !== 'number') return []
+    const game: [number, number] = [sum(before, from), sum(before, to + 1)]
+    const bundle: [number, number] = [sum(after, moved.from), sum(after, moved.to + 1)]
+    return game[0] === bundle[0] && game[1] === bundle[1] ? [] : [{ label: label + ' · ' + skill.name, game, bundle }]
+  })
+}
 type CutAnswer = Extract<AixelImportAnswer, { kind: 'lost-frames'; pick: 'move' | 'drop' }>
 
 /**

@@ -449,6 +449,25 @@ export function profileSummary(profile: Record<string, unknown>): string {
   return [view ? CAMERA_LABEL[view] ?? view : null, tile].filter((part): part is string => part !== null).join(' · ')
 }
 
+/** The game's 모형 motions that `folder` brings as drawn pictures, matched by motion ID. */
+function arrivedPictures(gamePath: string, current: InstalledAixel, folder: string): string[] {
+  const motionsOf = (value: unknown) => isRecord(value) && isRecord(value.motions) ? value.motions : {}
+  const here = Object.entries(motionsOf(readJson(join(gamePath, current.dir, 'asset.json'))))
+    .filter(([, motion]) => isRecord(motion) && motion.pictureSource === 'model')
+  if (!here.length) return []
+  const record = readJson(join(gamePath, '.workbench/aixel-imports', current.source.assetId, 'registered-v2.json'))
+  const ids = isRecord(record) && isRecord(record.aixelMotions) ? record.aixelMotions : {}
+  const sent = motionsOf(readJson(join(folder, 'asset.json')))
+  const drawn = new Set(Object.entries(motionsOf(readJson(join(folder, 'export.json')))).flatMap(([name, motion]) => {
+    const picture = sent[name]
+    return isRecord(motion) && isRecord(picture) && picture.pictureSource === undefined ? [motion.motionId] : []
+  }))
+  return [...new Set(here.flatMap(([name, motion]) => {
+    const ref = ids[name]
+    return isRecord(ref) && drawn.has(ref.motionId) ? [isRecord(motion) && text(motion.of) ? motion.of : name] : []
+  }))]
+}
+
 /** Installed aixel assets whose library has a higher export. */
 export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, recovered: RecoveredImport[] = []): AixelNotices {
   const library = game.aixelLibrary ?? null
@@ -464,9 +483,11 @@ export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'
     const { status } = entryStatus(bundle, current)
     if (status === 'new') fresh++
     if (status !== 'newer' || !current) return []
+    const pictures = bundle.kind === 'character' ? arrivedPictures(game.path, current, bundle.folder) : []
     return [{
       asset: current.asset, dir: current.dir, displayName: current.displayName, assetId: current.source.assetId,
-      installedVersion: current.source.exportVersion, latestVersion: bundle.source.exportVersion, exportedAt: bundle.exportedAt
+      installedVersion: current.source.exportVersion, latestVersion: bundle.source.exportVersion, exportedAt: bundle.exportedAt,
+      ...(pictures.length && { pictures })
     }]
   })
   const palette = paletteUpdate(game, readSettings(game.path))

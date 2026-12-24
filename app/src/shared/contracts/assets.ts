@@ -71,6 +71,8 @@ export interface SheetLayout {
   keyPoses?: KeyPoseLayout
   of?: string
   dir?: DirectionId
+  /** 'model': aixel sent its 모형 (W201), not a drawn picture yet. Absent for a picture. */
+  pictureSource?: 'model'
 }
 
 export const ASSET_ROLES = {
@@ -220,6 +222,7 @@ export interface MotionView {
   hand?: MotionHand
   partRig?: MotionPartRig
   /** Unscaled image row aligned to the feet in a side view. */
+  pictureSource?: 'model'
   groundY?: number
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string

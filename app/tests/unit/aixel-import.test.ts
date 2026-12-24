@@ -1851,10 +1851,10 @@ it('rejects a direction-only v2 bundle when its direction PNG is the wrong size'
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('기준 그림과 방향 그림의 크기가 다릅니다') })
 })
 
-it('rejects v3 before installing any files', () => {
+it('rejects v4 before installing any files', () => {
   directionEdition()
-  addBundleFiles({}, { version: 3 })
-  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('v1이나 v2') })
+  addBundleFiles({}, { version: 4 })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('v1, v2나 v3') })
   expect(existsSync(join(game, destination))).toBe(false)
 })
 

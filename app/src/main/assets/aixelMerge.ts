@@ -7,7 +7,8 @@ import { parseMotionLayout } from './layout'
 export const fileHash = (bytes: Buffer | null) => bytes === null ? null : sha256(bytes)
 
 export const motionProductionFields = [
-  'frameWidth', 'frameHeight', 'frameCount', 'durations', 'loop', 'hand', 'frameIntents', 'keyPoses', 'of', 'dir'
+  'frameWidth', 'frameHeight', 'frameCount', 'durations', 'loop', 'hand', 'frameIntents', 'keyPoses', 'of', 'dir',
+  'pictureSource'
 ]
 
 type AixelLayout = Record<string, unknown> & { motions: Record<string, Record<string, unknown>> }
@@ -49,10 +50,12 @@ export type FrameAt = (frame: number) => number | null
 
 /**
  * Matches the game's frames to the new sheet. When the last install and the new bundle both name their cuts (bundle v2)
- * and the game still has the cuts it got, a frame follows its cut ID; otherwise frames keep their position.
+ * and the game still has the cuts it got, a frame follows its cut ID; otherwise frames keep their position, except where
+ * a 모형 is on either side (`model`): its cuts only match by ID, never by a number that happens to be the same.
  */
-export function frameMapping(count: number | null, after: number, oldIds?: readonly string[], newIds?: readonly string[] | null) {
+export function frameMapping(count: number | null, after: number, oldIds?: readonly string[], newIds?: readonly string[] | null, model = false) {
   if (!oldIds || !newIds || count !== oldIds.length) {
+    if (model) return { byId: true, at: (() => null) satisfies FrameAt }
     return { byId: false, at: ((frame: number) => frame < after ? frame : null) satisfies FrameAt }
   }
   const index = new Map(newIds.map((id, frame) => [id, frame]))
@@ -151,6 +154,22 @@ export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: Frame
   if (isRecord((seed ?? hand).hands) || Object.keys(hands).length) result.hands = hands
   if (result.hands && sideUnknown.includes(true)) result.sideUnknown = sideUnknown
   else delete result.sideUnknown
+  return result
+}
+
+/** Cuts the drawn picture has beyond the 모형 take the bundle's hand; an empty hand on a cut the game had stays empty. */
+export function handOnNewCuts(hand: unknown, incoming: unknown, at: FrameAt, before: number): unknown {
+  if (!isRecord(hand) || !Array.isArray(hand.frames) || !isRecord(incoming) || !Array.isArray(incoming.frames)) return hand
+  const followed = new Set(Array.from({ length: before }, (_, frame) => at(frame)))
+  const fill = (track: unknown, from: unknown): unknown => Array.isArray(track) && Array.isArray(from)
+    ? track.map((frame: unknown, index) => frame === null && !followed.has(index) ? from[index] ?? null : frame) : track
+  const result: Record<string, unknown> = { ...hand, frames: fill(hand.frames, incoming.frames) }
+  if (!isRecord(hand.hands)) return result
+  const { hands, sideUnknown } = incoming, old = hand.sideUnknown
+  result.hands = Object.fromEntries(Object.entries(hand.hands).map(([side, track]) => [side, fill(track, isRecord(hands) ? hands[side] : null)]))
+  const unknown = hand.frames.map((frame: unknown, index) => frame === null && !followed.has(index)
+    ? hands === undefined || Array.isArray(sideUnknown) && sideUnknown[index] === true : Array.isArray(old) && old[index] === true)
+  if (unknown.includes(true)) result.sideUnknown = unknown
   return result
 }
 
