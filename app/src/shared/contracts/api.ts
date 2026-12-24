@@ -189,6 +189,8 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit?: boolean): Promise<RoomOpen>
   /** 게임 지도 「빈 방」 and 「복사」 (E1). `door`: the side a blank room's first exit is on. */
   makerRoomNew(gameId: string, from: { copy: string } | { door: 'left' | 'right' }): Promise<RoomCreated>
+  /** 기획판의 요청을 사람이 확인한 뒤: every missing room at once, then the doors between them. */
+  makePlannedRooms(request: import('../openRequest').NewRoomsRequest): Promise<import('../openRequest').PlannedRoomsResult>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
     confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims?: string[], wallRevision?: RoomSnapshot['wallRevision']): Promise<RoomSave>

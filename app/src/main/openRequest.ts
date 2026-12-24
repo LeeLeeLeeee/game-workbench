@@ -2,10 +2,11 @@ import { realpathSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { aixelEdition, aixelUuid } from './assets/aixelBundle'
 import type { GameEntry } from '../shared/contracts/shell'
-import { isFolder, isLine, newGameProblem, type NewGameRequest, type OpenDelivery } from '../shared/openRequest'
+import { isFolder, isLine, newGameProblem, newRoomsProblem, type NewGameRequest, type NewRoomsRequest, type OpenDelivery } from '../shared/openRequest'
 import { isRecord } from '../shared/validators'
 import { canonicalFolder } from './gameIdentity'
 import { mapRooms } from './maker/roomEditor'
+import { sortPlannedRooms } from './maker/plannedRooms'
 import { newGameFolderTaken } from './planned'
 
 interface ImportRequest {
@@ -17,7 +18,7 @@ interface ImportRequest {
 }
 
 interface OpenGameRequest { screen: 'game'; folder: string; room?: string }
-export type OpenRequest = ImportRequest | OpenGameRequest | NewGameRequest | { problem: string }
+export type OpenRequest = ImportRequest | OpenGameRequest | NewGameRequest | NewRoomsRequest | { problem: string }
 
 function parseImportRequest({ library, gameId, assetId, exportVersion }: Record<string, unknown>): ImportRequest | null {
   if (typeof library !== 'string' || !isAbsolute(library) || !aixelUuid(assetId) || !aixelEdition(exportVersion)) return null
@@ -36,6 +37,10 @@ export function parseOpenRequest(value: unknown): OpenRequest | null {
   if (!isRecord(value)) return null
   if (value.screen === 'aixel-import') return parseImportRequest(value)
   if (value.screen === 'game') return parseGameRequest(value)
+  if (value.screen === 'new-rooms') {
+    const problem = newRoomsProblem(value)
+    return problem === null ? value as unknown as NewRoomsRequest : { problem } // Checked by newRoomsProblem.
+  }
   if (value.screen !== 'new-game') return null
   const problem = newGameProblem(value)
   return problem === null ? value as unknown as NewGameRequest : { problem } // Checked by newGameProblem.
@@ -51,10 +56,15 @@ function realPath(path: string): string | null {
   try { return realpathSync(path) } catch { return null }
 }
 
-function resolveGame({ folder, room }: OpenGameRequest, games: GameEntry[]): OpenDelivery {
+export function listedGame(folder: string, games: GameEntry[]): GameEntry | { problem: string } {
   const canonical = canonicalFolder(folder)
-  const game = games.find(({ path }) => canonicalFolder(path) === canonical)
-  if (!game) return { problem: `Workbench 목록에 없는 게임입니다. 「게임 추가」로 먼저 넣으세요 · ${folder}` }
+  return games.find(({ path }) => canonicalFolder(path) === canonical)
+    ?? { problem: `Workbench 목록에 없는 게임입니다. 「게임 추가」로 먼저 넣으세요 · ${folder}` }
+}
+
+function resolveGame({ folder, room }: OpenGameRequest, games: GameEntry[]): OpenDelivery {
+  const game = listedGame(folder, games)
+  if ('problem' in game) return game
   if (room === undefined) return { screen: 'game', gameId: game.id }
   const found = mapRooms(game.path).find(({ name }) => name === room)
   return found ? { screen: 'game', gameId: game.id, room: { name: room, registered: found.inGame } }
@@ -65,6 +75,10 @@ export function resolveOpenRequest(request: OpenRequest, games: GameEntry[], cur
   if ('problem' in request) return request
   if (request.screen === 'new-game') return newGameFolderTaken(request.folder) ?? request
   if (request.screen === 'game') return resolveGame(request, games)
+  if (request.screen === 'new-rooms') {
+    const game = listedGame(request.folder, games)
+    return 'problem' in game ? game : sortPlannedRooms(game, request)
+  }
   const library = realPath(request.library)
   const candidates = library ? games.filter(game => game.aixelLibrary && realPath(game.aixelLibrary) === library) : []
   const game = request.gameId

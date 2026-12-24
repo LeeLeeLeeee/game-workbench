@@ -1078,7 +1078,7 @@ function freeRoomName(game: string, base: string): string {
 }
 
 /** 게임 지도 「빈 방」 (E1): a room of this size made without AI, saved as a working room. */
-export function createBlankRoom(game: string, format: Pick<MapSettings, 'view' | 'tileSize' | 'size'>, door: 'left' | 'right'): RoomCreated {
+export function createBlankRoom(game: string, format: Pick<MapSettings, 'view' | 'tileSize' | 'size'>, door: 'left' | 'right' | null, displayName = '새 방'): RoomCreated {
   try {
     const name = freeRoomName(game, 'room')
     const settings: MapSettings = { ...format, tilesets: [], props: [], description: '' }
@@ -1091,7 +1091,7 @@ export function createBlankRoom(game: string, format: Pick<MapSettings, 'view' |
       const placement = blankRoom(settings, tiles, door)
       const names = displayNames(game, files)
       createRoomWork(game, files, name, { ...settings, tilesets: placement.tilesets.map((link) => link.name) }, placement,
-        names.has('새 방') ? numberedRoomName('새 방', names) : '새 방')
+        names.has(displayName) ? numberedRoomName(displayName, names) : displayName)
       return { ok: true, room: name }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }

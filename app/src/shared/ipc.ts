@@ -122,6 +122,7 @@ export const IPC = {
   makerMapCompatibility: 'wb:maker-map-compatibility',
   makerRoomOpen: 'wb:maker-room-open',
   makerRoomNew: 'wb:maker-room-new',
+  makePlannedRooms: 'wb:make-planned-rooms',
   makerRoomCreate: 'wb:maker-room-create',
   makerRoomSave: 'wb:maker-room-save',
   makerRoomImportPicture: 'wb:maker-room-import-picture',
