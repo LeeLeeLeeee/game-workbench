@@ -103,7 +103,8 @@ type GroundDiagnostics = Omit<ReturnType<typeof renderRoomGround>, 'image'>
 type MotionFixture = NonNullable<ReturnType<typeof renderGroundMotion>>['motion']
 type PythonGround = [number[], MapV2['missingTilesets'], number, string, GroundDiagnostics?, [string, MotionFixture]?]
 
-function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (RoomTiles & { name?: string })[],
+/** A case may have its own `size`: rooms of several sizes in one Python run, since starting Python is most of the time. */
+function pythonGround(settings: MapSettings, cases: (Ground & { size?: [number, number] })[], sets: readonly (RoomTiles & { name?: string })[],
   materials: Readonly<Record<string, RoomImage>> = {}): PythonGround[] {
   const encode = (image: RoomImage) => ({ ...image, data: Buffer.from(image.data).toString('base64') })
   const encodeFrame = (frame: RoomTileFrame) => ({
@@ -131,13 +132,14 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (Ro
     'def draw(m):',
     '    diagnostics = {}',
     '    blocks = not any(p["id"] == "design-background" and p["layer"] == "back" for p in m.get("pictures", []))',
-    '    img, missing, junctions = render_ground(s, m["terrain"], m["terrains"], sets, m.get("seed", 1),',
+    '    here = {**s, "size": m.get("size", s["size"])}',
+    '    img, missing, junctions = render_ground(here, m["terrain"], m["terrains"], sets, m.get("seed", 1),',
     '        color_blocks=blocks, materials=materials, terrain_order=m.get("terrainOrder"), diagnostics=diagnostics,',
     '        heights=m.get("heights"), stairs=m.get("stairs", []))',
     '    result = [list(img.size), missing, junctions, raw(img)]',
     '    if "terrainOrder" not in m: return result',
     '    result.append(diagnostics)',
-    '    motion = render_ground_motion(s, m, sets, materials=materials, color_blocks=blocks)',
+    '    motion = render_ground_motion(here, m, sets, materials=materials, color_blocks=blocks)',
     '    if motion: result.append([raw(motion[0]), motion[1]])',
     '    return result',
     'print(json.dumps([draw(m) for m in maps]))'
@@ -1127,8 +1129,9 @@ it('matches Python and keeps every layered 47-tile room seamless across random r
     const settings = (room: Ground) => ({ ...source.settings, size: [room.terrain[0].length, room.terrain.length] as [number, number] })
     expect(new Set(rooms.map((room) => settings(room).size.join())).size).toBeGreaterThan(1)
     let layeredWithAllTerrains = false
+    const python = pythonGround(source.settings, rooms.map((room) => ({ ...room, size: settings(room).size })), source.sets)
     rooms.forEach((room, index) => {
-      const [expected] = pythonGround(settings(room), [room], source.sets)
+      const expected = python[index]
       const { image, ...diagnostics } = renderRoomGround(settings(room), room, source.sets)
       expect(diagnostics, `${source.name} #${index}`).toEqual(expected[4])
       expect(Buffer.from(image.data).toString('base64'), `${source.name} #${index}`).toBe(expected[3])
