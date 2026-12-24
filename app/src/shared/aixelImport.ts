@@ -206,7 +206,17 @@ export interface AixelMotionPair {
    * Same index = same frame (bundle v1 has no frame ids; they come in M4). null when the core cannot tell.
    */
   frameMap: (number | null)[] | null
+  /** The game's sheet is a 모형 (W201). */
+  gameModel?: true
+  /** The bundle's sheet is a 모형. */
+  bundleModel?: true
+  /** gameModel only: skill values whose cuts stay but start or end at another time in the new sheet, in ms from the start. */
+  times?: { label: string; game: [number, number]; bundle: [number, number] }[]
+  /** gameModel only: the frame or foot row changed under a hand or a skill set in the game. */
+  reshaped?: { game: AixelSheetShape; bundle: AixelSheetShape }
 }
+
+export interface AixelSheetShape { width: number; height: number; groundY: number | null }
 
 /** A game-owned value that points at frames of a motion. Frames are 0-based, inclusive. */
 export interface AixelFrameValue {
@@ -266,6 +276,8 @@ export type AixelImportChoice =
       motionId: string
       gameName: string
       uses: AixelMotionUse[]
+      /** A 모형: aixel's ordinary bundles carry drawn pictures only, so it stays unless deleting is picked. */
+      model?: true
     }
   /** A separate direction picture installed before is gone from the bundle. */
   | { kind: 'removed-direction'; id: string; gameName: string; direction: DirectionId; path: string }
@@ -342,7 +354,7 @@ export interface AixelImportPlan {
   bundleSummary: {
     base: AixelImageRef | null
     /** A character bundle's motions carry their sheet and play times (M53 재생 before install). */
-    motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; durations?: number[] }[]
+    motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; durations?: number[]; model?: true }[]
     colors: number
     detail?: string
     gameConnection?: string

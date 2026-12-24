@@ -7,7 +7,8 @@ import { parseMotionLayout } from './layout'
 export const fileHash = (bytes: Buffer | null) => bytes === null ? null : sha256(bytes)
 
 export const motionProductionFields = [
-  'frameWidth', 'frameHeight', 'frameCount', 'durations', 'loop', 'hand', 'frameIntents', 'keyPoses', 'of', 'dir'
+  'frameWidth', 'frameHeight', 'frameCount', 'durations', 'loop', 'hand', 'frameIntents', 'keyPoses', 'of', 'dir',
+  'pictureSource'
 ]
 
 type AixelLayout = Record<string, unknown> & { motions: Record<string, Record<string, unknown>> }
@@ -47,10 +48,12 @@ export type FrameAt = (frame: number) => number | null
 
 /**
  * Matches the game's frames to the new sheet. When the last install and the new bundle both name their cuts (bundle v2)
- * and the game still has the cuts it got, a frame follows its cut ID; otherwise frames keep their position.
+ * and the game still has the cuts it got, a frame follows its cut ID; otherwise frames keep their position, except where
+ * a 모형 is on either side (`model`): its cuts only match by ID, never by a number that happens to be the same.
  */
-export function frameMapping(count: number | null, after: number, oldIds?: readonly string[], newIds?: readonly string[] | null) {
+export function frameMapping(count: number | null, after: number, oldIds?: readonly string[], newIds?: readonly string[] | null, model = false) {
   if (!oldIds || !newIds || count !== oldIds.length) {
+    if (model) return { byId: true, at: (() => null) satisfies FrameAt }
     return { byId: false, at: ((frame: number) => frame < after ? frame : null) satisfies FrameAt }
   }
   const index = new Map(newIds.map((id, frame) => [id, frame]))

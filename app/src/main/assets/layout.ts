@@ -174,6 +174,7 @@ export function parseMotionLayout(name: string, value: unknown) {
     ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
     ...(typeof value.of === 'string' && value.of.trim() && value.of !== name && isDirectionId(value.dir) ? { of: value.of, dir: value.dir } : {}),
     ...(value.loop === undefined ? {} : { loop: value.loop }),
+    ...(value.pictureSource === 'model' ? { pictureSource: 'model' as const } : {}),
     ...(notes === undefined ? {} : { frameIntents: notes }),
     ...(poses === undefined ? {} : { keyPoses: poses }) }
 }

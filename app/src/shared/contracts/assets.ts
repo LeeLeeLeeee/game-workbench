@@ -67,6 +67,8 @@ export interface SheetLayout {
   keyPoses?: KeyPoseLayout
   of?: string
   dir?: DirectionId
+  /** 'model': aixel sent its 모형 (W201), not a drawn picture yet. Absent for a picture. */
+  pictureSource?: 'model'
 }
 
 export const ASSET_ROLES = {

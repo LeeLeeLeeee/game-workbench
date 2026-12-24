@@ -115,7 +115,9 @@ function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'charac
   if (paletteIssue) throw new Error('게임 팔레트를 확인하세요. ' + paletteIssue)
   if (!palette) return
   const allowed = new Set(palette.map(color => Number.parseInt(color.slice(1), 16)))
+  const models = new Set(Array.from(bundle.motions.values()).filter(({ motion }) => motion.pictureSource).map(({ path }) => path))
   for (const [path, bytes] of bundle.inputs) {
+    if (models.has(path)) continue
     const { data } = readImage(bytes, path)
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] === 0) continue
@@ -246,6 +248,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
         if (validAnswer(choice, submitted[choice.id])) answers[choice.id] = submitted[choice.id]
         else if (choice.kind === 'item-made-for' && submitted[choice.id] === undefined) answers[choice.id] = { kind: 'item-made-for', pick: 'keep-game' }
         else if (choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion) && submitted[choice.id] === undefined) answers[choice.id] = { kind: 'file', pick: 'keep-game' }
+        else if (choice.kind === 'removed-motion' && choice.model && submitted[choice.id] === undefined) answers[choice.id] = { kind: 'removed-motion', pick: 'keep' }
         else missing.push(choice.id)
       }
       if (missing.length) return { status: 'needs-choices', missing, why: '가져오기에 필요한 선택을 마쳐 주세요.' }
@@ -277,7 +280,7 @@ export function importAixelBundle(folder: string, game: string, checkpoint?: (po
   const plan = planAixelImport(folder, game)
   if (plan.status === 'blocked') throw new Error(plan.why ?? '묶음을 읽을 수 없습니다.')
   for (const note of plan.notes ?? []) console.warn(note)
-  if (plan.choices.some(choice => choice.kind !== 'item-made-for' && !(choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion)))) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
+  if (plan.choices.some(choice => choice.kind !== 'item-made-for' && !(choice.kind === 'removed-motion' && choice.model) && !(choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion)))) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
   const result = apply(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, answers: {}, gameValues: plan.suggested ?? undefined }, checkpoint)
   if ('why' in result) throw new Error(result.why)
   const { status, dir } = result

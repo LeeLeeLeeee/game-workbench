@@ -26,7 +26,7 @@ import {
   readAixelLayout, renameReactionMotions, sameHand, widenHand
 } from './aixelMerge'
 import { isGroundY, readDirections } from './layout'
-import { lostSkillFrames, readAixelSkills } from './aixelSkills'
+import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
   OUTPUT_CONTRACT_VERSION, readImage, registrationBytes, registrationJson, registrationPath, safeRegistrationPath
@@ -48,6 +48,7 @@ function cutTimes(value: unknown, count: number | null): number[] | undefined {
 
 const frameCount = (motion: Record<string, unknown> | undefined) =>
   typeof motion?.frameCount === 'number' && Number.isSafeInteger(motion.frameCount) && motion.frameCount > 0 ? motion.frameCount : null
+const isModel = (motion: Record<string, unknown> | undefined) => motion?.pictureSource === 'model'
 const handFrameId = (motionId: string, frame: number) => 'hand-frame:' + motionId + ':' + frame
 
 /** The 사람 기준 키 aixel saved with the character's request: it stays when the game profile moves to a later edition. */
@@ -225,23 +226,41 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       // The single basis picture keeps its game references even if its document was recreated.
       const singleBasis = name === '기준그림' && count === 1 && after === 1
       const oldCutIds = oldName && !singleBasis ? previous?.oldCutIds?.get(oldName) : undefined
-      const mapping = frameMapping(count, after, oldCutIds, next.cutIds)
+      const gameModel = isModel(local), bundleModel = isModel(next.motion)
+      const mapping = frameMapping(count, after, oldCutIds, next.cutIds, local !== undefined && (gameModel || bundleModel))
       const before = oldName ? oldLayout?.[oldName] : undefined
       const row = file(next.path, oldPath, oldName ?? name, count, after, frameCount(isRecord(before) ? before : undefined) ?? count)
-      motions.push({
+      const pair: AixelMotionPair = {
         motionId: next.id, gameName: oldName ?? null, bundleName: name, gameFrames: count, bundleFrames: after,
         ...(gameDurations && { gameDurations }),
         state: oldName === undefined ? 'new' : oldName !== name ? 'renamed' :
           row.state === 'unchanged' && JSON.stringify(local?.durations) === JSON.stringify(next.motion.durations) &&
             local?.loop === next.motion.loop ? 'same' : 'changed',
-        frameMap: count === null ? null : Array.from({ length: count }, (_, index) => mapping.at(index))
-      })
+        frameMap: count === null ? null : Array.from({ length: count }, (_, index) => mapping.at(index)),
+        ...(gameModel && { gameModel }), ...(bundleModel && { bundleModel })
+      }
+      motions.push(pair)
       if (!oldName) continue
       const layoutChanged = baseFiles.get('asset.json') !== fileHash(readAsset('asset.json'))
       const oldHand = previousHand(oldName)
       const localHandChanged = oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
+      const usedBy = skills.filter(skill => skill.motion === oldName)
+      if (gameModel) {
+        if (gameDurations && next.motion.durations) {
+          const times = usedBy.flatMap(skill => movedSkillTimes(skill, mapping.at, gameDurations, next.motion.durations!))
+          if (times.length) pair.times = times
+        }
+        const shape = (motion: Record<string, unknown> | undefined) => ({ width: Number(motion?.frameWidth), height: Number(motion?.frameHeight),
+          groundY: typeof motion?.directionGroundY === 'number' ? motion.directionGroundY : null })
+        const game = shape(local), incoming = shape(next.motion)
+        // The same columns added on both sides move the hand and the picture's middle together.
+        if ((usedBy.length || localHandChanged) &&
+            (game.height !== incoming.height || game.groundY !== incoming.groundY || (incoming.width - game.width) % 2 !== 0)) {
+          pair.reshaped = { game, bundle: incoming }
+        }
+      }
       const hurtboxes = areBodyBoxes(local?.hurtboxes) ? [] : lostHurtboxes(local, mapping.at)
-      const references = skills.filter(skill => skill.motion === oldName)
+      const references = usedBy
         .map(skill => ({ path: skill.path, frames: lostSkillFrames(skill, mapping, after) }))
       frameMoves.set(next.id, { mapping, skills: references })
       // A hand position the game set on a cut that is gone is asked about like the other values.
@@ -275,7 +294,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       if (motions.some(pair => pair.motionId === id)) continue
       const count = frameCount(current?.motions[name])
       file(name + '.png', name + '.png', name, count, null)
-      motions.push({ motionId: id, state: 'removed', gameName: name, bundleName: null, gameFrames: count, bundleFrames: null, frameMap: null })
+      motions.push({ motionId: id, state: 'removed', gameName: name, bundleName: null, gameFrames: count, bundleFrames: null, frameMap: null,
+        ...(isModel(current?.motions[name]) && { gameModel: true }) })
       const uses = skills.filter(skill => skill.motion === name).map(skill => ({ file: skill.path, label: '스킬 · ' + skill.name }))
       if (isRecord(current?.reactions)) {
         for (const [key, motion] of Object.entries(current.reactions)) {
@@ -284,7 +304,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
       pinned ??= pinnedRoomPictures(game, gameAsset, read)
       uses.push(...(pinned.get('res://' + dir + '/' + name + '.png') ?? []))
-      choices.push({ kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: name, uses })
+      choices.push({ kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: name, uses, ...(isModel(current?.motions[name]) && { model: true }) })
     }
     const oldDirections = readDirections(previous?.oldLayout?.directions)
     for (const direction of oldDirections?.drawn ?? []) {
@@ -313,7 +333,9 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       // A sheet kept on a previous update is now game-owned, but still indexed in the game layout.
       const names = [...Object.keys(current.motions), ...oldMotions.keys(), ...(oldDirections?.drawn ?? []).map(directionName)]
       const installedSheets = new Set(names.map(name => name + '.png'))
-      const remaining = files.filter(row => row.game && installedSheets.has(row.path) && !incomingSheets.has(row.path))
+      const remaining = files.filter(row => row.game && installedSheets.has(row.path) && !incomingSheets.has(row.path) &&
+        // A 모형 is drawn over later; until then it stays without the shadow.
+        !(row.motion && isModel(current.motions[row.motion])))
       checkShadowReplacement(remaining, motions)
     }
     files.unshift({ path: 'asset.json', state: comparison(baseFiles.get('asset.json') ?? null, fileHash(readAsset('asset.json')),
@@ -448,7 +470,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
         const { path, motion } = bundle.motions.get(name)!
         return { name, frames: motion.frameCount, ...(motion.of ? { of: motion.of } : {}),
           sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
-          ...(motion.durations ? { durations: motion.durations } : {}) }
+          ...(motion.durations ? { durations: motion.durations } : {}), ...(isModel(motion) && { model: true as const }) }
       }),
       gameConnection: gameConnection(gameMotions, bundle.directions, motionNames, camera === 'side'),
       ...(!prior && heightGroundY !== undefined ? { bodyHeight: height } : {}),
@@ -497,6 +519,9 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   const motionRefs: Record<string, { motionId: string }> = Object.create(null)
   // The cut IDs of the sheets the game now has: a kept game sheet keeps the IDs it was installed with.
   const cutIds: Record<string, string[]> = Object.create(null)
+  // What aixel last sent for a 모형 this bundle leaves out, so its picture is still compared with it later.
+  const modelFiles: Record<string, string> = {}
+  const modelHands: Record<string, unknown> = {}
   const keepCuts = (from: string, to: string) => {
     const ids = previous?.oldCutIds?.get(from)
     if (ids && frameCount(current?.motions[from]) === ids.length) cutIds[to] = ids
@@ -545,6 +570,14 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       } else {
         kept.push(gameName + ' 동작을 남겼습니다.')
         keepCuts(gameName, gameName)
+        // aixel sends the drawn picture under the same ID.
+        if (isModel(old)) {
+          motionRefs[gameName] = { motionId }
+          install(gameName + '.png', readAsset(gameName + '.png'))
+          const sent = previous?.oldBundle?.get(gameName + '.png')
+          if (sent) modelFiles[gameName + '.png'] = sent
+          modelHands[gameName] = previousHand(gameName)?.value ?? null
+        }
       }
       continue
     }
@@ -578,6 +611,10 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const groundY = useLocal && (row.state !== 'unchanged' || !sameLayout) ? old?.directionGroundY : bundleGroundY
     delete updated.directionGroundY
     if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.directionGroundY = groundY
+    if (keepLayout || useLocal && row.state !== 'unchanged') {
+      delete updated.pictureSource
+      if (isModel(old)) updated.pictureSource = 'model'
+    }
     delete updated.partRig
     delete updated.partRigSheetSha256
     if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&
@@ -631,7 +668,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     else if (useLocal && gameName) keepCuts(gameName, bundleName)
     install(path, useLocal ? localBytes : incomingBytes)
     if (useLocal && row.state !== 'unchanged') kept.push(bundleName + ' 동작의 게임 그림')
-    else if (row.state !== 'unchanged') received.push(bundleName + ' 동작의 그림')
+    else if (row.state !== 'unchanged') received.push(bundleName + (isModel(motion) ? ' 동작의 모형' : isModel(old) ? ' 동작의 모형을 그림으로 바꿨습니다.' : ' 동작의 그림'))
   }
   const retainedDirections = new Set<DirectionId>()
   function indexDirection(direction: DirectionId, bytes: Buffer | null, source: 'game' | 'bundle', bundleGroundY?: number) {
@@ -728,8 +765,8 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset, kind: 'character', dir,
     at: previous?.record.at ?? migrated?.migratedAt ?? at, updatedAt: at, revision: (previous?.record.revision ?? 0) + 1,
     transactionId: randomUUID(), sourceId, registrationId: id, source, bundleHash: bundle.hash,
-    files, aixelMotions: motionRefs, aixelLayout: layout, aixelBundleFiles: bundle.hashes, assetJsonFields: [],
-    aixelBundleHands: Object.fromEntries([...bundle.motions].map(([name, { motion }]) => [name, motion.hand ?? null])),
+    files, aixelMotions: motionRefs, aixelLayout: layout, aixelBundleFiles: { ...modelFiles, ...bundle.hashes }, assetJsonFields: [],
+    aixelBundleHands: { ...modelHands, ...Object.fromEntries([...bundle.motions].map(([name, { motion }]) => [name, motion.hand ?? null])) },
     ...(previous?.record.aixelMigration || migrated ? { aixelMigration: true as const } : {}),
     ...(bundle.cutIds ? { aixelBundleCutIds: bundle.cutIds } : {}),
     ...(Object.keys(cutIds).length ? { aixelCutIds: cutIds } : {}),
