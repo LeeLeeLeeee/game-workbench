@@ -39,6 +39,7 @@ import type { MotionSound } from '../motionSounds'
 import type { DroppedSound, SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
 import type { HeldWeapons, ItemCombat, MotionHand } from '../weapon'
+import type { LiveGameOf, LiveGameView } from '../liveGameView'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
 import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, RoomsPlay, StyleRefOption, PlayerChangeRequest, PlayerChangeResult } from './maker'
@@ -78,6 +79,8 @@ export interface ConfigApi {
   /** `godot --path <game> -e [resPath]`. */
   openGodotEditor(gameId: string, resPath?: string): Promise<ActionResult>
   playGodotScene(gameId: string, scene: string): Promise<ActionResult>
+  /** What the game window playGodotScene opened plays with; null while none is open. Changes come as scope `liveGame`. */
+  liveGame(gameId: string, of: LiveGameOf): Promise<LiveGameView | null>
   /** Reveal an absolute path, or a path relative to the game folder, in Finder. */
   revealInFinder(gameId: string, relPath: string): Promise<void>
   /** Asks where to save it. False when nothing was picked. */

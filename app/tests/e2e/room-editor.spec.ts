@@ -412,17 +412,17 @@ test('Godot launches the room directly and replaces its previous preview on retr
   const scene = /^res:\/\/.*\.tscn$/
   try {
     await roomButton('Godot에서 해 보기').click()
-    await expect.poll(() => lines().slice(1)).toEqual(['--path', game, '--scene', expect.stringMatching(scene)])
+    await expect.poll(() => lines().slice(1)).toEqual(['--path', game, '--scene', expect.stringMatching(scene), '--', '--workbench-live'])
     const first = Number(lines()[0])
     await roomButton('Godot에서 해 보기').click()
-    await expect.poll(() => lines().slice(6)).toEqual(['--path', game, '--scene', lines()[4]])
-    expect(Number(lines()[5])).not.toBe(first)
+    await expect.poll(() => lines().slice(8)).toEqual(['--path', game, '--scene', lines()[4], '--', '--workbench-live'])
+    expect(Number(lines()[7])).not.toBe(first)
     await expect.poll(() => {
       try { process.kill(first, 0); return true } catch { return false }
     }).toBe(false)
   } finally {
     const commands = lines()
-    for (const pid of [Number(commands[0]), Number(commands[5])]) {
+    for (const pid of [Number(commands[0]), Number(commands[7])]) {
       if (!(pid > 0)) continue
       try { process.kill(pid, 'SIGTERM') } catch { /* The preview has already exited. */ }
     }

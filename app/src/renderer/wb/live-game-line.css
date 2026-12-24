@@ -1,0 +1,6 @@
+.live-game-line { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 20px; border-bottom: 1px solid var(--graphite); background: #14181d; color: var(--pearl); font-size: 13px; }
+.live-game-line i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #7ee0a8; }
+.live-game-line b { flex: none; color: var(--white); }
+.live-game-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-game-line:is([data-state='old'], [data-state='reopen']) i { background: #ffd35c; }
+.live-game-line[data-state='failed'] i { background: #ff6b5c; }

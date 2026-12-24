@@ -11,6 +11,7 @@ import { DEFAULT_TILE_SIZE, isCharacter } from '../../../shared/maker/kinds'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
 import { WEAPON_POSES, editHand, handFrames, placeHand, type HandFrame, type MotionHand, type WeaponPoint, type WeaponPose } from '../../../shared/weapon'
 import { errorText, isEditableTarget } from '../../input'
+import { LiveGameLine } from '../../wb/LiveGameLine'
 import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
 import { controlTarget } from '../../ui/decisionKeys'
 import { Button, Icon, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp } from '../../ui'
@@ -906,6 +907,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             aixel에서 가져오기{arrived && <span className="cs-arrived" role="img" aria-label={`새로 온 그림 ${arrived.length}개`}>{arrived.length}</span>}</Button>}
         </> : onMigration && <Button onClick={onMigration}>aixel로 옮기기</Button>}
       </>} />
+    <LiveGameLine gameId={gameId} of={{ character: character.name }} />
     {save.game?.codeStart && <div className="cs-notice"><span role="status">이 게임은 코드가 정합니다. 여기서 정한 값은 게임에 나오지 않을 수 있습니다.</span><GameCodeHandoff gameId={gameId} /></div>}
     {problem && <div className="cs-notice" role="alert">{problem}</div>}
     {isMissing && <div className="cs-notice" role="alert"><span>「{settings.weapon}」 무기가 이 게임에 없습니다. 게임에서는 빈손으로 나옵니다.</span><Button onClick={() => void unequip()}>빈손으로 두기</Button></div>}

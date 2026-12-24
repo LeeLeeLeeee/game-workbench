@@ -35,6 +35,7 @@ export const IPC = {
   setGameGenre: 'wb:set-game-genre',
   openGodotEditor: 'wb:open-godot-editor',
   playGodotScene: 'wb:play-godot-scene',
+  liveGame: 'wb:live-game',
   revealInFinder: 'wb:reveal-in-finder',
   saveGif: 'wb:save-gif',
   revealAddon: 'wb:reveal-addon',
