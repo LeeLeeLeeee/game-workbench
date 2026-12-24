@@ -44,8 +44,8 @@ export const testSkill = (id: string, character: string, changes: { kind?: strin
   }
 }
 
-/** Builds the game in a temporary folder, runs tests/fixtures/<script> in it, and expects `<ok>` and no FAILED line. */
-export async function playTestGame(godot: string, game: TestGame, script: string, ok: string): Promise<string> {
+/** Builds the game in a temporary folder, runs tests/fixtures/<script> in it (`args` come last on the command line), and expects `<ok>` and no FAILED line. */
+export async function playTestGame(godot: string, game: TestGame, script: string, ok: string, args: string[] = []): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'wb-character-game-'))
   const { write, png } = projectFiles(root)
   try {
@@ -99,7 +99,7 @@ export async function playTestGame(godot: string, game: TestGame, script: string
       ].join('\n'))
     }
     const output = await new Promise<string>((done) => {
-      const run = spawn(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--quit-after', '20000', '--script', 'res://test.gd'], { timeout: 60_000 })
+      const run = spawn(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--quit-after', '20000', '--script', 'res://test.gd', ...args], { timeout: 60_000 })
       let text = ''
       for (const stream of [run.stdout, run.stderr]) stream.on('data', (data) => { text += data })
       run.on('close', () => done(text))

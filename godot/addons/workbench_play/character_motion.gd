@@ -1,6 +1,7 @@
 extends Node
 ## Picture-only connection to the game's movement, attack, hit and defeat events.
 
+const Assets = preload("assets.gd")
 const Directions = preload("directions.gd")
 const Status = preload("status.gd")
 const Stride = preload("stride.gd")
@@ -528,4 +529,4 @@ static func _read(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	var json := JSON.new()
-	return json.data if json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary else {}
+	return json.data if json.parse(Assets.text(path)) == OK and json.data is Dictionary else {}
