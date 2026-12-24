@@ -15,7 +15,7 @@ const isDown = (spans: number[][], frame: number, fps: number): boolean =>
 
 function world(jump: CharacterJump | undefined, speed = 160): StageWorld {
   const fighter = (tag: FighterTag): StageFighter => ({ tag, settings: { speed, jump }, stats: fighterStats(tag, { speed }), skills: [], motions: [],
-    rules: arenaRules('side', DEFAULT_SCENE), strides: false, lengths: { land: 0, settle: 0, hit: 0, defeat: 0 } })
+    rules: arenaRules('side', DEFAULT_SCENE), strides: false, lengths: { land: 0, settle: 0, fell: 0, hit: 0, defeat: 0 } })
   return { view: 'side', tile: TILE, width: 960, hero: stageBody(fighter('player'), 200, 1), enemy: stageBody(fighter('enemy'), 900, -1), awake: false, still: true }
 }
 

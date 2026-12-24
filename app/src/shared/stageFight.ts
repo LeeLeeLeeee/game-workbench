@@ -32,8 +32,8 @@ export interface StageFighter {
   rules: ArenaRules
   /** Its walk goes by how far it walks (stride.ts), so a hero takes a moment to reach its speed. */
   strides: boolean
-  /** How long its own pictures of landing, being hit and falling take; 0 without one. `settle`: the last cut of a jump that stands. */
-  lengths: { land: number; settle: number; hit: number; defeat: number }
+  /** How long its own pictures of landing, being hit and falling take; 0 without one. `settle`: the last cut of a jump that stands, `fell`: that of the picture it falls off a ledge with. */
+  lengths: { land: number; settle: number; fell: number; hit: number; defeat: number }
 }
 
 /** `auto` goes by itself, beside whatever the keys do. */
@@ -217,13 +217,13 @@ function stepJump(world: StageWorld, input: StageInput): void {
   hero.floored = met === 'floor'
   if (ground && isLost(ground, tile, hero)) Object.assign(hero, { x: hero.home, y: 0, vx: 0, vy: 0, floored: true, askedMs: Infinity })
   if (!hero.floored) {
-    if (hero.event?.kind === 'land' || hero.event?.kind === 'settle') hero.event = null
+    if (hero.event && ['land', 'settle', 'fell'].includes(hero.event.kind)) hero.event = null
     return
   }
   startWalk(hero)
-  const { land, settle } = hero.fighter.lengths
-  if (!hero.event && land > 0) hero.event = { kind: 'land', ms: 0 }
-  else if (!hero.event && settle > 0 && !hero.moving) hero.event = { kind: 'settle', ms: 0 }
+  const { lengths } = hero.fighter, stands = hero.jumped ? 'settle' : 'fell'
+  if (!hero.event && lengths.land > 0) hero.event = { kind: 'land', ms: 0 }
+  else if (!hero.event && lengths[stands] > 0 && !hero.moving) hero.event = { kind: stands, ms: 0 }
 }
 
 function dropFlat(hero: StageBody, distance: number): 'floor' | null {
@@ -250,7 +250,7 @@ function stepHero(world: StageWorld, input: StageInput): void {
   if (!input.dx && !hero.vx) hero.moving = false
   else if (floored) walk(hero, hero.facing !== before, Math.max(0, (hero.x - from) * hero.facing))
   else hero.moving = true
-  if (hero.event?.kind === 'settle' && hero.moving) hero.event = null
+  if ((hero.event?.kind === 'settle' || hero.event?.kind === 'fell') && hero.moving) hero.event = null
   if (world.view === 'side') stepJump(world, input)
   const free = !held(world.enemy)
   if (input.skill && free) castSkill(world, hero, input.skill)

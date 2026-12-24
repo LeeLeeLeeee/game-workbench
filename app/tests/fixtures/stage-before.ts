@@ -23,7 +23,7 @@ export function trace(run: Run, body: typeof stageBody, step: typeof stepStage):
   const motions = ['공격', '구르기'].map((name) => ({ name, fps: 10, sheet: { frameCount: 4 }, durations: [100, 100, 100, 100] })) satisfies StageMotion[]
   const skills = (who: string): SkillFile[] => [{ ...skillFromMotion(who, motions[0], 'side'), id: 'hit' }, { ...skillFromMotion(who, motions[1], 'side'), id: 'roll' }]
   const fighter = (tag: FighterTag, settings: CharacterSettings): StageFighter => ({ tag, settings, stats: fighterStats(tag, settings), skills: skills(tag), motions,
-    rules: arenaRules(run.view, DEFAULT_SCENE), strides: run.strides, lengths: { land: run.land, settle: run.settle, hit: 150, defeat: 300 } })
+    rules: arenaRules(run.view, DEFAULT_SCENE), strides: run.strides, lengths: { land: run.land, settle: run.settle, fell: 0, hit: 150, defeat: 300 } })
   const at: StageWorld = { view: run.view, tile: 32, width: 2000, hero: body(fighter('player', run.settings), 500, 1), enemy: body(fighter('enemy', {}), 500 + run.gap, -1),
     awake: run.gap < 500, still: false }
   const rows: (number | string)[][] = []
