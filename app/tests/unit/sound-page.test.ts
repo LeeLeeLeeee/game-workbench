@@ -33,7 +33,7 @@ const playButton = (): Node => nodes().find((node) => node.props['aria-label'] =
 const playMark = (): Node | undefined => nodes().find((node) => node.props.className === 'sound-at')
 
 const sound = { version: 1, id: 'sound-1', name: '타격', file: 'source.ogg', loop: true }
-const analysis = { durationMs: 800, sampleRate: 48000, channels: 1, leadingMs: 0, peakDb: -6, waveform: [0.5, 0.4], silent: false, late: false, hot: false }
+const analysis = { durationMs: 800, channels: 1, leadingMs: 0, peakDb: -6, waveform: [0.5, 0.4], silent: false, late: false, hot: false }
 const loaded = (buffer: object) => new Map([['sound-1', { detail: { id: 'sound-1', dir: '', sound, audio: 'data:', audios: ['data:'], problem: null }, buffer, analysis, problem: null }]])
 
 beforeEach(() => {

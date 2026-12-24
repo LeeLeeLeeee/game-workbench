@@ -3,6 +3,7 @@ import { SoundAudio } from '../../src/renderer/assets/sound/useSoundAudio'
 import { Playhead } from '../../src/renderer/gym/playback'
 import type { SoundDetail } from '../../src/shared/sounds'
 import type { SoundWindow } from '../../src/shared/playAssets'
+import { wav } from '../fixtures/wav'
 
 const detail: SoundDetail = { id: 'sound-1', dir: 'assets/sounds/sound-1', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: 'data:audio/wav;base64,AAAA', audios: ['data:audio/wav;base64,AAAA'], problem: null }
 const windows: SoundWindow[] = [{ index: 0, t0: 0, ref: { sound: 'sound-1', at: 'start', frame: 0, when: 'always', volume: 60 } }]
@@ -43,6 +44,17 @@ describe('attached sound playback', () => {
     expect(audio.isPlaying()).toBe(true)
     audio.stop()
     expect(audio.isPlaying()).toBe(false)
+  })
+
+  it('keeps the Hz of each file, not of what it was decoded to', async () => {
+    const { audio, context } = setup()
+    const url = `data:audio/wav;base64,${wav(0.1).toString('base64')}`
+    // As in the browser, decoding empties the bytes it is given.
+    const decode = context.decodeAudioData.getMockImplementation()!
+    context.decodeAudioData.mockImplementation(async (bytes: ArrayBuffer) => { structuredClone(bytes, { transfer: [bytes] }); return decode(bytes) as unknown })
+    await audio.load(['sound-1'], async () => ({ ...detail, audio: url, audios: [url, detail.audios[0]] }))
+    expect(audio.items.get('sound-1')?.takes.map(({ rate }) => rate)).toEqual([22050, null])
+    expect(audio.items.get('sound-1')?.rate).toBe(22050)
   })
 
   it('keeps the current detail mounted while reloading it, and removes unrelated sounds', async () => {

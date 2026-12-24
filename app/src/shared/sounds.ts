@@ -77,7 +77,6 @@ export function parseSound(value: unknown): Parsed<SoundFile> {
 
 export interface SoundAnalysis {
   durationMs: number
-  sampleRate: number
   channels: number
   peak: number
   peakDb: number | null
@@ -86,6 +85,24 @@ export interface SoundAnalysis {
   late: boolean
   hot: boolean
   waveform: number[]
+}
+
+/** The Hz a WAV or an OGG (Vorbis) says it has; null when it cannot be read. A decoded buffer has the speaker's instead. */
+export function soundRate(bytes: Uint8Array): number | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const says = (at: number, text: string): boolean => at + text.length <= bytes.length && [...text].every((c, i) => bytes[at + i] === c.charCodeAt(0))
+  const rate = (at: number): number | null => at + 4 <= bytes.length ? view.getUint32(at, true) || null : null
+  if (says(0, 'OggS') && bytes.length > 26) {
+    const packet = 27 + bytes[26]
+    return says(packet, '\x01vorbis') ? rate(packet + 12) : null
+  }
+  if (!says(0, 'RIFF') || !says(8, 'WAVE')) return null
+  let at = 12
+  while (at + 8 <= bytes.length && !says(at, 'fmt ')) {
+    const size = view.getUint32(at + 4, true)
+    at += 8 + size + size % 2
+  }
+  return says(at, 'fmt ') ? rate(at + 12) : null
 }
 
 /** PCM analysis only; the original samples are never changed. Peaks include every channel. */
@@ -107,7 +124,7 @@ export function analyzePcm(channels: readonly Float32Array[], sampleRate: number
   }
   const rate = sampleRate > 0 ? sampleRate : 1
   const leadingMs = first / rate * 1000
-  return { durationMs: length / rate * 1000, sampleRate, channels: channels.length, peak,
+  return { durationMs: length / rate * 1000, channels: channels.length, peak,
     peakDb: peak > 0 ? 20 * Math.log10(peak) : null, leadingMs, silent: peak <= threshold,
     late: first < length && leadingMs > 30, hot: peak >= Math.pow(10, -1 / 20), waveform }
 }

@@ -54,6 +54,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
   const [chosen, setChosen] = useState(0)
   const takes = item?.takes ?? [], file = Math.min(chosen, Math.max(0, takes.length - 1))
   const analysis = takes[file]?.analysis ?? item?.analysis
+  const rate = (takes[file] ?? item)?.rate
   const [steps, setSteps] = useState<{ past: SoundStep[]; future: SoundStep[] }>({ past: [], future: [] })
   const [name, setName] = useState('')
   const [loop, setLoop] = useState(false)
@@ -115,7 +116,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
   const format = sound && soundSources(sound)[file]?.endsWith('.ogg') ? 'OGG' : 'WAV'
   const facts = analysis ? [
     ['길이', `${duration.toFixed(2)}초`],
-    ['형식', `${format} · ${analysis.sampleRate.toLocaleString()} Hz · ${analysis.channels}채널`],
+    ['형식', [format, rate ? `${rate.toLocaleString()} Hz` : '', `${analysis.channels}채널`].filter(Boolean).join(' · ')],
     ['앞 무음', `${Math.round(analysis.leadingMs)} ms`],
     ['최대 크기', analysis.peakDb === null ? '무음' : `${analysis.peakDb.toFixed(1)} dBFS`]
   ] : []
