@@ -5,6 +5,7 @@ extends Node
 ## room_preview.gd makes one when the room has a hero and calls setup(). A fight calls hit(damage) once per hit it lands
 ## on the hero (side_fight.gd passes the hit's damage, hpBefore − hpAfter from combat.gd) and can listen to fell.
 
+const Assets = preload("assets.gd")
 const RoomLinks = preload("room_links.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const CharacterSettings = preload("character_settings.gd")
@@ -176,18 +177,21 @@ func _open(path: String) -> void:
 		push_warning("Cannot start the room again: no scene file")
 		return
 	_restarting = true
-	_swap.call_deferred(load(path) as PackedScene)
+	swap.call_deferred(_host, load(path) as PackedScene, _arrival)
 
-func _swap(packed: PackedScene) -> void:
-	var tree := _host.get_tree()
-	var parent := _host.get_parent()
-	var index := _host.get_index()
-	var current := tree.current_scene == _host
-	if not _arrival.is_empty():
-		tree.set_meta(RoomLinks.ARRIVAL, _arrival)
+## Puts a new copy of a room in the place of this one.
+static func swap(host: Node2D, packed: PackedScene, arrival: Dictionary) -> void:
+	if not is_instance_valid(host) or not host.is_inside_tree():
+		return # Another room took its place in the same frame.
+	var tree := host.get_tree()
+	var parent := host.get_parent()
+	var index := host.get_index()
+	var current := tree.current_scene == host
+	if not arrival.is_empty():
+		tree.set_meta(RoomLinks.ARRIVAL, arrival)
 	var fresh := packed.instantiate()
-	parent.remove_child(_host)
-	_host.queue_free()
+	parent.remove_child(host)
+	host.queue_free()
 	parent.add_child(fresh)
 	parent.move_child(fresh, index)
 	if current:
@@ -202,7 +206,7 @@ func _fall_motion(asset_file: String) -> Dictionary:
 	var path := folder.path_join("asset.json")
 	if not FileAccess.file_exists(path):
 		return {}
-	var asset: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var asset: Variant = JSON.parse_string(Assets.text(path))
 	if not asset is Dictionary or not asset.get("motions") is Dictionary:
 		return {}
 	var size := _picture.region_rect.size
