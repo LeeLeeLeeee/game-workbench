@@ -38,6 +38,7 @@ func _ready() -> void:
 	world.world_2d = World2D.new()
 	world.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	world.snap_2d_transforms_to_pixel = true
+	world.audio_listener_enable_2d = true # Only the window's own viewport hears 2D sounds by itself.
 	_picture.add_child(world)
 	layer.add_child(_picture)
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE

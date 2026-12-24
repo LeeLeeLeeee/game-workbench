@@ -3,6 +3,7 @@ import type { CombatBox, FrameBox } from '../combat'
 import type { ReadyAssetKind } from '../maker/kinds'
 import type { MapOutput } from '../maker/map'
 import type { MaterialOutput } from '../maker/material'
+import type { MotionSound } from '../motionSounds'
 import type { PropPlacement } from '../maker/prop'
 import type { TilesetOutput } from '../maker/tileset'
 import type { EffectFile, SkillFile } from '../playAssets'
@@ -62,6 +63,8 @@ export interface SheetLayout {
   strides?: number[]
   /** Which cuts of a jump stand on the floor (stride.ts). */
   grounded?: boolean[]
+  /** The game's own sounds on its cuts (motionSounds.ts). */
+  sounds?: MotionSound[]
   partRig?: MotionPartRig
   partRigSheetSha256?: string
   hurtboxes?: FrameBox[]
@@ -229,6 +232,7 @@ export interface MotionView {
   loop?: boolean
   strides?: number[]
   grounded?: boolean[]
+  sounds?: MotionSound[]
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout & { image: string }
   of?: string

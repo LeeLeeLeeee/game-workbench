@@ -30,6 +30,8 @@ export interface PlayAddonState {
   status: boolean
   /** workbench_play.gd shakes and flashes as a skill says. */
   screenFeel: boolean
+  /** The add-on plays sounds of several files, sounds on cuts and room music. */
+  sounds: boolean
   /**
    * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
    * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put

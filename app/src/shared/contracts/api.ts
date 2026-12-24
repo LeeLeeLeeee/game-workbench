@@ -35,7 +35,8 @@ import type { RoomPlayerAttackStatus, SkillFile } from '../playAssets'
 import type { MotionNameRulesResult } from '../motionUse'
 import type { CombatView } from '../play/types'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
-import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
+import type { MotionSound } from '../motionSounds'
+import type { DroppedSound, SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
 import type { HeldWeapons, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SpriteSheet, WeaponItem } from './assets'
@@ -133,6 +134,8 @@ export interface AssetsApi {
   saveReactions(gameId: string, character: string, reactions: CharacterReactions): Promise<ActionResult>
 
   saveHand(gameId: string, character: string, motion: string, hand: MotionHand | null): Promise<ActionResult>
+  /** null or none: the motion has no sounds of its own. */
+  saveMotionSounds(gameId: string, character: string, motion: string, sounds: MotionSound[] | null): Promise<ActionResult>
   equipment(gameId: string): Promise<HeldWeapons>
   saveEquipment(gameId: string, character: string, item: string | null): Promise<ActionResult>
   weaponItems(gameId: string): Promise<WeaponItem[]>
@@ -148,8 +151,13 @@ export interface AssetsApi {
   /** An empty source opens a file picker; otherwise source is a game-relative JSON path. */
   skillNamesImportPreview(gameId: string, source: string): Promise<SkillNamesImportPreview>
   importSkillNames(gameId: string, source: string, sha256: string | null): Promise<SkillNamesImportResult>
+  /** Asks for the files; several become one sound. */
   importSound(gameId: string): Promise<SoundImport>
+  importSoundFiles(gameId: string, files: DroppedSound[]): Promise<SoundImport>
+  /** `files` null: asks for them. */
+  addSoundFiles(gameId: string, id: string, files: DroppedSound[] | null): Promise<SoundImport>
   getSound(gameId: string, id: string): Promise<SoundDetail>
+  /** Also takes files out (withSources). They stay in the folder, so saving the sound as it was puts them back. */
   saveSound(gameId: string, sound: SoundFile): Promise<PlaySaveResult>
   effectBakeStatus(gameId: string, input: EffectBakeInput): Promise<EffectBakeStatus>
   /** Refused while a skill references it. */

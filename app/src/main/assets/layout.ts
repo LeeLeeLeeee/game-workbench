@@ -7,6 +7,7 @@ import { isRecord } from '../workbench'
 import { isMotionHand } from '../../shared/weapon'
 import { readReactions } from './readReactions'
 import { isDirectionId } from '../../shared/animation'
+import { readMotionSounds } from '../../shared/motionSounds'
 import { readGrounded, readStrides } from '../../shared/stride'
 import { isAssetRole, isGameScale, type AssetRole, type CharacterDirections, type CharacterReactions, type DirectionId, type MotionPartRig } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
@@ -166,6 +167,7 @@ export function parseMotionLayout(name: string, value: unknown) {
   const notes = frameIntents(value.frameIntents, value.frameCount)
   const poses = keyPoses(value.keyPoses, value.frameCount)
   const strides = readStrides(value.strides, value.frameCount), grounded = readGrounded(value.grounded, value.frameCount)
+  const sounds = readMotionSounds(value.sounds, value.frameCount)
   const partRig = value.partRig === undefined ? undefined : readPartRig(value.partRig, value.frameCount, value.frameWidth, value.frameHeight)
   return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
     ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
@@ -173,6 +175,7 @@ export function parseMotionLayout(name: string, value: unknown) {
     ...(isGroundY(value.directionGroundY, value.frameHeight) ? { directionGroundY: value.directionGroundY } : {}),
     ...(strides ? { strides } : {}),
     ...(grounded ? { grounded } : {}),
+    ...(sounds ? { sounds } : {}),
     ...(partRig ? { partRig } : {}),
     ...(partRig && validHash(value.partRigSheetSha256) ? { partRigSheetSha256: value.partRigSheetSha256 } : {}),
     ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),

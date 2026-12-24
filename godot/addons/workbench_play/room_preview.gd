@@ -11,6 +11,7 @@ const RoomObjects = preload("room_objects.gd")
 const RoomSpawns = preload("room_spawns.gd")
 const RoomTalk = preload("room_talk.gd")
 const RoomEnd = preload("room_end.gd")
+const RoomMusic = preload("room_music.gd")
 const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
@@ -397,6 +398,7 @@ func _ready() -> void:
 			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
+	RoomMusic.enter(self, data.get("music"))
 	spawns = RoomSpawns.new()
 	spawns.name = "RoomSpawns"
 	add_child(spawns)

@@ -3,6 +3,7 @@ import { quarterBoxGeometry } from './quarterBoxWalls'
 import { BOX_WALL_ROLES } from './boxWalls'
 import heightRules from './heightRules.json'
 import { readFighterValues, type FighterValues } from '../characterSettings'
+import { isRoomMusic, type RoomMusic } from '../motionSounds'
 import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
 import type { MapCompatibility } from './mapCompatibility'
@@ -189,6 +190,7 @@ export interface MapV2 extends MapLayout {
   backdrop?: string
   /** Where the hero starts again after passing it (feet, in pixels). One per room. */
   rest?: Point
+  music?: RoomMusic
   pictures?: MapPicture[]
 }
 /** Baked water blocks drawn over map-ground.png. One row per block, one column per cut. */
@@ -471,6 +473,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
   if (v.backdrop !== undefined && !(typeof v.backdrop === 'string' && /^#[0-9a-f]{6}$/.test(v.backdrop))) return false
   if (v.rest !== undefined && !point(v.rest)) return false
+  if (v.music !== undefined && !isRoomMusic(v.music)) return false
   const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
   if (!isRecord(v.ground)) return false

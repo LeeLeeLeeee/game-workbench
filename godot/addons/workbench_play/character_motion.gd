@@ -4,6 +4,7 @@ extends Node
 const Directions = preload("directions.gd")
 const Status = preload("status.gd")
 const Stride = preload("stride.gd")
+const SoundBox = preload("sound_box.gd")
 const SETTINGS := "res://workbench-character-motions.json"
 # Generated from app/src/shared/characterMotionDefaults.json by npm run addon-versions.
 const DEFAULT_NAMES := {"move":"걷기","attack":"쏘기","hit":"맞음","defeat":"쓰러짐"}
@@ -48,6 +49,12 @@ var _stride := Stride.new()
 var _way_on_show := "" # The walking sheet and the side it faces: another one starts from its first cut.
 var _fall_speed := 0.0
 var _leap := 0.0
+var _enemy := false
+var _has_sounds := false
+var _sound_clock := SoundBox.new_clock()
+var _sound_ms := 0.0
+var _shows := 0 # How many times a motion that goes by time began.
+var _leaps := 0
 
 ## The sprite shows its base picture when bound. Its offset places the feet at its origin.
 func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
@@ -71,6 +78,10 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	_walks = options.get("walks", false)
 	_room_feet = options.get("roomFeet", false)
 	_legacy_fall = options.get("legacyFall", false)
+	_enemy = options.get("enemy", false)
+	_sound_clock = SoundBox.new_clock()
+	var motions: Variant = _asset.get("motions")
+	_has_sounds = motions is Dictionary and motions.values().any(func(entry: Variant) -> bool: return entry is Dictionary and entry.has("sounds"))
 	_base_name = options.get("baseMotion", "기준그림")
 	_base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect, "flip": sprite.flip_h,
 		"hframes": sprite.hframes, "vframes": sprite.vframes, "frame": sprite.frame}
@@ -150,6 +161,8 @@ func walked(distance: float) -> void:
 
 ## In the air: its speed downwards, and the speed a jump leaves the floor with.
 func in_air(fall_speed: float, leap: float) -> void:
+	if fall_speed < 0.0 and _fall_speed >= 0.0:
+		_leaps += 1
 	_fall_speed = fall_speed
 	_leap = leap
 
@@ -157,6 +170,7 @@ func in_air(fall_speed: float, leap: float) -> void:
 func leaps() -> void:
 	if _event.is_empty():
 		_ms = 0.0
+		_shows += 1
 
 ## How long the hit or defeat picture on show takes, in seconds.
 func event_seconds() -> float:
@@ -256,8 +270,14 @@ func attack_pose(skill: String, way: Vector2) -> Dictionary:
 		"frames": sheet.count, "flip": sheet.flip, "entry": _asset.motions[sheet.name]}
 
 func _process(delta: float) -> void:
+	_sound_ms += delta * 1000.0
 	if not is_instance_valid(_sprite) or Status.stops(status):
 		return
+	_animate(delta)
+	if _has_sounds:
+		_play_cuts()
+
+func _animate(delta: float) -> void:
 	_stride.wait(delta)
 	delta *= Status.rate(status)
 	if _event.is_empty():
@@ -276,6 +296,42 @@ func _process(delta: float) -> void:
 			_show_attack()
 		return
 	_timed_frame(false)
+
+## The sounds of the cuts entered since the last update. Of an enemy only while its picture is on the screen.
+func _play_cuts() -> void:
+	var step := _cut_step()
+	if _stride.px != 0.0:
+		step.walk = "walk:%d" % _stride.rounds
+	for entry: Dictionary in SoundBox.due(_sound_clock, _sheet.get("name", ""), _sheet.get("count", 1), _sheet.get("sounds", []), step, _sound_ms):
+		if not _enemy or _on_screen():
+			SoundBox.of(_sprite.get_viewport()).play_cut(entry, _sprite.global_position, _enemy)
+
+func _on_screen() -> bool:
+	return _sprite.is_visible_in_tree() \
+		and (_sprite.get_global_transform_with_canvas() * _sprite.get_rect()).intersects(_sprite.get_viewport_rect())
+
+## Where the motion on show is, as sound_box.gd counts. A skill that sets the frames has sounds of its own.
+func _cut_step() -> Dictionary:
+	if _sheet.is_empty() or _event == "attack" and not _attack_sheet.is_empty():
+		return {"round": null, "place": null}
+	var shown: int = _sprite.get_meta(&"workbench_cut", 0)
+	if _sheet.has("last_cut"):
+		return {"round": "last:%d" % _shows, "place": shown, "first": shown}
+	var by_time := {"round": "time:%d" % _shows, "place": shown}
+	if not _event.is_empty():
+		return by_time
+	var airborne := _travel in ["jump", "fall"]
+	# Without a picture of its own for the air it runs there, on no floor.
+	by_time.quiet = _travel == "move" and _stride.stuck() \
+		or airborne and _sheet.name in ["뛰기", _first(_names_for("move"), facing).get("name")]
+	if _travel != "idle" and not _sheet.strides.is_empty() and not (_travel == "move" and _stride.stuck()):
+		return {"round": "walk:%d" % _stride.rounds, "place": Stride.walk_place(_sheet.strides, _stride.px) if _stride.px != 0.0 else null}
+	if airborne and _leap > 0.0 and not _sheet.grounded.is_empty():
+		# A jump also has the cuts before it leaves the floor; a fall begins with the cut it shows.
+		return {"round": "air:%d:%d" % [_shows, _leaps], "place": shown, "first": null if shown == _sheet.grounded.find(false) else shown}
+	if bool(_sheet.loop) and _sheet.count > 1:
+		by_time.place += floori(_ms / _sheet.total) * _sheet.count
+	return by_time
 
 ## This sheet as one cut, its last, held for its own time.
 static func _last_cut(sheet: Dictionary) -> Dictionary:
@@ -386,11 +442,21 @@ func _load_sheet(name: String) -> Dictionary:
 		total += float(duration)
 	return {"name": name, "texture": texture, "size": Vector2(width, height), "count": count,
 		"columns": columns, "rows": rows, "durations": durations, "total": total, "loop": entry.get("loop", true),
-		"strides": Stride.strides_of(entry, count), "grounded": Stride.grounded_of(entry, count)}
+		"strides": Stride.strides_of(entry, count), "grounded": Stride.grounded_of(entry, count),
+		"sounds": _sounds_of(entry, count)}
+
+## A direction without sounds of its own has those of its motion, when they have as many cuts.
+func _sounds_of(entry: Dictionary, count: int) -> Array:
+	var own := SoundBox.sounds_of(entry, count)
+	var base: Variant = _asset.motions.get(entry.get("of"))
+	if not own.is_empty() or not base is Dictionary or _positive_int(base.get("frameCount")) != count:
+		return own
+	return SoundBox.sounds_of(base, count)
 
 func _select(sheet: Dictionary, restart := false) -> void:
 	if restart or _sheet.get("name") != sheet.get("name"):
 		_ms = 0.0
+		_shows += 1
 	_sheet = sheet
 	motion = sheet.get("name", "")
 

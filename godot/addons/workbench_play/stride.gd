@@ -9,17 +9,20 @@ const SECONDS := {"start":0.08,"stop":0.06,"stuck":0.1}
 
 ## How far the walk on show went since its first cut, in px of the picture. Walking backwards takes away.
 var px := 0.0
+## How many times it started over.
+var rounds := 0
 var _still := 0.0
 
 func restart() -> void:
 	px = 0.0
+	rounds += 1
 	_still = 0.0
 
 func walk(distance: float) -> void:
 	if distance == 0.0:
 		return
 	if stuck():
-		px = 0.0
+		restart()
 	px += distance
 	_still = 0.0
 
@@ -53,6 +56,11 @@ static func walk_cut(strides: Array, distance: float) -> int:
 		if left < 0.0:
 			return cut
 	return strides.size() - 1
+
+## The cut a walk is on, counted on from its first: one round of six cuts on, 6.
+static func walk_place(strides: Array, distance: float) -> int:
+	var total: float = strides.reduce(func(sum: float, length: float) -> float: return sum + length, 0.0)
+	return floori(distance / total) * strides.size() + walk_cut(strides, distance)
 
 ## fall: the speed downwards. leap: the speed a jump leaves the floor with.
 static func air_cut(grounded: Array, fall: float, leap: float) -> int:

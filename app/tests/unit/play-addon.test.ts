@@ -92,6 +92,13 @@ it('reads from workbench_play.gd whether a skill shakes and flashes in the game'
   expect(readPlayAddon(game, source)).toMatchObject({ screenFeel: false, old: ['workbench_play.gd'] })
 })
 
+it('reads from workbench_play.gd whether the game plays sounds on cuts and room music', () => {
+  expect(readPlayAddon(game, source)).toMatchObject({ sounds: true })
+  const main = join(addon, 'workbench_play.gd')
+  writeFileSync(main, readFileSync(main, 'utf8').replace(/^const SOUND_API := .*\n/m, ''))
+  expect(readPlayAddon(game, source)).toMatchObject({ sounds: false, old: ['workbench_play.gd'] })
+})
+
 it('replaces an add-on from an earlier app version, keeping the whole old folder in the game', () => {
   const old = firstVersion('map.gd')
   expect(old).not.toMatch(/^const LIGHT_API/m)

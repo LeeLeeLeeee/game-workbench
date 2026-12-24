@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { analyzePcm, parseSound } from '../../src/shared/sounds'
+import { analyzePcm, parseSound, withSources, type SoundFile } from '../../src/shared/sounds'
 
 describe('sound metadata and PCM', () => {
   it('validates fixed source paths, IDs, names and loop values', () => {
     const sound = { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }
     expect(parseSound(sound)).toEqual({ ok: true, value: sound })
-    for (const change of [{ id: '../x' }, { file: '../source.wav' }, { name: '' }, { loop: 1 }, { version: 2 }]) {
+    for (const change of [{ id: '../x' }, { file: '../source.wav' }, { name: '' }, { loop: 1 }, { version: 3 },
+      { more: ['../source-2.wav'] }, { more: ['source.wav'] }, { pitch: 21 }]) {
       expect(parseSound({ ...sound, ...change }).ok).toBe(false)
     }
     expect(parseSound({ ...sound, file: 'source.ogg' }).ok).toBe(true)
+  })
+  it('uses version 2 only for what an older app would lose', () => {
+    const one: SoundFile = { version: 1, id: 'sound-1', name: '발소리', file: 'source.wav', loop: false }
+    const three = withSources(one, ['source.wav', 'source-2.wav', 'source-3.ogg'], 8)
+    expect(three).toEqual({ ...one, version: 2, more: ['source-2.wav', 'source-3.ogg'], pitch: 8 })
+    expect(parseSound(JSON.parse(JSON.stringify(three)))).toEqual({ ok: true, value: three })
+    expect(withSources(three, ['source.wav'], 0)).toEqual(one)
+    expect(withSources(three, ['source-2.wav'], 0)).toEqual({ ...one, version: 2, file: 'source-2.wav' })
   })
   it('includes all channels in duration, peak, leading silence and waveform', () => {
     const right = new Float32Array(100)

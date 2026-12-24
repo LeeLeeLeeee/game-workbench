@@ -273,6 +273,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
   if (map.backdrop) layout.push({ backdrop: map.backdrop })
   if (map.rest) layout.push({ rest: map.rest })
+  if (map.music) layout.push({ music: map.music })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
   const details = readTerrainDetailEdits(map.terrainDetailEdits, map.size)
   if (details) layout.push({ terrainDetailEdits: details })

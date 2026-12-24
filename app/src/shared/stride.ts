@@ -34,6 +34,10 @@ export function walkCut(strides: readonly number[], distance: number): number {
   return strides.length - 1
 }
 
+/** The cut a walk is on, counted on from its first: one round of six cuts on, 6. */
+export const walkPlace = (strides: readonly number[], distance: number): number =>
+  Math.floor(distance / strideTotal(strides)) * strides.length + walkCut(strides, distance)
+
 /** `fall`: the speed downwards. `leap`: the speed a jump leaves the floor with. */
 export function airCut(grounded: readonly boolean[], fall: number, leap: number): number {
   const air = grounded.flatMap((on, cut) => on ? [] : [cut])

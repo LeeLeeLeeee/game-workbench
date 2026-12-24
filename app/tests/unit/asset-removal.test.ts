@@ -193,6 +193,27 @@ it('finds start weapons, dropped items, hands, the game screen and code', () => 
   ])
 })
 
+it('shows the skills, cuts and rooms a sound is heard in, and archives it once none is left', () => {
+  put('assets/sounds/step/sound.json', { version: 1, id: 'step', name: '발소리', file: 'source.wav', loop: false })
+  put('assets/sounds/step/source.wav', 'wav')
+  put('assets/skills/slam/skill.json', { version: 1, id: 'slam', name: '내려치기', sounds: [{ sound: 'step', at: 'frame', frame: 0 }] })
+  put('assets/characters/hero/asset.json', { version: 1, kind: 'character', motions: { 걷기: { frameCount: 2, sounds: [{ cut: 0, sound: 'step', volume: 60 }] }, step: { frameCount: 1 } } })
+  put('assets/characters/cave/asset.json', { version: 1, kind: 'map' })
+  put('assets/characters/cave/map.json', { version: 2, music: { sound: 'step', volume: 40 } })
+  const sound: RemovalTarget = { type: 'sound', id: 'step' }
+  expect(removalPlan(game, sound)).toMatchObject({ title: '발소리', kind: 'sound' })
+  expect(seen(removalPlan(game, sound))).toEqual(expect.arrayContaining([
+    { title: '내려치기', how: ['스킬에 붙인 소리'], view: 'skill' }, { title: 'hero', how: ['「걷기」의 컷 소리'], view: 'asset' }, { title: 'cave', how: ['방 음악'], view: 'room' }
+  ]))
+  expect(seen(removalPlan(game, sound))).toHaveLength(3)
+  for (const path of ['assets/skills/slam', 'assets/characters/hero', 'assets/characters/cave']) rmSync(join(game, path), { recursive: true })
+  const before = tree(), id = removed(sound)
+  expect(existsSync(join(game, 'assets/sounds/step'))).toBe(false)
+  expect(removedAssets(game)).toMatchObject({ items: [{ id, kind: 'sound', title: '발소리' }] })
+  expect(restoreAsset(game, id)).toEqual({ ok: true })
+  expect(tree()).toEqual(before)
+})
+
 it('finds code that looks an asset up by the name people gave it', () => {
   const { name } = item()
   const { title } = removalPlan(game, asset(name))

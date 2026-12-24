@@ -1271,7 +1271,7 @@ func _enemy_motion(enemy: Dictionary) -> CharacterMotion:
 	if not enemy.sprite is Sprite2D:
 		return null
 	var pictures := CharacterMotion.new()
-	pictures.setup(enemy.sprite, enemy.asset_path, {"side": room.view == "side", "walks": true,
+	pictures.setup(enemy.sprite, enemy.asset_path, {"side": room.view == "side", "walks": true, "enemy": true,
 		"baseMotion": enemy.base_motion, "roomFeet": enemy.room_feet, "legacyFall": true,
 		"motions": enemy.settings.get("motions", {})})
 	pictures.status = enemy.status

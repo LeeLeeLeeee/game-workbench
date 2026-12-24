@@ -1181,6 +1181,36 @@ it.each(['top-down', 'quarter'] as const)('fills the floor under the body, which
   expect(gameAttack().hurtboxes).toMatchObject([{ id: 'body', from: 0, to: 1, box: { x: -8, y: -8, width: 16, height: 16, turn: false } }])
 })
 
+it('takes the sounds on cuts along by cut ID, and asks about those of cuts that are gone (W202)', () => {
+  writeCutEdition(1, ['a', 'b', 'c', 'd'])
+  importAixelBundle(bundle, game)
+  const step = (cut: number, volume = 60) => ({ cut, sound: 'step', volume })
+  mkdirSync(join(game, 'assets/sounds/step'), { recursive: true })
+  writeFileSync(join(game, 'assets/sounds/step/sound.json'), JSON.stringify({ version: 1, id: 'step', name: '발소리', file: 'source.wav', loop: false }))
+  editGameAttack({ sounds: [step(0), step(2, 30)] })
+  // Every cut is still there: nothing is asked.
+  writeCutEdition(2, ['x', 'c', 'a', 'b', 'd'])
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
+  expect(gameAttack().sounds).toEqual([step(2), step(1, 30)])
+
+  const lost = (edition: number, cuts: string[]) => {
+    writeCutEdition(edition, cuts)
+    const plan = planAixelImport(bundle, game), choice = plan.choices.find(({ kind }) => kind === 'lost-frames')
+    if (choice?.kind !== 'lost-frames') throw new Error('expected lost sounds')
+    return { plan, choice }
+  }
+  const moved = lost(3, ['x', 'c', 'b', 'd'])
+  expect(moved.choice.values).toMatchObject([{ where: 'motion-sound', label: '컷 소리 · 발소리', from: 2, to: 2 }])
+  expect(apply(moved.plan, { [moved.choice.id]: { kind: 'lost-frames', pick: 'move', moves: { [moved.choice.values[0].id]: 3 } } })).toMatchObject({ status: 'updated' })
+  expect(gameAttack().sounds).toEqual([step(3), step(1, 30)])
+  const dropped = lost(4, ['x', 'c'])
+  expect(apply(dropped.plan, { [dropped.choice.id]: { kind: 'lost-frames', pick: 'drop' } })).toMatchObject({ status: 'updated' })
+  expect(gameAttack().sounds).toEqual([step(1, 30)])
+  const last = lost(5, ['x'])
+  expect(apply(last.plan, { [last.choice.id]: { kind: 'lost-frames', pick: 'drop' } })).toMatchObject({ status: 'updated' })
+  expect(gameAttack()).not.toHaveProperty('sounds')
+})
+
 it('moves all three game hand tracks on deleted cuts across two bundle updates', () => {
   writeCutEdition(1, ['a', 'b', 'c', 'd'])
   importAixelBundle(bundle, game)

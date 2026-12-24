@@ -134,7 +134,7 @@ describe('sound and bug memo edits during asynchronous work', () => {
   const field = (label: string) => nodes().find((node) => node.props['aria-label'] === label)!
   const change = (label: string, value: string): void => { (field(label).props.onChange as (event: unknown) => void)({ target: { value } }); render() }
   const loop = () => nodes().find((node) => node.type === 'input' && node.props.type === 'checkbox')!
-  const sound: SoundDetail = { id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: null, problem: '소리 파일이 없습니다' }
+  const sound: SoundDetail = { id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: null, audios: [], problem: '소리 파일이 없습니다' }
   async function soundPage(): Promise<void> {
     wb.getSound.mockImplementation(async () => structuredClone(sound))
     component = () => SoundPage({ gameId: 'g', id: 'sound-1', onBack: vi.fn() }); render(); await flush()
@@ -592,7 +592,7 @@ describe('skill and effect sheet panels', () => {
     expect(panel('skill-sound-detail')).toBeUndefined()
   })
   it('the embedded sound detail and effect sheet drop the page frame; the effect has nothing to edit', async () => {
-    wb.getSound.mockResolvedValue({ id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: null, problem: null })
+    wb.getSound.mockResolvedValue({ id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: null, audios: [], problem: null })
     component = () => SoundPage({ gameId: 'g', id: 'sound-1', embedded: true }); render(); await flush()
     expect((tree as Node).type).toBe('section'); expect(text()).not.toContain('에셋 목록')
     unmountHooks(); resetHooks()

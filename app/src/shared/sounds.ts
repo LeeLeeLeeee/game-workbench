@@ -1,12 +1,24 @@
 import { PLAY_ID, type Parsed } from './playAssets'
 
+/** Version 2 has more than one file or a pitch, which older apps would lose on saving; anything else stays version 1. */
 export interface SoundFile {
-  version: 1
+  version: 1 | 2
   id: string
   name: string
-  file: 'source.wav' | 'source.ogg'
+  /** `source.wav`, `source-2.ogg`, …: the first of its files. */
+  file: string
+  /** The others. Each time one of all is played (pickSound). */
+  more?: string[]
+  /** How far each play may be higher or lower, in percent (0–20). */
+  pitch?: number
   loop: boolean
 }
+
+export const MAX_SOUND_FILES = 12
+export const MAX_PITCH = 20
+/** What a sound made of several files starts with. */
+export const DEFAULT_PITCH = 8
+const SOURCE = /^source(?:-[1-9]\d{0,3})?\.(?:wav|ogg)$/
 
 export interface SoundEntry {
   id: string
@@ -15,20 +27,52 @@ export interface SoundEntry {
   problem: string | null
 }
 
-export interface SoundDetail extends SoundEntry { audio: string | null }
+/** `audio`: the first file as a data URL. `audios`: every file, in the order of soundSources. */
+export interface SoundDetail extends SoundEntry { audio: string | null; audios: string[] }
+/** A file dropped on a screen. */
+export interface DroppedSound { name: string; bytes: Uint8Array }
 export type SoundImport = { ok: true; id: string; godotImportRequired: true } | { ok: false; message: string; canceled?: boolean }
+
+export const soundSources = (sound: SoundFile): string[] => [sound.file, ...sound.more ?? []]
+
+/** The same sound with these files and this pitch, in the oldest version that can hold them. */
+export function withSources(sound: SoundFile, files: readonly string[], pitch = sound.pitch ?? 0): SoundFile {
+  const [file, ...more] = files
+  const { id, name, loop } = sound
+  const plain = more.length === 0 && pitch === 0 && /^source\.(?:wav|ogg)$/.test(file)
+  return plain ? { version: 1, id, name, file, loop } : { version: 2, id, name, file, ...(more.length ? { more } : {}), ...(pitch ? { pitch } : {}), loop }
+}
+
+// Which file sounds and how high, from random numbers of 0 up to 1. sound_box.gd does the same; tests of both read
+// tests/fixtures/sound-cases.json.
+
+/** Any file but the one heard last (`last`, -1 for none). */
+export function pickSound(count: number, last: number, random: number): number {
+  if (count < 2) return 0
+  if (last < 0 || last >= count) return Math.min(Math.floor(random * count), count - 1)
+  const at = Math.min(Math.floor(random * (count - 1)), count - 2)
+  return at >= last ? at + 1 : at
+}
+
+/** How fast to play it, 1 as recorded. */
+export const soundPitch = (percent: number, random: number): number => 1 + (random * 2 - 1) * percent / 100
 
 export function parseSound(value: unknown): Parsed<SoundFile> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ok: false, problems: ['소리 정보가 아닙니다'] }
   const v = value as Record<string, unknown>
   const problems: string[] = []
-  if (v.version !== 1) problems.push('version: 1이어야 합니다')
+  const more: unknown = v.more ?? [], pitch: unknown = v.pitch ?? 0
+  if (v.version !== 1 && v.version !== 2) problems.push('version: 1이나 2여야 합니다')
   if (typeof v.id !== 'string' || !PLAY_ID.test(v.id)) problems.push('소리 ID가 올바르지 않습니다')
   if (typeof v.name !== 'string' || !v.name.trim() || v.name.length > 40) problems.push('이름은 1–40자여야 합니다')
-  if (v.file !== 'source.wav' && v.file !== 'source.ogg') problems.push('WAV 또는 OGG 파일이어야 합니다')
+  const files: unknown[] = [v.file, ...(Array.isArray(more) ? more : [null])]
+  if (!files.every((file) => typeof file === 'string' && SOURCE.test(file))) problems.push('WAV 또는 OGG 파일이어야 합니다')
+  if (new Set(files).size !== files.length || files.length > MAX_SOUND_FILES) problems.push(`소리 파일은 서로 다른 ${MAX_SOUND_FILES}개까지입니다`)
+  if (typeof pitch !== 'number' || !Number.isInteger(pitch) || pitch < 0 || pitch > MAX_PITCH) problems.push(`높낮이 폭은 0–${MAX_PITCH}이어야 합니다`)
   if (typeof v.loop !== 'boolean') problems.push('반복 재생 값이 올바르지 않습니다')
   if (problems.length) return { ok: false, problems }
-  return { ok: true, value: { version: 1, id: v.id as string, name: v.name as string, file: v.file as SoundFile['file'], loop: v.loop as boolean } }
+  const base: SoundFile = { version: 1, id: v.id as string, name: v.name as string, file: v.file as string, loop: v.loop as boolean }
+  return { ok: true, value: withSources(base, files as string[], pitch as number) }
 }
 
 export interface SoundAnalysis {

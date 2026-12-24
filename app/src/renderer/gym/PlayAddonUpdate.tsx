@@ -40,7 +40,8 @@ const featureAddons = {
   shadowFreeRoom: { missing: (state: PlayAddonState) => !state.shadowFreeRoom, subject: '그림자 없는 방', particle: '을' },
   ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' },
   status: { missing: (state: PlayAddonState) => !state.status, subject: '맞으면 걸리는 상태', particle: '를' },
-  screenFeel: { missing: (state: PlayAddonState) => !state.screenFeel, subject: '흔들림과 번쩍임', particle: '을' }
+  screenFeel: { missing: (state: PlayAddonState) => !state.screenFeel, subject: '흔들림과 번쩍임', particle: '을' },
+  sounds: { missing: (state: PlayAddonState) => !state.sounds, subject: '컷 소리와 방 음악', particle: '을' }
 }
 
 type AddonFeature = keyof typeof featureAddons

@@ -1,4 +1,5 @@
-import { getSound, importSound, saveSound } from './sounds'
+import { addSoundFiles, getSound, importSound, importSoundFiles, saveSound } from './sounds'
+import { saveMotionSounds } from './motionSounds'
 import { labDelete, labList, labSave } from '../gym/lab'
 import { saveReactions } from './reactions'
 import { saveHurtboxes } from './hurtboxes'
@@ -93,12 +94,16 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
 
   handle('getSound', (gameId, id) => getSound(getGame(gameId).path, id))
   handle('saveSound', (gameId, sound) => saveSound(getGame(gameId).path, sound))
-  handle('importSound', async (gameId) => {
+  const chooseSounds = async (): Promise<string[] | null> => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-    const options = { title: '가져올 소리 고르기', filters: [{ name: 'WAV / OGG', extensions: ['wav', 'ogg'] }], properties: ['openFile' as const] }
+    const options = { title: '가져올 소리 고르기', filters: [{ name: 'WAV / OGG', extensions: ['wav', 'ogg'] }], properties: ['openFile' as const, 'multiSelections' as const] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-    return importSound(getGame(gameId).path, result.canceled ? null : result.filePaths[0] ?? null)
-  })
+    return result.canceled || !result.filePaths.length ? null : result.filePaths
+  }
+  handle('importSound', async (gameId) => importSound(getGame(gameId).path, await chooseSounds()))
+  handle('importSoundFiles', (gameId, files) => importSoundFiles(getGame(gameId).path, files))
+  handle('addSoundFiles', async (gameId, id, files) => addSoundFiles(getGame(gameId).path, id, files ?? await chooseSounds()))
+  handle('saveMotionSounds', (gameId, character, motion, sounds) => saveMotionSounds(getGame(gameId).path, character, motion, sounds))
   handle('listPlayAssets', (gameId) => listPlayAssets(getGame(gameId).path))
   handle('effectBakeStatus', (gameId, input) => effectBakeStatus(getGame(gameId).path, input))
   handle('labList', (gameId) => labList(getGame(gameId).path))
