@@ -573,6 +573,7 @@ test('effects: an unused one has no skill view, its bake record shows without a 
 test('로직 검사 asks the agent about a scene; its result is decided in 할 일 and needs a real Godot run first (was 실험 › 새 실험)', async () => {
   writeFileSync(join(root, 'agent.json'), JSON.stringify([{ wait: join(root, 'release-logic') }]))
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()
+  await page.getByRole('button', { name: '검사 장면', exact: true }).click()
   await page.getByRole('button', { name: /coyote_time/ }).first().click()
   await page.getByLabel('에이전트에게 맡길 것').fill('발판 끝에서 늦게 눌러도 점프')
   await page.getByRole('button', { name: '에이전트에게 맡기기', exact: true }).click()

@@ -75,6 +75,7 @@ test('a character stage says why its skills could not be read', async () => {
 
 test('a check scene that could not be read says why instead of loading for ever', async () => {
   await menu('검사')
+  await page.getByRole('button', { name: '검사 장면', exact: true }).click()
   const screen = page.getByRole('region', { name: '검사', exact: true })
   const scenes = page.getByRole('region', { name: '검사 장면 목록' })
   await expect(scenes).toBeVisible()

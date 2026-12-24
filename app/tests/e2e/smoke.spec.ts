@@ -134,6 +134,7 @@ test('asset tab: motion checks and 확인 badge', async () => {
 
 test('gym: play session → save → reproduced failure → fix → R → 통과', async () => {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()
+  await page.getByRole('button', { name: '검사 장면', exact: true }).click()
   // 2차 V4 (Logic-Scene.dc.html): the 상태 줄 says the next step, the 주 버튼 is it; 입력 and 결과 are the stage's tabs.
   const item = page.getByRole('region', { name: 'coyote_time 검사 장면' })
   const status = item.locator('.screen-head-status')
@@ -226,6 +227,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
 test('gym: enemy_chase runs without input → 통과 with a distance_to_hero graph', async () => {
   const gym = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true })
   if (await gym.getAttribute('aria-current') !== 'page') await gym.click()
+  await page.getByRole('button', { name: '검사 장면', exact: true }).click()
   const list = page.getByRole('region', { name: '검사 장면 목록' })
   await list.locator('.logic-row').filter({ hasText: 'enemy_chase' }).click()
   const item = page.getByRole('region', { name: 'enemy_chase 검사 장면' })

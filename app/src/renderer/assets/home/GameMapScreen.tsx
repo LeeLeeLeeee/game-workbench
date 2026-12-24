@@ -91,7 +91,7 @@ function ItemPicture({ gameId, name, title }: { gameId: string; name: string; ti
 }
 
 /** The room as it was last drawn, or the cells one can walk on while it has no picture yet. */
-function RoomPicture({ gameId, room }: { gameId: string; room: GameMapRoom }) {
+export function RoomPicture({ gameId, room }: { gameId: string; room: GameMapRoom }) {
   const [image, setImage] = useState<string | null>(null)
   const stamp = room.picture?.stamp
   useEffect(() => {
@@ -148,8 +148,10 @@ function MapMenu({ menu, onClose }: { menu: Menu; onClose: (back: boolean) => vo
 type RestFlag = { room: string; at: Point }
 type Carried = { kind: 'room' | 'rest'; at: Point }
 
-export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScreen }: {
+export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, onGameScreen }: {
   gameId: string
+  /** Opened at this room, or at a door of it. */
+  startAt?: { room: string; door?: string }
   onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>) => void
   /** 「AI로 만들기」: the form that asks for a room's concept. */
   onCreate: () => void
@@ -163,7 +165,7 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
   const [chosen, setChosen] = useState<{ scene: string; edit: Extract<GameMapEdit, { kind: 'start' }> } | null>(null)
-  const [pick, setPick] = useState<string | null>(null)
+  const [pick, setPick] = useState<string | null>(startAt?.room ?? null)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [sizing, setSizing] = useState<Point | null>(null)
   const views = useSessionSlot('game-map-view', () => new Map<string, { x: number; y: number; zoom: number } | null>())
@@ -248,6 +250,17 @@ export function GameMapScreen({ gameId, onOpen, onCreate, onCharacter, onGameScr
     return () => element.removeEventListener('wheel', listen)
   }, [])
 
+  const shownAt = useRef(false)
+  useEffect(() => {
+    const room = startAt && roomOf(startAt.room)
+    // The rooms are drawn once their rows are read too.
+    if (!room || shownAt.current || !area[0] || !(overview || overviewError)) return
+    shownAt.current = true
+    const near = Math.min(1, area[0] / 2 / room.size[0], area[1] / 2 / room.size[1])
+    const [x, y] = placed[room.name]
+    setView({ zoom: near, x: area[0] / 2 - (x + room.size[0] / 2) * near, y: area[1] / 2 - (y + room.size[1] / 2) * near })
+    requestAnimationFrame(() => stage.current?.querySelector<HTMLElement>(`[data-map-id="${startAt.door ? `door-${room.name}-${startAt.door}` : `room-${room.name}`}"]`)?.focus())
+  }, [map, area, overview, overviewError])
   function closeMenu(back: boolean): void {
     const from = menu?.from
     setMenu(null)

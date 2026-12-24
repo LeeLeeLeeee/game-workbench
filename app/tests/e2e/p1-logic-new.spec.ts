@@ -36,6 +36,7 @@ test.beforeEach(async () => {
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()
+  await page.getByRole('button', { name: '검사 장면', exact: true }).click()
 })
 
 test.afterEach(async () => {

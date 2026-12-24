@@ -190,10 +190,10 @@ export function returnsTo({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>, ro
   return rooms.some(({ layout }) => layout?.rest) ? 'start' : 'door'
 }
 
-/** Rooms where the game ends that no door leads to from the start. */
-export function lostEnds({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>): GameMapRoom[] {
+/** Rooms the doors lead to from the start, or null when no room of the map starts the game. */
+export function reachedRooms({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>): Set<string> | null {
   const byName = new Map(rooms.map((room) => [room.name, room]))
-  if (!start || !byName.has(start.room)) return []
+  if (!start || !byName.has(start.room)) return null
   const reached = new Set([start.room])
   for (const name of reached) {
     for (const { room, exit } of byName.get(name)?.layout?.doors.flatMap(({ links }) => links) ?? []) {
@@ -201,7 +201,13 @@ export function lostEnds({ rooms, start }: Pick<GameMap, 'rooms' | 'start'>): Ga
       if (byName.get(room)?.layout?.doors.some(({ id }) => id === exit)) reached.add(room)
     }
   }
-  return rooms.filter(({ name, layout }) => !reached.has(name) && (!!layout?.ends?.length || !!layout?.doors.some(({ end }) => end)))
+  return reached
+}
+
+/** Rooms where the game ends that no door leads to from the start. */
+export function lostEnds(map: Pick<GameMap, 'rooms' | 'start'>): GameMapRoom[] {
+  const reached = reachedRooms(map)
+  return map.rooms.filter(({ name, layout }) => reached && !reached.has(name) && (!!layout?.ends?.length || !!layout?.doors.some(({ end }) => end)))
 }
 
 export const SCREEN_SIZES: readonly Point[] = [[384, 216], [480, 270], [640, 360], [640, 400], [960, 540]]

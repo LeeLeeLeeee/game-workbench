@@ -6,6 +6,7 @@ import { idleMotion } from '../../shared/motionUse'
 import { characterMotionSummary } from '../../shared/animation'
 import { isMotionHand } from '../../shared/weapon'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
+import type { StandingAsset } from '../../shared/gameCheck'
 import { within } from '../infra/pathGuard'
 import { pngThumbnail } from '../infra/pngThumb'
 import {
@@ -525,10 +526,14 @@ export function cropCharacterFrame(source: PNG, frameWidth = source.width, frame
 }
 
 /** Usable registered characters, cropped to its visible pixels at the original scale. */
-export function registeredCharacterScales(gamePath: string): CharacterSizeReference[] {
-  const sizes: CharacterSizeReference[] = []
-  for (const { kind, name, title } of registeredAssets(gamePath).assets) {
-    if (kind !== 'character') continue
+export const registeredCharacterScales = (gamePath: string): CharacterSizeReference[] =>
+  standingAssets(gamePath, ['character']).map(({ name, title, image, width, height }) => ({ name, title, image, width, height }))
+
+/** The same of these kinds, in their order. */
+export function standingAssets(gamePath: string, kinds: readonly ReadyAssetKind[]): StandingAsset[] {
+  const sizes: StandingAsset[] = []
+  const { assets } = registeredAssets(gamePath)
+  for (const { kind, name, title } of kinds.flatMap((wanted) => assets.filter((asset) => asset.kind === wanted))) {
     const file = registeredBasePicture(gamePath, name)
     if (file === null) continue
     try {
@@ -537,7 +542,9 @@ export function registeredCharacterScales(gamePath: string): CharacterSizeRefere
       const frameWidth = Math.min(layout?.frameWidth ?? source.width, source.width)
       const frameHeight = Math.min(layout?.frameHeight ?? source.height, source.height)
       const cropped = cropCharacterFrame(source, frameWidth, frameHeight)
-      if (cropped) sizes.push({ name, title, ...cropped })
+      if (!cropped) continue
+      const { role, gameScale = 1 } = readAssetInfo(dirname(file))
+      sizes.push({ kind, name, title, ...(role ? { role } : {}), scale: gameScale, ...cropped })
     } catch {
       continue
     }

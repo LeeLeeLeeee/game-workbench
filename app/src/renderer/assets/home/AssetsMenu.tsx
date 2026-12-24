@@ -14,13 +14,17 @@ type RoomAssetContext = RoomAssetRequest & { registered: boolean }
 
 /** Where 에셋 is: the list, 새 에셋 (or a draft), one made asset, or a registered asset's player. */
 export type AssetsRoute =
-  | { view: 'home' | 'rooms' }
+  | { view: 'home' }
+  /** 게임 지도, on a room and its door. */
+  | { view: 'rooms'; at?: { room: string; door?: string } }
+  /** 게임 검사, which is its own menu: the app opens it. */
+  | { view: 'check' }
   | { view: 'game-screen'; roomList: true }
   | { view: 'new-room'; roomList: true }
   | { view: 'new'; draft: string | null; alternative?: string; roomSeed?: RoomFormSeed; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
-  | { view: 'make'; char: string; fromTodo?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
-  | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
+  | { view: 'make'; char: string; fromTodo?: true; fromCheck?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
+  | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromCheck?: true; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
   | { view: 'migration'; returnTo: AssetsRoute }
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
   /** aixel에서 가져오기: `returnTo` is the screen it was opened from. */
@@ -54,8 +58,9 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   const roomList = 'roomList' in route ? route.roomList : undefined
   const fromRoom = 'fromRoom' in route ? route.fromRoom : undefined
   const fromTodo = route.view === 'make' && route.fromTodo && onBackToTodo
-  const backLabel = onBackToExport ? '내보내기로 돌아가기' : fromTodo ? '할 일로 돌아가기' : fromRoom ? '방 편집으로 돌아가기' : roomList ? '게임 지도' : undefined
-  const back = onBackToExport || fromTodo || (fromRoom ? () => onRoute(fromRoom.registered
+  const fromCheck = 'fromCheck' in route && route.fromCheck
+  const backLabel = onBackToExport ? '내보내기로 돌아가기' : fromTodo ? '할 일로 돌아가기' : fromCheck ? '게임 검사' : fromRoom ? '방 편집으로 돌아가기' : roomList ? '게임 지도' : undefined
+  const back = onBackToExport || fromTodo || (fromCheck ? () => onRoute({ view: 'check' }) : fromRoom ? () => onRoute(fromRoom.registered
     ? { view: 'registered', name: fromRoom.room, location: null, initialRoomTool: fromRoom.tool, roomList }
     : { view: 'make', char: fromRoom.room, initialRoomTool: fromRoom.tool, roomList }) : roomList ? rooms : home)
   const newRoomAsset = (request: RoomAssetRequest): void => {
@@ -70,7 +75,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     onRoute({ view: 'aixel-import', focus, returnTo: importReturn(route, at), fromLabel, backLabel: backTo })
   const openRoom = (row: { name: string; registered: boolean; draft?: boolean }, notice?: string): void => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
     : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })
-  if (route.view === 'rooms') return <GameMapScreen key={gameId} gameId={gameId} onOpen={openRoom} onCreate={() => onRoute({ view: 'new-room', roomList: true })}
+  if (route.view === 'rooms') return <GameMapScreen key={gameId} gameId={gameId} startAt={route.at} onOpen={openRoom} onCreate={() => onRoute({ view: 'new-room', roomList: true })}
     onCharacter={(name) => onRoute({ view: 'registered', name, location: null, roomList: true })}
     onGameScreen={() => onRoute({ view: 'game-screen', roomList: true })} />
   if (route.view === 'game-screen') return <GameScreenEditor key={gameId} gameId={gameId} onBack={rooms} onOpen={openRoom} />

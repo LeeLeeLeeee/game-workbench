@@ -15,6 +15,7 @@ import { getGame } from '../config'
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
+import { gameCheckBase, setGameCheckKept } from './gameCheck'
 import { gameCodeHandoff } from './gameCodeHandoff'
 import { setRegisteredAssetMetadata } from './transfer'
 import { renameRegisteredAsset, sharesDisplayName } from '../maker/management'
@@ -45,6 +46,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const busyOf = (gameId: string): CleanupBusy => ({
     make: (char) => busy(agents, { kind: 'make', gameId, char })
   })
+  handle('gameCheckBase', (gameId) => gameCheckBase(getGame(gameId).path))
+  handle('setGameCheckKept', (gameId, id, mark) => setGameCheckKept(getGame(gameId).path, id, mark))
   handle('cleanupList', (gameId) => scanCleanup(getGame(gameId).path, busyOf(gameId)))
   handle('cleanupTrash', (gameId, ids) => trashCleanup(getGame(gameId).path, ids, busyOf(gameId), (path) => shell.trashItem(path)))
   handle('assetRemovalPlan', (gameId, target) => {

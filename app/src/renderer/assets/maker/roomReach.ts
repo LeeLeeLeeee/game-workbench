@@ -1,5 +1,5 @@
-import { mapCellAt, mapTerrainName } from '../../../shared/maker/map'
-import { heightGrid, unreachableWalkCells, type roomExitHeightBlocks } from '../../../shared/maker/heightGeometry'
+import { mapTerrainName } from '../../../shared/maker/map'
+import { heightGrid, roomCellReach, type roomExitHeightBlocks } from '../../../shared/maker/heightGeometry'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
 import { cellLabel } from './roomEdits'
@@ -12,15 +12,9 @@ export const passLabels = { walk: '다닐 수 있음', block: '막힘', platform
 
 /** The cells nobody can reach from the hero's start, or from the exits without one. Null in a side room. */
 export function roomReach(map: RoomPlacement, passage: Passage) {
-  if (map.view === 'side') return null
-  const players = map.actors.filter(({ tag }) => tag === 'player')
-  const starts = players.flatMap(({ at }) => {
-    const cell = mapCellAt(map, ...at)
-    return cell ? [cell] : []
-  })
-  const sources = players.length ? starts : map.exits.map(({ cell }) => cell)
-  const cells = sources.length ? unreachableWalkCells(map, sources, passage?.edge, map.view === 'quarter' && !passage) : []
-  const start = players.length ? '주인공 시작' : '출입구'
+  const reach = roomCellReach(map, passage)
+  if (!reach) return null
+  const { cells, start, sources } = reach
   const warning = cells.length ? `${start}에서 갈 수 없는 칸 ${cells.length}칸 · ${cells.slice(0, 8).map(cellLabel).join(', ')}${cells.length > 8 ? ' 외' : ''}` : ''
   const message = !sources.length ? '주인공 시작과 출입구 없음'
     : warning || `${start}에서 모든 칸에 갈 수 있음`

@@ -90,7 +90,8 @@ export function readJudgments(gamePath: string): Judgments {
     // The app is the only writer of these entries; trust their shape.
     assets: (isRecord(o.assets) ? o.assets : {}) as Judgments['assets'],
     fps: (isRecord(o.fps) ? o.fps : {}) as Judgments['fps'],
-    gym: (isRecord(o.gym) ? o.gym : {}) as Judgments['gym']
+    gym: (isRecord(o.gym) ? o.gym : {}) as Judgments['gym'],
+    ...(isRecord(o.kept) ? { kept: o.kept as Record<string, string> } : {})
   }
 }
 
