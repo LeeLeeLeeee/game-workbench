@@ -4,6 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
+import type { Art, CharacterArt } from '../../src/renderer/assets/character/characterArt'
+import { pictureOf, type StatePictures } from '../../src/renderer/assets/character/stagePicture'
+import { arenaRules } from '../../src/shared/arenaCombat'
+import { fighterStats, type FighterTag } from '../../src/shared/characterSettings'
+import { newCutClock, soundsDue } from '../../src/shared/motionSounds'
+import { DEFAULT_SCENE } from '../../src/shared/play/types'
+import { pickSound, soundPitch } from '../../src/shared/sounds'
+import { stageBody, stepStage, type StageFighter, type StageWorld } from '../../src/shared/stageFight'
+import type { MotionView } from '../../src/shared/types'
 import { testSkill } from '../fixtures/character-game'
 import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
@@ -11,6 +20,48 @@ import { wav } from '../fixtures/wav'
 
 const godot = requirePrereqs('godot').godot ?? ''
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
+
+/** A set input, and the numbers both sides pick files and pitches with. */
+const RECORD = {
+  numbers: Array.from({ length: 40 }, (_, at) => (at * 37 % 100) / 100),
+  steps: [
+    { keys: ['Right'], frames: 80 }, { keys: [], frames: 12 }, { keys: ['Left'], frames: 50 }, { keys: ['Left', 'Space'], frames: 4 }, { keys: ['Left'], frames: 80 }, { keys: [], frames: 12 },
+    ...Array.from({ length: 4 }, () => [{ keys: ['Right'], frames: 4 }, { keys: [], frames: 9 }]).flat(), { keys: ['Space'], frames: 4 }, { keys: [], frames: 80 }
+  ]
+}
+type Heard = [ms: number, sound: string, volume: number, file: number, pitch: number]
+
+/** What the app's stage plays for it: the volume tells the cut. */
+function stageRecord(): Heard[] {
+  const art = (name: string, count: number, extra: Partial<MotionView> = {}): Art =>
+    ({ motion: { name, sheet: { frameWidth: 16, frameHeight: 16, frameCount: count }, ...extra }, ms: Array(count).fill(100), soles: [], feet: 16 }) as unknown as Art
+  const step = (cut: number) => ({ cut, sound: 'step', volume: 60 + cut })
+  const pictures: StatePictures = {
+    idle: art('대기', 6), move: art('뛰기', 6, { strides: Array(6).fill(15), sounds: [step(0), step(3)] }), land: null, hit: null, defeat: null,
+    jump: art('점프', 5, { loop: false, grounded: [true, false, false, false, true], sounds: [{ cut: 0, sound: 'jump', volume: 60 }, { cut: 4, sound: 'land', volume: 64 }] })
+  }
+  const fighter = (tag: FighterTag): StageFighter => ({ tag, settings: { speed: 160 }, stats: fighterStats(tag, { speed: 160 }), skills: [], motions: [], rules: arenaRules('side', DEFAULT_SCENE),
+    strides: true, lengths: { land: 0, settle: 100, hit: 0, defeat: 0 } })
+  const world: StageWorld = { view: 'side', tile: 16, width: 1280, hero: stageBody(fighter('player'), 200, 1), enemy: stageBody(fighter('enemy'), 1200, -1), awake: false, still: true }
+  const heard: Heard[] = [], clock = newCutClock(), shownFor = { name: '', since: 0 }
+  let now = 0, used = 0, last = -1
+  const number = () => RECORD.numbers[used++ % RECORD.numbers.length]
+  for (const { keys, frames } of RECORD.steps) {
+    const until = now + frames * 1000 / 60
+    for (let jump = keys.includes('Space'); now < until; jump = false) {
+      stepStage(world, { dx: keys.includes('Right') ? 1 : keys.includes('Left') ? -1 : 0, jump, skill: null })
+      now++
+      const shown = pictureOf(world.hero, { scale: 1, base: pictures.idle } as CharacterArt, pictures, now, shownFor, true)
+      if (!shown.step) continue
+      for (const { sound, volume } of soundsDue(clock, shown.art.motion.name, shown.art.ms.length, shown.art.motion.sounds ?? [], shown.step, now)) {
+        if (sound !== 'step') { heard.push([now, sound, volume, 0, 1]); continue }
+        last = pickSound(3, last, number())
+        heard.push([now, sound, volume, last, soundPitch(8, number())])
+      }
+    }
+  }
+  return heard
+}
 
 /** Runs a test script in a game whose motions, skill and rooms have sounds, and gives what it printed. */
 function play(script: string, clock: string[], silent = false): string {
@@ -22,6 +73,7 @@ function play(script: string, clock: string[], silent = false): string {
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })
     copyFileSync(join(__dirname, '../fixtures', script), join(root, 'test.gd'))
     copyFileSync(join(__dirname, '../fixtures/sound-cases.json'), join(root, 'cases.json'))
+    write('record.json', JSON.stringify(RECORD))
     const sound = (id: string, seconds: number, files = 1) => {
       const names = Array.from({ length: files }, (_, index) => index ? `source-${index + 1}.wav` : 'source.wav')
       for (const name of names) write(`assets/sounds/${id}/${name}`, wav(seconds))
@@ -33,10 +85,10 @@ function play(script: string, clock: string[], silent = false): string {
 
     const frame = { frameWidth: 16, frameHeight: 16, frameCount: 6, durations: Array(6).fill(100), loop: true }
     const base = { ...frame, frameCount: 1, durations: [100] }
-    const sounds = silent ? undefined : [0, 3].map((cut) => ({ cut, sound: 'step', volume: 60 }))
+    const sounds = silent ? undefined : [0, 3].map((cut) => ({ cut, sound: 'step', volume: 60 + cut }))
     const walk = { ...frame, strides: [15, 15, 15, 15, 15, 15], sounds }
     const hero = { 기준그림: base, 대기: frame, 뛰기: walk, 걷기: walk, 위걷기: { ...frame, strides: walk.strides, of: '걷기', dir: 'n' }, 맞음: { ...frame, frameCount: 2, durations: [100, 80], loop: false },
-      점프: { ...frame, frameCount: 5, durations: Array(5).fill(100), loop: false, grounded: [true, false, false, false, true], sounds: silent ? undefined : [{ cut: 0, sound: 'jump', volume: 60 }, { cut: 4, sound: 'land', volume: 60 }] } }
+      점프: { ...frame, frameCount: 5, durations: Array(5).fill(100), loop: false, grounded: [true, false, false, false, true], sounds: silent ? undefined : [{ cut: 0, sound: 'jump', volume: 60 }, { cut: 4, sound: 'land', volume: 64 }] } }
     const characters: Record<string, Record<string, typeof base>> = { hero, enemy: { 기준그림: base, 대기: frame, 걷기: walk }, plain: { 기준그림: base, 대기: frame, 걷기: { ...frame, sounds } as typeof base } }
     const directions = { set: 'top-down', base: 'e', drawn: ['e', 'n'], flip: { w: 'e' } }
     for (const [name, motions] of Object.entries(characters)) {
@@ -98,6 +150,16 @@ it('is heard, with the pixel screen on too, and fades between rooms', () => {
   // Every 0.1 s after the change: half as loud on the way, silent after half a second.
   expect(row.fade.some((loud) => loud > row.music * 0.2 && loud < row.music * 0.8), output).toBe(true)
   expect(row.fade.slice(8).every((loud) => loud < 0.005), output).toBe(true)
+})
+
+it('plays what the stage of the app plays for the same input', () => {
+  const output = play('sound-record.gd', ['--fixed-fps', '60'])
+  const game = JSON.parse(/^HEARD (.*)$/m.exec(output)?.[1] ?? 'null') as Heard[], app = stageRecord()
+  const what = (rows: Heard[]) => rows.map(([, sound, volume, file, pitch]) => `${sound} ${volume} ${file} ${pitch.toFixed(4)}`)
+  expect(what(app)).toEqual(what(game))
+  expect(app.length).toBeGreaterThan(12)
+  // The game steps every 17 ms, the stage every 1.
+  for (const [at, [ms]] of game.entries()) expect(Math.abs(ms - app[at][0]), JSON.stringify([game[at], app[at]])).toBeLessThan(40)
 })
 
 /** silent-game.json: every fifth frame, written by the add-on of 7ccf1204, before there were sounds on cuts. */

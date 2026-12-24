@@ -210,6 +210,10 @@ func show_damage(defeated: bool) -> void:
 
 직접 짠 게임에서는 `report_state` 다음에 이번에 걸은 거리(앞으로 가면 양수, 방의 px)를 `walked(거리)`로 알립니다. 공중에서는 아래로 가는 속도와 뛰는 순간의 빠르기를 `in_air(속도, 빠르기)`로 알립니다. `strides`가 있는 캐릭터에 `walked`를 부르지 않으면 걷는 동안 서 있는 그림이 나옵니다.
 
+동작의 `asset.json` 항목에 `sounds`가 있으면 그 컷에 들어설 때 소리가 한 번 납니다(`sound_box.gd`). 항목은 `{"cut": 0, "sound": "소리 ID", "volume": 60}`이고 `cut`은 0부터 셉니다. 벽에 막혀 제자리일 때는 나지 않습니다. `character_motion.gd`의 `setup` 옵션에 `"enemy": true`를 주면 화면 안에 있을 때만 나고, 적끼리는 0.1초에 하나만 납니다.
+
+방의 `map.json`에 `music`(`{"sound": "소리 ID", "volume": 40}`)이 있으면 방에 들어갈 때 틀고, 다음 방의 음악이 같으면 이어서 틉니다. 다르면 0.5초 동안 바꿉니다(`room_music.gd`).
+
 ## 맵 로더
 
 `map.gd`의 `open(방 폴더, 옵션)`에 `map.json`이 있는 폴더를 넘깁니다. 모든 위치는 바닥 PNG의 왼쪽 위가 원점인 방 좌표입니다. 옵션 `collision_layer`는 Godot 레이어 번호(기본 1), `side_boundaries`는 옆모습 방의 좌우 벽을 켜는 값(기본 false)입니다. 1판에는 바닥과 통행 정보가 없으므로 경고를 남기고 `cell_at`과 `cell_center`를 제공합니다.
