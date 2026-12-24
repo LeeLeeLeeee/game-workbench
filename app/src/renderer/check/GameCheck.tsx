@@ -120,31 +120,23 @@ function FindingCard({ gameId, finding, checked, kept, onOpen, onKeep }: {
 
 export function GameCheck({ gameId, onOpen }: { gameId: string; onOpen: (place: CheckPlace) => void }) {
   useScreenHelp(HELP)
-  const { checked, findings, progress, again } = useGameCheck(gameId)
-  const [kept, setKept] = useState<Record<string, string>>({})
+  const { checked, findings, progress, again, kept, change } = useGameCheck(gameId)
   const [problem, setProblem] = useState<string | null>(null)
-  const saved = checked?.base?.kept
-  useEffect(() => { if (saved) setKept(saved) }, [saved])
   // Opening a card leaves this screen, so what ⌘Z takes back is kept for the way back.
   const undos = useSessionSlot(`game-check-undo:${gameId}`, (): { id: string; before: string | null }[] => [])
-  const keep = async (id: string, mark: string | null, undone = false): Promise<void> => {
-    const before = Object.hasOwn(kept, id) ? kept[id] : null
-    try {
-      await window.wb.setGameCheckKept(gameId, id, mark)
-      if (!undone) undos.push({ id, before })
-      const { [id]: _, ...others } = kept
-      const next = mark === null ? others : { ...others, [id]: mark }
-      setKept(next)
-      // The look kept for coming back carries it too.
-      if (checked?.base) checked.base.kept = next
-      setProblem(null)
-    } catch (error) { setProblem(errorText(error)) }
-  }
+  const failed = (error: unknown): void => setProblem(errorText(error))
+  const keep = (id: string, mark: string | null): void => change((now) => (now[id] ?? null) === mark ? null : [id, mark], (_, before) => {
+    undos.push({ id, before })
+    setProblem(null)
+  }, failed)
   const undo = useRef<() => void>(() => undefined)
-  undo.current = () => {
-    const last = undos.pop()
-    if (last) void keep(last.id, last.before, true)
-  }
+  undo.current = () => change(() => {
+    const last = undos.at(-1)
+    return last ? [last.id, last.before] : null
+  }, () => {
+    undos.pop()
+    setProblem(null)
+  }, failed)
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.code !== 'KeyZ' || !event.metaKey || event.shiftKey || event.repeat) return
@@ -172,7 +164,7 @@ export function GameCheck({ gameId, onOpen }: { gameId: string; onOpen: (place: 
   }, [checked])
   const reading = progress && (progress.total ? `${progress.done}/${progress.total} 보는 중` : '보는 중')
   const card = (finding: CheckFinding, isPut?: true) => <FindingCard key={finding.id} gameId={gameId} finding={finding} checked={checked!} kept={isPut}
-    onOpen={() => onOpen(finding.open)} onKeep={() => void keep(finding.id, isPut ? null : finding.mark)} />
+    onOpen={() => onOpen(finding.open)} onKeep={() => keep(finding.id, isPut ? null : finding.mark)} />
   return <div className="review-screen" role="region" aria-label="게임 검사">
     <ScreenHeader title="게임 전체" status={{ word: checked && (open.length || !progress) ? open.length ? `고칠 것 ${open.length}` : '고칠 것 없음' : '게임을 보는 중',
       rest: progress ? <><Spinner /> {reading}</> : put.length ? `그대로 둔 것 ${put.length}` : undefined, live: !progress }}

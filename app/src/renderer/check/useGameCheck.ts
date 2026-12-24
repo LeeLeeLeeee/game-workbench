@@ -73,21 +73,50 @@ export function useGameCheck(gameId: string) {
   const slot = useSessionSlot('game-check', () => new Map<string, GameChecked>())
   const [checked, setChecked] = useState<GameChecked | null>(slot.get(gameId) ?? null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>({ done: 0, total: 0 })
+  // The cards left as they are, by finding. `changes` counts what the user changed here.
+  const mine = useSessionSlot(`game-check-kept:${gameId}`, (): { kept: Record<string, string>; changes: number } => ({ kept: {}, changes: 0 }))
+  const [kept, showKept] = useState(mine.kept)
+  const saving = useRef(Promise.resolve())
+  /** Saves one change after another, each made from what the one before left. `next` gives the finding and its new mark (null: none). */
+  const change = useCallback((next: (kept: Record<string, string>) => [id: string, mark: string | null] | null, onSaved: (id: string, before: string | null) => void, onProblem: (error: unknown) => void): void => {
+    saving.current = saving.current.then(async () => {
+      const wanted = next(mine.kept)
+      if (!wanted) return
+      const [id, mark] = wanted
+      const before = Object.hasOwn(mine.kept, id) ? mine.kept[id] : null
+      mine.changes++
+      await window.wb.setGameCheckKept(gameId, id, mark)
+      const { [id]: _, ...others } = mine.kept
+      mine.kept = mark === null ? others : { ...others, [id]: mark }
+      showKept(mine.kept)
+      onSaved(id, before)
+    }).catch(onProblem)
+  }, [gameId, mine])
   const run = useRef(0)
   const again = useCallback(async () => {
-    const mine = ++run.current
+    const turn = ++run.current
+    const { changes } = mine
+    // A look reads the kept cards first and takes seconds: what the user changed meanwhile is newer.
+    const takeKept = ({ base }: GameChecked): void => {
+      if (!base || mine.changes !== changes) return
+      mine.kept = base.kept
+      showKept(base.kept)
+    }
     const first = !slot.has(gameId)
     setProgress({ done: 0, total: 0 })
-    const next = await look(gameId, () => run.current === mine, (done, total, soFar) => {
+    const next = await look(gameId, () => run.current === turn, (done, total, soFar) => {
       setProgress({ done, total })
       // The first look fills in as it goes; a later one replaces the last only when it is whole, so nothing flickers.
-      if (first) setChecked(soFar)
+      if (!first) return
+      takeKept(soFar)
+      setChecked(soFar)
     })
     if (!next) return
     slot.set(gameId, next)
+    takeKept(next)
     setChecked(next)
     setProgress(null)
-  }, [gameId, slot])
+  }, [gameId, slot, mine])
   useEffect(() => {
     void again()
     let timer: number | undefined
@@ -99,5 +128,5 @@ export function useGameCheck(gameId: string) {
     return () => { run.current++; window.clearTimeout(timer); off() }
   }, [again, gameId])
   const findings = useMemo(() => checked ? gameFindings(checked.facts) : [], [checked])
-  return { checked, findings, progress, again }
+  return { checked, findings, progress, again, kept, change }
 }
