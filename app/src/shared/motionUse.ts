@@ -1,6 +1,7 @@
 import type { CharacterDirections, DirectionId } from './contracts/assets'
 import { CHARACTER_MOTION_DEFAULTS, type CharacterMotionNames } from './characterMotions'
 import motionNames from './motionNames.json'
+import { towards } from './particle'
 
 /**
  * What a character motion is for in the game (대기, 걷기, 공격). aixel names a motion as the person typed it (「걷기」),
@@ -104,9 +105,9 @@ export function gameConnection(
       if (choice.motion.name === `${BASIS}-${choice.source}`) {
         substitutions.push(`${topic} ${choice.motion.name}${choice.flip ? ' 뒤집기' : ''}`)
       } else if (choice.motion.name === name && !base) {
-        substitutions.push(`${topic} ${fallback.name}${choice.flip ? ' 뒤집기' : '로 대신'}`)
+        substitutions.push(`${topic} ${choice.flip ? `${fallback.name} 뒤집기` : `${towards(fallback.name)} 대신`}`)
       } else if (choice.source === direction) direct.push(direction)
-      else substitutions.push(`${topic} ${choice.source}${choice.flip ? ' 뒤집기' : '로 대신'}`)
+      else substitutions.push(`${topic} ${choice.flip ? `${choice.source} 뒤집기` : `${towards(choice.source)} 대신`}`)
     }
     return [[label, name, ...direct].join(' '), ...substitutions].join(' · ')
   }).join(' · ')

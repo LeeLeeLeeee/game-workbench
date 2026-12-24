@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import motionNames from '../../src/shared/motionNames.json'
 import { combatMotionLine, idleMotion, motionUse } from '../../src/shared/motionUse'
+import { towards } from '../../src/shared/particle'
 import { readMotionNameRules } from '../../src/main/assets/playAssets'
 
 describe('motion use (1-1)', () => {
@@ -52,4 +53,9 @@ describe('motion use (1-1)', () => {
       rmSync(folder, { recursive: true, force: true })
     }
   })
+})
+
+it('이름 끝소리에 맞는 조사를 붙인다', () => {
+  expect(['살금', '걷기', '칼', 'walk', 'run', 's', 'n', '공격1', '공격3'].map(towards))
+    .toEqual(['살금으로', '걷기로', '칼로', 'walk로', 'run으로', 's로', 'n으로', '공격1로', '공격3으로'])
 })

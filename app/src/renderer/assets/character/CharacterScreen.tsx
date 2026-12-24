@@ -5,7 +5,8 @@ import { CHARACTER_MOTION_DEFAULTS } from '../../../shared/characterMotions'
 import { FIGHTER_DEFAULTS, MAX_DROPS, SKILL_KEYS, fighterStats, phaseHp, type CharacterPart, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from '../../../shared/characterSettings'
 import * as rules from '../../../shared/characterStage'
 import { startShot } from '../../../shared/skillStage'
-import { castSkill, stageBody, stepStage, type StageFighter, type StageWorld } from '../../../shared/stageFight'
+import { towards } from '../../../shared/particle'
+import { castSkill, EDGE, stageBody, stepStage, type StageFighter, type StageWorld } from '../../../shared/stageFight'
 import { DEFAULT_TILE_SIZE, isCharacter } from '../../../shared/maker/kinds'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
 import { WEAPON_POSES, editHand, handFrames, placeHand, type HandFrame, type MotionHand, type WeaponPoint, type WeaponPose } from '../../../shared/weapon'
@@ -285,7 +286,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     } else if (!frozen.current && !fitting) {
       const dx = Number(held.current.has('ArrowRight')) - Number(held.current.has('ArrowLeft'))
       const run = running.current, reach = Math.max(cell / 2, Math.min(RUN_CELLS * cell, Math.abs(theirs.x - mine.home) - cell))
-      const [low, high] = hero ? [standHalf / zoom, at.width - standHalf / zoom] : [mine.home - reach, mine.home + reach]
+      const turn = Math.max(standHalf / zoom, EDGE), [low, high] = hero ? [turn, at.width - turn] : [mine.home - reach, mine.home + reach]
       if (hero && (dx || asked.current.jump || asked.current.skill)) awakeUntil.current = clock.now + 6000
       if (hero) at.awake = clock.now < awakeUntil.current
       at.still = node.querySelector('.cs-handle:hover, .cs-handle:focus-visible, .cs-band:hover') !== null
@@ -922,7 +923,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         {picks.map((pick) => {
           const { state, motion, instead } = pick
           const press = (node: Element): void => pressState(pick, node)
-          const word = !motion ? INSTEAD[state] : instead ? `${motion.of ?? motion.name}로 대신` : motion.of ?? motion.name
+          const word = !motion ? INSTEAD[state] : instead ? `${towards(motion.of ?? motion.name)} 대신` : motion.of ?? motion.name
           return <button key={state} type="button" className={`cs-cell ${motion && !instead ? '' : 'cs-none'}`} data-state={state} data-drop={`state:${state}`} data-plain={!pick.own || undefined}
             aria-label={`${STATE_LABEL[state]} · ${word}`}
             onPointerDown={(event) => { const node = event.currentTarget; if (motion) carry(event, { kind: 'motion', id: motion.name }, { click: () => press(node) }); else drag(event, { click: () => press(node) }) }}
