@@ -1,4 +1,5 @@
 import { watch, type FSWatcher } from 'chokidar'
+import { readdir, stat } from 'node:fs/promises'
 import { readdirSync, statSync, watch as watchFs, type Dirent, type FSWatcher as FolderWatcher, type Stats } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
@@ -24,6 +25,11 @@ const DEBOUNCE_MS = 200
 const RESCAN_WINDOW_MS = 30_000
 /** The second look after 'ready'. */
 const RESCAN_SETTLE_MS = 1000
+/**
+ * How often the files themselves are looked at (checkMissed). While macOS is busy it drops signals of files and folders
+ * made or removed, and the screens stayed as they were until something else changed.
+ */
+const CHECK_MS = 5000
 
 interface Target {
   path: string
@@ -41,6 +47,14 @@ interface GameWatch {
   retiring: FSWatcher | null
   /** File states already announced by either watcher while the current one is starting. */
   seenFiles: Map<string, string | null> | null
+  /** Every watched file as the screens were last told of it. */
+  known: Map<string, string>
+  /** What the last look announced itself: a signal that comes late says nothing new. */
+  found: Map<string, string | undefined>
+  /** Files the watcher reported while a look was under way, which may have read them before; null between looks. */
+  heard: Map<string, string | null> | null
+  /** Announces what changed without the watcher reporting it. */
+  checkMissed: () => Promise<void>
 }
 
 const closeWatch = (entry: GameWatch | undefined): void => {
@@ -51,6 +65,7 @@ const closeWatch = (entry: GameWatch | undefined): void => {
 let context: MainContext | null = null
 let currentWatch: GameWatch | undefined
 let folderWatcher: FolderWatcher | undefined
+let checkTimer: NodeJS.Timeout | undefined
 const timers = new Map<Target['scope'], NodeJS.Timeout>()
 
 export function startWatchers(ctx: MainContext): void {
@@ -150,13 +165,32 @@ const mtimeOf = (dir: string): number | null => {
   }
 }
 
+const stampOf = (stats: Stats): string | null => stats.isFile() ? `${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}` : null
 const fileStamp = (file: string): string | null => {
   try {
-    const stats = statSync(file)
-    return stats.isFile() ? `${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}` : null
+    return stampOf(statSync(file))
   } catch {
     return null
   }
+}
+
+/** Each file below these folders that `wanted` keeps, with its stamp. Read without holding up the app. */
+async function filesBelow(tops: readonly string[], ignored: (path: string) => boolean, wanted: (file: string) => boolean): Promise<Map<string, string>> {
+  const found = new Map<string, string>(), read = new Set<string>()
+  const walk = async (dir: string): Promise<void> => {
+    if (read.has(dir) || ignored(dir)) return
+    read.add(dir)
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+    await Promise.all(entries.filter((entry) => entry.isFile()).map(async ({ name }) => {
+      const file = join(dir, name)
+      if (!wanted(file)) return
+      const stamp = await stat(file).then(stampOf, () => null)
+      if (stamp !== null) found.set(file, stamp)
+    }))
+    for (const entry of entries) if (entry.isDirectory()) await walk(join(dir, entry.name))
+  }
+  for (const top of tops) await walk(top)
+  return found
 }
 
 /**
@@ -202,11 +236,13 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     })
     snapshot.set(dir, JSON.stringify(watchedEntries.sort()))
   }
+  const wanted = (file: string): boolean => !ignored(file) && !ignoredFile(file) && scopeOf(file, list) !== null
   const before = folders(scanRoots, ignored, (file) => {
-    if (ignored(file) || ignoredFile(file) || scopeOf(file, list) === null) return
+    if (!wanted(file)) return
     const stamp = fileStamp(file)
     if (stamp !== null) initialFiles.set(file, stamp)
   }, rememberPrivateDrawingParentEntries(privateDrawingParentEntriesBefore))
+  const known = new Map(initialFiles)
   // Folders whose change this watcher reported itself, with the mtime it saw then: not announced again by a rescan.
   const seen = new Map<string, number>()
   const seenFiles = new Map<string, string | null>()
@@ -251,9 +287,18 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
       const mtime = mtimeOf(dir)
       if (mtime !== null) seen.set(dir, mtime)
     }
-    if (entry.seenFiles && (event === 'add' || event === 'change' || event === 'unlink')) {
-      announceFile(absolute, fileStamp(absolute), entry.seenFiles)
-      return
+    if (event === 'add' || event === 'change' || event === 'unlink') {
+      const stamp = fileStamp(absolute)
+      if (!ignoredFile(absolute)) {
+        if (stamp === null) entry.known.delete(absolute)
+        else entry.known.set(absolute, stamp)
+        entry.heard?.set(absolute, stamp)
+      }
+      if (entry.seenFiles) {
+        announceFile(absolute, stamp, entry.seenFiles)
+        return
+      }
+      if (entry.found.has(absolute) && entry.found.get(absolute) === (stamp ?? undefined)) return
     }
     announce(absolute)
   })
@@ -284,7 +329,10 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     entry.retiring = null
     for (const [file, before] of initialFiles) {
       const current = fileStamp(file)
-      if (current !== before) announceFile(file, current, seenFiles)
+      if (current === before) continue
+      if (current === null) entry.known.delete(file)
+      else entry.known.set(file, current)
+      announceFile(file, current, seenFiles)
     }
     initialFiles.clear()
     entry.seenFiles = null
@@ -292,7 +340,29 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     rescanIfChanged(false)
     setTimeout(() => rescanIfChanged(true), RESCAN_SETTLE_MS)
   })
-  currentWatch = { gameId: game.id, root, key, watcher, watchMissedMakerFolders, retiring, seenFiles }
+  const checkMissed = async (): Promise<void> => {
+    const entry = currentWatch
+    // Until the first scan is done, 'ready' and the rescan look for what changed meanwhile.
+    if (entry?.watcher !== watcher || entry.seenFiles || entry.heard) return
+    entry.heard = new Map()
+    const now = await filesBelow(scanRoots, ignored, wanted)
+    for (const [file, stamp] of entry.heard) {
+      if (stamp === null) now.delete(file)
+      else now.set(file, stamp)
+    }
+    entry.heard = null
+    if (currentWatch !== entry) return
+    const told = entry.known
+    entry.known = now
+    entry.found.clear()
+    for (const file of new Set([...told.keys(), ...entry.known.keys()])) {
+      const stamp = entry.known.get(file)
+      if (told.get(file) === stamp) continue
+      entry.found.set(file, stamp)
+      announce(file)
+    }
+  }
+  currentWatch = { gameId: game.id, root, key, watcher, watchMissedMakerFolders, retiring, seenFiles, known, found: new Map(), heard: null, checkMissed }
 }
 
 /** Watch the parent directory itself so the game folder can be found again after a move. */
@@ -324,6 +394,7 @@ export function watchGame(game: GameEntry | null): void {
     closeWatch(previous)
     folderWatcher?.close()
     folderWatcher = undefined
+    clearInterval(checkTimer)
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
   }
@@ -332,5 +403,6 @@ export function watchGame(game: GameEntry | null): void {
   arm(game)
   if (!starting) return
   folderWatcher = watchFolder(game)
+  checkTimer = setInterval(() => void currentWatch?.checkMissed(), CHECK_MS)
   for (const listener of watchedListeners) listener(game.id)
 }

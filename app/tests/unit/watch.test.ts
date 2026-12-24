@@ -42,6 +42,9 @@ async function watcherReady(): Promise<FSWatcher> {
   return watcher
 }
 
+// macOS may drop a signal. The app then finds the change itself: at most 5s later, and 200ms for the debounce.
+const TOLD = { timeout: 7000 }
+vi.setConfig({ testTimeout: 30_000 })
 // These tests observe real writes for longer than the watcher debounce.
 const observeQuiet = () => new Promise(resolve => setTimeout(resolve, 300))
 // The rescan runs 1s after ready. Include the following 200ms debounce.
@@ -83,7 +86,7 @@ describe('watchers', () => {
     expect(events).toEqual([])
 
     writeFileSync(join(step, 'status.json'), '{}')
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]))
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]), TOLD)
   })
 
   it('ignores old animation work while refreshing room status', async () => {
@@ -98,7 +101,7 @@ describe('watchers', () => {
     await observeQuiet()
     expect(events).toEqual([])
     writeFileSync(join(room, 'status.json'), '{}')
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]))
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]), TOLD)
   })
 
   it('reports path revisions as effects and keeps ordinary maker JSON in maker', async () => {
@@ -112,15 +115,15 @@ describe('watchers', () => {
       // The startup rescan may replace the watcher if it missed the new folder.
       expect(h.watches.at(-1)!.watcher.getWatched()).toHaveProperty([dir])
       expect(events.some(({ scope }) => scope === 'effects')).toBe(true)
-    }, { timeout: 3000 })
+    }, TOLD)
     events = []
     writeFileSync(join(dir, 'v1.json'), '{}')
-    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'effects' }))
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'effects' }), TOLD)
     await observeQuiet()
     expect(events).toEqual([{ gameId: 'g1', scope: 'effects' }])
     events = []
     writeFileSync(join(game, 'art/make/status.json'), '{}')
-    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'maker' }))
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'maker' }), TOLD)
   })
 
   it('emits one debounced assets change for PNG events and ignores unrelated folders', async () => {
@@ -140,17 +143,12 @@ describe('watchers', () => {
   })
 
   it('emits only one assets change after consecutive PNG writes', async () => {
-    const watcher = await watcherReady()
+    await watcherReady()
     await observeStartupRescan()
-    const seen = new Set<string>()
-    watcher.on('add', path => seen.add(path))
     const files = ['walk.png', 'idle.png'].map(file => join(game, 'assets/characters/knight', file))
     const change = { gameId: 'g1', scope: 'assets' }
     for (const file of files) writeFileSync(file, 'png')
-    await vi.waitFor(() => {
-      expect(seen).toEqual(new Set(files))
-      expect(events).toContainEqual(change)
-    }, { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toContainEqual(change), TOLD)
     await observeQuiet()
     expect(events).toEqual([change])
   })
@@ -158,7 +156,7 @@ describe('watchers', () => {
   it('emits an assets change when only a normal map (_n.png) changes', async () => {
     await watcherReady()
     writeFileSync(join(game, 'assets/characters/knight/walk_n.png'), 'n')
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), TOLD)
   })
 
   it('ignores Godot sidecar file events after the startup rescan', async () => {
@@ -175,18 +173,18 @@ describe('watchers', () => {
     await observeQuiet()
     expect(events).toEqual([])
     writeFileSync(join(game, 'assets/characters/knight/walk.png'), 'new picture')
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), TOLD)
   })
 
   it('watches PNG changes inside a characterDir whose name ends in .import', async () => {
     await watcherReady()
     mkdirSync(join(game, 'assets/portraits.import/knight'), { recursive: true })
     writeSettings(game, settings('assets/portraits.import'))
-    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'settings' }), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'settings' }), TOLD)
     await watcherReady()
     events = []
     writeFileSync(join(game, 'assets/portraits.import/knight/walk.png'), 'new picture')
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), TOLD)
   })
 
   it('emits an assets change when only the asset frame metadata changes', async () => {
@@ -195,7 +193,7 @@ describe('watchers', () => {
       version: 1,
       motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } }
     }))
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), TOLD)
   })
 
   it.each(['a directory', 'a symlink'])('reports existing files overwritten during the first scan with characterDir as %s', async (kind) => {
@@ -221,10 +219,8 @@ describe('watchers', () => {
     expect([maker, assets].map((dir) => statSync(dir).mtimeMs)).toEqual(before)
     await watcherReady()
     await observeStartupRescan()
-    expect(events).toHaveLength(2)
-    expect(events).toEqual(expect.arrayContaining([
-      { gameId: 'g1', scope: 'maker' }, { gameId: 'g1', scope: 'assets' }
-    ]))
+    // A late signal tells them again (watch-rescan.test.ts checks once each, with a clock of its own).
+    expect(new Set(events.map(({ scope }) => scope))).toEqual(new Set(['maker', 'assets']))
   })
 
   it('keeps watching a folder made while the first scan still runs (an asset created right after launch)', async () => {
@@ -268,7 +264,7 @@ describe('watchers', () => {
     await observeStartupRescan()
     expect(events).toEqual([])
     writeFileSync(join(game, 'art/make/goblin/status.json'), '{}')
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]), TOLD)
   })
 
   it('watches a characterDir outside the game folder', async () => {
@@ -277,11 +273,11 @@ describe('watchers', () => {
       await watcherReady()
       mkdirSync(join(shared, 'characters/bat'), { recursive: true })
       writeSettings(game, settings(join(shared, 'characters')))
-      await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'settings' }), { timeout: 3000 })
+      await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'settings' }), TOLD)
       await watcherReady()
       events = []
       writeFileSync(join(shared, 'characters/bat/fly.png'), 'x')
-      await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), { timeout: 3000 })
+      await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), TOLD)
     } finally {
       rmSync(shared, { recursive: true, force: true })
     }
@@ -290,14 +286,14 @@ describe('watchers', () => {
   it('emits gym changes and follows a new characterDir after settings change', async () => {
     await watcherReady()
     writeFileSync(join(game, 'gym/coyote_time.tscn'), '[gd_scene]')
-    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'gym' }), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'gym' }), TOLD)
 
     mkdirSync(join(game, 'sprites/bat'), { recursive: true })
     writeSettings(game, settings('sprites'))
-    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'settings' }), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'settings' }), TOLD)
     await watcherReady()
     events = []
     writeFileSync(join(game, 'sprites/bat/fly.png'), 'x')
-    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), { timeout: 3000 })
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), TOLD)
   })
 })
