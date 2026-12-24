@@ -31,7 +31,7 @@ func _run() -> void:
 	second.hp = 0
 	hud._process(0)
 	report.next_shown = hud.shows_boss(first)
-	room.fight._on_enemy_hit(first.node, {"kind": "hit", "hpAfter": -4}, null)
+	room.fight._hurt(first, first, -4)
 	hud._process(0)
 	report.bosses_after = hud._bosses.size()
 	report.overkill = hud._damage[0].amount
