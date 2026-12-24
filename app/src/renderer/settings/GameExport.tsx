@@ -102,9 +102,9 @@ export function GameExport({ gameId, active, onOpenRoom }: { gameId: string; act
       「{room.title}」 · 내보낼 판 {room.inGame}판 · 저장한 판 {room.latest}판
       <Button variant="text" onClick={() => openRoom(room.name)}>저장한 {room.latest}판 열기</Button>
     </p>)}
-    {models.map(({ name, title, motions }) => <p key={name} className="field-help">
+    {models.map(({ name, title, motions }) => <p key={name} className="field-help export-model">
       모형이 남은 동작 {motions.length}개 · {title} {motions.join(', ')}
-      <Button variant="text" onClick={() => onOpenRoom(name, true)}>보러 가기</Button>
+      <Button onClick={() => onOpenRoom(name, true)}>보러 가기</Button>
     </p>)}
     <div className="path-row">
       <Button onClick={() => void start()} disabled={result === undefined || phase !== null || review !== null}>{models.length ? '모형인 채로 내보내기' : '게임 내보내기'}</Button>

@@ -305,7 +305,9 @@ function MotionPlayer({ gameId, plan, compare }: {
     .map((motion) => ({ ...motion, file: compare ? plan.files.find((file) => file.images?.bundle?.path === motion.sheet?.path) : undefined })),
   [plan.bundleSummary.motions, plan.files, compare])
   const [picked, setPicked] = useState<string | null>(null)
-  const motion = playable.find((m) => m.name === picked) ?? findMotionFor(playable, 'idle') ?? playable[0]
+  // A 모형 that comes in or gives way is what there is to look at first.
+  const motion = playable.find((m) => m.name === picked)
+    ?? playable.find((m) => m.model || plan.motions.some((pair) => pair.gameModel && pair.bundleName === m.name)) ?? findMotionFor(playable, 'idle') ?? playable[0]
   const sheet = useImage(gameId, motion?.sheet ?? null, false, plan.planHash)
   const gameRef = motion?.file?.images?.game ?? null
   const game = useImage(gameId, gameRef, false, motion?.file?.game ?? null)

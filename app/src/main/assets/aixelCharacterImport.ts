@@ -22,7 +22,7 @@ import { CAMERA_VIEWS, gameReferenceHeight } from '../../shared/maker/kinds'
 import { migrationHandEditNote } from '../../shared/migration'
 import { aixelMaker, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
-  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
+  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, handOnNewCuts, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
   readAixelLayout, renameReactionMotions, sameHand, widenHand
 } from './aixelMerge'
 import { isGroundY, readDirections } from './layout'
@@ -280,7 +280,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
       // A hand kept from the game follows its cuts like the other frame values.
       const widened = widenHand(local?.hand, local?.frameWidth, next.motion.frameWidth)
-      const movedHand = mapping.byId ? moveHand(widened, mapping.at, after) : widened
+      const followedHand = mapping.byId ? moveHand(widened, mapping.at, after) : widened
+      const movedHand = mapping.byId && isModel(local) ? handOnNewCuts(followedHand, next.motion.hand, mapping.at, count ?? 0) : followedHand
       const canKeepHand = handFitsMotion(next.motion, movedHand)
       const bundleHandChanged = !oldHand || !sameHand(oldHand.value, next.motion.hand)
       if (localHandChanged && !sameHand(movedHand, next.motion.hand) && (bundleHandChanged || !canKeepHand)) {
@@ -634,7 +635,8 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       : undefined
     const oldHand = useLocal ? old?.hand : widenHand(old?.hand, old?.frameWidth, motion.frameWidth)
     if (!keepLayout && preserveHand) {
-      checkLocalHand(updated, follow ? moveHand(oldHand, follow.at, motion.frameCount, picked) : oldHand, bundleName)
+      const kept = follow ? moveHand(oldHand, follow.at, motion.frameCount, picked) : oldHand
+      checkLocalHand(updated, follow && isModel(old) ? handOnNewCuts(kept, motion.hand, follow.at, Number(old?.frameCount)) : kept, bundleName)
     } else if (follow && picked && lostHandFrames(old?.hand, follow.at).some(frame => picked(frame) !== null)) {
       checkLocalHand(updated, moveHand(oldHand, follow.at, motion.frameCount, picked, motion.hand ?? null), bundleName)
     }

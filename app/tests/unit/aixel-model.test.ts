@@ -270,3 +270,19 @@ it('counts the pictures that wait for a 모형, and the motions still on a 모�
   expect(notices()).toEqual([])
   expect(models()).toEqual([])
 })
+
+it('gives a cut the picture adds the hand of the bundle, and keeps the rest as set in the game', () => {
+  const at = (x: number) => ({ at: [x, 1], pose: 'held', layer: 'front' })
+  const rig = (right: unknown[]) => ({ version: 1, source: 'rig', frames: right, hands: { right } })
+  send(1, { cuts: [['a', 100], ['b', 100], ['c', 100]], model: true, hand: rig([at(0), at(0), at(0)]) })
+  importAixelBundle(bundle, game)
+  const set = [at(3), null, at(3)]
+  editAttack({ hand: { ...rig(set), source: 'marked', edited: ['right'] } })
+  send(2, { cuts: [['a', 100], ['new', 60], ['b', 100], ['c', 100]], hand: rig([at(1), at(2), at(1), at(1)]) })
+  const plan = planAixelImport(bundle, game)
+  expect(plan.choices.map(({ kind }) => kind)).toEqual(['hand'])
+  expect(apply(plan, { [plan.choices[0].id]: { kind: 'hand', pick: 'keep-game' } })).toMatchObject({ status: 'updated' })
+  // The hand left empty on cut b stays empty.
+  const kept = [at(3), at(2), null, at(3)]
+  expect(attackInGame().hand).toEqual({ version: 1, source: 'marked', edited: ['right'], frames: kept, hands: { right: kept } })
+})

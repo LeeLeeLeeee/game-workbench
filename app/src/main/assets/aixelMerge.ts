@@ -155,6 +155,22 @@ export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: Frame
   return result
 }
 
+/** Cuts the drawn picture has beyond the 모형 take the bundle's hand; an empty hand on a cut the game had stays empty. */
+export function handOnNewCuts(hand: unknown, incoming: unknown, at: FrameAt, before: number): unknown {
+  if (!isRecord(hand) || !Array.isArray(hand.frames) || !isRecord(incoming) || !Array.isArray(incoming.frames)) return hand
+  const followed = new Set(Array.from({ length: before }, (_, frame) => at(frame)))
+  const fill = (track: unknown, from: unknown): unknown => Array.isArray(track) && Array.isArray(from)
+    ? track.map((frame: unknown, index) => frame === null && !followed.has(index) ? from[index] ?? null : frame) : track
+  const result: Record<string, unknown> = { ...hand, frames: fill(hand.frames, incoming.frames) }
+  if (!isRecord(hand.hands)) return result
+  const { hands, sideUnknown } = incoming, old = hand.sideUnknown
+  result.hands = Object.fromEntries(Object.entries(hand.hands).map(([side, track]) => [side, fill(track, isRecord(hands) ? hands[side] : null)]))
+  const unknown = hand.frames.map((frame: unknown, index) => frame === null && !followed.has(index)
+    ? hands === undefined || Array.isArray(sideUnknown) && sideUnknown[index] === true : Array.isArray(old) && old[index] === true)
+  if (unknown.includes(true)) result.sideUnknown = unknown
+  return result
+}
+
 /** A hand set on the old canvas, on the new one: aixel widens a motion by the same columns on both sides. */
 export function widenHand(hand: unknown, before: unknown, after: number): unknown {
   if (!isRecord(hand) || typeof before !== 'number' || before === after || (after - before) % 2 !== 0) return hand

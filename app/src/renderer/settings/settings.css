@@ -140,6 +140,7 @@
 .settings > .settings-grid { margin-bottom: 0; row-gap: 10px; align-content: start; }
 .settings > .settings-grid .field { gap: 4px; }
 /* A help or warning line under an agent field stays one line; the whole sentence is its title. */
+.field-help.export-model { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: #d9b8ff; }
 .settings .field-help.settings-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settings > .settings-grid > .field { min-width: 0; }
 
