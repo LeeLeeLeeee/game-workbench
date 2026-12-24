@@ -611,10 +611,6 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const groundY = useLocal && (row.state !== 'unchanged' || !sameLayout) ? old?.directionGroundY : bundleGroundY
     delete updated.directionGroundY
     if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.directionGroundY = groundY
-    if (keepLayout || useLocal && row.state !== 'unchanged') {
-      delete updated.pictureSource
-      if (isModel(old)) updated.pictureSource = 'model'
-    }
     delete updated.partRig
     delete updated.partRigSheetSha256
     if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&
@@ -622,6 +618,10 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
         rigMotion.frameHeight === updated.frameHeight) {
       updated.partRig = rigMotion.partRig
       updated.partRigSheetSha256 = rigHash
+    }
+    if (keepLayout || useLocal && row.state !== 'unchanged') {
+      delete updated.pictureSource
+      if (isModel(old)) updated.pictureSource = 'model'
     }
     const before = gameName ? previousHand(gameName) : undefined
     const moves = context.frameMoves.get(motionId)
