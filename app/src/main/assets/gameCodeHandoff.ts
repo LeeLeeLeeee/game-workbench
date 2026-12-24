@@ -88,6 +88,7 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
     .filter(([, settings]) => Object.keys(settings).length)
   if (characters.length) lines.push('', `캐릭터마다 정한 값 (${CHARACTER_SETTINGS_FILE})`,
     '체력은 hp, 빠르기는 speed(1초에 px), 알아채는 거리는 sight(칸)입니다. 적지 않은 값은 정하지 않은 것입니다.',
+    'jump는 옆에서 본 게임에서 주인공의 점프입니다. cells는 높이(칸), riseMs는 꼭대기까지 오르는 시간, lateMs는 발판을 벗어난 뒤에도 뛸 수 있는 시간, earlyMs는 착지 전에 누른 점프를 기억하는 시간, lowCells는 짧게 눌렀을 때의 높이(칸)입니다. cells가 없으면 3.25칸, riseMs가 없으면 400입니다.',
     'drops는 적과 보스가 쓰러질 때 떨어뜨리는 아이템이고 chance는 저마다 나올 확률(%)입니다. chance가 없으면 언제나 나옵니다.',
     ...characters.map(([name, settings]) => `- ${name} ${JSON.stringify(settings)}`))
   const weapons = Object.entries(readWeaponsFile(readJsonOptional(join(game.path, WEAPONS_FILE))))

@@ -1,7 +1,7 @@
 import { relative } from 'node:path'
-import type { CharacterRoom } from '../shared/characterSettings'
+import type { CharacterRoom, CharacterRoomGround } from '../shared/characterSettings'
 import { registeredDirectory } from './assets/registeredDirectory'
-import { registrationBytes, registrationJson } from './assets/registrationOutput'
+import { readImage, registrationBytes, registrationJson } from './assets/registrationOutput'
 import { registeredAssets } from './assets/scan'
 import { gameStartRoom } from './maker/roomMainScene'
 import { isRecord } from './workbench'
@@ -27,6 +27,33 @@ function standing(map: Record<string, unknown>, character: string): { own: boole
   return null
 }
 
+/**
+ * The passage of a side room as map.gd reads it: a prop that blocks also blocks the plain cells its picture reaches above
+ * its footprint. Undefined for another view, or for rows this app cannot walk.
+ */
+function passage(game: string, map: Record<string, unknown>, at: [number, number]): CharacterRoomGround | undefined {
+  const { tileSize, size, pass } = map
+  if (map.view !== 'side' || typeof tileSize !== 'number' || !isPoint(size) || !Array.isArray(pass)) return undefined
+  const rows = pass.filter((row): row is string => typeof row === 'string' && row.length === size[0] && /^[.#=!]+$/.test(row))
+  if (!rows.length || rows.length !== size[1] || rows.length !== pass.length) return undefined
+  const exits = new Set((Array.isArray(map.exits) ? map.exits : []).flatMap((exit) => isRecord(exit) && isPoint(exit.cell) ? [exit.cell.join()] : []))
+  for (const prop of Array.isArray(map.props) ? map.props : []) {
+    if (!isRecord(prop) || prop.pass !== 'block' || typeof prop.name !== 'string' || typeof prop.x !== 'number' || typeof prop.y !== 'number') continue
+    const { x: left, y: bottom, name } = prop
+    try {
+      const folder = relative(game, registeredDirectory(game, name))
+      const meta = registrationJson(game, `${folder}/prop.json`), bytes = registrationBytes(game, `${folder}/${name}.png`)
+      if (!isRecord(meta) || !bytes) continue
+      const [width, height] = isPoint(meta.footprint) ? meta.footprint : [1, 1]
+      const above = Math.round(readImage(bytes, name).height * (typeof prop.scale === 'number' ? prop.scale : 1) / tileSize) - height
+      for (let y = Math.max(bottom - above, 0); y < bottom; y++) {
+        rows[y] = rows[y].replace(/\./g, (mark, x: number) => x >= left && x < left + width && !exits.has(`${x},${y}`) ? '#' : mark)
+      }
+    } catch { /* The game leaves out a prop it cannot read, too. */ }
+  }
+  return { pass: rows, tile: tileSize, at }
+}
+
 /** The saved picture of the room this character is in; else of the room the game starts in, or its first room. */
 export function characterRoom(game: string, character: string): CharacterRoom | null {
   const start = gameStartRoom(game)?.room
@@ -43,6 +70,8 @@ export function characterRoom(game: string, character: string): CharacterRoom | 
       if (!bytes) continue
       const [left, top] = map.preview.origin
       const room: CharacterRoom = { image: `data:image/png;base64,${bytes.toString('base64')}`, at: [found.at[0] + left, found.at[1] + top] }
+      const ground = passage(game, map, [left, top])
+      if (ground) room.ground = ground
       if (found.own) return room
       first = room
     } catch { /* A room that cannot be read is only passed over: this is a backdrop. */ }

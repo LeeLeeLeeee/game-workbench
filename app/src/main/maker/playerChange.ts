@@ -26,6 +26,8 @@ interface Done {
   rooms: { name: string; actors: { order: number; asset: string; scale: number }[] }[]
   /** Only what the new hero had no value for. */
   added: CharacterSettings
+  /** The new hero's own jump, when the old hero's went in beside it. */
+  jump: CharacterSettings['jump']
   skills: SkillFile[]
   /** The skill each weapon had, and the new hero's it has now. */
   weapons: { item: string; before: string; now: string }[]
@@ -124,6 +126,9 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
     if (value !== undefined && own[key] === undefined) added[key] = value
   }
   for (const key of ['hp', 'speed', 'sight', 'shadow', 'fly', 'weapon'] as const) fill(key, old[key])
+  // Value by value: a new character has the easy jump of its own, but not the old hero's height.
+  const jump = { ...old.jump, ...own.jump }
+  if (old.jump && !isDeepStrictEqual(jump, own.jump)) added.jump = jump
   const motions = Object.entries(old.motions ?? {}).filter(([, name]) => findSkillMotion(next.motions, name))
   if (motions.length) fill('motions', Object.fromEntries(motions))
   const { carry, made, lost } = skillCarrier(game, from[0], to)
@@ -173,14 +178,16 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
       rooms.push({ name, actors })
     } catch (error) { skipped.push({ title, why: errorMessage(error) }) }
   }
-  done.set(id, { request, rooms, added, skills: made, weapons })
+  done.set(id, { request, rooms, added, jump: own.jump, skills: made, weapons })
   return { id, rooms: rooms.length, skipped, lost, copied: made.map(({ name }) => name) }
 }
 
-function takeBack(game: string, id: string, { request: { to }, rooms, added, skills, weapons }: Done): PlayerChange {
+function takeBack(game: string, id: string, { request: { to }, rooms, added, jump, skills, weapons }: Done): PlayerChange {
   const settings = { ...settingsOf(game, to) }
   for (const key of Object.keys(added) as Setting[]) {
-    if (isDeepStrictEqual(settings[key], added[key])) delete settings[key]
+    if (!isDeepStrictEqual(settings[key], added[key])) continue
+    if (key === 'jump' && jump) settings.jump = jump
+    else delete settings[key]
   }
   saveSettings(game, to, settings)
   for (const { item, before, now } of weapons) rearm(game, item, now, before)
