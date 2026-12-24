@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatBytes } from '../../shared/cleanup'
 import type { GameExportApproval, GameExportPhase, GameExportState } from '../../shared/gameExport'
-import { exportRoomChoices, exportRooms, type ExportRooms } from '../../shared/overview'
+import { exportModels, exportRoomChoices, exportRooms, type ExportRooms } from '../../shared/overview'
 import { errorText } from '../input'
 import { Button } from '../ui'
 
@@ -14,10 +14,11 @@ const progressText: Record<GameExportPhase, string> = {
 }
 const jsonWarning = '내보낸 게임에서 방이 빠질 수 있습니다. Godot macOS 내보내기 프리셋의 포함 필터에 *.json을 넣으세요.'
 
-/** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game. */
+/** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game, or a character with a 모형. */
 export function GameExport({ gameId, active, onOpenRoom }: { gameId: string; active: boolean; onOpenRoom: (name: string, registered: boolean) => void }) {
   const [result, setResult] = useState<GameExportState>()
   const [rooms, setRooms] = useState<(ExportRooms & { choices: ReturnType<typeof exportRoomChoices> }) | null>(null)
+  const [models, setModels] = useState<ReturnType<typeof exportModels>>([])
   const [review, setReview] = useState<GameExportApproval | null>(null)
   const [actionError, setActionError] = useState('')
   const phase = result?.kind === 'running' ? result.phase : null
@@ -44,8 +45,9 @@ export function GameExport({ gameId, active, onOpenRoom }: { gameId: string; act
     let current = true
     if (!active) return
     setRooms(null)
+    setModels([])
     // The list is only a note before exporting: when it cannot be read, the note is left out.
-    Promise.resolve().then(() => window.wb.assetOverview(gameId)).then((overview) => { if (current) setRooms({ ...exportRooms(overview), choices: exportRoomChoices(overview) }) }, () => undefined)
+    Promise.resolve().then(() => window.wb.assetOverview(gameId)).then((overview) => { if (current) { setRooms({ ...exportRooms(overview), choices: exportRoomChoices(overview) }); setModels(exportModels(overview)) } }, () => undefined)
     return () => { current = false }
   }, [gameId, active])
 
@@ -100,8 +102,12 @@ export function GameExport({ gameId, active, onOpenRoom }: { gameId: string; act
       「{room.title}」 · 내보낼 판 {room.inGame}판 · 저장한 판 {room.latest}판
       <Button variant="text" onClick={() => openRoom(room.name)}>저장한 {room.latest}판 열기</Button>
     </p>)}
+    {models.map(({ name, title, motions }) => <p key={name} className="field-help">
+      모형이 남은 동작 {motions.length}개 · {title} {motions.join(', ')}
+      <Button variant="text" onClick={() => onOpenRoom(name, true)}>보러 가기</Button>
+    </p>)}
     <div className="path-row">
-      <Button onClick={() => void start()} disabled={result === undefined || phase !== null || review !== null}>게임 내보내기</Button>
+      <Button onClick={() => void start()} disabled={result === undefined || phase !== null || review !== null}>{models.length ? '모형인 채로 내보내기' : '게임 내보내기'}</Button>
       {phase && <Button onClick={() => void stop()} disabled={phase === 'stopping'}>그만두기</Button>}
     </div>
     {phase && <p role="status" className="field-help">{progressText[phase]}</p>}

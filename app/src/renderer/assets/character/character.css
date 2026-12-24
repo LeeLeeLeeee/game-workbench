@@ -38,6 +38,11 @@
 .cs-auto span { margin-bottom: -28px; padding: 1px 9px; border-radius: 99px; background: #000d; white-space: nowrap; font-weight: 600; }
 
 .cs-hp { position: absolute; z-index: 8; left: clamp(150px, var(--x), calc(var(--w) - 220px)); top: calc(var(--floor) - var(--tall) + var(--lift) - 14px); display: flex; align-items: center; transform: translate(-50%, -100%); }
+.cs-model-tag { position: absolute; z-index: 8; left: clamp(150px, var(--x), calc(var(--w) - 220px)); top: calc(var(--floor) - var(--tall) + var(--lift) - 38px); display: none; padding: 0 9px; border-radius: 99px; background: #d9b8ff; color: #24103d; font-size: 12px; font-weight: 700; line-height: 20px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%); }
+.cs-stage[data-model] .cs-model-tag { display: block; }
+.cs-key .cs-model { position: absolute; z-index: 2; right: 0; top: 0; padding: 0 4px; border-radius: 0 6px 0 5px; background: #d9b8ff; color: #24103d; font-size: 10px; font-weight: 700; line-height: 14px; }
+.cs-key em + .cs-model { top: auto; bottom: 0; border-radius: 5px 0 5px 0; }
+.cs-arrived { min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 99px; background: #58c478; color: #000; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
 .cs-bar { position: relative; height: 14px; }
 .cs-lost { position: absolute; inset: 0; border-radius: 2px; background: #3a1c20; box-shadow: inset 0 0 0 1px #d94b4b88; }
 .cs-part { position: absolute; top: 0; height: 14px; padding: 0; border: 0; background: #d94b4b; border-radius: 2px; cursor: pointer; background-image: repeating-linear-gradient(90deg, #0000 0 calc(var(--point) - 2px), #0b0f15 calc(var(--point) - 2px) var(--point)); }

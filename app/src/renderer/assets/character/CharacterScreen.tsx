@@ -299,6 +299,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     drawHands(ctx, mine, art.scale, parts, handArts, shown.alpha, layout, camera)
     const px = (value: number): string => `${Math.round(value * 10) / 10}px`
     node.toggleAttribute('data-hand', !!hand)
+    node.toggleAttribute('data-model', shown.art.motion.pictureSource === 'model')
     if (hand) {
       const { motion: { sheet }, feet } = shown.art
       node.style.setProperty('--hx', px(drawn.current.x + mine.facing * (hand.at[0] + 0.5 - Math.floor(sheet.frameWidth / 2)) * scale))
@@ -784,6 +785,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const title = character.displayName ?? character.name
   const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)
   const aixelId = character.aixelAssetId
+  /** Drawn pictures waiting in aixel for motions the game plays with a 모형. */
+  const arrived = aixelNew?.pictures
   const more: MoreItem[] = [
     { label: '그림 살피기', onSelect: () => onInspect(null) },
     { label: '정한 값 모두 처음대로', onSelect: () => save.commit(() => ({})), disabled: Object.keys(save.settings).length === 0 },
@@ -818,7 +821,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
           <button key={role} type="button" aria-pressed={character.role === undefined ? false : tag === role} onClick={() => void saveRole(role)}>{label}</button>)}</div>
         {character.aixelManaged ? <>
           {aixelId && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: aixelId }} />}
-          {onAixelImport && aixelId && <Button onClick={() => onAixelImport(aixelId)}>aixel에서 가져오기</Button>}
+          {onAixelImport && aixelId && <Button onClick={() => onAixelImport(aixelId)} title={arrived ? `${arrived.join(', ')} 그림이 왔습니다. 가져오면 모형 자리에 들어갑니다.` : undefined}>
+            aixel에서 가져오기{arrived && <span className="cs-arrived" role="img" aria-label={`새로 온 그림 ${arrived.length}개`}>{arrived.length}</span>}</Button>}
         </> : onMigration && <Button onClick={onMigration}>aixel로 옮기기</Button>}
       </>} />
     {save.game?.codeStart && <div className="cs-notice"><span role="status">이 게임은 코드가 정합니다. 여기서 정한 값은 게임에 나오지 않을 수 있습니다.</span><GameCodeHandoff gameId={gameId} /></div>}
@@ -934,6 +938,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         {fitting && <div className="cs-place" onPointerDown={(event) => pullHand(event, true)} />}
         {weapon && <button type="button" className="cs-grip cs-handle" aria-label={`${weaponName(weapon)} 쥐는 자리`} onPointerDown={(event) => pullHand(event, false)}
           onClick={(event) => { if (event.detail === 0 && drawn.current) openFitting(drawn.current.motion, drawn.current.cut) }} onKeyDown={arrowKeys(nudgeHand)} />}
+        <span className="cs-model-tag">모형</span>
         <div className="cs-hp">
           <div className="cs-bar" data-hearts={hero && point >= 11 || undefined} style={{ width: barWidth, '--point': `${point}px`, '--ticks': point >= 5 ? 1 : 0 } as Vars}>
             <div className="cs-lost" aria-hidden="true" />
@@ -1015,16 +1020,17 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
           const label = MOUSE_KEYS[key] ? `마우스 ${MOUSE_KEYS[key]} 단추` : `${key} 키`
           const mine = key !== 'Z' || !armed
           const id = mine ? keys[key] : armed, skill = id === undefined ? undefined : skillOf(id)
+          const model = art?.all.get(skill?.motion ?? '')?.motion.pictureSource === 'model'
           const press = (node: Element): void => { if (picked && (!mine || picked !== id)) pickKey(key); else if (id && !mine) pressArmed(id, node); else if (id) pressSkill(id, node) }
           return <button key={key} type="button" className="cs-key" data-key={key} data-drop={`key:${key}`} data-full={id !== undefined || undefined} data-plain={mine && id !== undefined && !settings.keys || undefined}
-            data-picked={mine && id !== undefined && picked === id || undefined} aria-label={`${label}, ${id === undefined ? '비어 있음' : skill?.name ?? '없는 스킬'}${mine || !weapon ? '' : `, ${weaponName(weapon)}의 스킬`}`} title={skill?.name}
+            data-picked={mine && id !== undefined && picked === id || undefined} aria-label={`${label}, ${id === undefined ? '비어 있음' : skill?.name ?? '없는 스킬'}${mine || !weapon ? '' : `, ${weaponName(weapon)}의 스킬`}${model ? ', 모형' : ''}`} title={skill?.name}
             onPointerDown={(event) => {
               const node = event.currentTarget
               if (id === undefined || !mine) drag(event, { click: () => press(node) })
               else carry(event, { kind: 'skill', id }, { click: () => press(node), miss: () => save.commit((current) => rules.takeOff(current, plainKeys, id)) })
             }}
             onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
-            <span>{MOUSE_KEYS[key] ?? key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}{!mine && weapon && <em><WeaponThumb weapon={weapon} size={20} /></em>}</button>
+            <span>{MOUSE_KEYS[key] ?? key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}{!mine && weapon && <em><WeaponThumb weapon={weapon} size={20} /></em>}{model && <small className="cs-model">모형</small>}</button>
         })}</div>)}</div>)}
         <div className="cs-board cs-moves" aria-hidden="true">
           <div><span className="cs-key cs-space"><span>Space</span><MotionThumb art={side ? pictures?.jump : null} width={compact ? 32 : 40} height={compact ? 28 : 36} /></span></div>

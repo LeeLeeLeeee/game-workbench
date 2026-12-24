@@ -71,6 +71,8 @@ export interface RegisteredOverviewRow {
   /** The map maker has a design stage that can be opened from the picture tab. */
   mapDesign?: true
   room?: RoomOverview
+  /** Motions still played with their 모형 (W201), a direction counted as its motion. */
+  models?: string[]
 }
 
 export interface AssetOverview {
@@ -109,6 +111,10 @@ export function exportRooms(overview: Pick<AssetOverview, 'makes' | 'registered'
       ? [{ name, title, inGame: room.inGame.version, latest: room.latest }] : [])
   }
 }
+
+/** Characters that would go into the exported game with 모형 motions. */
+export const exportModels = (overview: Pick<AssetOverview, 'registered'>) =>
+  overview.registered.flatMap(({ name, title, models }) => models ? [{ name, title, motions: models }] : [])
 
 /** 「큰 종 아래 2」 when a listed room already has this name, else null. `except`: the room being edited itself. */
 export function roomNameSuggestion(title: string, overview: Pick<AssetOverview, 'makes' | 'registered'>, except?: string): string | null {

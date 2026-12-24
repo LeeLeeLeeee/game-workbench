@@ -218,6 +218,7 @@ export interface MotionView {
   hand?: MotionHand
   partRig?: MotionPartRig
   /** Unscaled image row aligned to the feet in a side view. */
+  pictureSource?: 'model'
   groundY?: number
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string

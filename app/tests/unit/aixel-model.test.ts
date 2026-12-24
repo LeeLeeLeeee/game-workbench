@@ -6,9 +6,12 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport } from '../../src/main/assets/aixelImport'
 import { aixelMaker } from '../../src/main/assets/aixelInstalled'
+import { assetOverview } from '../../src/main/assets/overview'
 import { registrationRecordPath } from '../../src/main/assets/registrationState'
+import { readNotices } from '../../src/main/aixel/library'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
+import { exportModels } from '../../src/shared/overview'
 import fixture from '../fixtures/aixel-bundle/export.json'
 import layout from '../fixtures/aixel-bundle/asset.json'
 
@@ -240,4 +243,30 @@ it('lets the shadow of the drawn pictures change while a 모형 stays', () => {
   importAixelBundle(bundle, game)
   send(2, null, { shadow: 'baked' })
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'update' })
+})
+
+it('counts the pictures that wait for a 모형, and the motions still on a 모형 before an export', () => {
+  const library = join(root, 'library')
+  mkdirSync(library)
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: fixture.libraryId, name: '작업실' }))
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters' }))
+  bundle = join(library, 'exports', fixture.assetId)
+  const notices = () => readNotices({ id: 'g', path: game, aixelLibrary: library }).newVersions
+  const models = () => exportModels(assetOverview('g', game, () => null))
+  send(1, model)
+  importAixelBundle(bundle, game)
+  expect(models()).toEqual([{ name: shortName, title: fixture.name, motions: ['attack'] }])
+  // The next 모형, or a bundle without the motion, brings no picture.
+  send(2, { ...model, color: 30 })
+  expect(notices()).toMatchObject([{ latestVersion: 2 }])
+  expect(notices()[0]).not.toHaveProperty('pictures')
+  send(2, null)
+  expect(notices()[0]).not.toHaveProperty('pictures')
+  importAixelBundle(bundle, game)
+  send(3, drawn())
+  expect(notices()).toMatchObject([{ latestVersion: 3, pictures: ['attack'] }])
+  importAixelBundle(bundle, game)
+  expect(notices()).toEqual([])
+  expect(models()).toEqual([])
 })

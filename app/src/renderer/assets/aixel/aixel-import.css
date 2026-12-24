@@ -86,6 +86,7 @@
 .ai-cut-new { min-height: 17px; font-size: 11px; color: var(--fog); }
 .ai-cuts-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ai-cuts-col > .ai-cuts { padding-top: 8px; }
+.ai-model-cuts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-variant-numeric: tabular-nums; }
 .ai-move { display: flex; flex-direction: column; gap: 4px; }
 .ai-move-label { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .ai-move .ai-cuts { justify-content: flex-start; padding: 8px; flex-wrap: wrap; }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type {
-  AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult,
+  AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair,
   AixelLibraryEntry, AixelNotices, AixelRoomMaterial, AixelRoomTarget, AixelSource
 } from '../../../shared/aixelImport'
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
@@ -332,7 +332,7 @@ function MotionPlayer({ gameId, plan, compare }: {
         gameIndex={gameIndex} bundleIndex={index} /> : <Frame sheet={sheet} index={index} box={144} />}
       <div className="ai-play-side">
         <div className="ai-play-motions" role="group" aria-label="재생할 동작">
-          {playable.map((m) => <button key={m.name} type="button" aria-pressed={m.name === motion.name} onClick={() => pick(m.name)}>{motionLabel(m.name)} {m.frames}컷<Picked on={m.name === motion.name} /></button>)}
+          {playable.map((m) => <button key={m.name} type="button" aria-pressed={m.name === motion.name} onClick={() => pick(m.name)}>{motionLabel(m.name)} {m.frames}컷{m.model && ' · 모형'}<Picked on={m.name === motion.name} /></button>)}
         </div>
         <div className="ai-play-controls">
           <button type="button" className="ai-small ai-play-toggle" style={{ minHeight: 36 }} disabled={!canPlay} onClick={() => setPlaying((on) => !on)}>{playing && canPlay ? '멈춤' : '재생'}</button>
@@ -583,6 +583,50 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer }: {
   </section>
 }
 
+const span = ([from, to]: [number, number]): string => `${from}–${to}ms`
+
+/** The game's 모형 motions the bundle replaces; a direction with the same cuts and times goes with its motion. */
+function modelChanges(plan: AixelImportPlan): AixelMotionPair[] {
+  const pairs = plan.motions.filter((pair) => pair.gameModel && pair.bundleName)
+  const key = (pair: AixelMotionPair): string => JSON.stringify([pair.gameDurations, pair.frameMap, pair.reshaped,
+    plan.bundleSummary.motions.find(({ name }) => name === pair.bundleName)?.durations])
+  return pairs.filter((pair) => {
+    const of = plan.bundleSummary.motions.find(({ name }) => name === pair.bundleName)?.of
+    const main = pairs.find(({ bundleName }) => bundleName === of)
+    return !main || key(main) !== key(pair)
+  })
+}
+
+/** Before a 모형 gives way to the next sheet: its cuts and times, and what they change for the skills set in the game. */
+function ModelChange({ plan, pair }: { plan: AixelImportPlan; pair: AixelMotionPair }) {
+  const before = pair.gameDurations ?? []
+  const after = plan.bundleSummary.motions.find(({ name }) => name === pair.bundleName)?.durations ?? []
+  const map = pair.frameMap ?? []
+  const lost = map.flatMap((to, frame) => to === null ? [frame] : [])
+  const cuts = after.map((ms, frame) => {
+    const from = map.indexOf(frame)
+    if (from < 0) return { text: `새 ${frame + 1}번 ${ms}ms`, changed: true }
+    const moved = from !== frame, timed = before[from] !== ms
+    return { text: `${moved ? `${from + 1}번 → ` : ''}${frame + 1}번 ${timed ? `${before[from]} → ` : ''}${ms}ms`, changed: moved || timed }
+  })
+  const total = (ms: number[]): number => ms.reduce((sum, value) => sum + value, 0)
+  const changed = lost.length > 0 || cuts.some((cut) => cut.changed)
+  const { reshaped } = pair
+  const label = choiceMotionLabel(pair.gameName)
+  return <section className="ai-card" aria-label={`${label} 모형`}>
+    <header><b>{label} 동작</b><span className="ai-sub">{pair.bundleModel ? '새 모형이 왔습니다' : '모형 자리에 그림이 들어갑니다'}</span>
+      <span className={changed ? 'ai-state ai-warn' : 'ai-state'}>{changed ? '컷이나 시간이 바뀜' : '컷과 시간 그대로'}</span></header>
+    {changed && <div className="ai-model-cuts">
+      {cuts.map((cut) => <span key={cut.text} className={cut.changed ? 'ai-warn' : 'ai-sub'}>{cut.text}</span>)}
+      {lost.map((frame) => <span key={`lost-${frame}`} className="ai-warn">모형 {frame + 1}번 빠짐</span>)}
+      <span className="ai-sub">전체 {total(before) === total(after) ? '' : `${total(before)} → `}{total(after)}ms</span>
+    </div>}
+    {pair.times?.map(({ label: name, game, bundle }) => <span key={name} className="ai-warn">{name} · {span(game)} → {span(bundle)}</span>)}
+    {reshaped && <span className="ai-warn">그림 칸 {reshaped.game.width}×{reshaped.game.height} → {reshaped.bundle.width}×{reshaped.bundle.height}
+      {reshaped.game.groundY !== reshaped.bundle.groundY && ` · 발 줄 ${reshaped.game.groundY ?? '없음'} → ${reshaped.bundle.groundY ?? '없음'}`} · 가져온 뒤 무기 자리와 때리는 범위를 확인하세요</span>}
+  </section>
+}
+
 type AskChoice = Extract<AixelImportChoice, { kind: 'removed-motion' | 'removed-direction' | 'hand' }>
 
 function AskRows({ plan, choices, answers, onAnswer }: {
@@ -590,18 +634,21 @@ function AskRows({ plan, choices, answers, onAnswer }: {
   answers: Record<string, AixelImportAnswer>; onAnswer: (id: string, a: AixelImportAnswer) => void
 }) {
   const v = aixelBundleLabel(plan.source.exportVersion)
-  const left = choices.filter((choice) => !answers[choice.id]).length
+  const answerOf = (choice: AskChoice): AixelImportAnswer | undefined =>
+    answers[choice.id] ?? (choice.kind === 'removed-motion' && choice.model ? { kind: 'removed-motion', pick: 'keep' } : undefined)
+  const left = choices.filter((choice) => !answerOf(choice)).length
   const title = choices.some(choice => choice.kind === 'removed-direction') ? '빠진 방향 그림과 동작, 손 위치' : '빠진 동작과 손 위치'
   return <section className="ai-card" aria-label={`${title}`}>
     <header><b>{title}</b>
       <span className={left ? 'ai-state ai-warn' : 'ai-state'}>{left ? `선택 ${left}개 남음` : '선택 완료'}</span></header>
     {choices.map((choice) => {
-      const a = answers[choice.id]
+      const a = answerOf(choice)
       const opts: { label: string; answer: AixelImportAnswer }[] = choice.kind === 'hand'
         ? [{ label: '게임 쪽 유지', answer: { kind: 'hand', pick: 'keep-game' } }, { label: 'aixel 묶음 값으로 바꾸기', answer: { kind: 'hand', pick: 'take-bundle' } }]
         : [{ label: '게임에 남기기', answer: { kind: choice.kind, pick: 'keep' } }, { label: '지우기', answer: { kind: choice.kind, pick: 'delete' } }]
       const text = choice.kind === 'hand'
         ? `${choice.gameChange ? `게임에서 ${choice.gameChange}` : '게임에서 고쳤고'} aixel ${v}도 손 위치가 바뀌었습니다`
+        : choice.kind === 'removed-motion' && choice.model ? `아직 그림이 없는 모형 · aixel ${v}은 확정한 그림만 담아 게임의 모형을 남깁니다`
         : `aixel ${v}에 없습니다${choice.kind === 'removed-motion' && choice.uses.length ? ` · 게임에서는 ${choice.uses.map((use) => use.label).join(', ')}에 씁니다` : ''}`
       // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
@@ -745,6 +792,7 @@ function SizeStage({ gameId, view, picture, pose, body, measure, bodyHeight, sta
 }
 
 function choiceDone(choice: AixelImportChoice, answer: AixelImportAnswer | undefined): boolean {
+  if (!answer && choice.kind === 'removed-motion' && choice.model) return true
   if (!answer && choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion)) return true
   if (!answer || !answerAllowed(choice, answer)) return false
   if (answer.kind === 'lost-frames' && answer.pick === 'move' && choice.kind === 'lost-frames') return choice.values.every((value) => answer.moves[value.id] !== undefined)
@@ -1412,6 +1460,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
             plan={plan} compare={compare} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
             <p className="ai-sub">게임에서 더한 동작 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motionLabel(motion.gameName)).join(', ')}</p>}
+          {!imported && plan.status === 'update' && modelChanges(plan)
+            .map((pair) => <ModelChange key={pair.motionId} plan={plan} pair={pair} />)}
           {!imported && plan.status === 'update' && plan.choices.map((choice) => {
             if (choice.kind === 'file') return <FileChoice key={choice.id} gameId={gameId} plan={plan} choice={choice} answer={answers[choice.id]} onAnswer={(a) => {
               if (roomApproval) setResult(null)
@@ -1445,7 +1495,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}
               onOriginalScale={() => changeValues({ ...values, gameScale: 1 }, 'gameScale')} />
             <p className="ai-sub">{beforeInstall ? 'aixel 묶음' : '게임 쪽'} · {summary ? summary.motions.length
-              ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
+              ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷${'model' in m && m.model ? '(모형)' : ''}`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
 
           </>}
           {(imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}

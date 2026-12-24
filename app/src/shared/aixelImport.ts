@@ -445,6 +445,8 @@ export interface AixelNewVersion {
   installedVersion: number
   latestVersion: number
   exportedAt: string | null
+  /** 모형 motions of the game whose drawn picture is in that bundle; directions count as their motion. */
+  pictures?: string[]
 }
 
 export interface AixelNotices {

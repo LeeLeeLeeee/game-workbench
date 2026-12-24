@@ -250,6 +250,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
       layout.frameWidth === analysis.frameWidth && layout.frameHeight === analysis.frameHeight && layout.frameCount === analysis.frameCount
       ? layout.partRig : undefined,
     loop: layout.loop,
+    ...(layout.pictureSource ? { pictureSource: layout.pictureSource } : {}),
     frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
     keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,
     checks,
