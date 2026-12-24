@@ -113,7 +113,7 @@ function pad2(n: number): string {
  * Korean object/subject particle after a trailing number read in Sino-Korean
  * (일, 삼, 육, 칠, 팔, 십/백 end in a consonant): `시도 1을` / `시도 2를`, `시도 1이` / `시도 2가`.
  */
-function josa(word: string | number, consonant: string, vowel: string): string {
+export function josa(word: string | number, consonant: string, vowel: string): string {
   const last = /(\d)$/.exec(String(word))?.[1]
   if (last === undefined || '013678'.includes(last)) return consonant
   return vowel

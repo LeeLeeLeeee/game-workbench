@@ -1,7 +1,7 @@
 import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validFloorThickness, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, heightDifference, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validFloorThickness, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
 import { errorText } from '../input'
@@ -83,12 +83,6 @@ function heightProblem({ tileSize, characterHeightRatio }: MakeForm): string | n
 export function heightHelp(ratio: number | null, tile: number): string {
   if (ratio === null) return `기본 사람 ${TEMPLATE_HUMAN_HEIGHT}px은 한 칸 너비의 ${formatHeightRatio(TEMPLATE_HUMAN_HEIGHT, tile)}입니다. 배수는 새 두 발 템플릿에 적용합니다.`
   return `지금 사람 ${evenCharacterHeight(ratio * tile)}px · 한 칸 ${tile}px의 ${ratio}배입니다. 배수는 새 두 발 템플릿에 적용합니다.`
-}
-
-function heightDifference(height: number, reference: number, label: string): string {
-  const difference = Math.round((height - reference) * 10) / 10
-  if (difference === 0) return `${label}과 같음`
-  return `${label}보다 ${Math.abs(difference)}px ${difference > 0 ? '큼' : '작음'}`
 }
 
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'export', label: '내보내기' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }, { id: 'style', label: '게임 화풍' }]

@@ -182,6 +182,24 @@ test('makes two rooms, joins their doors by dragging and puts both in the game w
   expect(clipped).toEqual([])
 })
 
+test('W209: 게임 검사 shows a door whose room is gone, and opens the map on that door', async () => {
+  await launch()
+  await blankRoom()
+  await blankRoom()
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await dragTo(await middle('door-room-exit_1'), await middle('door-room_2-exit_1'))
+  await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+  rmSync(join(game, 'art/make/room_2'), { recursive: true })
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()
+  const card = page.getByRole('region', { name: '게임 검사' }).locator('[data-check="door:room/exit_1"]')
+  await expect(card).toContainText('가는 방 「room_2」이 없습니다')
+  await expect(card.locator('.gc-spot')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: '다시 검사' })).toBeEnabled()
+  await card.locator('.gc-open').click()
+  await expect(part('door-room-exit_1')).toBeFocused()
+  await expect(part('door-room-exit_1')).toBeInViewport()
+})
+
 test('asks first when a room was edited in the game, and puts none in', async () => {
   await launch()
   await blankRoom()

@@ -1,0 +1,51 @@
+.gc-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; padding: 16px 20px 40px; }
+.gc-page > * { flex: none; margin: 0; }
+.gc-page h2, .gc-put > summary { margin: 0; font-size: var(--text-xl); font-weight: 600; }
+.gc-page h2 span { color: var(--fog); font-weight: 500; }
+
+.gc-sizes-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.gc-floor-scroll { overflow-x: auto; border-radius: var(--radius-stage); background: var(--midnight); padding: 14px 0 0; }
+.gc-floor { position: relative; display: flex; align-items: flex-end; width: max-content; min-width: 100%; padding-right: 24px; margin-bottom: 78px; border-bottom: 2px solid var(--iron); }
+/* No height of its own, so the line marks the height exactly; the words stand on it, clear of whoever is that tall. */
+.gc-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed #5b6675; pointer-events: none; }
+.gc-line span { position: sticky; left: 0; display: inline-block; transform: translateY(-100%); padding: 0 8px; background: var(--midnight); color: var(--fog); font-size: var(--text-xs); font-style: normal; }
+.gc-line[data-hero] { border-color: var(--todo-review); }
+.gc-stand { position: relative; flex: none; display: block; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.gc-stand img { display: block; min-width: 0; image-rendering: pixelated; }
+.gc-stand:not(.gc-hero) { min-width: 76px; }
+.gc-stand:not(.gc-hero) img { margin: 0 auto; }
+.gc-stand-words { position: absolute; left: 50%; top: calc(100% + 8px); width: 100px; transform: translateX(-50%); display: grid; color: var(--fog); font-size: var(--text-sm); line-height: 1.35; text-align: center; }
+.gc-stand-words b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--white); font-weight: 500; }
+.gc-stand-words small { font-size: var(--text-xs); }
+.gc-stand:hover img { filter: brightness(1.2); }
+.gc-stand[data-marked] .gc-stand-words { color: var(--todo-stopped); }
+.gc-hero { position: absolute; z-index: 2; bottom: 0; cursor: grab; touch-action: none; }
+.gc-hero:active { cursor: grabbing; }
+.gc-hero .gc-stand-words { padding-bottom: 2px; background: var(--midnight); }
+.gc-hero .gc-stand-words b { color: var(--todo-review); }
+
+.gc-group { display: grid; gap: 12px; }
+.gc-put > summary { color: var(--fog); cursor: pointer; }
+.gc-put > .gc-cards { margin-top: 12px; opacity: .75; }
+.gc-group[data-group='broken'] h2 { color: var(--todo-stopped); }
+.gc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 14px; }
+.gc-card { position: relative; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--graphite); border-radius: var(--radius-stage); background: var(--charcoal); overflow: hidden; }
+.gc-card[data-wide] { grid-column: span 2; }
+.gc-card:hover { border-color: var(--slate); }
+.gc-open { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0 12px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gc-open > b { margin-top: 8px; font-size: var(--text-lg); font-weight: 600; }
+.gc-open > span:not(.gc-picture, .caption, .gc-colors) { color: var(--pearl); }
+.gc-picture { height: 184px; margin: 0 -12px; display: grid; place-items: center; overflow: hidden; background: var(--checker); }
+.gc-card[data-wide] .gc-picture { height: 308px; background: var(--midnight); }
+.gc-frames { position: relative; display: block; }
+.gc-dimmed { position: absolute; inset: 0; }
+.gc-card:hover .gc-dimmed { visibility: hidden; }
+.gc-room { position: relative; display: block; overflow: hidden; }
+.gc-room img { position: absolute; image-rendering: pixelated; }
+.gc-room svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #5b6b5a; }
+.gc-spot { position: absolute; width: 34px; height: 34px; margin: -17px; border: 3px solid #ff5c50; border-radius: 50%; box-shadow: 0 0 0 2px #0009; }
+.gc-spot[data-many] { width: 12px; height: 12px; margin: -12px -6px 0; border-width: 2px; }
+.gc-colors { display: flex; flex-wrap: wrap; gap: 3px; padding-top: 2px; }
+.gc-colors i { width: 16px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px #fff3; }
+.gc-keep { align-self: flex-end; margin: 0 6px 6px; }
+.gc-clear { padding: 60px 0; color: var(--fog); font-size: var(--text-xl); text-align: center; }

@@ -5,7 +5,7 @@ import type { BugMemoEntry } from '../../shared/bugMemos'
 import { NO_GODOT } from '../../shared/contracts/gym'
 import { errorText } from '../input'
 import { useNewest } from '../wb/useNewest'
-import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, type MoreItem, type ScreenStatus } from '../ui'
+import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, ViewBar, type MoreItem, type ScreenStatus } from '../ui'
 import { GymItemPage, type GymItemTab } from './GymItemPage'
 import { ignoreKey } from './keys'
 import { GymAddonCard, useGymAddon } from './PlayConnection'
@@ -16,6 +16,8 @@ import type { ExperimentFocus } from '../skills/AttemptStage'
 import { reportGymMode } from '../control/appControl'
 import { PlayLibrary, type PlayOpen } from '../assets/play/PlayLibrary'
 import { CombatLab, type CombatLabStart } from './CombatLab'
+import { GameCheck } from '../check/GameCheck'
+import type { CheckPlace } from '../../shared/gameCheck'
 import './gym.css'
 
 export type SkillsMode = 'library' | 'experiments' | 'effects' | 'combat'
@@ -101,13 +103,21 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, cha
 }
 
 /** 검사: the Gym's Godot logic items, now a menu of its own. */
-export function LogicTab({ gameId, focus }: { gameId: string; focus: string | null }) {
+/** 검사: the whole game at once, or its check scenes. `scenes`: opened on a scene. */
+export function LogicTab({ gameId, focus, scenes, onOpen }: { gameId: string; focus: string | null; scenes: boolean; onOpen: (place: CheckPlace) => void }) {
+  const [view, setView] = useState<'game' | 'scenes'>(scenes ? 'scenes' : 'game')
   useEffect(() => {
     reportGymMode('logic')
     return () => reportGymMode(null)
   }, [])
   // Logic-Setup / Logic-Scene (V4): each state draws its own 화면 머리, 목록 칸 and stage.
-  return <main className="gym-workspace"><div className="skills-library"><LogicGym key={focus ?? ''} gameId={gameId} focus={focus} /></div></main>
+  return <main className="gym-workspace">
+    <ViewBar><div className="view-tabs">
+      <button type="button" className="view-tab" aria-pressed={view === 'game'} onClick={() => setView('game')}>게임 전체</button>
+      <button type="button" className="view-tab" aria-pressed={view === 'scenes'} onClick={() => setView('scenes')}>검사 장면</button>
+    </div></ViewBar>
+    {view === 'game' ? <GameCheck gameId={gameId} onOpen={onOpen} /> : <div className="skills-library"><LogicGym key={focus ?? ''} gameId={gameId} focus={focus} /></div>}
+  </main>
 }
 
 /** The game's name for 검사's 화면 머리. */

@@ -126,6 +126,10 @@ export interface AssetsApi {
   assetOverview(gameId: string): Promise<AssetOverview>
   /** One card picture (64 px at most), or null. */
   assetThumb(gameId: string, source: 'make' | 'registered', name: string): Promise<SpriteSheet | null>
+  /** 게임 검사: the room cells nobody can walk to, and what 「그대로 둠」 was said of. */
+  gameCheckBase(gameId: string): Promise<import('../gameCheck').GameCheckBase>
+  /** `mark` null takes 「그대로 둠」 back. */
+  setGameCheckKept(gameId: string, id: string, mark: string | null): Promise<void>
   /** 정리 (2026-11-24): folders the agents' work left that nothing reads again. */
   cleanupList(gameId: string): Promise<CleanupView>
   /** The chosen 정리 items to the trash; only ones a fresh scan still lists. */

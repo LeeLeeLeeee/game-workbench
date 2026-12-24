@@ -1,5 +1,5 @@
 import rules from './heightRules.json'
-import type { MapOutput, MapSettings, MapV3, QuarterFloor } from './map'
+import { mapCellAt, type MapOutput, type MapSettings, type MapV3, type QuarterFloor } from './map'
 import type { Point } from './projection'
 import { heightLevel, type MapStair } from './roomHeight'
 
@@ -306,4 +306,17 @@ export function stairChoices(map: HeightGrid, [x, y]: Point): MapStair['up'][] {
     return inside(map, above) && inside(map, below) && !grid.stair(above) && !grid.stair(below) &&
       grid.level(above) === level + 1 && grid.level(below) === level
   })
+}
+
+/** The cells nobody can reach from the hero's start, or from the exits without one. Null in a side room. */
+export function roomCellReach(map: Pick<MapV3, 'size' | 'pass' | 'actors' | 'exits' | 'tileSize' | 'view'>, passage: ReturnType<typeof heightGrid> | null) {
+  if (map.view === 'side') return null
+  const players = map.actors.filter(({ tag }) => tag === 'player')
+  const starts = players.flatMap(({ at }) => {
+    const cell = mapCellAt(map, ...at)
+    return cell ? [cell] : []
+  })
+  const sources = players.length ? starts : map.exits.map(({ cell }) => cell)
+  const cells = sources.length ? unreachableWalkCells(map, sources, passage?.edge, map.view === 'quarter' && !passage) : []
+  return { cells, sources, start: players.length ? '주인공 시작' : '출입구' }
 }

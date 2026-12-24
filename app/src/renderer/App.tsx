@@ -25,6 +25,7 @@ import { TodoTab, useTodo } from './todo/TodoTab'
 import { CleanupTab } from './cleanup/CleanupTab'
 import { AssetRemovalProvider } from './assets/removal/AssetRemoval'
 import type { RemovalPlace } from '../shared/assetRemoval'
+import type { CheckPlace } from '../shared/gameCheck'
 import { Button, HelpPanel, HelpProvider, Icon, Spinner, useHelpState, type GuideTopic, type ScreenHelp } from './ui'
 import { Dropdown } from './ui/Dropdown'
 import { ShellNotices, type ShellNotice } from './ShellNotices'
@@ -290,6 +291,19 @@ export function App() {
     setTab('logic')
   }
 
+  /** 게임 검사: the screen where a finding is put right. */
+  const toFinding = (place: CheckPlace): void => {
+    if (place.view === 'palette') return setSettingsOpen('palette')
+    if (place.view === 'effect') return toSkills('library', { kind: 'effect', id: place.id })
+    const route: AssetsRoute = place.view === 'map' ? { view: 'rooms', at: place }
+      : place.view === 'import' ? { view: 'aixel-import', focus: place.assetId, returnTo: { view: 'check' }, fromLabel: '게임 검사에서 열었습니다', backLabel: '게임 검사로 돌아가기' }
+        : place.view === 'sound' ? { view: 'sound', id: place.id }
+          : place.view === 'room' && !place.registered ? { view: 'make', char: place.name, fromCheck: true }
+            : { view: 'registered', name: place.name, fromCheck: true, location: place.view === 'asset' && place.motion !== undefined ? { name: place.name, motion: place.motion, frame: place.frame ?? 0, side: 'checks' } : null }
+    setAssetsRoute((r) => ({ key: r.key + 1, route }))
+    setTab('assets')
+  }
+
   // A new game opens its settings right away (Settings.dc.html): only the folder is required.
   const addGame = async (): Promise<void> => {
     setAddProblem(null)
@@ -375,7 +389,7 @@ export function App() {
     key={fromExport ? 'export' : `${game.id}-${assetsRoute.key}`} gameId={game.id} route={route} onImportBusy={setImportBusy}
     leaveGuard={newAssetLeaveGuard} onRoomShown={fromExport ? undefined : showLaunchRoom} memory={memoryOf(game.id)}
     onBackToExport={fromExport ? backToExport : undefined} onBackToTodo={() => go(game.id, 'todo')}
-    onRoute={fromExport ? setExportRoute : (next) => setAssetsRoute((r) => ({ key: r.key + 1, route: next }))}
+    onRoute={fromExport ? setExportRoute : (next) => next.view === 'check' ? toLogic(null) : setAssetsRoute((r) => ({ key: r.key + 1, route: next }))}
     onGym={(location) => toSkills('effects', null, location)} onSkills={fromExport ? undefined : () => toSkills('library', null)}
     onOpenSkill={fromExport ? undefined : (id, character) => toSkills('library', { kind: 'skill', id }, null, character)} onRequestMotion={onRequestMotion}
     onOpenSettings={fromExport ? backToExport : (tab) => setSettingsOpen(tab ?? true)} />
@@ -464,7 +478,8 @@ export function App() {
         {!error && game?.pathExists && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} character={skillsEntry.character} onCharacter={toCharacter} onNewSkill={(name) => name === null ? toAssets(null) : toCharacter(name)} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
-        {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
+        {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene}
+          scenes={logicFocus.scene !== null || (logicFocus.key === 0 && state?.last.item != null)} onOpen={toFinding} />}
         {!error && game?.pathExists && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
         </AssetRemovalProvider>
         </Activity>

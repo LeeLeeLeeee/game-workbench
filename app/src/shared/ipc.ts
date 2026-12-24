@@ -55,6 +55,8 @@ export const IPC = {
   effectMaterialOpen: 'wb:effect-material-open',
   assetOverview: 'wb:asset-overview',
   assetThumb: 'wb:asset-thumb',
+  gameCheckBase: 'wb:game-check-base',
+  setGameCheckKept: 'wb:set-game-check-kept',
   cleanupList: 'wb:cleanup-list',
   cleanupTrash: 'wb:cleanup-trash',
   assetRemovalPlan: 'wb:asset-removal-plan',

@@ -43,6 +43,8 @@ export interface Judgments {
   /** Remembered FPS per `<char>/<motion>`. */
   fps: Record<string, number>
   gym: Record<string, GymJudgment[]>
+  /** 게임 검사's 「그대로 둠」: finding → what it said then. Absent until one is kept. */
+  kept?: Record<string, string>
 }
 
 // ───────────────────────── App config (userData/config.json) ─────────────────────────

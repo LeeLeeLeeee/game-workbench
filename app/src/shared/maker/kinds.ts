@@ -107,6 +107,11 @@ export const TEMPLATE_HUMAN_HEIGHT = 64
 export const SMALL_CHARACTER_HEIGHT_NOTICE = '키가 작으면 부위를 움직일 때 관절 이음이 벌어질 수 있습니다. aixel의 회전 점검 단계에서 확인하세요.'
 export const formatHeightRatio = (height: number, tileSize: number): string =>
   `${new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(height / tileSize)}배`
+export function heightDifference(height: number, reference: number, label: string): string {
+  const difference = Math.round((height - reference) * 10) / 10
+  if (difference === 0) return `${label}과 같음`
+  return `${label}보다 ${Math.abs(difference)}px ${difference > 0 ? '큼' : '작음'}`
+}
 export const evenCharacterHeight = (height: number): number => Math.round(height / 2) * 2
 /** The 사람 기준 키 the game settings show, the room editor guides with and the aixel profile hands on: 64px until a ratio is set. */
 export const gameReferenceHeight = (make: Pick<GameMakeFile, 'tileSize' | 'characterHeightRatio'>): number =>
