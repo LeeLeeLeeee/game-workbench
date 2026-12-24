@@ -95,30 +95,54 @@ test.afterAll(async () => {
 })
 
 test('24 big 스킬 그림 묶음 do not hold back another bundle\'s import plan; off-screen rows read nothing', async () => {
-  // Note every picture the import list asks the main process for.
-  await app.evaluate(({ ipcMain }, channel) => {
+  // Note the big sheets and plans the screen asks for, in order. The sheets are kept unanswered until the character's
+  // plan is asked, and that plan until they are answered, so the plan always meets a row being read and more waiting.
+  await app.evaluate(({ ipcMain }, { image, plan, character }) => {
     type Handler = (...args: unknown[]) => unknown
     const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
-    const read = handlers.get(channel)!
-    const asked: string[] = []
-    ;(globalThis as typeof globalThis & { askedImages?: string[] }).askedImages = asked
-    ipcMain.removeHandler(channel)
-    ipcMain.handle(channel, (event, ...args) => { asked.push((args[1] as { path: string }).path); return read(event, ...args) })
-  }, IPC.aixelImage)
-  const asked = () => app.evaluate(() => (globalThis as typeof globalThis & { askedImages?: string[] }).askedImages ?? [])
+    const readImage = handlers.get(image)!, readPlan = handlers.get(plan)!
+    const log: string[] = [], reading = new Set<Promise<unknown>>()
+    ;(globalThis as typeof globalThis & { asked?: string[] }).asked = log
+    let planAsked = (): void => undefined
+    const untilPlan = new Promise<void>((done) => { planAsked = done })
+    ipcMain.removeHandler(image)
+    ipcMain.handle(image, (event, ...args) => {
+      const { path } = args[1] as { path: string }
+      if (!path.includes('/layers/')) return readImage(event, ...args)
+      log.push(path)
+      const answer = untilPlan.then(() => readImage(event, ...args))
+      reading.add(answer)
+      return answer
+    })
+    ipcMain.removeHandler(plan)
+    ipcMain.handle(plan, async (event, ...args) => {
+      if (!(args[1] as string).includes(character)) return readPlan(event, ...args)
+      log.push('plan')
+      planAsked()
+      await Promise.all(reading)
+      // Time for another row to ask, if it did not wait for the plan.
+      await new Promise((done) => setTimeout(done, 500))
+      const answer = await readPlan(event, ...args)
+      log.push('planned')
+      return answer
+    })
+  }, { image: IPC.aixelImage, plan: IPC.aixelPlan, character: CHARACTER })
+  const asked = () => app.evaluate(() => (globalThis as typeof globalThis & { asked?: string[] }).asked ?? [])
+  const bundlesOf = (paths: string[]): Set<string> => new Set(paths.map((path) => /exports\/([^/]+)/.exec(path)![1]))
 
-  const start = Date.now()
+  // The list comes while no sheet has been answered, and one row reads at a time.
   await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
   const character = page.getByRole('button', { name: /용암 주술사/ })
   await character.waitFor()
-  const listed = Date.now()
+  await expect.poll(async () => (await asked()).length).toBe(3)
   await character.click()
   await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
-  const planned = Date.now()
-  console.log(JSON.stringify({ listedMs: listed - start, planMs: planned - listed }))
-  // Before the fix every row read its three 1024px sheets at once: about 4.3 s to list and 4.6 s to plan.
-  expect(listed - start).toBeLessThan(2000)
-  expect(planned - listed).toBeLessThan(2000)
+  // Before the fix every row read its three 1024px sheets at once and the plan came after them all (about 4.6 s).
+  const log = await asked(), plan = log.indexOf('plan')
+  expect(bundlesOf(log.slice(0, plan)).size).toBe(1)
+  expect(log[plan + 1]).toBe('planned')
+  // The rows that waited are read once the plan is there.
+  await expect.poll(async () => bundlesOf((await asked()).slice(plan + 2)).size).toBeGreaterThan(1)
 
   // The list shows the newest bundles first and the character last; a row in the middle was never in view.
   const middle = setId(BUNDLES / 2)

@@ -101,7 +101,8 @@ test.beforeAll(async () => {
   const userData = join(root, 'userData')
   mkdirSync(userData)
   const config: AppConfig = {
-    games: [{ id: 'sprite-lab', path: game, name: 'sprite-lab', godotPath: null, aixelLibrary: library }],
+    // The app writes the game's own 기준 키 over this profile 2 s after the game opens, and the 57px one it is sized by here would be gone.
+    games: [{ id: 'sprite-lab', path: game, name: 'sprite-lab', godotPath: null, aixelLibrary: library, aixelProfileAuto: false }],
     godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: null }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
