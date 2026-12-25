@@ -31,6 +31,8 @@ export interface SoundEntry {
 export interface SoundDetail extends SoundEntry { audio: string | null; audios: string[] }
 /** A file dropped on a screen. */
 export interface DroppedSound { name: string; bytes: Uint8Array }
+export interface SoundGenerationRequest { kind: 'effect' | 'music' | 'ambience'; description: string; seconds: string; takes: number }
+export type SoundGenerationResult = { ok: true; files: DroppedSound[] } | { ok: false; message: string }
 export type SoundImport = { ok: true; id: string; godotImportRequired: true } | { ok: false; message: string; canceled?: boolean }
 
 export const soundSources = (sound: SoundFile): string[] => [sound.file, ...sound.more ?? []]

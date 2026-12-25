@@ -26,6 +26,7 @@ import { openEditor, openGamePid, playGodotScene } from './infra/godotRunner'
 import { directoryExists, resolveInside } from './infra/pathGuard'
 import { liveGameView } from './liveGame'
 import { newGameFolderTaken, writePlanned } from './planned'
+import { heroHeights, nearestHeroHeight, plannedTileSize } from '../shared/plannedHero'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { ownScreen } from './maker/projectScreen'
 import { assertRoomPixelScreenCompatible, refreshInstalledRoomRuntime } from './maker/roomRuntime'
@@ -506,16 +507,18 @@ export function registerConfigIpc(
     return project === null ? putInList(folder, basename(folder), true) : putInList(folder, gameName(folder, project), false)
   })
 
-  handle('makePlannedGame', async (request) => {
+  handle('makePlannedGame', async (request, heroRatio) => {
     const problem = newGameProblem({ ...request }) ?? newGameFolderTaken(request.folder)?.problem
     if (problem) return { problem }
-    const { folder, name, size, view, genre, plan } = request
+    const { folder, name, size, view, genre, heroHeight, plan } = request
     const preset = genre && GAME_GENRES[genre]
+    const ratio = heroHeight === undefined ? preset?.characterHeightRatio
+      : heroRatio ?? nearestHeroHeight(heroHeights(plannedTileSize(request)), heroHeight).ratio
     mkdirSync(dirname(folder), { recursive: true })
     mkdirSync(folder)
     try {
       writeFileSync(join(folder, 'project.godot'), newGameProject(name, size), { flag: 'wx' })
-      const saved = saveGameMake(productionSettings(folder), PLAN_VIEWS[view], preset?.tileSize, preset?.characterHeightRatio)
+      const saved = saveGameMake(productionSettings(folder), PLAN_VIEWS[view], preset?.tileSize, ratio)
       if (!saved.ok) throw new Error(saved.problems.map((entry) => entry.message).join(' '))
       saveRegistrationSettings(folder, { view: combatViewOf(PLAN_VIEWS[view]) })
       writePlanned(folder, { version: 1, plan: plan.id, rooms: {} })

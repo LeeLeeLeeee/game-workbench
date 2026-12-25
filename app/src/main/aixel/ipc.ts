@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
@@ -29,6 +29,10 @@ import { gameRoomFormats } from '../maker/roomEditor'
 
 /** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
 const PROFILE_DEBOUNCE_MS = 2000
+
+/** aixel makes a library; this app only ties one to the game. */
+const noLibraryYet = (folder: string): string => '이 폴더에는 아직 aixel 라이브러리가 없습니다. aixel의 「라이브러리 열기」나 「다른 라이브러리 열기」에서 이 폴더를 고르고 ' +
+  `「새 라이브러리로 만들기」를 누르세요. 그다음 여기서 같은 폴더를 다시 고르면 연결됩니다 · ${folder}`
 
 const inside = (path: string, root: string | null | undefined): boolean => {
   if (!root) return false
@@ -172,7 +176,7 @@ export function registerAixelIpc(ctx: MainContext): void {
     const folder = picked.canceled ? undefined : picked.filePaths[0]
     if (!folder) return null
     const info = readLibraryInfo(folder)
-    if ('why' in info) return { problem: info.why }
+    if ('why' in info) return { problem: existsSync(join(folder, 'library.json')) ? info.why : noLibraryYet(folder) }
     const left = game.aixelLibrary
     const next = setGameAixel(gameId, { aixelLibrary: folder })
     if (left && resolve(left) !== resolve(folder)) await leavePendingStyle(gameId, left)

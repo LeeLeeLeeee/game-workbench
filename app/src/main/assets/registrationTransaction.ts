@@ -130,7 +130,8 @@ function aixelEffectFile(record: RegistrationV2, maker: string, file: JournalFil
 function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalFile) {
   return isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelDeletedFiles) &&
     (record.kind === 'character' && !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') ||
-      record.kind === 'item' && file.path === basename(record.dir) + '.poses.png' ||
+      record.kind === 'item' && ['.poses.png', '.animation.png'].some(end => file.path === basename(record.dir) + end) ||
+      record.kind === 'prop' && file.path === basename(record.dir) + '.animation.png' ||
       record.kind === 'tileset' && (file.path === TILESET_VARIANTS || isTilesetMotionPath(file.path)) ||
       record.kind === 'prop' && isPropPartPath(file.path) ||
       record.kind === 'effect' && isEffectLayerPath(file.path)) &&

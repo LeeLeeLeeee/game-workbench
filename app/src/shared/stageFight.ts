@@ -1,4 +1,4 @@
-import { stepCombatArena } from './arenaCombat'
+import { activeHurtboxes, stepCombatArena } from './arenaCombat'
 import { createArena, type ArenaRules, type ArenaState } from './arena'
 import { attackAt, attacksAt, type CharacterSettings, type FighterStats, type FighterTag } from './characterSettings'
 import { motionMs, plainAttacks, skillReach, type StageMotion } from './characterStage'
@@ -330,6 +330,20 @@ function stepEnemy(world: StageWorld): void {
   else if (castSkill(world, enemy, plan.skill)) enemy.restMs = REST_MS
 }
 
+/** Where this body is hit while it stands. */
+const standingBoxes = ({ fighter, x, y, facing }: StageBody) => activeHurtboxes({}, fighter.rules)
+  .map(({ box }) => ({ left: x + Math.min(box.x * facing, (box.x + box.width) * facing), top: y + box.y, width: box.width, height: box.height }))
+
+/** An enemy set to hurt by touch (side_fight.gd _touch_hero). */
+function touchHero({ view, awake, hero, enemy }: StageWorld): void {
+  if (view !== 'side' || !awake || !enemy.fighter.settings.touch) return
+  if (enemy.event?.kind === 'defeat' || hero.event?.kind === 'defeat' || isSafe(hero)) return
+  const mine = standingBoxes(hero)
+  const touches = standingBoxes(enemy).some((a) => mine.some((b) =>
+    a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height))
+  if (touches) hurt(hero, 1, hero.hp - 1)
+}
+
 function stepClock(body: StageBody): void {
   body.flashMs = Math.max(0, body.flashMs - 1)
   body.safeMs = Math.max(0, body.safeMs - 1)
@@ -345,6 +359,7 @@ export function stepStage(world: StageWorld, input: StageInput): void {
   stepClock(enemy)
   stepHero(world, input)
   stepEnemy(world)
+  touchHero(world)
   stepCasts(world, hero, enemy)
   stepCasts(world, enemy, hero)
 }

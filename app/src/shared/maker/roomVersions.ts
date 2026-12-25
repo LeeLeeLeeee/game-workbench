@@ -128,7 +128,7 @@ function entryChanges(a: readonly unknown[], b: readonly unknown[]): number {
 }
 
 /** The room's own settings, counted as 「방 설정」 apart from what is placed and painted. */
-const ROOM_SETTINGS = ['size', 'tileSize', 'view', 'brightness', 'backdrop', 'rest', 'music', 'wallSets', 'seed', 'designBackground',
+const ROOM_SETTINGS = ['size', 'tileSize', 'view', 'brightness', 'backdrop', 'rest', 'music', 'ambience', 'pickupSound', 'wallSets', 'seed', 'designBackground',
   'terrainReviewSettings', 'heightStep'] as const
 
 /** W84 layer mode: turned on or off, or the terrains both versions have in a different order (a new terrain alone is not). */
@@ -153,6 +153,7 @@ export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind
     { kind: '캐릭터', count: entryChanges(before.actors, after.actors) },
     { kind: '소품', count: entryChanges(before.props, after.props) },
     { kind: '아이템', count: entryChanges(before.items ?? [], after.items ?? []) },
+    { kind: '목표', count: JSON.stringify(sorted(before.goal)) === JSON.stringify(sorted(after.goal)) ? 0 : 1 },
     { kind: '출입구', count: entryChanges(before.exits, after.exits) },
     { kind: '방 그림', count: entryChanges(before.pictures ?? [], after.pictures ?? []) },
     { kind: '통행 칸', count: entryChanges(before.passEdits, after.passEdits) },

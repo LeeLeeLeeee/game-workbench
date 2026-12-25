@@ -3,6 +3,7 @@ extends Node
 ## the exits are set up, attach(); everything else runs here.
 ## Pickups: characters whose role (tag) is "item" or "treasure", and pictures placed from the room editor's 아이템 tab
 ## (map.json "items" with "itemAssets"), vanish when the player approaches their placement point. A line under the info lines counts them.
+## An item with "pickup": false is decoration: it stays and is not counted. "still": true shows its icon without its cuts.
 ## Switches: an exit whose "opens" is "switch" stays closed (room_links.gd) until the player stands at its prop
 ## ("switch" is the prop's order, as map.gd numbers props) and presses ↑ or Z.
 ## Changing props: one with "change" turns into its other state for good when the hero uses or hits it, leaves its
@@ -10,12 +11,19 @@ extends Node
 ## Weapons (weapons.gd): an empty hand takes one by touch. With a weapon in the hand ↑ swaps it for the one on the
 ## floor, and the old one lies there with its shots until the hero leaves the room.
 ## Fallen enemies leave what workbench-characters.json says ("drops").
+## Whatever the hero gets is heard (map.json "pickupSound": {sound, volume}); the one that fills the goal's count sounds as
+## goal.collectedSound instead. What was picked up before the room was opened again is not heard.
 
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")
 const Weapons = preload("weapons.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const DropSpots = preload("drop_spots.gd")
+const SoundBox = preload("sound_box.gd")
+const RoomEnd = preload("room_end.gd")
+const PICKUP_SOUND := &"workbench_pickup_sound"
+## An item with "animation" in its item.json plays its cuts while it lies in the room.
+const ITEM_ANIMATION_API := 1
 const PICKUP_TAGS := ["item", "treasure"]
 const PICKUP_RADIUS_TILES := 0.5
 const NOTICE_SECONDS := 2.0
@@ -42,6 +50,10 @@ var item_assets: Dictionary = {}
 ## The folder the characters and items of the game are registered in.
 var _registry := ""
 var _taken := 0
+var _pickup_sound: Variant
+## Something was picked up in this step, and whether it filled the goal's count.
+var _took := false
+var _filled := false
 ## {id: exit id, prop: Sprite2D}
 var _switches: Array[Dictionary] = []
 var _unswitched: Array[String] = []
@@ -80,6 +92,26 @@ class UpMark extends Node2D:
 					if ROWS[y][x] == "#":
 						draw_rect(Rect2(x - 4, y - ROWS.size(), 1, 1).grow(grown), Color("#1a1420") if grown else Color("#fff3d0"))
 
+## Shows a picture's cuts one after another: an item's from when it is laid out, a prop's when the goal is reached (room_end.gd).
+## Without loop the last cut stays.
+class ItemAnimation extends Node:
+	var sprite: Sprite2D
+	var cuts: Array[Texture2D] = []
+	var durations: Array = []
+	var loop := true
+	var _cut := 0
+	var _ms := 0.0
+
+	func _process(delta: float) -> void:
+		_ms += delta * 1000.0
+		while _ms >= float(durations[_cut]):
+			if not loop and _cut == cuts.size() - 1:
+				set_process(false)
+				return
+			_ms -= float(durations[_cut])
+			_cut = (_cut + 1) % cuts.size()
+			sprite.texture = cuts[_cut]
+
 ## placed: {node, sprite, mark} for every placed character, as room_preview.gd collects them.
 func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links: RoomLinks) -> void:
 	_host = host
@@ -91,6 +123,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
 			_pickups.append({"node": entry.node, "id": entry.id, "asset": entry.mark.asset, "key": false})
 	item_assets = data.get("itemAssets", {})
+	_pickup_sound = data.get("pickupSound")
 	for actor: Dictionary in data.get("actorAssets", {}).values():
 		_registry = str(actor.get("file", "")).get_base_dir().get_base_dir()
 		break
@@ -99,8 +132,9 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 		var order := int(item.get("order", -1))
 		# Order can repeat. Even identical placements get a separate occurrence.
 		var id := RoomLinks.placement_id(item, seen)
+		var decoration := is_same(item.get("pickup"), false)
 		var key_id := id if item.get("role") == "key" else ""
-		if _links.picked_key(key_id) if not key_id.is_empty() else _links.gone(id):
+		if not decoration and (_links.picked_key(key_id) if not key_id.is_empty() else _links.gone(id)):
 			continue
 		var sprite := _item_sprite(item, item_assets.get(item.get("asset", ""), {}))
 		if sprite == null:
@@ -116,6 +150,8 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 			room.add_actor(point, order, sprite)
 		else:
 			room.add_actor(sprite, order)
+		if decoration:
+			continue
 		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", "")), "key": not key_id.is_empty()})
 	_taken = _links.picked_count()
 	_total = _pickups.size() + _taken
@@ -158,7 +194,7 @@ func attach(info: Label) -> void:
 		for id: String in left:
 			for one: Dictionary in left[id]:
 				_lay(id, one)
-	if _total > 0 or not _switches.is_empty() or not _changing.is_empty():
+	if _total > 0 or not _switches.is_empty() or not _changing.is_empty() or not _goal().is_empty():
 		_add_label()
 		_show()
 
@@ -364,7 +400,62 @@ func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	sprite.texture = texture
 	sprite.offset = -Vector2(float(anchor[0]), float(anchor[1]))
 	sprite.position = Vector2(float(at[0]), float(at[1]))
+	if not is_same(item.get("still"), true):
+		_animate(sprite, path)
 	return sprite
+
+## item.json's "animation". The icon stays when there is none or it cannot be used.
+func _animate(sprite: Sprite2D, path: String) -> void:
+	var folder := path.get_base_dir()
+	var animation: Variant = _room._read(folder.path_join("item.json")).get("animation")
+	if not animation is Dictionary:
+		return
+	var player := _cuts(sprite, animation, folder, sprite.texture.get_size())
+	if player == null:
+		push_warning("Cannot play item animation: " + folder)
+		return
+	sprite.texture = player.cuts[0]
+	sprite.add_child(player)
+
+## The motion of a placed prop (prop.json "animation"), for the goal: nothing plays until it is added to its sprite. null when the
+## prop or a usable motion is missing. Props drawn in layers have none, and one that repeats is none.
+func prop_animation(order: int) -> ItemAnimation:
+	var sprite := _prop(order)
+	if sprite == null or sprite.has_node("Raise"):
+		return null
+	var index := int(str(sprite.name).trim_prefix("Prop"))
+	var asset := str(_room._map_data.props[index].name)
+	var folder := _room.prop_file(asset).get_base_dir()
+	var animation: Variant = _room._read(_room.prop_file(asset)).get("animation")
+	var picture := _room._texture(folder.path_join(asset + ".png")) # Its state may show another one.
+	if not animation is Dictionary or not is_same(animation.get("loop"), false) or picture == null:
+		return null
+	return _cuts(sprite, animation, folder, picture.get_size())
+
+## An "animation": {sheet, frameCount, durations in ms, loop}, cuts of `size` in one row. null when it cannot be used.
+func _cuts(sprite: Sprite2D, animation: Dictionary, folder: String, size: Vector2) -> ItemAnimation:
+	var file: Variant = animation.get("sheet")
+	var count: Variant = animation.get("frameCount")
+	var durations: Variant = animation.get("durations")
+	var sheet: Texture2D = null
+	if file is String and file.get_file() == file and _room._layer_int(count, 2, 16384) and animation.get("loop") is bool \
+			and durations is Array and durations.size() == int(count) \
+			and durations.all(func(ms: Variant) -> bool: return (ms is int or ms is float) and ms >= 1 and ms == floorf(float(ms))):
+		sheet = _room._texture(folder.path_join(file))
+	if sheet == null or sheet.get_size() != Vector2(size.x * int(count), size.y):
+		return null
+	var player := ItemAnimation.new()
+	player.name = "ItemAnimation"
+	player.sprite = sprite
+	player.durations = durations
+	player.loop = animation.loop
+	for cut in int(count):
+		var texture := AtlasTexture.new()
+		texture.atlas = sheet
+		texture.region = Rect2(Vector2(cut * size.x, 0), size)
+		texture.filter_clip = true
+		player.cuts.append(texture)
+	return player
 
 static func _picture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path, "Texture2D"):
@@ -472,11 +563,14 @@ func _use(player: Node2D, at: Vector2, used: bool) -> void:
 func _take(pickup: Dictionary) -> void:
 	_pickups.erase(pickup)
 	var fade := create_tween()
+	if not _goal().is_empty():
+		fade.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS) # The last one can reach the goal, which stops the game.
 	fade.tween_property(pickup.node, "modulate:a", 0.0, 0.15)
 	fade.tween_callback(pickup.node.queue_free)
 	if pickup.has("shots"): # It was the hero's already.
 		return
 	_taken += 1
+	var missing := _goal_missing()
 	var key_id: String = pickup.get("key_id", "")
 	if not key_id.is_empty():
 		_links.take_key(key_id)
@@ -488,7 +582,48 @@ func _take(pickup: Dictionary) -> void:
 		_links.take_left(pickup.id, pickup.left)
 	else:
 		_links.remember_picked(pickup.id, pickup.asset)
+	_filled = _filled or (missing > 0 and _goal_missing() <= 0)
+	if not _took:
+		_took = true
+		_hear_pickup.call_deferred()
 	_show()
+
+## How many of the goal's item are still to be picked up, 0 without a goal.
+func _goal_missing() -> int:
+	var goal := _goal()
+	return 0 if goal.is_empty() else int(goal.count) - _links.item_count(goal.item)
+
+## One sound for a step, after it: with the last one the goal may have been reached, and then only its own sound is heard.
+func _hear_pickup() -> void:
+	var sounds := [_goal().get("collectedSound"), _pickup_sound] if _filled else [_pickup_sound]
+	_took = false
+	_filled = false
+	if _host.ending != null and _host.ending.is_heard():
+		return
+	for entry: Variant in sounds:
+		if not entry is Dictionary:
+			continue
+		var box := SoundBox.of(_host.get_viewport())
+		if not box.is_inside_tree():
+			await box.tree_entered
+		var heard: Dictionary = box.next(str(entry.get("sound", "")))
+		if heard.is_empty() or heard.stream == null:
+			push_warning("소리 없음 · " + str(entry.get("sound", "")))
+			continue
+		var player := AudioStreamPlayer.new()
+		player.process_mode = Node.PROCESS_MODE_ALWAYS # The last one can reach the goal, which stops the game.
+		player.stream = RoomEnd.once(heard.stream)
+		player.pitch_scale = heard.pitch
+		player.volume_linear = clampf(float(entry.get("volume", 0)) / 100.0, 0.0, 1.0)
+		player.finished.connect(player.queue_free)
+		player.add_to_group(PICKUP_SOUND)
+		box.add_child(player)
+		player.play()
+		return
+
+## Cuts off the pickups still heard, for the goal's own sound (room_end.gd).
+func hush() -> void:
+	get_tree().call_group(PICKUP_SOUND, "queue_free")
 
 func _is_weapon(pickup: Dictionary) -> bool:
 	return _weapons != null and not pickup.key and _weapons.is_weapon(pickup.asset)
@@ -574,11 +709,19 @@ func _pickup_distance_squared(offset: Vector2) -> float:
 		offset = Vector2(offset.x + 2.0 * offset.y, -offset.x + 2.0 * offset.y)
 	return offset.length_squared()
 
+func _goal() -> Dictionary:
+	return _host.ending.goal if _host.ending != null else {}
+
 func _show() -> void:
 	if _label == null:
 		return
 	var lines: Array[String] = []
-	if _total > 0:
+	var goal := _goal()
+	if not goal.is_empty():
+		lines.append_array(_host.ending.goal_lines())
+	# With nothing else to pick up it would be the goal's count again.
+	if _total > 0 and (goal.is_empty() or _taken != _links.item_count(goal.item)
+			or _pickups.any(func(pickup: Dictionary) -> bool: return pickup.key or pickup.asset != goal.item)):
 		lines.append("주운 것 %d/%d" % [_taken, _total])
 	if not _notice.is_empty():
 		lines.append(_notice)

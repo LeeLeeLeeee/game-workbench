@@ -214,6 +214,31 @@ it('shows the skills, cuts and rooms a sound is heard in, and archives it once n
   expect(tree()).toEqual(before)
 })
 
+it.each([
+  ['환경음', { ambience: { sound: 'step', volume: 40 } }],
+  ['줍는 소리', { pickupSound: { sound: 'step', volume: 40 } }],
+  ['다 모은 소리', { goal: { item: 'gear', count: 3, area: [1, 1, 2, 2], sound: 'ding', collectedSound: { sound: 'step', volume: 40 } } }],
+  ['방 목표', { goal: { item: 'gear', count: 3, area: [1, 1, 2, 2], sound: 'step', collectedSound: { sound: 'ding', volume: 40 } } }]
+])('keeps a sound that is the %s of a room: in the game, being made or not saved yet', (how, map) => {
+  put('assets/sounds/step/sound.json', { version: 1, id: 'step', name: '발소리', file: 'source.wav', loop: false })
+  put('assets/sounds/step/source.wav', 'wav')
+  const sound: RemovalTarget = { type: 'sound', id: 'step' }
+  const kept = (words: string) => {
+    expect(seen(removalPlan(game, sound))).toEqual([{ title: 'cave', how: [words], view: 'room' }])
+    expect(removeAsset(game, sound, false)).toMatchObject({ ok: false })
+    expect(existsSync(join(game, 'assets/sounds/step/source.wav'))).toBe(true)
+  }
+  put('assets/characters/cave/asset.json', { version: 1, kind: 'map' })
+  put('assets/characters/cave/map.json', { version: 2, ...map })
+  kept(how)
+  rmSync(join(game, 'assets/characters/cave'), { recursive: true })
+  put('art/make/cave/05-map/placement.json', { version: 2, ...map })
+  kept(how)
+  put('art/make/cave/05-map/placement.json', { version: 2 })
+  put('.workbench/room-drafts/cave--1.json', { base: { version: 2 }, placement: { version: 2, ...map } })
+  kept(`저장하지 않은 편집의 ${how}`)
+})
+
 it('finds code that looks an asset up by the name people gave it', () => {
   const { name } = item()
   const { title } = removalPlan(game, asset(name))

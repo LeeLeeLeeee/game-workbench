@@ -1,0 +1,16 @@
+.room-plan { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); font-size: var(--text-md); word-break: keep-all; }
+.room-plan:focus { outline: none; }
+.room-plan h3, .room-plan p { margin: 0; }
+.room-plan h3 { font-size: var(--text-md); font-weight: 600; }
+.room-plan p { color: var(--fog); overflow-wrap: anywhere; }
+.room-plan-parts { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.room-plan-part { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.room-plan .room-plan-state { color: var(--todo-review); }
+.room-plan .room-plan-state[data-need] { color: var(--todo-queued); }
+.room-plan-sketch { width: 100%; max-width: 360px; background: var(--midnight); border-radius: var(--radius-key); }
+.room-plan-sketch rect { fill-opacity: 0.55; stroke: var(--midnight); stroke-width: 1; cursor: pointer; }
+.room-plan-sketch rect:hover, .room-plan-sketch rect:focus-visible { fill-opacity: 0.85; stroke: var(--white); outline: none; }
+.room-plan-uses { display: flex; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.room-plan-uses i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }
+.room-plan-stray { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.room-plan-stray p { flex-basis: 100%; }

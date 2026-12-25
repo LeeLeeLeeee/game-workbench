@@ -95,7 +95,7 @@ export const PROGRAM_DEFAULT: ModelChoice = { model: null, effort: null }
 /** `--model` and `--effort` (Claude Code 2.1.325 --help). */
 const claudeChoice = (c: ModelChoice): string[] => [...(c.model ? ['--model', c.model] : []), ...(c.effort ? ['--effort', c.effort] : [])]
 /** `-m` and `-c model_reasoning_effort="…"` (codex exec 0.168 --help; the -c value is read as TOML). */
-const codexChoice = (c: ModelChoice): string[] => [...(c.model ? ['-m', c.model] : []), ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : [])]
+export const codexChoice = (c: ModelChoice): string[] => [...(c.model ? ['-m', c.model] : []), ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : [])]
 
 /** What a run was started with, for its first activity line; empty with the programs' defaults. */
 export function choiceText({ model, effort }: ModelChoice): string {

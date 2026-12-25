@@ -87,7 +87,8 @@ const names = (value: string, id: string): boolean => value === id || value.spli
 const ROOM_USES: Record<string, string> = {
   props: '소품', frame: '문 그림', openFrame: '문 그림', lockedFrame: '문 그림', pictures: '방 그림', actors: '세워 둔 캐릭터', spawn: '나오는 적',
   talk: '말하는 얼굴', items: '놓은 아이템', reward: '문이 주는 아이템', drop: '부수면 나오는 아이템', tilesets: '타일셋', terrains: '바닥 재질',
-  walls: '벽', wallSets: '방 재료로 고른 벽', heightFaces: '벽', music: '방 음악'
+  walls: '벽', wallSets: '방 재료로 고른 벽', heightFaces: '벽', music: '방 음악', goal: '방 목표',
+  ambience: '환경음', pickupSound: '줍는 소리', collectedSound: '다 모은 소리'
 }
 const CHARACTER_USES: Record<string, string> = {
   weapon: '시작 무기', drops: '쓰러지면 떨어뜨리는 것', parts: '몸에 붙은 손', keys: '키에 넣은 스킬', auto: '저절로 쓰는 스킬', attacks: '쓰는 공격', phases: '단계별 공격'

@@ -248,8 +248,11 @@ export type AixelImportChoice =
       pixels: AixelPixelCounts | null
       related?: string[]
       wallSet?: true
-      propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number; /** It comes or came with state pictures. */ states?: true }
+      propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number; /** It comes or came with state pictures. */ states?: true
+        /** Its 성공 연출 goes with the group and is not the game's. */ animation?: 'changed' | 'removed' }
       effectLayers?: true
+      /** An item's or a prop's cut times and their sheet, as one. `pixels` is null when the bundle has none or only the times differ. */
+      itemAnimation?: true
       /** A moving tileset is chosen as one group. `bundleMoves` = the arriving version has water cuts. */
       tileMotion?: { picturesEdited: boolean; bundleMoves: boolean; metadataChanged: boolean; deletedMotionFiles: number; deletesVariants: boolean }
       keepGameDisabledReason?: string
@@ -354,7 +357,9 @@ export interface AixelImportPlan {
   bundleSummary: {
     base: AixelImageRef | null
     /** A character bundle's motions carry their sheet and play times (M53 재생 before install). */
-    motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; durations?: number[]; model?: true }[]
+    motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; durations?: number[]; model?: true
+      /** Stops on its last cut. */
+      once?: true }[]
     colors: number
     detail?: string
     gameConnection?: string

@@ -176,6 +176,30 @@ it('sets only the view for a planned game without a genre', async () => {
   expect(loadConfig().games[0].genre).toBeUndefined()
 })
 
+it.each([
+  { genre: 'side-action' as const, view: 'side' as const, picked: undefined, tileSize: 16, ratio: 5.5, height: 88 },
+  { genre: 'quarter-action' as const, view: 'angled' as const, picked: undefined, tileSize: 32, ratio: 2.75, height: 88 },
+  { genre: undefined, view: 'top' as const, picked: 5.25, tileSize: undefined, ratio: 5.25, height: 84 }
+])('gives the planned hero height to the game and to aixel: $genre', async ({ genre, view, picked, tileSize, ratio, height }) => {
+  const folder = join(h.dir, 'clock')
+  const { invoke } = await register()
+  await invoke('makePlannedGame', { screen: 'new-game', folder, name: '시계방', size: [960, 540], view, ...(genre && { genre }), heroHeight: 86, plan: { id: 'p' } }, picked)
+  const make = JSON.parse(readFileSync(join(folder, 'art/make/_game.json'), 'utf8'))
+  expect([make.tileSize, make.characterHeightRatio]).toEqual([tileSize, ratio])
+  const library = join(h.dir, 'library')
+  mkdirSync(library)
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'l', name: 'L' }))
+  const { writeProfile } = await import('../../src/main/aixel/profile')
+  expect(writeProfile(folder, 'clock', library)).toMatchObject({ status: 'written' })
+  expect(JSON.parse(readFileSync(join(library, 'profiles/clock.json'), 'utf8'))).toMatchObject({ referenceHeight: height })
+})
+
+it('takes the nearest height a game can have, the taller of two, up to its limit', async () => {
+  const { heroHeights, nearestHeroHeight } = await import('../../src/shared/plannedHero')
+  const of = (tileSize: number, planned: number) => nearestHeroHeight(heroHeights(tileSize), planned).height
+  expect([of(32, 86), of(16, 86), of(32, 48), of(32, 1), of(32, 500), of(16, 500)]).toEqual([88, 88, 48, 16, 112, 112])
+})
+
 it('preserves an already listed legacy game ID when it has no profiled imports', async () => {
   const game = join(h.dir, 'game')
   mkdirSync(game)

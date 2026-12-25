@@ -43,7 +43,7 @@ afterEach(() => {
 })
 
 it('sees nothing to update when the game has the app add-on', () => {
-  expect(readPlayAddon(game, source)).toMatchObject({ installed: true, outsideFloor: true, roomPictures: true, propLayers: true, groundMotion: true, quarterFloor: true, old: [], edited: [] })
+  expect(readPlayAddon(game, source)).toMatchObject({ installed: true, outsideFloor: true, roomPictures: true, propLayers: true, groundMotion: true, roomGoal: true, roomSound: true, quarterFloor: true, old: [], edited: [] })
   const result = update()
   expect(result).toMatchObject({ ok: true })
   expect(result.ok && result.backup).toBeUndefined()
@@ -53,13 +53,15 @@ it.each([
   { marker: 'OUTSIDE_API', outsideFloor: false, roomPictures: true },
   { marker: 'PICTURE_API', outsideFloor: true, roomPictures: false },
   { marker: 'PROP_LAYER_API', outsideFloor: true, roomPictures: true },
+  { marker: 'ROOM_GOAL_API', outsideFloor: true, roomPictures: true },
+  { marker: 'ROOM_SOUND_API', outsideFloor: true, roomPictures: true },
   { marker: 'GROUND_MOTION_API', outsideFloor: true, roomPictures: true },
   { marker: 'QUARTER_FLOOR_API', outsideFloor: true, roomPictures: true },
   { marker: 'SHADOW_FREE_ROOM_API', outsideFloor: true, roomPictures: true }
 ])('reads map loader features independently without $marker', ({ marker, outsideFloor, roomPictures }) => {
   const map = join(addon, 'map.gd')
   writeFileSync(map, readFileSync(map, 'utf8').replace(new RegExp(`^const ${marker} := .*\n`, 'm'), ''))
-  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', groundMotion: marker !== 'GROUND_MOTION_API', quarterFloor: marker !== 'QUARTER_FLOOR_API', shadowFreeRoom: marker !== 'SHADOW_FREE_ROOM_API', old: ['map.gd'] })
+  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', groundMotion: marker !== 'GROUND_MOTION_API', roomGoal: marker !== 'ROOM_GOAL_API', roomSound: marker !== 'ROOM_SOUND_API', quarterFloor: marker !== 'QUARTER_FLOOR_API', shadowFreeRoom: marker !== 'SHADOW_FREE_ROOM_API', old: ['map.gd'] })
 })
 
 it('M38: reads layer effect support from workbench_play.gd', () => {
@@ -69,6 +71,13 @@ it('M38: reads layer effect support from workbench_play.gd', () => {
   expect(readPlayAddon(game, source)).toMatchObject({ effectLayers: false, propLayers: true, old: ['workbench_play.gd'] })
   writeFileSync(main, readFileSync(main, 'utf8').replace(/^const TARGET_BODY_API := .*\n/m, ''))
   expect(readPlayAddon(game, source)).toMatchObject({ bossHands: false })
+})
+
+it('W216: reads hurting by touch from side_fight.gd', () => {
+  expect(readPlayAddon(game, source)).toMatchObject({ touch: true })
+  const fight = join(addon, 'side_fight.gd')
+  writeFileSync(fight, readFileSync(fight, 'utf8').replace(/^const TOUCH_API := .*\n/m, ''))
+  expect(readPlayAddon(game, source)).toMatchObject({ touch: false, old: ['side_fight.gd'] })
 })
 
 it('reads from pixel_screen.gd whether a large game screen can be shown', () => {

@@ -546,7 +546,7 @@ export function sameWorkingRoomPictures(game: string, name: string, map: RoomPla
 function inGameIsDraft(inGame: unknown, made: unknown): boolean {
   const empty = (value: unknown) => value === undefined || (Array.isArray(value) && value.length === 0)
   return isRecord(inGame) && (inGame.version === 2 || inGame.version === 3) && isDeepStrictEqual(inGame, made) &&
-    empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items)
+    empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items) && inGame.goal === undefined
 }
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
@@ -559,7 +559,8 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
     (b.version !== 3 || heights.every((key) => isDeepStrictEqual(a[key], b[key]))) &&
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
-    isDeepStrictEqual(a.rest, b.rest) && isDeepStrictEqual(a.music, b.music) &&
+    isDeepStrictEqual(a.goal, b.goal) && isDeepStrictEqual(a.rest, b.rest) && isDeepStrictEqual(a.music, b.music) &&
+    isDeepStrictEqual(a.ambience, b.ambience) && isDeepStrictEqual(a.pickupSound, b.pickupSound) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
     isDeepStrictEqual(readTerrainDetailEdits(a.terrainDetailEdits, b.size), readTerrainDetailEdits(b.terrainDetailEdits, b.size)) &&
@@ -2250,7 +2251,7 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
 }
 
 /** Item pictures placed from the 아이템 tab, for room_objects.gd: unreadable ones are left out (the editor already warns). */
-function roomItemAssets(map: Pick<RoomPlacement, 'items' | 'exits' | 'props'>, items: RoomSnapshot['items']) {
+function roomItemAssets(map: Pick<RoomPlacement, 'items' | 'exits' | 'props' | 'goal'>, items: RoomSnapshot['items']) {
   return Object.fromEntries([...roomItemNames(map)].flatMap((name) => {
     const item = items?.[name]
     return item?.file ? [[name, { file: `res://${item.file}`, size: [item.image.width, item.image.height], anchor: item.anchor }]] : []

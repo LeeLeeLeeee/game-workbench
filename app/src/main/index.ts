@@ -17,6 +17,7 @@ import { FLUSH_SAVES_MS } from '../shared/openRequest'
 import { registerGymIpc } from './gym/ipc'
 import { enableGym } from './gym/playConnection'
 import { registerMakerIpc } from './maker/ipc'
+import { registerPlannedIpc } from './maker/plannedIpc'
 import { registerRoomIpc } from './maker/roomIpc'
 import { onRoomRuntimeBackup, roomRuntimeBackupDetail } from './maker/roomRuntime'
 import { lookNow, startWatchers, watchGame } from './watch'
@@ -196,6 +197,7 @@ app.whenReady().then(() => {
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents, ctx)
   registerRoomIpc(ctx)
+  registerPlannedIpc()
   registerAgentIpc(agents)
   registerAixelIpc(ctx)
   startWorkbenchMcp(ctx)

@@ -1,0 +1,14 @@
+/* 소리 만들기: the request above, the files that came back below. */
+.snd-make { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--space-5); }
+.snd-make h2, .snd-make p { margin: 0; }
+.snd-make > p { line-height: 1.5; word-break: keep-all; }
+.snd-make[data-over] { outline: 2px dashed #58c478; outline-offset: 4px; }
+.snd-make-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.snd-make-field { display: flex; flex-direction: column; gap: var(--space-1); color: var(--fog); font-size: var(--text-sm); }
+.snd-make-name { flex: 1; min-width: 180px; }
+.snd-make-text { width: 100%; box-sizing: border-box; margin-top: var(--space-2); }
+.snd-take { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); }
+.snd-take label { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+.snd-take label > span { min-width: 0; display: flex; flex-direction: column; }
+.snd-take b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snd-make .snd-add { height: 48px; color: var(--white); font: inherit; }

@@ -7,11 +7,12 @@ const boss: CharacterSettings = {
   phases: [{ belowPercent: 50, attacks: [{ skill: 'rage', to: 6 }] }, { belowPercent: 20, attacks: [] }]
 }
 const hero: CharacterSettings = { keys: { Z: 'skill-1', Shift: 'roll' }, auto: 'orbit', fly: true }
+const dust: CharacterSettings = { hp: 1, touch: true }
 
 describe('reading', () => {
   it('reads every value as written', () => {
     const problems: string[] = []
-    expect(readCharacterSettingsFile({ version: 1, characters: { giant: boss, hunter: hero } }, problems)).toEqual({ giant: boss, hunter: hero })
+    expect(readCharacterSettingsFile({ version: 1, characters: { giant: boss, hunter: hero, dust } }, problems)).toEqual({ giant: boss, hunter: hero, dust })
     expect(problems).toEqual([])
   })
 
@@ -27,7 +28,7 @@ describe('reading', () => {
   })
 
   it.each([
-    ['hp', 0], ['hp', 10000], ['hp', 1.5], ['speed', 601], ['sight', 0], ['sight', 1.2], ['sight', 99.5], ['auto', '../x'], ['shadow', false], ['fly', 1],
+    ['hp', 0], ['hp', 10000], ['hp', 1.5], ['speed', 601], ['sight', 0], ['sight', 1.2], ['sight', 99.5], ['auto', '../x'], ['shadow', false], ['fly', 1], ['touch', false], ['touch', 2],
     ['attacks', [{ skill: 'a', to: 3 }, { skill: 'b', to: 3 }]], ['attacks', Array.from({ length: 9 }, (_, i) => ({ skill: 'a', to: i + 1 }))],
     ['attacks', [{ to: 3 }]], ['phases', [{ belowPercent: 50, attacks: [] }, { belowPercent: 50, attacks: [] }]],
     ['phases', [{ belowPercent: 100, attacks: [] }]], ['phases', [{ belowPercent: 50 }]]
@@ -62,6 +63,13 @@ describe('saving', () => {
     const raw = { note: 1, version: 1, characters: { giant: { later: 1, ...boss }, hunter: hero } }
     const { giant } = readCharacterSettingsFile(raw)
     expect(JSON.stringify(withCharacterSettings(raw, 'giant', giant))).toBe(JSON.stringify(raw))
+  })
+
+  it('W216: turns hurting by touch on and off', () => {
+    const raw = { version: 1, characters: { dust: { hp: 1 } } }
+    const on = withCharacterSettings(raw, 'dust', dust)
+    expect(on).toEqual({ version: 1, characters: { dust } })
+    expect(withCharacterSettings(on, 'dust', { hp: 1 })).toEqual(raw)
   })
 
   it('refuses to replace a file or a value it cannot read', () => {

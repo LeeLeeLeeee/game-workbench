@@ -1,0 +1,195 @@
+// W214: a room's goal (gather and reach) and items placed as decorations.
+import { describe, expect, it } from 'vitest'
+import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
+import { pullRoom } from '../../src/renderer/assets/maker/RoomEdgePull'
+import { blankRoom } from '../../src/shared/maker/blankRoom'
+import { isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
+import type { RoomPropLayer } from '../../src/shared/maker/propLayers'
+import { roomSceneLayout, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
+import { areaCorners, goalArea, goalItemCount, goalProblems, goalPropIndex, withItemUse, withRoomGoal } from '../../src/shared/maker/roomGoal'
+import { turnedRoom } from '../../src/shared/maker/roomTurn'
+import { roomChanges } from '../../src/shared/maker/roomVersions'
+
+const goal: RoomGoal = { item: 'gear', count: 3, area: [14, 8, 3, 2] }
+const gear = (x: number, order: number) => ({ asset: 'gear', at: [x, 160] as [number, number], order })
+function room(extra: Partial<RoomPlacement> = {}, view: 'side' | 'quarter' = 'side'): RoomPlacement {
+  return { ...blankRoom({ view, size: [20, 12], tileSize: 16 }, {}, 'right'), items: [gear(40, 0), gear(60, 1), gear(80, 2)], ...extra } as RoomPlacement
+}
+const picture = (width: number, height = 16) => ({ width, height, data: new Uint8Array(width * height * 4) })
+const motion: RoomPropLayer = { sheet: picture(32), cellWidth: 16, cellHeight: 16, columns: 2, durations: [100, 100], x: 0, y: 0, blend: 'normal', once: true }
+const pictures = {
+  props: { clock: { image: picture(16), anchor: [8, 16], footprint: [1, 1], goalMotion: motion }, poster: { image: picture(16), anchor: [8, 16], footprint: [1, 1] } },
+  items: { gear: { image: picture(16), anchor: [8, 16], layers: [motion] } }
+} as unknown as Pick<RoomSnapshot, 'props' | 'items'>
+
+describe('what map.json may hold', () => {
+  it.each<[string, unknown, boolean]>([
+    ['the least', goal, true], ['a prop and a sound', { ...goal, prop: 0, sound: 'sound-2' }, true],
+    ['a sound for the last one', { ...goal, collectedSound: { sound: 'all-in', volume: 0 } }, true],
+    ['a sound for the last one without a volume', { ...goal, collectedSound: { sound: 'all-in' } }, false],
+    ['a sound for the last one by its name only', { ...goal, collectedSound: 'all-in' }, false],
+    ['999', { ...goal, count: 999 }, true], ['the whole room', { ...goal, area: [0, 0, 20, 12] }, true],
+    ['none', { ...goal, count: 0 }, false], ['1000', { ...goal, count: 1000 }, false], ['half', { ...goal, count: 1.5 }, false],
+    ['past the edge', { ...goal, area: [18, 8, 3, 2] }, false], ['no width', { ...goal, area: [1, 1, 0, 1] }, false],
+    ['no place', { item: 'gear', count: 3 }, false], ['an odd prop', { ...goal, prop: -1 }, false], ['an odd sound', { ...goal, sound: '../x' }, false],
+    ['no item', { ...goal, item: undefined }, false]
+  ])('%s', (_, value, ok) => expect(isRoomGoal(value, [20, 12])).toBe(ok))
+
+  it('reads the goal and the item settings, and refuses any other value of them', () => {
+    const { pass } = room()
+    const read = (extra: object) => readMapOutput({ ...room(), pass, ground: { file: 'map-ground.png', size: [320, 192] }, ...extra },
+      { size: [20, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' })
+    expect(read({})).not.toBeNull()
+    expect(read({ goal, items: [{ ...gear(40, 0), pickup: false, still: true }] })).toMatchObject({ goal, items: [{ pickup: false, still: true }] })
+    expect(read({ goal: { ...goal, count: 0 } })).toBeNull()
+    expect(read({ items: [{ ...gear(40, 0), pickup: true }] })).toBeNull()
+    expect(read({ items: [{ ...gear(40, 0), still: false }] })).toBeNull()
+  })
+
+  it('leaves a room without a goal as it was', () => {
+    expect(roomSceneLayout(room())).not.toContain('goal')
+    expect(roomSceneLayout(room({ goal }))).toContain('"goal"')
+    expect([...roomItemNames({ goal })]).toEqual(['gear'])
+  })
+})
+
+describe('the sounds of the room', () => {
+  const sounds = { ambience: { sound: 'rain', volume: 30 }, pickupSound: { sound: 'coin', volume: 80 } }
+  const collectedSound = { sound: 'all-in', volume: 70 }
+
+  it.each(['ambience', 'pickupSound'] as const)('reads %s and refuses any other value of it', (field) => {
+    const read = (value: unknown) => readMapOutput({ ...room(), ground: { file: 'map-ground.png', size: [320, 192] }, [field]: value },
+      { size: [20, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' })
+    expect(read(undefined)).not.toBeNull()
+    for (const volume of [0, 100]) expect(read({ sound: 'rain', volume })).toMatchObject({ [field]: { sound: 'rain', volume } })
+    for (const value of [null, 'rain', {}, { sound: 'rain' }, { sound: '../x', volume: 30 }, { sound: 'rain', volume: 101 }, { sound: 'rain', volume: 1.5 }]) {
+      expect(read(value), JSON.stringify(value)).toBeNull()
+    }
+  })
+
+  it('stay when the goal is set again, the edge is pulled and the room is turned', () => {
+    const start = withRoomGoal(room(sounds, 'quarter'), { ...goal, collectedSound })
+    expect(start).toMatchObject({ ...sounds, goal: { ...goal, collectedSound } })
+    expect(withRoomGoal(start, goal).goal).not.toHaveProperty('collectedSound')
+    expect(pullRoom(start, { side: 'right', cells: 2 }, {}, {}).placement).toMatchObject({ ...sounds, goal: { collectedSound } })
+    expect(turnedRoom(start, 1, {}, {})).toMatchObject({ ...sounds, goal: { collectedSound } })
+  })
+
+  it('are among the changes of a version', () => {
+    expect(roomChanges(room(), room(sounds))).toEqual([expect.objectContaining({ kind: '방 설정', count: 1 })])
+    expect(roomChanges(room({ goal }), room({ goal: { ...goal, collectedSound } }))).toEqual([expect.objectContaining({ kind: '목표', count: 1 })])
+  })
+
+  it('are taken out by a kept draft, and asked about when both sides changed them', () => {
+    const base = room({ ...sounds, goal: { ...goal, collectedSound } })
+    const cleared = room({ goal })
+    const { next, conflicts } = mergeRoomDraft(base, { ...base, seed: base.seed + 1 }, cleared, [], () => undefined)
+    expect(conflicts).toEqual([])
+    expect([next.ambience, next.pickupSound, next.goal]).toEqual([undefined, undefined, goal])
+
+    const louder = { sound: 'rain', volume: 90 }
+    const both = (choose: 'saved' | 'mine' | undefined) => mergeRoomDraft(base, { ...base, ambience: louder }, { ...base, ambience: undefined }, [], () => choose)
+    expect(both(undefined).conflicts).toEqual([{ kind: 'placement', id: 'ambience', name: '환경음', saved: 'rain · 음량 90', mine: '빠짐' }])
+    expect(both('saved').next.ambience).toEqual(louder)
+    expect(both('mine').next).not.toHaveProperty('ambience')
+  })
+})
+
+describe('counting and notes', () => {
+  it('counts what can be gathered: no key, no decoration, and what chests and doors give', () => {
+    const items = [gear(1, 0), { ...gear(2, 1), role: 'key' as const }, { ...gear(3, 2), pickup: false as const }, { ...gear(4, 3), still: true as const }]
+    const props = [{ name: 'box', x: 1, y: 1, change: { to: 'open' as const, drop: { asset: 'gear' } } }, { name: 'box', x: 2, y: 1, change: { to: 'open' as const, drop: { asset: 'gear', role: 'key' as const } } }]
+    const exits = [{ id: 'exit_1', cell: [0, 9] as [number, number], reward: { asset: 'gear' } }]
+    expect(goalItemCount({ items, props: [], exits: [] }, 'gear')).toBe(2)
+    expect(goalItemCount({ items, props, exits: exits as RoomPlacement['exits'] }, 'gear')).toBe(4)
+  })
+
+  it('says what is missing in words', () => {
+    const at = (extra: Partial<RoomPlacement>, more: Partial<RoomGoal> = {}, sounds?: string[]) =>
+      goalProblems(room({ props: [{ name: 'clock', x: 3, y: 9 }, { name: 'poster', x: 5, y: 9 }], ...extra }), { ...goal, ...more }, pictures, sounds)
+    expect(at({}, { prop: 0, sound: 'ding' }, ['ding'])).toEqual([])
+    expect(at({ items: [gear(1, 0), gear(2, 1)] })).toEqual(['목표는 3개인데 방에는 2개만 있어요'])
+    expect(at({}, { prop: 1 })).toEqual(['고른 소품에 재생할 동작이 없어요'])
+    expect(at({}, { prop: 9 })).toEqual(['움직일 소품이 방에 없어요'])
+    expect(at({}, { sound: 'ding' }, [])).toEqual(['고른 소리가 게임에 없어요'])
+    expect(at({}, { collectedSound: { sound: 'all-in', volume: 70 } }, ['ding'])).toEqual(['다 모았을 때 낼 소리가 게임에 없어요'])
+    expect(at({}, { collectedSound: { sound: 'ding', volume: 70 } }, ['ding'])).toEqual([])
+    // Sounds not read yet are not missing.
+    expect(at({}, { sound: 'ding' })).toEqual([])
+    const pass = room().pass.map((row, y) => y >= 10 ? '#'.repeat(row.length) : row)
+    expect(at({ pass }, { area: [2, 10, 3, 1] })[0]).toContain('모두 막힌 칸')
+    expect(at({ pass }, { area: [2, 9, 3, 2] })).toEqual([])
+  })
+
+  it('takes an area from any two corners', () => {
+    expect([goalArea([5, 6], [3, 9]), goalArea([4, 4], [4, 4])]).toEqual([[3, 6, 3, 4], [4, 4, 1, 1]])
+  })
+})
+
+it.each(['side', 'top-down', 'quarter'] as const)('draws a %s area around the cells it holds', (view) => {
+  const map = { view, size: [20, 12] as [number, number], tileSize: 16 }
+  const [left, top] = mapCellPosition(map, 4, 5)
+  expect(areaCorners(map, [4, 5, 1, 1])).toEqual(view === 'quarter'
+    ? [[left + 8, top], [left + 16, top + 4], [left + 8, top + 8], [left, top + 4]] : [[left, top], [left + 16, top], [left + 16, top + 16], [left, top + 16]])
+})
+
+describe('the prop that moves', () => {
+  it('keeps naming the same prop after another one is removed', () => {
+    const before = room({ props: [{ name: 'poster', x: 1, y: 9 }, { name: 'clock', x: 3, y: 9 }] })
+    const after = withRoomGoal(before, { ...goal, prop: 1 })
+    expect(after.props.map(({ order }) => order)).toEqual([0, 1])
+    expect(after.props[goalPropIndex(after.props.slice(1), 1) + 1].name).toBe('clock')
+    // Nothing is written on the props of a goal without one.
+    expect(withRoomGoal(before, goal).props).toBe(before.props)
+  })
+
+  it('follows a prop both sides added when a kept draft is put back', () => {
+    const base = room({ props: [], nextOrder: 3 })
+    const draft = withRoomGoal({ ...base, props: [{ name: 'clock', x: 3, y: 9, order: 3 }], nextOrder: 4 }, { ...goal, prop: 3 })
+    const current = { ...base, props: [{ name: 'poster', x: 8, y: 9, order: 3 }], nextOrder: 4 }
+    const { next: placement } = mergeRoomDraft(base, current, draft, [], () => undefined)
+    expect(placement.props[goalPropIndex(placement.props, placement.goal?.prop)].name).toBe('clock')
+  })
+})
+
+describe('changing the room around a goal', () => {
+  it('moves, shortens and drops the place with the edge', () => {
+    const pull = (side: 'left' | 'right', cells: number) => pullRoom(room({ goal }), { side, cells }, {}, {})
+    expect(pull('left', 2).placement.goal?.area).toEqual([16, 8, 3, 2])
+    expect(pull('right', -5).placement.goal?.area).toEqual([14, 8, 1, 2])
+    const gone = pull('right', -6)
+    expect([gone.placement.goal, gone.asks, gone.cut.some(({ kind }) => kind === '목표')]).toEqual([undefined, true, true])
+  })
+
+  it('turns the place with the room and back', () => {
+    const start = room({ goal }, 'quarter')
+    let turned = start
+    for (let i = 0; i < 4; i++) {
+      turned = turnedRoom(turned, 1, {}, {})
+      expect(isRoomGoal(turned.goal, turned.size)).toBe(true)
+    }
+    expect(turned.goal).toEqual(goal)
+  })
+
+  it('names the goal among the changes of a version', () => {
+    expect(roomChanges(room(), room({ goal }))).toEqual([expect.objectContaining({ kind: '목표', count: 1 })])
+  })
+})
+
+describe('decorations', () => {
+  it('sets the two halves on their own, for the picked items only', () => {
+    const placed = room({ items: [gear(1, 0), { ...gear(2, 1), role: 'key' }, gear(3, 2)] })
+    const decor = withItemUse(placed, [0, 1], { pickup: false, still: true })
+    expect(decor.items).toEqual([{ ...gear(1, 0), pickup: false, still: true }, { ...gear(2, 1), pickup: false, still: true }, gear(3, 2)])
+    // A fire keeps burning but is not picked up.
+    expect(withItemUse(decor, [0], { still: false }).items?.[0]).toEqual({ ...gear(1, 0), pickup: false })
+    expect(withItemUse(decor, [0, 1], { pickup: true, still: false }).items).toEqual([gear(1, 0), gear(2, 1), gear(3, 2)])
+  })
+
+  it('draws a still one in the same place without its cuts', () => {
+    const [moving, still] = roomSprites(room({ items: [gear(40, 0), { ...gear(40, 1), still: true }] }), {}, {}, undefined, [], pictures.items)
+      .filter(({ kind }) => kind === 'item')
+    expect([!!moving.prop.layers, !!still.prop.layers]).toEqual([true, false])
+    expect([still.x, still.y, still.width, still.height]).toEqual([moving.x, moving.y, moving.width, moving.height])
+  })
+})

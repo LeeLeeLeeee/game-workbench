@@ -5,6 +5,7 @@ import { Badge, Button, Card, Icon, Keycap, ReviewLayout, ScreenHeader, useScree
 import { useAssetRemoval } from '../removal/AssetRemoval'
 import { SoundFiles } from './SoundFiles'
 import { soundEdit, type SoundStep } from './soundEdit'
+import { soundWarnings } from './SoundParts'
 import { useSoundAudio } from './useSoundAudio'
 import { controlTarget, decisionKeyIgnored } from '../../ui/decisionKeys'
 import '../asset-sheet.css'
@@ -12,7 +13,7 @@ import './sound.css'
 import './sound-parts.css'
 
 /** What the game does with a sound: workbench_play plays those of skills, cuts and rooms, and does not read 반복 재생. */
-const GAME_NOTE = '게임에서는 스킬과 동작의 컷에 붙인 소리, 방에 놓은 음악이 납니다. 반복 재생은 이 미리 보기에서만 적용됩니다.'
+const GAME_NOTE = '게임에서는 스킬과 동작의 컷에 붙인 소리, 방에서 정한 음악·환경음·줍는 소리·성공 소리가 납니다. 반복 재생은 이 미리 보기에서만 적용됩니다.'
 
 const HELP: ScreenHelp = { topic: 'start', items: [
   GAME_NOTE,
@@ -112,7 +113,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
   const since = reloading ? null : playingSince
   const duration = (analysis?.durationMs ?? 0) / 1000
   const position = usePosition(since, duration, loop, () => setPlayingSince(null))
-  const warnings = analysis ? [analysis.silent ? '무음' : '', analysis.late ? '앞 무음 김' : '', analysis.hot ? '소리 왜곡 가능' : ''].filter(Boolean) : []
+  const warnings = analysis ? soundWarnings(analysis) : []
   const format = sound && soundSources(sound)[file]?.endsWith('.ogg') ? 'OGG' : 'WAV'
   const facts = analysis ? [
     ['길이', `${duration.toFixed(2)}초`],

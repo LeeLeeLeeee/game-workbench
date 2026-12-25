@@ -71,3 +71,16 @@
 .planned-lists { display: flex; flex-direction: column; gap: 16px; max-height: 50vh; overflow-y: auto; }
 .planned-lists h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--fog); }
 .planned-lists ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.planned-lists .planned-room { display: flex; gap: 12px; align-items: center; }
+.planned-goal { display: block; }
+.planned-sketches { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.sketch-thumb { flex: none; width: 96px; background: var(--midnight); border-radius: var(--radius-key); }
+.sketch-thumb rect { fill: var(--fog); }
+.hero-height { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.hero-height-stage { width: 100%; max-height: 260px; touch-action: none; border-radius: var(--radius-card); }
+.hero-height-sky { fill: var(--midnight); }
+.hero-height-floor { fill: var(--iron); }
+.hero-height-plan { stroke: var(--todo-queued); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.hero-height-hero { fill: var(--todo-running); cursor: ns-resize; }
+.hero-height-hero:focus-visible { outline: 2px solid var(--white); }
+.hero-height-value { display: flex; align-items: center; gap: var(--space-4); }

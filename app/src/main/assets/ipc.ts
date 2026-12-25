@@ -12,7 +12,8 @@ import { characterRoom } from '../characterRoom'
 import { readCharacterGame, saveCharacterSettings } from '../characterSettings'
 import { saveWeaponArms, weaponArms } from '../weapons'
 import { getGame } from '../config'
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { generateSound } from './generateSound'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
 import { gameCheckBase, setGameCheckKept } from './gameCheck'
@@ -103,6 +104,10 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     return result.canceled || !result.filePaths.length ? null : result.filePaths
   }
+  handle('generateSound', (gameId, request) => {
+    getGame(gameId)
+    return generateSound(app.getPath('downloads'), request)
+  })
   handle('importSound', async (gameId) => importSound(getGame(gameId).path, await chooseSounds()))
   handle('importSoundFiles', (gameId, files) => importSoundFiles(getGame(gameId).path, files))
   handle('addSoundFiles', async (gameId, id, files) => addSoundFiles(getGame(gameId).path, id, files ?? await chooseSounds()))

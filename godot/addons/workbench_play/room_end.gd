@@ -1,11 +1,14 @@
 extends Node
-## The end of the game: a door (map.json exits[].end) or one placed enemy (actors[].end) calls win(). The screen
+## The end of the game: a door (map.json exits[].end) or one placed enemy (actors[].end) calls win(), or the hero reaches
+## the room's goal (map.json goal): its feet in `area` with `count` of `item` picked up in this run. The goal's prop then moves
+## and its sound is heard, once and together, while the game stands still; the screen comes up after both. The screen
 ## goes dark with one large line and 「처음부터 다시」, and the game stands still. The line is workbench-screen.json end.text.
 ## A game with its own end screen listens to ended, hides `screen` and calls start_over(). Its nodes need
 ## PROCESS_MODE_ALWAYS, as the tree is paused.
 
 const PixelScreen = preload("pixel_screen.gd")
 const UiLook = preload("ui_look.gd")
+const SoundBox = preload("sound_box.gd")
 const DEFAULT_TEXT := "끝까지 왔습니다"
 const AGAIN := "처음부터 다시"
 const DARK_SECONDS := 0.6
@@ -24,6 +27,13 @@ var won := false
 var shown := false
 var text := DEFAULT_TEXT
 var screen := CanvasLayer.new()
+## {item, count, area: cells [x, y, width, height], prop: its order, sound, collectedSound (room_objects.gd)}, the last
+## three optional; empty without a goal.
+var goal := {}
+## True while the goal's prop moves or its sound is heard.
+var showing := false
+## What of the goal's prop and sound cannot be played, in Korean.
+var problems: Array[String] = []
 
 var _host: Node2D
 var _canvas := Control.new()
@@ -32,6 +42,10 @@ var _age := 0.0
 var _was_down := true # A key held since the fight does not count.
 var _chosen := false
 var _button := Rect2()
+var _goal_name := ""
+var _goal_short := false # The hero is there without enough.
+var _motion: Node
+var _sound: AudioStreamPlayer
 
 func setup(host: Node2D, layout: Dictionary) -> void:
 	_host = host
@@ -44,6 +58,85 @@ func setup(host: Node2D, layout: Dictionary) -> void:
 	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_canvas.draw.connect(_draw_end)
 	screen.add_child(_canvas)
+
+## After room_objects.gd placed the room's items.
+func set_goal(value: Variant) -> void:
+	if not value is Dictionary or not value.has_all(["item", "count", "area"]):
+		return
+	goal = value
+	var file := str(_host.objects.registered_item(goal.item).get("file", ""))
+	var registered: Variant = _host.room._read(file.get_base_dir().path_join("asset.json")).get("displayName")
+	_goal_name = registered if registered is String and not registered.strip_edges().is_empty() else "모을 것"
+	if goal.has("prop"):
+		_motion = _host.objects.prop_animation(int(goal.prop))
+		if _motion == null:
+			problems.append("성공 연출의 소품 동작을 읽지 못해 빼고 진행합니다")
+	if goal.has("sound"):
+		var heard: Dictionary = SoundBox.of(_host.get_viewport()).next(str(goal.sound))
+		if heard.is_empty() or heard.stream == null:
+			problems.append("성공 연출의 소리를 읽지 못해 빼고 진행합니다")
+		else:
+			_sound = AudioStreamPlayer.new()
+			_sound.stream = once(heard.stream)
+			_sound.pitch_scale = heard.pitch
+			add_child(_sound)
+	for problem in problems:
+		push_warning(problem)
+
+## A copy that stops at its end: a file imported to repeat would never finish.
+static func once(stream: AudioStream) -> AudioStream:
+	var copy: AudioStream = stream.duplicate()
+	if copy is AudioStreamWAV:
+		copy.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif "loop" in copy:
+		copy.set("loop", false)
+	return copy
+
+## The goal's lines under the info lines (room_objects.gd).
+func goal_lines() -> Array[String]:
+	var have := mini(_host.links.item_count(goal.item), int(goal.count))
+	var lines: Array[String] = ["%s %d/%d" % [_goal_name, have, int(goal.count)]]
+	if _goal_short:
+		lines.append("%s %d개가 더 필요합니다" % [_goal_name, int(goal.count) - have])
+	return lines
+
+func _physics_process(_delta: float) -> void:
+	if goal.is_empty() or won or get_tree().paused or _host.life.down or not is_instance_valid(_host.player):
+		return
+	# The room editor finds the hero's cell the same way: on a floor seen from the side it is the open cell above.
+	var feet: Vector2 = _host.player.position - Vector2(0, 0.5 if _host.room.view == "side" else 0.0)
+	var cell: Vector2i = _host.room.cell_at(feet)
+	var inside := Rect2i(int(goal.area[0]), int(goal.area[1]), int(goal.area[2]), int(goal.area[3])).has_point(cell)
+	var enough: bool = _host.links.item_count(goal.item) >= int(goal.count)
+	if _goal_short != (inside and not enough):
+		_goal_short = not _goal_short
+		_host.objects._show()
+	if not inside or not enough:
+		return
+	# Wait for landing above a floor or shelf. A goal in open air can still be reached by jumping.
+	if _host.side_body != null and not _host.side_body.on_floor and _host.room.pass_at(cell + Vector2i.DOWN) in ["block", "platform"]:
+		return
+	_reach_goal()
+
+func _reach_goal() -> void:
+	won = true
+	showing = true
+	get_tree().paused = true
+	_host.life._show_picture(true) # Not in the middle of a blink.
+	if _motion != null:
+		_motion.process_mode = Node.PROCESS_MODE_ALWAYS
+		_motion.sprite.texture = _motion.cuts[0]
+		_motion.sprite.add_child(_motion)
+	if _sound != null:
+		_host.objects.hush()
+		_sound.play()
+
+## Whether the goal was just reached and has a sound of its own.
+func is_heard() -> bool:
+	return showing and _sound != null
+
+func _still_showing() -> bool:
+	return (_motion != null and _motion.is_processing()) or (_sound != null and _sound.playing)
 
 ## The game is won; the screen comes up after `seconds`. Not once the hero fell, unless both fell in the same step.
 func win(seconds := 0.0) -> void:
@@ -59,14 +152,22 @@ func start_over() -> void:
 	_host.life.start_over()
 
 func _exit_tree() -> void:
-	if shown:
+	if shown or showing:
 		get_tree().paused = false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_motion) and _motion.get_parent() == null:
+		_motion.free() # The goal was not reached.
 
 func _process(delta: float) -> void:
 	if not won:
 		return
 	if not shown:
-		if get_tree().paused:
+		if showing:
+			if _still_showing():
+				return
+			showing = false
+		elif get_tree().paused:
 			return
 		_wait -= delta
 		if _wait <= 0.0:

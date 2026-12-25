@@ -5,6 +5,7 @@ import { roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { Point } from '../../shared/maker/projection'
 import { roomNextOrder, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice } from '../../shared/maker/room'
 import { usedWallNames } from '../../shared/maker/roomWalls'
+import type { RoomMusic } from '../../shared/motionSounds'
 
 export const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -139,6 +140,12 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   const actors = [...current.actors]
   let order = roomNextOrder(current)
   const added: { originalOrder: number; save: (order: number) => void }[] = []
+  /** The order a prop only the draft has gets here, by the one it had there. */
+  const newPropOrders = new Map<number, number>()
+  const addProp = (prop: MapProp, originalOrder: number) => added.push({ originalOrder, save: (order) => {
+    newPropOrders.set(originalOrder, order)
+    props.push({ ...prop, order })
+  } })
   function mergeItem<T>(id: string, label: string, before: T | undefined, saved: T | undefined, mine: T | undefined,
     describe: (value: T, other: T | undefined) => string, change: (value: T | undefined) => void) {
     if (equal(before, mine) || equal(saved, mine)) return
@@ -166,7 +173,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     const match = matches.get(index)
     const saved = match === undefined ? undefined : props[match]
     const change = (value: MapProp | undefined) => {
-      if (match === undefined && value) added.push({ originalOrder: value.order ?? index, save: (order) => props.push({ ...value, order }) })
+      if (match === undefined && value) addProp(value, value.order ?? index)
       if (match === undefined) return
       if (value) props[match] = value
       else removed.add(match)
@@ -182,7 +189,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     const id = `new-prop:${index}`
     if (usedDraft.has(index) || recovered.has(id)) continue
     if (!props.some((saved, i) => ![...matches.values()].includes(i) && equal(saved, prop))) {
-      added.push({ originalOrder: prop.order ?? index, save: (order) => props.push({ ...prop, order }) })
+      addProp(prop, prop.order ?? index)
     }
     recovered.add(id)
   }
@@ -219,7 +226,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     const mine = draftItems.get(before.order)
     draftItems.delete(before.order)
     mergeItem(`item:${before.order}`, before.asset, before, items.get(before.order), mine,
-      ({ asset, at, role }) => [asset, at.join(', '), role === 'key' && '열쇠'].filter(Boolean).join(' · '), (value) => {
+      ({ asset, at, role, pickup, still }) => [asset, at.join(', '), role === 'key' && '열쇠', pickup === false && '못 주움', still && '정지 그림'].filter(Boolean).join(' · '), (value) => {
         if (!value) items.delete(before.order)
         else if (items.has(before.order)) items.set(before.order, value)
         else added.push({ originalOrder: before.order, save: (order) => items.set(order, { ...value, order }) })
@@ -365,8 +372,19 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   }
   let rest = current.rest
   mergeItem('rest', '모닥불', base.rest, current.rest, placement.rest, (at) => at.join(', '), (value) => { rest = value })
+  const describeSound = ({ sound, volume }: RoomMusic) => `${sound} · 음량 ${volume}`
   let music = current.music
-  mergeItem('music', '음악', base.music, current.music, placement.music, ({ sound, volume }) => `${sound} · 음량 ${volume}`, (value) => { music = value })
+  mergeItem('music', '음악', base.music, current.music, placement.music, describeSound, (value) => { music = value })
+  let ambience = current.ambience
+  mergeItem('ambience', '환경음', base.ambience, current.ambience, placement.ambience, describeSound, (value) => { ambience = value })
+  let pickupSound = current.pickupSound
+  mergeItem('pickupSound', '줍는 소리', base.pickupSound, current.pickupSound, placement.pickupSound, describeSound, (value) => { pickupSound = value })
+  let goal = current.goal
+  mergeItem('goal', '목표', base.goal, current.goal, placement.goal, ({ item, count, area, prop, sound, collectedSound }) =>
+    [`${item} ${count}개`, `도착 칸 ${area.join(', ')}`, prop !== undefined && `소품 ${prop}`, sound,
+      collectedSound && `다 모으면 ${describeSound(collectedSound)}`].filter(Boolean).join(' · '), (value) => {
+    goal = value && value.prop !== undefined ? { ...value, prop: newPropOrders.get(value.prop) ?? value.prop } : value
+  })
   let backdrop = current.backdrop
   mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })
   let lowFrontWalls = !!current.lowFrontWalls
@@ -429,6 +447,12 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.rest
   if (music) next.music = music
   else delete next.music
+  if (ambience) next.ambience = ambience
+  else delete next.ambience
+  if (pickupSound) next.pickupSound = pickupSound
+  else delete next.pickupSound
+  if (goal) next.goal = goal
+  else delete next.goal
   if (lowFrontWalls !== !!current.lowFrontWalls) {
     if (lowFrontWalls) next.lowFrontWalls = true
     else delete next.lowFrontWalls

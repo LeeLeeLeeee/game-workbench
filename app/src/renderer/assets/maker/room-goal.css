@@ -1,0 +1,28 @@
+.room-dock:has(> .room-goal) { overflow: auto; }
+.room-goal { display: flex; align-items: stretch; gap: 0; min-width: 0; font-size: 12px; }
+.room-goal-part { flex: 1 1 0; display: grid; align-content: start; gap: 4px; min-width: 118px; padding: 0 9px; border-left: 1px solid var(--iron); }
+.room-goal-part:first-child { flex-grow: 1.7; min-width: 225px; padding-left: 0; border-left: 0; }
+.room-goal-end { flex-grow: 1.9; min-width: 180px; }
+.room-goal-part h3 { margin: 0; color: var(--white); font-size: 12px; font-weight: 600; }
+.room-goal-part[data-need] h3 { color: var(--room-accent); }
+.room-goal-part :is(p, ul) { margin: 0; padding: 0; color: var(--fog); list-style: none; word-break: keep-all; }
+.room-goal-part ul { color: var(--room-warn); }
+.room-goal-part .room-picks { max-height: 58px; }
+.room-goal-part:first-child .room-picks { max-height: 40px; }
+.room-goal-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--fog); }
+.room-goal-line button { min-height: 26px; }
+.room-goal-line .room-value { position: static; background: var(--graphite); }
+.room-goal-name { max-width: 110px; overflow: hidden; color: var(--white); text-overflow: ellipsis; white-space: nowrap; }
+.room-goal-start { display: grid; align-content: center; gap: 4px; width: 280px; padding: 0 16px; border: 1px dashed var(--iron); border-radius: 8px; background: none; color: var(--fog); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.room-goal-start strong { color: var(--white); font-size: 13px; }
+.room-goal-start:hover:not(:disabled) { border-color: var(--room-accent); }
+.room-area { position: absolute; color: #7ef0c1; pointer-events: none; }
+.room-area svg { display: block; overflow: visible; }
+.room-area polygon { fill: currentColor; fill-opacity: 0.22; stroke: currentColor; stroke-width: 2; }
+.room-area > span { position: absolute; left: 4px; top: 4px; padding: 0 5px; border-radius: 4px; background: rgb(0 0 0 / 0.8); color: inherit; font-size: 11px; line-height: 18px; white-space: nowrap; }
+.room-marquee { position: absolute; border: 1px dashed var(--white); background: rgb(255 255 255 / 0.12); pointer-events: none; }
+.room-plan-card { pointer-events: auto; }
+.room-plan-card:not(:has(.room-plan)) { display: none; }
+.room-plan-card > summary { color: var(--white); font-weight: 600; cursor: pointer; }
+.room-plan-card .room-plan { padding: 8px 0 0; }
+.room-plan-card .room-plan > h2 { display: none; }

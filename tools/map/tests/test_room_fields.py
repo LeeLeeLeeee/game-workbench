@@ -1,6 +1,7 @@
 """A field added to the app's roomFields.json fails here until drawing the room again (05) keeps it."""
 import pytest
 import map as map_tool
+import map_geometry
 import status
 from test_map import SETTINGS, base, decide, map_dir, read, settings
 
@@ -8,8 +9,10 @@ GROUND = {"tileset": "ground", "terrain": "ground", "at": [1, 1]}
 KEPT = {
     "terrainDetailEdits": {"hidden": [{**GROUND, "place": "inside"}], "pinned": [{**GROUND, "piece": "stone"}]},
     "actors": [{"asset": "hero", "at": [20, 40], "scale": 1, "tag": "player", "order": 1}], "feet": {"hero": [8, 30]},
-    "items": [{"asset": "key", "at": [40, 40], "order": 2}], "exits": [{"id": "west", "cell": [0, 5]}],
-    "rest": [30, 40], "passEdits": [{"x": 2, "y": 2, "pass": "block"}], "seed": 7, "music": {"sound": "song", "volume": 40}, "brightness": 40, "backdrop": "#102030",
+    "items": [{"asset": "key", "at": [40, 40], "order": 2, "pickup": False, "still": True}],
+    "goal": {"item": "key", "count": 3, "area": [1, 1, 2, 2], "prop": 4, "sound": "tick", "collectedSound": {"sound": "all-in", "volume": 70}}, "exits": [{"id": "west", "cell": [0, 5]}],
+    "rest": [30, 40], "passEdits": [{"x": 2, "y": 2, "pass": "block"}], "seed": 7, "music": {"sound": "song", "volume": 40},
+    "ambience": {"sound": "rain", "volume": 30}, "pickupSound": {"sound": "coin", "volume": 80}, "brightness": 40, "backdrop": "#102030",
     "lowFrontWalls": True, "terrainEdits": [{"x": 3, "y": 3, "terrain": "ground"}], "terrainMigratedFrom": "0" * 64,
     "unusedTilesets": ["old_ground"], "unusedWallSets": ["old_wall"], "nextOrder": 9, "propPassageMigrated": True, "passCheck": "needed",
     "resizeChanges": [{"added": [2, 0], "anchor": [0, 0]}],
@@ -51,3 +54,18 @@ def test_drawing_a_room_again_keeps_its_fields(map_dir):
     fields = map_tool.ROOM_FIELDS
     assert {key: output.get(key) for key in kept if fields[key] == "game"} == {key: kept[key] for key in kept if fields[key] == "game"}
     assert not [key for key in output if fields.get(key) == "editor"]
+
+
+@pytest.mark.parametrize("value, ok", [
+    ({"sound": "rain", "volume": 0}, True), ({"sound": "rain", "volume": 100}, True), ("rain", False), (None, False), ({"sound": "rain"}, False),
+    ({"sound": "../x", "volume": 30}, False), ({"sound": "rain", "volume": 101}, False), ({"sound": "rain", "volume": True}, False)])
+def test_room_sounds_are_read_as_the_app_does(map_dir, value, ok):
+    settings(map_dir, SETTINGS)
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    output = read(map_dir / "map.json")
+    ids = {terrain["id"] for terrain in output["terrains"]}
+    goal = {"item": "key", "count": 3, "area": [1, 1, 2, 2]}
+    assert map_geometry.valid_layout(SETTINGS, {**output, "goal": goal}, ids)
+    for extra in ({"ambience": value}, {"pickupSound": value}, {"goal": {**goal, "collectedSound": value}}):
+        assert map_geometry.valid_layout(SETTINGS, {**output, **extra}, ids) is ok

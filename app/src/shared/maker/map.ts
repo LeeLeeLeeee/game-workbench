@@ -154,9 +154,16 @@ export const canTalk = (tag: string): boolean => !['player', 'enemy', 'boss', 's
 /** The characters a room needs pictures of: those placed, those that come in later and the portraits. */
 export const roomActorNames = ({ actors = [] }: Partial<Pick<MapV2, 'actors'>>): Set<string> =>
   new Set(actors.flatMap(({ asset, spawn, talk }) => [asset, ...spawn?.list ?? [], ...talk?.face ? [talk.face] : []]))
-/** The items a room needs pictures of: those placed and those its doors and props give. */
-export const roomItemNames = ({ items = [], exits = [], props = [] }: Partial<Pick<MapV2, 'items' | 'exits' | 'props'>>): Set<string> =>
-  new Set([...items.map(({ asset }) => asset), ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
+/**
+ * Gathered so many of one item and standing in `area`, the game is won once. `area`: [x, y, width, height] in cells.
+ * `prop`: the placed prop that moves then, by its order (its index when it has none), as an exit's `switch`. `sound`: heard then.
+ * `collectedSound`: heard once when the count is first reached, instead of the room's `pickupSound`.
+ */
+export interface RoomGoal { item: string; count: number; area: [number, number, number, number]; prop?: number; sound?: string; collectedSound?: RoomMusic }
+export const MAX_GOAL_COUNT = 999
+/** The items a room needs pictures of: those placed, those its doors and props give and the one its goal counts. */
+export const roomItemNames = ({ items = [], exits = [], props = [], goal }: Partial<Pick<MapV2, 'items' | 'exits' | 'props' | 'goal'>>): Set<string> =>
+  new Set([...items.map(({ asset }) => asset), ...goal ? [goal.item] : [], ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
     ...props.flatMap(({ change }) => change?.drop ? [change.drop.asset] : [])])
 
 export interface MapV2 extends MapLayout {
@@ -178,7 +185,9 @@ export interface MapV2 extends MapLayout {
    * `end`, only for an enemy or a boss: the game is won when this one falls.
    */
   actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
-  items?: { asset: string; at: Point; order: number; role?: 'key' }[]
+  /** `pickup` false: a decoration, walked past and not counted. `still`: its picture without its own cuts. */
+  items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
+  goal?: RoomGoal
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
@@ -191,6 +200,10 @@ export interface MapV2 extends MapLayout {
   /** Where the hero starts again after passing it (feet, in pixels). One per room. */
   rest?: Point
   music?: RoomMusic
+  /** Heard over and over, apart from the music. */
+  ambience?: RoomMusic
+  /** Heard once for each placed item the hero picks up. */
+  pickupSound?: RoomMusic
   pictures?: MapPicture[]
 }
 /** Baked water blocks drawn over map-ground.png. One row per block, one column per cut. */
@@ -393,6 +406,15 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   return (pictures.length ? { ...withoutPictures, pictures } : withoutPictures) as unknown as MapOutput
 }
 
+export function isRoomGoal(v: unknown, [cols, rows]: Point): v is RoomGoal {
+  if (!isRecord(v) || !name(v.item) || !integer(v.count) || v.count < 1 || v.count > MAX_GOAL_COUNT) return false
+  if (!Array.isArray(v.area) || v.area.length !== 4 || !v.area.every(integer)) return false
+  const [x, y, width, height] = v.area as number[]
+  return x >= 0 && y >= 0 && width >= 1 && height >= 1 && x + width <= cols && y + height <= rows &&
+    (v.prop === undefined || (integer(v.prop) && v.prop >= 0)) && (v.sound === undefined || (typeof v.sound === 'string' && PLAY_ID.test(v.sound))) &&
+    (v.collectedSound === undefined || isRoomMusic(v.collectedSound))
+}
+
 function validOverride(value: unknown): boolean {
   const problems: string[] = []
   readFighterValues(value, problems)
@@ -468,12 +490,14 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
     !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order) &&
-      (item.role === undefined || item.role === 'key')))) return false
+      (item.role === undefined || item.role === 'key') && (item.pickup === undefined || item.pickup === false) &&
+      (item.still === undefined || item.still === true)))) return false
+  if (v.goal !== undefined && !isRoomGoal(v.goal, s.size)) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
   if (v.backdrop !== undefined && !(typeof v.backdrop === 'string' && /^#[0-9a-f]{6}$/.test(v.backdrop))) return false
   if (v.rest !== undefined && !point(v.rest)) return false
-  if (v.music !== undefined && !isRoomMusic(v.music)) return false
+  if ([v.music, v.ambience, v.pickupSound].some((sound) => sound !== undefined && !isRoomMusic(sound))) return false
   const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
   if (!isRecord(v.ground)) return false

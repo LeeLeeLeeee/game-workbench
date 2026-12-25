@@ -11,6 +11,7 @@ import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { actorEndsGame, canEndGame, canTalk, endsGame, exitLinks, type MapExit, type MapFacing, type MapPass, type RoomExitLink } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
+import { withItemUse } from '../../../shared/maker/roomGoal'
 import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
@@ -33,18 +34,18 @@ export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterRe
 }
 
 /** 「놓을 것」: what the game has registered, one kind at a time. */
-export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, music, onSelect, onDragEnd }: {
+export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, sound, onSelect, onDragEnd }: {
   room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight' | 'unusableProps'>
   map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
-  /** 「음악」 is one for the whole room, so it has a list of its own. */
-  music?: { count: number; list: ReactNode; onShown: (shown: boolean) => void }
+  /** 「소리」 is for the whole room, so it has a list of its own. */
+  sound?: { count: number; list: ReactNode; onShown: (shown: boolean) => void }
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
   const [shown, setShown] = useState<RoomItem['kind']>(selected?.kind ?? 'actor')
-  const [musicShown, setMusicShown] = useState(false)
-  const showMusic = (on: boolean) => { setMusicShown(on); music?.onShown(on) }
+  const [soundShown, setSoundShown] = useState(false)
+  const showSound = (on: boolean) => { setSoundShown(on); sound?.onShown(on) }
   // A tab shows another kind even while something is being placed; picking a card shows its own kind.
-  useEffect(() => { if (selected) { setShown(selected.kind); showMusic(false) } }, [selected])
+  useEffect(() => { if (selected) { setShown(selected.kind); showSound(false) } }, [selected])
   const kind = shown
   const names = {
     actor: Object.keys(room.actors).sort(),
@@ -55,11 +56,11 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
     : (kind === 'actor' ? map.actors : map.items ?? []).filter((entry) => entry.asset === name).length
   return <section className="room-palette" aria-label="놓을 것">
     <div className="room-seg room-palette-tabs" role="group" aria-label="놓을 것의 종류">
-      {(['actor', 'prop', 'item'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id && !musicShown}
-        onClick={() => { setShown(id); showMusic(false) }}>{kindNames[id]} {names[id].length}</button>)}
-      {music && <button type="button" aria-pressed={musicShown} onClick={() => showMusic(true)}>음악 {music.count}</button>}
+      {(['actor', 'prop', 'item'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id && !soundShown}
+        onClick={() => { setShown(id); showSound(false) }}>{kindNames[id]} {names[id].length}</button>)}
+      {sound && <button type="button" aria-pressed={soundShown} onClick={() => showSound(true)}>소리 {sound.count}</button>}
     </div>
-    {musicShown && music ? music.list : <div className="room-palette-list">
+    {soundShown && sound ? sound.list : <div className="room-palette-list">
       {names[kind].length === 0 && <p className="room-tool-hint">가져온 {kindNames[kind]} 없음</p>}
       {names[kind].map((name) => {
         const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : room.items?.[name])?.image
@@ -71,7 +72,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
         return <button key={name} type="button" className="room-palette-card" disabled={disabled} draggable={!disabled}
           aria-pressed={selected?.kind === kind && selected.name === name}
           aria-label={roomAssetName(room, { kind, name })}
-          title={[height?.label, footprint && image && propSizeLabel(footprint, [image.width, image.height]), kind === 'prop' && room.props[name].animated && '움직임 있음', actor?.aixel && `aixel ${actor.aixel.exportVersion}번째 묶음`].filter(Boolean).join(' · ') || undefined}
+          title={[height?.label, footprint && image && propSizeLabel(footprint, [image.width, image.height]), (kind === 'prop' && room.props[name].animated || kind === 'item' && room.items?.[name]?.layers) && '움직임 있음', actor?.aixel && `aixel ${actor.aixel.exportVersion}번째 묶음`].filter(Boolean).join(' · ') || undefined}
           onClick={() => onSelect({ kind, name })}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = 'copy'
@@ -130,6 +131,40 @@ function PropChangeDetail({ now, disabled, change }: { now: PropChange; disabled
       <dd><Button aria-pressed={drop.role === 'key'} disabled={disabled}
         onClick={() => change({ ...now, drop: { asset: drop.asset, ...(drop.role !== 'key' && { role: 'key' as const }) } })}>열쇠</Button></dd></>}
   </>
+}
+
+/** 「장식으로 놓기」, and its two halves on their own, for one item or several picked together. */
+function RoomItemUse({ map, room, indexes, disabled, change }: {
+  map: RoomPlacement; room: Pick<RoomSnapshot, 'items'>; indexes: readonly number[]; disabled: boolean; change: (next: RoomPlacement) => void
+}) {
+  const entries = indexes.flatMap((index) => map.items?.[index] ?? [])
+  const all = (test: (entry: typeof entries[number]) => boolean) => entries.every(test)
+  const gathered = all(({ pickup }) => pickup !== false), left = all(({ pickup }) => pickup === false)
+  const still = all((entry) => !!entry.still), moves = all((entry) => !entry.still)
+  const use = (next: Parameters<typeof withItemUse>[2]) => change(withItemUse(map, indexes, next))
+  return <>
+    {!(left && still) && <Button disabled={disabled} title="줍지 않고 지나가는 멈춘 그림으로" onClick={() => use({ pickup: false, still: true })}>장식으로 놓기</Button>}
+    <span className="room-seg" role="group" aria-label="줍기">
+      <button type="button" disabled={disabled} aria-pressed={gathered} onClick={() => { if (!gathered) use({ pickup: true }) }}>주울 수 있음</button>
+      <button type="button" disabled={disabled} aria-pressed={left} onClick={() => { if (!left) use({ pickup: false }) }}>못 주움</button>
+    </span>
+    {(entries.some(({ asset }) => room.items?.[asset]?.layers) || !moves) && <span className="room-seg" role="group" aria-label="움직임">
+      <button type="button" disabled={disabled} aria-pressed={moves} onClick={() => { if (!moves) use({ still: false }) }}>원본대로</button>
+      <button type="button" disabled={disabled} aria-pressed={still} onClick={() => { if (!still) use({ still: true }) }}>정지 그림</button>
+    </span>}
+  </>
+}
+
+/** Several items picked together with Shift. */
+export function RoomItemGroupFields({ map, room, indexes, disabled, change, remove }: {
+  map: RoomPlacement; room: RoomSnapshot; indexes: readonly number[]; disabled: boolean; change: (next: RoomPlacement) => void; remove: () => void
+}) {
+  const names = [...new Set(indexes.flatMap((index) => map.items?.[index]?.asset ?? []))]
+  return <div className="room-popup-row">
+    <strong className="room-picked-name">{names.length === 1 ? roomAssetName(room, { kind: 'item', name: names[0] }) : '아이템'} {indexes.length}개</strong>
+    <RoomItemUse map={map} room={room} indexes={indexes} disabled={disabled} change={change} />
+    <Button disabled={disabled} onClick={remove}>모두 빼기</Button>
+  </div>
 }
 
 /** One step along the room's own axes: in a quarter view the arrows follow the diamond's edges. */
@@ -201,10 +236,11 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
     <div className="room-popup-row">
       <strong className="room-picked-name">{roomAssetName(room, { kind: item.kind, name })}</strong>
       {pickup && <Button aria-pressed={pickup.role === 'key'} disabled={disabled} onClick={() => {
-        const { role, ...entry } = pickup
+        const { role, pickup: _, ...entry } = pickup
         const next = role === 'key' ? entry : { ...entry, role: 'key' as const }
         change({ ...map, items: map.items?.map((value, index) => index === item.index ? next : value) })
       }}>열쇠</Button>}
+      {pickup && <RoomItemUse map={map} room={room} indexes={[item.index]} disabled={disabled} change={change} />}
       {!full && common}
       {prop && !!states?.length && <PropChangeBar now={prop.change} states={states} room={room} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}
       {actor?.tag === 'spawn' && (actor.spawn

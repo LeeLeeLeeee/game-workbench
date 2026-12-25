@@ -19,6 +19,8 @@ export interface TestGame {
   settings?: Record<string, CharacterSettings>
   /** Where each character's hand is, by motion. */
   hands?: Record<string, Record<string, object>>
+  /** What each character's 기준그림 has besides its size, such as `hurtboxes`. */
+  boxes?: Record<string, object>
   /** 16×16 weapons whose four poses are held at [3, 12]. */
   weapons?: string[]
   /** workbench-weapons.json: the skill and shots of each weapon. */
@@ -55,7 +57,7 @@ export async function playTestGame(godot: string, game: TestGame, script: string
     const frame = { frameWidth: 16, frameHeight: 16, frameCount: 3, durations: [100, 100, 100], loop: true }
     for (const [name, motions] of Object.entries(game.characters)) {
       const entries = Object.fromEntries(motions.map((motion) => [motion, {
-        ...(motion === '기준그림' ? { ...frame, frameCount: 1, durations: [100] } : frame), ...(game.hands?.[name]?.[motion] && { hand: game.hands[name][motion] }) }]))
+        ...(motion === '기준그림' ? { ...frame, frameCount: 1, durations: [100], ...game.boxes?.[name] } : frame), ...(game.hands?.[name]?.[motion] && { hand: game.hands[name][motion] }) }]))
       write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'character', motions: entries }))
       for (const [motion, entry] of Object.entries(entries)) png(`assets/characters/${name}/${motion}.png`, 16 * entry.frameCount, 16)
     }

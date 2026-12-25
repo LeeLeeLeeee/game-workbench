@@ -1,0 +1,174 @@
+extends SceneTree
+## tests/godot/room-goal.test.ts: things to gather and a place to stand, the clock and its sound, the end and starting over.
+## It plays in real time, because sounds do.
+
+const ROOM := "res://generated/rooms/%s/published.tscn"
+var _spots: Dictionary
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func _press(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+func _next(old: Node) -> Node:
+	for i in 600:
+		await process_frame
+		if current_scene != old and current_scene != null and current_scene.get("player") != null:
+			await _frames(3)
+			return current_scene
+	return null
+
+func _open(id: String) -> Node:
+	var old := current_scene
+	paused = false
+	change_scene_to_file(ROOM % id)
+	return await _next(old)
+
+func _to(scene: Node, spot: String) -> void:
+	scene.player.position = Vector2(_spots[spot][0], _spots[spot][1])
+	if scene.side_body != null:
+		scene.side_body.velocity = Vector2.ZERO
+	await _frames(4)
+
+func _gather(scene: Node, spots: Array) -> void:
+	for spot: String in spots:
+		await _to(scene, spot)
+
+func _line(scene: Node) -> String:
+	return scene.objects._label.text
+
+func _clock(scene: Node) -> Sprite2D:
+	return scene.objects._prop(7)
+
+## The cut the clock shows, -1 for its still picture.
+func _cut(scene: Node) -> int:
+	var texture := _clock(scene).texture
+	return int(texture.region.position.x / texture.region.size.x) if texture is AtlasTexture else -1
+
+func _lying(scene: Node) -> Array:
+	return scene.room.get_children().filter(func(node: Node) -> bool: return node.has_meta("item_test") and not node.is_queued_for_deletion()).map(
+		func(node: Node) -> int: return node.get_meta("item_test"))
+
+func _name_items(scene: Node) -> void:
+	for node in scene.room.get_children():
+		if int(node.get_meta("map_order", -1)) in range(100, 200): # The hero has a far higher one.
+			node.set_meta("item_test", int(node.get_meta("map_order")))
+
+## Watches the show until the end screen: how long it and its parts took, in ms, and which cuts were seen.
+func _watch(scene: Node) -> Dictionary:
+	var from := Time.get_ticks_msec()
+	var seen := []
+	var sound_ms := 0
+	var moved := false
+	var at: Vector2 = scene.player.position
+	_press(KEY_RIGHT, true)
+	while not scene.ending.shown and Time.get_ticks_msec() - from < 5000:
+		if seen.is_empty() or seen.back() != _cut(scene):
+			seen.append(_cut(scene))
+		if scene.ending._sound != null and scene.ending._sound.playing:
+			sound_ms = Time.get_ticks_msec() - from
+		moved = moved or scene.player.position != at
+		await process_frame
+	_press(KEY_RIGHT, false)
+	return {"ms": Time.get_ticks_msec() - from, "sound_ms": sound_ms, "cuts": seen, "moved": moved, "shown": scene.ending.shown, "paused": paused}
+
+func _run() -> void:
+	_spots = JSON.parse_string(FileAccess.get_file_as_string("res://spots.json"))
+	var result := {}
+	var a := await _open("a")
+	_name_items(a)
+	result.start = [_line(a), _cut(a), a.ending.problems, a.info_label.text.contains("성공 연출")]
+	# Decorations: one still, one that keeps moving, neither picked up.
+	var gear: Sprite2D = a.room.get_children().filter(func(node: Node) -> bool: return node.get_meta("map_order", -1) == 105)[0]
+	var flame: Sprite2D = a.room.get_children().filter(func(node: Node) -> bool: return node.get_meta("map_order", -1) == 106)[0]
+	var real: Sprite2D = a.room.get_children().filter(func(node: Node) -> bool: return node.get_meta("map_order", -1) == 100)[0]
+	result.moves = [gear.has_node("ItemAnimation"), flame.has_node("ItemAnimation"), real.has_node("ItemAnimation")]
+	result.same_place = [gear.offset == real.offset, gear.get_rect().size == real.get_rect().size]
+	await _gather(a, ["decor", "flame"])
+	await _frames(20)
+	result.decorations = [_line(a), _lying(a)]
+	# None, then two gears, a key drawn as a gear and a coin are not three gears.
+	await _to(a, "clock")
+	result.none = [a.ending.won, _line(a)]
+	await _gather(a, ["gear1", "gear2", "key", "coin", "clock"])
+	result.two = [a.ending.won, _line(a)]
+	await _to(a, "away")
+	result.left = _line(a)
+	# All three, but not there.
+	await _gather(a, ["gear3", "away"])
+	await _frames(30)
+	result.away = [a.ending.won, _line(a), _cut(a)]
+	a.life.hit(1)
+	a.life._picture.self_modulate.a = 0.3
+	a.life._safe_left = 5.0
+	if a.side_body != null:
+		a.player.position = Vector2(_spots.clock[0], _spots.clock[1] - 8)
+		a.side_body.velocity = Vector2.ZERO
+		a.side_body.on_floor = false
+		await _frames(2)
+		result.in_air = a.ending.won
+		for i in 20:
+			if a.ending.won:
+				break
+			await physics_frame
+		result.landed = a.player.position.y
+	else:
+		await _to(a, "clock")
+	a.life._safe_left = 0.0
+	result.reached = [a.ending.won, a.ending.showing, a.ending.shown, paused, a.life.hit(1), a.life._picture.self_modulate.a]
+	result.show = await _watch(a)
+	result.lying = _lying(a)
+	await _frames(20)
+	result.once = [_cut(a), a.ending._sound.playing]
+	# Starting over: nothing gathered, the clock stands still and the decorations are there.
+	await create_timer(0.8).timeout
+	_press(KEY_ENTER, true)
+	await _frames(5)
+	_press(KEY_ENTER, false)
+	var again := await _next(a)
+	_name_items(again)
+	result.again = [_line(again), _cut(again), paused, again.ending.won, _lying(again)]
+	# The last one lies in the place itself; a fall before that starts the count again.
+	var b := await _open("b")
+	await _gather(b, ["gear1", "gear2"])
+	b.life._safe_left = 0.0
+	b.life.hit(99)
+	b.life.restart()
+	b = await _next(b)
+	result.fell = _line(b)
+	await _gather(b, ["gear1", "gear2", "clock"])
+	result.inside = [b.ending.won]
+	_name_items(b)
+	await _to(b, "inside")
+	result.inside.append(b.ending.won)
+	result.long_sound = await _watch(b)
+	result.gone = _lying(b)
+	# Only one of the two, none, and ones that cannot be read. Without a "prop" order the index counts.
+	for id: String in ["motion", "sound", "neither", "missing", "repeats", "layers"]:
+		var scene := await _open(id)
+		await _to(scene, "gear1")
+		await _to(scene, "clock")
+		result[id] = await _watch(scene)
+		result[id].problems = scene.ending.problems
+		result[id].told = scene.ending.problems.all(func(problem: String) -> bool: return scene.info_label.text.contains(problem))
+	# A room without a goal: the line as before, and standing there does nothing.
+	var plain := await _open("plain")
+	result.plain = [_line(plain)]
+	_name_items(plain)
+	await _to(plain, "gear1")
+	paused = true
+	await create_timer(0.25).timeout
+	result.paused_items = _lying(plain)
+	paused = false
+	await _gather(plain, ["gear2", "gear3", "clock"])
+	result.plain.append_array([_line(plain), plain.ending.won])
+	print("ROOM_GOAL " + JSON.stringify(result))
+	quit()

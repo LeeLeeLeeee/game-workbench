@@ -36,7 +36,7 @@ function bytes(file: string): Buffer {
   return readFileSync(file)
 }
 
-function checkHeader(data: Buffer, file: string): void {
+export function checkHeader(data: Buffer, file: string): void {
   const valid = file.endsWith('.wav')
     ? data.length >= 12 && data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WAVE'
     : data.length >= 27 && data.toString('ascii', 0, 4) === 'OggS' && data[4] === 0

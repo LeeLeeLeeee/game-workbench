@@ -11,6 +11,7 @@ import { AixelImportButton, AixelPaletteNotice, AixelRecoveryNotice, useAixelNot
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import { useThumb } from '../useThumb'
 import { useAssetRemoval } from '../removal/AssetRemoval'
+import { SoundMaker, SoundMakerButton } from '../sound/SoundMaker'
 import './home.css'
 
 const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음', '작성 중', 'aixel로 옮김'] as const
@@ -125,13 +126,14 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
 
   // After the list's own hooks: tests that seed hook slots by order keep their places.
   const { notices: aixel, dismissRecovery } = useAixelNotices(gameId)
+  const [making, setMaking] = useState(false)
   const aixelNew = new Map(aixel?.newVersions.map((entry) => [entry.asset, entry.latestVersion]))
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
       more={toMove && onMigration ? [{ label: 'aixel 일괄 이전', onSelect: onMigration }] : undefined}
-      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
+      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><SoundMakerButton gameId={gameId} open={making} onClick={() => setMaking((on) => !on)} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
       primary={onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} primary />} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">
@@ -169,6 +171,7 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
       {overview.migrationWarnings?.map(({ id, reason }) => <p key={id} role="status" className="caption">{reason} ({id})</p>)}
     </div>
     </div></div>
+    {making && <SoundMaker key={gameId} gameId={gameId} onClose={() => setMaking(false)} onRegistered={(id) => open(`sound:${id}`, () => onSound?.(id, true))} />}
   </main>
 }
 

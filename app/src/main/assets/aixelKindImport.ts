@@ -3,16 +3,17 @@ import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
-import { isPropPartPath, isPropStatePath, PROP_LAYER_MANIFEST } from '../../shared/maker/prop'
+import { isPropAnimation, isPropPartPath, isPropStatePath, PROP_LAYER_MANIFEST } from '../../shared/maker/prop'
 import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
 import { isItemHold, type ItemHold } from '../../shared/weapon'
+import { isItemAnimation } from '../../shared/maker/itemAnimation'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { aixelAssetName, aixelEffectName, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { readDoorSetPublication, readInstalledDoorCell } from './aixelDoorSet'
 import { aixelMaker, installedPoseCharacter, readInstalledAixel } from './aixelInstalled'
-import { itemFits, itemProduction, propFits, sheetFits } from './aixelKindBundle'
+import { animationFits, itemFits, itemProduction, propFits, sheetFits } from './aixelKindBundle'
 import { fileHash, readAixelLayout } from './aixelMerge'
 import { prepareImportedEffectBake } from './effectBake'
 import { registeredDirectory, registeredDirectoryForWrite } from './registeredDirectory'
@@ -27,6 +28,10 @@ const targetChoice = 'item-made-for'
 const effectChoice = 'effect-sheet'
 const artChoice = 'kind-art'
 const fileChoice = (path: string) => 'file:' + path
+
+/** A prop.json without its cuts, which are compared apart with their sheet. */
+const propProduction = (raw: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'animation'))
 
 function object(bytes: Buffer | null, path: string) {
   const raw: unknown = bytes && JSON.parse(bytes.toString('utf8'))
@@ -112,6 +117,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   }
   const settingsHash = fileHash(read(settingsPath))
   const posesPath = gameAsset + '.poses.png'
+  const animationPath = gameAsset + '.animation.png'
   const metadataPath = bundle.metadata
   const current = previous && kind !== 'effect' ? readAixelLayout(readAsset('asset.json')) : undefined
   if (current && current.kind !== kind) throw new Error('게임 asset.json과 묶음의 종류가 다릅니다.')
@@ -132,6 +138,12 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   let incomingPoses: Buffer | null = bundle.inputs.get('item.poses.png') ?? null
   const incomingImage = bundle.inputs.get(bundle.image)!
   if (kind === 'effect') localMeta = locals ? { ...locals.main.sheet } : null
+  if (kind === 'prop') {
+    localMeta = raw && propProduction(raw)
+    incomingMeta = propProduction(bundle.json)
+  }
+  // Pictures and values edited in the game are told from the last bundle's, so an edit an update kept stays an edit.
+  const keepsEdits = kind !== 'effect'
   if (kind === 'item') {
     if (isRecord(raw?.poseSet) && typeof raw.poseSet.madeFor === 'string' && raw.poseSet.madeFor.trim()) gameTarget = raw.poseSet.madeFor
     localMeta = raw && itemProduction(raw)
@@ -188,8 +200,9 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
 
   function pngFile(path: string, name: string, bytes: Buffer | null, count: number, nextCount: number, oldCount: number) {
     const local = readAsset(path)
-    const base = previous?.installed.get(path) ?? null
     const old = previous?.oldBundle?.get(path) ?? null
+    // An update that keeps a picture edited in the game installs it, so these are compared with the last bundle's.
+    const base = keepsEdits && !retryPoses && local && old || (previous?.installed.get(path) ?? null)
     const localHash = fileHash(local)
     const nextHash = fileHash(bytes)
     const before = base ? read(picturePath(maker, base)) : null
@@ -206,10 +219,39 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     return { row, local, gamePicture, nextPicture, old }
   }
 
+  /** An item's or a prop's cut times and their sheet are one thing, compared and chosen apart from the still picture and its values. */
+  function kindAnimation() {
+    const next = bundle.kind !== 'effect' && isItemAnimation(bundle.json.animation) ? bundle.json.animation : undefined
+    const incoming = bundle.inputs.get(kind + '.animation.png') ?? null
+    const local = raw?.animation
+    const last = isRecord(previous?.production?.animation) ? previous.production.animation : {}
+    const count = typeof last.frameCount === 'number' ? last.frameCount : 1
+    const file = pngFile(animationPath, kind + '.animation.png', incoming, isItemAnimation(local) ? local.frameCount : 1, next?.frameCount ?? 1, count)
+    const unit = (value: unknown, sheet: Buffer | null) => value === undefined && !sheet ? null
+      : jsonHash({ animation: isRecord(value) ? { ...value, sheet: null } : value ?? null, sheet: fileHash(sheet) })
+    // Against the last bundle, not the last install: cuts kept from the game stay the game's edit on every later update.
+    const base = validHash(last.bundle) ? last.bundle : null
+    const game = unit(local, file.local)
+    const nextHash = unit(next, incoming)
+    const state = game === nextHash ? 'unchanged' : nextHash === base ? 'game-changed'
+      : game !== base ? 'both-changed' : nextHash === null ? 'bundle-removed' : game === null ? 'bundle-added' : 'bundle-changed'
+    const row: AixelFileCompare = { ...file.row, base, game, bundle: nextHash, state }
+    const localFits = (still: ReturnType<typeof picture>) => {
+      if (local === undefined) return true
+      try {
+        return !!still && isItemAnimation(local) && (kind === 'item' || isPropAnimation(local)) && local.sheet === animationPath &&
+          animationFits(local, still.png.width, still.png.height, file.local)
+      } catch { return false }
+    }
+    return { row, next, incoming, local, localSheet: file.local, localFits,
+      takes: game === nextHash || state === 'bundle-added' || state === 'bundle-changed' || state === 'bundle-removed' }
+  }
+
   const oldCount = previous?.production?.frameCount
   const image = pngFile(imagePath, bundle.image, incomingImage, locals?.main.sheet.frameCount ?? 1,
     kind === 'effect' ? bundle.sheet.frameCount : 1, typeof oldCount === 'number' ? oldCount : 1)
   const poses = kind === 'item' ? pngFile(posesPath, 'item.poses.png', incomingPoses, 4, 4, 4) : null
+  const animation = kind === 'effect' ? null : kindAnimation()
   const icon = image.gamePicture?.png
   const restorePosesOnly = retryPoses && !!icon && !!localMeta &&
     itemFits({ ...localMeta, poseSet: incomingMeta.poseSet }, icon.width, icon.height, incomingPoses)
@@ -225,6 +267,11 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     game: jsonHash(localMeta), bundle: jsonHash(incomingMeta), motion: null, images: null, pixels: null, state: 'unchanged'
   }
   const previousMeta = validHash(lastMeta) ? lastMeta : null
+  // Values are told from the last bundle's too. A hold edited alone is merged below instead; older records do not say what was edited.
+  const lastHold = previous?.production?.bundleHold
+  const savedEdit = previous?.production?.gameEdited
+  const gameEdited = keepsEdits && !!localMeta && (metadata.game === metadata.base && typeof savedEdit === 'boolean' ? savedEdit
+    : jsonHash(kind === 'item' ? { ...localMeta, hold: lastHold === undefined ? localMeta.hold : lastHold ?? undefined } : localMeta) !== previousMeta)
   const layerRows: AixelFileCompare[] = kind === 'prop' && !same
     ? [...new Set([...bundle.inputs.keys(), ...Object.keys(previous?.record.files ?? {})])].filter(isPropPartPath).map(path => {
       const base = previous?.installed.get(path) ?? null
@@ -237,12 +284,20 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   const stateProp = layerRows.some(row => isPropStatePath(row.path))
   const firstCutEdited = image.row.game !== image.row.base && (image.row.pixels?.game ?? 1) > 0 ||
     image.old !== null && image.old !== image.row.base && image.row.game !== image.old
-  const keepLayeredProp = layeredProp && !!previous &&
-    (firstCutEdited || metadata.game !== metadata.base || layerRows.some(row => row.game !== row.base))
+  const propEdited = layeredProp && !!previous &&
+    (firstCutEdited || gameEdited || metadata.game !== metadata.base || layerRows.some(row => row.game !== row.base))
+  // The cuts have the still picture's size, so a new size takes the pictures, the information and the cuts from one side.
+  // So does a prop chosen as a whole, and one that gains layers, which cannot stand beside these cuts.
+  const resized = kind === 'item' ? localMeta?.size !== incomingMeta.size
+    : image.gamePicture?.png.width !== image.nextPicture?.png.width || image.gamePicture?.png.height !== image.nextPicture?.png.height
+  const linked = previous && (animation?.row.game || animation?.row.bundle) &&
+    (resized || propEdited || kind === 'prop' && (incomingMeta.layers !== undefined || localMeta?.layers !== undefined)) ? animation : null
+  const keepLayeredProp = propEdited || layeredProp && !!linked && linked.row.game !== linked.row.base
   metadata.state = restorePosesOnly && !localMeta?.poseSet
     ? 'bundle-changed' : comparison(metadata.base, metadata.game, metadata.bundle, previousMeta)
+  if (gameEdited && !retryPoses && metadata.state === 'bundle-changed') metadata.state = 'both-changed'
   const mergedHold = kind === 'item' && !retryPoses && metadata.state === 'bundle-changed' && metadata.base !== previousMeta
-    ? mergeItemHold(previous?.production?.bundleHold, localMeta?.hold, bundleHold, incomingMeta.grip) : null
+    ? mergeItemHold(lastHold, localMeta?.hold, bundleHold, incomingMeta.grip) : null
   if (mergedHold?.conflict) metadata.state = 'both-changed'
   if (mergedHold && !mergedHold.conflict && mergedHold.hold) incomingMeta.hold = mergedHold.hold
   if (mergedHold && !mergedHold.conflict && !mergedHold.hold) delete incomingMeta.hold
@@ -264,7 +319,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
       sheetFits({ frameWidth: meta.frameWidth, frameHeight: meta.frameHeight, frameCount: meta.frameCount }, width, height)
   }
 
-  const rows = [image.row, metadata, ...(poses && !removedPoses ? [poses.row] : [])]
+  const rows = [image.row, metadata, ...(poses && !removedPoses ? [poses.row] : []), ...(linked ? [linked.row] : [])]
   const defaults = { image: takesBundle(image.row), metadata: takesBundle(metadata), poses: !!poses && takesBundle(poses.row) }
   const choose = (path: string, row: AixelFileCompare, related?: string[], keepGameDisabledReason?: string) => {
     choices.push({ kind: 'file', id: path, path: row.path, motion: null, pixels: row.pixels, related, keepGameDisabledReason })
@@ -272,7 +327,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   let grouped = false
   let forcedBundle = false
   if (!same) {
-    const localFits = fits(localMeta, image.gamePicture, localPoses)
+    const localFits = fits(localMeta, image.gamePicture, localPoses) && (!linked || linked.localFits(image.gamePicture))
     const takesPoseMeta = jsonHash(localMeta?.poseSet ?? null) !== jsonHash(incomingMeta.poseSet ?? null)
     const metaLinked = !!poses && !removedPoses && takesPoseMeta &&
       (localMeta?.poseSet || incomingMeta.poseSet) && localPoses !== null && incomingPoses !== null
@@ -282,20 +337,23 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     const crossFits = fits(incomingMeta, image.gamePicture, incomingPoses) && fits(localMeta, image.nextPicture, localPoses)
     const effectGridChanged = kind === 'effect' && locals && !sameFrames(locals.main.sheet, bundle.sheet)
     const incompatibleRetry = retryPoses && !restorePosesOnly
-    grouped = layeredProp || incompatibleRetry || !!previous && (!mixedFits || !crossFits && conflictingChoice || !!metaLinked || !!effectGridChanged)
+    grouped = layeredProp || incompatibleRetry || !!previous && (!mixedFits || !crossFits && conflictingChoice || !!metaLinked || !!effectGridChanged || !!linked)
     if (layeredProp) {
       if (keepLayeredProp) {
         choices.push({ kind: 'file', id: artChoice, path: imagePath, motion: null, pixels: image.row.pixels,
           related: [metadataPath, ...layerRows.map(row => row.path)], propLayers: { firstCutEdited, metadataChanged: metadata.game !== metadata.bundle ||
             layerRows.some(row => row.path === PROP_LAYER_MANIFEST && row.game !== row.bundle),
             deletedLayers: layerRows.filter(row => row.path !== PROP_LAYER_MANIFEST && !isPropStatePath(row.path) && row.game !== null && row.bundle === null).length,
+            ...(linked && linked.row.game !== linked.row.bundle && { animation: linked.row.bundle ? 'changed' as const : 'removed' as const }),
             ...(stateProp && { states: true as const }) } })
       } else {
         forcedBundle = true
       }
     } else if (grouped) {
-      const gameChanged = image.row.game !== image.row.base || metadata.game !== metadata.base || poses?.row.game !== poses?.row.base
-      const bundleChanged = image.row.bundle !== image.old || metadata.bundle !== previousMeta || poses?.row.bundle !== poses?.old
+      const gameChanged = image.row.game !== image.row.base || metadata.game !== metadata.base || poses?.row.game !== poses?.row.base ||
+        linked?.row.game !== linked?.row.base
+      const bundleChanged = image.row.bundle !== image.old || metadata.bundle !== previousMeta || poses?.row.bundle !== poses?.old ||
+        linked?.row.bundle !== linked?.row.base
       if (incompatibleRetry || (gameChanged && bundleChanged) || conflictingChoice || !localFits && !bundleChanged) {
         const primary = restorePosesOnly && poses ? poses.row : image.row
         const related = restorePosesOnly ? [metadataPath] : rows.slice(1).map(row => row.path)
@@ -305,6 +363,14 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
       }
     } else {
       for (const row of rows) if (row.state === 'both-changed') choose(fileChoice(row.path), row)
+    }
+    if (animation && !linked && !animation.takes) {
+      const broken = !animation.localFits(image.gamePicture)
+      if (broken || animation.row.state === 'both-changed') {
+        choices.push({ kind: 'file', id: fileChoice(animationPath), path: animationPath, motion: null, itemAnimation: true,
+          pixels: animation.next && animation.row.pixels?.game ? animation.row.pixels : null,
+          keepGameDisabledReason: broken ? '지금 게임의 움직임 그림과 정보가 서로 맞지 않습니다.' : undefined })
+      }
     }
     if (removedPoses || gameOnlyPoses) {
       const keeping = { ...incomingMeta, poseSet: localMeta?.poseSet }
@@ -339,6 +405,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   if (!same) {
     files.push(image.row, metadata, ...layerRows)
     if (poses && (poses.row.game || poses.row.bundle || poses.row.base)) files.push(poses.row)
+    if (animation && (animation.row.game || animation.row.bundle || animation.row.base)) files.push(animation.row)
     if (previous) {
       const managed = new Set([REGISTRATION_MARKER, 'asset.json', ...files.map(file => file.path)])
       for (const path of existingPaths(registrationPath(game, dir).path)) {
@@ -363,7 +430,10 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     status: same ? 'same' : previous ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind, bundle: folder, exportedAt: bundle.exportedAt,
     installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version, displayName, importedAt: previous.record.updatedAt, base: 'import' } : null,
-    bundleSummary: { base: image.nextPicture?.ref ?? null, motions: [], colors: bundle.palette?.colors.length ?? 0,
+    bundleSummary: { base: image.nextPicture?.ref ?? null,
+      motions: animation?.next && animation.row.images?.bundle ? [{ name: kind === 'prop' ? '성공 연출' : '방에 놓인 모습', frames: animation.next.frameCount,
+        sheet: animation.row.images.bundle, durations: animation.next.durations, ...(!animation.next.loop && { once: true as const }) }] : [],
+      colors: bundle.palette?.colors.length ?? 0,
       detail: bundle.detail + (bundle.palette ? '' : ' · 자유 색') },
     files, motions: [], choices, notes,
     gameKeeps: null,
@@ -373,15 +443,15 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     .sort((a, b) => a.path.localeCompare(b.path))
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan, aixelDoorSet }))
   return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash, aixelDoorSet,
-    read, readAsset, current, displayName, raw, locals, image, metadata, poses, grouped, forcedBundle, defaults,
+    read, readAsset, current, displayName, raw, locals, image, metadata, poses, animation, linked: !!linked, keepsEdits, grouped, forcedBundle, defaults,
     layeredProp, stateProp, firstCutEdited, layerRows,
     incomingImage, incomingMeta, incomingPoses, localMeta, localPoses, gameTarget, bundleTarget, gameTargetName, bundleTargetName,
-    restorePosesOnly, bundleMetaHash, bundleHold, gameOnlyPoses, aliasLayers, fits }
+    restorePosesOnly, bundleMetaHash, bundleHold, gameEdited, gameOnlyPoses, aliasLayers, fits }
 }
 
 export function persistKind(game: string, context: ReturnType<typeof buildKindPlan>, answers: AixelImportApply['answers'],
   checkpoint?: (point: RegistrationCheckpoint) => void, roomApproval?: string): AixelInstallResult {
-  const { plan, previous, bundle, asset, gameAsset, maker, dir, current, raw, locals, image, metadata, poses } = context
+  const { plan, previous, bundle, asset, gameAsset, maker, dir, current, raw, locals, image, metadata, poses, animation } = context
   const kind = bundle.kind
   const { source } = bundle
   const pick = (id: string, defaultValue: boolean) => answers[id]?.pick === 'take-bundle' ||
@@ -395,6 +465,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
   const takeImage = !context.restorePosesOnly && take(image.row.path, context.defaults.image)
   const takeMeta = take(metadata.path, context.defaults.metadata)
   const takePoses = poses && take(poses.row.path, context.defaults.poses)
+  const takeAnimation = !!animation && (context.linked ? group : pick(fileChoice(animation.row.path), animation.takes))
   const bytes = takeImage ? context.incomingImage : image.local
   const imageInfo = takeImage ? image.nextPicture : image.gamePicture
   const meta = { ...(takeMeta ? context.incomingMeta : context.localMeta) }
@@ -429,6 +500,10 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     const hash = sha256(data)
     files[path] = { sha256: hash, role: 'output', writer: 'make', source: sourcePath, origin: 'installed', state: 'active' }
     if (!path.endsWith('.png') || isPropPartPath(path)) return
+    savePicture(data)
+  }
+  function savePicture(data: Buffer) {
+    const hash = sha256(data)
     const basis = picturePath(maker, hash)
     const existing = context.read(basis)
     if (existing && fileHash(existing) !== hash) throw new Error('지난 설치 그림의 사본이 바뀌었습니다. ' + basis)
@@ -481,7 +556,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
       else if (paletteFile === null) delete layout.palette
     }
     add('asset.json', registrationJsonBytes(layout))
-    let content = meta
+    let content = { ...meta }
     if (kind === 'item') {
       const target = answers[targetChoice]?.pick === 'take-bundle' ? context.bundleTarget : context.gameTarget ?? context.bundleTarget
       content = { ...meta, ...(raw && Object.hasOwn(raw, 'combat') ? { combat: raw.combat } : {}) }
@@ -503,7 +578,28 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
       if (previous && context.gameTarget && target === context.gameTarget && poseBytes) kept.push(`게임에서 고른 들 캐릭터 「${context.gameTargetName}」`)
       if (answers[targetChoice]?.pick === 'take-bundle' && target && poseBytes) received.push(`들 캐릭터 변경 → 「${context.bundleTargetName}」`)
     }
+    if (animation) {
+      const label = kind === 'prop' ? '소품의 성공 연출' : '아이템 움직임'
+      const { row, incoming, localSheet } = animation
+      const moves = takeAnimation ? animation.next && { ...animation.next, sheet: row.path } : animation.local
+      const sheet = takeAnimation ? incoming : localSheet
+      if (moves !== undefined) {
+        if (!sheet || !animationFits(moves, width, height, sheet)) {
+          throw new Error(kind === 'prop' ? '고른 성공 연출이 소품 그림의 크기와 맞지 않습니다. 같은 쪽의 그림과 연출을 골라 주세요.'
+            : '고른 아이템 움직임이 아이콘 크기와 맞지 않습니다. 같은 쪽의 그림과 움직임을 골라 주세요.')
+        }
+        content.animation = moves
+        install(row.path, sheet, kind + '.animation.png')
+        if (takeAnimation && row.game !== row.bundle) received.push(label)
+      } else if (takeAnimation && localSheet) {
+        add(row.path, null)
+        received.push(label + objectParticle(label) + ' 지웠습니다.')
+      }
+      if (!takeAnimation && (row.state === 'game-changed' || row.state === 'both-changed')) kept.push('게임에서 고친 ' + label)
+    }
     install(metadata.path, registrationJsonBytes(content), metadata.path)
+    // The next update compares with these, also when the game's pictures were kept.
+    if (context.keepsEdits) for (const data of [context.incomingImage, context.incomingPoses, animation?.incoming]) if (data) savePicture(data)
   }
   if (kind === 'effect') {
     const definition = writes.get(dir + '/' + metadata.path)?.bytes
@@ -516,19 +612,25 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
   if (!context.layeredProp && (metadata.state === 'game-changed' || !takeMeta && metadata.state === 'both-changed')) kept.push(metadata.path)
   if (plan.files.some(file => file.state === 'game-owned')) kept.push('게임 전용 파일')
 
+  const comparedMoves = animation?.next ?? (takeAnimation ? undefined : animation?.local)
+  const installedMeta = jsonHash(meta)
   const at = new Date().toISOString()
   const registrationId = previous?.record.registrationId ?? randomUUID()
   const sourceId = previous?.record.sourceId ?? source.assetId
   const oldBundle = { [image.row.path]: fileHash(context.incomingImage),
     ...Object.fromEntries(context.layerRows.filter(row => row.bundle !== null).map(row => [row.path, row.bundle])),
-    ...(poses && context.incomingPoses ? { [poses.row.path]: fileHash(context.incomingPoses) } : {}) }
+    ...(poses && context.incomingPoses ? { [poses.row.path]: fileHash(context.incomingPoses) } : {}),
+    ...(animation?.incoming ? { [animation.row.path]: fileHash(animation.incoming) } : {}) }
   const record = {
     version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset, kind, dir, registrationId, sourceId, source,
     at: previous?.record.at ?? at, updatedAt: at, revision: (previous?.record.revision ?? 0) + 1,
     transactionId: randomUUID(), bundleHash: bundle.hash, files, assetJsonFields: [],
     ...(previous?.record.aixelMigration ? { aixelMigration: previous.record.aixelMigration } : {}),
-    aixelBundleFiles: oldBundle, aixelProduction: { installed: jsonHash(meta), bundle: context.bundleMetaHash,
+    aixelBundleFiles: oldBundle, aixelProduction: { installed: installedMeta, bundle: context.bundleMetaHash,
       ...(kind === 'item' && { bundleHold: context.bundleHold ?? null }),
+      ...(context.keepsEdits && installedMeta !== context.bundleMetaHash && { gameEdited: context.gameEdited && (!takeMeta || context.restorePosesOnly) }),
+      ...(animation?.row.bundle || isItemAnimation(comparedMoves) ? { animation: { bundle: animation?.row.bundle ?? null,
+        ...(isItemAnimation(comparedMoves) && { frameCount: comparedMoves.frameCount }) } } : {}),
       ...(kind === 'effect' ? { frameCount: meta.frameCount } : {}) },
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(write => write.gamePath || kind === 'effect' && write.path.startsWith('baked/')).map(write => [write.path, fileHash(write.bytes)])),
     aixelDeletedFiles: Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes === null).map(write => [write.path, write.before]))

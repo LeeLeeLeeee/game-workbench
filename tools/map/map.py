@@ -1099,6 +1099,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["ground"]["floor"] = floor
             if "items" in layout:
                 output["items"] = items
+            if "goal" in layout:
+                output["goal"] = layout["goal"]
             picture_outputs, pictures = [], []
             for picture in layout.get("pictures", []):
                 picture_id = picture.get("id") if isinstance(picture, dict) else None
@@ -1140,8 +1142,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["backdrop"] = layout["backdrop"]
             if "rest" in layout:
                 output["rest"] = layout["rest"]
-            if "music" in layout:
-                output["music"] = layout["music"]
+            for key in ("music", "ambience", "pickupSound"):
+                if key in layout:
+                    output[key] = layout[key]
             if details := kept_terrain_details(layout, {terrain["id"] for terrain in layers}):
                 output["terrainDetailEdits"] = details
             footprints = {name: prop["footprint"] for name, prop in placed_props.items()}

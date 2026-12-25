@@ -13,6 +13,7 @@ const Status = preload("status.gd")
 const StatusLook = preload("status_look.gd")
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
+const TOUCH_API := 1 # An enemy set to `touch` hurts the hero it touches in a side room.
 const GROUP := "workbench_enemy"
 const KINDS := ["melee", "dash", "projectile", "area"]
 
@@ -27,6 +28,7 @@ const APART_SPEED := 160.0 # px/s at which one standing right on another gives w
 const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
 const ROUSED := 8.0 # s a hit keeps an enemy after a hero out of its sight: half a 640 px screen at the usual speed.
 const ROUSED_NEAR := 1.0 # s of that left once the hero is in its sight. After it an enemy loses the hero as before.
+const TOUCH_DAMAGE := 1
 const FLASH := Color(1, 0.35, 0.35)
 const WALK_SHOWN := 8.0 # px/s from which an enemy counts as walking; one waiting its turn behind another stands.
 const BAR_GAP := 5.0 # px between an enemy and the health bar over it.
@@ -696,6 +698,7 @@ func _physics_process(delta: float) -> void:
 		if airborne and enemy.pictures_node != null:
 			enemy.pictures_node.in_air(enemy.body.velocity.y, enemy.body.leap())
 		_move_parts(enemy, delta)
+	_touch_hero()
 	_protect()
 	for fighter: Dictionary in [player] + enemies:
 		fighter.mark_at = fighter.node.position # The skills move them next, as this node's children.
@@ -1137,6 +1140,37 @@ func add_thing(id: String, node: Node2D, file: String, box: Rect2, hp: int, hit:
 				else:
 					other.remove_target(id)
 			hit.call(left))
+
+## An enemy with `touch` set hurts the hero while their bodies overlap; player_life.gd keeps the hero safe for a moment
+## after each. A skill's 「안 맞음」 goes through it.
+func _touch_hero() -> void:
+	var life := _life()
+	if life == null or not life.open() or player_plays.any(func(play: Node2D) -> bool: return _part_left(play, "safe") > 0.0):
+		return
+	var touching := _with_parts().filter(func(enemy: Dictionary) -> bool: return enemy.settings.get("touch", false))
+	if touching.is_empty():
+		return
+	var body := _standing_boxes(player)
+	for enemy: Dictionary in touching:
+		if not _standing_boxes(enemy).any(func(box: Rect2) -> bool: return body.any(func(own: Rect2) -> bool: return box.intersects(own))):
+			continue
+		if life.hit(TOUCH_DAMAGE) and not life.reaction_picture:
+			_flash(player)
+		return
+
+## Where the skills hit this one while it stands, in the room: the boxes of its standing motion's first cut.
+func _standing_boxes(fighter: Dictionary) -> Array:
+	if not fighter.has("standing"):
+		var motions := Directions.available_motions(fighter.motions, fighter.folder)
+		var own := [Directions.idle_name(motions), "기준그림"].filter(func(name: String) -> bool:
+			return motions.get(name, {}).get("hurtboxes") is Array)
+		fighter.registered = not own.is_empty()
+		fighter.standing = [load(PLAY).DEFAULT_HURTBOX] if own.is_empty() else motions[own[0]].hurtboxes.filter(
+			func(hurt: Dictionary) -> bool: return hurt.from == 0).map(func(hurt: Dictionary) -> Dictionary: return hurt.box)
+	var way := -1.0 if _facing_left(fighter) else 1.0
+	return fighter.standing.map(func(box: Dictionary) -> Rect2:
+		var y: float = box.y + (_hurt_box_y(box, fighter) if fighter.registered else 0.0)
+		return Rect2(fighter.node.global_position + Vector2(minf(box.x * way, (box.x + box.width) * way), y), Vector2(box.width, box.height)))
 
 func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	play.set_target_hp("player", PLAYER_HP)

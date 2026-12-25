@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { MAX_PITCH, type DroppedSound } from '../../../shared/sounds'
+import { MAX_PITCH, type DroppedSound, type SoundAnalysis } from '../../../shared/sounds'
+
+/** What to look at before a sound is used, the most important first. */
+export const soundWarnings = ({ silent, late, hot }: SoundAnalysis): string[] => [silent ? '무음' : '', late ? '앞 무음 김' : '', hot ? '소리 왜곡 가능' : ''].filter(Boolean)
 
 /** A sound as bars, small enough for a card. */
 export function SoundWave({ waveform, width, height }: { waveform: readonly number[] | undefined; width: number; height: number }) {

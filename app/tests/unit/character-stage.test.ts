@@ -167,6 +167,22 @@ describe('the stage fight', () => {
     }
     expect([hurtBy(false), hurtBy(true)]).toEqual([4, 5])
   })
+  it('W216: is hurt once a second by an enemy set to hurt by touch, and only then', () => {
+    const left = (settings: CharacterSettings, gap: number, ms: number, view: 'side' | 'top' = 'side'): number => {
+      const at = world(fighter('player', []), fighter('enemy', [], settings), gap)
+      Object.assign(at, { still: true, view })
+      run(at, ms)
+      return at.hero.hp
+    }
+    // Both bodies are the usual 24 px wide.
+    expect([left({}, 0, 1500), left({ touch: true }, 25, 1500), left({ touch: true }, 0, 1500, 'top')]).toEqual([5, 5, 5])
+    expect([left({ touch: true }, 23, 900), left({ touch: true }, 23, 1100)]).toEqual([4, 3])
+    const rolls = world(fighter('player', [skill('roll', '구르기')]), fighter('enemy', [], { touch: true }), 60)
+    rolls.still = true
+    stepStage(rolls, { ...idle, skill: 'roll' })
+    run(rolls, 150)
+    expect([isSafe(rolls.hero), rolls.hero.hp]).toEqual([true, 5])
+  })
   it('jumps three and a quarter cells and lands', () => {
     const at = world(fighter('player', []), fighter('enemy', []), 1000)
     let top = 0

@@ -15,7 +15,7 @@ const boss: CharacterSettings = {
 }
 const wrong: [string, unknown][] = [
   ['hp', 0], ['hp', 10000], ['hp', 1.5], ['hp', '3'], ['hp', true], ['speed', 601], ['speed', 600], ['sight', 0], ['sight', 1.2], ['sight', 99.5], ['sight', 99],
-  ['auto', '../x'], ['auto', 'skill-4'], ['auto', 'Skill'], ['auto', 'a\n'], ['auto', 'a'.repeat(49)], ['shadow', false], ['shadow', 1], ['fly', 1], ['fly', true],
+  ['auto', '../x'], ['auto', 'skill-4'], ['auto', 'Skill'], ['auto', 'a\n'], ['auto', 'a'.repeat(49)], ['shadow', false], ['shadow', 1], ['fly', 1], ['fly', true], ['touch', 1], ['touch', false], ['touch', true],
   ['attacks', []], ['attacks', {}], ['attacks', [{ skill: 'a', to: 3 }, { skill: 'b', to: 3 }]], ['attacks', Array.from({ length: 9 }, (_, i) => ({ skill: 'a', to: i + 1 }))],
   ['attacks', [{ to: 3 }]], ['attacks', [3]], ['attacks', [{ skill: 'a', to: 3, later: 1 }]],
   ['phases', []], ['phases', [{ belowPercent: 50, attacks: [] }, { belowPercent: 50, attacks: [] }]], ['phases', [{ belowPercent: 100, attacks: [] }]],

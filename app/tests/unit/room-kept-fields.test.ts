@@ -114,6 +114,28 @@ it('takes a change of tile details alone for a changed room and puts it in the g
   expect(openRoom(game, room).inGame).toBe(true)
 })
 
+it('saves the sounds of a room, puts them in the game and takes them out again', () => {
+  const room = blank('side')
+  const sounds = { music: { sound: 'song', volume: 40 }, ambience: { sound: 'rain', volume: 30 }, pickupSound: { sound: 'coin', volume: 80 } }
+  const inGame = () => JSON.parse(readFileSync(join(registeredRoomPath(game, room), 'map.json'), 'utf8')) as Record<string, unknown>
+  const publish = () => expect(publishRoom(game, room, openRoom(game, room).revision)).toMatchObject({ ok: true })
+  publish()
+  for (const key of Object.keys(sounds)) expect(inGame()).not.toHaveProperty(key)
+
+  save(room, (map) => ({ ...map, ...sounds }))
+  expect(JSON.parse(readFileSync(placementFile(room), 'utf8'))).toMatchObject(sounds)
+  expect(openRoom(game, room)).toMatchObject({ placement: sounds, inGame: false })
+  publish()
+  expect(inGame()).toMatchObject(sounds)
+  expect(openRoom(game, room).inGame).toBe(true)
+
+  save(room, ({ ambience: _, pickupSound: __, ...map }) => map)
+  expect(openRoom(game, room).inGame).toBe(false)
+  publish()
+  expect(inGame()).toMatchObject({ music: sounds.music })
+  for (const key of ['ambience', 'pickupSound']) expect(inGame()).not.toHaveProperty(key)
+})
+
 it.each(['return', 'waiting', 'rename'])('keeps the old shadow data of the other room when a door joins it (%s)', (way) => {
   const [a, b] = [blank('side', 'right'), blank('side', 'left')]
   const id = (room: string) => openRoom(game, room).placement.exits[0].id

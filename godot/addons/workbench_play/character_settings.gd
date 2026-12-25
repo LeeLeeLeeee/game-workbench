@@ -72,7 +72,7 @@ static func read(raw: Variant) -> Dictionary:
 	var jump := _jump(raw.get("jump"))
 	if not jump.is_empty():
 		result.jump = jump
-	for key: String in ["shadow", "fly"]:
+	for key: String in ["shadow", "fly", "touch"]:
 		if raw.get(key) is bool and raw[key]:
 			result[key] = true
 	return result

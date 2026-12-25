@@ -13,7 +13,7 @@ const SIDES: readonly RoomSide[] = ['left', 'right', 'top', 'bottom']
 const sideNames: Record<RoomSide, string> = { left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' }
 const quarterSideNames: Record<RoomSide, string> = { left: '왼쪽 위', right: '오른쪽 아래', top: '오른쪽 위', bottom: '왼쪽 아래' }
 /** What a pull takes away by asking first. The rest is ground, which is shown while pulling. */
-const ASKED: readonly RoomRemovedKind[] = ['소품', '캐릭터', '아이템', '출입구', '모닥불', '계단', '높이', '벽']
+const ASKED: readonly RoomRemovedKind[] = ['소품', '캐릭터', '아이템', '출입구', '모닥불', '목표', '계단', '높이', '벽']
 
 /** One edge of the room pulled by whole cells: more than 0 is outward. `asking`: let go, and waiting for a yes to what it cuts. */
 export interface EdgePull {

@@ -31,12 +31,15 @@ export type RoomPlacement = EditableMap & {
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set, chosen by the wall an exit stands in. */
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
+  /** Its own cuts, played once when the room's goal is met (prop.json `animation`). Otherwise it stands still. */
+  goalMotion?: RoomPropLayer
   /** The looks it can change to in play whose pictures are there. */
   states?: PropState[]
   exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor'
   exitWallHeight?: ExitFrameFields['exitWallHeight']; doorSetLockRemoved?: boolean }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
-export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string }
+/** layers: an item's own cuts as one layer (item.json `animation`). */
+export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[] }
 export interface RoomActorImage extends RoomItemImage {
   file: string
   role?: AssetManifest['role']
@@ -274,11 +277,14 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.backdrop) layout.push({ backdrop: map.backdrop })
   if (map.rest) layout.push({ rest: map.rest })
   if (map.music) layout.push({ music: map.music })
+  if (map.ambience) layout.push({ ambience: map.ambience })
+  if (map.pickupSound) layout.push({ pickupSound: map.pickupSound })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
   const details = readTerrainDetailEdits(map.terrainDetailEdits, map.size)
   if (details) layout.push({ terrainDetailEdits: details })
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })
   if (map.items?.length) layout.push({ items: map.items })
+  if (map.goal) layout.push({ goal: map.goal })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
   if (map.version === 3) {
     layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
@@ -305,7 +311,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, goal, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
@@ -370,7 +376,7 @@ export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): Roo
   return nextOrder > roomNextOrder(next) ? { ...next, nextOrder } : next
 }
 
-const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision' | 'layers'>, at: Point, anchor: Point, scale: number,
+const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision' | 'layers' | 'goalMotion'>, at: Point, anchor: Point, scale: number,
   order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall' | 'height', index: number, rise = 0) => ({
   x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - rise - anchor[1] * scale),
   sortY: heightSortY(at[1], rise), at, screenAt: [at[0], at[1] - rise] as Point, order, layer, prop, scale, kind, index,
@@ -448,12 +454,28 @@ export function mirroredRoomImage(image: RoomImage): RoomImage {
   return flipped
 }
 
+const mirroredCutSheets = new WeakMap<RoomImage, RoomImage>()
+/** Each cut flipped in its own cell, so they still play in order. */
+function mirroredCuts(layer: RoomPropLayer): RoomPropLayer {
+  const { sheet, cellWidth } = layer
+  const known = mirroredCutSheets.get(sheet)
+  if (known) return { ...layer, sheet: known }
+  const flipped = roomImage(sheet.width, sheet.height)
+  for (let y = 0; y < sheet.height; y++) for (let x = 0; x < sheet.width; x++) {
+    const from = (y * sheet.width + x) * 4, column = x % cellWidth
+    flipped.data.set(sheet.data.subarray(from, from + 4), (y * sheet.width + x - column + cellWidth - 1 - column) * 4)
+  }
+  mirroredCutSheets.set(sheet, flipped)
+  return { ...layer, sheet: flipped }
+}
+
 /** A prop placed facing left (W60e): picture, anchor, light and collision guide mirrored as map.gd's negative x scale
  * draws them (the guide only: Godot blocks by pass cells). Its moving layers are left out; the editor shows the still picture. */
 function mirroredProp(prop: RoomPropImage): RoomPropImage {
   const width = prop.image.width
   const { layers: _layers, animated: _animated, ...still } = prop
   return { ...still, image: mirroredRoomImage(prop.image), anchor: [width - prop.anchor[0], prop.anchor[1]],
+    ...(prop.goalMotion ? { goalMotion: mirroredCuts(prop.goalMotion) } : {}),
     ...(prop.light ? { light: { ...prop.light, at: [width - prop.light.at[0], prop.light.at[1]] } } : {}),
     ...(prop.collision ? { collision: { ...prop.collision, x: width - prop.collision.x - prop.collision.width } } : {}) }
 }
@@ -529,8 +551,9 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
         entry.scale, entry.order, 0, 'actor', index, height?.at(at)), sortY: Math.max(body.sortY, at[1]) + 0.01 * (i + 1) })
     })
   })
-  map.items?.forEach(({ asset, at, order }, index) => {
-    const item = Object.hasOwn(items, asset) ? items[asset] : undefined
+  map.items?.forEach(({ asset, at, order, still }, index) => {
+    const own = Object.hasOwn(items, asset) ? items[asset] : undefined
+    const item = still && own?.layers ? { ...own, layers: undefined } : own
     if (item) placed.push(sprite(item, at, item.anchor, 1, order, 0, 'item', index, height?.at(at)))
   })
   map.exits.forEach((exit, index) => {

@@ -1,0 +1,219 @@
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { createBlankRoom, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { launchApp } from '../fixtures/launch'
+import { readPlacement } from '../fixtures/rooms'
+import { MANUAL_AGENTS } from './agents-off'
+
+// W214: a goal for a room, chosen on the room itself, and several items placed as decorations at once.
+test.describe.configure({ mode: 'parallel' })
+
+let root = '', game = '', name = ''
+let app: ElectronApplication | null = null
+let page: Page
+
+function picture(width: number, height: number, cuts: number[][]): Buffer {
+  const png = new PNG({ width: width * cuts.length, height })
+  for (let i = 0; i < png.width * height; i++) png.data.set([...cuts[Math.floor((i % png.width) / width)], 255], i * 4)
+  return PNG.sync.write(png)
+}
+function wave(ms: number): Buffer {
+  const rate = 8000, frames = Math.round(rate * ms / 1000), bytes = Buffer.alloc(44 + frames * 2)
+  bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8)
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22)
+  bytes.writeUInt32LE(rate, 24); bytes.writeUInt32LE(rate * 2, 28); bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34)
+  bytes.write('data', 36); bytes.writeUInt32LE(frames * 2, 40)
+  return bytes
+}
+const CUTS = [[200, 10, 10], [10, 200, 10], [10, 10, 200]]
+function asset(id: string, files: Record<string, string | Buffer>): void {
+  const dir = join(game, 'assets/characters', id)
+  mkdirSync(dir, { recursive: true })
+  for (const [file, bytes] of Object.entries(files)) writeFileSync(join(dir, file), bytes)
+}
+function prop(id: string, displayName: string, moves: boolean): void {
+  asset(id, {
+    [`${id}.png`]: picture(16, 24, [[180, 140, 60]]), ...(moves && { 'prop.animation.png': picture(16, 24, CUTS) }),
+    'prop.json': JSON.stringify({ footprint: [1, 1], tileSize: 16, anchor: [8, 24], collision: { x: 3, y: 21, width: 10, height: 3 },
+      ...(moves && { animation: { sheet: 'prop.animation.png', frameCount: 3, durations: [200, 200, 200], loop: false } }) }),
+    'asset.json': JSON.stringify({ version: 1, kind: 'prop', displayName, motions: { [id]: { frameWidth: 16, frameHeight: 24, frameCount: 1 } } })
+  })
+}
+
+const room = () => page.getByRole('region', { name: '방 편집', exact: true })
+const button = (label: string | RegExp) => room().getByRole('button', { name: label, ...typeof label === 'string' && { exact: true } })
+const tool = (label: string) => page.getByRole('group', { name: '방 편집 도구' }).getByRole('button', { name: label, exact: true })
+const goalDock = () => room().getByRole('region', { name: '방 목표' })
+const together = () => room().getByRole('group', { name: '함께 고른 것' }).or(room().getByRole('dialog', { name: '함께 고른 것' })).or(room().getByLabel('함께 고른 것'))
+const saved = () => readPlacement(game, name)
+const starts = (): Promise<number> => page.evaluate(() => (window as unknown as { heard: number }).heard)
+async function at(x: number, y: number): Promise<[number, number]> {
+  const box = (await room().getByLabel('방 칸 편집').boundingBox())!
+  return [box.x + x * 16 + 8, box.y + y * 16 + 8]
+}
+async function drag(from: [number, number], to: [number, number]): Promise<void> {
+  await page.mouse.move(...await at(...from))
+  await page.mouse.down()
+  await page.mouse.move(...await at(...to), { steps: 6 })
+  await page.mouse.up()
+}
+const shot = (file: string) => page.screenshot({ path: test.info().outputPath(file) })
+
+test.beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
+  game = join(root, 'game')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  mkdirSync(join(game, 'art/make'), { recursive: true })
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 16 }))
+  writeFileSync(join(game, 'project.godot'), 'config_version=5\n')
+  asset('gear', { 'gear.png': picture(16, 16, [[250, 250, 250]]), 'gear.animation.png': picture(16, 16, CUTS),
+    'item.json': JSON.stringify({ size: 16, grip: null, animation: { sheet: 'gear.animation.png', frameCount: 3, durations: [100, 100, 100], loop: true } }),
+    'asset.json': JSON.stringify({ version: 1, kind: 'item', displayName: '태엽', motions: {} }) })
+  prop('tower_clock', '시계탑', true)
+  prop('wall_clock', '벽시계', false)
+  mkdirSync(join(game, 'assets/sounds/sound-1'), { recursive: true })
+  writeFileSync(join(game, 'assets/sounds/sound-1/source.wav'), wave(300))
+  writeFileSync(join(game, 'assets/sounds/sound-1/sound.json'), JSON.stringify({ version: 1, id: 'sound-1', name: '종소리', file: 'source.wav', loop: true }))
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [30, 14] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  name = made.room
+  const { revision, placement } = openRoom(game, name)
+  const result = saveRoom(game, name, randomUUID(), revision, { ...placement, nextOrder: 20,
+    items: [3, 5, 7, 9, 11].map((x, order) => ({ asset: 'gear', at: [x * 16 + 8, 12 * 16], order })),
+    // Without an order, as rooms made before it was written.
+    props: [{ name: 'wall_clock', x: 25, y: 11 }, { name: 'tower_clock', x: 22, y: 11 }] }, false)
+  if (!result.ok) throw new Error(result.message)
+  mkdirSync(join(root, 'user'))
+  writeFileSync(join(root, 'user/config.json'), JSON.stringify({ games: [{ id: 'fixture', path: game, name: '시험', godotPath: '/usr/bin/true' }], godotPath: null,
+    agents: MANUAL_AGENTS, last: { gameId: 'fixture', tab: 'assets', item: null } }))
+  app = await launchApp(join(root, 'user'))
+  page = await app.firstWindow()
+  // Counts what Web Audio was asked to start; whether it was audible is not claimed.
+  await page.addInitScript(() => {
+    localStorage.setItem('wb.room.zoom', '1')
+    const counted = window as unknown as { heard: number }
+    counted.heard = 0
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) { counted.heard++; start.apply(this, args) }
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
+  await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+})
+test.afterEach(async () => {
+  await app?.close()
+  app = null
+  rmSync(root, { recursive: true, force: true })
+})
+
+test('방에서 태엽을 누르고 도착할 곳을 끌고 시계탑을 눌러 목표를 만들고, 연출을 미리 본다', async () => {
+  expect(saved().goal).toBeUndefined()
+  await tool('목표').click()
+  // The room stays where it is while the goal fills in.
+  const place = await at(5, 11)
+  await button(/^목표 추가/).click()
+  await page.mouse.click(...await at(5, 11))
+  await expect(goalDock()).toContainText('도착 범위까지 정하면 저장됨')
+  expect(saved().goal).toBeUndefined()
+  await drag([17, 11], [15, 10])
+  await expect.poll(() => saved().goal).toEqual({ item: 'gear', count: 5, area: [15, 10, 3, 2] })
+  await expect(room().locator('.room-area')).toHaveAttribute('data-area', '15,10,3,2')
+
+  await goalDock().getByRole('button', { name: '하나 덜' }).click()
+  await goalDock().getByRole('button', { name: '하나 덜' }).click()
+  await expect.poll(() => saved().goal?.count).toBe(3)
+
+  // The clock without cuts of its own is refused, the other one is marked on the stage.
+  await page.mouse.click(...await at(25, 11))
+  await expect(room().getByText(/「벽시계」에는 재생할 동작이 없습니다/)).toBeVisible()
+  await page.mouse.click(...await at(22, 11))
+  await expect.poll(() => saved().goal?.prop).toBe(1)
+  expect(saved().props.map(({ order }) => order)).toEqual([0, 1])
+  await expect(room().getByText('성공하면 움직임', { exact: true })).toBeVisible()
+  await goalDock().getByRole('group', { name: '성공 소리' }).getByRole('button', { name: '종소리' }).click()
+  await expect.poll(() => saved().goal?.sound).toBe('sound-1')
+  await shot('goal.png')
+  expect(await at(5, 11)).toEqual(place)
+
+  const preview = goalDock().getByRole('button', { name: '성공 연출 미리 보기' })
+  const layers = room().locator('.room-layered-prop')
+  const before = await layers.count(), heard = await starts()
+  await preview.click()
+  await expect(goalDock().getByRole('button', { name: '멈추기' })).toBeVisible()
+  await expect(layers).toHaveCount(before + 1)
+  // Ends by itself, a looping sound too, and the clock stands still again.
+  await expect(preview).toBeVisible()
+  await expect(layers).toHaveCount(before)
+  expect(await starts()).toBe(heard + 1)
+
+  for (let i = 0; i < 3; i++) await goalDock().getByRole('button', { name: '하나 더', exact: true }).click()
+  await expect(goalDock()).toContainText('목표는 6개인데 방에는 5개만 있어요')
+  await button('되돌리기').click()
+  await expect.poll(() => saved().goal?.count).toBe(5)
+  await goalDock().getByRole('button', { name: '목표 지우기' }).click()
+  await expect.poll(() => saved().goal).toBeUndefined()
+  await button('되돌리기').click()
+  await expect.poll(() => saved().goal?.sound).toBe('sound-1')
+})
+
+test('키보드로도 모을 아이템과 도착할 곳을 정한다', async () => {
+  await tool('목표').click()
+  const board = room().getByLabel('방 칸 편집')
+  const step = async (key: string, times: number) => { for (let i = 0; i < times; i++) await board.press(key) }
+  await board.focus()
+  await step('ArrowDown', 14)
+  await step('ArrowUp', 2)
+  await step('ArrowLeft', 30)
+  await step('ArrowRight', 3)
+  await board.press('Enter')
+  await expect(goalDock()).toContainText('도착 범위까지 정하면 저장됨')
+  await step('ArrowRight', 12)
+  await board.press('Enter')
+  await expect(room().getByText('반대쪽 칸에서 Enter · Esc 취소', { exact: false })).toBeVisible()
+  await step('ArrowRight', 2)
+  await step('ArrowUp', 1)
+  await board.press('Enter')
+  await expect.poll(() => saved().goal).toEqual({ item: 'gear', count: 5, area: [15, 10, 3, 2] })
+})
+
+test('Shift로 태엽 여럿을 골라 한 번에 장식으로 놓고, 하나씩도 바꾼다', async () => {
+  await page.keyboard.down('Shift')
+  await page.mouse.click(...await at(3, 11))
+  await page.mouse.click(...await at(5, 11))
+  await page.keyboard.up('Shift')
+  await expect(together().first()).toContainText('태엽 2개')
+  // A box adds what it touches.
+  await page.keyboard.down('Shift')
+  await drag([6, 8], [7, 11])
+  await page.keyboard.up('Shift')
+  await expect(together().first()).toContainText('태엽 3개')
+  await shot('group.png')
+  const before = saved().items!
+  await together().first().getByRole('button', { name: '장식으로 놓기' }).click()
+  await expect.poll(() => saved().items?.map(({ pickup, still }) => [pickup, still])).toEqual(
+    [[false, true], [false, true], [false, true], [undefined, undefined], [undefined, undefined]])
+  expect(saved().items?.map(({ at }) => at)).toEqual(before.map(({ at }) => at))
+  await expect(room().locator('.room-layered-prop')).toHaveCount(2)
+
+  // The goal counts only what is left to gather.
+  await tool('목표').click()
+  await page.mouse.click(...await at(3, 11))
+  await expect(room().getByText('장식으로 놓은 아이템은 주울 수 없습니다')).toBeVisible()
+  await page.mouse.click(...await at(9, 11))
+  await expect(goalDock()).toContainText('방에 2개')
+
+  // One of them moves again but stays a decoration.
+  await tool('놓기').click()
+  await page.mouse.click(...await at(3, 11))
+  await room().getByRole('group', { name: '움직임', exact: true }).getByRole('button', { name: '원본대로' }).click()
+  await expect.poll(() => { const { pickup, still } = saved().items![0]; return [pickup, still] }).toEqual([false, undefined])
+  await button('되돌리기').click()
+  await button('되돌리기').click()
+  await expect.poll(() => saved().items).toEqual(before)
+})

@@ -82,6 +82,30 @@ def valid_terrain_order(layout):
     return len(terrains) == len(order) == len(room_ids) and set(order) == room_ids and set(order[:len(hidden)]) == hidden
 
 
+def valid_sound(value):
+    """앱의 shared/motionSounds.ts isRoomMusic과 같은 기준입니다."""
+    return (isinstance(value, dict) and isinstance(value.get("sound"), str)
+            and re.fullmatch(r"[a-z][a-z0-9-]{0,47}", value["sound"]) is not None
+            and type(value.get("volume")) is int and 0 <= value["volume"] <= 100)
+
+
+def valid_goal(goal, cols, rows):
+    """앱의 shared/maker/map.ts isRoomGoal과 같은 기준입니다."""
+    if not isinstance(goal, dict) or not asset_name(goal.get("item")):
+        return False
+    count, area = goal.get("count"), goal.get("area")
+    if type(count) is not int or not 1 <= count <= 999:
+        return False
+    if not isinstance(area, list) or len(area) != 4 or any(type(n) is not int for n in area):
+        return False
+    x, y, width, height = area
+    return (x >= 0 and y >= 0 and width >= 1 and height >= 1 and x + width <= cols and y + height <= rows
+            and ("prop" not in goal or type(goal["prop"]) is int and goal["prop"] >= 0)
+            and ("sound" not in goal or isinstance(goal["sound"], str)
+                 and re.fullmatch(r"[a-z][a-z0-9-]{0,47}", goal["sound"]) is not None)
+            and ("collectedSound" not in goal or valid_sound(goal["collectedSound"])))
+
+
 def valid_v2(s, layout, ids, in_map):
     # "hazard": walkable ground that sends the player back in play; the room editor's pass brush paints it.
     allowed = ("walk", "block", "platform", "hazard") if s["view"] == "side" else ("walk", "block", "hazard")
@@ -170,7 +194,13 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if "items" in layout and not entries("items", lambda item: asset_name(item.get("asset"))
                                         and pair(item.get("at")) and order(item.get("order"))
-                                        and ("role" not in item or item["role"] == "key")):
+                                        and ("role" not in item or item["role"] == "key")
+                                        and ("pickup" not in item or item["pickup"] is False)
+                                        and ("still" not in item or item["still"] is True)):
+        return False
+    if "goal" in layout and not valid_goal(layout["goal"], cols, rows):
+        return False
+    if any(key in layout and not valid_sound(layout[key]) for key in ("ambience", "pickupSound")):
         return False
     if not entries("tilesets", lambda t: asset_name(t.get("name")) and isinstance(t.get("upper"), str) and t["upper"] in ids
                    and "lower" in t and (t["lower"] is None or (isinstance(t["lower"], str)

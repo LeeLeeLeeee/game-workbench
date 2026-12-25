@@ -34,6 +34,8 @@ export interface CharacterSettings extends FighterValues {
   parts?: CharacterPart[]
   shadow?: true
   fly?: true
+  /** In a side view it takes one health from the hero it touches. Enemies and bosses only. */
+  touch?: true
   /** The registered item in its hand when the game starts. Missing: none. One picked up in a game is never written here. */
   weapon?: string
   /** Enemies and bosses only. The same item may be there more than once. */
@@ -182,7 +184,7 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (parts) result.parts = parts
   const jump = raw.jump === undefined ? undefined : readJump(raw.jump, problems)
   if (jump) result.jump = jump
-  for (const key of ['shadow', 'fly'] as const) {
+  for (const key of ['shadow', 'fly', 'touch'] as const) {
     if (raw[key] === true) result[key] = true
     else if (raw[key] !== undefined) problems.push(`${key}: 켤 때만 true로 적습니다`)
   }
@@ -204,7 +206,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'weapon', 'drops', 'jump'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'weapon', 'drops', 'jump'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this

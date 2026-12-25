@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { PNG } from 'pngjs'
 import { isPropLight } from '../../shared/maker/prop'
 import type { RoomMaterialChange, RoomPropImage } from '../../shared/maker/room'
 import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../../shared/maker/map'
@@ -8,6 +9,7 @@ import { aixelMaker, aixelUuid } from '../assets/aixelIdentity'
 import { readAssetInfo } from '../assets/layout'
 import { readRegistration } from '../assets/registrationState'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
+import { detailRects, fitsDetailImage, readTerrainDetail, TERRAIN_DETAIL_PNG } from '../../shared/maker/terrainDetail'
 import { readTilesetMotion, readTilesetVariants, type TilesetMotion } from '../../shared/maker/tileset'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -33,15 +35,26 @@ export function legacyWallHashPictures(game: string, folder: string, meta: Recor
   return [readFileSync(resolveInside(game, rel, { mustBeFile: true }))]
 }
 
-/** Still pictures in hash order. null = unreadable variants. */
-function tilesetHashPictures(meta: Record<string, unknown>): string[] | null {
+function tilesetRevision(data: Buffer, meta: Record<string, unknown>, read: (name: string) => Buffer): string | null {
   const images = meta.layout === 47 ? ['tiles.png', 'lower.png'] : ['tiles.png']
-  if ('variants' in meta) {
-    const variants = readTilesetVariants(meta.variants)
-    if (!variants) return null
-    images.push(variants.file)
-  }
-  return images
+  const variants = 'variants' in meta ? readTilesetVariants(meta.variants) : undefined
+  if (variants === null) return null
+  if (variants) images.push(variants.file)
+  const bytes = [data, ...images.map(read)]
+  const motion = readTilesetMotion(meta)
+  if (motion) bytes.push(...(readTilesetMotionPictures(motion, read) ?? []))
+
+  if (meta.terrainDetail === undefined) return hashRoomMaterial(...bytes)
+  const { tileWidth, tileHeight } = meta
+  if (typeof tileWidth !== 'number' || typeof tileHeight !== 'number') return null
+  // The renderer checks lower transparency. Those source pictures are already in the hash.
+  const detail = readTerrainDetail(meta, [tileWidth, tileHeight], variants ?? { upper: 0, lower: 0 }, false)
+  if (!detail) return null
+  const rects = detailRects(detail)
+  if (!rects.length) return hashRoomMaterial(...bytes)
+  const picture = read(TERRAIN_DETAIL_PNG)
+  if (!fitsDetailImage(rects, PNG.sync.read(picture))) return null
+  return hashRoomMaterial(...bytes, picture)
 }
 
 // Keep the static hash usable if an optional strip is missing. Hash the strips together when they can all be read.
@@ -127,13 +140,10 @@ function revision(game: string, { kind, name }: Material): string | null {
     const data = readFileSync(config)
     const meta: unknown = JSON.parse(data.toString('utf8'))
     if (!isRecord(meta)) return null
-    const images = kind === 'tileset' ? tilesetHashPictures(meta)
-      : meta.version === 2 || meta.version === 3 ? ['walls.png'] : ['walls.png', 'walls-low.png']
-    if (!images) return null
     const read = (name: string) => readFileSync(file(name))
-    const legacyPictures = kind === 'wall' ? legacyWallHashPictures(game, folder, meta) : []
-    const motion = kind === 'tileset' ? readTilesetMotion(meta) : undefined
-    return hashRoomMaterial(data, ...images.map(read), ...legacyPictures, ...(motion ? readTilesetMotionPictures(motion, read) ?? [] : []))
+    if (kind === 'tileset') return tilesetRevision(data, meta, read)
+    const images = meta.version === 2 || meta.version === 3 ? ['walls.png'] : ['walls.png', 'walls-low.png']
+    return hashRoomMaterial(data, ...images.map(read), ...legacyWallHashPictures(game, folder, meta))
   } catch {
     return null
   }

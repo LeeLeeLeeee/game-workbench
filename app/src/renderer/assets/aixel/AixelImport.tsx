@@ -320,8 +320,13 @@ function MotionPlayer({ gameId, plan, compare }: {
   const gameDurations = plan.motions.find((pair) => pair.bundleName === motion?.name)?.gameDurations ?? null
   const { bundle: index, game: gameIndex, next } = playerCuts(time, durations, gameDurations, gameRef?.frameCount ?? 1)
   const ms = durations[index]
+  const once = !!motion?.once
   useEffect(() => {
     if (!playing || !canPlay) return
+    if (once && index === frames - 1) {
+      const timer = setTimeout(() => setPlaying(false), ms)
+      return () => clearTimeout(timer)
+    }
     const timer = setTimeout(() => setTime(next), next - time)
     return () => clearTimeout(timer)
   }, [playing, canPlay, time, next, motion?.name])
@@ -337,7 +342,10 @@ function MotionPlayer({ gameId, plan, compare }: {
           {playable.map((m) => <button key={m.name} type="button" aria-pressed={m.name === motion.name} onClick={() => pick(m.name)}>{motionLabel(m.name)} {m.frames}컷{m.model && ' · 모형'}<Picked on={m.name === motion.name} /></button>)}
         </div>
         <div className="ai-play-controls">
-          <button type="button" className="ai-small ai-play-toggle" style={{ minHeight: 36 }} disabled={!canPlay} onClick={() => setPlaying((on) => !on)}>{playing && canPlay ? '멈춤' : '재생'}</button>
+          <button type="button" className="ai-small ai-play-toggle" style={{ minHeight: 36 }} disabled={!canPlay} onClick={() => {
+            if (!playing && once && index === frames - 1) setTime(0)
+            setPlaying((on) => !on)
+          }}>{playing && canPlay ? '멈춤' : '재생'}</button>
           <span className="ai-sub ai-play-at" aria-live="off">{index + 1} / {frames}컷{canPlay && ` · ${ms}ms · ${playing ? '재생 중' : '멈춤'}`}</span>
         </div>
       </div>
@@ -407,19 +415,22 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
   const wallPair = plan.kind === 'wall' && choice.related?.includes('walls-low.png')
   const wallSet = choice.wallSet
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
+  const itemRemove = !!choice.itemAnimation && !file?.bundle
   const label = choice.propLayers ? choice.propLayers.states ? '소품 그림과 상태 그림' : '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림'
-    : tileMotion ? '타일 그림과 물결' : wallSet ? '벽 규격과 그림' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? choiceMotionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
+    : tileMotion ? '타일 그림과 물결' : choice.itemAnimation ? plan.kind === 'prop' ? '소품의 성공 연출' : '아이템 움직임' : wallSet ? '벽 규격과 그림' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? choiceMotionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
   const message = wallSet ? '게임에서 수정 · aixel 묶음의 벽 규격 변경' : choice.propLayers?.firstCutEdited ? choice.propLayers.states ? '게임에서 소품 그림 수정' : '게임에서 첫 컷 수정'
     : tileMotion?.picturesEdited ? '게임에서 타일 그림 수정'
     : remove ? 'aixel 묶음에 변형 그림 없음'
+    : itemRemove ? plan.kind === 'prop' ? 'aixel 묶음에 성공 연출 없음' : 'aixel 묶음에 움직임 없음'
     : file?.state === 'game-changed' ? '게임에서 수정' : '양쪽 모두 변경'
-  const nextLabel = remove ? '변형 그림 지우기' : 'aixel 묶음으로 바꾸기'
+  const nextLabel = remove ? '변형 그림 지우기' : itemRemove ? plan.kind === 'prop' ? '성공 연출 지우기' : '움직임 지우기' : 'aixel 묶음으로 바꾸기'
   const keepBody = wallSet ? '게임의 벽 규격과 손수정 그림을 함께 유지합니다.' : tileMotion?.bundleMoves ? 'aixel 묶음의 물결 움직임은 가져오지 않습니다.'
     : remove ? '변형 그림을 남기려면 게임의 타일셋 정보도 유지해야 합니다.' : ''
   const pixelsChanged = !!choice.pixels?.game && `고친 픽셀 ${choice.pixels.game}개 덮음`
   const nextBody = choice.propLayers ? [
     choice.propLayers.metadataChanged && '소품 정보 바뀜',
     choice.propLayers.deletedLayers > 0 && `레이어 ${choice.propLayers.deletedLayers}개 지움`,
+    choice.propLayers.animation && `성공 연출 ${choice.propLayers.animation === 'removed' ? '지움' : '바뀜'}`,
     pixelsChanged
   ].filter(Boolean).join(' · ') || (choice.propLayers.states ? '상태 그림 바뀜' : '레이어 그림 바뀜')
     : tileMotion ? [
@@ -431,6 +442,7 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
     ].filter(Boolean).join(' · ')
       : wallSet ? '벽 규격과 그림을 함께 바꿉니다. 기존 규격과 손수정 원본은 등록 기록에 보관합니다.'
       : remove ? '게임에서 고친 변형 그림을 지웁니다.'
+      : itemRemove ? plan.kind === 'prop' ? '게임에서 고친 성공 연출을 지우고 정지 그림만 남깁니다.' : '게임에서 고친 움직임을 지우고 아이콘만 보입니다.'
         : choice.pixels && !wallPair ? `게임에서 고친 ${choice.pixels.game}픽셀이 덮입니다.`
           : '게임에서 고친 내용이 덮입니다.'
   const pictures = (wallPair || wallSet || choice.effectLayers
@@ -1458,7 +1470,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
             compareFile={kindCompareFile} stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}
-          {plan.kind === 'character' && plan.status !== 'blocked' && <MotionPlayer key={plan.source.assetId} gameId={gameId}
+          {['character', 'item', 'prop'].includes(plan.kind) && plan.status !== 'blocked' && <MotionPlayer key={plan.source.assetId} gameId={gameId}
             plan={plan} compare={compare} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
             <p className="ai-sub">게임에서 더한 동작 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motionLabel(motion.gameName)).join(', ')}</p>}

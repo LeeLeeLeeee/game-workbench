@@ -4,6 +4,7 @@ import type { Point } from './projection'
 import lightRules from './roomLightRules.json'
 import { EXIT_SIDES as EXIT_SIDE_VALUES, type ExitSide } from './topWalls'
 import { ASSET_NAME } from '../validators'
+import { isItemAnimation, type ItemAnimation } from './itemAnimation'
 
 export const PROP_LAYER_API = 1
 export const GROUND_MOTION_API = 1
@@ -28,6 +29,9 @@ export function readPropStates(raw: Record<string, unknown>): PropState[] | null
     object(value) && Object.keys(value).length === 1 && value.file === `states/${state}.png`)
     ? PROP_STATES.filter((state) => Object.hasOwn(raw.states as object, state)) : null
 }
+/** A prop's own cuts for the room goal (prop.json `animation`): cells of its picture's size in one row, played once. */
+export type PropAnimation = ItemAnimation & { loop: false }
+export const isPropAnimation = (value: unknown): value is PropAnimation => isItemAnimation(value) && !value.loop
 /** What makes a placed prop change in play, and what comes of it (map.json `props[].change`). It never changes back. */
 export interface PropChange {
   to: PropState

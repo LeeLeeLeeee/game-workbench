@@ -3,20 +3,22 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { OUTPUT_CONTRACT_VERSION, REGISTRATION_MARKER } from '../../src/main/assets/registrationOutput'
-import { captureRoomMaterialRevisions, changedRoomMaterials, installedRoomMaterialChanges } from '../../src/main/maker/roomMaterialRevisions'
+import { captureRoomMaterialRevisions, changedRoomMaterials, installedRoomMaterialChanges, usedRoomMaterialRevisions, verifyRoomOutputMaterials } from '../../src/main/maker/roomMaterialRevisions'
+import { roomResources } from '../../src/main/maker/roomResources'
 import { writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { motionStrip, motionTilesetFiles, tileImage, tileJson, tilesetFiles, tilesetRoom } from '../fixtures/aixel-tiles'
 
 const map = {
   tilesets: [{ name: 'floor_tiles', upper: 'grass', lower: 'dirt' }],
   walls: [[null, 'perimeter:low', 'perimeter']]
 }
 let game: string
-function write(path: string, data: string) {
+function write(path: string, data: string | Buffer) {
   const file = join(game, path)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, data)
 }
-function registered(name: string, file: string, data: string) {
+function registered(name: string, file: string, data: string | Buffer) {
   write(join('assets/characters', name, file), data)
 }
 
@@ -90,6 +92,54 @@ it('detects changed variant pixels and weights for an installed floor', () => {
   expect(changedRoomMaterials(game, repainted)).toEqual([{ kind: 'tileset', name: 'floor_tiles' }])
   rmSync(join(game, 'assets/characters/floor_tiles/variants.png'))
   expect(captureRoomMaterialRevisions(game, map).tilesets.floor_tiles).toBeNull()
+})
+
+it.each(['still', 'motion'] as const)('verifies a rendered tileset with detail and %s tiles and detects changed art', (mode) => {
+  const files = mode === 'still' ? tilesetFiles({ layout: 16, view: 'side', variantCount: 1 }) : motionTilesetFiles({ variantCount: 2 })
+  const metadata = JSON.parse(files['tileset.json'].toString('utf8'))
+  files['tileset.json'] = tileJson({ ...metadata, terrainDetail: { version: 1, upper: {
+    depth: { near: [{ rect: [0, 0, 16, 16], weight: 1 }] }
+  } } })
+  files['detail.png'] = tileImage(16, 16)
+  const name = 'floor_tiles'
+  for (const [file, bytes] of Object.entries(files)) registered(name, file, bytes)
+  const room = { ...tilesetRoom(name), view: mode === 'still' ? 'side' as const : 'top-down' as const }
+  const settings: MapSettings = { view: room.view, size: room.size, tileSize: room.tileSize, tilesets: [name], props: [], description: '' }
+  const resources = roomResources(game, settings, room, [])
+  expect(resources.tiles[name]?.detailAtlas).toBeDefined()
+  expect(Boolean(resources.tiles[name].motion)).toBe(mode === 'motion')
+  const materialRevisions = usedRoomMaterialRevisions(room, resources.materialRevisions, resources.props)
+  const rendered = { ...room, materialRevisions }
+  expect(verifyRoomOutputMaterials(game, rendered)).toEqual(materialRevisions)
+  expect(changedRoomMaterials(game, rendered)).toEqual([])
+
+  registered(name, 'detail.png', tileImage(16, 16, 5))
+  expect(changedRoomMaterials(game, rendered)).toEqual([{ kind: 'tileset', name }])
+  expect(() => verifyRoomOutputMaterials(game, rendered)).toThrow('재료가 다시 바뀌었습니다')
+
+  if (mode === 'still') return
+  registered(name, 'detail.png', files['detail.png'])
+  registered(name, 'motion/tiles.png', motionStrip(files['tiles.png'], 4, 15))
+  expect(changedRoomMaterials(game, rendered)).toEqual([{ kind: 'tileset', name }])
+})
+
+it.each([undefined, { version: 1, upper: { baseWeights: [100] } }])('ignores a spare detail.png without detail rectangles (%j)', (terrainDetail) => {
+  const files = tilesetFiles()
+  const metadata = JSON.parse(files['tileset.json'].toString('utf8'))
+  files['tileset.json'] = tileJson({ ...metadata, terrainDetail })
+  const name = 'floor_tiles'
+  for (const [file, bytes] of Object.entries(files)) registered(name, file, bytes)
+  const room = tilesetRoom(name)
+  const settings: MapSettings = { view: room.view, size: room.size, tileSize: room.tileSize, tilesets: [name], props: [], description: '' }
+  const resources = roomResources(game, settings, room, [])
+  expect(resources.tiles[name]).toBeDefined()
+  expect(resources.tiles[name].detailAtlas).toBeUndefined()
+  const materialRevisions = usedRoomMaterialRevisions(room, resources.materialRevisions, resources.props)
+  const rendered = { ...room, materialRevisions }
+  expect(verifyRoomOutputMaterials(game, rendered)).toEqual(materialRevisions)
+
+  registered(name, 'detail.png', tileImage(16, 16))
+  expect(verifyRoomOutputMaterials(game, rendered)).toEqual(materialRevisions)
 })
 
 it('uses completed registration dates for older rooms without a material baseline', () => {

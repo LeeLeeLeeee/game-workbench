@@ -2,7 +2,7 @@
 // effects and 스킬 그림 묶음 get a list thumbnail. Looking installs nothing.
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -177,6 +177,208 @@ test('M53 plays a character bundle\'s motions before install, without moving the
   expect(existsSync(join(game, 'assets/characters'))).toBe(false)
   expect(existsSync(join(game, '.workbench/aixel-imports'))).toBe(false)
   await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
+})
+
+test('plays an item\'s cuts before install and stops on the last one when they do not repeat', async () => {
+  const id = 'b07b2f22-b542-4234-925e-0bbad97ce553'
+  publishAixelBundle(join(library, 'exports', id), LIBRARY_ID, { assetId: id, kind: 'item', name: '흔들리는 등불' }, {
+    'asset.json': data({ version: 1, kind: 'item' }), 'item.png': tileImage(16, 16, 0), 'item.animation.png': tileImage(48, 16, 40),
+    'item.json': data({ size: 16, grip: null, animation: { sheet: 'item.animation.png', frameCount: 3, durations: [100, 150, 100], loop: false } })
+  })
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await page.getByRole('button', { name: /흔들리는 등불/ }).click()
+  await expect(page.getByRole('region', { name: '그림 미리 보기' })).toContainText('움직임 3컷 · 한 번 재생')
+  const player = page.getByRole('region', { name: '동작 재생' })
+  const at = player.locator('.ai-play-at')
+  await expect(at).toHaveText('3 / 3컷 · 100ms · 멈춤')
+  await shot('item-animation')
+  await player.getByRole('button', { name: '재생', exact: true }).click()
+  await expect(at).toContainText('재생 중')
+  await expect(at).toHaveText('3 / 3컷 · 100ms · 멈춤')
+  await page.getByRole('button', { name: '가져오기', exact: true }).click()
+  await expect.poll(() => existsSync(join(game, 'assets/characters')) && readdirSync(join(game, 'assets/characters')).length).toBe(1)
+  const [name] = readdirSync(join(game, 'assets/characters'))
+  expect(existsSync(join(game, 'assets/characters', name, name + '.animation.png'))).toBe(true)
+  rmSync(join(library, 'exports', id), { recursive: true })
+  rmSync(join(game, 'assets'), { recursive: true })
+  rmSync(join(game, '.workbench/aixel-imports'), { recursive: true })
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+})
+
+test('asks before a new icon replaces one edited in the game, after an update that only brought cuts', async () => {
+  const id = 'c18c3a33-c653-4345-836f-1ccbe08df664'
+  const publishItem = (exportVersion: number, durations: number[], iconHue: number) =>
+    publishAixelBundle(join(library, 'exports', id), LIBRARY_ID, { assetId: id, exportVersion, kind: 'item', name: '고친 등불' }, {
+      'asset.json': data({ version: 1, kind: 'item' }), 'item.png': tileImage(16, 16, iconHue), 'item.animation.png': tileImage(48, 16, 40),
+      'item.json': data({ size: 16, grip: null, animation: { sheet: 'item.animation.png', frameCount: 3, durations, loop: true } })
+    })
+  const open = async () => {
+    await page.getByRole('button', { name: '다시 읽기' }).click()
+    await page.getByRole('button', { name: /고친 등불/ }).click()
+  }
+  const apply = page.getByRole('button', { name: '가져오기', exact: true })
+  const folder = join(game, 'assets/characters')
+  publishItem(1, [100, 150, 100], 0)
+  await open()
+  await apply.click()
+  await expect.poll(() => existsSync(folder) && readdirSync(folder).length).toBe(1)
+  const [name] = readdirSync(folder)
+  const icon = join(folder, name, name + '.png')
+  const times = () => (JSON.parse(readFileSync(join(folder, name, 'item.json'), 'utf8')) as { animation: { durations: number[] } }).animation.durations
+  const edited = tileImage(16, 16, 200)
+  writeFileSync(icon, edited)
+
+  const card = page.getByRole('region', { name: '기준 그림' })
+  publishItem(2, [80, 80, 80], 0)
+  await open()
+  await expect(apply).toBeEnabled()
+  await expect(card).toHaveCount(0)
+  await apply.click()
+  await expect.poll(times).toEqual([80, 80, 80])
+  expect(readFileSync(icon)).toEqual(edited)
+
+  publishItem(3, [80, 80, 80], 90)
+  await open()
+  await expect(card).toContainText('묶음 선택 필요')
+  await expect(apply).toBeDisabled()
+  await shot('item-icon-conflict')
+  await card.getByRole('button', { name: /게임 쪽 선택/ }).click()
+  await expect(card).toContainText('게임 쪽 선택됨')
+  await apply.click()
+  const record = join(game, '.workbench/aixel-imports', id, 'registered-v2.json')
+  await expect.poll(() => (JSON.parse(readFileSync(record, 'utf8')) as { source: { exportVersion: number } }).source.exportVersion).toBe(3)
+  expect(readFileSync(icon)).toEqual(edited)
+  rmSync(join(library, 'exports', id), { recursive: true })
+  rmSync(join(game, 'assets'), { recursive: true })
+  rmSync(join(game, '.workbench/aixel-imports'), { recursive: true })
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+})
+
+test('plays a prop\'s 성공 연출 before install, and asks when both sides changed it', async () => {
+  const id = 'd29d4b44-d764-4456-947a-20ddcf19e775'
+  const publishClock = (exportVersion: number, durations: number[] | null) => {
+    rmSync(join(library, 'exports', id), { recursive: true, force: true })
+    publishAixelBundle(join(library, 'exports', id), LIBRARY_ID, { assetId: id, exportVersion, kind: 'prop', name: '흔들리는 괘종시계' }, {
+      'asset.json': data({ version: 1, kind: 'prop' }), 'prop.png': tileImage(16, 48, 0),
+      ...(durations && { 'prop.animation.png': tileImage(16 * durations.length, 48, 40) }),
+      'prop.json': data({ footprint: [1, 1], tileSize: 16, anchor: [8, 48], collision: { x: 0, y: 32, width: 16, height: 16 },
+        ...(durations && { animation: { sheet: 'prop.animation.png', frameCount: durations.length, durations, loop: false } }) })
+    })
+  }
+  const open = async () => {
+    await page.getByRole('button', { name: '다시 읽기' }).click()
+    await page.getByRole('button', { name: /흔들리는 괘종시계/ }).click()
+  }
+  const apply = page.getByRole('button', { name: '가져오기', exact: true })
+  publishClock(1, [100, 150, 100])
+  await open()
+  await expect(page.getByRole('region', { name: '그림 미리 보기' })).toContainText('성공 연출 3컷')
+  const player = page.getByRole('region', { name: '동작 재생' })
+  await expect(player.getByRole('button', { name: '성공 연출 3컷' })).toBeVisible()
+  const at = player.locator('.ai-play-at')
+  await expect(at).toHaveText('3 / 3컷 · 100ms · 멈춤')
+  await player.getByRole('button', { name: '재생', exact: true }).click()
+  await expect(at).toContainText('재생 중')
+  await expect(at).toHaveText('3 / 3컷 · 100ms · 멈춤')
+  await shot('prop-animation')
+  await apply.click()
+  const folder = join(game, 'assets/characters')
+  await expect.poll(() => existsSync(folder) && readdirSync(folder).length).toBe(1)
+  const [name] = readdirSync(folder)
+  const sheet = join(folder, name, name + '.animation.png'), edited = tileImage(48, 48, 200)
+  await expect.poll(() => existsSync(sheet)).toBe(true)
+  writeFileSync(sheet, edited)
+
+  const card = page.getByRole('region', { name: '소품의 성공 연출' })
+  const record = () => (JSON.parse(readFileSync(join(game, '.workbench/aixel-imports', id, 'registered-v2.json'), 'utf8')) as { source: { exportVersion: number } }).source.exportVersion
+  publishClock(2, [80, 80, 80])
+  await open()
+  await expect(card).toContainText('묶음 선택 필요')
+  await expect(apply).toBeDisabled()
+  await shot('prop-animation-conflict')
+  await card.getByRole('button', { name: /게임 쪽 선택/ }).click()
+  await apply.click()
+  await expect.poll(record).toBe(2)
+  expect(readFileSync(sheet)).toEqual(edited)
+
+  publishClock(3, null)
+  await open()
+  await expect(card).toContainText('aixel 묶음에 성공 연출 없음')
+  await card.getByRole('button', { name: /성공 연출 지우기/ }).click()
+  await shot('prop-animation-removed')
+  await apply.click()
+  await expect.poll(record).toBe(3)
+  expect(existsSync(sheet)).toBe(false)
+  rmSync(join(library, 'exports', id), { recursive: true })
+  rmSync(join(game, 'assets'), { recursive: true })
+  rmSync(join(game, '.workbench/aixel-imports'), { recursive: true })
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+})
+
+test('asks before a still prop\'s new picture and values replace ones edited in the game, after an update that kept them', async () => {
+  const id = 'e7b0c5d2-64f1-4b0e-9a55-0c3d1f7a2b68'
+  const publishStool = (exportVersion: number, hue: number, anchor: number, light: boolean) =>
+    publishAixelBundle(join(library, 'exports', id), LIBRARY_ID, { assetId: id, exportVersion, kind: 'prop', name: '고친 걸상' }, {
+      'asset.json': data({ version: 1, kind: 'prop' }), 'prop.png': tileImage(16, 16, hue),
+      'prop.json': data({ footprint: [1, 1], tileSize: 16, anchor: [anchor, 16], collision: { x: 0, y: 8, width: 16, height: 8 },
+        ...(light && { light: { color: '#ffcc88', radius: 12, at: [8, 4] } }) })
+    })
+  const open = async () => {
+    await page.getByRole('button', { name: '다시 읽기' }).click()
+    await page.getByRole('button', { name: /고친 걸상/ }).click()
+  }
+  const apply = page.getByRole('button', { name: '가져오기', exact: true })
+  const recordPath = join(game, '.workbench/aixel-imports', id, 'registered-v2.json')
+  const installed = () => existsSync(recordPath) ? (JSON.parse(readFileSync(recordPath, 'utf8')) as { source: { exportVersion: number } }).source.exportVersion : 0
+  publishStool(1, 0, 8, false)
+  await open()
+  await apply.click()
+  await expect.poll(installed).toBe(1)
+  const folder = join(game, 'assets/characters')
+  const [name] = readdirSync(folder)
+  const picture = join(folder, name, name + '.png'), json = join(folder, name, 'prop.json')
+  const edited = tileImage(16, 16, 200)
+  writeFileSync(picture, edited)
+
+  const pictureCard = page.getByRole('region', { name: '기준 그림' }), valueCard = page.getByRole('region', { name: '에셋 정보' })
+  publishStool(2, 0, 7, false)
+  await open()
+  await expect(apply).toBeEnabled()
+  await expect(pictureCard).toHaveCount(0)
+  await apply.click()
+  await expect.poll(installed).toBe(2)
+  expect(readFileSync(picture)).toEqual(edited)
+  const values = { ...JSON.parse(readFileSync(json, 'utf8')) as Record<string, unknown>, collision: { x: 4, y: 12, width: 8, height: 4 } }
+  writeFileSync(json, JSON.stringify(values))
+
+  publishStool(3, 90, 7, true)
+  await open()
+  await expect(pictureCard).toContainText('묶음 선택 필요')
+  await expect(valueCard).toContainText('묶음 선택 필요')
+  await expect(apply).toBeDisabled()
+  await shot('prop-hand-edit-conflict')
+  await pictureCard.getByRole('button', { name: /게임 쪽 선택/ }).click()
+  await expect(apply).toBeDisabled()
+  await valueCard.getByRole('button', { name: /게임 쪽 선택/ }).click()
+  await apply.click()
+  await expect.poll(installed).toBe(3)
+  expect(readFileSync(picture)).toEqual(edited)
+  expect(JSON.parse(readFileSync(json, 'utf8'))).toEqual(values)
+
+  // Kept once, still asked: this time the bundle's picture is taken and the game's values stay.
+  publishStool(4, 140, 7, true)
+  await open()
+  await expect(pictureCard).toContainText('묶음 선택 필요')
+  await expect(valueCard).toHaveCount(0)
+  await pictureCard.getByRole('button', { name: /aixel 묶음으로 바꾸기/ }).click()
+  await apply.click()
+  await expect.poll(installed).toBe(4)
+  expect(readFileSync(picture)).toEqual(tileImage(16, 16, 140))
+  expect(JSON.parse(readFileSync(json, 'utf8'))).toEqual(values)
+  rmSync(join(library, 'exports', id), { recursive: true })
+  rmSync(join(game, 'assets'), { recursive: true })
+  rmSync(join(game, '.workbench/aixel-imports'), { recursive: true })
+  await page.getByRole('button', { name: '다시 읽기' }).click()
 })
 
 test('M53 shows list thumbnails for a value effect and a 스킬 그림 묶음', async () => {

@@ -579,6 +579,11 @@ it('restores skipped item poses from the same edition while preserving game chan
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'update', choices: [] })
   expect(apply()).toMatchObject({ status: 'updated', from: 2, to: 3 })
   expect(read(itemPath).grip).toEqual([3, 6])
+
+  publish('item', 4, { ...outputs, 'item.json': data({ ...item, grip: [4, 4] }), 'item.png': image(16, 16, 47) }, holder)
+  expect(apply()).toMatchObject({ status: 'needs-choices', missing: ['file:' + name + '.png', 'file:item.json'] })
+  expect(read(itemPath).grip).toEqual([3, 6])
+  expect(readFileSync(iconPath)).toEqual(gameIcon)
 })
 
 const sheet = (frameWidth: number, frameCount: number) => ({ file: 'sheet.png', frameWidth, frameHeight: 12, frameCount,

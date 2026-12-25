@@ -39,8 +39,10 @@ beforeAll(() => {
     tilesets: [{ name: 'grass', upper: 'sand', lower: ground.id }],
     walls: put(flat.walls, 'brick'), wallPieces: put(flat.wallPieces, 3), wallSets: [{ name: 'brick', height: 32, lowHeight: 8 }], lowFrontWalls: true,
     props: [{ name: 'barrel', x: at[0], y: at[1], order: 0 }], actors: [{ asset: 'hero', at: [200, 100], scale: 1, tag: 'player', order: 0 }],
-    feet: { hero: [8, 30] }, items: [{ asset: 'key', at: [200, 100], order: 0 }], exits: [...flat.exits, { id: 'east', cell: [19, 9] }],
+    feet: { hero: [8, 30] }, items: [{ asset: 'key', at: [200, 100], order: 0, pickup: false, still: true }],
+    goal: { item: 'key', count: 3, area: [14, 8, 3, 2], prop: 0, sound: 'tick', collectedSound: { sound: 'all-in', volume: 70 } }, exits: [...flat.exits, { id: 'east', cell: [19, 9] }],
     pictures: [{ id: 'sky', file: 'pictures/sky.png', at: [0, 0], layer: 'back', order: 0 }], rest: [240, 150], music: { sound: 'sound-2', volume: 40 },
+    ambience: { sound: 'rain', volume: 30 }, pickupSound: { sound: 'coin', volume: 80 },
     pass: flat.pass.map((row, y) => y === at[1] ? row.replaceAll('.', '#') : row), passEdits: [{ x: at[0], y: at[1], pass: 'block' }], seed: flat.seed + 1,
     brightness: 40, backdrop: '#102030',
     heightStep: 16, heights: flat.terrain.map((row) => '1'.repeat(row.length)), stairs: [{ cell: at, up: 'N' }], heightFaces: 'rock', heightFaceColors: ['#102030', '#203040'],
@@ -100,7 +102,7 @@ it('makes a smaller room of one that has everything, which opens and has nothing
   const full = change(flat, ...fields.filter((field) => !UNMERGED[field]))
   const made = emptyRoom(full, [8, 8])
   expect(readMapOutput(JSON.parse(JSON.stringify(made)), { ...settings, size: [8, 8] })).not.toBeNull()
-  for (const field of ['props', 'actors', 'items', 'exits', 'pictures', 'rest', 'terrainDetailEdits', 'passEdits'] as const) {
+  for (const field of ['props', 'actors', 'items', 'exits', 'pictures', 'rest', 'goal', 'terrainDetailEdits', 'passEdits'] as const) {
     expect(made[field] ?? [], field).toEqual([])
   }
 })

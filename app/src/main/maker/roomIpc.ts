@@ -6,8 +6,9 @@ import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ip
 import { isRecord } from '../../shared/validators'
 import { pythonToolProblem, toolEnv } from '../agents/executable'
 import { registeredAssets } from '../assets/scan'
-import { getGame, loadConfig } from '../config'
+import { getGame, godotPathFor, loadConfig } from '../config'
 import { handle, type MainContext } from '../context'
+import { scheduleRoomGodotReimport } from '../infra/godotRunner'
 import type { AixelRoomBatchResult, AixelRoomTarget } from '../../shared/aixelImport'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
@@ -26,7 +27,7 @@ import { addonProblem } from '../gym/playAddon'
 import { newRoomsProblem } from '../../shared/openRequest'
 import { listedGame } from '../openRequest'
 import { readMapCompatibility } from './mapCompatibility'
-import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
+import { adoptPublishedRoomScene, adoptRoomMainScene, publishedRoomScene, roomStartState, setGameStartRoom } from './roomMainScene'
 import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, importRoomPicture, incomingExitIds, keepRoomDraft, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 import { gameScreen } from './projectScreen'
 
@@ -154,8 +155,13 @@ export function registerRoomIpc(ctx: MainContext): void {
     return result.ok && adoptRoomMainScene(game, `res://${result.scene.path}`) ? { ...result, mainSceneSet: true as const } : result
   })
   handle('makerRoomsPlay', async (gameId, open, skip) => {
-    const result = playRooms(getGame(gameId).path, roomScripts(), await legacyPaintReader(), open, skip)
-    if (result.rooms.length) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    const game = getGame(gameId)
+    const result = playRooms(game.path, roomScripts(), await legacyPaintReader(), open, skip)
+    if (result.rooms.length) {
+      const godot = godotPathFor(game)
+      if (godot) scheduleRoomGodotReimport(godot, game.path, result.rooms.map(({ room }) => publishedRoomScene(room)))
+      ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
     return result
   })
   const mapOf = (gameId: string) => {
@@ -208,6 +214,7 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomAcknowledgeResize', (gameId, room, id) => acknowledgeRoomResize(getGame(gameId).path, room, id))
   handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate, version): Promise<RoomPublishResult> => {
+    const game = getGame(gameId)
     if (version !== undefined) {
       let stale: string | undefined
       try { stale = roomVersionPublishProblem(getGame(gameId).path, room, version, revision) }
@@ -218,8 +225,10 @@ export function registerRoomIpc(ctx: MainContext): void {
     const addon = roomScripts()
     const problem = afterAddonUpdate ? addonProblem(getGame(gameId).path, addon) : undefined
     if (problem) return { ok: false, message: problem, addonOutdated: true }
-    const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval, addon)
+    const result = publishRoom(game.path, room, revision, await legacyPaintReader(), approval, addon)
     if (!result.ok) return result
+    const godot = godotPathFor(game)
+    if (godot) scheduleRoomGodotReimport(godot, game.path, [publishedRoomScene(room)])
     if (version !== undefined) {
       let recorded = true
       // The room is in the game already: an unreadable version index only leaves 「게임에 든 판」 unwritten.

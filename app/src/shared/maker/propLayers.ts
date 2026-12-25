@@ -9,6 +9,8 @@ export interface RoomPropLayer {
   x: number
   y: number
   blend: 'normal' | 'add'
+  /** Stops on its last cut (an item whose animation does not repeat). */
+  once?: true
 }
 
 /** The first moment as one picture that lets the room through: light added on black has no opaque pixel of its own. */
@@ -30,9 +32,10 @@ export function stillPropLayers(layers: readonly RoomPropLayer[], width: number,
   return image
 }
 
-/** Each layer loops its own SpriteFrames durations, as in Godot's _prop_layer_sprite. */
-export function propLayerFrame(ends: readonly number[], elapsed: number): number {
+/** Each layer loops its own SpriteFrames durations, as in Godot's _prop_layer_sprite; `once` stays on the last cut. */
+export function propLayerFrame(ends: readonly number[], elapsed: number, once = false): number {
   if (ends.length === 1) return 0
+  if (once && elapsed >= ends[ends.length - 1]) return ends.length - 1
   const phase = elapsed % ends[ends.length - 1]
   return ends.findIndex((end) => phase < end)
 }

@@ -1,9 +1,11 @@
 extends Node
 ## A room's music (map.json `music`: {sound, volume}). There is one of these for the whole game, outside the rooms: the next
 ## room with the same music goes on with it, and one with another, or none, fades it out.
+## Its ambience (map.json `ambience`, the same values) is a second one of these, which goes on whatever the music does.
 
 const Assets = preload("assets.gd")
 const META := &"workbench_room_music"
+const AMBIENCE := &"workbench_room_ambience"
 const CHANGE_SECONDS := 0.5
 
 var id := ""
@@ -13,15 +15,15 @@ var _alone := 0.0
 var _fade: Tween
 
 ## A room without music in a game that has had none leaves the game as it is.
-static func enter(room: Node, music: Variant) -> void:
+static func enter(room: Node, music: Variant, meta := META) -> void:
 	var root := room.get_tree().root
-	var box: Variant = root.get_meta(META) if root.has_meta(META) else null
+	var box: Variant = root.get_meta(meta) if root.has_meta(meta) else null
 	if not is_instance_valid(box):
 		if not music is Dictionary:
 			return
 		box = new()
-		box.name = "WorkbenchRoomMusic"
-		root.set_meta(META, box)
+		box.name = String(meta).to_pascal_case()
+		root.set_meta(meta, box)
 		root.add_child.call_deferred(box) # The root is still setting up the room.
 	box._room = weakref(room)
 	box._alone = 0.0
@@ -52,7 +54,7 @@ func change(music: Variant) -> void:
 	if next == "":
 		return
 	var files: Array = Assets.sound(next).get("files", [])
-	if files.is_empty():
+	if files.is_empty() or files[0] == null:
 		push_warning("소리 없음 · " + next)
 		return
 	player = AudioStreamPlayer.new()

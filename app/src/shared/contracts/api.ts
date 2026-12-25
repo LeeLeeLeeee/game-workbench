@@ -37,7 +37,7 @@ import type { MotionNameRulesResult } from '../motionUse'
 import type { CombatView } from '../play/types'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
 import type { MotionSound } from '../motionSounds'
-import type { DroppedSound, SoundDetail, SoundFile, SoundImport } from '../sounds'
+import type { DroppedSound, SoundGenerationRequest, SoundGenerationResult, SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
 import type { HeldWeapons, ItemCombat, MotionHand } from '../weapon'
 import type { LiveGameOf, LiveGameView } from '../liveGameView'
@@ -52,8 +52,8 @@ export interface ConfigApi {
   getState(): Promise<AppStateView>
   /** Add an existing Godot project or create one in an empty folder. Null when cancelled. */
   addGame(): Promise<AddGameResult>
-  /** 기획판의 요청을 사람이 확인한 뒤: makes the folder and the game in it. */
-  makePlannedGame(request: import('../openRequest').NewGameRequest): Promise<Exclude<AddGameResult, null>>
+  /** 기획판의 요청을 사람이 확인한 뒤: makes the folder and the game in it. `heroRatio`: the hero's height picked for the plan's, in cells. */
+  makePlannedGame(request: import('../openRequest').NewGameRequest, heroRatio?: number): Promise<Exclude<AddGameResult, null>>
   renameGame(gameId: string, name: string): Promise<void>
   /** listOnly confirms in the app and removes only the list entry. False when cancelled. */
   removeGame(gameId: string, listOnly?: true): Promise<void | false>
@@ -163,6 +163,7 @@ export interface AssetsApi {
   /** An empty source opens a file picker; otherwise source is a game-relative JSON path. */
   skillNamesImportPreview(gameId: string, source: string): Promise<SkillNamesImportPreview>
   importSkillNames(gameId: string, source: string, sha256: string | null): Promise<SkillNamesImportResult>
+  generateSound(gameId: string, request: SoundGenerationRequest): Promise<SoundGenerationResult>
   /** Asks for the files; several become one sound. */
   importSound(gameId: string): Promise<SoundImport>
   importSoundFiles(gameId: string, files: DroppedSound[]): Promise<SoundImport>
@@ -196,6 +197,9 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomNew(gameId: string, from: { copy: string } | { door: 'left' | 'right' }): Promise<RoomCreated>
   /** 기획판의 요청을 사람이 확인한 뒤: every missing room at once, then the doors between them. */
   makePlannedRooms(request: import('../openRequest').NewRoomsRequest): Promise<import('../openRequest').PlannedRoomsResult>
+  /** 기획판에서 받은 이 방의 목표, 방 그림, 문 조건. null: none. */
+  roomPlan(gameId: string, room: string): Promise<import('../maker/roomPlan').RoomPlan | null>
+  editRoomPlan(gameId: string, room: string, edit: import('../maker/roomPlan').RoomPlanEdit): Promise<import('../maker/roomPlan').RoomPlan | null>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
     confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims?: string[], wallRevision?: RoomSnapshot['wallRevision']): Promise<RoomSave>

@@ -1,8 +1,9 @@
 import { readExitLayer } from '../../shared/maker/topWalls'
 import { validTileSize } from '../../shared/maker/kinds'
-import { isCollisionBox, isPropLight, propPoint, propSizeLabel, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
+import { isCollisionBox, isPropAnimation, isPropLight, propPoint, propSizeLabel, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
 import { parseEffect, readSheet } from '../../shared/playAssets'
 import { isItemHold, isWeaponPoseSet } from '../../shared/weapon'
+import { isItemAnimation } from '../../shared/maker/itemAnimation'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
 import { parseProductionPalette } from './layout'
@@ -11,6 +12,7 @@ import { readImage } from './registrationOutput'
 
 const fields = (raw: Record<string, unknown>, keys: string[]) => Object.keys(raw).every(key => keys.includes(key))
 
+/** What aixel and the game merge by field. `animation` is compared apart, with its sheet (aixelKindImport.ts). */
 export function itemProduction(raw: Record<string, unknown>) {
   const { size, grip, poseSet, hold } = raw
   return { size, grip, ...(isItemHold(hold) && { hold }), ...(isRecord(poseSet) ? { poseSet: {
@@ -27,6 +29,15 @@ export function itemFits(raw: Record<string, unknown>, width: number, height: nu
   const png = readImage(poses, 'item.poses.png')
   return png.width === width * 4 && png.height === height
 }
+
+export function animationFits(animation: unknown, cellWidth: number, cellHeight: number, sheet: Buffer | null | undefined) {
+  if (!isItemAnimation(animation) || !sheet) return false
+  const { width, height } = readImage(sheet, animation.sheet)
+  return width <= 16384 && width === cellWidth * animation.frameCount && height === cellHeight
+}
+
+export const itemAnimationFits = (animation: unknown, size: number, sheet: Buffer | null | undefined) =>
+  animationFits(animation, size, size, sheet)
 
 export function propFits(raw: Record<string, unknown>, width: number, height: number) {
   const { footprint, tileSize, anchor, collision, light, exitFrame } = raw
@@ -93,16 +104,26 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
     } else if (madeFor !== undefined) {
       throw new Error('자세를 맞춘 캐릭터는 아이템 자세가 있을 때만 적으세요.')
     }
-    if (!fields(json, ['size', 'grip', 'poseSet', 'hold']) || !itemFits(json, width, height, inputs.get('item.poses.png'))) {
+    if (!fields(json, ['size', 'grip', 'poseSet', 'hold', 'animation']) || !itemFits(json, width, height, inputs.get('item.poses.png'))) {
       throw new Error('item.json의 크기, 잡는 점, 장착 기본값과 자세를 확인하세요.')
     }
+    const { animation } = json
+    if (animation !== undefined) {
+      const sheet = read('item.animation.png')
+      if (!isRecord(animation) || !fields(animation, ['sheet', 'frameCount', 'durations', 'loop']) ||
+          animation.sheet !== 'item.animation.png' || !itemAnimationFits(animation, width, sheet)) {
+        throw new Error('item.json의 움직임 컷 수, 시간, 반복과 item.animation.png의 크기를 확인하세요.')
+      }
+      inputs.set('item.animation.png', sheet)
+    }
     if (!palette && (json.grip !== null || poses !== undefined)) throw new Error('손에 드는 아이템 묶음에는 제작 팔레트가 필요합니다.')
-    const detail = '아이템 ' + width + '×' + height + (json.grip === null ? ' · 잡는 점 없음' : ' · 잡는 점 있음') + (target ? ' · 자세 4' : '')
+    const detail = '아이템 ' + width + '×' + height + (json.grip === null ? ' · 잡는 점 없음' : ' · 잡는 점 있음') + (target ? ' · 자세 4' : '') +
+      (isItemAnimation(animation) ? ` · 움직임 ${animation.frameCount}컷${animation.loop ? '' : ' · 한 번 재생'}` : '')
     return { ...base, kind, json, madeFor: target, detail }
   }
   if (madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
   if (kind === 'prop') {
-    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers', 'states']) ||
+    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers', 'states', 'animation']) ||
         !propFits(json, width, height) || readExitFrameFields(json) === null || readExitLayer(json) === null ||
         json.layers !== undefined && (json.layers !== 1 || json.exitFrame !== undefined)) {
       throw new Error('prop.json의 칸 크기, 기준점, 충돌 영역과 빛을 확인하세요.')
@@ -116,9 +137,20 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
       if (size.width !== width || size.height !== height) throw new Error(`${file}의 크기가 prop.png와 다릅니다.`)
       inputs.set(file, bytes)
     }
+    const { animation } = json
+    if (animation !== undefined) {
+      if (json.layers !== undefined || json.exitFrame !== undefined) throw new Error('늘 움직이는 소품과 문틀에는 성공 연출을 둘 수 없습니다.')
+      const sheet = read('prop.animation.png')
+      if (!isRecord(animation) || !fields(animation, ['sheet', 'frameCount', 'durations', 'loop']) ||
+          animation.sheet !== 'prop.animation.png' || !isPropAnimation(animation) || !animationFits(animation, width, height, sheet)) {
+        throw new Error('prop.json의 성공 연출 컷 수, 시간, 반복과 prop.animation.png의 크기를 확인하세요. 성공 연출은 한 번만 재생합니다.')
+      }
+      inputs.set('prop.animation.png', sheet)
+    }
     const layered = json.layers === 1
     if (layered) readPropLayers(width, height, read, inputs)
-    const detail = '소품 ' + (propPoint(json.footprint) ? propSizeLabel(json.footprint, [width, height]) : `그림 ${width}×${height}px`) + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '') + (states.length ? ` · 상태 그림 ${states.length}` : '')
+    const detail = '소품 ' + (propPoint(json.footprint) ? propSizeLabel(json.footprint, [width, height]) : `그림 ${width}×${height}px`) + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '') + (states.length ? ` · 상태 그림 ${states.length}` : '') +
+      (isPropAnimation(animation) ? ` · 성공 연출 ${animation.frameCount}컷` : '')
     return { ...base, kind, json, detail }
   }
   const problems: string[] = []

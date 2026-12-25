@@ -3,6 +3,8 @@ import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { LIVE_ARGS } from '../../shared/liveGame'
+import { isGodotEditorOpen } from '../gym/projectFile'
+import { hasNewSound, markStaleRoomImports, roomSceneHasStaleImport } from './godotRoomImports'
 import { gameWindowArgs } from './gameWindow'
 
 const roomPreviews = new Map<string, ChildProcess>()
@@ -12,8 +14,7 @@ export const openGamePid = (gamePath: string): number | undefined => roomPreview
 /** Run a saved room scene and replace the preview this app last started for the game. */
 export function playGodotScene(executable: string, gamePath: string, scene: string, onWaiting?: ImportWaitNotice, onClosed?: () => void): Promise<void> {
   const key = gameKey(gamePath)
-  // A new game has no .godot yet: without the first import the gym autoload cannot find GymJudge and GymItem.
-  return launchAfterImports(key, importForRun(executable, gamePath, key), () => {
+  const launch = () => {
     const child = spawn(executable, ['--path', gamePath, ...gameWindowArgs(gamePath), '--scene', scene, ...LIVE_ARGS], { stdio: 'ignore', detached: true })
     return new Promise<void>((resolve, reject) => {
       child.once('spawn', () => {
@@ -30,6 +31,16 @@ export function playGodotScene(executable: string, gamePath: string, scene: stri
       })
       child.once('error', reject)
     })
+  }
+  // A new game has no .godot yet: without the first import the gym autoload cannot find GymJudge and GymItem.
+  return launchAfterImports(key, importForRun(executable, gamePath, key), () => {
+    if (!scheduleRoomGodotReimport(executable, gamePath, [scene])) return launch()
+    return launchAfterImports(key, pendingImport(key), () => {
+      if (roomSceneHasStaleImport(gamePath, scene)) {
+        throw new Error('Godot이 방의 새 그림을 아직 가져오지 못했습니다. Godot 편집기에서 이 게임의 가져오기를 마친 뒤 다시 눌러 주세요.')
+      }
+      return launch()
+    }, { onWaiting })
   }, { onWaiting })
 }
 
@@ -122,7 +133,7 @@ function spawnHeadless(opts: HeadlessGodotOptions, started: number, timeoutMs: n
 
 const IMPORT_TIMEOUT_MS = 120_000
 const importing = new Map<string, Promise<HeadlessGodotResult>>()
-type Refresh = { requested: boolean; done: Promise<void> }
+type Refresh = { requested: boolean; prepare: (() => void)[]; done: Promise<void> }
 const refreshing = new Map<string, Refresh>()
 const editors = new Map<string, number>()
 type ImportWaitNotice = (waiting: boolean) => void
@@ -181,20 +192,23 @@ export function reimportGodot(executable: string, gamePath: string): Promise<Hea
 
 /** Refresh after installing pictures. Saves during the scan need one more pass before consumers start. */
 export function scheduleGodotReimport(executable: string, gamePath: string, editorOpen: () => boolean,
-  onFailure: (error: unknown) => void): void {
+  onFailure: (error: unknown) => void, prepare?: () => void): void {
   const key = gameKey(gamePath)
   if (editors.has(key)) return
   const active = refreshing.get(key)
   if (active) {
     active.requested = true
+    if (prepare) active.prepare.push(prepare)
     return
   }
   const refresh: Refresh = {
     requested: true,
+    prepare: prepare ? [prepare] : [],
     done: setImmediate().then(async () => {
       await importing.get(key)
       while (refresh.requested && !editors.has(key) && !editorOpen()) {
         refresh.requested = false
+        for (const prepare of refresh.prepare.splice(0)) prepare()
         const result = await reimportGodot(executable, gamePath)
         if (result.timedOut || result.code !== 0 || /(?:^|\n)ERROR: Error importing\b/.test(result.combinedTail)) {
           onFailure(result.spawnError ?? result.combinedTail)
@@ -203,6 +217,15 @@ export function scheduleGodotReimport(executable: string, gamePath: string, edit
     }).catch(onFailure).finally(() => { refreshing.delete(key) })
   }
   refreshing.set(key, refresh)
+}
+
+/** Reuse the asset import queue when a published or playable room still has older imported textures, or the game a new sound. */
+export function scheduleRoomGodotReimport(executable: string, gamePath: string, scenes: readonly string[]): boolean {
+  if (!hasNewSound(gamePath) && !scenes.some(scene => roomSceneHasStaleImport(gamePath, scene))) return false
+  scheduleGodotReimport(executable, gamePath, () => isGodotEditorOpen(gamePath), error => {
+    console.warn('방 그림과 소리 Godot 가져오기 실패', gamePath, error)
+  }, () => markStaleRoomImports(gamePath, scenes))
+  return true
 }
 
 /** Wait for the game's current import, or import it for the first time when `.godot` is missing. */

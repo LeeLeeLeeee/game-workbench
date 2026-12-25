@@ -5,6 +5,7 @@ import { PNG } from 'pngjs'
 import { installedAixel } from '../aixel/library'
 import { isDirectionId } from '../../shared/animation'
 import { readDirections } from '../assets/layout'
+import { readPropAnimation } from '../assets/propAnimation'
 import { characterMotionsForPlay } from '../characterMotions'
 import { characterSettingsOf } from '../characterSettings'
 import { gameConnection, idleMotion } from '../../shared/motionUse'
@@ -22,6 +23,8 @@ import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparen
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { hasMotionPicture, isGroundY, readAssetInfo } from '../assets/layout'
 import { readPropLayers } from '../assets/propLayers'
+import { itemAnimationFits } from '../assets/aixelKindBundle'
+import { isItemAnimation } from '../../shared/maker/itemAnimation'
 import { registeredAsset, registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
@@ -140,7 +143,7 @@ function resourceFiles(game: string) {
 }
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls'>>, unusedTilesets: readonly string[], includePropLayers = false) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls' | 'goal'>>, unusedTilesets: readonly string[], includePropLayers = false) {
   const store = createMakeStore(game)
   const candidates = registeredNames(game)
   const names = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name), ...candidates])
@@ -331,6 +334,8 @@ export function roomResources(game: string, settings: MapSettings,
           // Without a readable registration, the picture is still available as an ordinary prop.
         }
       }
+      const goalMotion = includePropLayers && installed && readPropAnimation(meta, width, height, (path) => readFileSync(file(from, path)))
+      if (goalMotion) props[name].goalMotion = goalMotion
       if (includePropLayers && installed && meta.layers === PROP_LAYER_API && meta.exitFrame === undefined) {
         try {
           props[name].layers = readPropLayers(width, height, (path) => readFileSync(file(from, path)))
@@ -410,6 +415,21 @@ export function roomResources(game: string, settings: MapSettings,
       const image = png(from, `${name}.png`)
       items[name] = { image: pixels(image), anchor: [Math.floor(image.width / 2), image.height], file: join(from, `${name}.png`),
         displayName: readAssetInfo(dirname(file(from, 'item.json'))).displayName }
+      if (includePropLayers) {
+        try {
+          const meta = readJsonOptional(file(from, 'item.json'))
+          const animation = isRecord(meta) ? meta.animation : undefined
+          if (isItemAnimation(animation)) {
+            const bytes = readFileSync(file(from, animation.sheet))
+            if (image.width === image.height && itemAnimationFits(animation, image.width, bytes)) {
+              items[name].layers = [{ sheet: pixels(PNG.sync.read(bytes)), cellWidth: image.width, cellHeight: image.height,
+                columns: animation.frameCount, durations: animation.durations, x: 0, y: 0, blend: 'normal', ...(!animation.loop && { once: true as const }) }]
+            }
+          }
+        } catch {
+          // Keep the icon when the cuts are missing or invalid, as in Godot.
+        }
+      }
     } catch {
       if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)
     }

@@ -404,6 +404,7 @@ func _ready() -> void:
 		info_label.text = "\n".join(room.problems)
 		return
 	RoomMusic.enter(self, data.get("music"))
+	RoomMusic.enter(self, data.get("ambience"), RoomMusic.AMBIENCE)
 	spawns = RoomSpawns.new()
 	spawns.name = "RoomSpawns"
 	add_child(spawns)
@@ -503,6 +504,8 @@ func _ready() -> void:
 		ending.name = "RoomEnd"
 		add_child(ending)
 		ending.setup(self, screen_layout)
+		ending.set_goal(data.get("goal"))
+		room.problems.append_array(ending.problems)
 	controls = UiLook.shown(_keys_line())
 	var lines: Array[String] = []
 	if not controls.is_empty():

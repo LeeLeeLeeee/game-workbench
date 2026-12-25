@@ -625,3 +625,27 @@ test('W201: 달려 보면서 속도 화살표를 끌고, 그림에 맞는 자리
   await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
   await expect(stage().getByText(/그림에 맞는 자리/)).toHaveCount(0)
 })
+
+test('W216: 적의 몸을 눌러 닿으면 다치게 하고, 옛 애드온이면 알린다', async () => {
+  character('dust', '먼지', 'enemy', 28, { 기준그림: 1 }, [70, 60, 90])
+  await launch()
+  await open('먼지')
+  const body = stage().locator('.cs-body')
+  await body.click()
+  const touch = page.getByRole('button', { name: '닿으면 다치게 하기', exact: true })
+  await expect(touch).toHaveAttribute('aria-pressed', 'false')
+  await touch.click()
+  await expect.poll(() => saved('dust')).toEqual({ touch: true })
+  await expect(body).toHaveAccessibleName(/닿으면 다침/)
+  await expect(stage().getByText(/닿으면 다치는 적을 게임에서 쓰려면 .*실행 애드온 필요/)).toBeVisible()
+  await button('되돌리기').click()
+  await expect.poll(() => saved('dust')).toBeUndefined()
+  await expect(stage().getByText(/닿으면 다치는 적을/)).toHaveCount(0)
+
+  // The hero has nothing of the kind.
+  await button('뒤로').or(stage().getByRole('button', { name: /에셋/ })).first().click()
+  await page.getByText('사냥꾼', { exact: true }).first().click()
+  await stage().locator('.cs-body').click()
+  await expect(page.getByRole('button', { name: '발밑 그림자', exact: true })).toBeVisible()
+  await expect(touch).toHaveCount(0)
+})

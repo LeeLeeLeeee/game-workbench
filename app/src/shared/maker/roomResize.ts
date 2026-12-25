@@ -1,4 +1,4 @@
-import { baseWalkTerrain, mapCanvas, mapCellKey, writeMapOutput, type MapPass } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, writeMapOutput, type MapPass, type RoomGoal } from './map'
 import { stairDelta } from './roomHeight'
 import type { Point } from './projection'
 import type { RoomPlacement } from './room'
@@ -15,7 +15,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-export type RoomRemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '모닥불' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+export type RoomRemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '모닥불' | '목표' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -238,14 +238,27 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) propsKept.push(`${propName(entry.name)} (${x}, ${y})`)
     return anchorStays ? [{ ...entry, x, y }] : []
   })
-  const { rest: savedRest, terrainDetailEdits, ...kept } = room
+  const { rest: savedRest, goal: savedGoal, terrainDetailEdits, ...kept } = room
   const moveDetail = <T extends { at: Point }>(entries: readonly T[] = []) =>
     entries.filter(({ at }) => keeps(at)).map(entry => ({ ...entry, at: move(entry.at) }))
   const hidden = moveDetail(terrainDetailEdits?.hidden)
   const pinned = moveDetail(terrainDetailEdits?.pinned)
   const rest = savedRest && pixels(savedRest, '모닥불')
+  // What is left of the place to reach: cells put in the middle of it widen it.
+  function movedGoal(goal: RoomGoal): RoomGoal | undefined {
+    const [x, y, width, height] = goal.area
+    const along = (start: number, length: number, axis: typeof horizontal) =>
+      Array.from({ length }, (_, i) => start + i).filter(axis.keeps).map(axis.move)
+    const columns = along(x, width, horizontal), rows = along(y, height, vertical)
+    if (!columns.length || !rows.length) {
+      remove('목표', [x, y], '도착 범위')
+      return undefined
+    }
+    return { ...goal, area: [columns[0], rows[0], columns[columns.length - 1] - columns[0] + 1, rows[rows.length - 1] - rows[0] + 1] }
+  }
+  const goal = savedGoal && movedGoal(savedGoal)
   const next = {
-    ...kept, ...(rest && { rest }),
+    ...kept, ...(rest && { rest }), ...(goal && { goal }),
     ...((hidden.length || pinned.length) && { terrainDetailEdits: { hidden, pinned } }), size, passCheck: 'needed' as const,
     resizeChanges: withChange(room.resizeChanges ?? [], change),
     ...(room.doodleApplied && { doodleApplied: { ...room.doodleApplied, pass: [], exits: [] } }),

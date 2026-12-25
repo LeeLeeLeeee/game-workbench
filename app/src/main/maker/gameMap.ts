@@ -440,7 +440,8 @@ function planDoor(ground: DoorGround, side: Side): { id: string } | { cell: Poin
   return cell && !taken && apart(cell) ? { cell } : null
 }
 
-type DoorPair = readonly [string, string]
+/** `opens`: how the door of the first room opens, set only on a door that has no such rule yet. */
+type DoorPair = readonly [string, string, MapExit['opens']?]
 /** A room about to be made. `layout` is given while it has no folder yet. */
 export interface AddedRoom { name: string; size: Point; at?: Point; layout?: RoomPlacement }
 
@@ -459,7 +460,7 @@ export function planAddedRooms(game: string, map: GameMap, added: readonly Added
 
   const layouts = new Map([...mapRooms(game), ...added.filter(({ layout }) => layout)].map(({ name, layout }) => [name, layout && structuredClone(layout)]))
   const reserved = new Map(map.rooms.map(({ name }) => [name, doors.some((pair) => pair.includes(name)) ? incomingRoomLinks(game, name).map(({ to }) => to) : []]))
-  const changes = new Map<string, { cell?: Point; id: string; link: RoomExitLink }[]>()
+  const changes = new Map<string, { cell?: Point; id: string; link: RoomExitLink; opens?: MapExit['opens'] }[]>()
   /** The side of `from` that faces `to`. */
   const facing = (from: string, to: string, first: boolean): Side => {
     if (!at[from] || !at[to]) return first ? 'right' : 'left'
@@ -470,7 +471,7 @@ export function planAddedRooms(game: string, map: GameMap, added: readonly Added
     if (layouts.get(from)?.view !== 'side' && Math.abs(y) > Math.abs(x)) return y < 0 ? 'top' : 'bottom'
     return x === 0 ? first ? 'right' : 'left' : x < 0 ? 'left' : 'right'
   }
-  const join = (a: string, b: string, anySide: boolean): boolean => {
+  const join = ([a, b, opens]: DoorPair, anySide: boolean): boolean => {
     const ends = [[a, b, true], [b, a, false]] as const
     const picked = ends.map(([from, to, first]) => {
       const ground = layouts.get(from)
@@ -488,12 +489,12 @@ export function planAddedRooms(game: string, map: GameMap, added: readonly Added
       const { ground, door } = picked[index]!
       const link = { room: to, exit: ids[1 - index] }
       addWay(ground.exits.find(({ id }) => id === ids[index])!, link)
-      changes.set(from, [...changes.get(from) ?? [], { ...('cell' in door && { cell: door.cell }), id: ids[index], link }])
+      changes.set(from, [...changes.get(from) ?? [], { ...('cell' in door && { cell: door.cell }), id: ids[index], link, ...(opens && index === 0 && { opens }) }])
     })
     return true
   }
   // Doors that fit on the sides facing each other come first; the rest take what is left.
-  const left = doors.filter(([a, b]) => !join(a, b, false)).filter(([a, b]) => !join(a, b, true))
+  const left = doors.filter((pair) => !join(pair, false)).filter((pair) => !join(pair, true))
   return { at, changes, left }
 }
 
@@ -509,9 +510,11 @@ export function addRoomsToMap(game: string, screen: Point, { made, start, doors 
   try {
     for (const [name, added] of changes) {
       const done = editMapRoom(game, name, (placement) => {
-        for (const { cell, id, link } of added) {
+        for (const { cell, id, link, opens } of added) {
           if (cell) placement.exits.push({ id, cell, ...(placement.view === 'side' && { tall: true as const }) })
-          addWay(doorOf(placement, id), { ...link, roomTitle: titleOf(link.room) })
+          const door = doorOf(placement, id)
+          addWay(door, { ...link, roomTitle: titleOf(link.room) })
+          if (opens) door.opens ??= opens
         }
       })
       if (done) written.push(done)

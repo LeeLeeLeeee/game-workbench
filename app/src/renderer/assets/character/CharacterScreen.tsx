@@ -58,6 +58,7 @@ const HELP: ScreenHelp = { topic: 'motion', items: [
   '왼쪽 무기를 몸에 끌어 놓으면 손에 듭니다. 손의 초록 점을 끌면 쥐는 자리를 컷마다 맞춥니다.',
   '적과 보스는 왼쪽 아이템을 발밑에 끌어 놓으면 쓰러질 때 떨어뜨립니다. 아이템 밑의 막대를 끌면 나올 확률이 바뀝니다.',
   '적과 보스는 오른쪽 목록의 캐릭터를 몸 옆에 끌어 놓아 손으로 붙입니다. 붙은 손은 따로 공격하고 체력은 몸과 함께 씁니다.',
+  '옆에서 보는 게임에서는 적의 몸을 눌러 「닿으면 다치게 하기」를 켤 수 있습니다. 주인공이 닿으면 체력이 1 줄고, 1초 동안은 다시 다치지 않습니다.',
   '흐린 값은 정하지 않은 값이며, 게임이 지금 쓰는 값입니다.'] }
 
 type Carried = { kind: 'skill' | 'motion' | 'weapon' | 'item' | 'part'; id: string }
@@ -881,9 +882,11 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const problem = save.problem || notice || skillsProblem
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
     '--half': `${standHalf}px`, '--fit-row': `${fit === null ? 0 : FIT_ROW}px` }
+  const touches = !hero && side && settings.touch === true
   const bodyPress = (node: Element): void => openPop(node, title, <>
     {act('발밑 그림자', () => save.commit((current) => rules.setFlag(current, 'shadow', !current.shadow)), settings.shadow === true)}
     {!hero && side && act('날기', () => save.commit((current) => rules.setFlag(current, 'fly', !current.fly)), settings.fly === true)}
+    {!hero && side && act('닿으면 다치게 하기', () => save.commit((current) => rules.setFlag(current, 'touch', !current.touch)), settings.touch === true)}
     {onRequestMotion && act('aixel에서 고치기', () => onRequestMotion(character.name, (picks[0].motion ?? character.motions[0]).name))}
     {act('그림 살피기', () => onInspect(null))}
   </>)
@@ -914,7 +917,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {goneDrop >= 0 && <div className="cs-notice" role="alert"><span>「{drops[goneDrop].item}」 아이템이 이 게임에 없습니다. 쓰러져도 나오지 않습니다.</span><Button onClick={() => save.commit((current) => rules.removeDrop(current, goneDrop))}>빼기</Button></div>}
     {goneHands.length > 0 && <div className="cs-notice" role="alert"><span>손으로 붙인 「{[...new Set(goneHands)].join('」, 「')}」 캐릭터가 이 게임에 없습니다. 게임에서는 그 손이 빠집니다.</span>
       <Button onClick={() => save.commit((current) => rules.removeHands(current, ({ character: name }) => goneHands.includes(name)))}>없는 손 떼기</Button></div>}
-    {(parts.length > 0 || cuts.any) && <PlayAddonUpdate gameId={gameId} features={[...parts.length > 0 ? ['bossHands' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
+    {(parts.length > 0 || cuts.any || touches) && <PlayAddonUpdate gameId={gameId} features={[...parts.length > 0 ? ['bossHands' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
     <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} data-jumping={trying || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {
@@ -976,7 +979,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             const body = world.current && (hero ? world.current.enemy : world.current.hero)
             if (body) body.x = body.home = Math.max(14, body.x + dx * cell / 2)
           })} />
-        <button type="button" className="cs-body cs-handle" aria-label={`${title}${settings.shadow ? ', 그림자 있음' : ''}${settings.fly && !hero ? ', 날기' : ''}`}
+        <button type="button" className="cs-body cs-handle" aria-label={`${title}${settings.shadow ? ', 그림자 있음' : ''}${settings.fly && !hero ? ', 날기' : ''}${settings.touch && !hero ? ', 닿으면 다침' : ''}`}
           onPointerDown={(event) => {
             const node = event.currentTarget, body = self()
             const from = body?.homeY ?? 0

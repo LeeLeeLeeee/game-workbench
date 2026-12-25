@@ -1,3 +1,4 @@
+import type { RoomGoal } from './map'
 import type { Point } from './projection'
 import { quarterViewCell, quarterViewSize, quarterMapCell, type QuarterTurn } from './quarterBoxWalls'
 import { roomPropFoot, type RoomPlacement, type RoomPropImage } from './room'
@@ -59,6 +60,12 @@ export function unturnPropFoot(room: RoomPlacement, foot: Point, r: QuarterTurn,
   return { cell, foot: [fx + foot[0] - tx, fy + foot[1] - ty] }
 }
 
+/** A rectangle of cells after each of its corners went through `cell`. */
+function turnedArea([x, y, width, height]: RoomGoal['area'], cell: (at: Point) => Point): RoomGoal['area'] {
+  const [a, b] = [cell([x, y]), cell([x + width - 1, y + height - 1])]
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]) + 1, Math.abs(a[1] - b[1]) + 1]
+}
+
 /** The parts of a turned room that do not follow its placements: grids and wall pieces. */
 export type TurnedGround = Pick<RoomPlacement, 'size' | 'walls' | 'wallPieces' | 'terrain' | 'pass' | 'passEdits'>
 
@@ -104,6 +111,7 @@ export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSe
     actors: room.actors.map((actor) => ({ ...actor, at: rounded(turnRoomPixel(room, actor.at, r)) })),
     ...(room.rest && { rest: rounded(turnRoomPixel(room, room.rest, r)) }),
     ...(room.items && { items: room.items.map((item) => ({ ...item, at: rounded(turnRoomPixel(room, item.at, r)) })) }),
+    ...(room.goal && { goal: { ...room.goal, area: turnedArea(room.goal.area, cell) } }),
     props: room.props.map((prop) => {
       const [cols, rows] = Object.hasOwn(props, prop.name) ? props[prop.name].footprint : [1, 1]
       const corners = [cell([prop.x, prop.y]), cell([prop.x + cols - 1, prop.y + rows - 1])]

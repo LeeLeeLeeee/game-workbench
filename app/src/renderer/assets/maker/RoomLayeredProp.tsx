@@ -55,7 +55,8 @@ function layerCut(layer: RoomPropLayer, left: number, top: number): RoomImage {
 
 export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHeight, clock, playing, x, y, at, zoom,
   opacity, lights, brightness, lighting }: {
-  index: number; layers: RoomPropLayer[]; fallback: RoomImage; sourceWidth: number; sourceHeight: number
+  /** The prop to find under the pointer by these pixels; an item is found by its icon. */
+  index?: number; layers: RoomPropLayer[]; fallback: RoomImage; sourceWidth: number; sourceHeight: number
   clock: EffectClock; playing: boolean; x: number; y: number; at: Point; zoom: number
   opacity: number; lights: readonly RoomLight[]; brightness: number; lighting: number
 }) {
@@ -85,7 +86,7 @@ export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHe
         ? document.createElement('canvas') : null)
     const draw = () => {
       const elapsed = clock.time()
-      const next = geometry.map(({ ends }) => propLayerFrame(ends, elapsed))
+      const next = geometry.map(({ ends, once }) => propLayerFrame(ends, elapsed, once))
       if (next.every((frame, i) => frame === frames[i])) return
       context.clearRect(0, 0, width, height)
       geometry.forEach((layer, i) => {
