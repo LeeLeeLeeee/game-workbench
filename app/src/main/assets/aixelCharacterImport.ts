@@ -3,9 +3,10 @@ import { mkdirSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type {
   AixelFileCompare, AixelGameValues, AixelImportApply,
-  AixelImportChoice, AixelImportPlan, AixelMotionPair
+  AixelImportChoice, AixelImportPlan, AixelMotionPair, AixelMotionUse
 } from '../../shared/aixelImport'
-import { CHARACTER_SETTINGS_FILE } from '../../shared/characterSettings'
+import { trailPartName } from '../../shared/aixelImport'
+import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile } from '../../shared/characterSettings'
 import { characterMotionsForPlay } from '../characterMotions'
 import { renamedCharacterMotions } from '../characterSettings'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
@@ -27,6 +28,11 @@ import {
   readAixelLayout, renameReactionMotions, sameHand, widenHand
 } from './aixelMerge'
 import { isGroundY, readDirections } from './layout'
+import {
+  compareTrailKinds, compareTrailPart, keepTrailPart, keptTrailNumber, setTrailNumber, TRAIL_PARTS, trailKindName, trailNumberText, trailPath, type TrailVersions
+} from './aixelTrail'
+import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
+import { trailWay } from '../../shared/characterStage'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
@@ -119,6 +125,18 @@ function pinnedRoomPictures(game: string, asset: string, read: (path: string) =>
   return uses
 }
 
+/** The character's own setting that moves it along its trail. */
+function trailUses(bytes: Buffer | null, character: string, trail: MovementTrail): AixelMotionUse[] {
+  if (!bytes) return []
+  try {
+    const all = readCharacterSettingsFile(JSON.parse(bytes.toString('utf8')))
+    return Object.hasOwn(all, character) && all[character].trail?.enabled ? [{ file: CHARACTER_SETTINGS_FILE, label: trailWay(trail) }] : []
+  } catch { return [] } // The game ignores a file it cannot read.
+}
+
+const trailSetChoice = 'file:trail-kinds'
+const trailSetText = (trail: MovementTrail | null) => trail?.kind === 'walk' ? '보행 몸통·윗다리·아랫다리 그림과 연결점' : '뱀의 머리·몸통·꼬리 그림과 연결점'
+
 const SHADOW_KEEP_REASON = '발밑 그림자가 있는 그림과 없는 그림을 섞을 수 없습니다.'
 
 function checkShadowReplacement(remaining: AixelFileCompare[], motions: AixelMotionPair[]) {
@@ -156,6 +174,9 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   if (prior) readAsset(REGISTRATION_MARKER)
   const baseFiles = previous?.installed ?? migrated?.gameFiles ?? new Map<string, string>()
   const oldBundle = previous?.oldBundle ?? migrated?.bundleFiles
+  // Pictures are compared with what aixel last sent, not with what the last import left in the game: an edit kept over any
+  // number of updates is still an edit. A character just moved in by migrate has the game's own files as its basis.
+  const pictureBasis = (path: string) => previous?.oldBundle?.get(path) ?? baseFiles.get(path) ?? null
   const oldMotions = prior?.motions ?? new Map<string, string>()
   const oldNames = new Map([...oldMotions].map(([name, id]) => [id, name]))
   const oldLayout = isRecord(previous?.oldLayout?.motions) ? previous.oldLayout.motions : undefined
@@ -169,6 +190,14 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const choices: AixelImportChoice[] = []
   const basis = new Map<string, Buffer>()
   const matched = new Set<string>()
+  const trails: TrailVersions | null = bundle.trail && { bundle: bundle.trail, game: readMovementTrail(current?.trail),
+    sent: previous?.oldTrail ?? null }
+  // The moving parts of the game when this bundle leaves them out: what aixel last sent of them, for the record.
+  let trailLeft: MovementTrail | null = null
+  // The game moves another way than the bundle: all three pictures come from one side.
+  let trailKinds: ReturnType<typeof compareTrailKinds> = null
+  const sendsModel = [...bundle.motions.values()].some(({ motion }) => isModel(motion))
+  const trailChoices = new Map<string, Pick<Extract<AixelImportChoice, { kind: 'file' }>, 'trail' | 'keepGameDisabledReason'>>()
   const skills = prior && !previous?.same ? readAixelSkills(game, gameAsset, read) : []
   // Per motion ID: where the game's frames land and what that does to the skills on the motion.
   const frameMoves = new Map<string, { mapping: ReturnType<typeof frameMapping>; skills: { path: string; frames: ReturnType<typeof lostSkillFrames> }[] }>()
@@ -180,10 +209,9 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const rooms = prior ? roomUsage(game, gameAsset, read) : { rooms: 0, placements: 0 }
 
   function file(path: string, oldPath: string, name: string | null, count: number | null, nextCount: number | null,
-    oldCount = count, managed = true) {
+    oldCount = count, managed = true, original = pictureBasis(oldPath)) {
     matched.add(path)
     matched.add(oldPath)
-    const original = baseFiles.get(oldPath) ?? null
     const local = readAsset(oldPath)
     const incoming = bundle.inputs.get(path)
     const localHash = fileHash(local)
@@ -231,7 +259,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const gameModel = isModel(local), bundleModel = isModel(next.motion)
       const mapping = frameMapping(count, after, oldCutIds, next.cutIds, local !== undefined && (gameModel || bundleModel))
       const before = oldName ? oldLayout?.[oldName] : undefined
-      const row = file(next.path, oldPath, oldName ?? name, count, after, frameCount(isRecord(before) ? before : undefined) ?? count)
+      const sentCount = oldName && pictureBasis(oldPath) !== baseFiles.get(oldPath) ? previous?.sentCutIds?.get(oldName)?.length : undefined
+      const row = file(next.path, oldPath, oldName ?? name, count, after, sentCount ?? frameCount(isRecord(before) ? before : undefined) ?? count)
       const pair: AixelMotionPair = {
         motionId: next.id, gameName: oldName ?? null, bundleName: name, gameFrames: count, bundleFrames: after,
         ...(gameDurations && { gameDurations }),
@@ -325,6 +354,33 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       motions.push({ motionId: null, state: 'game-only', gameName: name, bundleName: null,
         gameFrames: frameCount(motion), bundleFrames: null, frameMap: null })
     }
+    if (trails) {
+      const taken = Object.keys(current?.motions ?? {}).find(name => TRAIL_PARTS.some(part => trailPath(part) === name.toLowerCase() + '.png'))
+      if (taken) throw new Error('게임에 뱀이나 보행의 부위 그림과 이름이 같은 동작이 있습니다. 동작 이름을 바꾼 뒤 다시 가져오세요. ' + taken)
+      const rows = TRAIL_PARTS.map(part => file(trailPath(part), trailPath(part), null, null, null, null, true, oldBundle?.get(trailPath(part)) ?? null))
+      trailKinds = compareTrailKinds(rows, trails, readAsset)
+      if (trailKinds) {
+        const { state, kinds, keepGameDisabledReason } = trailKinds
+        for (const row of rows) row.state = state
+        if (state === 'both-changed') choices.push({ kind: 'file', id: trailSetChoice, path: trailPath('body'), motion: null, pixels: null,
+          related: [trailPath('head'), trailPath('tail')], trailKinds: kinds, ...(keepGameDisabledReason && { keepGameDisabledReason }) })
+      } else for (const [index, part] of TRAIL_PARTS.entries()) {
+        const row = rows[index], { path } = row
+        const { state, pointsDiffer, keepGameDisabledReason } = compareTrailPart(row, part, trails, readAsset(path))
+        row.state = state
+        trailChoices.set(path, { trail: { part, pointsDiffer, kind: trails.bundle.kind }, ...(keepGameDisabledReason && { keepGameDisabledReason }) })
+      }
+    } else if (previous?.oldTrail) {
+      const rows = TRAIL_PARTS.map(part => file(trailPath(part), trailPath(part), null, null, null, null, true, oldBundle?.get(trailPath(part)) ?? null))
+      if (current?.trail !== undefined || rows.some(row => row.game !== null)) trailLeft = previous.oldTrail
+      // aixel never sends the trail with a 모형, so only a bundle of basic motions says that it was taken out.
+      if (sendsModel || previous.trailKept) for (const row of rows) row.state = comparison(row.base, row.game, row.base)
+      else if (trailLeft) {
+        const left = readMovementTrail(current?.trail) ?? trailLeft
+        choices.push({ kind: 'removed-trail', id: 'removed-trail', uses: trailUses(read(CHARACTER_SETTINGS_FILE), gameAsset, left),
+          ...(left.kind === 'walk' && { walk: true }) })
+      }
+    }
     for (const path of bundle.inputs.keys()) {
       if (!matched.has(path)) file(path, path, null, null, null)
     }
@@ -348,10 +404,10 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       game: fileHash(readAsset('asset.json')), bundle: bundle.hashes['asset.json'], motion: null, images: null, pixels: null })
     for (const row of files) {
       const shadowChoice = shadowChanged && incomingSheets.has(row.path)
-      if (row.path !== 'asset.json' && (row.state === 'both-changed' || (shadowChoice && row.state === 'game-changed')) &&
+      if (row.path !== 'asset.json' && !(trailKinds && TRAIL_PARTS.some(part => trailPath(part) === row.path)) && (row.state === 'both-changed' || (shadowChoice && row.state === 'game-changed')) &&
           !choices.some(choice => choice.kind === 'lost-frames' && choice.gameName === row.motion)) {
         choices.push({ kind: 'file', id: 'file:' + row.path, path: row.path, motion: row.motion, pixels: row.pixels,
-          ...(shadowChoice ? shadowKeep : {}) })
+          ...(shadowChoice ? shadowKeep : {}), ...trailChoices.get(row.path) })
       }
     }
   }
@@ -463,6 +519,10 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   if (camera && bundle.targetCamera && bundle.targetCamera !== camera) {
     notes.push(`보낸 뒤 게임의 시점이 바뀌었습니다 (${viewLabel(bundle.targetCamera)} → ${viewLabel(camera)}).`)
   }
+  if (bundle.trail && camera && camera !== 'top-down') notes.push(`「${trailWay(bundle.trail)}」는 탑다운 게임에서만 움직입니다. 이 게임(${viewLabel(camera)})에서는 기본 동작을 씁니다.`)
+  if (trailKinds && trails?.game && trailKinds.state !== 'game-changed' && trailUses(read(CHARACTER_SETTINGS_FILE), gameAsset, trails.game).length) {
+    notes.push(`게임에서 「${trailWay(trails.game)}」를 켜 두었습니다. aixel 묶음을 가져오면 「${trailWay(trails.bundle)}」로 바뀝니다. 가져온 뒤 캐릭터 화면에서 맞는 범위를 확인하세요.`)
+  }
   if (bundle.targetProfile && !prior && !Number.isInteger(size.gameScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   if (motions.some(pair => pair.gameName && pair.bundleName && pair.gameName !== pair.bundleName)) read(CHARACTER_SETTINGS_FILE)
   const plan = {
@@ -479,6 +539,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }),
       gameConnection: gameConnection(gameMotions, bundle.directions, motionNames, camera === 'side'),
       ...(!prior && heightGroundY !== undefined ? { bodyHeight: height } : {}),
+      ...(bundle.trail ? { trail: { kind: bundle.trail.kind, count: bundle.trail.count, ...(bundle.trail.kind === 'walk' && { stride: bundle.trail.stride }), parts: TRAIL_PARTS.map(part => ({ part,
+        picture: { path: join(folder, trailPath(part)), frameWidth: 0, frameHeight: 0, frameCount: 1 } })) } } : {}),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(shadowChanged && !previous?.same ? { shadowChange: bundle.bakedShadow
@@ -495,7 +557,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')),
     profileHash, motionNames, checks, plan }))
   return { plan: { ...plan, planHash }, previous, migrated, current, previousHand, dir, maker, asset, gameAsset, bundle,
-    checks, settingsHash, read, readAsset, basis, frameMoves, skills, camera, motionNames, shadowChanged }
+    checks, settingsHash, read, readAsset, basis, frameMoves, skills, camera, motionNames, shadowChanged, trails, trailKinds, trailLeft, sendsModel }
 }
 
 type ImportContext = ReturnType<typeof buildCharacterPlan>
@@ -524,7 +586,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   const motionRefs: Record<string, { motionId: string }> = Object.create(null)
   // The cut IDs of the sheets the game now has: a kept game sheet keeps the IDs it was installed with.
   const cutIds: Record<string, string[]> = Object.create(null)
-  // What aixel last sent for a 모형 this bundle leaves out, so its picture is still compared with it later.
+  // What aixel last sent for a 모형 or a snake this bundle leaves out, so its picture is still compared with it later.
   const modelFiles: Record<string, string> = {}
   const modelHands: Record<string, unknown> = {}
   const keepCuts = (from: string, to: string) => {
@@ -704,8 +766,35 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     if (isGroundY(groundY, height)) updated.directionGroundY = groundY
     layout.motions[name] = updated
   }
+  const { trails, trailKinds, trailLeft } = context
+  const keepsTrail = trailKinds !== null && (trailKinds.state === 'game-changed' || answers[trailSetChoice]?.pick === 'keep-game')
+  const trail = trails && structuredClone(keepsTrail ? trails.game! : trails.bundle)
+  if (trails?.game && trail && !trailKinds) {
+    const number = keptTrailNumber(trails), before = trailNumberText(trails.game)
+    if (number === null) received.push(trailNumberText(trails.game, trail))
+    else {
+      if (before !== trailNumberText(trail)) kept.push(before)
+      setTrailNumber(trail, number)
+    }
+  }
+  if (trails?.game && trailKinds) {
+    if (keepsTrail) kept.push(`게임의 ${trailKindName(trails.game)} 그림과 연결점`)
+    else received.push(`${trailKindName(trails.game)} → ${trailKindName(trails.bundle)} (그림 세 장과 연결점)`)
+  }
   for (const row of plan.files) {
     if (!bundle.inputs.has(row.path) || row.motion !== null) continue
+    const part = trail && TRAIL_PARTS.find(part => trailPath(part) === row.path)
+    if (part) {
+      if (trailKinds) {
+        install(row.path, keepsTrail ? readAsset(row.path) : bundle.inputs.get(row.path)!)
+        continue
+      }
+      const local = row.state === 'unchanged' || row.state === 'game-changed' || answers['file:' + row.path]?.pick === 'keep-game'
+      if (local) keepTrailPart(trail, trails!.game!, part)
+      install(row.path, local ? readAsset(row.path) : bundle.inputs.get(row.path)!)
+      if (row.state !== 'unchanged') (local ? kept : received).push(trailPartName(trail.kind, part) + ' 그림과 연결점')
+      continue
+    }
     const picture = bundle.directionPictures.get(row.path)
     const keepPicture = picture ? keepDirectionPicture(row, row.path) :
       row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle
@@ -727,6 +816,20 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       kept.push(choice.gameName + ' 방향 그림을 남겼습니다.')
     }
   }
+  if (trail) layout.trail = trail
+  if (answers['removed-trail']?.pick === 'delete') {
+    delete layout.trail
+    for (const part of TRAIL_PARTS) add(trailPath(part), null)
+    received.push(trailSetText(readMovementTrail(current?.trail) ?? trailLeft) + '을 지웠습니다.')
+  } else if (trailLeft) {
+    kept.push(trailSetText(readMovementTrail(current?.trail) ?? trailLeft))
+    for (const part of TRAIL_PARTS) {
+      const path = trailPath(part), sent = previous?.oldBundle?.get(path)
+      install(path, readAsset(path))
+      if (sent) modelFiles[path] = sent
+    }
+  }
+  const sentTrail = bundle.trail ?? (answers['removed-trail']?.pick === 'delete' ? null : trailLeft)
   // A direction kept on an earlier import is now game-owned and remains available in the same direction set.
   for (const direction of priorDirections?.drawn ?? []) {
     const name = directionName(direction)
@@ -765,6 +868,11 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const path = picturePath(maker, hash)
     if (!read(path)) add(path, bytes, true)
   }
+  // The next update is compared with these, also where the game keeps its own picture.
+  for (const [path, bytes] of bundle.inputs) {
+    const sent = picturePath(maker, sha256(bytes))
+    if (path.toLowerCase().endsWith('.png') && !read(sent)) add(sent, bytes, true)
+  }
   if (current) kept.push('게임에서 정한 표시 이름, 역할, 크기와 방 배치')
   if (plan.motions.some(pair => pair.state === 'game-only')) kept.push('게임에서 만든 동작')
   if (plan.files.some(file => file.state === 'game-owned')) kept.push('짝 그림과 게임 전용 파일')
@@ -784,6 +892,9 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     files, aixelMotions: motionRefs, aixelLayout: layout, aixelBundleFiles: { ...modelFiles, ...bundle.hashes }, assetJsonFields: [],
     aixelBundleHands: { ...modelHands, ...Object.fromEntries([...bundle.motions].map(([name, { motion }]) => [name, motion.hand ?? null])) },
     ...(previous?.record.aixelMigration || migrated ? { aixelMigration: true as const } : {}),
+    ...(sentTrail ? { aixelBundleTrail: sentTrail } : {}),
+    // The person chose to keep it, so another bundle without it does not ask again.
+    ...(sentTrail && !bundle.trail && (previous?.trailKept || !context.sendsModel) ? { aixelTrailKept: true } : {}),
     ...(bundle.cutIds ? { aixelBundleCutIds: bundle.cutIds } : {}),
     ...(Object.keys(cutIds).length ? { aixelCutIds: cutIds } : {}),
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(file => file.gamePath).map(file => [file.path, fileHash(file.bytes)])),

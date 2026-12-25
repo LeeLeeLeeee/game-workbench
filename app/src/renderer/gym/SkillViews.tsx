@@ -126,7 +126,8 @@ function CaseReplay({ gameId, selection, attacker, target, targetName, sheets }:
 }
 
 /** Godot에서 맞는지 검사: saved expectations and native results use the same case definitions. */
-export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat, primary, characters = [], saved = true, onOpenExperiment, onPreparation }: ViewProps & {
+export function GodotView({ gameId, bundle, attacker, target: stageTarget, motionTarget, targetName, scene, sheets, ready, onOpenSettings, onCombat, primary, characters = [], saved = true, onOpenExperiment, onPreparation }: ViewProps & {
+  motionTarget?: CharacterView
   characters?: CharacterRow[]; saved?: boolean; onOpenExperiment?: (experiment: string, attempt: string | null) => void
   onPreparation?: (shown: boolean) => void
   /**
@@ -141,6 +142,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
   const [requestedVenue, setRequestedVenue] = useState<'workbench' | 'game'>('workbench')
   const gameAllowed = bundle.skill.version === 2
   const venue = gameAllowed ? requestedVenue : 'workbench'
+  const target = venue === 'game' && motionTarget ? motionTarget : stageTarget
   const needsSetup = venue === 'game' && !connection?.ready
   const showsPreparation = venue === 'game' && !!connection && !connectionData?.error
   useEffect(() => {
@@ -195,7 +197,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     }
     const timer = setTimeout(prepare, 0)
     const unsubscribe = window.wb.onChanged((event) => {
-      if (event.gameId === gameId && ['settings', 'assets', 'effects', 'gym'].includes(event.scope)) prepare()
+      if (event.gameId === gameId && ['settings', 'characterSettings', 'maker', 'assets', 'effects', 'gym'].includes(event.scope)) prepare()
     })
     return () => { active = false; clearTimeout(timer); unsubscribe() }
   }, [gameId, inputKey, refresh, needsSetup])
@@ -301,6 +303,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
       <option value="game" disabled={!gameAllowed}>내 게임의 전투 장면</option>
     </select>
     {venue === 'game' && <span className="sk-meta">{connection?.scene}</span>}
+    {venue === 'game' && motionTarget && <span className="sk-meta">연결한 장면에서 정한 피격 범위를 씁니다. {motionTarget.trail?.kind === 'walk' ? '몸통' : '뱀의 머리'} 범위는 기본 장면에서 검사하세요.</span>}
     {!gameAllowed && <span id="combat-check-venue-guide" className="sk-meta">판정 스킬 저장 전</span>}
   </div>
   const preparation = venue === 'game' && <SkillGamePreparation gameId={gameId} connection={connection} error={connectionData?.error}

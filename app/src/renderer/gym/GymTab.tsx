@@ -77,7 +77,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, cha
     }, (e: unknown) => setProblem(errorText(e)))
   }
   if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
-    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onCharacter={character !== null && library.play?.id === initialPlay?.id ? () => onCharacter(character) : undefined} onNewSkill={onNewSkill} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onOpenExperiment={(id, attempt) => { setPage({ id, attempt, stage: null }); setMode('experiments') }} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
+    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onCharacter={character !== null && library.play?.id === initialPlay?.id ? () => onCharacter(character) : undefined} onShowCharacter={onCharacter} onNewSkill={onNewSkill} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onOpenExperiment={(id, attempt) => { setPage({ id, attempt, stage: null }); setMode('experiments') }} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
     <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage} justSavedMap={page.justSavedMap}
       onLogic={onLogic} onRequestMotion={onRequestMotion} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>

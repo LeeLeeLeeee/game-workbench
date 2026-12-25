@@ -277,6 +277,7 @@ func warn_shapes() -> Array:
 	return shapes
 
 func hurt_shapes(t: Dictionary) -> Array:
+	if t.has("hurtboxes"): return t.hurtboxes.map(func(b): return {"id":b.id,"shape":rect(b.box, vec(t), t.facing)})
 	var reaction = t.get("reactions", rules.get("reactions", {})).get(t.get("reaction", ""))
 	var motion = reaction if reaction else t.get("motion", rules.get("idle"))
 	var source: Array

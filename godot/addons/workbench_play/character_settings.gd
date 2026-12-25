@@ -14,6 +14,10 @@ const MAX_PHASES := 2
 const MAX_DROPS := 8
 const MAX_PARTS := 4
 const MAX_PART_AT := 2000
+const MIN_TRAIL := 3
+const MAX_TRAIL := 15
+const MAX_TRAIL_BOX := 512
+const MAX_STRIDE := 256
 ## What a jump's values may be (src/shared/jump.ts JUMP_LIMITS): lowest, highest and step.
 const JUMP := {"cells": [0.5, 10, 0.25], "riseMs": [100, 1000, 10], "lateMs": [10, 300, 10], "earlyMs": [10, 300, 10], "lowCells": [0.5, 10, 0.25]}
 
@@ -72,6 +76,9 @@ static func read(raw: Variant) -> Dictionary:
 	var jump := _jump(raw.get("jump"))
 	if not jump.is_empty():
 		result.jump = jump
+	var trail := _trail(raw.get("trail"))
+	if not trail.is_empty():
+		result.trail = trail
 	for key: String in ["shadow", "fly", "touch"]:
 		if raw.get(key) is bool and raw[key]:
 			result[key] = true
@@ -188,6 +195,31 @@ static func _parts(raw: Variant) -> Variant:
 		if item.has("facing"):
 			part.facing = "left"
 		result.append(part)
+	return result
+
+## Whether it goes as a snake (snake_trail.gd) or on legs (walk_trail.gd), how many body pieces the snake has, how long a
+## step of the legs is, and where the head or the body can be hit: left, top, right and bottom from its middle, in px of
+## its picture. {} when anything in it is wrong.
+static func _trail(raw: Variant) -> Dictionary:
+	if not raw is Dictionary or not raw.get("enabled") is bool:
+		return {}
+	var result := {"enabled": raw.enabled}
+	if raw.has("count"):
+		if not _whole(raw.count, MIN_TRAIL, MAX_TRAIL):
+			return {}
+		result.count = int(raw.count)
+	if raw.has("stride"):
+		if not _whole(raw.stride, 1, MAX_STRIDE):
+			return {}
+		result.stride = int(raw.stride)
+	for key in ["box", "walkBox"]:
+		if not raw.has(key):
+			continue
+		var box: Variant = raw[key]
+		if not box is Array or box.size() != 4 or not box.all(func(value: Variant) -> bool: return _whole(value, -MAX_TRAIL_BOX, MAX_TRAIL_BOX)) \
+				or box[0] >= box[2] or box[1] >= box[3]:
+			return {}
+		result[key] = box.map(func(value: Variant) -> int: return int(value))
 	return result
 
 static func _jump(raw: Variant) -> Dictionary:

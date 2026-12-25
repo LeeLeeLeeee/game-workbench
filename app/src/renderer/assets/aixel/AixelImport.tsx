@@ -6,7 +6,7 @@ import type {
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
 import { findMotionFor, MOTION_USE_LABEL, motionUse } from '../../motionUse'
-import { aixelBundleLabel, usesAixelRoomFormat } from '../../../shared/aixelImport'
+import { aixelBundleLabel, TRAIL_KIND_LABEL, TRAIL_PART_LABEL, trailPartName, usesAixelRoomFormat, WALK_PART_LABEL } from '../../../shared/aixelImport'
 import { fitBodyBoxes } from '../../../shared/bodyBox'
 import type { FrameBox } from '../../../shared/combat'
 import { errorText } from '../../input'
@@ -404,6 +404,13 @@ function Option({ title, body, on, onPick, disabled }: { title: string; body: st
   </button>
 }
 
+/** The head and tail slots under a body that moves another way: a snake's head beside a walker's thigh. */
+function trailSlotLabel({ game, bundle }: NonNullable<Extract<AixelImportChoice, { kind: 'file' }>['trailKinds']>, index: number) {
+  const part = index === 0 ? 'head' : 'tail'
+  const name = (kind: typeof game) => (kind === 'walk' ? WALK_PART_LABEL : TRAIL_PART_LABEL)[part]
+  return `${name(game)} → ${name(bundle)}`
+}
+
 function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
   gameId: string; plan: AixelImportPlan; choice: Extract<AixelImportChoice, { kind: 'file' }>
   answer: AixelImportAnswer | undefined; onAnswer: (a: AixelImportAnswer) => void
@@ -416,18 +423,22 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
   const wallSet = choice.wallSet
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
   const itemRemove = !!choice.itemAnimation && !file?.bundle
-  const label = choice.propLayers ? choice.propLayers.states ? '소품 그림과 상태 그림' : '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림'
+  const kinds = choice.trailKinds
+  const label = kinds ? '몸통과 움직임 부위' : choice.trail ? trailPartName(choice.trail.kind, choice.trail.part) : choice.propLayers ? choice.propLayers.states ? '소품 그림과 상태 그림' : '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림'
     : tileMotion ? '타일 그림과 물결' : choice.itemAnimation ? plan.kind === 'prop' ? '소품의 성공 연출' : '아이템 움직임' : wallSet ? '벽 규격과 그림' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? choiceMotionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
   const message = wallSet ? '게임에서 수정 · aixel 묶음의 벽 규격 변경' : choice.propLayers?.firstCutEdited ? choice.propLayers.states ? '게임에서 소품 그림 수정' : '게임에서 첫 컷 수정'
     : tileMotion?.picturesEdited ? '게임에서 타일 그림 수정'
     : remove ? 'aixel 묶음에 변형 그림 없음'
     : itemRemove ? plan.kind === 'prop' ? 'aixel 묶음에 성공 연출 없음' : 'aixel 묶음에 움직임 없음'
-    : file?.state === 'game-changed' ? '게임에서 수정' : '양쪽 모두 변경'
+    : kinds ? `게임은 ${TRAIL_KIND_LABEL[kinds.game]} · aixel 묶음은 ${TRAIL_KIND_LABEL[kinds.bundle]}`
+    : choice.trail && choice.keepGameDisabledReason ? '게임 쪽 그림 사용 불가' : file?.state === 'game-changed' ? '게임에서 수정' : '양쪽 모두 변경'
   const nextLabel = remove ? '변형 그림 지우기' : itemRemove ? plan.kind === 'prop' ? '성공 연출 지우기' : '움직임 지우기' : 'aixel 묶음으로 바꾸기'
-  const keepBody = wallSet ? '게임의 벽 규격과 손수정 그림을 함께 유지합니다.' : tileMotion?.bundleMoves ? 'aixel 묶음의 물결 움직임은 가져오지 않습니다.'
+  const keepBody = kinds ? `게임의 ${TRAIL_KIND_LABEL[kinds.game]} 그림 세 장과 연결점을 함께 유지합니다.` : choice.trail ? '게임의 그림과 연결점을 함께 유지합니다.' : wallSet ? '게임의 벽 규격과 손수정 그림을 함께 유지합니다.' : tileMotion?.bundleMoves ? 'aixel 묶음의 물결 움직임은 가져오지 않습니다.'
     : remove ? '변형 그림을 남기려면 게임의 타일셋 정보도 유지해야 합니다.' : ''
   const pixelsChanged = !!choice.pixels?.game && `고친 픽셀 ${choice.pixels.game}개 덮음`
-  const nextBody = choice.propLayers ? [
+  const nextBody = kinds ? `게임에서 고친 내용이 덮이고, 그림 세 장과 연결점이 모두 ${TRAIL_KIND_LABEL[kinds.bundle]}으로 바뀝니다.`
+    : choice.trail ? [pixelsChanged, choice.trail.pointsDiffer && (choice.trail.kind === 'walk' && choice.trail.part === 'body' ? '다리 위치 바뀜' : '연결점 바뀜')].filter(Boolean).join(' · ') || '게임에서 고친 내용이 덮입니다.'
+    : choice.propLayers ? [
     choice.propLayers.metadataChanged && '소품 정보 바뀜',
     choice.propLayers.deletedLayers > 0 && `레이어 ${choice.propLayers.deletedLayers}개 지움`,
     choice.propLayers.animation && `성공 연출 ${choice.propLayers.animation === 'removed' ? '지움' : '바뀜'}`,
@@ -445,14 +456,14 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
       : itemRemove ? plan.kind === 'prop' ? '게임에서 고친 성공 연출을 지우고 정지 그림만 남깁니다.' : '게임에서 고친 움직임을 지우고 아이콘만 보입니다.'
         : choice.pixels && !wallPair ? `게임에서 고친 ${choice.pixels.game}픽셀이 덮입니다.`
           : '게임에서 고친 내용이 덮입니다.'
-  const pictures = (wallPair || wallSet || choice.effectLayers
+  const pictures = (wallPair || wallSet || kinds || choice.effectLayers
     ? [file, ...choice.related?.map(path => plan.files.find(f => f.path === path)) ?? []] : [file])
     .filter((file): file is AixelFileCompare => !!file?.images)
   return <section className="ai-card" aria-label={`${label}`}>
     <header><b>{label}</b><span className="ai-sub">{message}</span>
       <span className={pick ? 'ai-state' : 'ai-state ai-warn'}>{pick ? pick === 'keep-game' ? '게임 쪽 선택됨' : 'aixel 묶음 선택됨' : '묶음 선택 필요'}</span></header>
     <div className="ai-file">
-      {pictures[0] && <FilePictures gameId={gameId} plan={plan} file={pictures[0]} label={wallPair ? '높은 벽' : choice.effectLayers ? '레이어 그림 1' : undefined} />}
+      {pictures[0] && <FilePictures gameId={gameId} plan={plan} file={pictures[0]} label={wallPair ? '높은 벽' : kinds ? '몸통' : choice.effectLayers ? '레이어 그림 1' : undefined} />}
       <div className="ai-options" style={pictures.length ? { gridColumn: 3 } : undefined}>
         <Option title="게임 쪽 선택" body={choice.keepGameDisabledReason ?? keepBody} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
         <Option title={nextLabel} body={nextBody} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
@@ -463,7 +474,7 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
       </div>
     </div>
     {pictures.slice(1).map((picture, index) => <div className="ai-file" key={picture.path}>
-      <FilePictures gameId={gameId} plan={plan} file={picture} label={wallPair ? '낮은 벽' : wallSet ? '그늘 그림' : `레이어 그림 ${index + 2}`} />
+      <FilePictures gameId={gameId} plan={plan} file={picture} label={wallPair ? '낮은 벽' : wallSet ? '그늘 그림' : kinds ? trailSlotLabel(kinds, index) : `레이어 그림 ${index + 2}`} />
     </div>)}
   </section>
 }
@@ -514,6 +525,19 @@ function KindChoiceCard({ choice, answers, onAnswer }: {
         <p className="ai-sub">{skipChoice(choice, answers) ? '게임 시트 유지' : choice.disabledReason ?? (pick === 'update' ? '레이어 맞춤 선택됨' : '레이어 맞춤 필요')}</p>
       </>}
     </div>
+  </section>
+}
+
+function TrailPicture({ gameId, label, picture, stamp }: { gameId: string; label: string; picture: AixelImageRef; stamp: string }) {
+  return <div className="ai-three"><Frame sheet={useImage(gameId, picture, false, stamp)} box={72} /><b>{label}</b></div>
+}
+
+/** What a v4 bundle brings besides its motions. */
+function TrailPreview({ gameId, plan, trail }: { gameId: string; plan: AixelImportPlan; trail: NonNullable<AixelImportPlan['bundleSummary']['trail']> }) {
+  const walk = trail.kind === 'walk', title = walk ? '보행 부위' : '뱀의 몸통', labels = walk ? WALK_PART_LABEL : TRAIL_PART_LABEL
+  return <section className="ai-card" aria-label={title}>
+    <header><b>{title}</b><span className="ai-sub">{walk ? `다리 ${trail.count}개 · 기본 보폭 ${trail.stride}px` : `기본 ${trail.count}마디`}{plan.status === 'first-install' && ' · 가져온 뒤 켜기 전에는 기본 동작으로 움직입니다'}</span></header>
+    <div className="ai-trail">{trail.parts.map(({ part, picture }) => <TrailPicture key={part} gameId={gameId} label={labels[part]} picture={picture} stamp={plan.planHash} />)}</div>
   </section>
 }
 
@@ -641,7 +665,7 @@ function ModelChange({ plan, pair }: { plan: AixelImportPlan; pair: AixelMotionP
   </section>
 }
 
-type AskChoice = Extract<AixelImportChoice, { kind: 'removed-motion' | 'removed-direction' | 'hand' }>
+type AskChoice = Extract<AixelImportChoice, { kind: 'removed-motion' | 'removed-direction' | 'removed-trail' | 'hand' }>
 
 function AskRows({ plan, choices, answers, onAnswer }: {
   plan: AixelImportPlan; choices: AskChoice[]
@@ -651,7 +675,8 @@ function AskRows({ plan, choices, answers, onAnswer }: {
   const answerOf = (choice: AskChoice): AixelImportAnswer | undefined =>
     answers[choice.id] ?? (choice.kind === 'removed-motion' && choice.model ? { kind: 'removed-motion', pick: 'keep' } : undefined)
   const left = choices.filter((choice) => !answerOf(choice)).length
-  const title = choices.some(choice => choice.kind === 'removed-direction') ? '빠진 방향 그림과 동작, 손 위치' : '빠진 동작과 손 위치'
+  const title = choices.every(choice => choice.kind === 'removed-trail') ? choices.some(choice => choice.kind === 'removed-trail' && choice.walk) ? '빠진 보행 부위' : '빠진 뱀 몸통' : choices.some(choice => choice.kind === 'removed-trail') ? '빠진 그림과 동작, 손 위치'
+    : choices.some(choice => choice.kind === 'removed-direction') ? '빠진 방향 그림과 동작, 손 위치' : '빠진 동작과 손 위치'
   return <section className="ai-card" aria-label={`${title}`}>
     <header><b>{title}</b>
       <span className={left ? 'ai-state ai-warn' : 'ai-state'}>{left ? `선택 ${left}개 남음` : '선택 완료'}</span></header>
@@ -663,11 +688,13 @@ function AskRows({ plan, choices, answers, onAnswer }: {
       const text = choice.kind === 'hand'
         ? `${choice.gameChange ? `게임에서 ${choice.gameChange}` : '게임에서 고쳤고'} aixel ${v}도 손 위치가 바뀌었습니다`
         : choice.kind === 'removed-motion' && choice.model ? `아직 그림이 없는 모형 · aixel ${v}은 확정한 그림만 담아 게임의 모형을 남깁니다`
+        : choice.kind === 'removed-trail' ? `aixel ${v}에는 기본 동작만 있습니다 · ${choice.uses.length
+          ? `게임에서 「${choice.uses[0].label}」를 켜 두었습니다 · 지우면 ${choice.walk ? '몸통·윗다리·아랫다리' : '머리·몸통·꼬리'} 그림이 사라지고 기본 동작으로 움직입니다` : `지우면 ${choice.walk ? '몸통·윗다리·아랫다리' : '머리·몸통·꼬리'} 그림이 사라집니다`}`
         : `aixel ${v}에 없습니다${choice.kind === 'removed-motion' && choice.uses.length ? ` · 게임에서는 ${choice.uses.map((use) => use.label).join(', ')}에 씁니다` : ''}`
       // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
-        <b>{choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
+        <b>{choice.kind === 'removed-trail' ? choice.walk ? '보행 부위' : '뱀의 몸통' : choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
         <span>{text}{offWhy && <span className="ai-warn ai-block">게임 쪽 유지 불가 · {offWhy}</span>}</span>
         {opts.map((opt) => {
           const on = a !== undefined && JSON.stringify(a) === JSON.stringify(opt.answer)
@@ -1311,7 +1338,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   }
 
   const left = plan?.choices.filter(choice => !skipChoice(choice, answers) && !choiceDone(choice, answers[choice.id])).length ?? 0
-  const asks = plan?.choices.filter((c): c is AskChoice => c.kind === 'removed-motion' || c.kind === 'removed-direction' || c.kind === 'hand') ?? []
+  const asks = plan?.choices.filter((c): c is AskChoice => c.kind === 'removed-motion' || c.kind === 'removed-direction' || c.kind === 'removed-trail' || c.kind === 'hand') ?? []
   const keepingGame = plan?.choices.some(choice => choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion) && answers[choice.id]?.pick !== 'take-bundle')
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
@@ -1472,6 +1499,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
             compareFile={kindCompareFile} stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}
           {['character', 'item', 'prop'].includes(plan.kind) && plan.status !== 'blocked' && <MotionPlayer key={plan.source.assetId} gameId={gameId}
             plan={plan} compare={compare} />}
+          {!imported && plan.bundleSummary.trail && <TrailPreview gameId={gameId} plan={plan} trail={plan.bundleSummary.trail} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
             <p className="ai-sub">게임에서 더한 동작 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motionLabel(motion.gameName)).join(', ')}</p>}
           {!imported && plan.status === 'update' && modelChanges(plan)

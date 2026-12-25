@@ -61,14 +61,14 @@ describe('readLibraryView', () => {
     expect(view.state).toBe('unreadable')
   })
 
-  it('lists v1, v2 and v3 and skips v4', () => {
+  it('lists v1 to v4 and skips v5', () => {
     bundle(A, 4, null, 'lib-1', 2)
     bundle(B, 1, null, 'lib-1', 4)
-    bundle(C, 10)
+    bundle(C, 10, null, 'lib-1', 5)
     bundle(D, 1, null, 'lib-1', 3)
     const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
     if (view.state !== 'ready') throw new Error(view.state)
-    expect(view.entries.map(entry => entry.source.assetId).sort()).toEqual([A, C, D])
+    expect(view.entries.map(entry => entry.source.assetId).sort()).toEqual([A, B, D])
   })
 
   it('names an adopted character by its existing folder when it has no display name', () => {

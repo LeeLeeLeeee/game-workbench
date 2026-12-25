@@ -9,6 +9,7 @@ import { readReactions } from './readReactions'
 import { isDirectionId } from '../../shared/animation'
 import { readMotionSounds } from '../../shared/motionSounds'
 import { readGrounded, readStrides } from '../../shared/stride'
+import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
 import { isAssetRole, isGameScale, type AssetRole, type CharacterDirections, type CharacterReactions, type DirectionId, type MotionPartRig } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
 import { validHash } from './registrationState'
@@ -48,6 +49,9 @@ interface LayoutFile {
   reactionWarnings: string[]
   swapWeapon?: true
   directions?: CharacterDirections
+  trail?: MovementTrail
+  /** asset.json has a `trail` that cannot be used. */
+  trailIssue?: string
 }
 
 function positiveInt(value: unknown): value is number {
@@ -186,6 +190,13 @@ export function parseMotionLayout(name: string, value: unknown) {
     ...(poses === undefined ? {} : { keyPoses: poses }) }
 }
 
+/** What to look at in a `trail` that cannot be used. */
+export function trailToCheck(raw: unknown): string {
+  const kind = isRecord(raw) ? raw.kind : undefined
+  if (kind === 'walk') return '보행의 다리 수, 보폭, 그림 크기와 연결점을'
+  return kind === undefined || kind === 'snake' ? '뱀의 몸통 수, 그림 크기와 연결점을' : '움직임 종류를'
+}
+
 /** Missing metadata keeps the whole PNG visible; malformed metadata is reported, never guessed. */
 export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile {
   const file = join(dir, 'asset.json')
@@ -196,7 +207,10 @@ export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile 
     const motions: AssetManifest['motions'] = Object.create(null)
     for (const [name, value] of Object.entries(raw.motions)) motions[name] = parseMotionLayout(name, value)
     const directions = readDirections(raw.directions)
-    return { motions, issue: null, ...(directions ? { directions } : {}), ...readReactions(raw.reactions, motions), ...(raw.swapWeapon === true ? { swapWeapon: true } : {}) }
+    const trail = readMovementTrail(raw.trail)
+    return { motions, issue: null, ...(directions ? { directions } : {}),
+      ...(trail ? { trail } : raw.trail !== undefined ? { trailIssue: trailToCheck(raw.trail) + ' 읽을 수 없습니다. aixel에서 다시 보낸 뒤 가져오세요.' } : {}),
+      ...readReactions(raw.reactions, motions), ...(raw.swapWeapon === true ? { swapWeapon: true } : {}) }
   } catch {
     return { motions: {}, reactionWarnings: [], issue: '프레임 정보를 읽을 수 없어 PNG 전체를 한 장으로 표시합니다. asset.json의 크기·프레임 수·시간·반복 여부를 확인해 주세요.' }
   }

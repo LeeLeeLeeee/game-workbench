@@ -67,6 +67,19 @@ export interface AixelImageRef {
   frameCount: number
 }
 
+/** The pictures of an enemy that moves by its parts: trail-head.png, trail-body.png, trail-tail.png. */
+export type TrailPart = 'head' | 'body' | 'tail'
+export const TRAIL_PARTS: readonly TrailPart[] = ['head', 'body', 'tail']
+export const TRAIL_PART_LABEL: Record<TrailPart, string> = { head: '머리', body: '몸통', tail: '꼬리' }
+/** A walker sends its legs in the same three files. */
+export const WALK_PART_LABEL: Record<TrailPart, string> = { head: '윗다리', body: '몸통', tail: '아랫다리' }
+export type TrailKind = 'snake' | 'walk'
+export const TRAIL_KIND_LABEL: Record<TrailKind, string> = { snake: '뱀', walk: '보행' }
+/** 「뱀의 머리」 or 「보행 윗다리」: a body alone does not say whose it is. */
+export const trailPartName = (kind: TrailKind, part: TrailPart) =>
+  kind === 'walk' ? '보행 ' + WALK_PART_LABEL[part] : '뱀의 ' + TRAIL_PART_LABEL[part]
+export const trailPath = (part: TrailPart) => 'trail-' + part + '.png'
+
 /** Pixel counts of a three-way picture compare. All counts are cells (opaque or not) that differ. */
 export interface AixelPixelCounts {
   /** Last install → game now. */
@@ -248,6 +261,10 @@ export type AixelImportChoice =
       pixels: AixelPixelCounts | null
       related?: string[]
       wallSet?: true
+      /** A moving part: its picture and points go together. `pointsDiffer`: the game's points are not the bundle's. */
+      trail?: { part: TrailPart; pointsDiffer: boolean; kind: TrailKind }
+      /** The bundle moves another way than the game: the three pictures and points come from one side. */
+      trailKinds?: { game: TrailKind; bundle: TrailKind }
       propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number; /** It comes or came with state pictures. */ states?: true
         /** Its 성공 연출 goes with the group and is not the game's. */ animation?: 'changed' | 'removed' }
       effectLayers?: true
@@ -284,6 +301,8 @@ export type AixelImportChoice =
     }
   /** A separate direction picture installed before is gone from the bundle. */
   | { kind: 'removed-direction'; id: string; gameName: string; direction: DirectionId; path: string }
+  /** The moving parts installed before are gone from the bundle. */
+  | { kind: 'removed-trail'; id: string; uses: AixelMotionUse[]; /** They were a walker's. */ walk?: true }
   /** 4-1 ③ A game `hand` edit conflicts with the bundle's `hand` or frame layout. */
   | {
       kind: 'hand'
@@ -307,6 +326,7 @@ export type AixelImportAnswer =
   | { kind: 'lost-frames'; pick: 'drop' }
   | { kind: 'removed-motion'; pick: 'keep' | 'delete' }
   | { kind: 'removed-direction'; pick: 'keep' | 'delete' }
+  | { kind: 'removed-trail'; pick: 'keep' | 'delete' }
   | { kind: 'hand'; pick: 'keep-game' | 'take-bundle' }
   | { kind: 'item-made-for'; pick: 'keep-game' | 'take-bundle' }
   | { kind: 'item-poses'; pick: 'keep' | 'delete' }
@@ -366,6 +386,8 @@ export interface AixelImportPlan {
     bodyHeight?: number
     /** W75real2-11: a body aixel sized by its length (물개); 방에서의 크기 measures and names its long side. */
     measure?: 'length'
+    /** v4: the pictures, with a snake's default body count or a walker's legs. `stride` is a walker's, in source pixels. */
+    trail?: { kind: TrailKind; count: number; stride?: number; parts: { part: TrailPart; picture: AixelImageRef }[] }
   }
   shadowChange?: string
   notes?: string[]

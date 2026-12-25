@@ -37,10 +37,11 @@ function SkillImportNotices({ gameId, imports, working, onRequest }: {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill library, each opened as one sheet (스킬 한 장 · 이펙트 한 장, 2026-11-15). */
-export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
+export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onNewSkill, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
   gameId: string; initial: PlayOpen | null
   /** The first skill was opened from a character's stage: closing it goes back there. */
   onCharacter?: () => void
+  onShowCharacter: (name: string) => void
   /** 새 스킬 is made on a character's stage: the hero's, else the first one's; null when the game has none. */
   onNewSkill: (character: string | null) => void
   onOpenSettings: (tab?: 'assetFolder') => void
@@ -201,7 +202,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onNewSkill, onOpenSe
     onDeleted={() => { back(); loadPlays() }} />
   // 이펙트 원본 보기 opens the effect in a panel on the skill sheet (2026-11-17); the list still opens it as a page.
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={onCharacter && play.id === initial?.id ? onCharacter : back} backLabel={onCharacter && play.id === initial?.id ? '캐릭터 무대' : undefined}
-    onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); loadPlays() }} />
+    onRequestMotion={onRequestMotion} onShowCharacter={onShowCharacter} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); loadPlays() }} />
   return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>스킬·이펙트 목록</Button>
     <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} 파일 없음</p></main>
 }

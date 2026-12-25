@@ -204,7 +204,7 @@ func _process(delta: float) -> void:
 
 ## Paints the colour over the character's picture and the weapon in its hand, in their own shape.
 func _tint(sprite: Node2D, tint: Color) -> void:
-	var pictures: Array = [sprite]
+	var pictures: Array = sprite.get_meta(&"workbench_parts", [sprite]).duplicate() # A snake is drawn in parts.
 	for child in sprite.get_children():
 		if child is Sprite2D and child.visible and child.name != &"WorkbenchFlash":
 			pictures.append(child)

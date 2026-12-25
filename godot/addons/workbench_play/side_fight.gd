@@ -30,6 +30,7 @@ const ROUSED := 8.0 # s a hit keeps an enemy after a hero out of its sight: half
 const ROUSED_NEAR := 1.0 # s of that left once the hero is in its sight. After it an enemy loses the hero as before.
 const TOUCH_DAMAGE := 1
 const FLASH := Color(1, 0.35, 0.35)
+const PART_TURN_SECONDS := 0.12 # In which a hand on a snake or a walker comes upright when it goes off, and turns back.
 const WALK_SHOWN := 8.0 # px/s from which an enemy counts as walking; one waiting its turn behind another stands.
 const BAR_GAP := 5.0 # px between an enemy and the health bar over it.
 const WALK_HOLD := 0.1 # s an enemy's walking picture stays after a step, so turning round at a wall does not blink.
@@ -248,13 +249,13 @@ func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
 		int(layout[0]), int(layout[1]), int(layout[2]))
 
 func _has_visible_attack_frames(path: String, width: int, height: int, count: int) -> bool:
+	# The imported sheet first, as it is drawn: an exported game has no other, and only a sheet not imported yet is read as a file.
+	var texture: Texture2D = load(path) if ResourceLoader.exists(path, "Texture2D") else null
 	var image: Image
-	if FileAccess.file_exists(path):
+	if texture != null:
+		image = texture.get_image()
+	elif FileAccess.file_exists(path):
 		image = Image.load_from_file(path)
-	elif ResourceLoader.exists(path, "Texture2D"):
-		var texture := _texture(path)
-		if texture != null:
-			image = texture.get_image()
 	if image == null or image.is_empty():
 		return false
 	if image.get_height() != height or image.get_width() % width != 0 or image.get_width() / width < count:
@@ -439,6 +440,9 @@ func _show_status(one: Dictionary) -> void:
 		return
 	one.look = StatusLook.new()
 	add_child(one.look)
+	if one.snake != null:
+		one.look.setup(one.snake.stand, one.status)
+		return
 	one.look.setup(one.sprite, one.status, {"texture": one.base.texture, "anchor": one.anchor,
 		"rect": one.base.rect if one.base.region else Rect2(Vector2.ZERO, one.base.texture.get_size())} if one.has("base") else {})
 
@@ -451,7 +455,7 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var fighter := {"placement": actor.get("id", ""), "node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
 		"asset_path": file.get_base_dir().path_join("asset.json"), "base_motion": file.get_file().get_basename(), "anchor": actor.anchor,
 		"anchor_width": float(asset.get("size", [0, 32])[0]),
-		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
+		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y, "snake": actor.get("snake"),
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
 		"settings": _settings_for(mark.asset), "asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
 	if mark.get("tag") == "boss":
@@ -879,7 +883,8 @@ func _mind_parts(enemy: Dictionary) -> bool:
 	enemy.minds = _notices(enemy)
 	var out: bool = enemy.parts.any(func(part: Dictionary) -> bool: return part.away)
 	var dx: float = player.node.position.x - enemy.node.position.x
-	enemy.calls_back = enemy.minds and dx != 0.0 and (dx < 0.0) != enemy.left
+	# On a snake or a walker they go round with its head or body, so nothing swaps.
+	enemy.calls_back = enemy.minds and enemy.snake == null and dx != 0.0 and (dx < 0.0) != enemy.left
 	if not enemy.minds or not enemy.calls_back:
 		return out and not enemy.minds
 	if out or _busy(enemy):
@@ -899,6 +904,8 @@ func _notices(enemy: Dictionary) -> bool:
 ## reaches for the hero over floors and walls, strikes and comes back.
 func _move_parts(enemy: Dictionary, delta: float) -> void:
 	var reach := delta * Status.rate(enemy.status)
+	if enemy.snake != null and not enemy.parts.is_empty():
+		enemy.snake._process(0.0) # Its head or body looks where it went by now, and the hands go by that.
 	for part: Dictionary in enemy.parts:
 		_settle_enemy(part)
 		part.before = part.node.position
@@ -914,14 +921,33 @@ func _move_parts(enemy: Dictionary, delta: float) -> void:
 			part.way = part.node.position - part.before
 	_hold_parts(enemy)
 	for part: Dictionary in enemy.parts:
+		if enemy.snake != null:
+			_turn_part(enemy, part, delta)
 		if room.view == "side":
 			part.way = Vector2.LEFT if part.left else Vector2.RIGHT
 		_show_travel(part, part.away and _walked(part, delta), part.way)
 	enemy.parts_from = enemy.node.position
 
 func _part_home(enemy: Dictionary, part: Dictionary) -> Vector2:
+	if enemy.snake != null:
+		return room.to_local(enemy.snake.front.to_global(Vector2(part.part.at[0], part.part.at[1])))
 	var at := Vector2(part.part.at[0], part.part.at[1]) * float(enemy.mark.scale)
 	return enemy.node.position + (at * Vector2(-1, 1) if enemy.left else at)
+
+## A hand on a snake or a walker is turned as the head or body it sits on. Off to strike it comes upright, as its own
+## pictures are drawn, and on its way back it turns again.
+func _turn_part(enemy: Dictionary, part: Dictionary, delta: float) -> void:
+	part.held = move_toward(part.get("held", 1.0), 0.0 if part.away else 1.0, delta / PART_TURN_SECONDS)
+	part.sprite.rotation = lerp_angle(0.0, _part_turn(enemy), part.held)
+	for play in player_plays if not part.away else []:
+		for target: Dictionary in play.state.targets:
+			if target.id == part.id: # Where it can be hit turns with its picture.
+				target.facing = Vector2.from_angle(part.sprite.rotation) * (-1.0 if part.left else 1.0)
+
+## How far the head or body is turned from the picture that looks right, or from its mirror image when it is mirrored.
+func _part_turn(enemy: Dictionary) -> float:
+	var front: Transform2D = enemy.snake.front.global_transform
+	return wrapf(front.get_rotation() - (PI if front.determinant() < 0.0 else 0.0), -PI, PI)
 
 ## Keeps the hands that are not away in their place on the body, turned as it is.
 func _hold_parts(enemy: Dictionary) -> void:
@@ -929,7 +955,8 @@ func _hold_parts(enemy: Dictionary) -> void:
 		if part.away:
 			continue
 		part.node.position = _part_home(enemy, part)
-		var left: bool = enemy.left != part.part.has("facing")
+		var mirrored: bool = enemy.left if enemy.snake == null else enemy.snake.front.global_transform.determinant() < 0.0
+		var left: bool = mirrored != part.part.has("facing")
 		if left != part.left:
 			_face(part, left)
 		part.way = Vector2.ZERO if left == part.placed_left else Vector2.LEFT if left else Vector2.RIGHT
@@ -1117,7 +1144,8 @@ func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null, f
 		return
 	for each: Dictionary in [enemy] + enemy.parts if enemy.hp <= 0 else [one]:
 		var pictures := _character_motion(each)
-		if (pictures == null or not pictures.report_state("defeat" if enemy.hp <= 0 else "hit")) and not flashed:
+		var shown: bool = pictures != null and pictures.report_state("defeat" if enemy.hp <= 0 else "hit")
+		if (not shown or each.snake != null) and not flashed: # A snake's sheet is not seen, so all of it flashes.
 			_flash(each)
 	if enemy.hp <= 0:
 		_defeat(enemy)
@@ -1239,8 +1267,9 @@ func _defeat(enemy: Dictionary) -> void:
 		_fallen.append(enemy) # One struck in the air still comes down.
 	for one: Dictionary in all:
 		var fade := create_tween()
-		fade.tween_interval(seconds)
-		fade.tween_property(one.node, "modulate:a", 0.0, 0.25)
+		if one.snake == null:
+			fade.tween_interval(seconds)
+		fade.tween_property(one.node, "modulate:a", 0.0, 0.25 if one.snake == null else seconds + 0.25)
 		fade.tween_callback(_remove.bind(one))
 	var ending: Variant = _host.get("ending") if is_instance_valid(_host) else null
 	if _ends_game(enemy) and ending is Object and is_instance_valid(ending):

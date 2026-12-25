@@ -68,6 +68,8 @@
 .ss-ways button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
 .ss-ways button[aria-pressed='true'] { background: #1d382b; color: #a8d7b1; }
 .ss-tag { position: absolute; z-index: 10; right: 16px; top: 62px; padding: 2px 10px; border-radius: 99px; background: #000b; color: var(--pearl); font-size: 12px; }
+/* Under .ss-tag, which may be there too. */
+.ss-head-only { position: absolute; z-index: 10; right: 16px; top: 88px; margin: 0; padding: 2px 10px; border-radius: 99px; background: #000b; color: var(--pearl); font-size: 12px; pointer-events: none; }
 .ss-tag button { margin-left: 8px; padding: 1px 10px; border: 1px solid var(--iron); border-radius: 99px; background: #1a1a1a; }
 .ss-tag button[aria-pressed='true'] { background: #24382c; color: #a9d7b4; }
 .ss-pill, .ss-ask { position: absolute; z-index: 11; left: 50%; top: 68px; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 40px); margin: 0; padding: 7px 14px; border: 1px solid var(--iron); border-radius: 12px; background: #101010f2; transform: translateX(-50%); }

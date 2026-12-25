@@ -7,6 +7,7 @@ import type { MotionSound } from '../motionSounds'
 import type { PropPlacement } from '../maker/prop'
 import type { TilesetOutput } from '../maker/tileset'
 import type { EffectFile, SkillFile } from '../playAssets'
+import type { MovementTrail } from '../snakeTrail'
 import type { ReactionKey } from '../play/types'
 import type { ItemCombat, ItemHold, MotionHand, WeaponPoint, WeaponPoseSet } from '../weapon'
 import type { BadgeView, Verdict } from './shell'
@@ -107,6 +108,8 @@ export interface AssetManifest {
   reactions?: CharacterReactions
   swapWeapon?: true
   directions?: CharacterDirections
+  /** Movement rig. For walking, the head and tail slots hold the upper and lower leg. */
+  trail?: MovementTrail
 }
 
 export interface WeaponItem {
@@ -256,6 +259,8 @@ export interface MotionView {
 }
 
 export interface CharacterView {
+  trail?: MovementTrail & { images: { head: string; body: string; tail: string } }
+  trailIssue?: string
   role?: AssetRole
   /** asset.json `gameScale`: how big the game draws the character (rooms place it at this scale); absent means 1. */
   gameScale?: number

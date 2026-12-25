@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import { trailPartName } from '../../shared/aixelImport'
+import { MAX_TRAIL_PICTURE_BYTES, TRAIL_PARTS, trailPath, trailPictureProblem } from './aixelTrail'
 import { idleMotion } from '../../shared/motionUse'
 import { characterMotionSummary } from '../../shared/animation'
 import { isMotionHand } from '../../shared/weapon'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { StandingAsset } from '../../shared/gameCheck'
-import { within } from '../infra/pathGuard'
+import { realInside, within } from '../infra/pathGuard'
 import { pngThumbnail } from '../infra/pngThumb'
 import {
   assetAutoBadge,
@@ -133,13 +135,17 @@ export function registeredAssetIds(gamePath: string): AssetIds['registered'] {
 }
 
 /** File names without `.png` of the PNGs in a character folder. */
-function pngNames(charRoot: string | null, character: string): string[] {
+function pngNames(charRoot: string | null, character: string, manifest?: ReturnType<typeof readAssetLayout>): string[] {
   if (charRoot === null) return []
   const dir = join(charRoot, character)
   if (!existsSync(dir)) return []
-  return readdirSync(dir, { withFileTypes: true })
+  const names = readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.png'))
     .map((entry) => entry.name.slice(0, -'.png'.length))
+  const part = /^trail-(head|body|tail)$/i
+  if (!names.some(name => part.test(name))) return names
+  const layout = manifest ?? readAssetLayout(dir)
+  return layout.trail || layout.trailIssue ? names.filter(name => !part.test(name)) : names
 }
 
 /** `<m><suffix>` with a `<m>` among `names`, compared without case like motionFile. */
@@ -151,9 +157,9 @@ function isCompanion(name: string, names: string[], suffix: string): boolean {
 }
 
 /** The inspection screen also shows loose PNGs, excluding normal maps and albedo companions. */
-function loosePictures(root: string, character: string, order: string[]): string[] {
-  const known = new Set(order.map(name => name.normalize('NFC')))
-  const all = pngNames(root, character)
+function loosePictures(root: string, character: string, layout: ReturnType<typeof readAssetLayout>): string[] {
+  const known = new Set(Object.keys(layout.motions).map(name => name.normalize('NFC')))
+  const all = pngNames(root, character, layout)
   return all.filter(name => !known.has(name.normalize('NFC')) && !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo'))
     .sort((a, b) => a.localeCompare(b))
 }
@@ -294,7 +300,7 @@ function readMotions(ctx: AssetContext, character: string, normalImage = false, 
   const dir = join(ctx.charRoot, character)
   const order = Object.keys(layout.motions)
   const registered = order.filter(name => hasMotionPicture(dir, name))
-  return [...registered, ...loosePictures(ctx.charRoot, character, order)].flatMap((motion) => {
+  return [...registered, ...loosePictures(ctx.charRoot, character, layout)].flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
     return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production, shade) ?? []
   })
@@ -347,6 +353,29 @@ export function registeredAsset(gamePath: string, name: string): { dir: string; 
   return { dir, kind: readAssetInfo(dir).kind ?? assetKind(gamePath, name) }
 }
 
+function trailPictures(game: string, dir: string, layout: ReturnType<typeof readAssetLayout>): Pick<CharacterView, 'trail' | 'trailIssue'> {
+  const { trail, trailIssue } = layout
+  if (!trail) return trailIssue ? { trailIssue } : {}
+  const images = { head: '', body: '', tail: '' }
+  for (const part of TRAIL_PARTS) {
+    const file = join(dir, trailPath(part))
+    const label = trailPartName(trail.kind, part)
+    const issue = { trailIssue: `${label} 그림을 읽을 수 없습니다. aixel에서 다시 보낸 뒤 가져오세요.` }
+    try {
+      const info = lstatSync(file)
+      if (!info.isFile() || info.size > MAX_TRAIL_PICTURE_BYTES || !realInside(file, game)) return issue
+      const size = pngSize(file)
+      if (!size || size[0] !== trail[part].width || size[1] !== trail[part].height) return issue
+      const bytes = readFileSync(file)
+      if (trailPictureProblem(trail, part, bytes)) return issue
+      images[part] = `data:image/png;base64,${bytes.toString('base64')}`
+    } catch {
+      return issue
+    }
+  }
+  return { trail: { ...trail, images } }
+}
+
 export function getCharacter(gamePath: string, character: string): CharacterView | null {
   if (!isPlainName(character)) return null
   const ctx = loadContext(gamePath, true)
@@ -375,6 +404,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     .join(' · ')
   return {
     name: character,
+    ...(kind === 'character' ? trailPictures(gamePath, dir, layout) : {}),
     displayName: info.displayName,
     role: info.role,
     ...(info.gameScale !== undefined ? { gameScale: info.gameScale } : {}),
@@ -580,10 +610,11 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
   const charRoot = resolve(gamePath, settings.characterDir)
   const dir = join(charRoot, name)
   try {
-    const motions = readAssetLayout(dir).motions
+    const manifest = readAssetLayout(dir)
+    const { motions } = manifest
     const order = Object.keys(motions)
     if (!order.length && (readAssetInfo(dir).kind ?? assetKind(gamePath, name)) === 'character') return null
-    const ordered = order.length ? order.filter(id => hasMotionPicture(dir, id)) : loosePictures(charRoot, name, order)
+    const ordered = order.length ? order.filter(id => hasMotionPicture(dir, id)) : loosePictures(charRoot, name, manifest)
     const motion = order.length ? idleMotion(ordered.map((name) => ({ name, of: motions[name]?.of })))?.name :
       REFERENCE_MOTIONS.find((name) => ordered.includes(name)) ?? ordered[0]
     if (!motion) return null

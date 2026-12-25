@@ -69,6 +69,7 @@
 .ai-compare-opacity { display: flex; align-items: center; gap: 6px; color: var(--pearl); font-size: 12px; }
 .ai-compare-opacity input { flex: 1; min-width: 0; margin: 0; }
 .ai-compare-opacity span { width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.ai-trail { display: flex; flex-wrap: wrap; gap: 24px; }
 .ai-threes { display: flex; flex-direction: column; gap: 8px; }
 .ai-three { display: flex; gap: 10px; align-items: center; font-size: 12px; line-height: 17px; color: var(--pearl); }
 .ai-three b { color: var(--white); font-size: 13px; }

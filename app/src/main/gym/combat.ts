@@ -3,15 +3,17 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join, relative } from 'node:path'
 import { deliveryOf } from '../../shared/arena'
 import { arenaRules } from '../../shared/arenaCombat'
+import { withHead } from '../../shared/characterStage'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatSceneProblems, type CaseActual, type CombatCheck, type CombatPrepareResult, type CombatProgressEvent, type CombatRunInput, type CombatRunResult, type SkillChecksFile } from '../../shared/combat'
 import { parseBundle } from '../../shared/experiments'
 import type { SkillCheckMutation } from '../../shared/gymAgent'
 import { findSkillMotion, canonical, newSkill, parseSkill, skillIssues, type SkillFile } from '../../shared/playAssets'
 import { targetReactions } from '../../shared/play/types'
 import { STATUSES_FILE } from '../../shared/status/status'
-import type { ActionResult } from '../../shared/types'
+import type { ActionResult, CharacterView } from '../../shared/types'
 import { getCharacter } from '../assets/scan'
 import { statusRule } from '../assets/statuses'
+import { snakeHead } from '../characterSettings'
 import { installArenaRuntime, runHeadless, runtimeSkill, sha256, snapshotFiles } from './arenaRuntime'
 import { appActual, checkExpectation, compareActual, defaultSkillCases, readSkillCases } from './combatCases'
 import { skillChecksDir } from './checks'
@@ -59,17 +61,20 @@ function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelec
     if (bad) throw new Error(`${name} · ${bad.name} · ${bad.hurtboxProblem}`)
     return target
   }
+  // The game's own battle scene gives its targets their boxes itself, so there they stay as asset.json has them.
+  const headOf = (target: CharacterView) => input.venue === 'game' ? null : snakeHead(game.path, target)
   const checkDir = canInspect ? skillChecksDir(game.path, skill.id) : null
   const skillCases = selection.scope !== 'common'
   const saved = skillCases && checkDir && !selection.defaultOnly && !selection.checks ? readSkillCases(join(checkDir, 'checks.json')) : null
   const fallback = skillCases && canInspect && !saved && !selection.checks ? (() => {
-    const target = targetOf(input.target)
-    return defaultSkillCases(skill, input.target, durations, { ...arenaRules(view, sceneForTarget(input.scene, target), target), ...statusRule(game.path, skill) }, selection.intent)
+    const target = targetOf(input.target), head = view === 'top' ? headOf(target) : null
+    return defaultSkillCases(skill, input.target, durations, { ...arenaRules(view, sceneForTarget(input.scene, target), head ? withHead(target, head) : target), ...statusRule(game.path, skill) }, selection.intent)
   })() : null
   const source = selection.checks ?? saved ?? fallback
   const cases = (source?.cases ?? []).filter((row) => !selection.caseIds || selection.caseIds.includes(row.id))
   const unavailable = (source?.unavailable ?? []).filter((row) => !selection.caseIds || selection.caseIds.includes(row.id))
   const targetAssets = new Map([...new Set(cases.map((entry) => entry.targetAsset))].map((name) => [name, targetOf(name)]))
+  const heads = new Map([...targetAssets].flatMap(([name, target]) => { const head = headOf(target); return head ? [[name, head] as const] : [] }))
   const assets = attacker ? [attacker, ...targetAssets.values()] : [...targetAssets.values()]
   const gameRun = (() => {
     if (input.venue !== 'game') return null
@@ -95,8 +100,8 @@ function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelec
   ])
   const skillSha256 = sha256(canonical(skill))
   const fingerprint = sha256(canonical({ bundle, view, target: input.target, scene: input.scene,
-    files: files.filter((file) => file.path !== checksPath), cases, unavailable, venue: gameRun ? 'game' : 'workbench' }))
-  return { bundle, durations, files, targets: targetAssets, cases, unavailable, skillSha256, fingerprint, saved, gameRun }
+    files: files.filter((file) => file.path !== checksPath), cases, unavailable, venue: gameRun ? 'game' : 'workbench', ...(heads.size && { heads: Object.fromEntries(heads) }) }))
+  return { bundle, durations, files, targets: targetAssets, heads, cases, unavailable, skillSha256, fingerprint, saved, gameRun }
 }
 
 export function proposeCombatCases(game: GymGame, input: CombatRunInput, intent?: string): SkillChecksFile {
@@ -133,7 +138,7 @@ export async function runCombat(game: GymGame, repo: string, input: CombatRunInp
   running.set(game.id, { requestId, controller })
   let commonRun: ReturnType<typeof runHeadless> | undefined
   try {
-    const { bundle, cases: entries, unavailable, durations, files, targets, fingerprint, gameRun } = combatInput(game, input, selection)
+    const { bundle, cases: entries, unavailable, durations, files, targets, heads, fingerprint, gameRun } = combatInput(game, input, selection)
     const commonEnabled = selection.scope !== 'skill'
     if (selection.caseIds?.length) {
       const known = new Set([...entries, ...unavailable].map((row) => row.id))
@@ -148,11 +153,11 @@ export async function runCombat(game: GymGame, repo: string, input: CombatRunInp
     mkdirSync(own, { recursive: true }); mkdirSync(common, { recursive: true })
     const runtimeFiles = gameRun ? files.filter((file) => playRuntimeFiles.includes(file.path)) : installArenaRuntime(repo, own)
     const cases = entries.map((entry) => {
-      const asset = targets.get(entry.targetAsset)
+      const asset = targets.get(entry.targetAsset), head = entry.view === 'top' ? heads.get(entry.targetAsset) : undefined
       const scene = sceneForTarget(input.scene, asset)
       const target = gameRun?.targets.get(entry.targetAsset)
       return { ...entry, caseId: entry.id, durations,
-        rules: { ...arenaRules(entry.view, scene, asset), ...statusRule(game.path, skill) },
+        rules: { ...arenaRules(entry.view, scene, asset && head ? withHead(asset, head) : asset), ...statusRule(game.path, skill) },
         ...(gameRun && target ? { targetAssetPath: target.path, targetFps: target.fps, attackerFps: gameRun.attackerFps,
           skillFile: gameRun.skillFile, reactions: scene.reactions } : {}) }
     })

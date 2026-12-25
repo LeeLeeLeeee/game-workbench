@@ -21,6 +21,15 @@ export interface CharacterPart { character: string; at: [number, number]; facing
 export interface CharacterPhase { belowPercent: number; attacks: CharacterAttack[] }
 /** hp, speed in px/s, and how near the hero must be to be noticed, in cells. */
 export interface FighterValues { hp?: number; speed?: number; sight?: number }
+export interface TrailSettings {
+  enabled: boolean
+  count?: number
+  stride?: number
+  /** Edges relative to the head or walking body centre, in source pixels. */
+  box?: [number, number, number, number]
+  walkBox?: [number, number, number, number]
+}
+
 export interface CharacterSettings extends FighterValues {
   motions?: Partial<Record<CharacterState, string>>
   /** Missing: the first attack on Z. Present, even empty: only these keys. */
@@ -42,6 +51,7 @@ export interface CharacterSettings extends FighterValues {
   drops?: CharacterDrop[]
   /** How the hero jumps in a side view. */
   jump?: CharacterJump
+  trail?: TrailSettings
 }
 
 /** What the character screen reads besides the pictures. */
@@ -75,6 +85,32 @@ const halfCells = (value: unknown): value is number =>
 const motionName = (value: unknown): value is string =>
   typeof value === 'string' && value !== '' && value === value.trim() && value !== '.' && value !== '..' && !/[\\/:\u0000-\u001f]/u.test(value)
 const skillId = (value: unknown): value is string => typeof value === 'string' && PLAY_ID.test(value)
+
+export const TRAIL_BODIES = { min: 3, max: 15 } as const
+export const MAX_WALK_STRIDE = 256
+export const MAX_TRAIL_BOX = 512
+
+export function readTrailSettings(raw: unknown): TrailSettings | null {
+  if (!isRecord(raw) || typeof raw.enabled !== 'boolean') return null
+  const settings: TrailSettings = { enabled: raw.enabled }
+  if (raw.count !== undefined) {
+    if (typeof raw.count !== 'number' || !Number.isInteger(raw.count) || raw.count < TRAIL_BODIES.min || raw.count > TRAIL_BODIES.max) return null
+    settings.count = raw.count
+  }
+  if (raw.stride !== undefined) {
+    if (typeof raw.stride !== 'number' || !Number.isInteger(raw.stride) || raw.stride < 1 || raw.stride > MAX_WALK_STRIDE) return null
+    settings.stride = raw.stride
+  }
+  for (const key of ['box', 'walkBox'] as const) {
+    const box = raw[key]
+    if (box === undefined) continue
+    if (!Array.isArray(box) || box.length !== 4 || !box.every(edge => typeof edge === 'number' && Number.isInteger(edge) && Math.abs(edge) <= MAX_TRAIL_BOX)) return null
+    const [left, top, right, bottom] = box
+    if (left >= right || top >= bottom) return null
+    settings[key] = [left, top, right, bottom]
+  }
+  return settings
+}
 
 function readNames<K extends string>(raw: unknown, keys: readonly K[], valid: (value: unknown) => value is string,
   path: string, problems: string[]): Partial<Record<K, string>> | undefined {
@@ -184,6 +220,11 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (parts) result.parts = parts
   const jump = raw.jump === undefined ? undefined : readJump(raw.jump, problems)
   if (jump) result.jump = jump
+  if (raw.trail !== undefined) {
+    const trail = readTrailSettings(raw.trail)
+    if (trail) result.trail = trail
+    else problems.push('trail: 몸통 수, 보폭과 피격 범위를 확인하세요')
+  }
   for (const key of ['shadow', 'fly', 'touch'] as const) {
     if (raw[key] === true) result[key] = true
     else if (raw[key] !== undefined) problems.push(`${key}: 켤 때만 true로 적습니다`)
@@ -206,7 +247,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'weapon', 'drops', 'jump'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'weapon', 'drops', 'jump', 'trail'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this

@@ -2,6 +2,8 @@ extends Node
 
 const Assets = preload("assets.gd")
 
+const BITE := 2.0 # How deep in the mouth a weapon is held, in px of the picture.
+
 ## Game animation name -> asset.json motion name. Sprite2D uses "기준그림" as its key.
 var motions: Dictionary = {}
 ## The motion the sprite shows until it says which one (workbench_motion).
@@ -13,11 +15,14 @@ var _poses: Dictionary
 var _hold: Dictionary
 var _size := 0
 var _warned_items: Dictionary = {}
+## The head of a snake or the body of a walker (snake_trail.gd, walk_trail.gd) that has the weapon in its mouth.
+var _mouth: Sprite2D
+var _jaw := Vector2.INF # Where it bites, from the picture's middle.
 
 func _init() -> void:
 	process_priority = 50 # After whatever chose this frame's picture.
 
-func setup(sprite: Node2D, character_path: String, item_path: String) -> void:
+func setup(sprite: Node2D, character_path: String, item_path: String, mouth: Sprite2D = null) -> void:
 	if is_instance_valid(_weapon):
 		_weapon.free()
 	_target = sprite
@@ -30,7 +35,13 @@ func setup(sprite: Node2D, character_path: String, item_path: String) -> void:
 	_weapon.region_filter_clip_enabled = true
 	_weapon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_weapon.hide()
-	sprite.add_child(_weapon)
+	_mouth = mouth
+	if mouth == null:
+		sprite.add_child(_weapon)
+	else:
+		_weapon.name = "Weapon"
+		mouth.add_child(_weapon)
+		sprite.get_meta(&"workbench_parts").append(_weapon) # It flashes with the rest.
 	set_item(item_path)
 
 func set_item(path: String) -> void:
@@ -78,7 +89,9 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(_weapon) or _weapon.texture == null:
 		return
 	_weapon.hide()
-	if _target is Sprite2D:
+	if _mouth != null:
+		_bite(_target.get_meta(&"workbench_motion", base_motion), _target.get_meta(&"workbench_cut", _target.frame))
+	elif _target is Sprite2D:
 		if _target.texture != null:
 			_place(_target.get_meta(&"workbench_motion", base_motion), _target.get_meta(&"workbench_cut", _target.frame),
 				_target.get_rect(), _target.flip_h, _target.flip_v)
@@ -92,6 +105,32 @@ func _process(_delta: float) -> void:
 		var size := texture.get_size()
 		var origin := sprite.offset - size * 0.5 if sprite.centered else sprite.offset
 		_place(sprite.animation, sprite.frame, Rect2(origin, size), sprite.flip_h, sprite.flip_v)
+
+## In the mouth: at the front of the painted picture and under it, pointing ahead. Of the motion that plays unseen only the
+## swing counts, as its hand turns the weapon from how it is held; that hand's place is one on another picture.
+func _bite(animation: String, frame: int) -> void:
+	var motion: Variant = _character.get("motions", {}).get(motions.get(animation, animation))
+	var hand: Variant = motion.get("hand") if motion is Dictionary else null
+	var frames: Variant = hand.get("frames") if hand is Dictionary else null
+	var point: Variant = frames[frame] if frames is Array and frame < frames.size() else null
+	var held: Variant = _poses.get("held")
+	var pose: Variant = _poses.get(point.get("pose"), held) if point is Dictionary else held
+	for one: Variant in [held, pose]:
+		if not one is Dictionary or not _pixel(one.get("grip"), Vector2(_size, _size)) or not _pixel(one.get("tip"), Vector2(_size, _size)) \
+				or not _integer(one.get("cell")) or one.cell < 0 or one.cell >= 4:
+			return
+	if _jaw == Vector2.INF:
+		var image := _mouth.texture.get_image()
+		if image.is_compressed():
+			image.decompress()
+		var painted := Rect2(image.get_used_rect())
+		_jaw = Vector2(painted.end.x - BITE, painted.get_center().y) - Vector2(image.get_size()) / 2.0
+	_weapon.region_rect = Rect2(int(pose.cell) * _size, 0, _size, _size)
+	_weapon.offset = -Vector2(pose.grip[0] + 0.5, pose.grip[1] + 0.5)
+	_weapon.position = _jaw
+	_weapon.rotation = -Vector2(held.tip[0] - held.grip[0], held.tip[1] - held.grip[1]).angle()
+	_weapon.show_behind_parent = true
+	_weapon.show()
 
 func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bool) -> void:
 	var entries: Variant = _character.get("motions")

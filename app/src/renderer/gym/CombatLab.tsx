@@ -15,6 +15,8 @@ import './combat.css'
 import { DEFAULT_ARENA, deliveryOf, type ArenaScene, type Delivery } from '../../shared/arena'
 import { useArenaLab } from './ArenaLab'
 import { useAttackerItem } from './heldWeapon'
+import { withHead } from '../../shared/characterStage'
+import { useSnakeHeads } from '../skills/useSnakeHeads'
 import type { ReplayParts } from './ArenaReplay'
 import { idleMotion, reactionMotion } from '../../shared/motionUse'
 
@@ -135,7 +137,10 @@ export function CombatLab({ gameId, playLocation, start, onPlayAsset, onExperime
   frame: CombatFrame
   onRequestMotion: RequestMotion
 }) {
-  const [assets, setAssets] = useState<Record<string, CharacterView>>({})
+  const [loaded, setAssets] = useState<Record<string, CharacterView>>({})
+  // As Godot judges them (main/gym/combat.ts): a snake on its head alone.
+  const heads = useSnakeHeads(gameId, loaded)
+  const assets = useMemo(() => Object.fromEntries(Object.entries(loaded).map(([name, view]) => [name, heads[name] ? withHead(view, heads[name]) : view])), [loaded, heads])
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [skill, setSkill] = useState<SkillFile | null>(start?.bundle.skill ?? null)
   const [savedEffects, setSavedEffects] = useState(start?.bundle.effects ?? null)

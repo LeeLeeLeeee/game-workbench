@@ -1,23 +1,38 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { AixelFileCompare, AixelImportApply, AixelImportPlan } from '../../shared/aixelImport'
-import { effectDefinition, effectLayers, isEffectLayerPath, parseEffect } from '../../shared/playAssets'
+import { effectDefinition, effectLayers, isEffectLayerPath, newEffectLayer, parseEffect, type EffectFile } from '../../shared/playAssets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { comparePixels, picture, type AixelInstallResult } from './aixelFiles'
 import { aixelEffectName, type AixelBundle } from './aixelBundle'
 import { aixelMaker, readInstalledAixel } from './aixelInstalled'
+import { jsonHash } from './aixelKindImport'
 import { fileHash } from './aixelMerge'
 import { prepareImportedEffectBake } from './effectBake'
 import { OUTPUT_CONTRACT_VERSION, registrationBytes, registrationPath } from './registrationOutput'
-import { REGISTRATION_MARKER, registrationRecordPath, type OwnedRegistrationFile, type RegistrationV2 } from './registrationState'
+import { REGISTRATION_MARKER, registrationRecordPath, validHash, type OwnedRegistrationFile, type RegistrationV2 } from './registrationState'
 import { executeRegistration, registrationJsonBytes, type RegistrationCheckpoint, type RegistrationWrite } from './registrationTransaction'
 
 type ValueBundle = Extract<AixelBundle, { mode: 'values' | 'layers' }>
 const metadata = 'effect.json'
 const choiceId = 'file:effect.json'
 const settingsPath = '.workbench/settings.json'
+
+/**
+ * Whether the game holds more than the last bundle's one sheet: updates of a sheet effect keep edits and added layers without
+ * a word, but this import replaces the whole effect. `follow` is left out, as it was not always set on the first install.
+ */
+function editedSheetEffect(previous: NonNullable<ReturnType<typeof readInstalledAixel>>, effect: EffectFile, read: (path: string) => Buffer | null) {
+  const sent = previous.production?.bundle
+  if (!validHash(sent)) return false
+  const [layer, ...others] = effectLayers(effect)
+  if (others.length || effect.description || layer.style !== 'sheet' || jsonHash(layer.sheet) !== sent) return true
+  const fresh = { ...newEffectLayer(layer.id, { style: 'sheet', sheet: layer.sheet }), follow: layer.follow }
+  return !isDeepStrictEqual(layer, fresh) || fileHash(read(layer.sheet.file)) !== previous.oldBundle?.get(layer.sheet.file)
+}
 
 export function buildValueEffectPlan(folder: string, game: string, bundle: ValueBundle) {
   if (!registrationPath(game, 'project.godot').stat?.isFile()) throw new Error('Godot 게임 폴더를 지정하세요.')
@@ -46,6 +61,8 @@ export function buildValueEffectPlan(folder: string, game: string, bundle: Value
   const previousProduction = previous?.production
   const frameCounts = (effect: Parameters<typeof effectLayers>[0]) => new Map(effectLayers(effect)
     .flatMap(layer => layer.style === 'sheet' ? [[layer.sheet.file, layer.sheet.frameCount] as const] : []))
+  const sheetEdited = !!previous && !same && !!original && original.ok &&
+    editedSheetEffect(previous, original.value, path => read(dir + '/' + path))
   const currentFrames = original && original.ok ? frameCounts(original.value) : new Map<string, number>()
   const incomingFrames = frameCounts(bundle.effect)
   const rows: AixelFileCompare[] = [metadata, ...paths].map(path => {
@@ -54,7 +71,7 @@ export function buildValueEffectPlan(folder: string, game: string, bundle: Value
     const gameHash = fileHash(local)
     const bundleHash = bundle.hashes[path] ?? null
     const gameChanged = !!previous && (gameHash !== (previous.installed.get(path) ?? null) ||
-      path === metadata && isRecord(previousProduction) && previousProduction.keptValueEffect === true)
+      path === metadata && (sheetEdited || isRecord(previousProduction) && previousProduction.keptValueEffect === true))
     const bundleChanged = base !== bundleHash
     const gamePicture = isEffectLayerPath(path) ? picture(local, join(game, dir, path), currentFrames.get(path) ?? null) : null
     const bundlePicture = isEffectLayerPath(path) ? picture(bundle.inputs.get(path), join(folder, path), incomingFrames.get(path) ?? null) : null

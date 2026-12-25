@@ -1305,7 +1305,9 @@ it('keeps the cut IDs of the game sheet when the game picture is kept', () => {
   writeCutEdition(3, ['a', 'b', 'c'])
   const next = planAixelImport(bundle, game)
   expect(next.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', frameMap: [0, 1, 2] }))
-  expect(apply(next)).toMatchObject({ status: 'updated' })
+  // aixel's sheet changed again, so the kept one is asked about again (W222).
+  expect(next.choices).toMatchObject([{ kind: 'file', id: 'file:attack.png' }])
+  expect(apply(next, { 'file:attack.png': { kind: 'file', pick: 'take-bundle' } })).toMatchObject({ status: 'updated' })
   expect(gameAttack().hurtboxes).toEqual([{ id: 'torso', from: 0, to: 0 }])
 })
 
@@ -1912,6 +1914,23 @@ it.each([false, true])('installs a re-encoded direction picture and its foot row
   expect(installed.motions['기준그림-ne'].directionGroundY).toBe(59)
 })
 
+it('W222: asks before a direction picture edited in the game is replaced, also after an update that left it alone', () => {
+  const { path } = directionEdition()
+  importAixelBundle(bundle, game)
+  const file = join(game, destination, path)
+  const image = PNG.sync.read(readFileSync(file))
+  image.data.set([255, 0, 0, 255], 0)
+  const edited = PNG.sync.write(image)
+  writeFileSync(file, edited)
+  directionEdition(2)
+  expect(planAixelImport(bundle, game).choices).toEqual([])
+  importAixelBundle(bundle, game)
+  expect(readFileSync(file)).toEqual(edited)
+  image.data.set([0, 0, 255, 255], 4)
+  directionEdition(3, undefined, PNG.sync.write(image))
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{ kind: 'file', id: 'file:' + path }])
+})
+
 it('keeps game motion metadata and installs only an in-bounds direction foot row', () => {
   directionEdition(1, { se: 64, ne: 0 })
   const source = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
@@ -1988,10 +2007,10 @@ it('rejects a direction-only v2 bundle when its direction PNG is the wrong size'
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('기준 그림과 방향 그림의 크기가 다릅니다') })
 })
 
-it('rejects v4 before installing any files', () => {
+it('rejects a later version before installing any files', () => {
   directionEdition()
-  addBundleFiles({}, { version: 4 })
-  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('v1, v2나 v3') })
+  addBundleFiles({}, { version: 5 })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('v1, v2, v3이나 v4') })
   expect(existsSync(join(game, destination))).toBe(false)
 })
 

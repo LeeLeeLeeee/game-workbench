@@ -95,7 +95,8 @@ it.each([
   ['an unknown mark', () => send(1, model, { asset: { motions: { ...layout.motions, attack: { frameWidth: 4, frameHeight: 4, frameCount: 4, pictureSource: 'sketch' } } } }), 'pictureSource'],
   ['a 모형 basis', () => send(1, model, { asset: { motions: { 기준그림: { ...layout.motions.기준그림, pictureSource: 'model' },
     attack: { frameWidth: 4, frameHeight: 4, frameCount: 4, pictureSource: 'model' } } } }), '기준 그림이 모형'],
-  ['a later version', () => send(1, model, { version: 4 }), 'v1, v2나 v3']
+  ['a 모형 in v4', () => send(1, model, { version: 4 }), '모형 표시'],
+  ['a later version', () => send(1, model, { version: 5 }), 'v1, v2, v3이나 v4']
 ])('refuses %s and writes nothing', (_name, write, why) => {
   write()
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining(why) })

@@ -60,7 +60,7 @@ export function timeOfClock(fight: Fight, clock: number): number {
 function frontOf(rules: ArenaRules): number {
   const target = createArena({ attacker: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, durationMs: 0, obstacles: [], inputs: [],
     targets: [{ id: 'A', x: 0, y: 0, hp: 1, resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0 }] }).targets[0]
-  return Math.max(4, ...activeHurtboxes(target, rules).map(({ box }) => box.x + box.width))
+  return Math.max(4, ...activeHurtboxes(target, rules).map(({ box }) => rules.view === 'top' && box.turn === false ? -box.x : box.x + box.width))
 }
 
 /** How far this skill reaches from where the attacker stands. */

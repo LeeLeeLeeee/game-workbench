@@ -179,6 +179,7 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 	if options.has("body"): target.body = options.body # The target whose health this one shares.
 	target.statusBody = options.get("status", Status.new_body(options.get("stopLimited", false)))
 	target.statusShared = options.has("status") # Then the one who gave it counts its time, takes its damage and draws it.
+	if options.has("hurtboxes"): target.hurtboxes = options.hurtboxes # In every motion, whatever asset.json says.
 	if options.has("takesStatus"): target.takesStatus = options.takesStatus
 	var defaults: Variant = asset.get("reactions")
 	var reactions: Dictionary = defaults.duplicate() if defaults is Dictionary else {}
@@ -391,12 +392,13 @@ func _leave_ghost(current):
 	if clock == current.get("ghostAt") or clock < trail.fromMs or clock >= mini(int(trail.toMs), _motion_ms) or (clock - int(trail.fromMs)) % TRAIL_EVERY_MS: return
 	current.ghostAt = clock # Hitstop holds the clock, and the copy is left once.
 	var ghost := Sprite2D.new()
-	ScreenFeel.copy_picture(_sprite, ghost)
+	var picture: Node2D = _sprite.get_meta(&"workbench_parts", [_sprite])[0] # Of a snake its head.
+	ScreenFeel.copy_picture(picture, ghost)
 	ghost.material = _sprite.material
 	ghost.top_level = true
 	ghost.z_index = clampi(get_attacker_z_index() - 1, -4096, 4096)
 	add_child(ghost)
-	ghost.global_transform = _sprite.global_transform
+	ghost.global_transform = picture.global_transform
 	_ghosts.append({"sprite":ghost,"at":state.time})
 
 func _fade_ghosts():

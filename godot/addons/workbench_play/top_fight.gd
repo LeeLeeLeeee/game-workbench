@@ -9,6 +9,7 @@ extends "side_fight.gd"
 ## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
 ## the hero is when it is let go and flies the way the hero faced at the cast.
 const SHOT_AIM := 100000.0
+const PUSH_LATE_MS := 100 # A blow's last push can be seen this much after its own time.
 const NO_ATTACK := "주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다"
 
 ## Which way the hero faces, in room pixels: the last way it moved.
@@ -62,6 +63,8 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, _target_options(enemy))
+	if enemy.snake != null:
+		enemy.body_height = enemy.snake.reach
 	_enter_parts(enemy)
 	if player.is_empty():
 		return
@@ -70,6 +73,14 @@ func _enter(enemy: Dictionary) -> void:
 		play.add_target("player", player.node, player.asset_path, PLAYER_HP, _target_options(player))
 		play.hit_received.connect(_on_player_hit.bind(play))
 		enemy.plays.append(attack)
+
+## Only the head of a snake can be hit, and only the body of one with legs.
+func _target_options(fighter: Dictionary) -> Dictionary:
+	var options := super(fighter)
+	if fighter.snake != null:
+		var box: Rect2 = fighter.snake.box
+		options.hurtboxes = [{"id": "head", "box": {"x": box.position.x, "y": box.position.y, "width": box.size.x, "height": box.size.y, "turn": false}}]
+	return options
 
 func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	var play: Node2D = load(PLAY).new()
@@ -120,17 +131,49 @@ func _physics_process(delta: float) -> void:
 	_settle_hero()
 	for enemy in enemies:
 		_settle_enemy(enemy)
+		_follow_skills(enemy)
 		enemy.before = enemy.node.position
 		if not _mind_parts(enemy):
 			_think_top(enemy, delta * Status.rate(enemy.status))
 		if enemy.node.position != enemy.before:
 			enemy.way = enemy.node.position - enemy.before
+			if enemy.snake != null:
+				enemy.snake.follow(true)
 	_keep_apart(delta)
 	for enemy in enemies:
+		if enemy.snake != null:
+			enemy.snake.follow(false)
+			if enemy.snake.has_method("rest"):
+				enemy.snake.rest()
+			else: # Legs step once a tick.
+				enemy.snake.tick(enemy.way, delta)
 		_show_travel(enemy, _walked(enemy, delta), enemy.way)
 		_move_parts(enemy, delta)
 	_protect()
 	queue_redraw()
+
+func _process(delta: float) -> void:
+	super(delta)
+	for enemy in enemies:
+		_follow_skills(enemy)
+
+## The skills move the enemies after this node does. A snake goes on by its own dash, is pushed by a blow, and lies down
+## anew where anything else put it.
+func _follow_skills(enemy: Dictionary) -> void:
+	if enemy.snake == null or enemy.snake.moved() == Vector2.ZERO:
+		return
+	var pushed := player_plays.any(func(play: Node2D) -> bool: return _pushes(play, enemy.id))
+	var dashes: bool = enemy.plays.any(func(entry: Dictionary) -> bool: return _kind(entry.play.skill) == "dash" and _swinging(entry.play))
+	if not pushed and not dashes and enemy.snake.moved().length() > room.tile_size:
+		enemy.snake.reset()
+		return
+	enemy.snake.follow(dashes and not pushed)
+
+static func _pushes(play: Node2D, id: String) -> bool:
+	for target: Dictionary in play.state.targets:
+		if target.id == id:
+			return target.has("knock") and play.state.time <= maxi(target.lastHit, target.stopUntil) + play.combat.knockMs + PUSH_LATE_MS
+	return false
 
 ## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left
 ## or right with it. Only a walk turns it: a hit's knock-back moves the hero too, but the hero keeps facing its enemy.

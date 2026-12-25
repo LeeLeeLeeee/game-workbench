@@ -30,6 +30,7 @@ static func image_of(picture: Sprite2D) -> Image:
 
 func _process(_delta: float) -> void:
 	if _room.view != "side":
+		global_rotation = 0.0 # It lies on the floor, also under a hand that turns (side_fight.gd).
 		return
 	var feet: Vector2 = get_parent().global_position
 	var floor_y := _floor_under(feet)

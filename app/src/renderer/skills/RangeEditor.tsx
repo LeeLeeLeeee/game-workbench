@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
+import type { HitPartName } from '../../shared/characterStage'
 import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { attackBoxToFeet, drawnAtBodyHeight, hurtBoxToFeet, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { MotionView, WeaponItem } from '../../shared/types'
@@ -37,10 +38,15 @@ export interface RangeState {
 export const initialRange = (skill: SkillFile): RangeState => ({ frame: skill.hitFrame, tool: 'attack', selected: null, onion: true, hurt: {}, note: '' })
 
 /** `scale`: the target's game scale (CharacterView.gameScale); its picture is drawn that size, its boxes are not. */
-export interface RangeTarget { character: string; title: string; motion: MotionView | null; scale?: number }
+export interface RangeTarget { character: string; title: string; motion: MotionView | null; scale?: number
+  /** The game moves it by its parts: it is hit only on this one, which is changed in 「이동 미리보기」 of its own screen. */
+  only?: { part: HitPartName; way: string }
+  onHead?: () => void }
+/** Why the hurt boxes of such a character cannot be changed here. */
+export const headNote = ({ title, only }: RangeTarget): string => only ? `게임에서는 ${title}의 ${only.part}만 맞습니다. 동작마다 정한 맞는 범위는 「${only.way}」를 끄면 다시 쓰입니다` : ''
 export const hurtKey = (target: RangeTarget): string => `${target.character}/${target.motion?.name ?? ''}`
 /** The unsaved hurt-box edit when it belongs to this target, else null. */
-export const hurtEdit = (target: RangeTarget, state: RangeState): FrameBox[] | null => state.hurt[hurtKey(target)] ?? null
+export const hurtEdit = (target: RangeTarget, state: RangeState): FrameBox[] | null => target.only ? null : state.hurt[hurtKey(target)] ?? null
 /** The state with this target's unsaved edit set, or dropped when `boxes` is null. */
 export function withHurtEdit(state: RangeState, target: RangeTarget, boxes: FrameBox[] | null): RangeState {
   const { [hurtKey(target)]: _dropped, ...others } = state.hurt
@@ -119,6 +125,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   skill: SkillFile; set: Patch; attacker: MotionView | null; attackerScale?: number; item: WeaponItem | null; gameId: string
   target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; gap: number | null; view?: CombatView
 }) {
+  const tool = target.only && state.tool === 'hurt' ? 'attack' : state.tool
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -230,7 +237,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     })
     if (!boxless) {
       if (state.onion && frame > 0) for (const b of boxesAt(skill, frame - 1, boxes)) rect(attackRect(b.box, lay), '#ffffff', '', false, false, 0.35)
-      for (const b of boxesAt(skill, frame, boxes)) rect(attackRect(b.box, lay), '#ffffff', `공격 ${b.group} · 상자 ${boxes.indexOf(b) + 1}${state.selected === b.id && state.tool === 'attack' ? ' · 고름' : ''}`, false, false)
+      for (const b of boxesAt(skill, frame, boxes)) rect(attackRect(b.box, lay), '#ffffff', `공격 ${b.group} · 상자 ${boxes.indexOf(b) + 1}${state.selected === b.id && tool === 'attack' ? ' · 고름' : ''}`, false, false)
     }
     for (const b of hurtNow) rect(hurtRect(b.box, lay), PEARL, `${target.title} 몸${hurt.fallback ? ' · 기본값' : ''}`, true, true)
     const g = groundAt(skill, frame)
@@ -254,12 +261,12 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     if (!lay) return
     const p = toWorld(event), tol = 6 / scale
     event.currentTarget.setPointerCapture(event.pointerId)
-    if (state.tool === 'ground') {
+    if (tool === 'ground') {
       if (locked) { setState({ ...state, note: locked }); return }
       set({ anchors: setGround(skill, { frame, x: Math.round(p.x - lay.ax), y: Math.round(p.y - lay.floor) }) })
       return
     }
-    if (state.tool === 'hurt') {
+    if (tool === 'hurt') {
       for (const b of hurtNow) {
         const r = hurtRect(b.box, lay)
         const corner = Math.abs(p.x - (r.x + r.width)) < tol && Math.abs(p.y - (r.y + r.height)) < tol
@@ -321,7 +328,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     event.preventDefault()
     event.stopPropagation()
     const n = event.shiftKey ? 4 : 1
-    if (state.tool === 'hurt') {
+    if (tool === 'hurt') {
       const id = hurtNow[0]?.id
       if (id) setHurt(hurt.boxes.map((b) => { const seen = turned(b.box); return b.id === id ? { ...b, box: turned({ ...seen, x: seen.x + step[0] * n, y: seen.y + step[1] * n }) } : b }))
       return
@@ -354,7 +361,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   return <div className="sk-view sk-range">
     <div className="fx-stage-card">
       <div className="fx-stage-bar">
-        {state.tool === 'hurt' ? <span><b>{target.title} {target.motion?.name ?? ''}의 피격 범위</b></span>
+        {tool === 'hurt' ? <span><b>{target.title} {target.motion?.name ?? ''}의 피격 범위</b></span>
           : <span><b>{attacker.name} {frame + 1}번</b> · {attacker.durations?.[frame] ?? Math.round(1000 / attacker.fps)}ms · 판정 {isActive(skill, frame) ? '켜짐' : '꺼짐'}</span>}
         <span className="fx-grow" />
         {top && <span>위보기 · 발밑 바닥 자리</span>}
@@ -371,7 +378,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
       <span className="sk-meta">도구</span>
       <div className="sk-seg" role="group" aria-label="도구">
         {([['attack', '공격 범위 그리기'], ['hurt', '피격 범위'], ['ground', '바닥점 찍기']] as const).map(([id, label]) =>
-          <button key={id} type="button" aria-pressed={state.tool === id} onClick={() => setState({ ...state, tool: id, note: '' })}>{label}</button>)}
+          <button key={id} type="button" aria-pressed={tool === id} disabled={id === 'hurt' && target.only !== undefined} title={id === 'hurt' && target.only ? headNote(target) : undefined} onClick={() => setState({ ...state, tool: id, note: '' })}>{label}</button>)}
       </div>
       <span className="sk-meta">← → 1px · Shift 4px</span>
       <AgentBoxButton outsideAttackSpan={outsideBoxes(skill, boxes).length > 0} />
@@ -422,7 +429,11 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
       ? { ok: true, text: `${target.title} ${motion.name} 피격 범위 저장함` }
       : { ok: false, text: `저장 못 함 · ${result.message}` })
   }
-  const hurtPart = <>
+  const hurtPart = target.only ? <div className="sk-range-feet">
+    <div className="sk-value"><span>피격 범위 · {target.title} {target.only.part}</span><span className="sk-meta">{first ? `${first.width}×${first.height}` : '없음'}</span></div>
+    <p className="sk-meta">{headNote(target)}</p>
+    {target.onHead ? <button type="button" className="sk-link" onClick={target.onHead}>이동 미리보기에서 고치기 ›</button> : <p className="sk-meta">{target.only.part} 범위는 캐릭터 화면의 「이동 미리보기」에서 고칩니다</p>}
+  </div> : <>
     <div className="sk-value"><span>피격 범위 · {target.title} {target.motion?.name ?? ''}</span>
       <span className="sk-meta">{first ? `${first.width}×${first.height}` : '없음'}{changed ? ' · 저장 전' : hurt.fallback ? ' · 기본값' : ''}</span></div>
     {bodyHurt && <div className="sk-range-feet">

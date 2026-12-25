@@ -1,3 +1,4 @@
+import { TRAIL_PARTS, trailPath } from '../../../shared/aixelImport'
 import type { AixelImportAnswer, AixelImportChoice, AixelImportPlan } from '../../../shared/aixelImport'
 
 /**
@@ -11,6 +12,7 @@ function basis(plan: AixelImportPlan, choice: AixelImportChoice): string {
   }
   if (choice.kind === 'file') return JSON.stringify([choice, row(choice.path), choice.related?.map(row)])
   if (choice.kind === 'removed-direction') return JSON.stringify([choice, row(choice.path)])
+  if (choice.kind === 'removed-trail') return JSON.stringify([choice, ['asset.json', ...TRAIL_PARTS.map(trailPath)].map(row)])
   if (choice.kind === 'item-made-for' || choice.kind === 'item-poses' || choice.kind === 'effect-sheet') {
     return JSON.stringify([choice, plan.files.map(file => row(file.path))])
   }

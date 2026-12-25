@@ -69,6 +69,10 @@ it('assigns Z to an available attack when older skills declare unusable sheets',
     const result = spawnSync(godot, ['--headless', '--path', project, ...args], { encoding: 'utf8', timeout: 20_000 })
     expect(result.status, result.stdout + result.stderr).toBe(0)
   }
+  // W222: with the sheets imported, the check reads them as the exported game does.
+  const imported = runGodot(project, '--headless', '--', 'skills')
+  check(imported)
+  expect(imported).not.toContain('will not work on export')
   const exportedGame = join(project, 'exported')
   mkdirSync(exportedGame)
   check(runGodot(exportedGame, '--main-pack', pack, '--', 'skills'))

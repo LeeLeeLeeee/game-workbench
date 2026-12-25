@@ -1,13 +1,16 @@
 import { relative } from 'node:path'
 import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile, withCharacterSettings, type CharacterGame, type CharacterSettings } from '../shared/characterSettings'
+import { snakeHurtbox } from '../shared/characterStage'
+import type { CombatBox } from '../shared/combat'
 import { EASY_JUMP, JUMP_DEFAULTS, JUMP_LIMITS, type CharacterJump } from '../shared/jump'
-import type { ActionResult } from '../shared/types'
+import type { ActionResult, CharacterView } from '../shared/types'
 import { registeredDirectory } from './assets/registeredDirectory'
 import { registrationJson, registrationPath } from './assets/registrationOutput'
 import { registeredAssets } from './assets/scan'
 import { characterMotionsForPlay } from './characterMotions'
 import { writeJsonAtomic } from './infra/jsonStore'
 import { codeStartScene, startSceneOf } from './maker/roomMainScene'
+import { getGameMake, productionSettings } from './productionFiles'
 import { isRecord } from './workbench'
 
 const unreadable = '캐릭터 설정 파일을 읽을 수 없습니다. 파일은 그대로 두었습니다.'
@@ -30,6 +33,13 @@ export function readCharacterGame(game: string, character: string): CharacterGam
 /** Every character's settings, as the game reads them: none when the file cannot be read. */
 export function characterSettingsOf(game: string): Record<string, CharacterSettings> {
   try { return readCharacterSettingsFile(readFile(game)) } catch { return {} }
+}
+
+/** The only place the game hits this character: its head while it moves as a snake, or null. */
+export function snakeHead(game: string, character: CharacterView): CombatBox | null {
+  if (!character.trail) return null
+  const settings = new Map(Object.entries(characterSettingsOf(game))).get(character.name) ?? {}
+  return snakeHurtbox(character, settings, getGameMake(productionSettings(game)).view === 'top-down')
 }
 
 export function saveCharacterSettings(game: string, character: string, settings: CharacterSettings): ActionResult {

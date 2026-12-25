@@ -1,5 +1,6 @@
 import { effectImageSources } from '../gym/playDraw'
 import { idleMotion, motionDurations } from '../../shared/motionUse'
+import { hitPartName, trailWay } from '../../shared/characterStage'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -52,6 +53,7 @@ import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
 import { AgentBoxButton, AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
 import { SkillStage, Words } from './stage/SkillStage'
+import { useSnakeHeads } from './useSnakeHeads'
 import { useStatuses, type StatusEdits } from './useStatuses'
 import { resolveStatus } from '../../shared/status/status'
 import { StageNumber } from '../assets/character/pointer'
@@ -140,7 +142,7 @@ interface Step { skill: SkillFile; statuses: StatusEdits; hands: HandEdits }
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
-export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, focusGameName = false, title, onClose, backLabel = '스킬·이펙트', onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
+export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, focusGameName = false, title, onClose, backLabel = '스킬·이펙트', onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion, onShowCharacter }: {
   gameId: string; entry: SkillEntry; plays: PlayAssetList; characters: CharacterRow[]
   layout?: 'page' | 'decision'
   focusGameName?: boolean
@@ -153,6 +155,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   onCombat?: (id: string, start?: CombatLabStart) => void
   onOpenExperiment?: (experiment: string, attempt: string | null) => void
   onRequestMotion?: RequestMotion
+  /** Opens a character's own screen, where a snake's head is changed. */
+  onShowCharacter?: (name: string) => void
   onClose?: () => void
   backLabel?: string
   onOpenSettings: () => void
@@ -281,11 +285,13 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const [savedHurt, setSavedHurt] = useState<Record<string, FrameBox[]>>({})
   // Weapon hands dragged on a recorded fight, laid over the same way.
   const [savedHands, setSavedHands] = useState<HandEdits>({})
+  // A snake is hit on its head alone, and a walker on its body, whatever its motions say, so all of them judge with that; its own boxes stay in its file.
+  const heads = useSnakeHeads(gameId, loadedViews)
   const views = useMemo(() => Object.fromEntries(Object.entries(loadedViews).map(([name, view]) => [name, view && {
     ...view, motions: view.motions.map((m) => {
       const key = `${name}/${m.name}`
-      return { ...m, ...(savedHurt[key] && { hurtboxes: savedHurt[key] }), ...(Object.hasOwn(savedHands, key) && { hand: savedHands[key] ?? undefined }) }
-    }) }])), [loadedViews, savedHurt, savedHands])
+      return { ...m, ...(savedHurt[key] && { hurtboxes: savedHurt[key] }), ...(heads[name] && { hurtboxes: [{ id: 'head', from: 0, to: m.sheet.frameCount - 1, box: heads[name] }] }), ...(Object.hasOwn(savedHands, key) && { hand: savedHands[key] ?? undefined }) }
+    }) }])), [loadedViews, savedHurt, savedHands, heads])
 
   const frameCount = draft ? findSkillMotion(views[draft.character]?.motions, draft.motion)?.sheet.frameCount ?? null : null
   const issues = draft ? [...(draft.version === 1 ? ['옛 형식 · 공격 방식을 골라 새 형식으로 저장'] : []), ...(() => { const parsed = parseSkill(draft); return parsed.ok ? [] : parsed.problems })(), ...skillIssues(draft, frameCount, effects)] : []
@@ -368,7 +374,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const play: StagePlay = { skill: shown.skill, effects: new Map(shown.effects.map((effect) => [effect.id, effect])), sheets }
   const draftMotion = findSkillMotion(views[draft.character]?.motions, draft.motion) ?? null
   const durationsOf = (m: typeof aMotion): number[] | null => m ? motionDurations(m) : null
-  const rangeTarget: RangeTarget = { character: shownStage.target, title: tView?.displayName ?? shownStage.target, motion: tMotion, scale: tView?.gameScale }
+  const rangeTarget: RangeTarget = { character: shownStage.target, title: tView?.displayName ?? shownStage.target, motion: tMotion, scale: tView?.gameScale,
+    ...(heads[shownStage.target] && tView?.trail && { only: { part: hitPartName(tView.trail), way: trailWay(tView.trail) }, onHead: onShowCharacter && (() => onShowCharacter(shownStage.target)) }) }
   const mapBundle = withCombat(mapReplay ?? shown)
   const mapAttacker = views[mapBundle.skill.character] ?? null
   const mapTarget = views[mapTargetName] ?? null
@@ -566,6 +573,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const sweep = <SweepTable skill={shown.skill} status={resolveStatus(shown.skill, statuses.named)} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
     view={combatView} aim={!onStage ? undefined : aView?.role === 'enemy' || aView?.role === 'boss' ? 'enemy' : 'hero'} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
   const godotView = <><p className="sk-meta">무기 피해 보정 없이 검사</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
+    motionTarget={heads[shownStage.target] ? loadedViews[shownStage.target] ?? undefined : undefined}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
@@ -854,7 +862,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // has its next step as the 주 버튼; the side panel has 바뀐 곳 and 요청과 결과, with 다시 요청 at its foot. No 값 tab
   // (이 스킬 화면 열기 goes to the skill's own sheet).
   const decided = decision ? decisionFrame() : null
-  return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled={!decision}>
+  return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled={!decision} onlyHead={heads[draft.character] !== undefined}>
     <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide={!decision} head={decided?.head ?? <>{head}<LiveGameLine gameId={gameId} of={{ skill: draft.id }} /></>} view={viewBar} sideHead={decided || onStage ? undefined : sideHead} notice={onStage && !agentOpen ? undefined : sideNotice} hideSide={hideSide}
       side={decided?.side ?? (onStage ? <>{agentCards}{way === 'melee' || way === 'dash' ? <section className="sk-card" aria-label="상자 제안"><div className="sk-card-head"><h2 className="sk-card-title">그림에서 상자 찾기</h2></div><div className="sk-row"><AgentBoxButton outsideAttackSpan={false} /></div></section> : null}{boxCard}</> : panel)} foot={decided?.foot} onSideUse={touched} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>

@@ -202,3 +202,18 @@
 .cs-ease button + button { border-top: 1px solid var(--graphite); color: var(--fog); }
 .cs-ease button:hover { background: var(--graphite); }
 .cs-ease button:focus-visible { outline-offset: -2px; }
+
+/* 이동 미리보기: an empty floor seen from above, with only the snake on it (TrailTry). */
+.cs-stage[data-trailing] :is(.cs-film, .cs-hp, .cs-other, .cs-body, .cs-fist, .cs-grip, .cs-model-tag, .cs-weapons, .cs-faces, .cs-drops, .cs-speed, .cs-speed-text, .cs-fit, .cs-fit-text, .cs-band, .cs-edge, .cs-edge-text, .cs-sound-on) { display: none; }
+.cs-stage[data-trailing] .cs-try { left: 16px; top: 14px; }
+.cs-stage[data-trailing] .cs-said { top: 16px; }
+.cs-road { cursor: crosshair; touch-action: none; }
+.cs-road[data-playing] { cursor: pointer; }
+.cs-tail { --c: #58c4a8; cursor: grab; }
+.cs-corner { position: absolute; z-index: 9; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border: 0; background: none; cursor: nesw-resize; }
+.cs-corner[data-lean] { cursor: nwse-resize; }
+.cs-corner::before { content: ''; position: absolute; inset: 7px; border: 1px solid #000; background: #ff995e; }
+.cs-stage .cs-corner:is(:hover, :focus-visible)::before { inset: 5px; }
+.cs-box-text { position: absolute; z-index: 6; padding: 0 6px; border-radius: 5px; background: #000b; color: #ff995e; font-size: 12px; line-height: 20px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
+.cs-road-hint { position: absolute; z-index: 1; color: var(--fog); white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
+.cs-pop .cs-pop-long { max-width: 420px; padding: 4px 8px; white-space: normal; word-break: keep-all; }

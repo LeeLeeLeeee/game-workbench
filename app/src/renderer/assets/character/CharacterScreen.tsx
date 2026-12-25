@@ -25,6 +25,10 @@ import { CutSounds } from './CutSounds'
 import { useCutSounds } from './useCutSounds'
 import { drawTreads, noTreads, tread } from './footprints'
 import { JumpTry } from './JumpTry'
+import { TrailTry } from './TrailTry'
+import { WalkTry } from './WalkTry'
+import type { Cell } from './walkGait'
+import type { Road } from './trailPath'
 import { runningWay, type Running } from './running'
 import { fittingSpeed } from '../../../shared/stride'
 import { MotionThumb, attackBoxOf, basePicture, shotStartOf, useCharacterArt, useHandArts, type Art, type CharacterArt } from './characterArt'
@@ -49,6 +53,12 @@ const FIT_ROW = 24
 /** How far an enemy runs from where it stands, in cells. */
 const RUN_CELLS = 4
 const NO_PARTS: readonly CharacterPart[] = []
+const PARTS_SAID = { snake: '머리·몸통·꼬리', walk: '몸통·윗다리·아랫다리' } as const
+/** The part that hands and a weapon go with, with its particle. */
+const CARRIES = { snake: '머리를', walk: '몸통을' } as const
+/** Of hands put on it: they are held from the middle of that part and turn with it, but strike upright (side_fight.gd `_part_home`, `_turn_part`).
+ * Only a walker's body is turned over to look left, so on a snake's head what was above is then below. */
+const handsTurn = (kind: keyof typeof CARRIES): string => `붙인 손은 발밑 대신 ${kind === 'walk' ? '몸통' : '머리'} 가운데에 맞춰 붙고, ${CARRIES[kind]} 따라 돕니다.${kind === 'snake' ? ' 뱀이 왼쪽을 보면 위에 붙인 손이 아래로 갑니다.' : ''} 공격하러 나갈 때는 바로 섭니다.`
 const HELP: ScreenHelp = { topic: 'motion', items: [
   '← → 로 걷고 Space로 뜁니다. 키에 놓은 스킬은 그 키를 누르면 나갑니다.',
   '위쪽 동작을 상태 칸, 키, 거리 띠에 끌어 놓습니다. 끌지 않고 누르면 할 수 있는 일이 옆에 뜹니다.',
@@ -59,6 +69,8 @@ const HELP: ScreenHelp = { topic: 'motion', items: [
   '적과 보스는 왼쪽 아이템을 발밑에 끌어 놓으면 쓰러질 때 떨어뜨립니다. 아이템 밑의 막대를 끌면 나올 확률이 바뀝니다.',
   '적과 보스는 오른쪽 목록의 캐릭터를 몸 옆에 끌어 놓아 손으로 붙입니다. 붙은 손은 따로 공격하고 체력은 몸과 함께 씁니다.',
   '옆에서 보는 게임에서는 적의 몸을 눌러 「닿으면 다치게 하기」를 켤 수 있습니다. 주인공이 닿으면 체력이 1 줄고, 1초 동안은 다시 다치지 않습니다.',
+  '탑뷰 게임의 뱀은 「이동 미리보기」에서 꼬리를 끌면 몸통 수가, 주황색 모서리를 끌면 맞는 범위가 바뀝니다. 빈 바닥에 그린 길은 그 자리에서만 따라가 보고 게임에는 저장하지 않습니다.',
+  '발로 걷는 캐릭터는 「이동 미리보기」에서 초록 점을 끌면 보폭이 바뀝니다. 빈 바닥을 누르면 장애물이 놓이고 다시 누르면 치워집니다. 길과 장애물은 게임에 저장하지 않습니다.',
   '흐린 값은 정하지 않은 값이며, 게임이 지금 쓰는 값입니다.'] }
 
 type Carried = { kind: 'skill' | 'motion' | 'weapon' | 'item' | 'part'; id: string }
@@ -166,6 +178,12 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const running = useRef<Running | null>(null)
   const [runs, setRuns] = useState(false)
   const [jumps, setJumps] = useState(false)
+  const [trails, setTrails] = useState(false)
+  /** Drawn and closed in 「이동 미리보기」, only to try the snake or the walker on. */
+  const [road, setRoad] = useState<Road | null>(null)
+  const [blocks, setBlocks] = useState<readonly Cell[]>([])
+  /** Enemies move by their parts only where a room is seen straight from above. */
+  const [topDown, setTopDown] = useState(false)
   const treads = useRef(noTreads())
   /** How the speed arrow is drawn now: which way, and how many screen px a px of speed is. */
   const arrow = useRef({ way: 1, scale: 1 })
@@ -211,7 +229,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const farthest = Math.max(0, ...[settings.attacks ?? plainAttacks, ...phases.map((entry) => entry.attacks)].flat().map(({ to }) => to))
   const sight = settings.sight === undefined && !settings.attacks && plainAttacks.some(({ to }) => to === FIGHTER_DEFAULTS.thrownSight) ? stats.thrownSight : stats.sight
 
-  useEffect(() => { void window.wb.makerGameSettings(gameId).then(({ tileSize }) => { if (tileSize) setCell(tileSize) }, () => undefined) }, [gameId])
+  useEffect(() => { void window.wb.makerGameSettings(gameId).then(({ tileSize, view }) => { if (tileSize) setCell(tileSize); setTopDown(view === 'top-down') }, () => undefined) }, [gameId])
   useScreenHelp(HELP)
   useEffect(() => {
     if (!said) return
@@ -270,12 +288,13 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   }
   const placed = world.current !== null
   const trying = jumps && hero && side
+  const trailing = trails && !hero && !side && topDown && character.trail
 
   // One loop for the life of the screen; it reads this render's values through the ref.
   const tick = useRef<(dt: number) => void>(() => undefined)
   const time = useRef({ now: 0, rest: 0, camera: null as number | null, mine: { name: '', since: 0 } as PictureClock, theirs: { name: '', since: 0 } as PictureClock, state: '' })
   tick.current = (dt) => {
-    if (trying) return
+    if (trying || trailing) return
     const at = world.current, ctx = canvas.current?.getContext('2d'), node = stage.current
     if (!at || !art || !otherArt || !pictures || !otherPictures || !ctx || !node) return
     const clock = time.current
@@ -516,6 +535,22 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       {weapon === found && act('손에서 놓기', () => void unequip())}
       {!hero && !isKey(name) && act('쓰러지면 떨어뜨리기', () => leave(name))}
     </>)
+  }
+
+  // ── An enemy that moves by its parts: a snake that follows its head, or a body on its feet ──
+  const openTrail = (): void => { closePop(); cuts.open(null); setRunning(false); setTrails(!trails) }
+  const turnTrail = (on: boolean, node: Element): void => {
+    const { trail } = character
+    if (!trail) return
+    const turn = (): void => save.commit((current) => rules.setTrail(current, trail, { enabled: on }))
+    const loses = on ? [
+      character.motions.some(({ hurtboxes }) => hurtboxes?.length) && `동작마다 정한 맞는 범위 대신 ${rules.hitPartName(trail)}의 주황색 범위로 맞습니다.`,
+      motions.length > 1 && `걷거나 공격할 때도 동작 그림 대신 ${PARTS_SAID[trail.kind]} 그림이 보입니다. 공격이 맞는 범위와 이펙트, 소리는 그대로입니다.`,
+      settings.weapon !== undefined && `손에 든 무기는 앞쪽에 물고 ${CARRIES[trail.kind]} 따라 돕니다. 「이동 미리보기」에는 무기가 보이지 않습니다.`,
+      parts.length > 0 && `${handsTurn(trail.kind)} 「이동 미리보기」에는 손이 보이지 않습니다.`
+    ].filter((text) => text !== false) : []
+    if (!loses.length) { turn(); return }
+    openPop(node, rules.trailWay(trail), <>{loses.map((text) => <span key={text} className="cs-pop-text cs-pop-long">{text}</span>)}<span className="cs-pop-text cs-pop-long">「기본 동작」을 누르면 모두 전처럼 돌아옵니다.</span>{act('이대로 켜기', turn)}</>, true)
   }
 
   // ── What it leaves when it falls ──
@@ -802,7 +837,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       if (!event.repeat && side) { preview.current = null; letGo.current = false; asked.current.jump = true }
       return
     }
-    if (trying) return
+    if (trying || trailing) return
     const theirs = opponent ? rules.ownSkills(plays?.skills ?? [], opponent.view.name) : []
     const heroKeys = hero ? keys : opponent ? opponent.settings.keys ?? rules.plainKeys(theirs) : {}
     const skill = key && ((key === 'Z' && (hero ? armed : opponent && armedSkill(opponent.settings, theirs))) || heroKeys[key])
@@ -883,6 +918,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
     '--half': `${standHalf}px`, '--fit-row': `${fit === null ? 0 : FIT_ROW}px` }
   const touches = !hero && side && settings.touch === true
+  const follows = !hero && !side && topDown && settings.trail?.enabled === true
   const bodyPress = (node: Element): void => openPop(node, title, <>
     {act('발밑 그림자', () => save.commit((current) => rules.setFlag(current, 'shadow', !current.shadow)), settings.shadow === true)}
     {!hero && side && act('날기', () => save.commit((current) => rules.setFlag(current, 'fly', !current.fly)), settings.fly === true)}
@@ -917,8 +953,14 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {goneDrop >= 0 && <div className="cs-notice" role="alert"><span>「{drops[goneDrop].item}」 아이템이 이 게임에 없습니다. 쓰러져도 나오지 않습니다.</span><Button onClick={() => save.commit((current) => rules.removeDrop(current, goneDrop))}>빼기</Button></div>}
     {goneHands.length > 0 && <div className="cs-notice" role="alert"><span>손으로 붙인 「{[...new Set(goneHands)].join('」, 「')}」 캐릭터가 이 게임에 없습니다. 게임에서는 그 손이 빠집니다.</span>
       <Button onClick={() => save.commit((current) => rules.removeHands(current, ({ character: name }) => goneHands.includes(name)))}>없는 손 떼기</Button></div>}
-    {(parts.length > 0 || cuts.any || touches) && <PlayAddonUpdate gameId={gameId} features={[...parts.length > 0 ? ['bossHands' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
-    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} data-jumping={trying || undefined} style={vars}>
+    {!hero && !side && topDown && (character.trailIssue || settings.trail?.enabled && !character.trail) && <div className="cs-notice" role="alert">
+      <span>{character.trailIssue ?? '이동에 쓰는 부위 그림이 없습니다.'} 게임에서는 기본 동작으로 움직입니다.</span>
+      {onAixelImport && aixelId && <Button onClick={() => onAixelImport(aixelId)}>aixel에서 다시 가져오기</Button>}</div>}
+    {follows && character.trail && (!trailing || parts.length > 0) && <div className="cs-notice" role="status">
+      <span>{[!trailing && `이 무대는 기본 동작을 보여 줍니다. 게임에서는 ${PARTS_SAID[character.trail.kind]} 그림으로 ${character.trail.kind === 'walk' ? '발을 디디며 걷고, 몸통만' : '지나온 길을 따라가고, 머리만'} 맞습니다.`, parts.length > 0 && handsTurn(character.trail.kind)].filter(Boolean).join(' ')}</span>
+      {!trailing && <Button onClick={openTrail}>이동 미리보기 열기</Button>}</div>}
+    {(parts.length > 0 || cuts.any || touches || follows) && <PlayAddonUpdate gameId={gameId} features={[...follows ? [character.trail?.kind === 'walk' ? 'walk' as const : 'trail' as const] : [], ...parts.length > 0 ? ['bossHands' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
+    <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} data-jumping={trying || undefined} data-trailing={!!trailing || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {
           const skill = hero && !pop ? button === 0 ? keys.MouseLeft : button === 2 ? keys.MouseRight : undefined : undefined
@@ -961,8 +1003,11 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             onClick={(event) => { if (event.detail === 0) pressItem(name, event.currentTarget) }}><ItemThumb row={row} /></button></div>
         })}</div>}
       {placed && art && save.game && <>
-        {!fitting && <Button className="cs-run" icon={<Icon name={runs ? 'pause' : 'play'} />} onClick={() => setRunning(!runs)}>{runs ? '멈추기' : '달려 보기'}</Button>}
+        {!fitting && !trailing && <Button className="cs-run" icon={<Icon name={runs ? 'pause' : 'play'} />} onClick={() => setRunning(!runs)}>{runs ? '멈추기' : '달려 보기'}</Button>}
         {!fitting && hero && side && <Button className="cs-run cs-try" pressed={trying} onClick={() => { closePop(); cuts.open(null); preview.current = null; asked.current = { jump: false, skill: null }; setJumps(!jumps) }}>뛰어 보기</Button>}
+        {!fitting && !hero && !side && topDown && character.trail && <Button className="cs-run cs-try" pressed={!!trailing} onClick={openTrail}>이동 미리보기</Button>}
+        {trailing && trailing.kind === 'walk' && <WalkTry size={size} cell={cell} trail={trailing} scale={art.scale} speed={stats.speed} settings={settings} road={road} onRoad={setRoad} blocks={blocks} onBlocks={setBlocks} onTurn={turnTrail} commit={save.commit} pull={pull} say={setSaid} />}
+        {trailing && trailing.kind === 'snake' && <TrailTry size={size} cell={cell} trail={trailing} scale={art.scale} speed={stats.speed} settings={settings} road={road} onRoad={setRoad} onTurn={turnTrail} commit={save.commit} pull={pull} say={setSaid} />}
         {trying && own && other && pictures && <JumpTry stage={stage} size={size} cell={cell} room={room} art={art} pictures={pictures} fighter={own} other={other} fit={fit} fitRow={fit === null ? 0 : FIT_ROW}
           running={running} onRun={setRunning} held={held} asked={asked} letGo={letGo} frozen={frozen} arrow={arrow} commit={save.commit} pull={pull} say={setSaid} hear={cuts.hear}
           inHand={(motion, cut) => { const hand = weapon && hands(motion)[cut]; return weapon && hand ? { weapon, hand, alpha: previewWeapon ? 0.45 : 1 } : null }} />}
@@ -1110,7 +1155,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
               <button type="button" onClick={() => changeCut(null)}>이 컷은 빈손</button></div>
           </> : <span>손이 있는 곳을 누르세요</span>}
           <Button onClick={() => setFitting(null)}>맞춤 끝</Button></div>
-      </div> : trying ? null : hero ? <div className="cs-keys">
+      </div> : trying || trailing ? null : hero ? <div className="cs-keys">
         <div className="cs-skills"><span>{settings.auto ? `저절로 · ${skillOf(settings.auto)?.name ?? '없는 스킬'}` : '스킬'}</span>
           <div>{settings.auto && skillPiece(settings.auto, 'cs-mini', { miss: () => save.commit((current) => rules.takeOff(current, plainKeys, settings.auto ?? '')) })}{free.map(({ id }) => skillPiece(id, 'cs-mini'))}{newPiece}</div></div>
         {[KEY_ROWS, [Object.keys(MOUSE_KEYS) as SkillKey[]]].map((rows, board) => <div key={board} className={board ? 'cs-board cs-mouse' : 'cs-board'} role="group" aria-label={board ? '마우스' : '키보드'}>{board > 0 && <small>마우스</small>}{rows.map((row, index) => <div key={index}>{row.map((key) => {

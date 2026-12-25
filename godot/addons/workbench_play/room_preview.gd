@@ -18,6 +18,8 @@ const CharacterMotion = preload("character_motion.gd")
 const Stride = preload("stride.gd")
 const CharacterSettings = preload("character_settings.gd")
 const CharacterShadow = preload("character_shadow.gd")
+const SnakeTrail = preload("snake_trail.gd")
+const WalkTrail = preload("walk_trail.gd")
 const Held = preload("held.gd")
 const Directions = preload("directions.gd")
 const PixelScreen = preload("pixel_screen.gd")
@@ -210,6 +212,8 @@ class InFront extends Node2D:
 		var sort: float = room._actor_sort(hand)
 		if is_instance_valid(body):
 			sort = maxf(sort, room._actor_sort(body) + ahead)
+			if body.has_meta(&"workbench_over"): # Where a snake's head is drawn, over its own body.
+				sort = maxf(sort, room.to_local(body.get_meta(&"workbench_over").global_position).y + ahead)
 		position.y = sort - hand.position.y
 		holder.position.y = -position.y
 
@@ -290,14 +294,21 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 	else:
 		sprite.position = Vector2(mark.at[0], mark.at[1])
 		room.add_actor(sprite, order)
+	var snake: Node2D = null # Or legs (walk_trail.gd), which the fight handles the same way.
+	if room.view == "top-down" and body == null and mark.tag in SideFight.ENEMY_TAGS:
+		var trail: Variant = registration.get("trail")
+		var kind: GDScript = WalkTrail if trail is Dictionary and trail.get("kind") is String and trail.kind == "walk" else SnakeTrail
+		snake = kind.of(room, sprite, registration, texture_path.get_base_dir(), character_settings.get(mark.asset, {}), sprite.flip_h)
 	if character_settings.get(mark.asset, {}).get("shadow", false):
-		CharacterShadow.new().setup(room, sprite)
+		CharacterShadow.new().setup(room, sprite if snake == null else snake.stand)
 	var weapon: String = character_settings.get(mark.asset, {}).get("weapon", "")
 	if not weapon.is_empty():
-		_put_in_hand(sprite, texture_path, texture_path.get_base_dir().get_base_dir().path_join(weapon).path_join("item.json"))
+		_put_in_hand(sprite, texture_path, texture_path.get_base_dir().get_base_dir().path_join(weapon).path_join("item.json"), null if snake == null else snake.front)
+	if snake != null:
+		room.show_behind_walls(sprite, snake.front)
 	links.offer_player(actor, mark, asset)
 	return {"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
-		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet,
+		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet, "snake": snake,
 		"parts": _place_parts(mark, id, data, actor) if body == null and mark.tag in SideFight.ENEMY_TAGS else []}
 
 ## The hands a person put on this enemy or boss. The room keeps only the body: their pictures come from their own
@@ -337,7 +348,8 @@ static func _registered_picture(folder: String) -> Dictionary:
 	return {"file": folder.path_join(name + ".png"), "size": [width, height], "anchor": [width / 2, height]} if width > 0 and height > 0 else {}
 
 ## picture_file: a picture next to the character's asset.json.
-func _put_in_hand(sprite: Sprite2D, picture_file: String, item_path: String) -> void:
+## mouth: the head of a snake or the body of a walker, which has no hand.
+func _put_in_hand(sprite: Sprite2D, picture_file: String, item_path: String, mouth: Sprite2D = null) -> void:
 	var held := sprite.get_node_or_null("Held") as Held
 	if held != null:
 		held.set_item(item_path)
@@ -348,7 +360,7 @@ func _put_in_hand(sprite: Sprite2D, picture_file: String, item_path: String) -> 
 	held.name = "Held"
 	held.base_motion = picture_file.get_file().get_basename()
 	sprite.add_child(held)
-	held.setup(sprite, picture_file.get_base_dir().path_join("asset.json"), item_path)
+	held.setup(sprite, picture_file.get_base_dir().path_join("asset.json"), item_path, mouth)
 
 ## The hero took another weapon: its picture, and what Z does now in the keys line.
 func _show_weapon(sprite: Sprite2D, picture_file: String) -> void:

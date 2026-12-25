@@ -1,7 +1,8 @@
 import type { CharacterMotionNames } from './characterMotions'
 import { CHARACTER_MOTION_DEFAULTS } from './characterMotions'
-import { FIGHTER_DEFAULTS, MAX_DROPS, SKILL_KEYS, phaseHp, type CharacterAttack, type CharacterPart, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey } from './characterSettings'
-import type { MotionView, SkillEntry } from './types'
+import { FIGHTER_DEFAULTS, MAX_DROPS, MAX_TRAIL_BOX, MAX_WALK_STRIDE, SKILL_KEYS, TRAIL_BODIES, phaseHp, type CharacterAttack, type CharacterPart, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey, type TrailSettings } from './characterSettings'
+import type { MovementTrail } from './snakeTrail'
+import type { CharacterView, MotionView, SkillEntry } from './types'
 import { findNamedMotion } from './motionUse'
 import motionNames from './motionNames.json'
 import { withNewBox } from './skillStage'
@@ -163,6 +164,77 @@ export const flipHand = (settings: CharacterSettings, index: number): CharacterS
   setParts(settings, (settings.parts ?? []).map(({ facing, ...part }, i) => (i === index) === (facing === undefined) ? { ...part, facing: 'left' } : part))
 export const removeHands = (settings: CharacterSettings, gone: (part: CharacterPart, index: number) => boolean): CharacterSettings =>
   setParts(settings, (settings.parts ?? []).filter((part, index) => !gone(part, index)))
+
+export { TRAIL_BODIES } from './characterSettings'
+export type TrailBox = NonNullable<TrailSettings['box']>
+/** The narrowest box that can still be taken by each of its corners. */
+const LEAST_TRAIL_BOX = 4
+
+/** The one part that is hit: a snake's head, or the body of one that walks on its feet. */
+const hitPart = (trail: MovementTrail) => trail.kind === 'walk' ? trail.body : trail.head
+export type HitPartName = '머리' | '몸통'
+export const hitPartName = ({ kind }: Pick<MovementTrail, 'kind'>): HitPartName => kind === 'walk' ? '몸통' : '머리'
+/** What the character screen calls moving so. */
+export const trailWay = ({ kind }: Pick<MovementTrail, 'kind'>): string => kind === 'walk' ? '다리로 걷기' : '지나온 길 따라가기'
+
+/** Where it is hit when nobody chose: that whole part, from the middle of it. */
+export function headBox(trail: MovementTrail): TrailBox {
+  const { width, height } = hitPart(trail)
+  return [-Math.floor(width / 2), -Math.floor(height / 2), Math.ceil(width / 2), Math.ceil(height / 2)]
+}
+
+/** Where the game hits an enemy that moves by its parts, in every motion: a snake's head or a walker's body, as large as the game draws it, which does not turn
+ * (top_fight.gd `_target_options`). Null for any other character, and where no room is seen straight from above. */
+export function snakeHurtbox({ role, trail, gameScale: scale = 1 }: Pick<CharacterView, 'role' | 'trail' | 'gameScale'>, settings: CharacterSettings, topDown: boolean): CombatBox | null {
+  if (!topDown || !trail || !settings.trail?.enabled || (role !== 'enemy' && role !== 'boss')) return null
+  const { width, height } = hitPart(trail)
+  const [left, top, right, bottom] = settings.trail[boxKey(trail)] ?? [-width / 2, -height / 2, width / 2, height / 2]
+  return { x: left * scale, y: top * scale, width: (right - left) * scale, height: (bottom - top) * scale, turn: false }
+}
+
+/** The character with that box in place of what every motion says. */
+export const withHead = <T extends { motions: CharacterView['motions'] }>(view: T, box: CombatBox): T =>
+  ({ ...view, motions: view.motions.map((motion) => ({ ...motion, hurtboxes: [{ id: 'head', from: 0, to: motion.sheet.frameCount - 1, box }] })) })
+
+/** A snake's box and a walker's are kept apart, so that each is still there when the character is changed to the other and back. */
+const boxKey = ({ kind }: MovementTrail): 'box' | 'walkBox' => kind === 'walk' ? 'walkBox' : 'box'
+/** Where it is hit: as chosen for the way it moves, or that whole part. */
+export const hitBox = (settings: CharacterSettings, asset: MovementTrail): TrailBox => settings.trail?.[boxKey(asset)] ?? headBox(asset)
+export const setHitBox = (settings: CharacterSettings, asset: MovementTrail, box: TrailBox): CharacterSettings => setTrail(settings, asset, { [boxKey(asset)]: box })
+
+/** A value as the asset has it is left out, and so is a trail that says nothing. A snake has a count and a box, a walker a stride and a walkBox;
+ * what was chosen for the other of the two stays as it is. */
+export function setTrail(settings: CharacterSettings, asset: MovementTrail, change: Partial<TrailSettings>): CharacterSettings {
+  const { enabled, ...said }: TrailSettings = { enabled: false, ...settings.trail, ...change }
+  const own = boxKey(asset), kept = { ...said }
+  if (asset.kind === 'walk') {
+    if (said.stride !== undefined) kept.stride = Math.max(1, Math.min(MAX_WALK_STRIDE, Math.round(said.stride)))
+    if (kept.stride === asset.stride) delete kept.stride
+  } else {
+    if (said.count !== undefined) kept.count = Math.max(TRAIL_BODIES.min, Math.min(TRAIL_BODIES.max, Math.round(said.count)))
+    if (kept.count === asset.count) delete kept.count
+  }
+  if (kept[own]?.join() === headBox(asset).join()) delete kept[own]
+  for (const key of ['count', 'stride', 'box', 'walkBox'] as const) if (kept[key] === undefined) delete kept[key]
+  return enabled || Object.keys(kept).length ? { ...settings, trail: { enabled, ...kept } } : without(settings, 'trail')
+}
+/** Whether something was chosen for the way it moves, and the character without that. */
+export const trailChosen = ({ trail }: CharacterSettings, asset: MovementTrail): boolean =>
+  trail?.[asset.kind === 'walk' ? 'stride' : 'count'] !== undefined || trail?.[boxKey(asset)] !== undefined
+export const plainTrail = (settings: CharacterSettings, asset: MovementTrail): CharacterSettings =>
+  setTrail(settings, asset, { [asset.kind === 'walk' ? 'stride' : 'count']: undefined, [boxKey(asset)]: undefined })
+
+/** Moves one corner of the box, `across` its left (0) or right (2) edge and `down` its top (1) or bottom (3), never past the other side. */
+export function moveTrailCorner(box: TrailBox, across: 0 | 2, down: 1 | 3, dx: number, dy: number): TrailBox {
+  const next: TrailBox = [...box]
+  const edge = (at: 0 | 1 | 2 | 3, by: number): void => {
+    const far = box[(at + 2) % 4], moved = Math.round(box[at] + by)
+    next[at] = (at < 2 ? Math.max(-MAX_TRAIL_BOX, Math.min(far - LEAST_TRAIL_BOX, moved)) : Math.min(MAX_TRAIL_BOX, Math.max(far + LEAST_TRAIL_BOX, moved))) || 0
+  }
+  edge(across, dx)
+  edge(down, dy)
+  return next
+}
 
 type Keys = Partial<Record<SkillKey, string>>
 const keyOf = (keys: Keys, skill: string): SkillKey | undefined => SKILL_KEYS.find((key) => keys[key] === skill)

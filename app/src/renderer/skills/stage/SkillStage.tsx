@@ -29,7 +29,7 @@ import { useHeldWeapon } from '../../gym/heldWeapon'
 import type { Playhead } from '../../gym/playback'
 import { useOwnedBitmaps } from '../../gym/stageAssets'
 import { AgentBoxOverlay, useBoxProposal } from '../AgentBoxProposal'
-import { hurtEdit, hurtList, withHurtEdit, type RangeState, type RangeTarget } from '../RangeEditor'
+import { headNote, hurtEdit, hurtList, withHurtEdit, type RangeState, type RangeTarget } from '../RangeEditor'
 import { groundAt, setGround, splitBox } from '../skillRange'
 import { drawGuide } from './guideLine'
 import { EffectPop, PicturePop, TimelinePop, type PopContext, type TimelinePick } from './skillPops'
@@ -517,7 +517,7 @@ export function SkillStage(props: SkillStageProps) {
   }
 
   // ── Hurt boxes and the ground point ──
-  const hurtBoxes = mode?.kind === 'hurt' ? hurtList(range.target, range.state, view).boxes : []
+  const hurtBoxes = mode?.kind === 'hurt' && !range.target.only ? hurtList(range.target, range.state, view).boxes : []
   const setHurt = (id: string, next: FrameBox['box']): void => range.set(withHurtEdit(range.state, range.target, hurtList(range.target, range.state, view).boxes.map((entry) => entry.id === id ? { ...entry, box: next } : entry)))
   const saveHurt = async (): Promise<void> => {
     const { target: whom, state } = range, boxesNow = hurtEdit(whom, state)
@@ -683,7 +683,13 @@ export function SkillStage(props: SkillStageProps) {
       {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
       {!enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
         {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}
-      {mode?.kind === 'hurt' && <div className="ss-ask" role="group" aria-label="맞는 범위 저장">
+      {range.target.only && !mode && <p className="ss-head-only" role="status">그림은 기본 동작 · 게임에서는 {range.target.title}의 {range.target.only.part}(점선)만 맞습니다</p>}
+      {mode?.kind === 'hurt' && range.target.only && <div className="ss-ask" role="group" aria-label="맞는 범위">
+        <span>{headNote(range.target)}{!range.target.onHead && `. ${range.target.only.part} 범위는 캐릭터 화면의 「이동 미리보기」에서 고칩니다`}</span>
+        {range.target.onHead && <Button onClick={range.target.onHead}>이동 미리보기에서 고치기</Button>}
+        <Button variant="text" onClick={() => setMode(null)}>닫기</Button>
+      </div>}
+      {mode?.kind === 'hurt' && !range.target.only && <div className="ss-ask" role="group" aria-label="맞는 범위 저장">
         <span>{hurtNow ? <><b>등록 캐릭터 파일을 고침</b> · {range.target.title}을 맞히는 모든 스킬에 쓰임</> : `${range.target.title}의 맞는 범위를 끌어서 고칩니다`}</span>
         {bodyHurt && <Button onClick={() => range.set(withHurtEdit(range.state, range.target, hurtBoxes.map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: hurtBoxToFeet(entry.box) } : entry)))}>발밑으로 옮기기</Button>}
         {hurtNow && <Button disabled={hurtSave.busy} icon={hurtSave.busy ? <Spinner /> : undefined} onClick={() => void saveHurt()}>저장</Button>}

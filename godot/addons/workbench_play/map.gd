@@ -39,6 +39,10 @@ const QUARTER_FLOOR_API := 1
 const TOP_WALL_API := 1
 const BOX_WALL_API := 2
 const SHADOW_FREE_ROOM_API := 1
+# An enemy set to trail is drawn as a snake that follows its own way (snake_trail.gd).
+const TRAIL_API := 1
+# Or as one that walks on legs of its own (walk_trail.gd).
+const WALK_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -52,6 +56,7 @@ const ACTOR := &"workbench_actor"
 const LIFT := &"workbench_lift"
 ## Set this meta to false on an actor to keep its hidden parts hidden.
 const SILHOUETTE := &"workbench_silhouette"
+const LIES := &"workbench_lies"
 const SILHOUETTE_TINT := Color(0.78, 0.82, 0.91, 0.6)
 const SILHOUETTE_DARK_TINT := Color(0.11, 0.13, 0.2, 0.6)
 # The silhouette mask redraws the wall pieces drawn in front of an actor; where a wall pixel covers the actor's picture
@@ -236,7 +241,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	size = dimensions
 	tile_size = width
 	view = projection
-	_silhouettes = view == "quarter" and bool(options.get("silhouettes", true))
+	_silhouettes = view in ["quarter", "top-down"] and bool(options.get("silhouettes", true))
 	_reset_ghosts()
 	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version >= 2 else []
@@ -852,7 +857,7 @@ func _reset_ghosts() -> void:
 
 ## Every actor gets a mask now; a picture attached to it later is picked up on the next frame.
 func _add_ghost(actor: Node2D) -> void:
-	if not _silhouettes:
+	if not _silhouettes or (view == "top-down" and not actor.has_meta(LIES)):
 		return
 	if _silhouette_shader == null:
 		_silhouette_shader = Shader.new()
@@ -871,7 +876,15 @@ func _add_ghost(actor: Node2D) -> void:
 	_ghosts[actor] = mask
 	_sync_ghost(actor, mask)
 
+## In a room seen from above only an actor that lies flat on the floor needs this, as a high wall can cover all of it:
+## the silhouette of `picture`, which is under the actor.
+func show_behind_walls(actor: Node2D, picture: Node2D) -> void:
+	actor.set_meta(LIES, picture)
+	_add_ghost(actor)
+
 func _ghost_source(actor: Node2D) -> Node2D:
+	if actor.has_meta(LIES):
+		return actor.get_meta(LIES)
 	# A three-argument actor shows the picture it was added with.
 	if _lifted.has(actor) and is_instance_valid(_lifted[actor].picture):
 		return _lifted[actor].picture
@@ -1488,7 +1501,8 @@ func _build_top_walls(data: Dictionary, layer: TileMapLayer) -> void:
 			if piece.get("flipX", false):
 				alternative = TileSetAtlasSource.TRANSFORM_FLIP_H
 			pieces[int(piece.index)] = Vector3i(coord.x, coord.y, alternative)
-		sources[wall_set.name] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": height}
+		sources[wall_set.name] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": height,
+			"texture": texture, "region_height": height + rise % 2, "origin": origin.y}
 	var walls: Array = data.walls
 	var pieces_grid: Array = data.get("wallPieces", [])
 	for y in mini(walls.size(), pieces_grid.size()):
@@ -1505,6 +1519,11 @@ func _build_top_walls(data: Dictionary, layer: TileMapLayer) -> void:
 				continue
 			var tile: Vector3i = source.pieces[piece]
 			layer.set_cell(cell, source.id, Vector2i(tile.x, tile.y), tile.z)
+			if source.height > tile_size: # It hides what is behind it.
+				var extent := Vector2(tile_size, source.region_height)
+				_wall_pieces.append({"sort_y": cell_center(cell).y, "texture": source.texture, "flip": tile.z != 0,
+					"rect": Rect2(cell_center(cell) - extent / 2.0 - Vector2(0, source.origin), extent),
+					"region": Rect2(Vector2(tile.x, tile.y) * extent, extent)})
 			_wall_top = minf(_wall_top, (y + 1) * tile_size - source.height)
 
 func _quarter_box_atlas(folder: String, meta: Dictionary) -> Dictionary:
@@ -2749,7 +2768,8 @@ class PieceTint extends Node2D:
 		if piece.has("paint"):
 			piece.paint.call(self, -draw_origin)
 			return
-		draw_texture_rect_region(piece.texture, Rect2(piece.rect.position - draw_origin, piece.rect.size), piece.region)
+		var extent: Vector2 = piece.rect.size * (Vector2(-1, 1) if piece.get("flip", false) else Vector2.ONE)
+		draw_texture_rect_region(piece.texture, Rect2(piece.rect.position - draw_origin, extent), piece.region)
 
 
 ## Holds the room's pictures and moves them with the camera: top-left = at + (1 − parallax) × camera top-left, in room

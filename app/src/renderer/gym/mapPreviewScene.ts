@@ -25,9 +25,10 @@ export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: 
         const dash = kind === 'dash' ? combat.dashDistance * Math.min(1, (at - start) / combat.dashMs) : 0
         const origin = Math.min(ARENA_W - 6, x + dash)
         const localY = skill.version === 1 && view === 'top' ? -box.height / 2 : box.y
-        // Victims face left, so their hurtbox's local right edge is its world left edge.
+        // Victims face left, so their hurtbox's local right edge is its world left edge, but for one that does not turn.
         for (const { box: body } of activeHurtboxes({ ...victim, clock: at }, rules)) {
-          result.push({ left: origin + box.x + body.x, right: origin + box.x + box.width + body.x + body.width,
+          const ahead = view === 'top' && body.turn === false ? -body.x - body.width : body.x
+          result.push({ left: origin + box.x + ahead, right: origin + box.x + box.width + ahead + body.width,
             top: y + localY - body.y - body.height, bottom: y + localY + box.height - body.y })
         }
       }

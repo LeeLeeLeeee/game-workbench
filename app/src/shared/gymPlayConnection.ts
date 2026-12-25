@@ -25,6 +25,8 @@ export interface PlayAddonState {
   wallApis: ReturnType<typeof wallAddonNeeds>
   /** side_fight.gd hurts the hero that touches an enemy set to it. */
   touch: boolean
+  trail: boolean
+  walk: boolean
   shadowFreeRoom: boolean
   /** pixel_screen.gd shows a screen of 960×540 or more that was chosen on the game map. */
   ownScreen: boolean

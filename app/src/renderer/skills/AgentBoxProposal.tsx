@@ -34,7 +34,8 @@ const Proposal = createContext<{
   request: (attack?: string | { item: string }, hurt?: string) => Promise<void>
 } | null>(null)
 
-export function AgentBoxProvider({ gameId, skill, enabled, children }: { gameId: string; skill: SkillFile; enabled: boolean; children: ReactNode }) {
+/** `onlyHead`: the game hits the skill's own character only on its head (or a walker on its body), so hurt boxes for its motion are not offered. */
+export function AgentBoxProvider({ gameId, skill, enabled, onlyHead = false, children }: { gameId: string; skill: SkillFile; enabled: boolean; onlyHead?: boolean; children: ReactNode }) {
   const [state, setState] = useState(initial)
   const [equipped, setEquipped] = useState<{ gameId: string; character: string; item?: string }>()
   const { character } = skill
@@ -78,7 +79,8 @@ export function AgentBoxProvider({ gameId, skill, enabled, children }: { gameId:
       setState((previous) => ({ ...previous, message: `멈춤 · ${errorText(error)}`, busy: false }))
     }
   }
-  return <Proposal.Provider value={enabled ? { state, setState, request, weapon: hasAttackBoxes(skill) ? weapon : undefined } : null}>{children}</Proposal.Provider>
+  const shown = onlyHead ? { ...state, frames: state.frames.map((row) => ({ ...row, hurt: null })) } : state
+  return <Proposal.Provider value={enabled ? { state: shown, setState, request, weapon: hasAttackBoxes(skill) ? weapon : undefined } : null}>{children}</Proposal.Provider>
 }
 
 export function AgentBoxButton({ outsideAttackSpan }: { outsideAttackSpan: boolean }) {

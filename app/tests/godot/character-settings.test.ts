@@ -14,6 +14,15 @@ const boss: CharacterSettings = {
   phases: [{ belowPercent: 50, attacks: [{ skill: 'rage', to: 6 }] }, { belowPercent: 20, attacks: [] }]
 }
 const wrong: [string, unknown][] = [
+  ['trail', { enabled: true }], ['trail', { enabled: false, count: 3, box: [-512, -9, 512, 12] }],
+  ['trail', { enabled: true, count: 15, box: [-5, -8, 6, 8], later: 1 }],
+  ['trail', { enabled: true, box: [-5, -8, 6, 8], walkBox: [-9, -10, 12, 13] }],
+  ['trail', { enabled: true, walkBox: [-5, -8, -5, 8] }],
+  ...[1, 64, 256, 0, 257, 2.5, '3', null].map((stride): [string, unknown] => ['trail', { enabled: true, stride }]),
+  ['trail', { count: 9 }], ['trail', { enabled: 1 }], ['trail', null],
+  ...[2, 16, 3.5, '9', null].map((count): [string, unknown] => ['trail', { enabled: true, count }]),
+  ...[[0, 0, 5], [0, 0, 0, 1], [0, 1, 1, 0], [-513, 0, 1, 1], [0, 0, 1.5, 2], [0, 0, 1, true]]
+    .map((box): [string, unknown] => ['trail', { enabled: true, count: 9, box }]),
   ['hp', 0], ['hp', 10000], ['hp', 1.5], ['hp', '3'], ['hp', true], ['speed', 601], ['speed', 600], ['sight', 0], ['sight', 1.2], ['sight', 99.5], ['sight', 99],
   ['auto', '../x'], ['auto', 'skill-4'], ['auto', 'Skill'], ['auto', 'a\n'], ['auto', 'a'.repeat(49)], ['shadow', false], ['shadow', 1], ['fly', 1], ['fly', true], ['touch', 1], ['touch', false], ['touch', true],
   ['attacks', []], ['attacks', {}], ['attacks', [{ skill: 'a', to: 3 }, { skill: 'b', to: 3 }]], ['attacks', Array.from({ length: 9 }, (_, i) => ({ skill: 'a', to: i + 1 }))],

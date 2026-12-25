@@ -11,14 +11,15 @@ import { readRoomPicture } from './mapPictures'
 import { readUiSet } from './uiParts'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
+import { readBundleTrail } from './aixelTrail'
 import { isGroundY, parseProductionPalette, readAssetLayout } from './layout'
 import { contractPathProblem, readImage, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { validHash } from './registrationState'
 
 export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
 
-/** The export.json versions this importer reads; the library list shows only these. v3 is a character with a 모형 motion. */
-export const aixelBundleVersion = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3
+/** The export.json versions this importer reads; the library list shows only these. v3 is a character with a 모형 motion, v4 one with a snake's or a walker's pictures. */
+export const aixelBundleVersion = (value: unknown): value is 1 | 2 | 3 | 4 => value === 1 || value === 2 || value === 3 || value === 4
 export const aixelBundleKind = (version: unknown, kind: unknown): kind is AixelAssetKind =>
   aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || kind === 'effect-set' || kind === 'background' || kind === 'ui' || isAixelTileKind(kind)))
 export const aixelEdition = (value: unknown): value is number =>
@@ -125,7 +126,7 @@ function parseBodySize(raw: unknown): AixelBodySize | null {
 
 function readBasicBundle(folder: string, manifest = registrationJson(folder, 'export.json')) {
   if (!isRecord(manifest) || !aixelBundleVersion(manifest.version)) {
-    throw new Error('export.json의 묶음 형식은 v1, v2나 v3이어야 합니다.')
+    throw new Error('export.json의 묶음 형식은 v1, v2, v3이나 v4여야 합니다.')
   }
   if (!aixelBundleKind(manifest.version, manifest.kind) ||
       !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
@@ -286,6 +287,11 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
       directionPictures.set(path, { direction, ...(isGroundY(groundY, height) ? { groundY } : {}) })
     }
   }
+  const trail = readBundleTrail(manifest.version, raw.trail, read)
+  for (const [path, bytes] of trail?.pictures ?? []) {
+    if (inputs.has(path)) throw new Error(`뱀이나 보행의 부위 그림과 이름이 같은 동작이나 자세 그림이 있습니다. ${path}`)
+    inputs.set(path, bytes)
+  }
   const inputPaths = ['asset.json', ...[...inputs.keys()].sort()]
   if (Object.keys(files).length !== inputPaths.length ||
       new Set(inputPaths.map(path => path.normalize('NFC').toLowerCase())).size !== inputPaths.length) {
@@ -312,7 +318,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.
   const personHeight = isRecord(manifest.bodySize) ? manifest.bodySize.personHeight : undefined
   return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, baseDirectionGroundY, cutIds,
-    goal, bakedShadow, groundY, bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
+    trail: trail?.trail ?? null, goal, bakedShadow, groundY, bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
 }
 
 /** Identify the publication even when a later content check fails. */

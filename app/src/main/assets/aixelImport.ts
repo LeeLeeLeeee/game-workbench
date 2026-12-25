@@ -196,6 +196,7 @@ function validAnswer(choice: AixelImportChoice, answer: AixelImportAnswer | unde
     case 'effect-sheet': return choice.kind === 'effect-sheet' && !choice.disabledReason && answer.pick === 'update'
     case 'hand': return answer.pick === 'take-bundle' ||
       (answer.pick === 'keep-game' && choice.kind === 'hand' && !choice.keepGameDisabledReason)
+    case 'removed-trail':
     case 'removed-direction':
     case 'removed-motion': return answer.pick === 'keep' || answer.pick === 'delete'
     case 'lost-frames':
