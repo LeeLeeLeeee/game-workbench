@@ -32,10 +32,12 @@ func _key(code: Key, down: bool) -> void:
 	event.pressed = down
 	Input.parse_input_event(event)
 
-func _open(room: String) -> Node2D:
+func _open(room: String, run_fight := true) -> Node2D:
 	var scene: Node2D = load("res://rooms/%s/room.tscn" % room).instantiate()
 	root.add_child(scene)
 	current_scene = scene
+	if not run_fight:
+		scene.fight.set_physics_process(false)
 	await _frames(3)
 	return scene
 
@@ -66,7 +68,7 @@ func _foot(walker: Node2D, i: int) -> Vector2:
 
 func _air(walker: Node2D) -> Array:
 	var gait: RefCounted = walker._gait
-	return range(walker.spec.count).filter(func(i: int) -> bool: return gait.stepping and gait.group_of(i) == gait.group)
+	return range(walker.spec.count).filter(func(i: int) -> bool: return gait.in_air(i))
 
 ## Follows an enemy from tick to tick and keeps the worst of what is seen.
 class Watch:
@@ -141,8 +143,7 @@ func _stand(enemy: Dictionary, ticks: int, watch: Watch, face := Vector2.ZERO) -
 
 ## Straight ways at several speeds: no foot on the floor slides, the groups take turns, and a step is as long as was asked.
 func _straight() -> void:
-	var scene := await _open("open")
-	scene.fight.set_physics_process(false)
+	var scene := await _open("open", false)
 	var enemy: Dictionary = scene.fight.enemies[0]
 	var walker: Node2D = enemy.snake
 	_check(walker != null, "on legs")
@@ -185,6 +186,35 @@ func _straight() -> void:
 			_stand(enemy, 30, last)
 			_check(last.slid == 0.0 and last.jump == 0.0, "stands still: %s" % last)
 			print("STRAIGHT " + said)
+	await _close(scene)
+
+func _weight() -> void:
+	var scene := await _open("open", false)
+	var enemy: Dictionary = scene.fight.enemies[0]
+	var walker: Node2D = enemy.snake
+	var gait: RefCounted = walker._gait
+	var low := 0.0
+	var high := 0.0
+	var staggered := false
+	for i in 181:
+		enemy.node.position.x += 0.5
+		walker.follow(true)
+		walker.tick(Vector2.ZERO, TICK)
+		walker._process(0.0)
+		var offset: Vector2 = walker.front.global_position - enemy.node.global_position
+		_check(absf(offset.x) < 0.001, "the shift is across the way")
+		low = minf(low, offset.y)
+		high = maxf(high, offset.y)
+		var airborne := _air(walker).size()
+		staggered = staggered or (airborne > 0 and airborne < walker.spec.count / 2)
+	_check(low < -0.5 and high > 0.5 and high <= 1.76 and low >= -1.76, "weight shifts to both sides: %.2f–%.2f" % [low, high])
+	_check(staggered and gait.at == enemy.node.position, "a group separates while the body follows the actor")
+	for i in 8:
+		var before: float = walker.front.global_position.distance_to(enemy.node.global_position)
+		walker.tick(Vector2.ZERO, TICK)
+		walker._process(0.0)
+		_check(walker.front.global_position.distance_to(enemy.node.global_position) <= before + 0.001, "the shift settles")
+	_check(walker.front.global_position.is_equal_approx(enemy.node.global_position), "the body is centered after stopping")
 	await _close(scene)
 
 ## Square corners, straight back, round and round, and round on the spot.
@@ -410,7 +440,7 @@ func _cases() -> void:
 					var legs := range(gait.feet.size()).map(func(k: int) -> Array:
 						var leg: Dictionary = gait.leg(k, gait.at)
 						return [spot.call(leg.hip), spot.call(leg.knee), spot.call(leg.foot), leg.side])
-					poses.append({"at": spot.call(gait.at), "angle": snappedf(gait.angle, 0.00001), "mirror": gait.mirror, "group": gait.group, "gone": snappedf(gait.gone, 0.0001), "stepping": gait.stepping, "feet": Array(gait.feet).map(spot), "legs": legs})
+					poses.append({"at": spot.call(gait.at), "body": spot.call(gait.body_at(gait.at)), "angle": snappedf(gait.angle, 0.00001), "mirror": gait.mirror, "group": gait.group, "gone": snappedf(gait.gone, 0.0001), "stepping": gait.stepping, "feet": Array(gait.feet).map(spot), "legs": legs})
 		result.append(poses)
 	print("CASES " + JSON.stringify(result))
 

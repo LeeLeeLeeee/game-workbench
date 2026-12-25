@@ -37,6 +37,10 @@ it.concurrent.each(Object.entries(WALKERS))('walks straight on %s legs without a
   await play('straight', { asset, rooms: ['open'] })
 })
 
+it.concurrent.each(['six', 'eight'] as const)('shifts its weight across %s legs and settles on stopping', async (count) => {
+  await play('weight', { asset: WALKERS[count], rooms: ['open'] })
+})
+
 it.concurrent('walks the same when it is placed larger', async () => {
   await play('straight', { scale: 1.5, rooms: ['open'] })
 })
@@ -104,7 +108,7 @@ it.runIf(character)('plays legs made in aixel', async () => {
 
 // The app's previews step to the same places from this file (tests/unit). WB_WALK_POSES=<cases.json> writes it anew from
 // those inputs: a change in walk_trail.gd that moves anything needs that.
-interface Pose { at: number[]; angle: number; mirror: number; group: number; gone: number; stepping: boolean; feet: number[][]; legs: [number[], number[], number[], number][] }
+interface Pose { at: number[]; body: number[]; angle: number; mirror: number; group: number; gone: number; stepping: boolean; feet: number[][]; legs: [number[], number[], number[], number][] }
 const poses = join(__dirname, '../fixtures/walk-poses.json')
 it.concurrent('stands and steps where the preview was told', async () => {
   const given = process.env.WB_WALK_POSES
@@ -112,8 +116,8 @@ it.concurrent('stands and steps where the preview was told', async () => {
   const output = await play('cases', { rooms: [] }, { files: { 'cases.json': JSON.stringify(cases.map((one) => ({ ...one, poses: undefined }))) } })
   const stepped = JSON.parse(/CASES (.*)/.exec(output)![1]) as Pose[][]
   if (given) writeFileSync(poses, `[\n${cases.map((one, i) => JSON.stringify({ ...one, poses: stepped[i] })).join(',\n')}\n]\n`)
-  const flat = ({ at, angle, mirror, group, gone, stepping, feet, legs }: Pose): number[] =>
-    [...at, Math.cos(angle), Math.sin(angle), mirror, group, gone, Number(stepping), ...feet.flat(), ...legs.flat(2)]
+  const flat = ({ at, body, angle, mirror, group, gone, stepping, feet, legs }: Pose): number[] =>
+    [...at, ...body, Math.cos(angle), Math.sin(angle), mirror, group, gone, Number(stepping), ...feet.flat(), ...legs.flat(2)]
   if (!given) cases.forEach(({ name, poses: told }, i) => {
     expect(stepped[i], name).toHaveLength(told!.length)
     told!.forEach((pose, at) => {

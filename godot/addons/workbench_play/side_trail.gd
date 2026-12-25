@@ -19,6 +19,10 @@ const HANG_EASE := 12.0
 const DIP := 0.02 # s of the fall that a landing goes on into the knees,
 const MAX_DIP := 0.3 # at most this much of its height.
 const LIFT := 0.25 # Of a stride, seen from the side.
+const STAGGER := 0.18 # Of a group step, from the front pair to the rear pair.
+const LOAD := 1.5 # Walking compression in px of the pictures.
+const FAR_SHADE := Color(0.72, 0.72, 0.72)
+const KNEE_GAP := 4.0 # Close knees part by up to half this many px of the pictures.
 const CLIMB := 0.6 # Of its height: the highest step up a foot takes.
 const SPREAD := 0.65 # Of a leg's length: how far beside its hip a foot rests at most.
 const APART := 0.2 # Of a leg's length: how far beside each other the feet of a pair drawn from above come to stand.
@@ -253,6 +257,9 @@ class Walker extends Mover:
 			for i in range(near, spec.count, 2):
 				_lowers[i] = _piece("Lower%d" % (i + 1), textures.tail, spec.tail.front + half)
 				_uppers[i] = _piece("Upper%d" % (i + 1), textures.head, spec.head.front + half)
+				if near == 0:
+					_lowers[i].self_modulate = FAR_SHADE
+					_uppers[i].self_modulate = FAR_SHADE
 			if near == 0:
 				stand.add_child(front)
 
@@ -285,8 +292,10 @@ class Walker extends Mover:
 
 	## Lays a leg's picture from one joint to the other, in px of the room from the floor point.
 	func _join(piece: Sprite2D, part: Dictionary, near: Vector2, far: Vector2, side: float) -> void:
-		var drawn := Transform2D((part.back - part.front).angle(), Vector2.ZERO)
-		piece.transform = Transform2D((far - near).angle(), near / _scale) * Transform2D(Vector2.RIGHT, Vector2(0, side), Vector2.ZERO) * drawn.affine_inverse()
+		var drawn: Vector2 = part.back - part.front
+		var line := far - near
+		var along := line.length() / (drawn.length() * _scale)
+		piece.transform = Transform2D(line.angle(), near / _scale) * Transform2D(Vector2(along, 0), Vector2(0, side), Vector2.ZERO) * Transform2D(-drawn.angle(), Vector2.ZERO)
 
 ## Where the body and its feet are, in px of the room, and how they go on from tick to tick. Nothing in it is drawn.
 class Gait:
@@ -294,6 +303,7 @@ class Gait:
 	var side := 1.0
 	var lean := 0.0
 	var dip := 0.0 # How far the body is down in its knees.
+	var load := 0.0 # The weight on the planted legs while walking.
 	var air := false
 	var feet := PackedVector2Array() # On what they stand on, also while they are lifted; in the air where they hang.
 	var group := 0 # The one that steps, or stepped last.
@@ -306,9 +316,12 @@ class Gait:
 	var lower := 0.0
 
 	var _first := false # The first step from standing is half as long.
+	var _step_side := 1.0 # Which way it looked when this group began its step.
 	var _fall := 0.0 # How fast it last fell.
 	var _scale := 1.0
 	var _low := 0.0 # How far down the body can go.
+	var _from_above := false
+	var _stagger := 0.0
 	var _ground: Ground
 	var _hips := PackedVector2Array() # From the body's middle, looking right.
 	var _homes := PackedFloat32Array() # Where the feet stand at rest, beside the floor point.
@@ -322,14 +335,15 @@ class Gait:
 		rise = Shape.rise_of(spec) * scale
 		_low = minf(MAX_DIP * rise, rise - spec.body.size.y / 2.0 * scale)
 		var middle: Vector2 = spec.body.size / 2.0 - Vector2(0.5, 0.5)
-		var from_above: bool = spec.legs.any(func(one: Dictionary) -> bool: return one.foot.y < one.hip.y)
+		_from_above = spec.legs.any(func(one: Dictionary) -> bool: return one.foot.y < one.hip.y)
+		_stagger = STAGGER if spec.count >= 6 and not _from_above else 0.0
 		limit = INF
 		for i: int in spec.count:
 			var one: Dictionary = spec.legs[i]
 			var hip: Vector2 = (one.hip - middle) * scale
 			var beside := Shape.beside(one, Shape.leg_length(spec)) * scale
 			var out := -1.0 if beside < 0.0 else 1.0
-			if from_above: # The far one nearer to the body's middle, or it would be hidden behind the near one.
+			if _from_above: # The far one nearer to the body's middle, or it would be hidden behind the near one.
 				var apart := APART * (upper + lower)
 				if beside == 0.0:
 					beside = apart / 2.0 * (1.0 if i % 2 else -1.0)
@@ -339,7 +353,7 @@ class Gait:
 			_hips.append(hip)
 			_homes.append(hip.x + beside)
 			# Legs drawn to both sides of the body are folded down, their knees out over the floor.
-			_bends.append(float(one.bend) if not from_above else -out)
+			_bends.append(float(one.bend) if not _from_above else -out)
 		limit = maxf(limit, 0.0)
 		stride = minf(spec.stride * scale, limit)
 
@@ -348,9 +362,12 @@ class Gait:
 		side = look
 		lean = 0.0
 		dip = 0.0
+		load = 0.0
 		group = 0
 		gone = 0.0
 		stepping = false
+		_first = false
+		_step_side = side
 		_fall = 0.0
 		air = flies or _ground.holds(to) < 0
 		feet.clear()
@@ -362,19 +379,19 @@ class Gait:
 		return Walk.Gait.group_of(i)
 
 	func middle() -> Vector2:
-		return at + Vector2(0, dip - rise)
+		return at + Vector2(0, minf(_low, dip + load) - rise)
 
 	func _hip(i: int) -> Vector2:
 		return middle() + Vector2(_hips[i].x * side, _hips[i].y).rotated(lean)
 
 	## Where foot i comes to stand on the way from the body to x: over steps it can take, short of walls, edges and what
 	## the leg does not reach.
-	func _stand(i: int, x: float, body: Vector2) -> Vector2:
+	func _stand(i: int, x: float, body: Vector2, posed := false) -> Vector2:
 		var column := _ground.holds(body)
 		if column < 0:
 			return Vector2(x, body.y)
 		var long := upper + lower
-		var hip := body + Vector2(_hips[i].x * side, _hips[i].y - rise)
+		var hip := _hip(i) if posed else body + Vector2(_hips[i].x * side, _hips[i].y - rise)
 		var y := body.y
 		var near := clampf(body.x, column * _ground.cell + INSET, (column + 1) * _ground.cell - INSET)
 		var last := floori(x / _ground.cell)
@@ -394,7 +411,7 @@ class Gait:
 	## to: where the floor point is now. walk: how far of that it walked by itself. face: the side it looks to when it did
 	## not walk. False when nothing changed.
 	func tick(to: Vector2, walk: float, face: float, on_floor: bool, velocity: Vector2, delta: float) -> bool:
-		var before := [at, side, lean, dip, stepping]
+		var before := [at, side, lean, dip, load, stepping]
 		var way := walk if walk != 0.0 else face
 		if way * side < 0.0:
 			_turn()
@@ -405,10 +422,22 @@ class Gait:
 			_land(to)
 		_step(Vector2(at.x, to.y), to, walk, delta)
 		at = to
-		_draw_in()
 		_ease_lean(_slope(), delta)
 		dip = move_toward(dip, 0.0, maxf(dip * LEAN_EASE * delta, 0.01))
-		return stepping or before != [at, side, lean, dip, stepping]
+		var compression := minf(_low, minf(LOAD * _scale, stride / 10.0))
+		load = compression * sin(PI * gone) ** 2 if walk != 0.0 else move_toward(load, 0.0, compression * delta / Walk.SETTLE_SECONDS)
+		if walk != 0.0 and side != _step_side:
+			# Until the turning step lands, give the planted feet just enough reach to stay where they are.
+			var needed := 0.0
+			for i in feet.size():
+				if swings(i):
+					continue
+				var line := feet[i] - _hip(i)
+				var high := sqrt(maxf(0.0, (upper + lower) ** 2 - line.x ** 2))
+				needed = maxf(needed, line.y - high)
+			load = minf(load + needed, compression)
+		_draw_in()
+		return stepping or before != [at, side, lean, dip, load, stepping]
 
 	## Mirrored on the spot. The feet stay where they are: the front pairs take over those of the back ones.
 	func _turn() -> void:
@@ -430,7 +459,8 @@ class Gait:
 		var left := absf(walk) / half if walks else delta / Walk.SETTLE_SECONDS
 		var whole := left
 		while left > 0.0:
-			if not stepping and not _lift(from.lerp(to, 1.0 - left / whole), lead, walks):
+			var before := from.lerp(to, 1.0 - left / whole)
+			if not stepping and not _lift(before, lead, walks):
 				return
 			var rate := 2.0 if _first else 1.0
 			var part := minf(1.0 - gone, left * rate)
@@ -439,20 +469,45 @@ class Gait:
 				left = 0.0
 			var body := from.lerp(to, 1.0 - left / whole)
 			var lands := gone + part >= 1.0 - Walk.NEARLY
+			var after := 1.0 if lands else gone + part
 			for i in feet.size():
-				if group_of(i) == group:
-					var goal := _goal(i, body, lead)
-					feet[i] = goal if lands else feet[i].lerp(goal, part / (1.0 - gone))
+				if group_of(i) != group:
+					continue
+				var delay := _delay(i)
+				var end := 1.0 - _stagger + delay
+				if gone >= end or after <= delay:
+					continue
+				var sample := before.lerp(body, clampf((minf(after, end) - gone) / part, 0.0, 1.0))
+				var goal := _goal(i, sample, lead)
+				var a := _advance(gone, delay, end)
+				var b := _advance(after, delay, end)
+				feet[i] = goal if after >= end else feet[i].lerp(goal, (b - a) / (1.0 - a))
 			gone += part
 			if lands:
 				gone = 0.0
 				_first = false
 				stepping = walks
+				_step_side = side
 				if walks:
 					group = 1 - group
 
 	func _goal(i: int, body: Vector2, lead: float) -> Vector2:
 		return _stand(i, body.x + _homes[i] * side + lead, body)
+
+	func _delay(i: int) -> float:
+		var last: int = feet.size() / 2 - 1
+		if last < 2:
+			return 0.0
+		var pair: int = i / 2
+		return _stagger * (pair if side == _step_side else last - pair) / last
+
+	func _advance(part: float, start: float, end: float) -> float:
+		var u := clampf((part - start) / (end - start), 0.0, 1.0)
+		return u * u * (3.0 - 2.0 * u)
+
+	func swings(i: int) -> bool:
+		var delay := _delay(i)
+		return stepping and group_of(i) == group and gone >= delay and gone < 1.0 - _stagger + delay
 
 	## Picks the group to step next; false when all stand well.
 	func _lift(body: Vector2, lead: float, walks: bool) -> bool:
@@ -470,6 +525,7 @@ class Gait:
 		gone = 0.0
 		stepping = true
 		_first = walks
+		_step_side = side
 		return true
 
 	## A foot no leg can reach any more slides along behind the body.
@@ -479,7 +535,7 @@ class Gait:
 			if feet[i].distance_to(hip) <= upper + lower:
 				continue
 			var wide := sqrt(maxf(0.0, (upper + lower) ** 2 - (feet[i].y - hip.y) ** 2))
-			feet[i] = _stand(i, clampf(feet[i].x, hip.x - wide, hip.x + wide), at)
+			feet[i] = _stand(i, clampf(feet[i].x, hip.x - wide, hip.x + wide), at, true)
 
 	## In the air the feet hang from the body: down to the floor point in a fall, drawn up while it flies or rises.
 	func _hang(to: Vector2, velocity: Vector2, delta: float) -> void:
@@ -496,6 +552,7 @@ class Gait:
 		_fall = velocity.y
 		_ease_lean(side * clampf(velocity.y / FALL_SPEED, -1.0, 1.0) * FALL_LEAN, delta)
 		dip = 0.0
+		load = 0.0
 
 	func _land(to: Vector2) -> void:
 		air = false
@@ -523,12 +580,19 @@ class Gait:
 	## Leg i as it is drawn: its hip, knee and foot, and the side its picture is mirrored to.
 	func leg(i: int) -> Dictionary:
 		var hip := _hip(i)
+		var joints := _joints(i, hip)
+		var knee := joints[0]
+		if not _from_above and i % 2 == 0:
+			var near := _joints(i + 1, _hip(i + 1))[0]
+			knee.x -= side * maxf(0.0, KNEE_GAP * _scale - knee.distance_to(near)) / 2.0
+		return {"hip": hip, "knee": knee, "foot": joints[1], "side": _bends[i] * side}
+
+	func _joints(i: int, hip: Vector2) -> PackedVector2Array:
 		var foot := feet[i]
-		if stepping and group_of(i) == group:
-			foot = _ground.out(foot - Vector2(0, LIFT * stride * sin(PI * gone)))
-		var bend := _bends[i] * side
-		var joints: Array = Walk.bend(hip, foot, upper, lower, bend)
-		return {"hip": hip, "knee": joints[0], "foot": joints[1], "side": bend}
+		if swings(i):
+			var u := (gone - _delay(i)) / (1.0 - _stagger)
+			foot = _ground.out(foot - Vector2(0, LIFT * stride * sin(PI * u) ** 2))
+		return Walk.bend(hip, foot, upper, lower, _bends[i] * side)
 
 ## A snake. The way it went lies on the floor; the body follows it, and what has no floor under it comes down.
 class Slither extends Mover:

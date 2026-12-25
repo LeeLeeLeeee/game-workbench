@@ -4,12 +4,12 @@ import { TRAIL_BODIES, hitBox, plainTrail, setTrail, sideRise, trailChosen, trai
 import type { CharacterView } from '../../../shared/types'
 import { Button, Icon } from '../../ui'
 import { StageNumber, arrowKeys, drag } from './pointer'
-import { sidePose, sideStand, sideStride, sideTick, sideWalkerOf, type SideGait, type SideWalker } from './sideGait'
+import { sidePose, sideStand, sideStride, sideSwings, sideTick, sideWalkerOf, type SideGait, type SideWalker } from './sideGait'
 import { DEEP, changeCell, passOf, roomOf, stepBody, type Body, type Land } from './sideRun'
 import { sideSnakePose, snakeGoes, snakeLies, snakeRests, snakeTick, type SideSnake, type SnakeWay } from './sideSnake'
 import { bodyLength, type Overs, type Point, type TrailPart } from './trailPath'
 import { BOTTOM, HitCorners, floorOf, inside, nearBox, onScreen, paintBox, paintFloor, paintPart, useFrames, usePictures, type Commit, type Floor, type Pull } from './tryFloor'
-import { TICK, cellAt, groupOf } from './walkGait'
+import { TICK, cellAt } from './walkGait'
 
 type Trail = NonNullable<CharacterView['trail']>
 /** What was done in one tick, to do it again with another stride. */
@@ -84,9 +84,9 @@ export function SideTry({ size, cell, trail, scale, speed, tall, settings, land,
     now.mover = follow(now.mover, from, moment)
     now.track = [...now.track.slice(1 - KEPT), moment]
     if (now.mover.kind !== 'walk' || now.mover.gait.air) return
-    const { feet, up, group } = now.mover.gait
+    const { walker, gait } = now.mover, { feet } = gait
     feet.forEach((foot, leg) => {
-      if (up && groupOf(leg) === group || now.marks.some((mark) => Math.hypot(mark[0] - foot[0], mark[1] - foot[1]) < scale)) return
+      if (sideSwings(walker, gait, leg) || now.marks.some((mark) => Math.hypot(mark[0] - foot[0], mark[1] - foot[1]) < scale)) return
       now.marks = [...now.marks, foot].slice(-MARKS * feet.length)
     })
   }
@@ -153,7 +153,14 @@ export function SideTry({ size, cell, trail, scale, speed, tall, settings, land,
       ctx.arc(x, y, Math.max(2, 1.5 * px), 0, Math.PI * 2)
       ctx.fill()
     }
-    if (pictures) for (const part of legs ? sidePose(legs.walker, stride, ground, legs.gait) : pieces) paintPart(ctx, floor, pictures, trail, part, px)
+    if (pictures && legs) {
+      ctx.save()
+      for (const part of sidePose(legs.walker, stride, ground, legs.gait)) {
+        ctx.filter = part.leg >= 0 && part.leg % 2 === 0 ? 'brightness(72%)' : 'none'
+        paintPart(ctx, floor, pictures, trail, part, px)
+      }
+      ctx.restore()
+    } else if (pictures) for (const part of pieces) paintPart(ctx, floor, pictures, trail, part, px)
     paintBox(ctx, hitAt, drawnBox, px)
     if (!lies || !legs || flies) return
     ctx.strokeStyle = '#58c4a8'
@@ -170,7 +177,7 @@ export function SideTry({ size, cell, trail, scale, speed, tall, settings, land,
     if (!now) return
     now.late += dt / 1000
     while (now.late >= TICK) { step(now); now.late -= TICK }
-    const { mover } = now, rests = mover.kind === 'walk' ? !mover.gait.air && mover.gait.dip === 0 && !mover.gait.up : snakeRests(mover.snake, mover.way)
+    const { mover } = now, rests = mover.kind === 'walk' ? !mover.gait.air && mover.gait.dip === 0 && mover.gait.load === 0 && !mover.gait.up : snakeRests(mover.snake, mover.way)
     if (now.drops && !now.held && now.body.floored && rests) { now.drops = false; setPlaying(false) }
     redraw()
   })

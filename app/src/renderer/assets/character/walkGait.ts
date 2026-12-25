@@ -14,8 +14,8 @@ const TURN_OVER = 0.17
 export const HALF_LEAST = 0.08
 /** Seconds a group takes to step where the body stands. */
 export const SETTLE = 0.12
-/** Of the stride, how high a foot is lifted, as seen from 50° above and, in a quarter room, from 30°. */
-const LIFT = 0.1607, QUARTER_LIFT = 0.2165
+const LIFT = 0.06, QUARTER_LIFT = 0.2165
+const STAGGER = 0.18, LIFT_PEAK = 0.42, BODY_MAX = 1.75, BODY_RAMP = 0.1
 /** In a quarter room the body's picture is tilted by this much of the slope of its way as it is seen, up to the slope STEEP. From there on it catches up,
  * so that it is turned over straight up or down without a jump. */
 const TILT = 0.5, STEEP = Math.PI / 4
@@ -60,6 +60,8 @@ export interface Gait {
   part: number
   up: boolean
   first: boolean
+  motion: number
+  offset: Point
 }
 
 const add = (a: Point, b: Point, times = 1): Point => [a[0] + b[0] * times, a[1] + b[1] * times]
@@ -69,6 +71,16 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 export const other = (group: 0 | 1): 0 | 1 => group === 0 ? 1 : 0
 /** Neighbours step by turns: left and right, crosswise, three and three, four and four. */
 export const groupOf = (leg: number): number => (Math.floor(leg / 2) + leg % 2) % 2
+const delayOf = (count: number, leg: number): number => count < 6 ? 0 : STAGGER * (1 - Math.floor(leg / 2) / (count / 2 - 1))
+const swingLength = (count: number): number => count < 6 ? 1 : 1 - STAGGER
+const localPart = (phase: number, delay: number, length: number): number => clamp((phase - delay) / length, 0, 1)
+const smooth = (u: number): number => u * u * (3 - 2 * u)
+const swingOf = ({ up, group, part }: Gait, count: number, leg: number): number =>
+  up && groupOf(leg) === group ? localPart(part, delayOf(count, leg), swingLength(count)) : 0
+export const footInAir = (gait: Gait, count: number, leg: number): boolean => {
+  const u = swingOf(gait, count, leg)
+  return u > 0 && u < 1
+}
 
 const turned = ([x, y]: Point, angle: number, over: number): Point =>
   [x * Math.cos(angle) - over * y * Math.sin(angle), x * Math.sin(angle) + over * y * Math.cos(angle)]
@@ -149,7 +161,7 @@ export function place(target: Point, from: Point, open: Open): Point {
 /** It stands with every foot where it rests. */
 export function standAt(walker: Walker, at: Point, angle: number, open: Open): Gait {
   const over = Math.cos(angle) < 0 ? -1 : 1
-  return { at, angle, over, feet: walker.homes.map((_, leg) => place(add(at, homeOf(walker, leg, angle, over)), at, open)), group: 0, part: 0, up: false, first: false }
+  return { at, angle, over, feet: walker.homes.map((_, leg) => place(add(at, homeOf(walker, leg, angle, over)), at, open)), group: 0, part: 0, up: false, first: false, motion: 0, offset: [0, 0] }
 }
 
 /** One tick later, with the middle of the body at `to`. `walk`: how much of that it walked by itself; the rest pushed it. */
@@ -177,10 +189,12 @@ export function tick(walker: Walker, stride: number, gait: Gait, to: Point, walk
 
   const limit = limitOf(walker, angle, over), S = strideOf(walker, stride, { angle, over }), homes = gait.feet.map((_, leg) => homeOf(walker, leg, angle, over))
   const half = Math.max(S / 2, Math.min(walked / dt * HALF_LEAST, limit / 2), 2 * scale)
-  const lead: Point = walked > 0 ? [walk[0] / walked * half / 2, walk[1] / walked * half / 2] : [0, 0]
+  const direction: Point = walked > 0 ? [walk[0] / walked, walk[1] / walked] : [0, 0], lead = add([0, 0], direction, half / 2)
   const next = (leg: number, at: Point): Point => place(add(add(at, homes[leg]), lead), at, open)
+  // Position rounding on a straight diagonal must not add walking distance.
+  const round = Math.abs(turn) > 0.0001 ? 0.5 * reach * Math.abs(turn) / half : 0
   // Feet painted far out in a quarter room go a long way round: they are not set down sooner for that.
-  const round = 0.5 * reach * Math.abs(turn) / half, gone = walked / half + (quarter ? Math.min(round, dt / HALF_LEAST) : round), whole = walked > 0 ? gone : Math.max(gone, dt / SETTLE)
+  const gone = walked / half + (quarter ? Math.min(round, dt / HALF_LEAST) : round), whole = walked > 0 ? gone : Math.max(gone, dt / SETTLE)
   let left = whole
   const along = (): Point => add(from, less(to, from), 1 - left / whole)
   const off = (which: number, at: Point): number => Math.max(...feet.map((foot, leg) => groupOf(leg) === which ? long(less(foot, next(leg, at))) : 0))
@@ -200,8 +214,17 @@ export function tick(walker: Walker, stride: number, gait: Gait, to: Point, walk
     left -= went / rate
     if (left < 1e-9) left = 0
     const at = along(), landed = part + went >= LANDED
-    // On its way it does not cross the corner of a wall either.
-    feet.forEach((foot, leg) => { if (groupOf(leg) === group) feet[leg] = landed ? next(leg, at) : place(add(foot, less(next(leg, at), foot), went / (1 - part)), at, open) })
+    feet.forEach((foot, leg) => {
+      if (groupOf(leg) !== group) return
+      const delay = delayOf(feet.length, leg), length = swingLength(feet.length), end = delay + length
+      if (part >= end || part + went <= delay) return
+      const lands = landed || part + went >= end
+      const body = lands ? add(from, less(to, from), 1 - (left + Math.max(0, part + went - end) / rate) / whole) : at
+      // Aim ahead by the distance the body still walks after this foot lands, keeping the same planting point.
+      const ahead = add(lead, direction, half * (1 - end) / rate), goal = place(add(add(body, homes[leg]), ahead), body, open)
+      const before = smooth(localPart(part, delay, length)), after = smooth(localPart(part + went, delay, length))
+      feet[leg] = lands ? goal : place(add(foot, less(goal, foot), (after - before) / (1 - before)), body, open)
+    })
     part += went
     if (!landed) continue
     part = 0
@@ -215,13 +238,39 @@ export function tick(walker: Walker, stride: number, gait: Gait, to: Point, walk
     const near = flat(add(hip, way, (a + b) / far), quarter)
     feet[leg] = open(near) ? near : place(near, to, open)
   })
-  return { at: to, angle, over, feet, group, part, up, first }
+  const motion = walked > 0 ? Math.min(1, gait.motion + dt / BODY_RAMP) : 0
+  const result: Gait = { at: to, angle, over, feet, group, part, up, first, motion, offset: [0, 0] }
+  const across = (group === 0 ? 1 : -1) * over, directionOfLoad: Point = quarter ? [0, -1] : [-Math.sin(angle) * across, Math.cos(angle) * across]
+  const last = long(gait.offset), max = BODY_MAX * scale
+  const wanted = walked > 0 ? add([0, 0], directionOfLoad, Math.min(S / 10, max) * Math.sin(Math.PI * part) ** 2 * motion)
+    : last > 0 ? add([0, 0], gait.offset, Math.max(0, 1 - max * dt / (SETTLE * last))) : gait.offset
+  result.offset = reachableOffset(walker, S, result, wanted)
+  return result
+}
+
+function liftedFoot(walker: Walker, stride: number, gait: Gait, leg: number): Point {
+  const u = swingOf(gait, gait.feet.length, leg), v = u <= LIFT_PEAK ? 0.5 * u / LIFT_PEAK : 0.5 + 0.5 * (u - LIFT_PEAK) / (1 - LIFT_PEAK)
+  const lift = 16 * v ** 2 * (1 - v) ** 2 * stride * (walker.quarter ? QUARTER_LIFT : LIFT)
+  return add(seen(gait.feet[leg], walker.quarter), [0, -lift])
+}
+
+/** The body can shift only as far as every leg still reaches its drawn foot. */
+function reachableOffset(walker: Walker, stride: number, gait: Gait, wanted: Point): Point {
+  let length = long(wanted)
+  if (length === 0) return wanted
+  const direction: Point = [wanted[0] / length, wanted[1] / length], at = seen(gait.at, walker.quarter)
+  gait.feet.forEach((_, leg) => {
+    const [x, y] = less(liftedFoot(walker, stride, gait, leg), add(at, hipOf(walker, leg, gait.angle, gait.over)))
+    const along = x * direction[0] + y * direction[1]
+    length = Math.min(length, along + Math.sqrt(Math.max(0, (walker.a + walker.b) ** 2 - x * x - y * y + along * along)))
+  })
+  return add([0, 0], direction, Math.max(0, length))
 }
 
 /** Whether it stands still with its feet where they belong: a tick on the spot would change nothing. */
 export const settled = (walker: Walker, stride: number, gait: Gait, open: Open): boolean => {
   const { up, feet } = gait
-  return !up && tick(walker, stride, gait, gait.at, [0, 0], open).feet.every((foot, leg) => long(less(foot, feet[leg])) < 1e-6)
+  return !up && long(gait.offset) === 0 && tick(walker, stride, gait, gait.at, [0, 0], open).feet.every((foot, leg) => long(less(foot, feet[leg])) < 1e-6)
 }
 
 // ── The floor it is tried on ──
@@ -257,7 +306,7 @@ export function stretchOf(road: Road, gone: number, open: Open, first = 0): { be
 }
 
 /** One picture where it is drawn: its own point `on` is put at `at`, turned by `angle`, and turned over across that when `over` is -1. */
-export interface WalkPart { part: 'head' | 'body' | 'tail'; leg: number; on: Point; at: Point; angle: number; over: 1 | -1 }
+export interface WalkPart { part: 'head' | 'body' | 'tail'; leg: number; on: Point; at: Point; angle: number; over: 1 | -1; light?: number }
 
 const facing = (from: Point, to: Point): number => Math.atan2(to[1] - from[1], to[0] - from[0])
 
@@ -273,15 +322,18 @@ export function legParts({ head, tail }: WalkTrail, leg: number, [a, b]: Point, 
 
 /** The pictures from back to front where they are seen: the body last, or in a quarter room between the legs behind it and those in front. */
 export function walkPose(walker: Walker, stride: number, gait: Gait): WalkPart[] {
-  const { trail, a, b, homes, quarter, rise } = walker, { body, legs } = trail, { angle, over, feet, group, part, up } = gait
-  const lift = up ? strideOf(walker, stride, gait) * (quarter ? QUARTER_LIFT : LIFT) * Math.sin(Math.PI * part) : 0, at = seen(gait.at, quarter)
+  const { trail, a, b, homes, quarter, rise, scale } = walker, { body, legs } = trail, { angle, over, offset } = gait
+  const distance = strideOf(walker, stride, gait), at = add(seen(gait.at, quarter), offset)
   const pictures = legs.map(({ bend }, leg): WalkPart[] => {
-    const hip = add(at, hipOf(walker, leg, angle, over)), [x0, y0] = seen(feet[leg], quarter), foot: Point = [x0, y0 - (groupOf(leg) === group ? lift : 0)]
+    const hip = add(at, hipOf(walker, leg, angle, over)), foot = liftedFoot(walker, distance, gait, leg)
     return legParts(trail, leg, [a, b], hip, foot, bend * over as 1 | -1, quarter ? undefined : turned(less(homes[leg], walker.hips[leg]), angle, over))
   })
   const middle: WalkPart = { part: 'body', leg: -1, on: [body.width / 2, body.height / 2], at: add(at, [0, -rise]), angle: bodyTurn(walker, angle, over), over }
   if (!quarter) return [...pictures.flat(), middle]
   const deep = homes.map((home) => Math.round(turned(home, angle, over)[1] / SAME) * SAME), order = legs.map((_, leg) => leg).sort((one, two) => deep[one] - deep[two] || one - two)
-  const drawn = (front: boolean): WalkPart[] => order.filter((leg) => deep[leg] > IN_FRONT === front).flatMap((leg) => pictures[leg])
+  const drawn = (front: boolean): WalkPart[] => order.filter((leg) => deep[leg] > IN_FRONT === front).flatMap((leg) => {
+    const light = 0.82 + 0.18 * clamp(1 + (deep[leg] - IN_FRONT) / (8 * scale), 0, 1)
+    return pictures[leg].map((part) => ({ ...part, light }))
+  })
   return [...drawn(false), middle, ...drawn(true)]
 }

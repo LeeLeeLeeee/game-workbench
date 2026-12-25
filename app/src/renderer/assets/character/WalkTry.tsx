@@ -7,7 +7,7 @@ import { Button, Icon } from '../../ui'
 import { StageNumber, arrowKeys } from './pointer'
 import { roadLength, roundRoad, type Point, type Road } from './trailPath'
 import { BOTTOM, HitCorners, TOP, drawLine, floorOf, inside, nearBox, onScreen, paintBox, paintFloor, paintPart, strokeWay, useFrames, usePictures, type Commit, type Pull } from './tryFloor'
-import { TICK, cellAt, cellCorners, farthestOf, flat, groupOf, homeOf, limitOf, openOf, pointOn, sameCell, seen, settled, standAt, stretchOf, strideOf, tick, walkPose, walkerOf, type Cell, type Gait } from './walkGait'
+import { TICK, cellAt, cellCorners, farthestOf, flat, footInAir, homeOf, limitOf, openOf, pointOn, sameCell, seen, settled, standAt, stretchOf, strideOf, tick, walkPose, walkerOf, type Cell, type Gait } from './walkGait'
 
 type Trail = Extract<NonNullable<CharacterView['trail']>, WalkTrail>
 
@@ -66,9 +66,9 @@ export function WalkTry({ size, cell, quarter, trail, scale, speed, settings, ro
     now.gone = Math.min(now.end, now.gone + speed * TICK)
     const to = onRoadAt(now.gone), before = now.gait
     now.gait = tick(walker, stride, before, to, [to[0] - before.at[0], to[1] - before.at[1]], open)
-    const { feet, up, group } = now.gait
+    const { feet } = now.gait
     feet.forEach((foot, leg) => {
-      if (up && groupOf(leg) === group || now.marks.some((mark) => Math.hypot(mark[0] - foot[0], mark[1] - foot[1]) < scale)) return
+      if (footInAir(now.gait, feet.length, leg) || now.marks.some((mark) => Math.hypot(mark[0] - foot[0], mark[1] - foot[1]) < scale)) return
       now.marks = [...now.marks, foot].slice(-MARKS * feet.length)
     })
   }
@@ -132,7 +132,14 @@ export function WalkTry({ size, cell, quarter, trail, scale, speed, settings, ro
       ctx.arc(x, y, Math.max(2, 1.5 * px), 0, Math.PI * 2)
       ctx.fill()
     }
-    if (pictures) for (const part of parts) paintPart(ctx, floor, pictures, trail, part, px)
+    if (pictures) {
+      ctx.save()
+      for (const part of parts) {
+        ctx.filter = part.light !== undefined && part.light < 1 ? `brightness(${part.light})` : 'none'
+        paintPart(ctx, floor, pictures, trail, part, px)
+      }
+      ctx.restore()
+    }
     paintBox(ctx, bodyAt, box, px)
     if (!playing) {
       ctx.strokeStyle = '#58c4a8'

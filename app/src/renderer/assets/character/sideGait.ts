@@ -11,6 +11,7 @@ const LEAN_RATE = 10, FLOOR_LEAN = 0.3, FALL_LEAN = 0.2, FALL_SPEED = 600
 const FOLD = 0.2, DRAG_SECONDS = 0.03, HANG_RATE = 12
 const DIP = 0.02, MOST_DIP = 0.3
 const LIFT = 0.25, CLIMB = 0.6, SPREAD = 0.65, APART = 0.2, INSET = 1
+const STAGGER = 0.18, LOAD = 1.5, KNEE_GAP = 4
 
 export type Pass = 'walk' | 'block' | 'platform'
 /** What of a side room can be stood on (side_trail.gd Ground). */
@@ -87,6 +88,8 @@ export interface SideWalker {
   hips: readonly Point[]
   homes: readonly number[]
   bends: readonly (1 | -1)[]
+  fromAbove: boolean
+  stagger: number
   limit: number
 }
 export interface SideGait {
@@ -96,6 +99,7 @@ export interface SideGait {
   lean: number
   /** How far the body is down in its knees. */
   dip: number
+  load: number
   air: boolean
   /** How fast it last fell. */
   fall: number
@@ -105,6 +109,7 @@ export interface SideGait {
   part: number
   up: boolean
   first: boolean
+  stepSide: 1 | -1
 }
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
@@ -124,21 +129,41 @@ export function sideWalkerOf(trail: WalkTrail, scale: number): SideWalker {
   })
   const hips = legs.map(({ hip: [x, y] }): Point => [(x + 0.5 - body.width / 2) * scale, (y + 0.5 - body.height / 2) * scale])
   return { trail, scale, a, b, rise, low: Math.min(MOST_DIP * rise, rise - body.height / 2 * scale), hips, homes: hips.map(([x], leg) => x + besides[leg]),
+    fromAbove, stagger: !fromAbove && legs.length >= 6 ? STAGGER : 0,
     bends: legs.map(({ hip, foot, bend }) => !fromAbove ? bend : foot[0] < hip[0] ? 1 : -1),
     limit: Math.max(0, 4 * Math.min(...hips.map(([, y], leg) => Math.sqrt(Math.max(0, (a + b) ** 2 - (rise - y) ** 2)) - Math.abs(besides[leg])))) }
 }
 export const sideStride = ({ scale, limit }: SideWalker, stride: number): number => Math.min(stride * scale, limit)
 
-const hipOf = ({ hips, rise }: SideWalker, leg: number, { at, side, dip, lean }: Pick<SideGait, 'at' | 'side' | 'dip' | 'lean'>): Point => {
+const middleOf = ({ rise, low }: SideWalker, { at, dip, load }: Pick<SideGait, 'at' | 'dip' | 'load'>): Point =>
+  [at[0], at[1] - rise + Math.min(low, dip + load)]
+
+const hipOf = (walker: SideWalker, leg: number, gait: Pick<SideGait, 'at' | 'side' | 'dip' | 'load' | 'lean'>): Point => {
+  const { hips } = walker, { side, lean } = gait, [mx, my] = middleOf(walker, gait)
   const x = hips[leg][0] * side, y = hips[leg][1]
-  return [at[0] + x * Math.cos(lean) - y * Math.sin(lean), at[1] + dip - rise + x * Math.sin(lean) + y * Math.cos(lean)]
+  return [mx + x * Math.cos(lean) - y * Math.sin(lean), my + x * Math.sin(lean) + y * Math.cos(lean)]
+}
+
+const delayOf = ({ stagger, homes }: SideWalker, leg: number, side: number, stepSide: number): number => {
+  if (stagger === 0) return 0
+  const last = homes.length / 2 - 1, pair = Math.floor(leg / 2)
+  return stagger * (side === stepSide ? pair : last - pair) / last
+}
+const advance = (part: number, start: number, end: number): number => {
+  const u = clamp((part - start) / (end - start), 0, 1)
+  return u * u * (3 - 2 * u)
+}
+export const sideSwings = (walker: SideWalker, { up, group, part, side, stepSide }: SideGait, leg: number): boolean => {
+  const delay = delayOf(walker, leg, side, stepSide)
+  return up && groupOf(leg) === group && part >= delay && part < 1 - walker.stagger + delay
 }
 
 /** Where a foot comes to stand on the way from the body to `x`: over steps it can take, short of walls, edges and what the leg does not reach. */
-function stand({ a, b, hips, rise }: SideWalker, ground: Ground, leg: number, side: number, x: number, body: Point): Point {
+function stand({ a, b, hips, rise }: SideWalker, ground: Ground, leg: number, side: number, x: number, body: Point,
+  hip: Point = [body[0] + hips[leg][0] * side, body[1] + hips[leg][1] - rise]): Point {
   const { cell } = ground, held = ground.holds(body)
   if (held === null) return [x, body[1]]
-  const long = a + b, hip: Point = [body[0] + hips[leg][0] * side, body[1] + hips[leg][1] - rise], last = Math.floor(x / cell)
+  const long = a + b, last = Math.floor(x / cell)
   let column = held, y = body[1], near = clamp(body[0], column * cell + INSET, (column + 1) * cell - INSET)
   while (column !== last) {
     const next = column + Math.sign(last - column), top = ground.beside(next, y, CLIMB * rise - (body[1] - y)), first: Point = [Math.max(column, next) * cell - (next > column ? 0 : 0.01), top]
@@ -157,13 +182,13 @@ export function sideStand(walker: SideWalker, ground: Ground, at: Point, side: 1
     const x = at[0] + home * side
     return air ? [ground.along(at[0], x, at[1]), at[1] - (flies ? FOLD * walker.rise : 0)] : stand(walker, ground, leg, side, x, at)
   })
-  return { at, side, lean: 0, dip: 0, air, fall: 0, feet, group: 0, part: 0, up: false, first: false }
+  return { at, side, lean: 0, dip: 0, load: 0, air, fall: 0, feet, group: 0, part: 0, up: false, first: false, stepSide: side }
 }
 
 /** One tick later, with the body at `to`. `walk`: how far of that it walked by itself; `face`: the side it looks to when it did not walk. */
 export function sideTick(walker: SideWalker, stride: number, ground: Ground, gait: SideGait, to: Point, walk: number, face: number, floored: boolean, vy: number, dt = TICK): SideGait {
   const { scale, a, b, rise, homes, limit } = walker, S = sideStride(walker, stride)
-  let { side, lean, dip, group, part, up, first } = gait
+  let { side, lean, dip, group, part, up, first, stepSide } = gait
   let feet = [...gait.feet]
   const ease = (goal: number): number => Math.abs(goal - lean) < 0.001 ? goal : lean + (goal - lean) * Math.min(1, LEAN_RATE * dt)
 
@@ -180,7 +205,7 @@ export function sideTick(walker: SideWalker, stride: number, ground: Ground, gai
       const foot = toward([x + to[0] - at[0], y + to[1] - at[1]], [to[0] + homes[leg] * side - late, to[1] + drop], Math.min(1, HANG_RATE * dt))
       return [ground.along(to[0], foot[0], foot[1]), foot[1]]
     })
-    return { at: to, side, lean: ease(side * clamp(vy / FALL_SPEED, -1, 1) * FALL_LEAN), dip: 0, air: true, fall: vy, feet, group, part: 0, up: false, first }
+    return { at: to, side, lean: ease(side * clamp(vy / FALL_SPEED, -1, 1) * FALL_LEAN), dip: 0, load: 0, air: true, fall: vy, feet, group, part: 0, up: false, first, stepSide }
   }
   if (gait.air) {
     feet = feet.map(([x], leg) => stand(walker, ground, leg, side, x, to))
@@ -193,8 +218,9 @@ export function sideTick(walker: SideWalker, stride: number, ground: Ground, gai
   const off = (which: number, body: Point): number => Math.max(...feet.map((foot, leg) => groupOf(leg) === which ? gap(foot, goal(leg, body)) : 0))
   let left = whole
   while (left > 0) {
+    const before = toward(from, to, 1 - left / whole)
     if (!up) {
-      const body = toward(from, to, 1 - left / whole), offs = [off(0, body), off(1, body)]
+      const offs = [off(0, before), off(1, before)]
       if (walks) group = offs[1] > offs[0] + SAME ? 1 : 0
       else {
         const late = ([other(group), group] as const).find((which) => offs[which] > Math.max(scale, S / 8))
@@ -204,38 +230,77 @@ export function sideTick(walker: SideWalker, stride: number, ground: Ground, gai
       first = walks
       part = 0
       up = true
+      stepSide = side
     }
     const rate = first ? 2 : 1, went = Math.min(1 - part, left * rate)
     left -= went / rate
     if (left < 1e-9) left = 0
-    const body = toward(from, to, 1 - left / whole), landed = part + went >= LANDED
-    feet.forEach((foot, leg) => { if (groupOf(leg) === group) feet[leg] = landed ? goal(leg, body) : toward(foot, goal(leg, body), went / (1 - part)) })
+    const body = toward(from, to, 1 - left / whole), landed = part + went >= LANDED, after = landed ? 1 : part + went
+    feet.forEach((foot, leg) => {
+      if (groupOf(leg) !== group) return
+      const delay = delayOf(walker, leg, side, stepSide), end = 1 - walker.stagger + delay
+      if (part >= end || after <= delay) return
+      const sample = toward(before, body, clamp((Math.min(after, end) - part) / went, 0, 1))
+      const target = goal(leg, sample)
+      const a = advance(part, delay, end), b = advance(after, delay, end)
+      feet[leg] = after >= end ? target : toward(foot, target, (b - a) / (1 - a))
+    })
     part += went
     if (!landed) continue
     part = 0
     first = false
     up = walks
+    stepSide = side
     if (walks) group = other(group)
   }
 
-  feet.forEach((foot, leg) => {
-    const hip = hipOf(walker, leg, { at: to, side, dip, lean })
-    if (gap(foot, hip) <= a + b) return
-    const wide = Math.sqrt(Math.max(0, (a + b) ** 2 - (foot[1] - hip[1]) ** 2))
-    feet[leg] = stand(walker, ground, leg, side, clamp(foot[0], hip[0] - wide, hip[0] + wide), to)
-  })
   // How the floor under the resting feet lies, by least squares.
   const spots = homes.map((_, leg) => goal(leg, to, 0)), mean = [0, 1].map((axis) => spots.reduce((sum, spot) => sum + spot[axis], 0) / spots.length)
   const across = spots.reduce((sum, [x, y]) => sum + (x - mean[0]) * (y - mean[1]), 0), wide = spots.reduce((sum, [x]) => sum + (x - mean[0]) ** 2, 0)
-  return { at: to, side, lean: ease(wide > scale ** 2 ? clamp(Math.atan(across / wide), -FLOOR_LEAN, FLOOR_LEAN) : 0),
-    dip: Math.max(0, dip - Math.max(dip * LEAN_RATE * dt, 0.01)), air: false, fall: gait.fall, feet, group, part, up, first }
+  const compression = Math.min(walker.low, LOAD * scale, S / 10)
+  const load = walks ? compression * Math.sin(Math.PI * part) ** 2 : Math.max(0, gait.load - compression * dt / SETTLE)
+  const next = { at: to, side, lean: ease(wide > scale ** 2 ? clamp(Math.atan(across / wide), -FLOOR_LEAN, FLOOR_LEAN) : 0),
+    dip: Math.max(0, dip - Math.max(dip * LEAN_RATE * dt, 0.01)), load, air: false, fall: gait.fall, feet, group, part, up, first, stepSide }
+  if (walks && side !== stepSide) {
+    let needed = 0
+    feet.forEach(([x, y], leg) => {
+      if (sideSwings(walker, next, leg)) return
+      const [hx, hy] = hipOf(walker, leg, next)
+      const high = Math.sqrt(Math.max(0, (a + b) ** 2 - (x - hx) ** 2))
+      needed = Math.max(needed, y - hy - high)
+    })
+    next.load = Math.min(load + needed, compression)
+  }
+  feet.forEach((foot, leg) => {
+    const hip = hipOf(walker, leg, next)
+    if (gap(foot, hip) <= a + b) return
+    const wide = Math.sqrt(Math.max(0, (a + b) ** 2 - (foot[1] - hip[1]) ** 2))
+    feet[leg] = stand(walker, ground, leg, side, clamp(foot[0], hip[0] - wide, hip[0] + wide), to, hip)
+  })
+  return next
 }
 
+type SidePart = WalkPart & { long?: number }
+
 /** The pictures from back to front: the legs of the far side, the body and the legs of the near one, whichever way it looks. */
-export function sidePose(walker: SideWalker, stride: number, ground: Ground, gait: SideGait): WalkPart[] {
-  const { trail, a, b, bends, rise } = walker, { at, side, lean, dip, feet, group, part, up } = gait, lift = up ? sideStride(walker, stride) * LIFT * Math.sin(Math.PI * part) : 0
-  const legs = feet.map((foot, leg): WalkPart[] =>
-    legParts(trail, leg, [a, b], hipOf(walker, leg, gait), up && groupOf(leg) === group ? ground.out([foot[0], foot[1] - lift]) : foot, bends[leg] * side as 1 | -1))
-  const middle: WalkPart = { part: 'body', leg: -1, on: [trail.body.width / 2, trail.body.height / 2], at: [at[0], at[1] + dip - rise], angle: lean + (side < 0 ? Math.PI : 0), over: side }
+export function sidePose(walker: SideWalker, stride: number, ground: Ground, gait: SideGait): SidePart[] {
+  const { trail, a, b, bends, scale, stagger } = walker, { side, lean, feet, part, stepSide } = gait
+  const legs = feet.map((foot, leg): SidePart[] => {
+    const u = (part - delayOf(walker, leg, side, stepSide)) / (1 - stagger)
+    const at = sideSwings(walker, gait, leg) ? ground.out([foot[0], foot[1] - LIFT * sideStride(walker, stride) * Math.sin(Math.PI * u) ** 2]) : foot
+    return legParts(trail, leg, [a, b], hipOf(walker, leg, gait), at, bends[leg] * side as 1 | -1)
+  })
+  if (!walker.fromAbove) for (let leg = 0; leg < legs.length; leg += 2) {
+    const [lower, upper] = legs[leg], [near] = legs[leg + 1]
+    const shift = Math.max(0, KNEE_GAP * scale - gap(lower.at, near.at)) / 2
+    if (shift === 0) continue
+    const knee: Point = [lower.at[0] - side * shift, lower.at[1]]
+    const foot: Point = [lower.at[0] + b * Math.cos(lower.angle), lower.at[1] + b * Math.sin(lower.angle)]
+    legs[leg] = [
+      { ...lower, at: knee, angle: Math.atan2(foot[1] - knee[1], foot[0] - knee[0]), long: gap(knee, foot) / b },
+      { ...upper, angle: Math.atan2(knee[1] - upper.at[1], knee[0] - upper.at[0]), long: gap(upper.at, knee) / a },
+    ]
+  }
+  const middle: WalkPart = { part: 'body', leg: -1, on: [trail.body.width / 2, trail.body.height / 2], at: middleOf(walker, gait), angle: lean + (side < 0 ? Math.PI : 0), over: side }
   return [...legs.filter((_, leg) => leg % 2 === 0).flat(), middle, ...legs.filter((_, leg) => leg % 2 === 1).flat()]
 }

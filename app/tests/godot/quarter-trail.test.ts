@@ -37,6 +37,10 @@ it.concurrent.each(walkers)('walks every way on %s legs without a foot sliding',
   await play('legs_straight', { kind: 'walk', asset, rooms: ['wide'] })
 })
 
+it.concurrent.each(['six', 'eight'] as const)('shifts its weight over %s legs and settles on stopping', async (count) => {
+  await play('legs_weight', { kind: 'walk', asset: QUARTER_WALKERS[count], rooms: ['wide'] })
+})
+
 it.concurrent.each(walkers)('turns on %s legs and stays whole when pushed', async (_, asset) => {
   await play('legs_turns', { kind: 'walk', asset, rooms: ['wide'] })
   await play('legs_push', { kind: 'walk', asset, rooms: ['wide'] })

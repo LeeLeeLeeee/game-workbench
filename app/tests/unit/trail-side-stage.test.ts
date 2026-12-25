@@ -7,7 +7,6 @@ import { groundOf, sidePose, sideStand, sideTick, sideWalkerOf, type Ground, typ
 import { DEEP, changeCell, passOf, roomOf, stepBody, type Body, type Land } from '../../src/renderer/assets/character/sideRun'
 import { sideSnakePose, snakeGoes, snakeLies, snakeTick } from '../../src/renderer/assets/character/sideSnake'
 import type { Overs, Point, TrailPart } from '../../src/renderer/assets/character/trailPath'
-import type { WalkPart } from '../../src/renderer/assets/character/walkGait'
 
 // The preview of a side room against what side_trail.gd gave there (tests/godot/side-trail.test.ts writes the files anew).
 
@@ -26,9 +25,57 @@ const roomFrom = ({ rows, cell }: { rows: string[]; cell: number }): Ground =>
 interface WalkPose { at: Point; middle: Point; side: number; lean: number; dip: number; air: boolean; group: number; gone: number; stepping: boolean; feet: Point[]; legs: [Point, Point, Point, number][] }
 
 describe('a body on its feet in a side room', () => {
+  it.each([6, 8])('loads the body and lands the %i feet at different times', (count) => {
+    const { trail } = read<WalkTrail, WalkPose>('walk-poses-side.json').find((one) => one.name.startsWith(`${count}족 걷기`))!
+    const ground = groundOf((_, y) => y >= 0 ? 'block' : 'walk', 32, 1), walker = sideWalkerOf(trail, 1)
+    const parts = (gait: ReturnType<typeof sideStand>) => sidePose(walker, trail.stride, ground, gait)
+    const height = (gait: ReturnType<typeof sideStand>) => parts(gait).find(({ part }) => part === 'body')!.at[1]
+    let gait = sideStand(walker, ground, [0, 0], 1), most = 0
+    const landings: number[][] = Array.from({ length: count }, () => [])
+    let lifted = Array<boolean>(count).fill(false)
+    for (let tick = 1; tick <= 100; tick++) {
+      gait = sideTick(walker, trail.stride, ground, gait, [tick, 0], 1, 1, true, 0)
+      most = Math.max(most, height(gait) + walker.rise)
+      const after = parts(gait).filter(({ part }) => part === 'tail').sort((a, b) => a.leg - b.leg)
+        .map(({ at, angle, long = 1 }) => at[1] + Math.sin(angle) * walker.b * long < -0.02)
+      expect(after.filter(Boolean).length).toBeLessThanOrEqual(count / 2)
+      after.forEach((up, leg) => { if (!up && lifted[leg]) landings[leg].push(tick) })
+      lifted = after
+    }
+    expect(most).toBeGreaterThanOrEqual(1)
+    expect(most).toBeLessThanOrEqual(2)
+    expect(landings.every((times) => times.length > 2)).toBe(true)
+    const rear = count - 2 + (count / 2 - 1) % 2
+    expect(landings[0][1]).not.toBe(landings[rear][1])
+    let before = height(gait)
+    for (let tick = 0; tick < 40; tick++) {
+      gait = sideTick(walker, trail.stride, ground, gait, gait.at, 0, 1, true, 0)
+      const now = height(gait)
+      expect(now).toBeLessThanOrEqual(before + 1e-6)
+      before = now
+    }
+    expect(before).toBeCloseTo(-walker.rise, 6)
+    expect(gait.up).toBe(false)
+  })
+
+  it.each([[9, 0.9], [17, 1.5]])('limits the body compression for a %ipx stride', (stride, compression) => {
+    const { trail } = read<WalkTrail, WalkPose>('walk-poses-side.json').find((one) => one.name.startsWith('6족 걷기'))!
+    const ground = groundOf((_, y) => y >= 0 ? 'block' : 'walk', 32, 1), walker = sideWalkerOf(trail, 1)
+    let gait = sideStand(walker, ground, [0, 0], 1), most = 0
+    for (let tick = 1; tick <= 100; tick++) {
+      gait = sideTick(walker, stride, ground, gait, [tick, 0], 1, 1, true, 0)
+      most = Math.max(most, sidePose(walker, stride, ground, gait).find(({ part }) => part === 'body')!.at[1] + walker.rise)
+    }
+    expect(most).toBeGreaterThan(compression - 0.05)
+    expect(most).toBeLessThanOrEqual(compression + 1e-6)
+  })
+
   it.each(read<WalkTrail, WalkPose>('walk-poses-side.json'))('stands where the game has it: $name', (one) => {
     const { trail, scale, look, start, flies, moves, every, poses } = one, ground = roomFrom(one), walker = sideWalkerOf(trail, scale)
-    const end = ({ part, at, angle }: WalkPart): Point => { const long = part === 'head' ? walker.a : walker.b; return [at[0] + Math.cos(angle) * long, at[1] + Math.sin(angle) * long] }
+    const end = ({ part, at, angle, long = 1 }: ReturnType<typeof sidePose>[number]): Point => {
+      const length = (part === 'head' ? walker.a : walker.b) * long
+      return [at[0] + Math.cos(angle) * length, at[1] + Math.sin(angle) * length]
+    }
     let gait = sideStand(walker, ground, start, look, flies), ticks = 0, checked = 0
     for (const { step, walked, face, floor, fall, ticks: length } of moves) for (let left = length; left > 0; left--) {
       gait = sideTick(walker, trail.stride, ground, gait, add(gait.at, step), walked ? step[0] : 0, face, floor, fall)
@@ -43,6 +90,7 @@ describe('a body on its feet in a side room', () => {
       game.legs.forEach(([hip, knee, foot, side], leg) => {
         const upper = parts.find((part) => part.leg === leg && part.part === 'head')!, lower = parts.find((part) => part.leg === leg && part.part === 'tail')!
         near(upper.at, hip)
+        near(end(upper), knee)
         near(lower.at, knee)
         near(end(lower), foot)
         expect([upper.over, lower.over]).toEqual([side, side])

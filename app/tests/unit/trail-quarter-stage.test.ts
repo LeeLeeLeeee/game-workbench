@@ -17,7 +17,7 @@ const add = ([x, y]: Point, [dx, dy]: Point): Point => [x + dx, y + dy]
 
 interface GameWalk {
   name: string; trail: WalkTrail; scale: number; look: number; start: Point; cell: number; blocked: Point[]; every: number; moves: Move[]
-  poses: { at: Point; angle: number; turn: number; rise: number; mirror: number; group: number; gone: number; stepping: boolean; feet: Point[]; legs: [Point, Point, Point, number][]; order: number[] }[]
+  poses: { at: Point; body: Point; angle: number; turn: number; rise: number; mirror: number; group: number; gone: number; stepping: boolean; feet: Point[]; legs: [Point, Point, Point, number][]; order: number[] }[]
 }
 const walks = read<GameWalk>('walk-poses-quarter.json')
 
@@ -33,7 +33,8 @@ describe('a body on its feet in a quarter room', () => {
       if (++ticks % every) continue
       const game = poses[checked++], parts = walkPose(walker, trail.stride, gait), body = parts.find(({ part }) => part === 'body')!
       near(seen(gait.at, true), game.at)
-      near(body.at, [game.at[0], game.at[1] - game.rise])
+      near(body.at, game.body)
+      expect(walker.rise).toBeCloseTo(game.rise, 3)
       expect(turnedBy(gait.angle, game.angle)).toBeLessThan(0.001)
       expect(turnedBy(body.angle, game.turn)).toBeLessThan(0.001)
       expect([gait.over, gait.group, gait.up]).toEqual([game.mirror, game.group, game.stepping])

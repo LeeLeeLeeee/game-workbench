@@ -77,7 +77,7 @@ class Watch:
 		test = tree
 
 	func swings() -> Array:
-		return range(mover.spec.count).filter(func(i: int) -> bool: return gait.stepping and gait.group_of(i) == gait.group)
+		return range(mover.spec.count).filter(gait.swings)
 
 	func look() -> void:
 		var spec: Dictionary = mover.spec
@@ -158,6 +158,42 @@ func _straight() -> void:
 	# The far leg of a pair is behind the body and the near one before it.
 	for i in mover.spec.count:
 		_check((mover._lowers[i].get_index() < mover.front.get_index()) == (i % 2 == 0), "far and near, leg %d" % i)
+	await _close(scene)
+
+## On level ground, feet meet the floor at separate times and the body stops loading its legs when it stops walking.
+func _weight() -> void:
+	var scene := await _open("flat")
+	var enemy: Dictionary = scene.fight.enemies[0]
+	var mover: Node2D = enemy.snake
+	var gait: RefCounted = mover._gait
+	var watch := Watch.new(mover, self)
+	var most := 0.0
+	var landings: Array[Array] = []
+	for i in mover.spec.count:
+		landings.append([])
+	for tick in 100:
+		_check(_tick(scene, enemy, 1.0), "unblocked")
+		most = maxf(most, mover.front.global_position.y - enemy.node.position.y + gait.rise)
+		var down := 0
+		for i in mover.spec.count:
+			var foot := _spot(mover._lowers[i], mover.spec.tail.back + Vector2(0.5, 0.5))
+			if absf(foot.y - enemy.node.position.y) <= 0.02:
+				down += 1
+				if not landings[i].is_empty() and landings[i][-1] == tick - 1:
+					landings[i][-1] = tick
+				else:
+					landings[i].append(tick)
+		_check(down >= mover.spec.count / 2, "planted feet")
+		watch.look()
+	_check(watch.whole() and most >= 1.0 and most <= 2.0, "body weight %.3f %s" % [most, watch])
+	var rear: int = mover.spec.count - 2 + (int(mover.spec.count) / 2 - 1) % 2
+	_check(landings[0].size() > 2 and landings[rear].size() > 2 and landings[0][1] != landings[rear][1], "staggered contacts: %s" % [landings])
+	var before: float = mover.front.position.y
+	for tick in 40:
+		_tick(scene, enemy)
+		_check(mover.front.position.y <= before + 0.001, "body recovers")
+		before = mover.front.position.y
+	_check(is_equal_approx(before, -gait.rise / mover._scale) and not gait.stepping, "stands at its resting height")
 	await _close(scene)
 
 ## Turned round where it stands and in the middle of steps: the feet on the floor stay on it.

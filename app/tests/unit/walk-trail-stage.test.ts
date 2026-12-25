@@ -6,7 +6,7 @@ import { headBox, hitBox, plainTrail, setHitBox, setTrail, snakeHurtbox, trailCh
 import { readWalkTrail, type SnakeTrail, type WalkTrail } from '../../src/shared/snakeTrail'
 import { headNote } from '../../src/renderer/skills/RangeEditor'
 import { roundRoad, type Point, type Road } from '../../src/renderer/assets/character/trailPath'
-import { TICK, groupOf, openOf, pointOn, settled, standAt, stretchOf, strideOf, tick, walkPose, walkerOf, type Gait, type Open, type WalkPart, type Walker } from '../../src/renderer/assets/character/walkGait'
+import { TICK, groupOf, openOf, pointOn, seen, settled, standAt, stretchOf, strideOf, tick, walkPose, walkerOf, type Gait, type Open, type WalkPart, type Walker } from '../../src/renderer/assets/character/walkGait'
 
 /** A body on this many feet, its legs in pairs from the front, the left one above. */
 function walk(count: WalkTrail['count'], stride = 14): WalkTrail {
@@ -94,6 +94,33 @@ describe('the settings of a walker', () => {
   })
 })
 
+describe.each([false, true])('weight transfer (quarter: %s)', (quarter) => {
+  it.each([6, 8] as const)('staggers %i feet and settles the body when stopped', (count) => {
+    const trail = walk(count), walker = walkerOf(trail, 1, quarter)
+    let gait = standAt(walker, [0, 0], 0, anywhere)
+    let staggered = 0, highest = 0, lowest = 0
+    const pose = (): WalkPart[] => walkPose(walker, trail.stride, gait)
+    const offset = (): number => pose().find(({ part }) => part === 'body')!.at[1] - seen(gait.at, quarter)[1] + walker.rise
+    for (let step = 1; step <= 180; step++) {
+      gait = tick(walker, trail.stride, gait, [step / 2, 0], [0.5, 0], anywhere)
+      const lifts = pose().filter(({ part, leg }) => part === 'tail' && groupOf(leg) === gait.group).map((part) => seen(gait.feet[part.leg], quarter)[1] - spot(part, walker, trail.tail.back)[1])
+      if (Math.min(...lifts) < 0.03 && Math.max(...lifts) > 0.2) staggered++
+      lowest = Math.min(lowest, offset())
+      highest = Math.max(highest, offset())
+    }
+    expect(staggered).toBeGreaterThan(0)
+    expect(lowest).toBeLessThan(-0.5)
+    if (quarter) expect(highest).toBeCloseTo(0)
+    else expect(highest).toBeGreaterThan(0.5)
+    for (let step = 0; step < 8; step++) {
+      const before = Math.abs(offset())
+      gait = tick(walker, trail.stride, gait, gait.at, [0, 0], anywhere)
+      expect(Math.abs(offset())).toBeLessThanOrEqual(before + 1e-9)
+    }
+    expect(offset()).toBeCloseTo(0, 8)
+  })
+})
+
 describe.each([2, 4, 6, 8] as const)('a body on %i feet', (count) => {
   const trail = walk(count), square = roundRoad(260, 180)
   it.each([1, 2])('never slides a foot that stands, round corners and turned over (scale %i)', (scale) => {
@@ -156,7 +183,7 @@ describe.each([2, 4, 6, 8] as const)('a body on %i feet', (count) => {
 interface GameWalk {
   name: string; trail: WalkTrail; scale: number; look: number; start: Point; cell: number; blocked: [number, number][]; every: number
   moves: { step: Point; walked: boolean; face: Point; ticks: number }[]
-  poses: { at: Point; angle: number; mirror: number; group: number; gone: number; stepping: boolean; feet: Point[]; legs: [Point, Point, Point, number][] }[]
+  poses: { at: Point; body: Point; angle: number; mirror: number; group: number; gone: number; stepping: boolean; feet: Point[]; legs: [Point, Point, Point, number][] }[]
 }
 describe('the same places as the game', () => {
   const cases = JSON.parse(readFileSync(join(__dirname, '../fixtures/walk-poses.json'), 'utf8')) as GameWalk[]
@@ -169,6 +196,7 @@ describe('the same places as the game', () => {
       if (++ticks % every) continue
       const game = poses[read++], parts = walkPose(walker, trail.stride, gait)
       near(gait.at, game.at)
+      near(parts[parts.length - 1].at, game.body)
       expect(Math.abs(Math.atan2(Math.sin(gait.angle - game.angle), Math.cos(gait.angle - game.angle)))).toBeLessThan(0.001)
       expect([gait.over, gait.group, gait.up]).toEqual([game.mirror, game.group, game.stepping])
       expect(gait.part).toBeCloseTo(game.gone, 3)

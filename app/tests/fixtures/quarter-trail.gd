@@ -82,7 +82,7 @@ class Watch:
 		scene.room._process(0.0)
 		walker._process(0.0)
 		var spec: Dictionary = walker.spec
-		var air := range(spec.count).filter(func(i: int) -> bool: return gait.stepping and gait.group_of(i) == gait.group)
+		var air := range(spec.count).filter(func(i: int) -> bool: return gait.in_air(i))
 		var now := []
 		for i in spec.count:
 			var upper: Sprite2D = walker._uppers[i]
@@ -199,12 +199,44 @@ func _legs_straight() -> void:
 			for i in walker.spec.count:
 				var deep: float = walker._gait._turned(walker._gait._homes[i]).y
 				_check((walker._uppers[i].get_index() > at) == (deep > 1.0), "leg %d of way %s is on the wrong side of the body: %.1f" % [i, way, deep])
+				var light: Color = walker._uppers[i].self_modulate
+				_check(light == walker._lowers[i].self_modulate and light.a == 1.0 and (light.r == 1.0 if deep > 1.001 else light.r >= 0.8199), "the leg shade follows depth and keeps its alpha")
 			_check(stand_last(walker), "what is on the stand stays over the legs: %s" % way)
 			_check(walker.front.global_transform.basis_xform(Vector2.UP).y < 0.01, "its back is up: %s" % way)
 	await _close(scene)
 
 func stand_last(walker: Node2D) -> bool:
 	return walker.stand.get_node("Status").get_index() == walker.stand.get_child_count() - 1
+
+func _legs_weight() -> void:
+	var scene := await _open("wide")
+	var enemy: Dictionary = scene.fight.enemies[0]
+	var walker: Node2D = enemy.snake
+	var gait: RefCounted = walker._gait
+	_put(enemy, _cell(scene, 14, 14) - Vector2(45, 0))
+	var highest := 0.0
+	var staggered := false
+	var offset := func() -> Vector2: return scene.room.to_local(walker.front.global_position) - (enemy.node.position - Vector2(0, walker.rise))
+	for i in 181:
+		enemy.node.position.x += 0.5
+		walker.follow(true)
+		walker.tick(Vector2.ZERO, TICK)
+		scene.room._process(0.0)
+		walker._process(0.0)
+		var shift: Vector2 = offset.call()
+		_check(absf(shift.x) < 0.001 and shift.y <= 0.001, "the shift is up from the body anchor")
+		highest = maxf(highest, -shift.y)
+		var airborne := range(walker.spec.count).filter(func(leg: int) -> bool: return gait.in_air(leg)).size()
+		staggered = staggered or (airborne > 0 and airborne < walker.spec.count / 2)
+	_check(highest >= 1.0 and highest <= 1.76, "the body rises %.2fpx above its anchor" % highest)
+	_check(staggered and (gait.at as Vector2).is_equal_approx(enemy.node.position * Vector2(1, 2)), "a group separates while the body follows the actor")
+	var watch := Watch.new(enemy, scene, self)
+	for i in 8:
+		var before: Vector2 = offset.call()
+		_tick(enemy, Vector2.ZERO, watch)
+		_check((offset.call() as Vector2).length() <= before.length() + 0.001, "the rise settles")
+	_check((offset.call() as Vector2).length() < 0.001, "the body is back at its anchor after stopping")
+	await _close(scene)
 
 func _legs_turns() -> void:
 	var scene := await _open("wide")
@@ -457,7 +489,7 @@ func _walk_cases() -> void:
 					var legs := range(gait.feet.size()).map(func(k: int) -> Array:
 						var leg: Dictionary = gait.leg(k, gait.at)
 						return [_spot(leg.hip), _spot(leg.knee), _spot(leg.foot), leg.side])
-					poses.append({"at": _spot(gait.at * Vector2(1, 0.5)), "angle": snappedf(gait.angle, 0.00001), "turn": snappedf(gait.look(), 0.00001), "rise": snappedf(gait.rise, 0.0001), "mirror": gait.mirror, "group": gait.group, "gone": snappedf(gait.gone, 0.0001), "stepping": gait.stepping, "feet": Array(gait.feet).map(_spot), "legs": legs, "order": gait.order()})
+					poses.append({"at": _spot(gait.at * Vector2(1, 0.5)), "body": _spot(gait.body_at(gait.at)), "angle": snappedf(gait.angle, 0.00001), "turn": snappedf(gait.look(), 0.00001), "rise": snappedf(gait.rise, 0.0001), "mirror": gait.mirror, "group": gait.group, "gone": snappedf(gait.gone, 0.0001), "stepping": gait.stepping, "feet": Array(gait.feet).map(_spot), "legs": legs, "order": gait.order()})
 		result.append(poses)
 	print("CASES " + JSON.stringify(result))
 

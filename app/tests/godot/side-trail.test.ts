@@ -43,6 +43,10 @@ it.concurrent('walks the same when it is placed larger', async () => {
   await play('straight', { kind: 'walk', scale: 1.5, rooms: ['flat'] })
 })
 
+it.concurrent.each(LEGS.filter(([, asset]) => asset.count >= 6))('loads the body and lands the %s feet at different times', async (_, asset) => {
+  await play('weight', { kind: 'walk', asset, rooms: ['flat'] })
+})
+
 it.concurrent.each(EVERY)('turns round on %s legs with its feet where they are', async (_, asset) => {
   await play('turns', { kind: 'walk', asset, rooms: ['flat'] })
 })
