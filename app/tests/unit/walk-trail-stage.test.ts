@@ -73,7 +73,7 @@ describe('the settings of a walker', () => {
     })
     it('is hit by its own box alone', () => {
       expect([hitBox(both, trail), hitBox(both, snake), hitBox({ trail: { enabled: true, box } }, trail)]).toEqual([walkBox, box, headBox(trail)])
-      const hurt = (asset: SnakeTrail | WalkTrail, settings: object) => snakeHurtbox({ role: 'enemy', trail: { ...asset, images }, gameScale: 1 }, settings, true)
+      const hurt = (asset: SnakeTrail | WalkTrail, settings: object) => snakeHurtbox({ role: 'enemy', trail: { ...asset, images }, gameScale: 1 }, settings, 'top-down')
       expect(hurt(trail, both)).toEqual({ x: -9, y: -8, width: 18, height: 16, turn: false })
       expect(hurt(snake, both)).toEqual({ x: -6, y: -5, width: 20, height: 12, turn: false })
       expect(hurt(trail, { trail: { enabled: true, box } })).toEqual({ x: -14, y: -10, width: 28, height: 20, turn: false })
@@ -82,7 +82,12 @@ describe('the settings of a walker', () => {
   it('is hit on its body, and says so', () => {
     expect(headBox(trail)).toEqual([-14, -10, 14, 10])
     const view = { role: 'enemy' as const, trail: { ...trail, images: { head: '', body: '', tail: '' } }, gameScale: 2 }
-    expect(snakeHurtbox(view, { trail: { enabled: true } }, true)).toEqual({ x: -28, y: -20, width: 56, height: 40, turn: false })
+    expect(snakeHurtbox(view, { trail: { enabled: true } }, 'top-down')).toEqual({ x: -28, y: -20, width: 56, height: 40, turn: false })
+    const side = snakeHurtbox(view, { trail: { enabled: true } }, 'side')
+    const reach = Math.sqrt((19 * 0.95) ** 2 - 4 ** 2) - 4.5
+    expect(side?.y).toBeCloseTo((-10 - reach) * 2)
+    const short = { ...view, trail: { ...view.trail, tail: view.trail.head, head: { ...view.trail.head, back: [2, 3] as [number, number] } } }
+    expect(snakeHurtbox(short, { trail: { enabled: true } }, 'side')?.y).toBe(-40)
     const said = headNote({ character: 'bug', title: '벌레', motion: null, only: { part: '몸통', way: '다리로 걷기' } })
     expect(said).toContain('벌레의 몸통만')
     expect(said).not.toContain('머리')

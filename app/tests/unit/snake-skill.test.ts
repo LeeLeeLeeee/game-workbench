@@ -11,17 +11,19 @@ const trail: SnakeTrail = { kind: 'snake', count: 9, head: { width: 31, height: 
 const snake = { role: 'enemy' as const, trail: { ...trail, images: { head: '', body: '', tail: '' } }, gameScale: 2 }
 
 describe('where a snake is hit', () => {
-  it('is its head as large as the game draws it, which does not turn', () => {
-    expect(snakeHurtbox(snake, { trail: { enabled: true } }, true)).toEqual({ x: -31, y: -27, width: 62, height: 54, turn: false })
-    expect(snakeHurtbox({ ...snake, role: 'boss' }, { trail: { enabled: true, box: [-6, -5, 14, 7] } }, true)).toEqual({ x: -12, y: -10, width: 40, height: 24, turn: false })
+  it.each(['top-down', 'quarter'] as const)('uses the head as large as drawn without turning it in %s', view => {
+    expect(snakeHurtbox(snake, { trail: { enabled: true } }, view)).toEqual({ x: -31, y: -27, width: 62, height: 54, turn: false })
+    expect(snakeHurtbox({ ...snake, role: 'boss' }, { trail: { enabled: true, box: [-6, -5, 14, 7] } }, view)).toEqual({ x: -12, y: -10, width: 40, height: 24, turn: false })
+  })
+  it('raises the head above its feet before scaling in side view', () => {
+    expect(snakeHurtbox(snake, { trail: { enabled: true, box: [-6, -5, 14, 7] } }, 'side')).toEqual({ x: -12, y: -37, width: 40, height: 24, turn: false })
   })
   it('is as its motions say when it does not move so in the game', () => {
     const on = { trail: { enabled: true } }
-    expect(snakeHurtbox(snake, on, false)).toBeNull()
-    expect(snakeHurtbox(snake, {}, true)).toBeNull()
-    expect(snakeHurtbox(snake, { trail: { enabled: false, box: [-6, -5, 14, 7] } }, true)).toBeNull()
-    expect(snakeHurtbox({ ...snake, role: 'player' }, on, true)).toBeNull()
-    expect(snakeHurtbox({ ...snake, trail: undefined }, on, true)).toBeNull()
+    expect(snakeHurtbox(snake, {}, 'top-down')).toBeNull()
+    expect(snakeHurtbox(snake, { trail: { enabled: false, box: [-6, -5, 14, 7] } }, 'top-down')).toBeNull()
+    expect(snakeHurtbox({ ...snake, role: 'player' }, on, 'top-down')).toBeNull()
+    expect(snakeHurtbox({ ...snake, trail: undefined }, on, 'top-down')).toBeNull()
   })
 })
 

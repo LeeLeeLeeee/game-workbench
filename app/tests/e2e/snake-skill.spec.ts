@@ -24,9 +24,15 @@ function picture(width: number, height: number, color: [number, number, number])
 }
 const motion = { frameWidth: 32, frameHeight: 32, frameCount: 1, durations: [100], loop: true }
 
-async function start(view: 'top-down' | 'quarter', settings: CharacterSettings): Promise<void> {
+const write = (path: string, data: string | Buffer): void => { mkdirSync(join(game, path, '..'), { recursive: true }); writeFileSync(join(game, path), data) }
+
+async function start(view: 'top-down' | 'quarter' | 'side', settings: CharacterSettings): Promise<void> {
   writeFileSync(join(game, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { snake: settings } }))
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 32 }))
+  const camera = view === 'side' ? 'side' : 'top'
+  write('assets/skills/slash/skill.json', JSON.stringify(skillDefinition({ ...newSkill('slash', '베기', 'hero', '공격', 4, 1, 'melee', camera),
+    hitboxes: [{ id: 'near', from: 1, to: 1, group: 1, box: { x: 4, y: view === 'side' ? -24 : -12, width: 40, height: 24 } }] })))
+  write('.workbench/settings.json', JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10, view: camera }))
   app = await launchApp(join(root, 'user'))
   page = await app.firstWindow()
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setContentSize(1280, 800) })
@@ -44,7 +50,6 @@ async function openHurt(): Promise<void> {
 test.beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'wb-snake-skill-'))
   game = join(root, 'game')
-  const write = (path: string, data: string | Buffer): void => { mkdirSync(join(game, path, '..'), { recursive: true }); writeFileSync(join(game, path), data) }
   for (const [name, displayName, role, extra, motions] of [
     ['hero', '사냥꾼', 'player', {}, { 대기: motion, 공격: { ...motion, frameCount: 4, durations: [100, 100, 100, 100], loop: false } }],
     ['fist', '주먹', 'enemy', {}, { 대기: motion }],
@@ -55,9 +60,6 @@ test.beforeEach(() => {
   write('assets/characters/snake/trail-head.png', picture(32, 32, [110, 225, 180]))
   write('assets/characters/snake/trail-body.png', picture(20, 16, [60, 190, 150]))
   write('assets/characters/snake/trail-tail.png', picture(20, 16, [40, 150, 120]))
-  write('assets/skills/slash/skill.json', JSON.stringify(skillDefinition({ ...newSkill('slash', '베기', 'hero', '공격', 4, 1, 'melee', 'top'),
-    hitboxes: [{ id: 'near', from: 1, to: 1, group: 1, box: { x: 4, y: -12, width: 40, height: 24 } }] })))
-  write('.workbench/settings.json', JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10, view: 'top' }))
   write('art/make/_game.json', '{}')
   write('project.godot', 'config_version=5\n')
   mkdirSync(join(root, 'user'))
@@ -69,8 +71,8 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-test('뱀을 맞히는 스킬은 머리로 판정하고, 맞는 범위는 이동 미리보기로 보낸다', async () => {
-  await start('top-down', { trail: { enabled: true, box: [-6, -5, 14, 7] } })
+for (const view of ['top-down', 'quarter', 'side'] as const) test(view + ' 뱀을 맞히는 스킬은 머리로 판정하고, 맞는 범위는 이동 미리보기로 보낸다', async () => {
+  await start(view, { trail: { enabled: true, box: [-6, -5, 14, 7] } })
   const before = readFileSync(assetFile(), 'utf8')
   await openSkill()
   const pick = sheet().getByRole('button', { name: /^맞는 쪽 / })
@@ -80,7 +82,7 @@ test('뱀을 맞히는 스킬은 머리로 판정하고, 맞는 범위는 이동
   }
   await expect(sheet().getByText('게임에서는 초록뱀의 머리(점선)만 맞습니다')).toBeVisible()
   // The head reaches 6 px towards the attacker, the motion's own box 40: it stands nearer to be touched.
-  await expect(sheet().locator('.ss-said')).toContainText('1.5칸 거리 · 2번 컷에 맞음')
+  await expect(sheet().locator('.ss-said')).toContainText(view === 'side' ? '2번 컷에 맞음' : '1.5칸 거리 · 2번 컷에 맞음')
   await page.screenshot({ path: test.info().outputPath('skill.png'), scale: 'css' })
   await openHurt()
   const ask = sheet().getByRole('group', { name: '맞는 범위', exact: true })
@@ -99,8 +101,8 @@ test('뱀을 맞히는 스킬은 머리로 판정하고, 맞는 범위는 이동
   expect(readFileSync(assetFile(), 'utf8')).toBe(before)
 })
 
-for (const [name, view, enabled] of [['쿼터뷰', 'quarter', true], ['끈 뱀', 'top-down', false]] as const) test(`${name}에서는 동작마다 정한 맞는 범위를 그대로 고친다`, async () => {
-  await start(view, { trail: { enabled, box: [-6, -5, 14, 7] } })
+for (const view of ['top-down', 'quarter', 'side'] as const) test(`${view}에서 뱀을 끄면 동작마다 정한 맞는 범위를 그대로 고친다`, async () => {
+  await start(view, { trail: { enabled: false, box: [-6, -5, 14, 7] } })
   await openSkill()
   const pick = sheet().getByRole('button', { name: /^맞는 쪽 / })
   if (!(await pick.getAttribute('aria-label'))?.includes('초록뱀')) {
@@ -136,9 +138,9 @@ function onFeet(): void {
     legs: [{ hip: [10, 3], foot: [10, -12], bend: 1 }, { hip: [10, 12], foot: [10, 27], bend: -1 }] } }))
 }
 
-test('다리로 걷는 적을 맞히는 스킬은 몸통으로 판정하고, 머리라고 말하지 않는다', async () => {
+for (const view of ['top-down', 'quarter', 'side'] as const) test(view + ' 다리로 걷는 적을 맞히는 스킬은 몸통으로 판정하고, 머리라고 말하지 않는다', async () => {
   onFeet()
-  await start('top-down', { trail: { enabled: true, box: [-1, -1, 1, 1], walkBox: [-6, -5, 14, 7] } })
+  await start(view, { trail: { enabled: true, box: [-1, -1, 1, 1], walkBox: [-6, -5, 14, 7] } })
   await openSkill()
   const pick = sheet().getByRole('button', { name: /^맞는 쪽 / })
   if (!(await pick.getAttribute('aria-label'))?.includes('초록뱀')) {
@@ -146,7 +148,7 @@ test('다리로 걷는 적을 맞히는 스킬은 몸통으로 판정하고, 머
     await sheet().getByRole('dialog', { name: '맞는 쪽' }).getByRole('button', { name: /초록뱀/ }).click()
   }
   await expect(sheet().getByText('게임에서는 초록뱀의 몸통(점선)만 맞습니다')).toBeVisible()
-  await expect(sheet().locator('.ss-said')).toContainText('1.5칸 거리 · 2번 컷에 맞음')
+  await expect(sheet().locator('.ss-said')).toContainText(view === 'side' ? '2번 컷에 맞음' : '1.5칸 거리 · 2번 컷에 맞음')
   await openHurt()
   const ask = sheet().getByRole('group', { name: '맞는 범위', exact: true })
   await expect(ask).toContainText('초록뱀의 몸통만 맞습니다')

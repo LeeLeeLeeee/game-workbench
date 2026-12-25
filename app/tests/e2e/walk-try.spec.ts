@@ -183,9 +183,131 @@ test('켜면 게임이 무엇으로 맞는지 보행에 맞게 말한다', async
   await expect(page.getByText(/발을 디디며 걷고, 몸통만 맞습니다/)).toBeVisible()
 })
 
-test('쿼터뷰에서는 이동 미리보기가 없다', async () => {
+for (const count of [2, 4, 6, 8]) test(`쿼터뷰에서도 ${count}족이 그린 길을 걷는다`, async () => {
+  await open(count, [1280, 800], 'quarter')
+  await button('이동 미리보기').click()
+  const before = readFileSync(settingsFile(), 'utf8')
+  await page.screenshot({ path: test.info().outputPath('plain.png'), scale: 'css' })
+  await draw([[420, 330], [620, 330], [700, 420], [560, 480]])
+  await expect(button('멈추기')).toBeVisible()
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: test.info().outputPath('walking.png'), scale: 'css' })
+  await expect(button('움직이기')).toBeVisible({ timeout: 10_000 })
+  const [x, y] = await middle()
+  expect(Math.abs(x - 560)).toBeLessThan(8)
+  expect(Math.abs(y - 480)).toBeLessThan(8)
+  await page.screenshot({ path: test.info().outputPath('stopped.png'), scale: 'css' })
+  expect(readFileSync(settingsFile(), 'utf8')).toBe(before)
+})
+
+test('쿼터뷰에서도 보폭을 끌어 바꾸고, 마름모 칸을 막으면 그 앞에서 멈춘다', async () => {
   await open(6, [1280, 800], 'quarter')
-  await expect(button('이동 미리보기')).toHaveCount(0)
+  await button('이동 미리보기').click()
+  await draw([[420, 330], [800, 330]])
+  await expect(button('움직이기')).toBeVisible({ timeout: 10_000 })
+  await pull(stride(), -20, 0)
+  await expect.poll(() => saved().trail?.stride).toBeLessThan(12)
+  await button('처음 값으로').click()
+  await expect.poll(saved).toEqual({ speed: 160 })
+  await floor().click({ position: { x: 610, y: 330 } })
+  await expect(button('장애물 치우기')).toBeEnabled()
+  await button('처음부터').click()
+  await expect(stage().getByText('장애물에 막혀 멈췄습니다')).toBeVisible({ timeout: 10_000 })
+  expect((await middle())[0]).toBeLessThan(612)
+  await page.screenshot({ path: test.info().outputPath('blocked.png'), scale: 'css' })
+})
+
+/** Where the box it is hit in is on the stage: its middle and its size. */
+async function hitArea(): Promise<{ x: number; y: number }> {
+  const area = (await stage().boundingBox())!, [a, b] = await Promise.all([corner('왼쪽 위').boundingBox(), corner('오른쪽 아래').boundingBox()])
+  return { x: (a!.x + a!.width / 2 + b!.x + b!.width / 2) / 2 - area.x, y: (a!.y + a!.height / 2 + b!.y + b!.height / 2) / 2 - area.y }
+}
+
+for (const count of [2, 4, 6, 8]) test(`옆뷰에서는 ${count}개 다리로 바닥을 디디고, 벽에서 돌아선다`, async () => {
+  await open(count, [1280, 800], 'side')
+  await button('이동 미리보기').click()
+  const before = readFileSync(settingsFile(), 'utf8'), from = await hitArea()
+  await page.screenshot({ path: test.info().outputPath('plain.png'), scale: 'css' })
+  await button('움직이기').click()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: test.info().outputPath('walking.png'), scale: 'css' })
+  await expect.poll(async () => (await hitArea()).x, { timeout: 15_000 }).toBeGreaterThan(from.x + 60)
+  // Back from the wall on the right.
+  let most = 0
+  await expect.poll(async () => { const { x } = await hitArea(); most = Math.max(most, x); return most - x }, { timeout: 20_000, intervals: [50] }).toBeGreaterThan(40)
+  await button('멈추기').click()
+  await page.screenshot({ path: test.info().outputPath('turned.png'), scale: 'css' })
+  expect(Math.abs((await hitArea()).y - from.y)).toBeLessThan(1)
+  expect(readFileSync(settingsFile(), 'utf8')).toBe(before)
+})
+
+test('옆뷰에서 보폭과 맞는 범위를 끌고, 칸을 눌러 막고, 들었다 놓으면 떨어져 선다', async () => {
+  await open(6, [1280, 800], 'side')
+  await button('이동 미리보기').click()
+  await expect(stage().getByText('보는 쪽으로 뒤집힘')).toBeVisible()
+  await pull(stride(), -20, 0)
+  await expect.poll(() => saved().trail?.stride).toBeLessThan(12)
+  await pull(corner('오른쪽 위'), 20, 0)
+  await expect.poll(() => saved().trail?.walkBox?.[2]).toBeGreaterThan(14)
+  expect(saved().trail?.walkBox?.[0]).toBe(-14)
+  await button('처음 값으로').click()
+  await expect.poll(saved).toEqual({ speed: 160 })
+
+  const stood = await hitArea()
+  await button('떨어뜨리기').click()
+  await expect.poll(async () => (await hitArea()).y).toBeLessThan(stood.y - 40)
+  await page.screenshot({ path: test.info().outputPath('falling.png'), scale: 'css' })
+  await expect(button('움직이기')).toBeVisible({ timeout: 10_000 })
+  expect(Math.abs((await hitArea()).y - stood.y)).toBeLessThan(1)
+
+  // Taken by its body and let go beside where it stood.
+  const area = (await stage().boundingBox())!
+  await page.mouse.move(area.x + stood.x, area.y + stood.y)
+  await page.mouse.down()
+  await page.mouse.move(area.x + stood.x - 60, area.y + stood.y - 80, { steps: 4 })
+  await page.mouse.move(area.x + stood.x - 120, area.y + stood.y - 160, { steps: 4 })
+  await page.screenshot({ path: test.info().outputPath('held.png'), scale: 'css' })
+  await page.mouse.up()
+  await expect(button('움직이기')).toBeVisible({ timeout: 10_000 })
+  const landed = await hitArea()
+  expect(Math.abs(landed.y - stood.y)).toBeLessThan(1)
+  expect(landed.x).toBeLessThan(stood.x - 60)
+
+  // A closed cell on its way turns it round, and is only tried on.
+  const before = readFileSync(settingsFile(), 'utf8')
+  await floor().click({ position: { x: Math.round(landed.x + 260), y: Math.round(stood.y) } })
+  await expect(button('바닥 되돌리기')).toBeEnabled()
+  await button('움직이기').click()
+  let most = 0
+  await expect.poll(async () => { const { x } = await hitArea(); most = Math.max(most, x); return most - x }, { timeout: 20_000, intervals: [50] }).toBeGreaterThan(20)
+  await button('멈추기').click()
+  await page.screenshot({ path: test.info().outputPath('blocked.png'), scale: 'css' })
+  expect(most).toBeLessThan(landed.x + 260)
+  await button('바닥 되돌리기').click()
+  await expect(button('바닥 되돌리기')).toBeDisabled()
+  expect(readFileSync(settingsFile(), 'utf8')).toBe(before)
+
+  // It looks left now: its front is on the left of the picture, and is saved as it lies when it looks right.
+  await pull(corner('왼쪽 위'), -20, 0)
+  await expect.poll(() => saved().trail?.walkBox?.[2]).toBeGreaterThan(14)
+  expect(saved().trail?.walkBox?.[0]).toBe(-14)
+})
+
+test('옆뷰에서 나는 적은 떨어지지 않고, 끌어 놓은 높이에 머문다', async () => {
+  writeFileSync(settingsFile(), JSON.stringify({ version: 1, characters: { bug: { speed: 160, fly: true } } }))
+  await open(6, [1280, 800], 'side')
+  await button('이동 미리보기').click()
+  await expect(button('떨어뜨리기')).toHaveCount(0)
+  const from = await hitArea(), area = (await stage().boundingBox())!
+  await page.mouse.move(area.x + from.x, area.y + from.y)
+  await page.mouse.down()
+  await page.mouse.move(area.x + from.x, area.y + from.y - 60, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.abs((await hitArea()).y - from.y + 60)).toBeLessThan(3)
+  await page.screenshot({ path: test.info().outputPath('flying.png'), scale: 'css' })
+  await button('움직이기').click()
+  await page.waitForTimeout(700)
+  expect(Math.abs((await hitArea()).y - from.y + 60)).toBeLessThan(3)
 })
 
 test('옛 실행 애드온에서는 다리로 걷기를 켜면 업데이트를 안내한다', async () => {

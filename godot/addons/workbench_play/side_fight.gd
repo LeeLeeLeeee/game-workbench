@@ -33,6 +33,7 @@ const FLASH := Color(1, 0.35, 0.35)
 const PART_TURN_SECONDS := 0.12 # In which a hand on a snake or a walker comes upright when it goes off, and turns back.
 const WALK_SHOWN := 8.0 # px/s from which an enemy counts as walking; one waiting its turn behind another stands.
 const BAR_GAP := 5.0 # px between an enemy and the health bar over it.
+const PUSH_LATE_MS := 100 # A blow's last push can be seen this much after its own time.
 const WALK_HOLD := 0.1 # s an enemy's walking picture stays after a step, so turning round at a wall does not blink.
 
 ## The guide line's part for this, empty when the hero has no skill.
@@ -356,6 +357,8 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, _target_options(enemy))
+	if enemy.snake != null:
+		enemy.body_height = enemy.snake.reach
 	_enter_parts(enemy)
 	if player.is_empty():
 		return
@@ -391,13 +394,20 @@ func _enter_parts(enemy: Dictionary) -> void:
 			attack.play.hit_received.connect(_on_player_hit.bind(attack.play))
 			part.plays.append(attack)
 
+## Only the head of a snake can be hit, and only the body of one with legs.
 func _target_options(fighter: Dictionary) -> Dictionary:
 	var options := {"status": fighter.status}
+	if fighter.snake != null:
+		options.hurtboxes = [{"id": "head", "box": _trail_box(fighter)}]
 	if room.view == "side":
 		options.hurtBoxY = _hurt_box_y.bind(fighter)
 	if is_same(fighter, player):
 		options.takesStatus = func() -> bool: return _life() == null or _life().open()
 	return options
+
+func _trail_box(fighter: Dictionary) -> Dictionary:
+	var box: Rect2 = fighter.snake.box
+	return {"x": box.position.x, "y": box.position.y, "width": box.size.x, "height": box.size.y, "turn": false}
 
 ## How fast the hero walks now, 1 as usual.
 func hero_rate() -> float:
@@ -686,8 +696,8 @@ func _physics_process(delta: float) -> void:
 	_settle_hero()
 	for enemy in enemies:
 		_settle_enemy(enemy)
-		if not enemy.fly:
-			enemy.body.step(delta, 0, false)
+		_follow_skills(enemy)
+		_fall(enemy, delta)
 		enemy.before = enemy.node.position
 		if _mind_parts(enemy):
 			continue
@@ -695,8 +705,11 @@ func _physics_process(delta: float) -> void:
 			_think_flying(enemy, delta * Status.rate(enemy.status))
 		elif enemy.body.on_floor:
 			_think(enemy, delta * Status.rate(enemy.status))
+		if enemy.snake != null:
+			enemy.snake.follow(true)
 	_keep_apart(delta)
 	for enemy in enemies:
+		_step_trail(enemy, delta)
 		var airborne: bool = not enemy.fly and not enemy.body.on_floor
 		_show_travel(enemy, _walked(enemy, delta), Vector2.LEFT if enemy.left else Vector2.RIGHT, airborne)
 		if airborne and enemy.pictures_node != null:
@@ -708,7 +721,8 @@ func _physics_process(delta: float) -> void:
 		fighter.mark_at = fighter.node.position # The skills move them next, as this node's children.
 	for enemy in _fallen:
 		var height: float = enemy.node.position.y
-		enemy.body.step(delta, 0, false)
+		_fall(enemy, delta)
+		_step_trail(enemy, delta)
 		if enemy.node.position.y < height:
 			enemy.node.hide() # Fell out of the room or onto a hazard: the body went back to its start.
 	queue_redraw()
@@ -718,7 +732,57 @@ func _process(_delta: float) -> void:
 		_stop_at_walls()
 		_hold_aim()
 		for enemy in enemies:
+			_follow_skills(enemy)
 			_hold_parts(enemy) # A dash or a push moved the body.
+
+## A felled one comes down.
+func _flies(enemy: Dictionary) -> bool:
+	return enemy.fly and enemy.hp > 0
+
+## Gravity and landing. One that is put back at its start lies down or stands anew there.
+func _fall(enemy: Dictionary, delta: float) -> void:
+	if _flies(enemy):
+		return
+	enemy.body.step(delta, 0, false)
+	if enemy.snake == null:
+		return
+	if enemy.snake.moved().length() > room.tile_size:
+		enemy.snake.reset()
+	enemy.snake.follow(false)
+
+## Once a tick, after everything moved it. Where a side room's enemy can be hit is mirrored with the way it looks.
+func _step_trail(enemy: Dictionary, delta: float) -> void:
+	if enemy.snake == null:
+		return
+	enemy.snake.follow(false)
+	var look := Vector2.LEFT if _facing_left(enemy) else Vector2.RIGHT
+	var flies := _flies(enemy)
+	enemy.snake.tick(look, delta, not flies and enemy.body.on_floor, Vector2.ZERO if flies else enemy.body.velocity)
+	_look_target(enemy, look)
+
+func _look_target(fighter: Dictionary, look: Vector2) -> void:
+	for play in player_plays:
+		for target: Dictionary in play.state.targets:
+			if target.id == fighter.id:
+				target.facing = look
+
+## The skills move the enemies after this node does. A snake goes on by its own dash, is pushed by a blow, and lies down
+## anew where anything else put it.
+func _follow_skills(enemy: Dictionary) -> void:
+	if enemy.snake == null or enemy.snake.moved() == Vector2.ZERO:
+		return
+	var pushed := player_plays.any(func(play: Node2D) -> bool: return _pushes(play, enemy.id))
+	var dashes: bool = enemy.plays.any(func(entry: Dictionary) -> bool: return _kind(entry.play.skill) == "dash" and _swinging(entry.play))
+	if not pushed and not dashes and enemy.snake.moved().length() > room.tile_size:
+		enemy.snake.reset()
+		return
+	enemy.snake.follow(dashes and not pushed)
+
+static func _pushes(play: Node2D, id: String) -> bool:
+	for target: Dictionary in play.state.targets:
+		if target.id == id:
+			return target.has("knock") and play.state.time <= maxi(target.lastHit, target.stopUntil) + play.combat.knockMs + PUSH_LATE_MS
+	return false
 
 ## The skills of a side room know no walls (its floor would count as one), so whoever a dash or a push moved since the
 ## last look stops in front of the first wall on the way.
@@ -930,7 +994,9 @@ func _move_parts(enemy: Dictionary, delta: float) -> void:
 
 func _part_home(enemy: Dictionary, part: Dictionary) -> Vector2:
 	if enemy.snake != null:
-		return room.to_local(enemy.snake.front.to_global(Vector2(part.part.at[0], part.part.at[1])))
+		var drawn: Vector2 = room.to_local(enemy.snake.front.to_global(Vector2(part.part.at[0], part.part.at[1])))
+		# A raised floor lifts the picture of the hand as it lifts the body's.
+		return drawn + Vector2(0, room.height_at(enemy.node.position) if room.view == "quarter" else 0.0)
 	var at := Vector2(part.part.at[0], part.part.at[1]) * float(enemy.mark.scale)
 	return enemy.node.position + (at * Vector2(-1, 1) if enemy.left else at)
 
@@ -939,10 +1005,12 @@ func _part_home(enemy: Dictionary, part: Dictionary) -> Vector2:
 func _turn_part(enemy: Dictionary, part: Dictionary, delta: float) -> void:
 	part.held = move_toward(part.get("held", 1.0), 0.0 if part.away else 1.0, delta / PART_TURN_SECONDS)
 	part.sprite.rotation = lerp_angle(0.0, _part_turn(enemy), part.held)
-	for play in player_plays if not part.away else []:
-		for target: Dictionary in play.state.targets:
-			if target.id == part.id: # Where it can be hit turns with its picture.
-				target.facing = Vector2.from_angle(part.sprite.rotation) * (-1.0 if part.left else 1.0)
+	if part.away:
+		part.sprite.position.y = move_toward(part.sprite.position.y, 0.0, room.tile_size * delta / PART_TURN_SECONDS)
+		return
+	# Where it can be hit turns with its picture. From the side combat.gd only mirrors it.
+	var look := Vector2.LEFT if part.left else Vector2.RIGHT
+	_look_target(part, look if room.view == "side" else look.rotated(part.sprite.rotation))
 
 ## How far the head or body is turned from the picture that looks right, or from its mirror image when it is mirrored.
 func _part_turn(enemy: Dictionary) -> float:
@@ -955,6 +1023,8 @@ func _hold_parts(enemy: Dictionary) -> void:
 		if part.away:
 			continue
 		part.node.position = _part_home(enemy, part)
+		if enemy.snake != null and room.view == "quarter": # Beside a cliff its place is over another floor than the body's.
+			part.sprite.position.y = room.height_at(part.node.position) - room.height_at(enemy.node.position)
 		var mirrored: bool = enemy.left if enemy.snake == null else enemy.snake.front.global_transform.determinant() < 0.0
 		var left: bool = mirrored != part.part.has("facing")
 		if left != part.left:
@@ -1188,6 +1258,9 @@ func _touch_hero() -> void:
 
 ## Where the skills hit this one while it stands, in the room: the boxes of its standing motion's first cut.
 func _standing_boxes(fighter: Dictionary) -> Array:
+	if fighter.snake != null and not fighter.has("standing"):
+		fighter.registered = false
+		fighter.standing = [_trail_box(fighter)]
 	if not fighter.has("standing"):
 		var motions := Directions.available_motions(fighter.motions, fighter.folder)
 		var own := [Directions.idle_name(motions), "기준그림"].filter(func(name: String) -> bool:

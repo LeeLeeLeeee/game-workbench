@@ -35,11 +35,11 @@ export function characterSettingsOf(game: string): Record<string, CharacterSetti
   try { return readCharacterSettingsFile(readFile(game)) } catch { return {} }
 }
 
-/** The only place the game hits this character: its head while it moves as a snake, or null. */
+/** The only place the game hits this character: its head or walking body, or null to use the normal motion. */
 export function snakeHead(game: string, character: CharacterView): CombatBox | null {
   if (!character.trail) return null
   const settings = new Map(Object.entries(characterSettingsOf(game))).get(character.name) ?? {}
-  return snakeHurtbox(character, settings, getGameMake(productionSettings(game)).view === 'top-down')
+  return snakeHurtbox(character, settings, getGameMake(productionSettings(game)).view)
 }
 
 export function saveCharacterSettings(game: string, character: string, settings: CharacterSettings): ActionResult {

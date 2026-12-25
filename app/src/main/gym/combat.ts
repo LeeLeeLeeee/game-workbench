@@ -67,7 +67,7 @@ function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelec
   const skillCases = selection.scope !== 'common'
   const saved = skillCases && checkDir && !selection.defaultOnly && !selection.checks ? readSkillCases(join(checkDir, 'checks.json')) : null
   const fallback = skillCases && canInspect && !saved && !selection.checks ? (() => {
-    const target = targetOf(input.target), head = view === 'top' ? headOf(target) : null
+    const target = targetOf(input.target), head = headOf(target)
     return defaultSkillCases(skill, input.target, durations, { ...arenaRules(view, sceneForTarget(input.scene, target), head ? withHead(target, head) : target), ...statusRule(game.path, skill) }, selection.intent)
   })() : null
   const source = selection.checks ?? saved ?? fallback
@@ -153,7 +153,7 @@ export async function runCombat(game: GymGame, repo: string, input: CombatRunInp
     mkdirSync(own, { recursive: true }); mkdirSync(common, { recursive: true })
     const runtimeFiles = gameRun ? files.filter((file) => playRuntimeFiles.includes(file.path)) : installArenaRuntime(repo, own)
     const cases = entries.map((entry) => {
-      const asset = targets.get(entry.targetAsset), head = entry.view === 'top' ? heads.get(entry.targetAsset) : undefined
+      const asset = targets.get(entry.targetAsset), head = heads.get(entry.targetAsset)
       const scene = sceneForTarget(input.scene, asset)
       const target = gameRun?.targets.get(entry.targetAsset)
       return { ...entry, caseId: entry.id, durations,

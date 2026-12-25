@@ -1,11 +1,14 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { CharacterSettings } from '../../../shared/characterSettings'
 import { hitBox, moveTrailCorner, setHitBox, type TrailBox } from '../../../shared/characterStage'
 import type { MovementTrail } from '../../../shared/snakeTrail'
+import type { CharacterView } from '../../../shared/types'
 import { arrowKeys, drag } from './pointer'
-import { roadLength, type Point, type Road } from './trailPath'
+import { dataUrlToBlob } from '../sprite'
+import { roadLength, type Point, type Road, type TrailPart } from './trailPath'
+import type { WalkPart } from './walkGait'
 
-// The empty floor of 「이동 미리보기」, seen from above: what a snake (TrailTry) and a walker (WalkTry) are both tried on.
+// The empty floor of 「이동 미리보기」, seen from above or as a quarter room is: what a snake (TrailTry) and a walker (WalkTry) are both tried on.
 
 export type Commit = (change: (current: CharacterSettings) => CharacterSettings) => void
 export type Pull = (event: ReactPointerEvent, change: (current: CharacterSettings, dx: number, dy: number) => CharacterSettings) => void
@@ -20,33 +23,36 @@ const LEAST_ROAD = 40
 const ROAD_STEP = 6
 const CORNERS = [[0, 1, '왼쪽 위'], [2, 1, '오른쪽 위'], [0, 3, '왼쪽 아래'], [2, 3, '오른쪽 아래']] as const
 
-/** Where the floor is on the stage: its middle in screen px, and how far a road may go from there in game px. */
-export interface Floor { size: { width: number; height: number }; cell: number; zoom: number; middle: Point; half: Point }
+/** Where the floor is on the stage: its middle (in a side room the top of its floor) in screen px, and how far a road may go from there in game px. */
+export interface Floor { size: { width: number; height: number }; cell: number; quarter: boolean; zoom: number; middle: Point; half: Point }
 
 /** `unit`: how large what walks here is, in game px. */
-export function floorOf(size: { width: number; height: number }, cell: number, unit: number): Floor {
+export function floorOf(size: { width: number; height: number }, cell: number, unit: number, quarter = false): Floor {
   const high = size.height - TOP - BOTTOM, fit = Math.min(high / (7 * unit), size.width / (12 * unit))
   const zoom = fit >= 1 ? Math.min(5, Math.floor(fit)) : Math.max(0.2, fit)
-  return { size, cell, zoom, middle: [size.width / 2, TOP + high / 2], half: [Math.max(1, size.width / 2 - SIDE) / zoom, Math.max(1, high / 2 - SIDE / 2) / zoom] }
+  return { size, cell, quarter, zoom, middle: [size.width / 2, TOP + high / 2], half: [Math.max(1, size.width / 2 - SIDE) / zoom, Math.max(1, high / 2 - SIDE / 2) / zoom] }
 }
 export const onScreen = ({ middle, zoom }: Floor, [x, y]: Point): Point => [middle[0] + x * zoom, middle[1] + y * zoom]
 /** `value` kept this far inside an edge of the stage. */
 export const inside = (value: number, edge: number, end: number): number => Math.max(edge, Math.min(end - edge, value))
 
-export function strokeWay(ctx: CanvasRenderingContext2D, floor: Floor, points: readonly Point[], closed: boolean, color: string, width: number, dash: number[] = []): void {
+export function strokeWay(ctx: CanvasRenderingContext2D, floor: Floor, points: readonly Point[], closed: boolean, color: string, width: number, dash: number[] = [], lying = false): void {
+  ctx.save()
   ctx.beginPath()
   points.forEach((point, index) => { const [x, y] = onScreen(floor, point); if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
   if (closed) ctx.closePath()
   ctx.strokeStyle = color
   ctx.lineWidth = width
   ctx.setLineDash(dash)
+  // A strip that lies on the floor of a quarter room is half as wide where it goes across the stage.
+  if (lying) ctx.scale(1, 0.5)
   ctx.stroke()
-  ctx.setLineDash([])
+  ctx.restore()
 }
 
 /** Clears the canvas and draws the cells and the road. */
-export function paintFloor(ctx: CanvasRenderingContext2D, floor: Floor, way: Road): void {
-  const { size, cell, zoom, middle } = floor, dpr = window.devicePixelRatio || 1
+export function paintFloor(ctx: CanvasRenderingContext2D, floor: Floor, way?: Road): void {
+  const { size, cell, quarter, zoom, middle } = floor, dpr = window.devicePixelRatio || 1
   if (ctx.canvas.width !== Math.round(size.width * dpr) || ctx.canvas.height !== Math.round(size.height * dpr)) {
     ctx.canvas.width = Math.round(size.width * dpr)
     ctx.canvas.height = Math.round(size.height * dpr)
@@ -58,12 +64,22 @@ export function paintFloor(ctx: CanvasRenderingContext2D, floor: Floor, way: Roa
   ctx.strokeStyle = '#18212d'
   ctx.lineWidth = 1
   ctx.beginPath()
-  for (let x = middle[0] % step; x < size.width; x += step) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, size.height) }
-  for (let y = middle[1] % step; y < size.height; y += step) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(size.width, Math.round(y) + 0.5) }
+  if (quarter) {
+    // Both ways along the cells, from the height of the middle.
+    const up = middle[1] * 2, down = (size.height - middle[1]) * 2, over = Math.max(up, down)
+    for (let x = middle[0] % step - Math.ceil(over / step) * step; x < size.width + over; x += step) for (const way of [1, -1]) {
+      ctx.moveTo(x - way * up, 0)
+      ctx.lineTo(x + way * down, size.height)
+    }
+  } else {
+    for (let x = middle[0] % step; x < size.width; x += step) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, size.height) }
+    for (let y = middle[1] % step; y < size.height; y += step) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(size.width, Math.round(y) + 0.5) }
+  }
   ctx.stroke()
   ctx.lineJoin = ctx.lineCap = 'round'
+  if (!way) return
   const shown = way.points.slice(way.lead ?? 0)
-  strokeWay(ctx, floor, shown, way.closed, '#1c2836', step)
+  strokeWay(ctx, floor, shown, way.closed, '#1c2836', step, [], quarter)
   strokeWay(ctx, floor, shown, way.closed, '#7d98ad', 2, [4, 9])
 }
 
@@ -105,6 +121,35 @@ export function drawLine(event: ReactPointerEvent, { middle, zoom, half }: Floor
   })
 }
 
+export type Pictures = Record<'head' | 'body' | 'tail', ImageBitmap>
+type Imaged = NonNullable<CharacterView['trail']>
+/** The pictures of its three parts, once they are read. */
+export function usePictures(trail: Imaged, say: (text: string) => void): Pictures | null {
+  const [pictures, setPictures] = useState<Pictures | null>(null), { head, body, tail } = trail.images
+  useEffect(() => {
+    let alive = true
+    const read = (image: string): Promise<ImageBitmap> => createImageBitmap(dataUrlToBlob(image), { colorSpaceConversion: 'none' })
+    setPictures(null)
+    void Promise.all([read(head), read(body), read(tail)]).then(([head, body, tail]) => { if (alive) setPictures({ head, body, tail }) },
+      () => { if (alive) say(trail.kind === 'walk' ? '몸통과 다리 그림을 열지 못했습니다' : '뱀 그림을 열지 못했습니다') })
+    return () => { alive = false }
+  }, [head, body, tail])
+  return pictures
+}
+
+/** Draws one picture with its own point `on` at `at`. A leg's picture lies along its own two joints, and is turned over across them. */
+export function paintPart(ctx: CanvasRenderingContext2D, floor: Floor, pictures: Pictures, trail: Imaged, { part, on, at, angle, over, long = 1 }: (WalkPart | TrailPart) & { long?: number }, px: number): void {
+  const [x, y] = onScreen(floor, at)
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(angle)
+  ctx.scale(px * long, px * over)
+  if (trail.kind === 'walk' && part !== 'body') { const { front, back } = trail[part]; ctx.rotate(-Math.atan2(back[1] - front[1], back[0] - front[0])) }
+  ctx.imageSmoothingEnabled = px < 1
+  ctx.drawImage(pictures[part], -on[0], -on[1])
+  ctx.restore()
+}
+
 /** Calls `step` with the ms since the last frame, for as long as it plays. */
 export function useFrames(playing: boolean, step: (dt: number) => void): void {
   const latest = useRef(step)
@@ -122,16 +167,21 @@ export function useFrames(playing: boolean, step: (dt: number) => void): void {
   }, [playing])
 }
 
-/** The corners of where it is hit, to pull, and its size. `at`: the middle of the hit part on the screen. `textY`: where the size is said, above the box without it. */
-export function HitCorners({ trail, settings, floor, at, px, textY, pull, commit, onTake }: {
-  trail: MovementTrail; settings: CharacterSettings; floor: Floor; at: Point; px: number; textY?: number; pull: Pull; commit: Commit; onTake: () => void
+/** The corners of where it is hit, to pull, and its size. `at`: the middle of the hit part on the screen. `textY`: where the size is said, above the box without it.
+ * `side`: -1 when the box is turned over with a body that looks left. */
+export function HitCorners({ trail, settings, floor, at, px, textY, side = 1, note, pull, commit, onTake }: {
+  trail: MovementTrail; settings: CharacterSettings; floor: Floor; at: Point; px: number; textY?: number; side?: 1 | -1; note?: string; pull: Pull; commit: Commit; onTake: () => void
 }) {
   const box = hitBox(settings, trail), wide = box[2] - box[0], high = box[3] - box[1], { size } = floor
   return <>
-    {CORNERS.map(([across, down, name]) => <button key={name} type="button" className="cs-corner cs-handle" data-lean={across === 0 === (down === 1) || undefined}
-      style={{ left: at[0] + box[across] * px, top: at[1] + box[down] * px }} aria-label={`맞는 범위 ${name} 모서리, ${wide} × ${high}px, 끌어서 바꾸기`}
-      onPointerDown={(event) => { onTake(); pull(event, (current, dx, dy) => setHitBox(current, trail, moveTrailCorner(box, across, down, dx / px, dy / px))) }}
-      onKeyDown={arrowKeys((dx, dy) => { onTake(); commit((current) => setHitBox(current, trail, moveTrailCorner(hitBox(current, trail), across, down, dx, dy))) })} />)}
-    <span className="cs-box-text" style={{ left: inside(at[0] + (box[0] + box[2]) / 2 * px, 80, size.width), top: inside(textY ?? at[1] + box[1] * px - 22, 20, size.height - BOTTOM) }}>맞는 범위 {wide} × {high}px · 돌지 않음</span>
+    {CORNERS.map(([left, down, name]) => {
+      // The corner that is on this side of the picture now.
+      const across = side === 1 ? left : left === 0 ? 2 : 0
+      return <button key={name} type="button" className="cs-corner cs-handle" data-lean={left === 0 === (down === 1) || undefined}
+        style={{ left: at[0] + side * box[across] * px, top: at[1] + box[down] * px }} aria-label={`맞는 범위 ${name} 모서리, ${wide} × ${high}px, 끌어서 바꾸기`}
+        onPointerDown={(event) => { onTake(); pull(event, (current, dx, dy) => setHitBox(current, trail, moveTrailCorner(box, across, down, side * dx / px, dy / px))) }}
+        onKeyDown={arrowKeys((dx, dy) => { onTake(); commit((current) => setHitBox(current, trail, moveTrailCorner(hitBox(current, trail), across, down, side * dx, dy))) })} />
+    })}
+    <span className="cs-box-text" style={{ left: inside(at[0] + side * (box[0] + box[2]) / 2 * px, note ? 112 : 80, size.width), top: inside(textY ?? at[1] + box[1] * px - 22, 20, size.height - BOTTOM) }}>맞는 범위 {wide} × {high}px · {note ?? (floor.quarter ? '발밑 기준' : '돌지 않음')}</span>
   </>
 }

@@ -433,10 +433,10 @@ it.each(['after-originals', 'after-publish'] as const)('puts the old pictures an
   expect(files.map(name => readFileSync(inGame(name)))).toEqual(before)
 })
 
-it('says that the trail does not move in a side view, and drops an answer once the picture changes again', () => {
-  expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
+it.each(['side', 'quarter'] as const)('allows movement in %s and drops an answer once the picture changes again', camera => {
+  expect(saveGameMake(productionSettings(game), camera, 16, 2)).toEqual({ ok: true })
   send(1)
-  expect(planAixelImport(bundle, game).notes).toEqual(expect.arrayContaining([expect.stringContaining('탑다운')]))
+  expect((planAixelImport(bundle, game).notes ?? []).join(' ')).not.toContain('탑다운 게임에서만')
   importAixelBundle(bundle, game)
   send(2, { trail: null })
   const before = planAixelImport(bundle, game)

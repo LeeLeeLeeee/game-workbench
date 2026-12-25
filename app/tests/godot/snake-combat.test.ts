@@ -28,7 +28,7 @@ const write = (file: string, data: string | Buffer | object): void => {
   writeFileSync(join(path, file), typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data))
 }
 const asset = 'assets/characters/snake/asset.json'
-const setUp = (view: 'top-down' | 'quarter', trail: TrailSettings, others = {}): void => {
+const setUp = (view: 'top-down' | 'quarter' | 'side', trail: TrailSettings, others = {}): void => {
   write('art/make/_game.json', { version: 1, view, tileSize: 32 })
   write('workbench-characters.json', { version: 1, characters: { snake: { trail }, ...others } })
 }
@@ -61,8 +61,8 @@ const placed = (id: string, x: number, hitCount: number) => ({ id, name: id, vie
   scene: { attacker: { x: 110, y: 104 }, aim: { x: 155, y: 104 }, obstacles: [], durationMs: 900, inputs: singleCast({ x: 155, y: 104 }),
     targets: [{ id: 'A', x, y: 104, hp: 60, resistance: 0, defense: 'normal' as const, blockPercent: 0, invincibleMs: 0, facing: { x: -1, y: 0 } }] } })
 
-it('hits a snake on its head alone, in Godot as in the app', async () => {
-  setUp('top-down', { enabled: true, box })
+it.each(['top-down', 'quarter'] as const)('hits a snake on its head alone in %s, in Godot as in the app', async view => {
+  setUp(view, { enabled: true, box })
   const before = readFileSync(join(path, asset))
   expect(outside()).toBe(161)
   const proposed = await runCombat(at(), repo, input, undefined, { scope: 'skill' })
@@ -75,7 +75,14 @@ it('hits a snake on its head alone, in Godot as in the app', async () => {
   expect(readFileSync(join(path, asset))).toEqual(before)
 }, 60_000)
 
-it.each([['turned off', 'top-down', false], ['seen from a quarter', 'quarter', true]] as const)('hits a snake %s by its motions as before', async (_, view, enabled) => {
+it('raises the head in side view and mirrors it once towards the attacker', async () => {
+  setUp('side', { enabled: true, box })
+  const cases = [placed('touch', 167, 1), placed('past', 169, 0)].map(row => ({ ...row, view: 'side' as const }))
+  const result = await runCombat({ ...at(), view: 'side' }, repo, input, undefined, { scope: 'skill', checks: { version: 1, cases } })
+  expect(result, JSON.stringify(result)).toMatchObject({ ok: true, passed: true, checks: [{ caseId: 'touch', parity: true }, { caseId: 'past', parity: true }] })
+}, 60_000)
+
+it.each([['turned off', 'top-down', false], ['turned off in quarter view', 'quarter', false]] as const)('hits a snake %s by its motions as before', async (_, view, enabled) => {
   setUp(view, { enabled, box })
   expect(outside()).toBe(195)
   const result = await runCombat(at(), repo, input, undefined, { scope: 'skill', checks: { version: 1, cases: [placed('past-head', 161, 1)] } })
@@ -99,8 +106,8 @@ it('calls a result outdated when the head changes, not when another character do
 })
 
 it('plays the map fight against the same head', async () => {
-  const hurt = async (): Promise<unknown> => {
-    const result = await playArena({ ...at(), godot: '/usr/bin/true' }, repo, { ...input, scene: { ...DEFAULT_SCENE, arena: structuredClone(DEFAULT_ARENA) } })
+  const hurt = async (view: 'top' | 'side' = 'top'): Promise<unknown> => {
+    const result = await playArena({ ...at(), view, godot: '/usr/bin/true' }, repo, { ...input, scene: { ...DEFAULT_SCENE, arena: structuredClone(DEFAULT_ARENA) } })
     expect(result).toMatchObject({ ok: true })
     const { rules } = JSON.parse(readFileSync(join(path, 'gym/workbench_arena/default.json'), 'utf8')) as { rules: { idle: { hurtboxes: { box: object }[] } } }
     return rules.idle.hurtboxes[0].box
@@ -108,7 +115,11 @@ it('plays the map fight against the same head', async () => {
   setUp('top-down', { enabled: true, box })
   expect(await hurt()).toEqual(head)
   setUp('quarter', { enabled: true, box })
+  expect(await hurt()).toEqual(head)
+  setUp('quarter', { enabled: false, box })
   expect(await hurt()).toEqual(own)
+  setUp('side', { enabled: true, box })
+  expect(await hurt('side')).toEqual({ ...head, y: -21 })
 })
 
 it('leaves the game’s own battle scene to the boxes that scene uses', async () => {

@@ -276,11 +276,61 @@ test('그림이 없어지면 기본 동작으로 움직인다고 알린다', asy
   expect(saved().trail).toEqual({ enabled: true, count: 7 })
 })
 
-for (const view of ['quarter', 'side'] as const) test(`탑뷰가 아닌 게임에는 이동 미리보기가 없다 (${view})`, async () => {
+test('쿼터뷰에서도 그린 길을 따라가고, 꼬리와 모서리를 끌어 바꾼다', async () => {
+  await open('quarter')
+  await button('이동 미리보기').click()
+  await expect(stage().getByText('발밑 기준')).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('plain.png'), scale: 'css' })
+  const area = (await stage().boundingBox())!
+  await page.mouse.move(area.x + 420, area.y + 300)
+  await page.mouse.down()
+  for (const [x, y] of [[640, 300], [760, 400], [560, 470]]) await page.mouse.move(area.x + x, area.y + y, { steps: 5 })
+  await page.mouse.up()
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: test.info().outputPath('following.png'), scale: 'css' })
+  await expect(button('움직이기')).toBeVisible({ timeout: 15_000 })
+  await page.screenshot({ path: test.info().outputPath('stopped.png'), scale: 'css' })
+  expect(saved()).toEqual({ speed: 160 })
+  await tail().press('ArrowRight')
+  await expect.poll(() => saved().trail?.count).toBe(10)
+  await pull(corner('오른쪽 아래'), 12, 12)
+  await expect.poll(() => saved().trail?.box?.[2]).toBeGreaterThan(16)
+})
+
+test('옆뷰에서는 바닥을 기어가다 돌아서고, 들었다 놓으면 떨어져 눕는다', async () => {
+  await open('side')
+  await button('이동 미리보기').click()
+  await expect(tail()).toHaveAccessibleName(/몸통 9마디/)
+  await page.screenshot({ path: test.info().outputPath('plain.png'), scale: 'css' })
+  await pull(tail(), 120, 0)
+  await expect.poll(() => saved().trail?.count).toBeLessThan(9)
+  await button('처음 크기로').click()
+  await expect.poll(saved).toEqual({ speed: 160 })
+
+  const head = async (): Promise<{ x: number; y: number }> => { const box = (await corner('왼쪽 위').boundingBox())!; return { x: box.x, y: box.y } }, stood = await head()
+  await button('움직이기').click()
+  let most = 0
+  await expect.poll(async () => { const { x } = await head(); most = Math.max(most, x); return most - x }, { timeout: 20_000, intervals: [50] }).toBeGreaterThan(30)
+  await page.screenshot({ path: test.info().outputPath('turned.png'), scale: 'css' })
+  await button('멈추기').click()
+  await button('떨어뜨리기').click()
+  await expect.poll(async () => (await head()).y).toBeLessThan(stood.y - 40)
+  await page.screenshot({ path: test.info().outputPath('falling.png'), scale: 'css' })
+  await expect(button('움직이기')).toBeVisible({ timeout: 10_000 })
+  await page.screenshot({ path: test.info().outputPath('landed.png'), scale: 'css' })
+  expect(Math.abs((await head()).y - stood.y)).toBeLessThan(1)
+  expect(saved()).toEqual({ speed: 160 })
+})
+
+for (const view of ['quarter', 'side'] as const) test(`시점을 모르는 실행 애드온에서는 뱀을 켜면 업데이트를 안내한다 (${view})`, async () => {
+  const addon = join(game, 'addons/workbench_play')
+  mkdirSync(addon, { recursive: true })
+  writeFileSync(join(addon, 'map.gd'), 'extends Node2D\nconst TRAIL_API := 1\nconst WALK_API := 1\n')
   writeFileSync(settingsFile(), JSON.stringify({ version: 1, characters: { snake: { trail: { enabled: true } } } }))
   await open(view)
-  await expect(button('이동 미리보기')).toHaveCount(0)
-  await expect(page.locator('.cs-notice')).toHaveCount(0)
+  await expect(page.locator('.cs-notice').filter({ hasText: '새 실행 애드온 필요' })).toBeVisible()
+  await button('이동 미리보기').click()
+  await expect(tail()).toBeVisible()
 })
 
 test('옛 실행 애드온에서는 뱀을 켜면 업데이트를 안내한다', async () => {

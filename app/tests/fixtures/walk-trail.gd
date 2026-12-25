@@ -396,7 +396,7 @@ func _cases() -> void:
 		for cell: Array in one.blocked:
 			closed[Vector2i(cell[0], cell[1])] = true
 		var cell_size: float = one.cell
-		var gait: RefCounted = Walk.Gait.new(Walk.read(one.trail), one.scale, func(at: Vector2) -> bool: return not closed.has(Vector2i((at / cell_size).floor())))
+		var gait: RefCounted = Walk.Gait.new(Walk.read(one.trail), one.scale, func(_from: Vector2, at: Vector2) -> bool: return not closed.has(Vector2i((at / cell_size).floor())))
 		gait.reset(Vector2(one.start[0], one.start[1]), one.look)
 		var poses := []
 		var spot := func(p: Vector2) -> Array: return [snappedf(p.x, 0.0001), snappedf(p.y, 0.0001)]

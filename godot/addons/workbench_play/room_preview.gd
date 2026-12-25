@@ -20,6 +20,7 @@ const CharacterSettings = preload("character_settings.gd")
 const CharacterShadow = preload("character_shadow.gd")
 const SnakeTrail = preload("snake_trail.gd")
 const WalkTrail = preload("walk_trail.gd")
+const SideTrail = preload("side_trail.gd")
 const Held = preload("held.gd")
 const Directions = preload("directions.gd")
 const PixelScreen = preload("pixel_screen.gd")
@@ -295,17 +296,20 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 		sprite.position = Vector2(mark.at[0], mark.at[1])
 		room.add_actor(sprite, order)
 	var snake: Node2D = null # Or legs (walk_trail.gd), which the fight handles the same way.
-	if room.view == "top-down" and body == null and mark.tag in SideFight.ENEMY_TAGS:
+	if body == null and mark.tag in SideFight.ENEMY_TAGS:
 		var trail: Variant = registration.get("trail")
-		var kind: GDScript = WalkTrail if trail is Dictionary and trail.get("kind") is String and trail.kind == "walk" else SnakeTrail
-		snake = kind.of(room, sprite, registration, texture_path.get_base_dir(), character_settings.get(mark.asset, {}), sprite.flip_h)
+		var kind: GDScript = SideTrail if room.view == "side" else WalkTrail if trail is Dictionary and trail.get("kind") is String and trail.kind == "walk" else SnakeTrail
+		snake = kind.of(room, sprite, registration, texture_path.get_base_dir(), character_settings.get(mark.asset, {}), sprite.flip_h, actor)
 	if character_settings.get(mark.asset, {}).get("shadow", false):
 		CharacterShadow.new().setup(room, sprite if snake == null else snake.stand)
 	var weapon: String = character_settings.get(mark.asset, {}).get("weapon", "")
 	if not weapon.is_empty():
 		_put_in_hand(sprite, texture_path, texture_path.get_base_dir().get_base_dir().path_join(weapon).path_join("item.json"), null if snake == null else snake.front)
 	if snake != null:
-		room.show_behind_walls(sprite, snake.front)
+		if room.view == "top-down":
+			room.show_behind_walls(actor, snake.front)
+		else: # Everyone shows through walls there already.
+			actor.set_meta(MapLoader.LIES, snake.front)
 	links.offer_player(actor, mark, asset)
 	return {"id": id, "node": actor, "sprite": sprite, "mark": mark, "registration": registration,
 		"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet, "snake": snake,

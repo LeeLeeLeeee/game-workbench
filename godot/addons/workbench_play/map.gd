@@ -43,6 +43,8 @@ const SHADOW_FREE_ROOM_API := 1
 const TRAIL_API := 1
 # Or as one that walks on legs of its own (walk_trail.gd).
 const WALK_API := 1
+# Both kinds of movement work in quarter and side rooms as well.
+const TRAIL_VIEWS_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).

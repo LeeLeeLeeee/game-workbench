@@ -1,21 +1,21 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { CharacterSettings } from '../../../shared/characterSettings'
 import { TRAIL_BODIES, hitBox, plainTrail, setTrail, trailChosen } from '../../../shared/characterStage'
 import type { SnakeTrail } from '../../../shared/snakeTrail'
 import type { CharacterView } from '../../../shared/types'
 import { Button, Icon } from '../../ui'
-import { dataUrlToBlob } from '../sprite'
 import { StageNumber, arrowKeys } from './pointer'
-import { SWING_MS, drawnRoad, roadLength, roundRoad, swingLeft, tailTip, trailLength, trailPose, wayBehind, type Point, type Road } from './trailPath'
-import { BOTTOM, HitCorners, TOP, drawLine, floorOf, inside, nearBox, onScreen, paintBox, paintFloor, strokeWay, useFrames, type Commit, type Pull } from './tryFloor'
+import { SWING_MS, drawnRoad, quarterPose, roadLength, roundRoad, swingLeft, tailTip, trailLength, trailPose, wayBehind, type Overs, type Point, type Road } from './trailPath'
+import { flat, pointOn } from './walkGait'
+import { BOTTOM, HitCorners, TOP, drawLine, floorOf, inside, nearBox, onScreen, paintBox, paintFloor, paintPart, strokeWay, useFrames, usePictures, type Commit, type Pull } from './tryFloor'
 
 export type Trail = Extract<NonNullable<CharacterView['trail']>, SnakeTrail>
-type Pictures = Record<'head' | 'body' | 'tail', ImageBitmap>
 
-/** 「이동 미리보기」: a snake seen from above follows its head round corners. Its length and where it is hit are pulled on it. */
-export function TrailTry({ size, cell, trail, scale, speed, settings, road, onRoad, onTurn, commit, pull, say }: {
+/** 「이동 미리보기」: a snake seen from above or in a quarter room follows its head round corners. Its length and where it is hit are pulled on it. */
+export function TrailTry({ size, cell, quarter, trail, scale, speed, settings, road, onRoad, onTurn, commit, pull, say }: {
   size: { width: number; height: number }
   cell: number
+  quarter: boolean
   trail: Trail
   scale: number
   speed: number
@@ -30,13 +30,15 @@ export function TrailTry({ size, cell, trail, scale, speed, settings, road, onRo
   say: (text: string) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [pictures, setPictures] = useState<Pictures | null>(null)
+  const pictures = usePictures(trail, say)
   const [playing, setPlaying] = useState(false)
   /** The handles go with the parts, so every move of the snake is a render. */
   const [, moved] = useState(0)
   const gone = useRef(0)
   /** The part of a sharp turn the head swung at the end of a road, after the snake stopped there by itself. */
   const stood = useRef(0)
+  /** Which way up its parts were, while it goes on. */
+  const overs = useRef<Overs>(new Map())
   /** The line being drawn. */
   const line = useRef<Point[] | null>(null)
   /** A road just drawn is tried at once. */
@@ -44,18 +46,8 @@ export function TrailTry({ size, cell, trail, scale, speed, settings, road, onRo
   const on = settings.trail?.enabled === true
   const count = settings.trail?.count ?? trail.count, box = hitBox(settings, trail)
 
-  const { head, body, tail } = trail.images
-  useEffect(() => {
-    let alive = true
-    const read = (image: string): Promise<ImageBitmap> => createImageBitmap(dataUrlToBlob(image), { colorSpaceConversion: 'none' })
-    setPictures(null)
-    void Promise.all([read(head), read(body), read(tail)]).then(([head, body, tail]) => { if (alive) setPictures({ head, body, tail }) },
-      () => { if (alive) say('뱀 그림을 열지 못했습니다') })
-    return () => { alive = false }
-  }, [head, body, tail])
-
   const unit = Math.max(cell, trail.head.height * scale)
-  const floor = floorOf(size, cell, unit), { zoom, half } = floor
+  const floor = floorOf(size, cell, unit, quarter), { zoom, half } = floor
   const plain = useMemo(() => roundRoad(size.width * 0.62 / zoom, Math.max(unit, (size.height - TOP - BOTTOM) * 0.56 / zoom)), [size.width, size.height, zoom, unit])
   const way = road ?? plain, whole = roadLength(way)
   const start = road?.lead ? roadLength({ points: road.points.slice(0, road.lead + 1), closed: false }) : 0
@@ -63,31 +55,25 @@ export function TrailTry({ size, cell, trail, scale, speed, settings, road, onRo
   const rest = road ? whole : Math.min(whole, plain.points[0][1] * 2 + trailLength(trail, trail.count, scale) * 0.6)
   useLayoutEffect(() => {
     if (fresh.current || !road) stood.current = 0
+    overs.current = new Map()
     gone.current = fresh.current ? start : rest
     setPlaying(fresh.current)
     fresh.current = false
     moved((count) => count + 1)
   }, [road, plain])
 
-  const behind = (bodies: number): Point[] => wayBehind(way, gone.current, trailLength(trail, bodies, scale))
-  const poseOf = (bodies: number) => trailPose(trail, bodies, scale, behind(bodies), stood.current)
-  const parts = poseOf(count), headAt = onScreen(floor, parts[parts.length - 1].at), tip = tailTip(trail, scale, parts), tipAt = onScreen(floor, tip)
+  /** On the floor as it is, where a quarter room is twice as deep as it is seen. */
+  const behind = (bodies: number): Point[] => wayBehind(way, gone.current, trailLength(trail, bodies, scale)).map((point) => flat(point, quarter))
+  const poseOf = (bodies: number) => quarter ? quarterPose(trail, bodies, scale, behind(bodies), stood.current, overs.current) : trailPose(trail, bodies, scale, behind(bodies), stood.current)
+  const parts = poseOf(count), headAt = onScreen(floor, pointOn(way, gone.current)), tip = tailTip(trail, scale, parts), tipAt = onScreen(floor, tip)
   const px = scale * zoom
+  for (const { piece, over } of parts) overs.current.set(piece, over)
 
   const paint = (): void => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx || size.width === 0) return
     paintFloor(ctx, floor, way)
-    if (pictures) for (const { part, on, at, angle, long } of parts) {
-      const [x, y] = onScreen(floor, at)
-      ctx.save()
-      ctx.translate(x, y)
-      ctx.rotate(angle)
-      ctx.scale(px * long, px)
-      ctx.imageSmoothingEnabled = px < 1
-      ctx.drawImage(pictures[part], -on[0], -on[1])
-      ctx.restore()
-    }
+    if (pictures) for (const part of parts) paintPart(ctx, floor, pictures, trail, part, px)
     paintBox(ctx, headAt, box, px)
     if (line.current) strokeWay(ctx, floor, line.current, false, '#f2c94c', 4)
   }
@@ -129,7 +115,7 @@ export function TrailTry({ size, cell, trail, scale, speed, settings, road, onRo
       return withCount(current, bodies)
     })
   }
-  const again = (): void => { gone.current = start; stood.current = 0; moved((count) => count + 1); setPlaying(true) }
+  const again = (): void => { overs.current = new Map(); gone.current = start; stood.current = 0; moved((count) => count + 1); setPlaying(true) }
   const play = (): void => { if (road && gone.current >= whole) again(); else setPlaying(!playing) }
   /** The number stands past the end of the tail, on the stage. */
   const { angle } = parts.find(({ part }) => part === 'tail') ?? parts[0]

@@ -519,7 +519,6 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   if (camera && bundle.targetCamera && bundle.targetCamera !== camera) {
     notes.push(`보낸 뒤 게임의 시점이 바뀌었습니다 (${viewLabel(bundle.targetCamera)} → ${viewLabel(camera)}).`)
   }
-  if (bundle.trail && camera && camera !== 'top-down') notes.push(`「${trailWay(bundle.trail)}」는 탑다운 게임에서만 움직입니다. 이 게임(${viewLabel(camera)})에서는 기본 동작을 씁니다.`)
   if (trailKinds && trails?.game && trailKinds.state !== 'game-changed' && trailUses(read(CHARACTER_SETTINGS_FILE), gameAsset, trails.game).length) {
     notes.push(`게임에서 「${trailWay(trails.game)}」를 켜 두었습니다. aixel 묶음을 가져오면 「${trailWay(trails.bundle)}」로 바뀝니다. 가져온 뒤 캐릭터 화면에서 맞는 범위를 확인하세요.`)
   }

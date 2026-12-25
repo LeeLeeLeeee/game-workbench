@@ -80,7 +80,7 @@ function checksFor(skill: ReturnType<typeof runtimeSkill>, scene: ArenaScene, du
 
 function stageArena(arena: ArenaInput, repo: string, engine: ArenaEngine, makeChecks?: typeof checksFor) {
   const { game, bundle, scene, attacker, motion, target, map, prop } = arena
-  const modern = engine === 'modern', head = game.view === 'top' ? snakeHead(game.path, target) : null
+  const modern = engine === 'modern', head = snakeHead(game.path, target)
   const skill = runtimeSkill(bundle.skill, modern)
   const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`
   const dir = join(game.path, '.workbench/arena-runs', id)

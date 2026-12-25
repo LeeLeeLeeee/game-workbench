@@ -5,8 +5,11 @@ import type { SnakeTrail } from '../../../shared/snakeTrail'
 export type Point = readonly [number, number]
 /** A way to try the snake on. A closed one goes round and round. `lead`: how many points come before the one the head starts at. */
 export interface Road { points: readonly Point[]; closed: boolean; lead?: number }
-/** One part where it is drawn: its picture's own point `on` is put at `at`, turned by `angle` from facing right and `long` times as long. */
-export interface TrailPart { part: 'head' | 'body' | 'tail'; on: Point; at: Point; angle: number; long: number }
+/** One part where it is drawn: its picture's own point `on` is put at `at`, turned by `angle` from facing right and `long` times as long, and upside
+ * down when `over` is -1. `piece`: 0 the head, then the bodies from the front, -1 the tail. */
+export interface TrailPart { part: 'head' | 'body' | 'tail'; piece: number; on: Point; at: Point; angle: number; long: number; over: 1 | -1 }
+/** Which way up each piece was drawn last. */
+export type Overs = Map<number, 1 | -1>
 
 const gap = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1])
 const between = (a: Point, b: Point, part: number): Point => [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part]
@@ -44,8 +47,9 @@ function backAt(way: readonly Point[], length: number, at = way[0], next = 1): P
   return way[way.length - 1]
 }
 
-const neckLength = ({ head }: SnakeTrail): number => head.width / 2 - head.back[0]
-const bodyLength = ({ body }: SnakeTrail): number => body.front[0] - body.back[0]
+export const backAlong = (way: readonly Point[], length: number): Point => backAt(way, length)
+export const neckLength = ({ head }: SnakeTrail): number => head.width / 2 - head.back[0]
+export const bodyLength = ({ body }: SnakeTrail): number => body.front[0] - body.back[0]
 /** From the middle of the head to the end of the tail, stretched out. */
 export const trailLength = (trail: SnakeTrail, count: number, scale: number): number =>
   (neckLength(trail) + bodyLength(trail) * count + trail.tail.front[0]) * scale
@@ -95,12 +99,11 @@ export function swingLeft(trail: SnakeTrail, scale: number, way: readonly Point[
 }
 
 /** A body in less room than this is not drawn. */
-const LEAST_BODY = 0.5
+export const LEAST_BODY = 0.5
 
-/** The parts of a snake with its head at the start of `way`, in the order they are drawn: the head last, the others from the back of the room.
- * `stood`: the part of a sharp turn its head swung after it stopped. */
-export function trailPose(trail: SnakeTrail, count: number, scale: number, way: readonly Point[], stood = 0): TrailPart[] {
-  const { head, body, tail } = trail
+/** Which way its head looks, where its parts join, from the head back, and the end of its tail. */
+function jointsOf(trail: SnakeTrail, count: number, scale: number, way: readonly Point[], stood: number): { angle: number; step: number; joints: Point[]; end: Point } {
+  const { head, tail } = trail
   const neck = neckLength(trail) * scale, step = bodyLength(trail) * scale
   const angle = headAngle(way, neck, lastTurn(way, neck), stood)
   const joints = Array.from({ length: count + 1 }, (_, index) => backAt(way, neck + step * index))
@@ -112,19 +115,55 @@ export function trailPose(trail: SnakeTrail, count: number, scale: number, way: 
     const room = gap(joints[index - 1], joints[index])
     if (room > step) joints[index] = between(joints[index - 1], joints[index], step / room)
   }
+  return { angle, step, joints, end }
+}
+
+/** The parts of a snake with its head at the start of `way`, in the order they are drawn: the head last, the others from the back of the room.
+ * `stood`: the part of a sharp turn its head swung after it stopped. */
+export function trailPose(trail: SnakeTrail, count: number, scale: number, way: readonly Point[], stood = 0): TrailPart[] {
+  const { head, body, tail } = trail, { angle, step, joints, end } = jointsOf(trail, count, scale, way, stood)
   const last = joints[count], drag = facing(last, end)
-  const parts: (TrailPart & { depth: number })[] = [{ part: 'tail', on: tail.front, at: last, angle: drag, long: 1, depth: last[1] - Math.sin(drag) * tail.front[0] * scale / 2 }]
+  const parts: (TrailPart & { depth: number })[] = [{ part: 'tail', piece: -1, on: tail.front, at: last, angle: drag, long: 1, over: 1, depth: last[1] - Math.sin(drag) * tail.front[0] * scale / 2 }]
   for (let index = count; index > 0; index--) {
     const front = joints[index - 1], back = joints[index], room = gap(front, back)
-    if (room >= LEAST_BODY) parts.push({ part: 'body', on: body.front, at: front, angle: facing(front, back), long: room / step, depth: (front[1] + back[1]) / 2 })
+    if (room >= LEAST_BODY) parts.push({ part: 'body', piece: index, on: body.front, at: front, angle: facing(front, back), long: room / step, over: 1, depth: (front[1] + back[1]) / 2 })
   }
-  return [...parts.sort((a, b) => a.depth - b.depth).map(({ depth: _depth, ...part }) => part), { part: 'head', on: [head.width / 2, head.height / 2], at: way[0], angle, long: 1 }]
+  return [...parts.sort((a, b) => a.depth - b.depth).map(({ depth: _depth, ...part }) => part), { part: 'head', piece: 0, on: [head.width / 2, head.height / 2], at: way[0], angle, long: 1, over: 1 }]
+}
+
+/** Past this cosine to the other side a part is turned over, so that it does not flicker straight up or down (walk_trail.gd MIRROR). */
+export const TURN_OVER = 0.17
+/** How far above the floor of a quarter room its middle is, in game px. */
+export const snakeRise = ({ body }: SnakeTrail, scale: number): number => body.height / 2 * scale
+
+/** The same in a quarter room, by the rule of snake_trail.gd there: `way` and all lengths are on the floor as it is, twice as deep as it is seen,
+ * and the parts are where they are seen. `before`: which way up they were, for a part that goes straight up or down. */
+export function quarterPose(trail: SnakeTrail, count: number, scale: number, way: readonly Point[], stood = 0, before: Overs = new Map()): TrailPart[] {
+  const { head, body, tail } = trail, { angle, step, joints, end } = jointsOf(trail, count, scale, way, stood), rise = snakeRise(trail, scale)
+  const see = ([x, y]: Point): Point => [x, y / 2 - rise]
+  const overOf = (piece: number, cos: number): 1 | -1 => { const was = before.get(piece) ?? (cos < -0.001 ? -1 : 1); return cos * was < -TURN_OVER ? -was as 1 | -1 : was }
+  /** A part from joint to joint: as long as it is seen, and as thick as it is drawn. */
+  const between = (part: 'body' | 'tail', piece: number, on: Point, front: Point, back: Point, whole: number): TrailPart => {
+    const far = gap(front, back)
+    return { part, piece, on, at: front, angle: facing(front, back), long: far / whole, over: overOf(piece, far ? (front[0] - back[0]) / far : 0) }
+  }
+  const cos = Math.cos(angle), sin = Math.sin(angle) / 2, seen: TrailPart = { part: 'head', piece: 0, on: [head.width / 2, head.height / 2], at: see(way[0]), angle: Math.atan2(sin, cos), long: Math.hypot(cos, sin), over: overOf(0, cos / Math.hypot(cos, sin)) }
+  const x = -neckLength(trail) * scale * seen.long, y = (head.back[1] - head.height / 2) * scale * seen.over
+  const neck: Point = [seen.at[0] + x * Math.cos(seen.angle) - y * Math.sin(seen.angle), seen.at[1] + x * Math.sin(seen.angle) + y * Math.cos(seen.angle)]
+  const long = tail.front[0] * scale, last = joints[count], drag = facing(last, end), tip: Point = [last[0] - Math.cos(drag) * long, last[1] - Math.sin(drag) * long]
+  const parts = [{ depth: (last[1] + tip[1]) / 2, drawn: between('tail', -1, tail.front, see(last), see(tip), long) }]
+  for (let index = count; index > 0; index--) {
+    const front = joints[index - 1], back = joints[index]
+    const from = index === 1 ? neck : see(front), to = see(back)
+    if (gap(from, to) >= LEAST_BODY) parts.push({ depth: (front[1] + back[1]) / 2, drawn: between('body', index, body.front, from, to, step) })
+  }
+  return [...parts.sort((a, b) => a.depth - b.depth).map(({ drawn }) => drawn), seen]
 }
 
 /** The far end of the tail: what is taken to make the snake longer. */
 export function tailTip(trail: SnakeTrail, scale: number, parts: readonly TrailPart[]): Point {
-  const { at: [x, y], angle } = parts.find(({ part }) => part === 'tail') ?? parts[parts.length - 1], long = trail.tail.front[0] * scale
-  return [x - Math.cos(angle) * long, y - Math.sin(angle) * long]
+  const { at: [x, y], angle, long } = parts.find(({ part }) => part === 'tail') ?? parts[parts.length - 1], far = trail.tail.front[0] * scale * long
+  return [x - Math.cos(angle) * far, y - Math.sin(angle) * far]
 }
 
 /** A drawn road, with a way before it for a body of this length to lie on: straight back from its start, and then along the sides of the

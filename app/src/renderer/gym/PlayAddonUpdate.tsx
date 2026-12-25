@@ -39,6 +39,7 @@ const featureAddons = {
   roomGoal: { missing: (state: PlayAddonState) => !state.roomGoal, subject: '방 목표와 아이템별 설정', particle: '을' },
   quarterFloor: { missing: (state: PlayAddonState) => !state.quarterFloor, subject: '쿼터뷰 바닥 두께', particle: '를' },
   bossHands: { missing: (state: PlayAddonState) => !state.bossHands, subject: '손이 붙은 보스', particle: '를' },
+  trailViews: { missing: (state: PlayAddonState) => !state.trailViews, subject: '쿼터뷰와 옆뷰의 보행과 뱀 이동', particle: '을' },
   walk: { missing: (state: PlayAddonState) => !state.walk, subject: '절차적 보행', particle: '을' },
   trail: { missing: (state: PlayAddonState) => !state.trail, subject: '뱀의 경로 따라가기', particle: '를' },
   touch: { missing: (state: PlayAddonState) => !state.touch, subject: '닿으면 다치는 적', particle: '을' },

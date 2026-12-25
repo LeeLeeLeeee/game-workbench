@@ -27,6 +27,7 @@ export interface PlayAddonState {
   touch: boolean
   trail: boolean
   walk: boolean
+  trailViews: boolean
   shadowFreeRoom: boolean
   /** pixel_screen.gd shows a screen of 960×540 or more that was chosen on the game map. */
   ownScreen: boolean

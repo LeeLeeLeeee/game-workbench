@@ -1,6 +1,7 @@
 import type { CharacterMotionNames } from './characterMotions'
 import { CHARACTER_MOTION_DEFAULTS } from './characterMotions'
 import { FIGHTER_DEFAULTS, MAX_DROPS, MAX_TRAIL_BOX, MAX_WALK_STRIDE, SKILL_KEYS, TRAIL_BODIES, phaseHp, type CharacterAttack, type CharacterPart, type CharacterSettings, type CharacterState, type FighterTag, type SkillKey, type TrailSettings } from './characterSettings'
+import type { CameraView } from './maker/kinds'
 import type { MovementTrail } from './snakeTrail'
 import type { CharacterView, MotionView, SkillEntry } from './types'
 import { findNamedMotion } from './motionUse'
@@ -183,13 +184,30 @@ export function headBox(trail: MovementTrail): TrailBox {
   return [-Math.floor(width / 2), -Math.floor(height / 2), Math.ceil(width / 2), Math.ceil(height / 2)]
 }
 
-/** Where the game hits an enemy that moves by its parts, in every motion: a snake's head or a walker's body, as large as the game draws it, which does not turn
- * (top_fight.gd `_target_options`). Null for any other character, and where no room is seen straight from above. */
-export function snakeHurtbox({ role, trail, gameScale: scale = 1 }: Pick<CharacterView, 'role' | 'trail' | 'gameScale'>, settings: CharacterSettings, topDown: boolean): CombatBox | null {
-  if (!topDown || !trail || !settings.trail?.enabled || (role !== 'enemy' && role !== 'boss')) return null
+/** Centre above the floor in source pixels. As in side_trail.gd, fold both rows of feet down
+ * and limit the height to what the shortest-reaching leg can span. */
+export function sideRise(trail: MovementTrail): number {
+  if (trail.kind === 'snake') return trail.head.height / 2
+  const length = [trail.head, trail.tail].reduce((sum, { front, back }) => sum + Math.hypot(front[0] - back[0], front[1] - back[1]), 0)
+  const half = trail.body.height / 2
+  let desired = 0, limit = Infinity
+  for (const { hip, foot } of trail.legs) {
+    const y = hip[1] - (half - 0.5)
+    const dx = Math.min(Math.abs(foot[0] - hip[0]), 0.65 * length)
+    desired = Math.max(desired, y + Math.abs(foot[1] - hip[1]))
+    limit = Math.min(limit, y + Math.sqrt((0.95 * length) ** 2 - dx ** 2))
+  }
+  return Math.max(half, Math.min(desired, limit))
+}
+
+/** Where the game hits an enemy that moves by its parts, in every motion: a snake's head or a walker's body, as large as the game draws it.
+ * In side rooms the combat engine mirrors the box with the character. */
+export function snakeHurtbox({ role, trail, gameScale: scale = 1 }: Pick<CharacterView, 'role' | 'trail' | 'gameScale'>, settings: CharacterSettings, view: CameraView): CombatBox | null {
+  if (!trail || !settings.trail?.enabled || (role !== 'enemy' && role !== 'boss')) return null
   const { width, height } = hitPart(trail)
   const [left, top, right, bottom] = settings.trail[boxKey(trail)] ?? [-width / 2, -height / 2, width / 2, height / 2]
-  return { x: left * scale, y: top * scale, width: (right - left) * scale, height: (bottom - top) * scale, turn: false }
+  const rise = view === 'side' ? sideRise(trail) : 0
+  return { x: left * scale, y: (top - rise) * scale, width: (right - left) * scale, height: (bottom - top) * scale, turn: false }
 }
 
 /** The character with that box in place of what every motion says. */
