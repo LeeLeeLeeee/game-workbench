@@ -3,6 +3,7 @@ import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { drawnAtBodyHeight, hurtBoxToFeet, parseSkill, skillDefinition, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { SkillBoxFrame, SkillBoxParts } from '../../shared/skillAgentTools'
 import { errorText } from '../input'
+import { RoomPicks } from '../assets/maker/RoomPicks'
 import { Button, Spinner } from '../ui'
 import { boxesAt, editableBoxes, groundAt, isActive, nextBoxId, wayOf } from './skillRange'
 import './skillAgentTools.css'
@@ -20,8 +21,10 @@ interface ProposalState {
   /** Take the proposed hurt boxes too, and (a top view) move body-height ones to the feet as they are taken. */
   takeHurt: boolean
   hurtToFeet: boolean
+  /** What a part pressed on the picture is chosen for. */
+  choosing: 'attack' | 'hurt'
 }
-const initial: ProposalState = { opened: false, busy: false, message: '', frames: [], changed: false, display: 'proposal', takeHurt: false, hurtToFeet: true }
+const initial: ProposalState = { opened: false, busy: false, message: '', frames: [], changed: false, display: 'proposal', takeHurt: false, hurtToFeet: true, choosing: 'attack' }
 
 /** The hurt box that taking the proposal would save: moved to the feet when that is chosen. */
 export function receivedHurt(box: CombatBox, state: Pick<ProposalState, 'takeHurt' | 'hurtToFeet'>, view: CombatView): CombatBox {
@@ -131,7 +134,10 @@ export function AgentBoxOverlay({ skill, frame, layout, scale, view = 'side' }: 
   }
   const position = (x: number, y: number) => ({ left: (layout.ax + x) * scale, top: (layout.floor + y) * scale })
   const rect = (box: CombatBox) => ({ ...position(box.x, box.y), width: box.width * scale, height: box.height * scale })
+  const { parts, choosing, busy, weapon } = proposal.state, chosen = choosing === 'attack' ? parts?.attackPart : parts?.hurtPart
   return <div className="sk-box-suggestions" style={{ width: layout.width * scale, height: layout.height * scale }}>
+    {!weapon && parts?.areas && bySize(parts, frame).map(({ id, label, box }) => <button key={id} type="button" className="sk-part" style={rect(box)} disabled={busy} aria-pressed={id === chosen}
+      aria-label={`${choosing === 'attack' ? '공격 부위' : '피격 범위'}: ${label}`} onClick={() => { if (id !== chosen) void proposal.request(...pickPart(parts, choosing, id)) }}><span>{label}</span></button>)}
     {item.hurt && <div className="sk-box-suggestion sk-body-suggestion" style={rect(receivedHurt(item.hurt, proposal.state, view))}><span>제안 · 몸</span></div>}
     {!proposal.state.weapon && <div className="sk-ground-suggestion" style={position(item.ground.x, item.ground.y)}><span>제안 · 바닥점</span></div>}
     {attack && <div className="sk-box-suggestion" style={rect(attack)}><span>제안 · 공격</span>
@@ -153,6 +159,13 @@ export function AgentBoxOverlay({ skill, frame, layout, scale, view = 'side' }: 
     </div>}
   </div>
 }
+
+const pickPart = (parts: SkillBoxParts, choosing: ProposalState['choosing'], id: string): [string, string] => choosing === 'attack' ? [id, parts.hurtPart] : [parts.attackPart, id]
+/** The parts drawn in this frame, the largest at the back so that a small one on it can be pressed. */
+const bySize = ({ parts, areas }: SkillBoxParts, frame: number): { id: string; label: string; box: CombatBox }[] => parts.flatMap(({ id, label }) => {
+  const box = areas?.[id]?.[frame]
+  return box ? [{ id, label, box }] : []
+}).sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height)
 
 function proposedAttack(skill: SkillFile, frames: SkillBoxFrame[]): AttackBox[] {
   let boxes = editableBoxes(skill)
@@ -184,6 +197,7 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view =
   const { frames, weapon } = state
   const parts = weapon ? undefined : state.parts
   const title = weapon ? '무기에서 제안' : '부위에서 제안'
+  const unseen = parts?.source === 'rig' ? parts.parts.filter(({ id }) => frames.length === 0 || !parts.areas?.[id]?.[frame]) : []
   const item = frames.find((row) => row.frame === frame)
   const hasAttack = hasAttackBoxes(skill)
   const raisedHurt = view === 'top' && frames.some((row) => row.hurt && drawnAtBodyHeight(row.hurt))
@@ -215,12 +229,14 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view =
     <div className="sk-card-head"><h2 className="sk-card-title">{hasChanges ? `바뀐 곳 · ${title}` : title}</h2>
       {state.changed && <span className="sk-meta">제안을 고침</span>}</div>
     {parts?.source === 'frames' && <p className="sk-meta">부위 리그 없음 · 앞뒤 프레임 차이로 제안</p>}
-    {parts?.source === 'rig' && <div className="sk-row">
-      <label className="sk-inline">공격 부위 <select className="input" aria-label="공격 부위" value={parts.attackPart} disabled={state.busy} onChange={(e) => void request(e.target.value, parts.hurtPart)}>
-        {parts.parts.map((part) => <option key={part.id} value={part.id}>{part.label}</option>)}</select></label>
-      <label className="sk-inline">피격 범위 <select className="input" aria-label="피격 범위" value={parts.hurtPart} disabled={state.busy} onChange={(e) => void request(parts.attackPart, e.target.value)}>
-        {parts.parts.map((part) => <option key={part.id} value={part.id}>{part.label}</option>)}</select></label>
-    </div>}
+    {parts?.source === 'rig' && <>
+      <div className="sk-seg" role="group" aria-label="고를 부위">{([['attack', '공격 부위', parts.attackPart], ['hurt', '피격 범위', parts.hurtPart]] as const).map(([id, label, part]) =>
+        <button key={id} type="button" aria-pressed={state.choosing === id} onClick={() => setState({ ...state, choosing: id })}>{label} · {parts.parts.find((one) => one.id === part)?.label ?? part}</button>)}</div>
+      <p className="sk-meta">그림에서 부위 누르기</p>
+      {unseen.length > 0 && <div className="sk-row"><span className="sk-meta">이 컷에 안 보이는 부위</span>
+        <RoomPicks label="이 컷에 안 보이는 부위" value={state.choosing === 'attack' ? parts.attackPart : parts.hurtPart} disabled={state.busy}
+          picks={unseen.map(({ id, label }) => ({ value: id, label }))} onPick={(id) => void request(...pickPart(parts, state.choosing, id))} /></div>}
+    </>}
     {item && <ul className="sk-meta sk-proposal-changes">
       {hasAttack && item.attack && <li>공격 {currentAttack?.group ?? 1} · {frame + 1}번 상자 {boxText(currentAttack?.box)} → {boxText(item.attack)}
         {!isActive(skill, frame) && ' · 판정 꺼짐 · 저장 안 됨'}</li>}

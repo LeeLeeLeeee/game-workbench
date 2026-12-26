@@ -1,3 +1,4 @@
+import { RoomPicks } from '../assets/maker/RoomPicks'
 import { effectImageSources } from '../gym/playDraw'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../input'
@@ -190,16 +191,15 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const missing = bundle && aView === null && bundle.skill.character in views ? `${bundle.skill.character} 없음 · 원본 캐릭터가 바뀌거나 사라짐` : null
   const control = { gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' as const : compare === 'input' ? 'input' as const : 'attempt' as const,
     compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }
+  const comparePicks = <RoomPicks label="비교할 것" value={compare} disabled={false} onPick={setCompare}
+    picks={[{ value: 'input', label: '요청하기 전 값' }, ...others.map(({ record }) => ({ value: record.id, label: `결과 ${record.n}` }))]} />
   if (layout) {
     const choices = <>
       <div className="view-seg" role="group" aria-label="재생할 쪽">
         <Button variant="segment" pressed={side === 'mine' && mine !== null} disabled={!mine} onClick={() => setSide('mine')}>결과 {attempt.record.n}</Button>
         <Button variant="segment" pressed={side === 'other' || !mine} onClick={() => setSide('other')}>비교할 것</Button>
       </div>
-      <select className="input" aria-label="비교할 것" value={compare} onChange={(event) => setCompare(event.target.value)}>
-        <option value="input">요청하기 전 값</option>
-        {others.map((item) => <option key={item.record.id} value={item.record.id}>결과 {item.record.n}</option>)}
-      </select>
+      {comparePicks}
       <span className="view-gap" />
       {sheetNote}
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(event) => { if (event.target.checked) sound.unlock(); setSoundOn(event.target.checked) }} />합성 타격음</label>}
@@ -239,10 +239,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
         <Button variant="segment" pressed={side === 'mine' && mine !== null} disabled={!mine} onClick={() => setSide('mine')}>결과 {attempt.record.n}</Button>
         <Button variant="segment" pressed={side === 'other' || !mine} onClick={() => setSide('other')}>비교할 것</Button>
       </div>
-      <select className="input" aria-label="비교할 것" value={compare} onChange={(event) => setCompare(event.target.value)}>
-        <option value="input">요청하기 전 값</option>
-        {others.map((item) => <option key={item.record.id} value={item.record.id}>결과 {item.record.n}</option>)}
-      </select>
+      {comparePicks}
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(event) => { if (event.target.checked) sound.unlock(); setSoundOn(event.target.checked) }} />합성 타격음</label>}
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(event) => { if (event.target.checked) attachedAudio.unlock(); setAttachedOn(event.target.checked) }} />붙인 소리 듣기</label>}
       {view.experiment.target.skill && <Button variant="text" onClick={() => onPlayAsset({ kind: 'skill', id: view.experiment.target.skill ?? '' })}>대상 스킬 열기</Button>}

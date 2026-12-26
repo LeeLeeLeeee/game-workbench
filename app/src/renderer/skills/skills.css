@@ -55,7 +55,6 @@
 /* Labels sit left of their inputs in the side column so the full value list stays short. */
 .sk-side .xp-field:not(.pa-ref) { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; column-gap: var(--space-2); }
 .sk-side .xp-field:has(> textarea) { align-items: start; }
-.sk-side :is(.pa-quad, .pa-trio) .xp-field:not(.pa-ref) { grid-template-columns: auto minmax(0, 1fr); }
 /* 이펙트 원본 편집 (2026-11-17): the effect sheet inside a panel over the skill; preview and values stack when it is narrow. */
 .sk-sheet.sk-embedded { flex: none; height: auto; overflow: visible; padding: 0; gap: var(--space-3); }
 .sk-sheet.sk-embedded > .sk-body { flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
@@ -65,10 +64,6 @@
 .sk-mini { height: 36px; padding: 0 8px; border: 1px solid var(--iron); border-radius: var(--radius-pill); background: transparent; color: var(--pearl); font: inherit; font-size: var(--text-xs); white-space: nowrap; cursor: pointer; }
 .sk-mini:hover:not(:disabled) { color: var(--white); border-color: var(--pearl); }
 .sk-mini:disabled { color: var(--ash); border-color: var(--graphite); cursor: default; }
-.sk-way-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.sk-way-option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--space-3) var(--space-4); border: 1px solid var(--graphite); border-radius: var(--radius-card); background: transparent; color: var(--pearl); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
-.sk-way-option b { color: var(--white); font-size: var(--text-md); font-weight: 600; }
-.sk-way-option:hover { border-color: var(--pearl); }
 
 .sk-range .fx-stage canvas { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
 .sk-range-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
@@ -78,14 +73,7 @@
 .sk-range-frame span { word-break: keep-all; }
 .sk-range-frame[aria-current='true'] { background: var(--graphite); border-color: var(--white); color: var(--white); }
 .sk-range-line { min-height: 20px; color: var(--pearl); font-size: var(--text-sm); }
-.sk-range-group { display: flex; flex-direction: column; gap: var(--space-1); }
-.sk-range-box { display: grid; grid-template-columns: 76px 52px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 28px; font-size: var(--text-sm); }
-.sk-range-box[aria-current='true'] { color: var(--white); }
-.sk-range-pick { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 /* A narrow panel wraps between value pairs (each label stays with its number) instead of cutting the last ones. */
-.sk-range-vals { color: var(--pearl); font-variant-numeric: tabular-nums; }
-.sk-range-out { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
-.sk-range-confirm { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 64px; padding-top: 6px; border-top: 1px solid var(--charcoal); }
 
 .sk-meter { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--graphite); border-radius: 10px; background: #0a0a0a; }
 .sk-meter-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: 22px; color: var(--fog); font-size: var(--text-xs); }
@@ -133,19 +121,7 @@
 .sk-tab > .sk-card { border: 0; border-radius: 0; padding: 0; background: transparent; }
 .sk-tab > * + * { border-top: 1px solid var(--graphite); padding-top: 16px; }
 .sk-tab > .sk-card .sk-card-title { font-size: 13px; }
-.sk-values { display: flex; flex-direction: column; gap: 8px; }
-.sk-values .sk-card-head { align-items: baseline; }
-.sk-groups { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--graphite); }
-.sk-group-head { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--white); font-size: 13px; text-align: left; cursor: pointer; }
-.sk-group-head b { flex: none; font-weight: 500; }
-.sk-group-head .sk-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
-.sk-group-body { display: flex; flex-direction: column; gap: 8px; padding: 6px 0 12px 20px; }
-.sk-group-body .fx-panel { border: 0; padding: 0; background: transparent; }
-.sk-group-body .fx-panel > .h-card, .sk-group-body .fx-panel-head { display: none; }
 .sk-stage-col .fx-play.btn-icon { border-color: var(--white); background: transparent; color: var(--white); }
-.sk-group-body .combat-fields { display: flex; flex-direction: column; gap: 4px; }
-.sk-group-body .combat-fields > label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sk-group-body .combat-fields > label > :is(input, select) { width: 140px; flex: none; }
 /* Godot 검사 · 맵에서 싸워 보기: the replay takes the height the table and its rows leave, and keeps its shape. */
 .sk-stage-col > .sk-view { flex: 1 1 0; min-height: 0; }
 .sk-stage-col .combat-case-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
@@ -167,7 +143,6 @@
 /* The row under the replay wraps at narrow widths (it changes with the window only), every control in reach. */
 .combat-check-foot { flex-wrap: wrap; row-gap: 6px; white-space: nowrap; }
 .combat-check-foot > .sk-row { flex-wrap: nowrap; }
-.sk-tab .sk-way .btn { align-self: flex-start; }
 .sk-stage-app .fx-transport { min-height: 30px; padding-top: 0; padding-bottom: 0; }
 .sk-under .tr .fx-lane, .sk-under .tr .fx-lane-track { min-height: 18px; }
 .sk-under .tr .fx-lane-frames, .sk-under .tr .fx-lane-frames .fx-lane-track { min-height: 22px; }
@@ -180,8 +155,6 @@
 .sk-stage-app .sk-under-bar { height: auto; min-height: 32px; }
 .view-bar > .sk-compare, .sk-under-bar > .sk-seg:last-child { margin-left: auto; }
 .sk-stage-app .sk-under .tr-body { padding-top: 2px; padding-bottom: 0; }
-.sk-tab > .sk-detail-host:empty { display: none; }
-.sk-tab > .sk-detail-host:empty + * { border-top: 0; padding-top: 0; }
 .sk-side-notice { display: flex; align-items: center; gap: 8px; }
 .sk-side-notice > span { flex: 1; min-width: 0; }
 .sk-stage-col .combat-check-tables { flex: 0 1 auto; min-height: 64px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); }

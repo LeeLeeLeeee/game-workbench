@@ -7,6 +7,8 @@
 .ss-layer :is(button, input) { pointer-events: auto; touch-action: none; }
 .ss-moving > .sk-box-suggestions { left: 0; z-index: 5; transform: none; }
 .ss-moving { position: absolute; z-index: 3; inset: 0; transform: translateX(var(--go, 0)); }
+/* While a part is being chosen its outlines lie over the other handles. */
+.ss-moving:has(> .sk-box-suggestions > .sk-part) { z-index: 9; pointer-events: none; }
 .ss-corners { z-index: 8; }
 
 .ss-armed { padding: 1px 7px; border-radius: 6px; background: #000b; color: var(--pearl); font-size: 12px; white-space: nowrap; pointer-events: auto; }
@@ -73,6 +75,8 @@
 .ss-tag button { margin-left: 8px; padding: 1px 10px; border: 1px solid var(--iron); border-radius: 99px; background: #1a1a1a; }
 .ss-tag button[aria-pressed='true'] { background: #24382c; color: #a9d7b4; }
 .ss-pill, .ss-ask { position: absolute; z-index: 11; left: 50%; top: 68px; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 40px); margin: 0; padding: 7px 14px; border: 1px solid var(--iron); border-radius: 12px; background: #101010f2; transform: translateX(-50%); }
+/* Under the ways, off the hit points it would cover. */
+.ss-ask-top { left: auto; right: 14px; top: 64px; transform: none; }
 .ss-pill button { border: 0; border-radius: 6px; background: var(--graphite); cursor: pointer; }
 
 .ss-root .cs-pop { z-index: 60; background: #171717; }
@@ -84,11 +88,18 @@
 .ss-pictures i { height: 58px; font-style: normal; line-height: 58px; color: var(--fog); }
 .ss-sounds { display: flex; flex-wrap: wrap; gap: 4px; max-width: 460px; }
 .ss-sounds > span { display: flex; border: 1px solid var(--graphite); border-radius: 8px; }
-.ss-form { width: 460px; max-width: 100%; padding: 4px; }
+.ss-sets { display: flex; flex-wrap: wrap; gap: 6px; max-width: 540px; }
+.ss-root .ss-sets button { display: grid; justify-items: start; gap: 4px; height: auto; padding: 6px 10px; border: 1px solid var(--graphite); }
+.ss-sets button:disabled { opacity: 0.5; cursor: default; }
+.ss-sets span { display: flex; }
+.ss-sets i { display: grid; justify-items: center; width: 62px; font-style: normal; }
+.ss-sets small { color: var(--fog); font-size: 11px; }
+.ss-guide { position: absolute; padding: 0; border: 1px dashed #76e3ff; border-radius: 6px; background: none; cursor: move; touch-action: none; }
+.ss-guide:is(:hover, :focus-visible) { background: #76e3ff1f; }
 
 .st-root { flex: none; display: flex; flex-direction: column; max-height: 52%; border-top: 1px solid var(--graphite); background: #0c0f14; user-select: none; }
 .st-bar, .st-chips { flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; }
-.st-chips { min-height: 32px; padding-bottom: 6px; color: var(--fog); overflow-x: auto; scrollbar-width: none; }
+.st-chips { min-height: 34px; padding-bottom: 6px; color: var(--fog); overflow-x: auto; scrollbar-width: none; }
 .st-bar > button:not(.btn), .ss-group button, .st-plain { height: 28px; min-width: 30px; padding: 0 9px; border: 0; border-radius: 7px; background: none; white-space: nowrap; cursor: pointer; }
 .st-bar > button:not(.btn):hover, .st-plain:hover, .ss-group button[aria-pressed='true'], .st-bar > button[aria-pressed='true'] { background: var(--graphite); }
 .ss-group { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--graphite); border-radius: 9px; }
@@ -98,6 +109,9 @@
 .ss-grow-space { flex: 1; }
 .st-chip { flex: none; height: 26px; padding: 0 11px; border: 1px solid currentColor; border-radius: 99px; background: #17191d; white-space: nowrap; cursor: grab; touch-action: none; }
 .st-chip:is(:hover, :focus-visible) { background: #23262c; }
+.st-slot { flex: none; height: 26px; padding: 0 12px; border: 1px dashed var(--ash); border-radius: 7px; color: var(--pearl); line-height: 24px; white-space: nowrap; }
+.st-slot[data-on] { border-style: solid; }
+.st-slot[data-hot] { border: 1px solid #a8d7b1; background: #1d382b; color: #a8d7b1; }
 .st-ghost { position: fixed; z-index: 70; padding: 3px 11px; border-radius: 99px; background: #333; transform: translate(-50%, -130%); pointer-events: none; }
 .st-ghost[data-ok] { background: #1d382b; color: #a8d7b1; }
 
@@ -193,3 +207,16 @@
 .ss-gif .btn-primary { color: #000; }
 .ss-gif p { margin: 0; color: var(--fog); }
 .ss-gif p[role] { color: var(--white); }
+
+/* 한 번 맞히기: what stands on the lane. Its name and place show while it is pointed at. */
+.ss-lane { position: absolute; z-index: 1; padding: 0; border: 1px dashed transparent; border-radius: 4px; background: none; cursor: grab; }
+.ss-lane-wall { z-index: 3; cursor: ew-resize; }
+.ss-lane:is(:hover, :focus-visible, :active) { z-index: 7; border-color: var(--pearl); }
+.ss-lane span { position: absolute; left: 50%; bottom: calc(100% + 4px); padding: 0 7px; border-radius: 5px; background: #000b; font-size: 12px; line-height: 20px; white-space: nowrap; transform: translateX(-50%); opacity: 0; pointer-events: none; }
+.ss-lane:is(:hover, :focus-visible, :active) span { opacity: 1; }
+.ss-lane-hp { display: flex; align-items: center; gap: 2px; }
+.ss-hp-pull { width: 24px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: #000b; cursor: ew-resize; }
+.ss-hp-pull:is(:hover, :focus-visible) { background: var(--graphite); }
+.ss-place { width: 76px; height: 58px; object-fit: contain; image-rendering: pixelated; }
+.ss-pop-line { flex: 1 0 100%; }
+.st-other .combat-under { display: grid; gap: 6px; }

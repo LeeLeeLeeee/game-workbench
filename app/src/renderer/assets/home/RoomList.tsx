@@ -1,3 +1,4 @@
+import { RoomSizeGrid } from '../maker/RoomSizeGrid'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import type { MakerActionResult, NewAssetDefaults } from '../../../shared/contracts/maker'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
@@ -79,8 +80,7 @@ function requireOk(result: MakerActionResult): void {
 
 type QuickRoomDraft = {
   title: string
-  typedWidth: string | null
-  typedHeight: string | null
+  size: MapSettings['size'] | null
   description: string
   picked: Pick<MapSettings, 'wallSets' | 'props'> & { tilesets: string[] | null }
   created?: string
@@ -98,9 +98,9 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
   const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
   const drafts = useQuickRoomDrafts()
   const [draft, setDraft] = useState<QuickRoomDraft>(() => drafts.get(gameId) ?? {
-    title: '', typedWidth: null, typedHeight: null, description: '', picked: { tilesets: null, wallSets: [], props: [] },
+    title: '', size: null, description: '', picked: { tilesets: null, wallSets: [], props: [] },
   })
-  const { title, typedWidth, typedHeight, description, picked, created } = draft
+  const { title, description, picked, created } = draft
   function update(fields: Partial<QuickRoomDraft>): void {
     const next = { ...(drafts.get(gameId) ?? draft), ...fields }
     drafts.set(gameId, next)
@@ -127,10 +127,9 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
     return () => { alive = false; off() }
   }, [gameId])
   const defaults = data?.defaults
-  const width = typedWidth ?? String(defaults?.roomSize?.[0] ?? 32)
-  const height = typedHeight ?? String(defaults?.roomSize?.[1] ?? 24)
+  const size: MapSettings['size'] = draft.size ?? defaults?.roomSize ?? [32, 24]
   const setup: MapSettings | null = defaults ? {
-    view: defaults.view, tileSize: defaults.tileSize, size: [Number(width), Number(height)], description: description.trim(),
+    view: defaults.view, tileSize: defaults.tileSize, size, description: description.trim(),
     tilesets: [], props: [],
   } : null
   const choices = data && setup ? mapAssetChoices(data.assets, setup) : null
@@ -140,11 +139,9 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
   const sameName = overview ? roomNameSuggestion(title, overview, created) : null
   const nameProblem = !title.trim() ? '이름 필요' : sameName ? '같은 방 이름' : null
   const descriptionMissing = description.trim() === ''
-  const widthInvalid = !isRoomSize([Number(width), 8])
-  const heightInvalid = !isRoomSize([8, Number(height)])
   const sizeProblem = setup && mapSizeProblem(setup)
   const paletteMissing = defaults !== undefined && (!defaults.palette || defaults.palette.colors.length < 2)
-  const blocked = !setup || nameProblem !== null || descriptionMissing || widthInvalid || heightInvalid || sizeProblem !== null || paletteMissing
+  const blocked = !setup || nameProblem !== null || descriptionMissing || !isRoomSize(size) || sizeProblem !== null || paletteMissing
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     if (busy || blocked || !setup || !choices || !defaults?.palette) return
@@ -184,12 +181,9 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
     <label>방 이름<input className="input" value={title} maxLength={80} aria-invalid={nameProblem !== null}
       aria-describedby={`${blockedId}-name`} onChange={(event) => update({ title: event.target.value })} /></label>
     <p id={`${blockedId}-name`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{nameProblem}{sameName && <> · 「{sameName}」 <Button variant="text" disabled={busy} onClick={() => update({ title: sameName })}>이 이름 쓰기</Button></>}</p>
-    <fieldset><legend>크기{setup && ` · ${viewName(setup.view)}`}</legend><div className="room-list-size">
-      <label>가로<input className="input" type="number" min={8} max={128} value={width} aria-invalid={widthInvalid}
-        aria-describedby={`${blockedId}-size`} onChange={(event) => update({ typedWidth: event.target.value })} /></label>
-      <label>세로<input className="input" type="number" min={8} max={128} value={height} aria-invalid={heightInvalid}
-        aria-describedby={`${blockedId}-size`} onChange={(event) => update({ typedHeight: event.target.value })} /></label>
-    </div><p id={`${blockedId}-size`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{widthInvalid || heightInvalid ? '8–128칸 필요' : sizeProblem}</p></fieldset>
+    <fieldset><legend>크기{setup && ` · ${viewName(setup.view)}`}</legend>
+      <RoomSizeGrid size={size} onSize={(next) => update({ size: next })} />
+    <p id={`${blockedId}-size`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{isRoomSize(size) ? sizeProblem : '8–128칸 필요'}</p></fieldset>
     <label>어떤 방인가요?<textarea className="input" rows={3} maxLength={2000} value={description} aria-invalid={descriptionMissing}
       aria-describedby={`${blockedId}-description`} onChange={(event) => update({ description: event.target.value })} /></label>
     <p id={`${blockedId}-description`} className="caption" style={{ minHeight: '1lh', margin: 0 }}>{descriptionMissing && '설명 필요'}</p>
@@ -221,7 +215,7 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette, 
         <p id={`${blockedId}-palette`} className="caption">팔레트 없음</p>
         {onPickPalette && <Button disabled={busy} onClick={onPickPalette}>팔레트 고르기</Button>}
       </div>}
-      <Button variant="text" disabled={busy} aria-describedby={paletteMissing ? `${blockedId}-palette` : undefined} onClick={() => onAdvanced({ title, description, setup: { size: [Number(width), Number(height)], ...used } }, created)}>자세히 정하기</Button>
+      <Button variant="text" disabled={busy} aria-describedby={paletteMissing ? `${blockedId}-palette` : undefined} onClick={() => onAdvanced({ title, description, setup: { size, ...used } }, created)}>자세히 정하기</Button>
     </div>
   </form>
 }

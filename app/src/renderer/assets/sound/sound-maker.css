@@ -5,6 +5,16 @@
 .snd-make[data-over] { outline: 2px dashed #58c478; outline-offset: 4px; }
 .snd-make-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .snd-make-field { display: flex; flex-direction: column; gap: var(--space-1); color: var(--fog); font-size: var(--text-sm); }
+.snd-length { flex: 1; min-width: 240px; display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: 0; border: 0; color: var(--fog); font-size: var(--text-sm); }
+.snd-length legend { padding: 0; }
+.snd-length-bar { position: relative; flex: 1; height: 8px; margin: 10px 0 18px 12px; border-radius: 4px; background: var(--iron); }
+.snd-length-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #7cc4e8; }
+.snd-length-bar > small { position: absolute; top: 12px; transform: translateX(-50%); font-size: 11px; white-space: nowrap; }
+.snd-length-bar .ss-knob { cursor: ew-resize; touch-action: none; }
+.snd-takes { display: flex; gap: 6px; }
+.snd-takes button { width: 30px; height: 28px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: transparent; color: var(--white); font: inherit; cursor: pointer; }
+.snd-takes button[data-on] { border-color: #58c478; background: #24563a; }
+.snd-takes button:disabled { opacity: .5; cursor: default; }
 .snd-make-name { flex: 1; min-width: 180px; }
 .snd-make-text { width: 100%; box-sizing: border-box; margin-top: var(--space-2); }
 .snd-take { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); }

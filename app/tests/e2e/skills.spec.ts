@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { effectDefinition, effectLayers, newEffectLayer, newSkill, parseEffect, skillDefinition, skillEffectIds, withDelivery, withEffectLayers, TEMPLATES, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
@@ -143,13 +144,11 @@ const timeline = (): Locator => sheet().getByRole('region', { name: '시간줄' 
 const pop = (name: string | RegExp): Locator => sheet().getByRole('dialog', { name })
 const row = (name: string): Locator => timeline().locator('.st-row').filter({ has: page.locator('.st-name', { hasText: new RegExp(`^${name}$`) }) })
 const cue = (name: string | RegExp): Locator => timeline().locator('.st-cue').filter({ hasText: name })
-/** W158: values are changed on the picture. An old or undecided skill keeps the side panel's tabs; elsewhere 에이전트 opens beside the stage and 값 closes it again. */
+/** W158: values are changed on the picture. 에이전트 opens beside the stage and 값 closes it again. */
 async function sideTab(name: string): Promise<void> {
   await expect(sheet().locator('.view-bar')).toBeVisible()
-  const tabs = sheet().getByRole('group', { name: '옆 패널 탭' })
   const agent = sheet().locator('.view-bar').getByRole('button', { name: '에이전트', exact: true })
-  await expect(tabs.or(agent).first()).toBeVisible()
-  if (await tabs.count()) return tabs.getByRole('button', { name, exact: true }).click()
+  await expect(agent).toBeVisible()
   if (await agent.getAttribute('aria-pressed') !== String(name === '에이전트')) await agent.click()
 }
 const underTab = (name: string): Promise<void> => timeline().getByRole('group', { name: '아래 보기' }).getByRole('button', { name, exact: true }).click()
@@ -753,12 +752,12 @@ test('a past result compares with the current skill values without saving', asyn
 })
 
 /** A legacy skill with its own saved request, independent of the queue test. */
-function saveLegacySkillRequest(id: string, name: string): void {
-  const skill = { ...read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), id, name }
+function saveSkillRequest(id: string, name: string, as: (skill: SkillFile) => SkillFile = (skill) => skill): void {
+  const skill = as({ ...read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), id, name })
   const effect = read<EffectFile>(join(SOURCE, 'assets/effects/lava-impact/effect.json'))
   const dir = join(game, 'assets/skills', id)
   mkdirSync(dir)
-  writeFileSync(join(dir, 'skill.json'), JSON.stringify(skill))
+  writeFileSync(join(dir, 'skill.json'), JSON.stringify(skillDefinition(skill)))
   const experiment = createExperiment(game, {
     name, kind: 'staging', targetLabel: name, scene: null, importedFrom: null,
     staging: {
@@ -773,7 +772,7 @@ function saveLegacySkillRequest(id: string, name: string): void {
 
 test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 바꿔 돌리기 runs 39 cases and a cell previews that distance', async () => {
   const legacy = '옛 폭발'
-  saveLegacySkillRequest('legacy-table', legacy)
+  saveSkillRequest('legacy-table', legacy)
   await menu('스킬·이펙트').click()
   await page.getByRole('group', { name: '에셋 표시 방식' }).getByRole('button', { name: '목록' }).click()
   const table = page.getByRole('region', { name: '스킬 표' })
@@ -817,24 +816,25 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   await page.getByRole('button', { name: legacy }).first().click()
   // The legacy warning comes before the request state (U3 review).
   const state = sheet().locator('.screen-head-status')
-  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 요청 저장됨 · /)
-  // 복제 failing (an old file is not copied) is told above the side panel's tabs, over the help too (U3 review).
+  await expect(state).toHaveText(/^옛 형식 · 볼 수만 있음 · 요청 저장됨 · /)
+  // 복제 failing (an old file is not copied) is told over the help too (U3 review).
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await sheet().getByRole('button', { name: '더 보기', exact: true }).click()
   await page.getByRole('menuitem', { name: '복제', exact: true }).click()
   await expect(page.getByRole('region', { name: '이 화면 도움말' })).toHaveCount(0)
-  await expect(sheet().getByRole('complementary', { name: '옆 패널' }).getByRole('alert')).toBeVisible()
+  await expect(shownNotice()).toBeVisible()
   await sideTab('값')
-  const way = sheet().getByRole('region', { name: '공격 방식' })
-  await expect(way.getByRole('heading', { name: '옛 형식 · 바닥에 깔림' })).toBeVisible()
-  // W60h (eb41c158): the card says what saving needs; 「고쳐도 저장되지 않음」 stays in the head line above.
-  await expect(way).toContainText('반복 타격(최대 3번, 240ms 간격) · 게임 코드에서 새 형식으로 옮긴 뒤 저장')
-  await expect(way.getByRole('button', { name: '새 형식으로 옮기기' })).toHaveCount(0)
+  const way = sheet().getByRole('group', { name: '공격 방식' })
+  await expect(way.getByRole('button', { name: '바닥' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(way.getByRole('button', { name: '때리기' })).toBeDisabled()
+  await expect(sheet().locator('.ss-ask')).toHaveText('3번까지 0.24초마다 맞는 옛 형식입니다. 게임 코드에서 새 형식으로 옮긴 뒤 고칠 수 있습니다')
+  await expect(sheet().getByRole('button', { name: '새 형식으로 옮기기' })).toHaveCount(0)
   // With no way written, it names the next step: choosing one.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
   await page.getByRole('button', { name: /방식 없음/ }).first().click()
-  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 다음: 공격 방식 고르기/)
-  await expect(sheet().getByRole('region', { name: '공격 방식' })).toContainText('공격 방식 고르기 전 · 저장 안 됨')
+  await expect(state).toHaveText(/^옛 형식 · 볼 수만 있음 · 다음: 공격 방식 고르기/)
+  await expect(sheet().locator('.ss-ask')).toHaveText('공격 방식을 고르면 고칠 수 있습니다')
+  await expect(way.locator('[aria-pressed=true]')).toHaveCount(0)
 })
 
 test('S2 review: with a distance picked, a wider ground area hits there, and the stage, the scene and the meter all say so', async () => {
@@ -964,7 +964,7 @@ test('S4: 결과 네 개 · a piece put on that result is saved, ←→ moves it
   const values = pop(/꼬리 휘두름/)
   await expect(values).toContainText('꼬리 휘두름')
   await expect(values).toBeInViewport({ ratio: 1 })
-  await values.getByRole('group', { name: '이 순간에 연출 붙이기' }).getByRole('button', { name: '+ 흔들림' }).click()
+  await values.getByRole('group', { name: '이 순간에 연출 붙이기' }).getByRole('button', { name: '흔들림' }).click()
   await expect.poll(() => file().feedbacks?.at(-1)?.trigger).toEqual({ kind: 'motion', id: 'kkori_hwidureum' })
   await page.keyboard.press('Escape')
   await expect(cue(/^흔들림 · .*꼬리 휘두름/)).toBeVisible()
@@ -1042,7 +1042,7 @@ async function onTop(locator: Locator): Promise<void> {
 
 test('re-review: a mark shows its choices over the help and beside the agent panel; the reason Godot is off is never cut', async () => {
   const legacy = '옛 스킬 · Godot 안내'
-  saveLegacySkillRequest('legacy-godot-notice', legacy)
+  saveSkillRequest('legacy-godot-notice', legacy)
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
   await timeline().locator('[data-band=touch]').press('Enter')
@@ -1071,14 +1071,14 @@ test('re-review: a mark shows its choices over the help and beside the agent pan
   await reasonFits()
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
   await page.getByRole('button', { name: legacy }).first().click()
-  await expect(sheet().locator('.screen-head-status')).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 요청 저장됨/)
+  await expect(sheet().locator('.screen-head-status')).toHaveText(/^옛 형식 · 볼 수만 있음 · 요청 저장됨/)
   await reasonFits()
   await resize(1440, 960)
 })
 
-test('re-review: a request list read late leaves the 값 tab, the focus and the number being typed', async () => {
-  const legacy = '옛 스킬 · 요청 목록'
-  saveLegacySkillRequest('legacy-late-request', legacy)
+test('re-review: a request list read late leaves the stage as wide as it was, the focus and the number being typed', async () => {
+  const name = '늦게 읽는 요청 목록'
+  saveSkillRequest('late-request', name, (skill) => withDelivery(skill, 'melee'))
   await menu('스킬·이펙트').click()
   await wrapHandler('wb:list-experiments', `async (...args) => { if (g.__wbHolding) await new Promise((r) => g.__wbWaiting.push(r)); return orig(...args) }`)
   const releaseList = async (): Promise<void> => {
@@ -1090,40 +1090,19 @@ test('re-review: a request list read late leaves the 값 tab, the focus and the 
     })
   }
   await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = true; g.__wbWaiting = [] })
-  // With its saved request, the sheet would open on 에이전트 if the list arrived first.
-  await page.getByRole('button', { name: legacy }).first().click()
-  const hitstop = sheet().getByRole('region', { name: '값 직접 고치기' }).getByRole('spinbutton', { name: '타격 정지 (ms)' })
-  await hitstop.selectText()
-  await hitstop.pressSequentially('7')
-  // Something else is used before the list arrives (the stage's 다음 프레임): what was done in the panel still counts.
-  await sheet().getByRole('button', { name: '다음 프레임' }).click()
-  await expect(hitstop).not.toBeFocused()
+  // With its saved request, the sheet would open with 에이전트 beside the stage if the list arrived first.
+  await page.getByRole('button', { name }).first().click()
+  const number = sheet().getByRole('button', { name: /^피해 피해 \d+, 눌러서 숫자 치기$/ })
+  await number.click()
+  const damage = sheet().getByRole('textbox', { name: '피해', exact: true })
+  await damage.pressSequentially('7')
   await releaseList()
   await expect(sheet().locator('.screen-head-status')).toContainText('요청 저장됨')
-  await expect(sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(hitstop).toHaveValue('7')
-  await hitstop.click()
-  await hitstop.press('End')
-  await hitstop.pressSequentially('7')
-  await expect(hitstop).toHaveValue('77')
-  // Opened again, only scrolled with the wheel (no press, no focus) before the list arrives: 값 stays too.
-  await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
-  await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = true; g.__wbWaiting = [] })
-  await page.getByRole('button', { name: legacy }).first().click()
-  const body = sheet().getByRole('complementary', { name: '옆 패널' }).locator('.side-panel-body').first()
-  await expect(body).toBeVisible()
-  // The panel counts a wheel event as use even when there is no overflow.
-  await body.evaluate(el => {
-    el.addEventListener('wheel', () => el.setAttribute('data-test-wheel', 'received'), { once: true })
-  })
-  const at = (await body.boundingBox())!
-  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
-  await page.mouse.wheel(0, 300)
-  await expect(body).toHaveAttribute('data-test-wheel', 'received')
-  expect(await page.evaluate(() => document.activeElement?.closest('.side-panel') ?? null)).toBeNull()
-  await releaseList()
-  await expect(sheet().locator('.screen-head-status')).toContainText('요청 저장됨')
-  await expect(sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet().locator('.view-bar').getByRole('button', { name: '에이전트', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(damage).toBeFocused()
+  await damage.pressSequentially('7')
+  await damage.press('Enter')
+  await expect.poll(() => read<SkillFile>(join(game, 'assets/skills/late-request/skill.json')).damage).toBe(77)
   await restoreHandlers()
 })
 
@@ -1359,7 +1338,7 @@ test('re-review: the longest state line (옛 형식, no way, a proposal, no Godo
   await expect(sheet().getByRole('button', { name: '스킬에 반영' })).toBeVisible()
   await resize(1100, 800)
   const line = sheet().locator('.screen-head-status')
-  await expect(line).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 내 차례 · 다음: 스킬에 반영 · /)
+  await expect(line).toHaveText(/^옛 형식 · 볼 수만 있음 · 내 차례 · 다음: 스킬에 반영/)
   const next = sheet().locator('.screen-head-next')
   const [r, l] = await Promise.all([next.boundingBox(), line.boundingBox()])
   expect(r!.x + r!.width).toBeLessThanOrEqual(l!.x + l!.width + 0.5)
@@ -1471,7 +1450,6 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
     points: [{ x: -4, y: -2, tMs: 0 }, { x: 0, y: -6, tMs: 120 }, { x: 4, y: -6, tMs: 180 }, { x: 8, y: -1, tMs: 300 }] }
   const source = writePathFixture(game, path)
   const id = path.id
-  const selected = path.id + ':' + path.revision
   const file = join(game, 'art/make/.paths', id, 'v1.json')
   await menu('스킬·이펙트').click()
   await expect(page.getByRole('button', { name: '새 경로로 칼 베기' })).toHaveCount(0)
@@ -1495,15 +1473,10 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   writeFileSync(attackerIdle, PNG.sync.write(idle))
   await menu('스킬·이펙트').click()
   await assetCard('용암 폭발').click()
-  const guide = sheet().locator('.tr-path-guide')
-  const guideChoice = guide.getByLabel('참고 경로 판')
+  const guide = sheet().getByRole('group', { name: '참고선 고치기' }), choices = pop(/참고/).getByRole('group', { name: '참고 경로' })
   const canvas = sheet().getByRole('img', { name: '용암 폭발 미리 보기' })
   const meaningLine = timeline().getByText(meaning, { exact: true })
-  /** The guide's choices open over the stage; a press elsewhere closes them. */
-  const openGuide = async (): Promise<void> => {
-    await timeline().getByRole('button', { name: /^참고선/ }).click()
-    await guide.locator('summary').click()
-  }
+  const openGuide = (): Promise<void> => timeline().getByRole('button', { name: /^참고선/ }).click()
   const goTo = async (n: number): Promise<void> => {
     await timeline().locator('.st-cut').nth(n - 1).press('Enter')
     await page.keyboard.press('Escape')
@@ -1519,23 +1492,28 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   const originalStage = await stagePixels()
 
   await openGuide()
-  await expect(guideChoice.getByRole('option', { name: '시험 반달 · 1판' })).toHaveCount(1)
-  await guideChoice.selectOption(selected)
-  const startFrame = guide.getByLabel('참고선 시작 프레임')
+  await choices.getByRole('button', { name: '시험 반달 · 1판' }).click()
   const save = guide.getByRole('button', { name: '참고선 저장' })
-  await expect(guide.getByLabel('대상 키 (px)')).toHaveAccessibleDescription('대상 키를 읽지 못했습니다. 키를 직접 입력하세요.')
+  await expect(guide).toContainText('대상 키를 읽지 못했습니다')
   await expect(save).toBeDisabled()
-  await guide.getByLabel('대상 키 (px)').fill('2')
-  await expect(guide.getByText(/적용 배율 0.50배/)).toBeVisible()
-  await startFrame.selectOption({ index: await startFrame.locator('option').count() - 1 })
+  await typeNumber(guide, '참고선을 맞출 키 px', '2')
+  // Its start is pulled along the cuts; past the end of the motion it says what is cut off.
+  const start = timeline().locator('[data-grip=guide]')
+  for (let i = 0; i < 12; i++) await start.press('ArrowRight')
   await expect(sheet().getByText(/동작 끝에서 [1-9]\d*ms 잘림/)).toBeVisible()
-  await startFrame.selectOption('1')
-  await guide.getByLabel('위치 x (px)').fill('40')
+  for (let i = 0; i < 12; i++) await start.press('ArrowLeft')
+  await start.press('ArrowRight')
+  await expect(start).toHaveAccessibleName('참고선이 시작하는 컷 2번')
+  // The line itself is pulled on the picture; a number is still typed exactly.
+  const line = sheet().getByRole('button', { name: '참고선', exact: true })
+  await line.press('Shift+ArrowRight')
+  await expect(guide.getByRole('button', { name: /^참고선 옆으로 px 옆으로 5,/ })).toBeVisible()
+  await typeNumber(guide, '참고선 옆으로 px', '40')
   await save.click()
   await expect(save).toBeDisabled()
-  await expect(guide.getByText('참고선 저장함')).toBeVisible()
+  await guide.getByRole('button', { name: '닫기' }).click()
   const linkFile = join(game, 'art/make/.paths/.skill-links/lava-burst.json')
-  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: source.sha256, startFrame: 1, placement: { targetHeightPx: 2 } })
+  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: source.sha256, startFrame: 1, placement: { targetHeightPx: 2, offsetX: 40 } })
   await expect(meaningLine).toBeVisible()
   await expect.poll(stagePixels).not.toBe(originalStage)
   await expect.poll(() => canvas.evaluate((image: HTMLCanvasElement) => {
@@ -1555,32 +1533,34 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   await goTo(2)
   await expect.poll(stagePixels).toBe(guideStart)
   await openGuide()
-  const toggle = guide.getByLabel('미리 보기 참고선 표시')
-  await toggle.uncheck()
+  await guide.getByRole('button', { name: '보임' }).click()
   await expect(meaningLine).toHaveCount(0)
   await expect.poll(stagePixels).toBe(originalStage)
-  await toggle.check()
-  await page.keyboard.press('Escape')
+  await guide.getByRole('button', { name: '숨김' }).click()
+  await guide.getByRole('button', { name: '닫기' }).click()
 
   // A second revision sent later is offered too; the saved guide stays on the first.
   writePathFixture(game, { ...path, name: '바꾼 반달', revision: 2 })
   await menu('스킬·이펙트').click()
   await assetCard('용암 폭발').click()
+  await expect(meaningLine).toBeVisible()
   await openGuide()
-  await expect(guideChoice.getByRole('option', { name: '바꾼 반달 · 2판' })).toHaveCount(1)
-  await expect(guideChoice).toHaveValue(selected)
+  await guide.getByRole('button', { name: '시험 반달 · 1판' }).click()
+  await expect(choices.getByRole('button', { name: '바꾼 반달 · 2판' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(choices.getByRole('button', { name: '시험 반달 · 1판' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
   expect(read<TimedPath>(file)).toEqual(path)
 
   writeFileSync(file, JSON.stringify({ ...path, name: '외부 변경' }))
   await expect(guide.getByText('원본 없음 · 저장된 사본')).toBeVisible()
-  await expect(guideChoice.locator('option:checked')).toHaveText('시험 반달 · 1판')
+  await expect(guide.getByRole('button', { name: '시험 반달 · 1판' })).toBeVisible()
   rmSync(file)
   await menu('스킬·이펙트').click()
   await assetCard('용암 폭발').click()
   await expect(meaningLine).toBeVisible()
   await openGuide()
   await expect(guide.getByText('원본 없음 · 저장된 사본')).toBeVisible()
-  await expect(guideChoice).toHaveValue(selected)
+  await expect(guide.getByRole('button', { name: '시험 반달 · 1판' })).toBeVisible()
   expect(readFileSync(skillFile)).toEqual(skillBefore)
 })
 
@@ -1596,13 +1576,19 @@ test('an equipped weapon takes pixel bounds for its active frames; its tip path 
     null, { at: [5, 3], pose: 'swing_a', layer: 'front' }, { at: [3, 6], pose: 'swing_b', layer: 'front' }
   ] }
   const hurtboxes = [{ id: 'body', from: 0, to: 5, box: { x: -2, y: -6, width: 4, height: 6 } }]
-  const manifest = join(hero, 'asset.json')
-  writeJson(manifest, { version: 1, kind: 'character', displayName: '무기 끝 시험', swapWeapon: true, motions: {
-    attack: { frameWidth: 7, frameHeight: 8, frameCount: 6, durations: [40, 50, 60, 70, 80, 90], hand, hurtboxes }
-  } })
   const animation = new PNG({ width: 42, height: 8 })
   animation.data.fill(255)
-  writeFileSync(join(hero, 'attack.png'), PNG.sync.write(animation))
+  const picture = PNG.sync.write(animation)
+  // The tail is drawn in the second cut only.
+  const partRig = { version: 1, frames: hand.frames.map((_, frame) => ({ parts: [
+    { id: 'torso', name: '몸통', box: { x: 1, y: 1, width: 5, height: 7 } }, { id: 'hand_near', name: '가까운 손', box: { x: 5, y: 3, width: 2, height: 2 } },
+    ...(frame === 1 ? [{ id: 'tail', name: '꼬리', box: { x: 0, y: 5, width: 1, height: 2 } }] : [])
+  ] })) }
+  const manifest = join(hero, 'asset.json')
+  writeJson(manifest, { version: 1, kind: 'character', displayName: '무기 끝 시험', swapWeapon: true, motions: {
+    attack: { frameWidth: 7, frameHeight: 8, frameCount: 6, durations: [40, 50, 60, 70, 80, 90], hand, hurtboxes, partRig, partRigSheetSha256: createHash('sha256').update(picture).digest('hex') }
+  } })
+  writeFileSync(join(hero, 'attack.png'), picture)
   const poses = new PNG({ width: 64, height: 16 })
   const tips = [[6, 5], [1, 1], [9, 2], [3, 10]]
   const grips = [[2, 3], [2, 7], [3, 4], [2, 3]]
@@ -1655,6 +1641,20 @@ test('an equipped weapon takes pixel bounds for its active frames; its tip path 
   await sideTab('에이전트')
   const proposeWeapon = sheet().getByRole('button', { name: '무기에서 제안', exact: true })
   await expect(sheet().getByRole('button', { name: '부위에서 제안', exact: true })).toBeEnabled()
+  // A part is pressed on the picture: first for the attack, then for where the character is hit.
+  await sheet().getByRole('button', { name: '부위에서 제안', exact: true }).click()
+  await expect(sheet().getByRole('button', { name: '공격 부위: 가까운 손' })).toHaveAttribute('aria-pressed', 'true')
+  await sheet().getByRole('button', { name: '공격 부위: 꼬리' }).click()
+  const choosing = sheet().getByRole('group', { name: '고를 부위' })
+  await expect(choosing).toContainText('공격 부위 · 꼬리')
+  await choosing.getByRole('button', { name: /^피격 범위/ }).click()
+  await sheet().getByRole('button', { name: '피격 범위: 가까운 손' }).press('Enter')
+  await expect(choosing).toContainText('피격 범위 · 가까운 손')
+  // A part this cut does not show is still there to choose.
+  await goTo(3)
+  await expect(sheet().getByRole('group', { name: '이 컷에 안 보이는 부위' }).getByRole('button', { name: '꼬리' })).toBeVisible()
+  await goTo(2)
+  if (process.env.WB_W232_SHOTS) await page.screenshot({ path: join(process.env.WB_W232_SHOTS, 'part.png') })
   await proposeWeapon.click()
   await expect(sheet().getByRole('heading', { name: '바뀐 곳 · 무기에서 제안' })).toBeVisible()
   // The proposal of the cut being looked at lies on the stage, and its corner resizes it before it is taken.

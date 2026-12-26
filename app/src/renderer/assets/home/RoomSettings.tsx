@@ -1,20 +1,17 @@
-import { useId } from 'react'
+import { useState } from 'react'
 import { MAP_ASSET_FIELDS, isRoomSize, mapAssetChoices, mapSizeProblem, wallView, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { MapAssetCards } from '../maker/MapAssetCards'
 import { MapGuide } from '../maker/MapSetup'
+import { RoomSizeGrid } from '../maker/RoomSizeGrid'
 
 export function RoomSettings({ map, update, mapAssets }: { map: MapSettings; update: (map: MapSettings) => void; mapAssets: MapAssets }) {
-  const sizeId = useId()
   const choices = mapAssetChoices(mapAssets, map)
-  const widthInvalid = !isRoomSize([map.size[0], 8])
-  const heightInvalid = !isRoomSize([8, map.size[1]])
-  const sizeProblem = widthInvalid || heightInvalid ? '8–128칸 필요' : mapSizeProblem(map)
+  const [pulled, setPulled] = useState<MapSettings['size'] | null>(null)
+  const size = pulled ?? map.size
+  const sizeProblem = isRoomSize(size) ? mapSizeProblem(map) : '8–128칸 필요'
   return <section className="na-field" aria-label="맵 구성">
-    <div className="na-row">
-      <label className="na-field"><span className="na-label">가로 칸</span><input className="input" aria-invalid={widthInvalid} aria-describedby={sizeId} type="number" min={8} max={128} value={map.size[0]} onChange={(e) => update({ ...map, size: [Number(e.target.value), map.size[1]] })} /></label>
-      <label className="na-field"><span className="na-label">세로 칸</span><input className="input" aria-invalid={heightInvalid} aria-describedby={sizeId} type="number" min={8} max={128} value={map.size[1]} onChange={(e) => update({ ...map, size: [map.size[0], Number(e.target.value)] })} /></label>
-    </div>
-    <span id={sizeId} className="caption" style={{ minHeight: '1lh' }}>{sizeProblem}</span>
+    <RoomSizeGrid size={size} onSize={(next, held) => { setPulled(held ? next : null); if (!held) update({ ...map, size: next }) }} />
+    <span className="caption" style={{ minHeight: '1lh' }}>{sizeProblem}</span>
     <div role="group" aria-label="쓸 재료">{MAP_ASSET_FIELDS.map(({ key, label }) => {
       const selected = map[key] ?? []
       const available = choices[key]
@@ -27,6 +24,6 @@ export function RoomSettings({ map, update, mapAssets }: { map: MapSettings; upd
     })}</div>
     {(choices.tilesets.some((asset) => asset.pending) || choices.wallSets.some((asset) => asset.pending)) &&
       <p className="caption">배치 초안을 확정하려면 먼저 재료를 확정하세요.</p>}
-    <div className="mk-map-guide"><MapGuide settings={map} /></div>
+    <div className="mk-map-guide"><MapGuide settings={{ ...map, size }} /></div>
   </section>
 }

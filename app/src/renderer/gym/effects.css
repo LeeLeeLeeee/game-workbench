@@ -9,20 +9,10 @@
 
 .fx-grow { flex:1 1 auto; }
 .fx-lbl { color:var(--fog); font-size:12px; font-weight:400; }
-.fx-field { display:flex; flex-direction:column; gap:4px; min-width:0; }
-.fx-field .input { width:100%; }
-.fx-field .caption { line-height:1.45; }
-.fx-motion-fallback { display: grid; justify-items: start; grid-template-rows: 28px 18px; min-width: 0; }
-.fx-motion-fallback > * { max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
-.fx-motion-fallback .caption { grid-row: 2; }
-.fx-actor { display:flex; flex-direction:column; gap:8px; margin:0; padding:10px 0 0; border:0; border-top:1px solid var(--charcoal); min-width:0; }
-.fx-legend { padding:0; font-size:13px; font-weight:600; }
 .fx-check { display:inline-flex; align-items:center; gap:6px; color:var(--pearl); font-size:12px; cursor:pointer; }
 .fx-check input { width:14px; height:14px; margin:0; accent-color:var(--white); }
 .fx-seg { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--graphite); border-radius:8px; background:var(--charcoal); align-self:flex-start; }
 .fx-seg .btn-segment { height:24px; }
-.fx-seed { display:flex; gap:6px; }
-.fx-seed .input { width:84px; flex:none; }
 .fx-asset-link.btn-text { justify-content:flex-start; padding:4px 0; white-space:normal; word-break:keep-all; text-align:left; }
 
 .fx-stage-card { border:1px solid var(--graphite); border-radius:10px; background:var(--charcoal); overflow:hidden; }
@@ -86,7 +76,6 @@
 
 .fx-panel { display:flex; flex-direction:column; gap:8px; padding-bottom:12px; border-bottom:1px solid var(--charcoal); }
 .fx-panel:last-child { border-bottom:0; }
-.fx-panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:24px; }
 .fx-panel > .btn { align-self:flex-start; }
 .fx-ab { display:grid; grid-template-columns:1fr 1fr; gap:2px; padding:2px; border:1px solid var(--graphite); border-radius:8px; background:var(--charcoal); }
 .fx-ab-btn { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; min-width:0; height:44px; padding:0 8px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--fog); text-align:left; cursor:pointer; }
@@ -100,25 +89,10 @@
 .fx-diff th { color:var(--pearl); }
 .fx-diff td { color:var(--ash); }
 .fx-diff td.on { color:var(--white); font-weight:600; }
-.fx-slot-inline { color:var(--white); }
-.fx-grp { border-top:1px solid #1c1c1c; }
-.fx-grp-head { display:flex; align-items:center; gap:6px; width:100%; height:30px; padding:0 2px; border:0; background:none; color:var(--white); text-align:left; cursor:pointer; }
-.fx-grp-head svg { color:var(--fog); }
-.fx-grp-name { flex:none; font-weight:600; }
 /* Up to two lines, so the last value and its unit stay readable in a narrow panel. */
-.fx-grp-sum { flex:1 1 auto; min-width:0; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; text-align:right; color:var(--ash); font-size:12px; }
-.fx-grp-body { display:flex; flex-direction:column; gap:2px; padding:0 0 8px 20px; }
-.fx-grp-body[hidden] { display:none; }
-.fx-grp-body > .caption { line-height:1.45; }
-.fx-prm { display:grid; grid-template-columns:96px minmax(40px,1fr) auto; align-items:center; gap:6px; min-height:30px; }
-.fx-prm-lbl { position:relative; display:flex; align-items:center; gap:5px; min-width:0; color:var(--pearl); font-size:12px; white-space:nowrap; }
-.fx-prm input[type='range'] { width:100%; min-width:0; accent-color:var(--white); }
-.fx-prm input[type='range']:disabled { opacity:.35; }
-.fx-prm-val { display:inline-flex; align-items:center; gap:3px; }
+
 .fx-num { width:52px; height:26px; padding:0 4px 0 6px; text-align:right; font-variant-numeric:tabular-nums; }
 .fx-num:disabled { color:var(--ash); border-color:var(--graphite); }
-.fx-unit { width:18px; color:var(--fog); font-size:11px; }
-.fx-dd { flex:none; width:5px; height:5px; border-radius:50%; background:var(--white); }
 .fx-row { display:grid; grid-template-columns:56px minmax(0,1fr); align-items:center; gap:8px; }
 .fx-row .input { width:100%; }
 .fx-col { display:flex; flex-direction:column; gap:4px; }
@@ -137,10 +111,6 @@
 /* Skill playback in the free lab / skill editor */
 .fx-skill-tag { padding: 1px 6px; border: 1px solid var(--iron); border-radius: 4px; color: var(--pearl); font-size: 11px; white-space: nowrap; }
 .fx-skill-tag b { color: var(--white); font-weight: 500; }
-.fx-skill-note { line-height: 1.5; }
-.fx-skill-note .btn-text, .fx-skill-effects .btn-text { min-height: 22px; padding: 0 2px; font-size: 12px; }
-.fx-skill-effects { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
-.fx-skill-effects ul { margin: 0; padding-left: 16px; }
 .fx-lane-missing { color: var(--white); }
 .fx-band-effect i { color: var(--pearl); }
 .skills-library { flex: 1; min-height: 0; display: flex; overflow: hidden; }
@@ -168,14 +138,50 @@
 /* ── 자유 실험 (2차 V2, FX-Lab.dc.html): the 스킬 한 장 frame; the left column is the side panel's 장면 tab. ── */
 .fx-lab-stage .fx-stage-card { border: 0; }
 .fx-lab-side .fx-panel { border: 0; border-radius: 0; padding: 0; background: transparent; display: flex; flex-direction: column; gap: 10px; }
-.fx-lab-side .fx-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fx-lab-side .sk-tab { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fx-lab-side .sk-tab[hidden] { display: none; }
-.fx-lab-side .fx-actor { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .fx-lab-side .fx-ab { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 /* The timeline is the strip's only tab: its own heading and legend sentence are the strip's bar and "?". */
 .fx-lab-stage .fx-tl-head { display: none; }
 .fx-lab-stage .sk-under-bar .view-gap { flex: 1; }
 .fx-lab-stage .sk-under-body > .fx-tl { border: 0; padding: 0; background: transparent; }
 .fx-lab-stage .fx-tl-body { border: 0; border-radius: 0; }
-.fx-size { margin-inline-start:6px; font-weight:400; }
+
+/* 자유 실험: pulled on the picture and the timeline. Names and numbers show while pointed at. */
+.fx-lab-stage > .ss-statuses { top: 44px; }
+.fx-over { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); user-select: none; }
+.fx-over[data-playing] :is(.fx-lines, .fx-knob, .fx-spot) { opacity: 0; pointer-events: none; }
+.fx-over .fx-actor-hit { cursor: pointer; }
+.fx-over .fx-spot { z-index: 6; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #ffb35c; border-radius: 50%; cursor: move; }
+.fx-lines { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: #ffd166; stroke-width: .7; }
+.fx-lines circle { stroke-dasharray: 2 1.5; opacity: .55; }
+.fx-lines [data-other] { stroke: var(--fog); opacity: .4; }
+.fx-knob { position: absolute; z-index: 8; width: 0; height: 0; }
+.fx-knob:is(:hover, :focus-within) { z-index: 9; }
+.fx-knob-said { position: absolute; left: 14px; top: -11px; display: flex; align-items: center; padding-left: 7px; border-radius: 5px; background: #000b; font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; }
+.fx-knob:is(:hover, :focus-within, :active) .fx-knob-said { opacity: 1; pointer-events: auto; }
+.fx-knob-said .cs-num { background: none; }
+.fx-counts { display: flex; gap: 6px; }
+.fx-count { display: flex; align-items: center; height: 26px; border: 1px solid var(--graphite); border-radius: 8px; color: var(--fog); font-size: 12px; }
+.fx-count[data-on] { border-color: var(--slate); color: var(--white); }
+.fx-count button { height: 24px; padding: 0 7px; border: 0; background: none; cursor: pointer; }
+.fx-count .cs-num { padding: 0 2px; }
+.fx-pull { position: absolute; z-index: 3; top: 0; bottom: 0; width: 0; }
+.fx-end { position: absolute; z-index: 2; top: 0; bottom: 0; width: 14px; margin-left: -7px; padding: 0; border: 0; background: none; cursor: ew-resize; touch-action: none; }
+.fx-end::before { content: ''; position: absolute; inset: 2px 5px; border-radius: 2px; background: #ffd166; }
+.fx-end[data-way='up'] { cursor: ns-resize; }
+.fx-end[data-way='both'] { cursor: move; }
+.fx-end:is(:hover, :focus-visible)::before { background: var(--pick); }
+.fx-contact::before { inset: 4px 1px; border-radius: 0; background: #ffd166; transform: rotate(45deg) scale(.8); }
+.fx-said { position: absolute; left: 10px; top: 0; display: flex; gap: 3px; opacity: 0; pointer-events: none; }
+.fx-pull[data-end] .fx-said { left: auto; right: 10px; }
+.fx-said .cs-num { height: 20px; line-height: 20px; }
+.fx-lane:is(:hover, :focus-within) .fx-said, .fx-pull:active .fx-said { opacity: 1; pointer-events: auto; }
+.fx-lane:is(:hover, :focus-within) .fx-lane-track:has(.fx-pull) .fx-ev i { opacity: 0; }
+.fx-other { position: absolute; top: 2px; bottom: 2px; width: 0; border-left: 2px dotted var(--fog); }
+.fx-cue { padding: 0; border: 1px solid #ffb35c88; color: inherit; font: inherit; cursor: grab; }
+.fx-cue:is(:hover, :focus-visible) { border-color: #ffb35c; }
+.fx-tl-body[data-held] .fx-lane-track { overflow: hidden; }
+.fx-tl-body[data-held] .fx-tl-cursor { display: none; }
+.sk-stage-col.fx-lab-stage > :is(.fx-transport, .fx-intent-line, .caption, .sk-read) { padding-inline: 16px; }
+.fx-lab-stage > .sk-under { margin: 0; }

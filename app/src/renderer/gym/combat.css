@@ -1,14 +1,4 @@
 .combat-check-action { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.combat-panel { padding: 12px; background: var(--bg-panel, #171c24); border: 1px solid var(--border, #303743); border-radius: 9px; min-width: 0; }
-.combat-panel h3 { font-size: 12px; margin: 4px 0 10px; }
-.combat-panel h3:not(:first-child) { margin-top: 18px; }
-.combat-panel label { display: grid; gap: 5px; font-size: 11px; margin-bottom: 9px; min-width: 0; }
-.combat-panel select { width: 100%; font-size: 11px; min-height: 29px; padding-right: 26px; }
-.combat-reaction-request { height: 28px; }
-.combat-reaction-save > .caption { min-height: 1lh; }
-.combat-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 9px; }
-.combat-fields input[type=number] { width: 100%; min-width: 0; height: 28px; padding: 4px 7px; font-size: 12px; }
-.combat-fields input[type=color] { height: 28px; width: 100%; }
 .combat-stage { overflow: hidden; background: #111722; border: 1px solid #303743; border-radius: 8px; }
 .combat-stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 .combat-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 9px 0; }
@@ -23,11 +13,8 @@
 .combat-poses img { display: block; max-width: 100%; max-height: 280px; object-fit: contain; margin-top: 8px; }
 .combat-replay .caption { font-size: 11px; line-height: 1.6; }
 @media (max-width: 1250px) { .combat-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.arena-target { margin: 0 0 12px; padding: 8px; border: 1px solid #354150; border-radius: 6px; }
-.arena-target legend { font-size: 11px; color: #accac2; padding: 0 5px; }
 .arena-log { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; font-size: 10px; color: #a8b6c7; margin-top: 10px; }
 .arena-replay canvas:focus { outline: 2px solid #97cbb6; outline-offset: -2px; }
-.combat-panel .arena-check { display: flex; align-items: center; gap: 7px; }
 
 .arena-replay .combat-stage { display: flex; justify-content: center; }
 .arena-stage-paint { position: relative; width: min(100%, 640px); }
@@ -58,7 +45,7 @@
 
 /* 스킬·피격 실험 (V4, FX-Lab's frame): the replay fills the stage, its play line is the 읽는 줄, what happened is the
    무대 아래 칸, and the settings are the side panel's tabs (no cards of their own). */
-.combat-side .combat-panel { padding: 0; background: transparent; border: 0; border-radius: 0; }
+
 .combat-stage-col > .combat-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .combat-stage-col .combat-stage { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .combat-stage-col .combat-stage canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; }
@@ -68,10 +55,10 @@
 .combat-under { display: flex; flex-direction: column; gap: 6px; }
 .combat-under .combat-readout, .combat-under .combat-events, .combat-under .combat-intent { margin: 0; }
 .combat-run { display: flex; flex-direction: column; gap: 4px; }
+.combat-run-head { display: flex; align-items: center; gap: 12px; }
 .workspace-stage > .sk-under { margin: 0; }
 /* A hidden tab panel stays hidden though its class shows it as a column. */
 .combat-under[hidden] { display: none; }
-.combat-problem { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
 /* 맵에서 싸워 보기: a recorded fight against the values now. */
 .fight-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: none; }
@@ -105,3 +92,37 @@
 .fight-marks { position: absolute; inset: 0 0 0 40px; pointer-events: none; }
 .fight-changed { position: absolute; top: 0; bottom: 0; right: 0; border-left: 2px solid #f2c94c; background: #f2c94c1f; }
 .fight-now { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--white, #fff); }
+
+/* 맵 전투: everything is changed on the map. Names and places show while pointed at, or pressed last. */
+.am-root { width: 100%; }
+.am-root .combat-replay { display: flex; flex: 1; min-height: 0; margin: 0; }
+.am-root .combat-stage { flex: 1; min-width: 0; min-height: 0; }
+.am-root { user-select: none; }
+.am-root .am-tools { top: 14px; }
+.am-root .ss-ask { left: auto; right: 14px; top: 14px; flex-wrap: wrap; max-width: 230px; transform: none; }
+.am-root .ss-lane[aria-pressed='true'] { border-color: var(--pearl); }
+.am-lines { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; fill: #ffb45a22; stroke: #ffb45a; stroke-width: 1; }
+.am-knob { position: absolute; z-index: 8; width: 0; height: 0; }
+.am-knob .ss-text { bottom: 12px; opacity: 0; }
+.am-knob:is(:hover, :focus-within, :active) { z-index: 9; }
+.am-knob:is(:hover, :focus-within, :active) .ss-text { opacity: 1; }
+.am-paint { position: absolute; inset: 0; z-index: 9; cursor: crosshair; }
+.am-paint button { position: absolute; padding: 0; border: 1px solid #ffffff12; background: none; cursor: crosshair; }
+.am-paint button:hover { background: #ffffff1f; }
+.am-paint button[aria-pressed='true'] { border-color: #ffb45a; }
+.view-pick { height: 26px; padding: 0 10px; border: 1px solid var(--graphite); border-radius: 8px; background: none; color: var(--pearl); font-size: 12px; cursor: pointer; }
+.view-pick:hover { background: var(--graphite); }
+.am-time { display: grid; gap: 2px; font-size: 12px; }
+.am-row { display: grid; grid-template-columns: 72px 1fr; align-items: center; height: 24px; }
+.am-row[data-none] { display: none; }
+.am-row b { color: var(--fog); font-weight: 500; }
+.am-row > div { position: relative; height: 100%; border-bottom: 1px solid #1a1e25; cursor: pointer; }
+.am-row i { position: absolute; top: 6px; height: 12px; pointer-events: none; }
+.am-row .am-dot { width: 10px; margin-left: -5px; top: 7px; height: 10px; border-radius: 50%; background: #ffb45a; }
+.am-row .am-hit { width: 5px; margin-left: -2px; background: #e0607a; }
+.am-row .am-bar { background: #5c6d80; border-radius: 2px; }
+.am-row .am-now { top: 0; width: 1px; height: 100%; background: var(--white); }
+.am-end { position: absolute; z-index: 2; top: 2px; width: 14px; height: 20px; margin-left: -7px; padding: 0; border: 0; background: none; cursor: ew-resize; }
+.am-end::before { content: ''; position: absolute; inset: 1px 5px; border-radius: 2px; background: var(--white); }
+.am-end:is(:hover, :focus-visible)::before { background: var(--pick); }
+.am-said { position: absolute; top: 1px; margin-left: 10px; }

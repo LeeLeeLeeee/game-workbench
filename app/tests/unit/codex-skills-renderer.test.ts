@@ -585,7 +585,7 @@ describe('skill and effect sheet panels', () => {
   })
   it('소리 보기 opens the attached sound in a panel without the page back button', async () => {
     plays.sounds = [{ id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, problem: null }]
-    await sheet(); onStage().onOpenSound('sound-1'); render()
+    await sheet(); onStage().onOpenSound!('sound-1'); render()
     expect(panel('skill-sound-detail')!.props.title).toBe('소리 상세 · 타격')
     expect(nodes().find((node) => node.type === SoundPage)!.props).toMatchObject({ id: 'sound-1', embedded: true })
     close('skill-sound-detail')

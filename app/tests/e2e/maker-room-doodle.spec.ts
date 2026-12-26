@@ -1,3 +1,4 @@
+import { typeNumber } from './type-number'
 import { legacyStaticSpec } from '../fixtures/maker'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
@@ -127,40 +128,41 @@ test('focuses the multiple-room input and keeps only selected and used doodle co
   }
 })
 
-test('크기를 타이핑하는 동안 칸을 보관하고 저장한 낙서를 최종 맵 크기로 보낸다', async () => {
+test('크기를 바꾸는 동안 칸을 보관하고 저장한 낙서를 최종 맵 크기로 보낸다', async () => {
   const { app, dir, read, close } = await openDoodleGame()
   try {
     const page = await app.firstWindow()
     const form = await openMapForm(page)
-    const width = form.getByLabel('가로 칸', { exact: true })
-    const height = form.getByLabel('세로 칸', { exact: true })
-    await width.fill('7')
-    await expect(width).toHaveAttribute('aria-invalid', 'true')
-    await expect(form.getByText('8–128칸 필요', { exact: true })).toBeVisible()
-    await expect(form.getByRole('button', { name: '만들기 시작', exact: true })).toBeDisabled()
-    await width.fill('8')
-    await expect(width).toHaveAttribute('aria-invalid', 'false')
-    await height.fill('8')
+    const width = form.getByRole('button', { name: /^가로 \d+칸$/ })
+    await typeNumber(form, '가로 칸 수', 7)
+    await expect(width).toHaveAccessibleName('가로 8칸')
+    await typeNumber(form, '세로 칸 수', 8)
     await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
     const drawing = form.getByLabel('방 배치 낙서 캔버스', { exact: true })
     const fitWidth = (await drawing.boundingBox())!.width
     await form.getByRole('button', { name: '확대', exact: true }).click()
     expect.soft((await drawing.boundingBox())!.width).toBeGreaterThan(fitWidth)
     await form.getByRole('button', { name: '맞춤', exact: true }).click()
-    await width.fill('32')
-    await height.fill('24')
+    await typeNumber(form, '가로 칸 수', 32)
+    await typeNumber(form, '세로 칸 수', 24)
     await form.getByRole('button', { name: '벽', exact: true }).click()
     const bounds = (await drawing.boundingBox())!
     await expect(form.locator('.room-doodle-grid')).toBeVisible()
     await drawing.click({ position: { x: 25.5 * bounds.width / 32, y: 2.5 * bounds.height / 24 } })
     await drawing.click({ position: { x: 26.5 * bounds.width / 32, y: 2.5 * bounds.height / 24 } })
-    await width.fill('12')
+    // Pulled narrower and back, the drawn cells are kept.
+    await width.scrollIntoViewIfNeeded()
+    const edge = (await width.boundingBox())!
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(edge.x + edge.width / 2 - 90, edge.y + 10, { steps: 5 })
+    await page.mouse.up()
+    await expect(width).toHaveAccessibleName(/^가로 (1\d|9|8)칸$/)
     const undo = form.getByRole('button', { name: '한 획 되돌리기', exact: true })
     await expect(undo).toBeEnabled({ timeout: 3000 })
     await undo.click()
-    await width.selectText()
-    await width.pressSequentially('128', { delay: 100 })
-    await expect(width).toHaveValue('128')
+    await typeNumber(form, '가로 칸 수', 128)
+    await expect(width).toHaveAccessibleName('가로 128칸')
     await expect(form.locator('.room-doodle-grid')).toHaveCount(0)
     await expect(undo).toBeEnabled()
     await form.getByRole('button', { name: '낙서 저장', exact: true }).click()
@@ -168,8 +170,8 @@ test('크기를 타이핑하는 동안 칸을 보관하고 저장한 낙서를 �
     const cells = [{ x: 25, y: 2, key: 'structure:wall' }]
     expect.soft(JSON.parse(read('.room-doodle/rev-1.json')).cells).toEqual(cells)
 
-    await width.press('ArrowDown')
-    await expect(width).toHaveValue('127')
+    await width.press('ArrowLeft')
+    await expect(width).toHaveAccessibleName('가로 127칸')
     await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
     await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
     const { roomDoodle } = JSON.parse(read('requests/manifest.json'))
@@ -232,8 +234,8 @@ for (const action of ['redo', 'pick'] as const) test(action === 'redo'
     const form = await openMapForm(page)
     if (action === 'redo') await form.getByRole('checkbox', { name: /mine_tiles16/ }).check({ timeout: 5000 })
     const [cols, rows] = action === 'redo' ? [32, 16] : [128, 128]
-    await form.getByLabel('가로 칸', { exact: true }).fill(String(cols))
-    await form.getByLabel('세로 칸', { exact: true }).fill(String(rows))
+    await typeNumber(form, '가로 칸 수', cols)
+    await typeNumber(form, '세로 칸 수', rows)
     await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
     const drawing = form.getByLabel('방 배치 낙서 캔버스', { exact: true })
     await expect(drawing).toHaveAttribute('width', String(cols))
@@ -345,8 +347,8 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
 
   async function openQuarterDrawing(page: Page, cols: number, rows: number) {
     const form = await openMapForm(page)
-    await form.getByLabel('가로 칸', { exact: true }).fill(String(cols))
-    await form.getByLabel('세로 칸', { exact: true }).fill(String(rows))
+    await typeNumber(form, '가로 칸 수', cols)
+    await typeNumber(form, '세로 칸 수', rows)
     await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
     const drawing = form.getByLabel(drawingName, { exact: true })
     await expect(drawing).toBeVisible({ timeout: 5000 })
@@ -442,10 +444,8 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
       await page.mouse.down()
       await page.mouse.move(to.x, to.y)
       await page.mouse.up()
-      const width = form.getByLabel('가로 칸', { exact: true })
-      await width.fill('')
-      await expect(drawing).toBeHidden()
-      await width.pressSequentially('32', { delay: 100 })
+      await typeNumber(form, '가로 칸 수', 8)
+      await typeNumber(form, '가로 칸 수', 32)
       await undo.click()
 
       const png = PNG.sync.read(await requestPreview(page, form))

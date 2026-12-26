@@ -13,3 +13,9 @@
 .sk-look-captures { margin: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .sk-look-captures figure { margin: 0; }
 .sk-look-captures img { width: 100%; height: auto; display: block; image-rendering: pixelated; }
+.sk-part { position: absolute; box-sizing: border-box; padding: 0; border: 1px solid #fff6; background: none; pointer-events: auto; cursor: pointer; }
+.sk-part > span { position: absolute; left: 50%; bottom: calc(100% + 4px); padding: 0 6px; border-radius: 5px; background: #000c; color: var(--white); font-size: 12px; line-height: 20px; white-space: nowrap; transform: translateX(-50%); opacity: 0; pointer-events: none; }
+.sk-part:is(:hover, :focus-visible) { z-index: 1; border-color: #ffd166; background: #ffd16633; }
+.sk-part:is(:hover, :focus-visible) > span { opacity: 1; }
+.sk-part[aria-pressed='true'] { border: 2px solid #ffd166; }
+.sk-part:disabled { cursor: progress; }

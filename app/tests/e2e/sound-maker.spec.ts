@@ -1,3 +1,4 @@
+import { typeNumber } from './type-number'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -114,7 +115,7 @@ test('소리 만들기: copy the request → hear the files → register the cho
   // Ambience: one is chosen, heard over and over, and registered as repeating.
   await opener().click()
   await panel().getByRole('button', { name: '환경음', exact: true }).click()
-  await expect(panel().getByLabel('길이(초)')).toHaveValue('30')
+  await expect(panel().getByRole('button', { name: '길이 30초' })).toBeVisible()
   await panel().getByLabel('어떤 소리인가요?').fill('')
   await panel().getByLabel('받은 소리 파일').setInputFiles([file('ambience-1.wav', 1), file('ambience-2.wav', 1)])
   await take('ambience-1.wav').getByRole('radio').check()
@@ -159,10 +160,22 @@ test('Codex로 생성: one request at a time, and its files wait while the perso
   await expect(generate).toBeDisabled()
   await panel().getByRole('button', { name: '배경음악', exact: true }).click()
   await panel().getByLabel('어떤 소리인가요?').fill('느린 왈츠')
-  await expect(panel().getByLabel('개수')).toHaveValue('1')
-  await expect(panel().getByLabel('개수').getByRole('option')).toHaveText(['1개', '2개', '3개'])
+  const count = panel().getByRole('group', { name: '개수' }).getByRole('button')
+  await expect(count).toHaveCount(3)
+  await expect(count.first()).toHaveAttribute('aria-pressed', 'true')
   await expect(panel().getByText('Codex 사용량이 듭니다', { exact: false })).toBeVisible()
-  await panel().getByLabel('개수').selectOption('2')
+  await count.nth(1).click()
+  // The bar's end sets the length, and the number can be typed.
+  const length = panel().getByRole('button', { name: /^길이 \d+(\.\d)?초$/ })
+  const [end, bar] = await Promise.all([length.boundingBox(), panel().locator('.snd-length-bar').boundingBox()])
+  await page.mouse.move(end!.x + end!.width / 2, end!.y + end!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bar!.x + bar!.width / 2, end!.y + end!.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect(length).toHaveAccessibleName(/^길이 4(\.\d)?초$/)
+  await length.press('ArrowRight')
+  await expect(length).toHaveAccessibleName(/^길이 4\.\d초$/)
+  await typeNumber(panel(), '길이 초', 60)
   await generate.click()
   await expect(panel().getByRole('button', { name: '만드는 중' })).toBeDisabled()
   await expect(panel().getByRole('status').filter({ hasText: '배경음악 2개를 만드는 중' })).toBeVisible()

@@ -187,7 +187,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
-  handle('gymSkillBoxParts', (gameId, skill) => skillBoxParts(game(gameId), skill))
+  handle('gymSkillBoxParts', (gameId, skill) => skillBoxParts(game(gameId), skill, true))
   handle('gymProposeSkillBoxes', (gameId, input) => proposeSkillBoxes(game(gameId), input))
   handle('gymSkillLook', (gameId, skillId) => readSkillLook(game(gameId), skillId))
   handle('gymReadSkillLook', (gameId, input) => checkSkillLook(game(gameId), input))

@@ -7,6 +7,7 @@ import { isRecord } from '../../../shared/validators'
 import { DISPLAY_EDGE } from '../../../shared/display'
 import type { Point } from '../../../shared/maker/projection'
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
+import { RoomPicks } from './RoomPicks'
 import { TerrainReviewFields } from './TerrainReviewFields'
 import { ComparisonDivider } from './ComparisonDivider'
 import { Button } from '../../ui'
@@ -346,7 +347,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       <Button variant="segment" style={{ minHeight: 36 }} pressed={zoom === 'fit' || (zoom === null && initial < 1)} disabled={mode === 'concept'} onClick={() => setZoom('fit')}>맞춤<Picked on={zoom === 'fit' || (zoom === null && initial < 1)} /></Button>
     </div>, controls)}
     {canPaint && <div className="mk-map-tools">
-      <label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" disabled={!editable} value={selected} onChange={(e) => setTerrain(e.target.value)}>{terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>
+      <div className="room-pick-line"><span>칠할 지형</span><RoomPicks label="칠할 지형" value={selected} disabled={!editable} onPick={setTerrain}
+        picks={terrains.map((t, index) => ({ value: t.id, label: mapTerrainName(t, index), color: colors.get(t.id) }))} /></div>
       {reviewingTerrain && comparison && <Button disabled={!editable || comparison.different === 0} onClick={() => {
         setBulkUndo({ session, draft: latest.current })
         update(paintTerrain(latest.current, comparison.paintCells))

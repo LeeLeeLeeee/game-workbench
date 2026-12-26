@@ -87,7 +87,7 @@ export function FightView({ gameId, fight, now, recorded, target, map, prop, pla
     drawHitPoints(marks, topOf, state, under, before, scene.arena.targets)
   }
   const skill = bundle.skill
-  const handles = (state: ArenaState, camera: FightCamera) => {
+  const handles = (state: ArenaState, camera: Pick<FightCamera, 'x' | 'y' | 'width' | 'height'>) => {
     if (!edits) return null
     const reach = reachOf(skill, state, now.view), before = reachOf(values.skill, state, now.view), cut = attackerCut(current, state)
     const frames = cut && now.item ? handFrames(cut.motion.hand, cut.motion.sheet.frameCount, now.item.hold) : []

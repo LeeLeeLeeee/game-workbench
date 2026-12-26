@@ -14,6 +14,7 @@ import type { AppConfig } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import { launchApp } from '../fixtures/launch'
+import { oneHitStage } from '../fixtures/one-hit-stage'
 import { PREREQS } from '../fixtures/test-prereqs'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { captureDir } from '../fixtures/test-run'
@@ -36,10 +37,6 @@ async function launch(): Promise<void> {
 async function resize(width: number, height: number): Promise<void> {
   await app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].setContentSize(s.width, s.height), { width, height })
 }
-async function number(scope: Locator, name: string, value: number): Promise<void> {
-  const input = scope.getByRole('spinbutton', { name, exact: true })
-  await input.fill(String(value)); await input.press('Enter')
-}
 async function seek(scope: Locator, time: number): Promise<void> {
   await scope.getByRole('slider', { name: '스킬 시점' }).evaluate((el: HTMLInputElement, value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, String(value))
@@ -56,7 +53,7 @@ async function openReplay(experimentId: string): Promise<void> {
 }
 const shot = (name: string): Promise<Buffer> => page.screenshot({ path: join(SHOTS, `${name}.png`), scale: 'css' })
 const painted = async (scope: Locator): Promise<void> => {
-  await expect.poll(() => scope.locator('canvas').evaluate((el: HTMLCanvasElement) => {
+  await expect.poll(() => scope.locator('canvas').or(scope.and(scope.page().locator('canvas'))).evaluate((el: HTMLCanvasElement) => {
     const pixels = el.getContext('2d')?.getImageData(0, 0, el.width, el.height).data
     const colors = new Set<number>()
     if (!pixels) return 0
@@ -142,43 +139,47 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
-  // 2차 V4 (FX-Lab's frame): the replay is the stage, its play line the 읽는 줄 and what happened the 무대 아래 칸; the
-  // settings are the side panel's tabs 장면 · 이동과 피격 · 판정 · 피해·연출.
-  const tab = (name: string): Promise<void> => lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
-  await expect(lab.getByLabel('판정 스킬')).toHaveValue('skill-1')
-  await tab('장면')
-  await expect(lab.getByLabel('피격 동작', { exact: true })).toHaveValue('walk')
-  await expect(lab.getByLabel('사망 동작', { exact: true })).toHaveValue('attack')
-  await expect(lab.getByRole('button', { name: '이 캐릭터 기본으로 저장' })).toBeDisabled()
-  await expect(lab.getByText('저장한 값과 같음', { exact: true })).toBeVisible()
-  const replay = lab.getByRole('region', { name: '스킬 판정 재생' })
-  const readout = lab.locator('.combat-readout')
+  const stage = oneHitStage(lab), { readout, pop } = stage
+  await stage.openTarget()
+  const hurt = pop.getByRole('group', { name: '맞을 때 · 피격(가벼움)' }), death = pop.getByRole('group', { name: '쓰러질 때' })
+  await expect(hurt.getByRole('button', { name: 'walk' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(death.getByRole('button', { name: 'attack' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(pop.getByRole('button', { name: '이 캐릭터 기본으로 저장' })).toBeDisabled()
+  await expect(pop.getByText('저장한 값과 같음', { exact: true })).toBeVisible()
+  await stage.close()
+  await stage.events()
   await expect(readout).toContainText(/접촉 \d+ms/)
-  await painted(replay)
-  await seek(lab, 1200)
+  await painted(lab.getByRole('img', { name: /미리 보기$/ }))
+  await stage.end()
   await expect(readout).toContainText('HP 20/30')
-  await number(lab, '피격자 위치 (px)', 240)
-  await seek(lab, 1200)
+  // The target is pulled away: the hit misses, and pulling it is one step back.
+  const undo = lab.getByRole('button', { name: '되돌리기', exact: true }), target = lab.locator('.ss-target'), box = await target.boundingBox()
+  if (!box) throw new Error('no target')
+  const spot = { x: box.x + box.width * 0.9, y: box.y + box.height * 0.6 }
+  await page.mouse.move(spot.x, spot.y); await page.mouse.down(); await page.mouse.move(spot.x + 200, spot.y, { steps: 5 }); await page.mouse.move(spot.x + 420, spot.y, { steps: 5 }); await page.mouse.up()
   await expect(readout).toContainText('빗나감 · 피해와 밀림 없음')
+  await stage.end()
   await expect(readout).toContainText('HP 30/30')
-  await number(lab, '피격자 위치 (px)', 140)
-  await tab('이동과 피격')
-  await number(lab, '돌진 거리 (px)', 60)
-  await tab('피해·연출')
-  await number(lab, '밀림 거리 (px)', 40)
-  await tab('장면')
-  await lab.getByLabel('등록 맵', { exact: true }).selectOption('draft_cave_arena')
-  await lab.getByLabel('충돌 소품', { exact: true }).selectOption('draft_cave_rock')
-  await number(lab, '소품 위치 (px)', 175)
-  await seek(lab, 650)
+  await undo.click()
+  await expect(undo).toBeDisabled()
+  await expect(readout).toContainText(/접촉 \d+ms/)
+  await target.press('ArrowRight')
+  await undo.click()
+  await expect(undo).toBeDisabled()
+  await stage.placeTarget(140)
+  await stage.type(lab, '돌진하는 칸 수', 60 / 16)
+  await stage.type(lab, '밀리는 거리 px', 40)
+  await stage.pick('맵', 'draft_cave_arena')
+  await stage.pick('소품', 'draft_cave_rock')
+  await stage.place('propX', 175)
   await expect(readout).toContainText('벽·소품 정지')
-  await painted(replay)
+  await painted(lab.getByRole('img', { name: /미리 보기$/ }))
   await shot('1440-contact-prop')
   const points = []
   for (const [locator, label] of [
-    [lab.getByLabel('등록 맵', { exact: true }), '등록 맵과 충돌 소품 선택'],
+    [lab.getByRole('button', { name: '맵 고르기' }), '등록 맵과 충돌 소품 선택'],
     [lab.locator('.combat-intent'), '지금 단계와 다음 변화'],
-    [lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '이동과 피격', exact: true }), '경직·회복·밀림 따로 조정'],
+    [lab.getByRole('button', { name: '시간줄', exact: true }), '경직·회복·밀림 따로 조정'],
     [lab.getByRole('button', { name: '실험으로 남기기' }), '같은 장면으로 요청·비교 시작']
   ] as const) {
     const box = await locator.boundingBox()
@@ -191,21 +192,25 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await shot('1100-contact-prop')
   await resize(1440, 960)
   // A placement problem: the 상태 줄 says it, the stage says why, and 실험으로 남기기 is off.
-  await number(lab, '피격자 위치 (px)', 175)
+  await stage.placeTarget(175)
   await expect(lab.getByRole('alert').filter({ hasText: '시작 위치가 충돌 소품 안' })).toBeVisible()
   await expect(lab.locator('.screen-head-status')).toContainText('배치 문제')
   await expect(lab.getByRole('button', { name: '실험으로 남기기' })).toBeDisabled()
-  await number(lab, '피격자 위치 (px)', 140)
-  await number(lab, '피격자 HP', 5)
-  await seek(lab, 1200)
+  await stage.placeTarget(140)
+  await stage.type(lab, '맞는 쪽 체력', 5)
+  await stage.end()
   await expect(readout).toContainText('사망 · 행동 불가')
   await expect(readout).not.toContainText('피격 동작 미연결')
-  const deathMotion = lab.getByLabel('사망 동작', { exact: true })
-  await deathMotion.selectOption('')
-  await seek(lab, 1200)
+  await stage.openTarget()
+  await death.getByRole('button', { name: '그대로' }).click()
+  await expect(pop.getByRole('button', { name: '이 캐릭터 기본으로 저장' })).toBeEnabled()
+  await stage.close()
+  await stage.end()
   await expect(readout).toContainText('피격 동작 미연결')
-  await deathMotion.selectOption('attack')
-  await number(lab, '피격자 HP', 30)
+  await stage.openTarget()
+  await death.getByRole('button', { name: 'attack' }).click()
+  await stage.close()
+  await stage.type(lab, '맞는 쪽 체력', 30)
   // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab. Switching to
   // 맵 전투 and back while it runs keeps it (V4a review P2).
   const head = lab.locator('.screen-head')
@@ -219,24 +224,19 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await modes.getByRole('button', { name: '한 번 맞히기', exact: true }).click()
   await expect(lab.locator('.screen-head-status')).toContainText(/Godot 실행 중|Godot 검사 통과/)
   await expect(lab.locator('.screen-head-status')).toContainText('Godot 검사 통과')
-  const under = lab.getByRole('region', { name: '무대 아래' })
-  await expect(under.locator('.combat-run')).toContainText('Godot 검사 통과')
-  await expect(under.locator('.combat-under').first()).toBeHidden()
-  await expect(under.getByRole('button', { name: '검사 파일 보기' })).toBeInViewport()
-  await under.getByRole('button', { name: '사건', exact: true }).click()
-  await expect(readout).toBeVisible()
+  // Its result comes up by itself; what happened is one press away.
+  await expect(lab.locator('.combat-run')).toContainText('Godot 검사 통과')
+  await expect(readout).toHaveCount(0)
+  await expect(lab.getByRole('button', { name: '검사 파일 보기' })).toBeInViewport()
+  await stage.events()
   // Space plays and pauses with the focus on no control (V4a review P3).
-  const read = lab.locator('.read-bar')
+  const play = lab.locator('.ss-play')
   await lab.locator('.screen-head h1').click()
+  const was = await play.getAttribute('aria-label')
   await page.keyboard.press('Space')
-  await expect(read.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
+  await expect(play).not.toHaveAttribute('aria-label', was ?? '')
   await page.keyboard.press('Space')
-  await expect(read.getByRole('button', { name: '재생', exact: true })).toBeVisible()
-  // Toggling looping during playback must keep it running.
-  await read.getByRole('button', { name: '재생', exact: true }).click()
-  await read.getByRole('button', { name: '반복', exact: true }).click()
-  await expect(read.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
-  await read.getByRole('button', { name: '처음', exact: true }).click()
+  await expect(play).toHaveAttribute('aria-label', was ?? '')
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
   const work = page.getByRole('region', { name: '스킬 화면' })
@@ -266,7 +266,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await seek(review, 650)
   await expect(review.locator('.combat-readout')).toContainText('경직 · 행동 불가')
   await resultView.getByRole('button', { name: '비교할 것', exact: true }).click()
-  await expect(resultView.getByRole('combobox', { name: '비교할 것' })).toHaveValue('input')
+  await expect(resultView.getByRole('group', { name: '비교할 것' }).getByRole('button', { name: '요청하기 전 값' })).toHaveAttribute('aria-pressed', 'true')
   await seek(review, 650)
   await expect(review.locator('.combat-readout')).toContainText('대상 행동 가능')
   await resultView.getByRole('button', { name: '결과 1', exact: true }).click()
@@ -275,8 +275,8 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // playing and at its end.
   await resize(1100, 720)
   await replayStacked(resultView, '멈춤')
-  const play = resultView.getByRole('button', { name: '재생', exact: true })
-  await play.click()
+  const replayPlay = resultView.getByRole('button', { name: '재생', exact: true })
+  await replayPlay.click()
   await replayStacked(resultView, '재생 중')
   await resultView.getByRole('button', { name: '일시정지', exact: true }).click()
   await review.getByRole('slider', { name: '스킬 시점' }).evaluate((el: HTMLInputElement) => {
@@ -349,8 +349,10 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const combat = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   await expect(combat.getByText(/들고 있는 무기: 광부 곡괭이/)).toBeVisible()
-  await seek(combat, 1200)
-  await expect(combat.locator('.combat-readout')).toContainText('HP 13/30')
+  const once = oneHitStage(combat)
+  await once.events()
+  await once.end()
+  await expect(once.readout).toContainText('HP 13/30')
 
   const free = async () => {
     await skills()
@@ -363,10 +365,19 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
     return page.getByRole('region', { name: '연출 실험', exact: true })
   }
   let lab = await free()
-  const tab = (name: string) => lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
-  await tab('장면')
-  await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('knight')
-  await lab.getByLabel('공격자 동작', { exact: true }).selectOption('attack')
+  /** The side panel with 저장 opens from 「비교·저장」. */
+  const openSaved = async (): Promise<void> => {
+    await lab.getByRole('button', { name: '비교·저장', exact: true }).click()
+    await lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '저장', exact: true }).click()
+  }
+  const attacker = async (): Promise<Locator> => {
+    const pop = page.getByRole('dialog', { name: '공격자' })
+    if (!(await pop.isVisible())) await lab.getByRole('group', { name: '장면 고르기' }).getByRole('button', { name: '공격자', exact: true }).click()
+    return pop
+  }
+  const knightName = JSON.parse(readFileSync(join(game, 'assets/characters/knight/asset.json'), 'utf8')).displayName ?? 'knight'
+  await (await attacker()).getByRole('group', { name: '공격자 캐릭터' }).getByRole('button', { name: knightName, exact: true }).click()
+  await (await attacker()).getByRole('group', { name: '공격자 동작' }).getByRole('button', { name: /^attack/ }).click()
   const weaponPixels = () => lab.getByRole('img', { name: /연출 미리보기/ }).evaluate((el: HTMLCanvasElement) => {
     if (!el.width || !el.height) return 0
     const data = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data
@@ -379,9 +390,10 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
     return grip < 0 || tip < 0 ? 0 : tip - grip
   })
   await expect.poll(weaponPixels).toBeGreaterThan(0)
-  await lab.getByRole('checkbox', { name: '원본 그림이 왼쪽을 봄' }).first().check()
+  await (await attacker()).getByRole('button', { name: '원본 그림이 왼쪽을 봄' }).click()
   await expect.poll(weaponPixels).toBeLessThan(0)
-  await tab('저장')
+  await page.keyboard.press('Escape')
+  await openSaved()
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('무기 든 공격')
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(lab.getByRole('button', { name: '무기 든 공격 불러오기' })).toBeVisible()
@@ -392,7 +404,7 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
   await app.close()
   await launch()
   lab = await free()
-  await tab('저장')
+  await openSaved()
   await lab.getByRole('button', { name: '무기 든 공격 불러오기' }).click()
   await expect(lab.getByText('들고 있는 무기: 광부 곡괭이')).toBeVisible()
   await expect.poll(weaponPixels).toBeLessThan(0)
@@ -440,9 +452,7 @@ test('an imported layered effect finishes its last cycle after the cast in the c
   await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
-  const clock = lab.getByRole('slider', { name: '스킬 시점' })
-  await expect(clock).toHaveAttribute('max', '3360')
-  const litPixels = () => lab.getByRole('img', { name: '스킬 판정 장면' }).evaluate((canvas: HTMLCanvasElement) => {
+  const litPixels = () => lab.getByRole('img', { name: /미리 보기$/ }).evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
     let count = 0
     for (let i = 0; i < pixels.length; i += 4) {
@@ -450,8 +460,47 @@ test('an imported layered effect finishes its last cycle after the cast in the c
     }
     return count
   })
-  await seek(lab, 3359)
-  await expect.poll(litPixels).toBeGreaterThan(0)
-  await seek(lab, 3360)
+  // Played on from the end of the cast, it is still lit long after the fight; at its own end it is gone.
+  const stage = oneHitStage(lab)
+  await stage.end()
   await expect.poll(litPixels).toBe(0)
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(2600)
+  await page.keyboard.press('Space')
+  expect(await litPixels()).toBeGreaterThan(0)
+})
+
+test('W232: 「한 번 맞히기」에서 바꾼 값은 실험에만 남고 스킬 파일은 그대로다', async () => {
+  const skillsDir = join(game, 'assets/skills'), files = (): Record<string, string> => Object.fromEntries(readdirSync(skillsDir).map((id) => [id, readFileSync(join(skillsDir, id, 'skill.json'), 'utf8')]))
+  const before = files()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /기사 돌진/ }).first().click()
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
+  await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
+  await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
+  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true }), stage = oneHitStage(lab)
+  await stage.type(lab, '밀리는 거리 px', 33)
+  await stage.type(lab, '피해', 17)
+  await stage.type(lab, '돌진하는 칸 수', 2.5)
+  // Another way of attacking and back again by 되돌리기, which keeps the three numbers.
+  await lab.getByRole('button', { name: '쏘기', exact: true }).click()
+  await expect(lab.locator('.ss-stage')).toContainText('날아감')
+  await lab.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await stage.place('attackerX', 90)
+  await stage.place('wallX', 250)
+  await stage.openTarget()
+  await stage.type(stage.pop, '밀림 저항 %', 50)
+  await stage.close()
+  await expect(lab.locator('.ss-stage')).toContainText('33px 중 17px 밀림')
+  // The skill's own screen saves by itself after a moment; this one must not.
+  await page.waitForTimeout(1500)
+  expect(files()).toEqual(before)
+  await lab.getByRole('button', { name: '실험으로 남기기' }).click()
+  await expect(page.getByRole('region', { name: '스킬 화면' })).toBeVisible()
+  await expect.poll(() => readdirSync(join(game, 'gym/experiments')).filter((name) => !name.startsWith('.')).length).toBe(1)
+  expect(files()).toEqual(before)
+  const id = readdirSync(join(game, 'gym/experiments')).find((name) => !name.startsWith('.'))!
+  const kept = readdirSync(join(game, 'gym/experiments', id), { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.json')).map((name) => readFileSync(join(game, 'gym/experiments', id, name), 'utf8')).join('\n')
+  for (const text of [/"knockback": ?33\b/, /"damage": ?17\b/, /"dashDistance": ?40\b/, /"attackerX": ?90\b/, /"wallX": ?250\b/, /"resistance": ?50\b/]) expect(kept).toMatch(text)
 })

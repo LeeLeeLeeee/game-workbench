@@ -28,6 +28,7 @@ import { useSoundAudio } from '../assets/sound/useSoundAudio'
 import { idleMotion, motionDurations } from '../../shared/motionUse'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 import { castLead, castLength } from '../../shared/play/combatPrimitives'
+import { propCollider } from './propCollider'
 import { atShot, drawWarning, trailStamps } from './skillExtras'
 
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
@@ -37,12 +38,6 @@ function laneWeaponTip(motion: MotionView | null, frame: number | null, point: A
   return weaponTipPosition(motion.partRig, frame, { x: Math.round(point.x - motion.sheet.frameWidth / 2), y: point.y - motion.sheet.frameHeight,
     width: motion.sheet.frameWidth, scale: 1, flip })
 }
-export function propCollider(scene: CombatScene, view: CharacterView | null): CombatBox | null {
-  if (view?.presentation?.kind !== 'prop') return null
-  const p = view.presentation.data
-  return { ...p.collision, x: scene.propX - p.anchor[0] + p.collision.x, y: COMBAT_FLOOR - p.anchor[1] + p.collision.y }
-}
-
 function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item, map = null, prop = null, playhead, effectSheets = EMPTY_SHEETS, control = null, inspect, layout }: {
   /** 스킬·피격 실험 (V4): the frame lays the parts out (ArenaReplay's ReplayParts). */
   layout?: (parts: ReplayParts) => ReactNode

@@ -317,6 +317,7 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-picks { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-height: 116px; overflow: auto; }
 .room-picks button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 2px 8px; border: 1px solid var(--iron); border-radius: 13px; background: none; color: var(--fog); font: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .room-picks button:has(.room-thumb) { padding: 3px; border-radius: 6px; }
+.room-picks button img { object-fit: contain; image-rendering: pixelated; }
 .room-picks button[aria-pressed="true"] { border-color: var(--room-accent); background: var(--graphite); color: var(--white); }
 .room-picks button:disabled { opacity: 0.5; cursor: default; }
 .room-wall-material { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 8px; color: var(--fog); }

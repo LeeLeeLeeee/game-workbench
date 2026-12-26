@@ -8,6 +8,8 @@ export interface SkillBoxParts {
   attackPart: string
   hurtPart: string
   currentHurtboxes: FrameBox[]
+  /** Where each part is drawn, frame by frame; null where it is not. */
+  areas?: Record<string, (CombatBox | null)[]>
 }
 export type SkillBoxPartsResult = { ok: true; parts: SkillBoxParts } | { ok: false; message: string }
 export interface SkillBoxProposalInput { skill: SkillFile; attackPart?: string | { item: string }; hurtPart?: string }

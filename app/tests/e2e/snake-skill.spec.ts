@@ -7,6 +7,7 @@ import type { CharacterSettings } from '../../src/shared/characterSettings'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 import { requirePrereqs } from '../fixtures/e2e-prereqs'
 import { launchApp } from '../fixtures/launch'
+import { oneHitStage } from '../fixtures/one-hit-stage'
 
 // An enemy that moves as a snake is hit only on its head (top_fight.gd). The skill screen judges with that head and leaves the motions' own boxes alone.
 
@@ -216,14 +217,15 @@ test('무대, Godot 검사, 실험 장면이 뱀을 같은 머리로 판정하�
   // The attack reaches 44 px and the head 6 px towards it; its own box would be touched at both distances.
   await sheet().getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
-  await lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '장면', exact: true }).click()
-  await lab.getByLabel('판정 피격자').selectOption('snake')
-  const place = async (name: string, value: number): Promise<void> => { const field = lab.getByRole('spinbutton', { name, exact: true }); await field.fill(String(value)); await field.press('Enter') }
-  await place('공격자 위치 (px)', 100)
-  await place('피격자 위치 (px)', 149)
-  await expect(lab.locator('.combat-readout')).toContainText(/접촉 \d+ms/)
-  await place('피격자 위치 (px)', 151)
-  await expect(lab.locator('.combat-readout')).not.toContainText(/접촉 \d+ms/)
+  const stage = oneHitStage(lab)
+  await stage.openTarget()
+  await stage.pop.getByRole('button', { name: '초록뱀' }).first().click()
+  await stage.place('attackerX', 100)
+  await stage.placeTarget(149)
+  await stage.events()
+  await expect(stage.readout).toContainText(/접촉 \d+ms/)
+  await stage.placeTarget(151)
+  await expect(stage.readout).not.toContainText(/접촉 \d+ms/)
   await page.screenshot({ path: test.info().outputPath('lab.png'), scale: 'css' })
   expect(readFileSync(assetFile(), 'utf8')).toBe(before)
 })

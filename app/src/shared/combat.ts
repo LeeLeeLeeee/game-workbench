@@ -1,6 +1,6 @@
 import { statusFieldProblems } from './status/status'
 import type { BodyStatus } from './status/statusRules'
-import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type CombatEvent } from './arena'
+import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type ArenaState, type CombatEvent } from './arena'
 import { arenaRules, feedbackTimeBudget, itemDamage, laneArena, singleCast, warnShapes } from './arenaCombat'
 import { attackBoxes, castLead, castLength, deliveryOf, frameAt, shotsOf } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, MAX_BOX, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatView, type SkillFile } from './play/types'
@@ -84,10 +84,8 @@ function skillAdditionProblems(v: Record<string, unknown>): string[] {
   return errors
 }
 
-/** Single cast on a horizontal lane. 1ms integration prevents a fast dash tunnelling through a narrow hurtbox.
- * Visual preview only; Godot's independent physics probe is run separately. Timers use their own actor clocks.
- */
-export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: number[], obstacle: CombatBox | null = null, facing = 1, rules?: ArenaRules, aimX?: number): CombatReplayData {
+/** 한 번 맞히기's fight on its lane, for the replay and for the skill stage. Null for a skill without a way of attacking or rules to judge it by. */
+export function laneFight(skill: SkillFile, scene: CombatScene, durations: number[], obstacle: CombatBox | null = null, facing = 1, rules?: ArenaRules, aimX?: number): { states: ArenaState[]; length: number; lane: ArenaScene; rules: ArenaRules } | null {
   const c: NonNullable<SkillFile['combat']> = skill.combat ?? DEFAULT_COMBAT
   const times = durations.length ? durations : [100]
   const start = times.slice(0, skill.activeStart).reduce((a, b) => a + b, 0)
@@ -95,15 +93,29 @@ export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: 
   const total = Math.max(motionEnd + c.recoveryMs + skill.staging.hitstop, skill.cooldownMs, lead + start + c.dashMs + c.stunMs + c.knockMs + 500)
   const delivery = deliveryOf(skill)
   const activeRules = rules ?? (skill.version === 2 ? arenaRules('side', scene) : undefined)
-  if (activeRules && delivery) {
-    const object = delivery.kind === 'projectile' || delivery.kind === 'area'
-    const groups = object ? skill.version === 2 ? skill.hits?.length ?? 1 : 1 : new Set(attackBoxes(skill).map(({ group }) => group)).size
-    const base = object ? Math.max(total, lead + start + (count - 1) * gapMs + delivery.lifetimeMs + c.knockMs + c.stunMs + skill.staging.hitstop) :
-      total + Math.max(0, groups - 1) * skill.staging.hitstop
-    const length = skill.version === 2 ? Math.min(15000, base + feedbackTimeBudget(skill, groups * count) + (activeRules.status?.ms ?? 0)) : base
-    const far = laneArena(scene, length + 1, obstacle, facing), aim = { x: aimX ?? far.aim.x, y: far.aim.y }
-    const lane = aimX === undefined ? far : { ...far, aim, inputs: singleCast(aim) }
-    const states = simulateArena(skill, c, lane, times, activeRules, false, true)
+  if (!activeRules || !delivery) return null
+  const object = delivery.kind === 'projectile' || delivery.kind === 'area'
+  const groups = object ? skill.version === 2 ? skill.hits?.length ?? 1 : 1 : new Set(attackBoxes(skill).map(({ group }) => group)).size
+  const base = object ? Math.max(total, lead + start + (count - 1) * gapMs + delivery.lifetimeMs + c.knockMs + c.stunMs + skill.staging.hitstop) :
+    total + Math.max(0, groups - 1) * skill.staging.hitstop
+  const length = skill.version === 2 ? Math.min(15000, base + feedbackTimeBudget(skill, groups * count) + (activeRules.status?.ms ?? 0)) : base
+  const far = laneArena(scene, length + 1, obstacle, facing), aim = { x: aimX ?? far.aim.x, y: far.aim.y }
+  const lane = aimX === undefined ? far : { ...far, aim, inputs: singleCast(aim) }
+  return { states: simulateArena(skill, c, lane, times, activeRules, false, true), length, lane, rules: activeRules }
+}
+
+/** Single cast on a horizontal lane. 1ms integration prevents a fast dash tunnelling through a narrow hurtbox.
+ * Visual preview only; Godot's independent physics probe is run separately. Timers use their own actor clocks.
+ */
+export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: number[], obstacle: CombatBox | null = null, facing = 1, rules?: ArenaRules, aimX?: number): CombatReplayData {
+  const c: NonNullable<SkillFile['combat']> = skill.combat ?? DEFAULT_COMBAT
+  const times = durations.length ? durations : [100]
+  const start = times.slice(0, skill.activeStart).reduce((a, b) => a + b, 0)
+  const lead = castLead(skill), motionEnd = lead + castLength(skill, times)
+  const total = Math.max(motionEnd + c.recoveryMs + skill.staging.hitstop, skill.cooldownMs, lead + start + c.dashMs + c.stunMs + c.knockMs + 500)
+  const fight = laneFight(skill, scene, durations, obstacle, facing, rules, aimX)
+  if (fight) {
+    const { states, length, lane, rules: activeRules } = fight
     const final = states.at(-1)!
     const contacts = final.eventsV2 ?? []
     const hitAt = contacts.find((event) => event.kind === 'hit')?.time ?? null

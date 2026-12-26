@@ -1,30 +1,44 @@
+// Loaded here, first and in this order: a class two of these share (.st-name, .fx-transport) takes the later one's rules.
+import './combat.css'
+import './effects.css'
+import './experiments.css'
+import './gym.css'
+import '../assets/play/play.css'
+import '../skills/skills.css'
+import '../skills/sweep.css'
+import '../skills/track.css'
+import '../skills/skillAgentTools.css'
+import '../skills/stage/skill-stage.css'
 import { effectImageSources } from './playDraw'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Pop, StageNumber } from '../assets/character/pointer'
+import { PicturePop } from '../skills/stage/PicturePop'
+import { EffectPop } from '../skills/stage/skillPops'
+import { ActorPop, LabCounts, LabHandles } from './LabHandles'
+import { SkillPick } from './OnceStage'
+import { TimelineView } from './StageTimeline'
 import type { CharacterRow, CharacterView, MotionView, NewExperiment, PlayAssetList } from '../../shared/types'
 import { findSkillMotion, type PlayBundle, type SkillEffect, type SkillStaging } from '../../shared/playAssets'
 import type { LabDraft, LabEntry } from '../../shared/lab'
 import type { CombatScene } from '../../shared/combat'
-import { EffectListFields } from '../assets/play/SkillFields'
 import { targetReactions } from '../../shared/play/types'
-import { ReactionFields } from './CombatLab'
+import { ReactionPicks } from './ReactionPicks'
 import type { AssetLocation } from '../assets/AssetsTab'
-import { errorText } from '../input'
+import { errorText, isEditableTarget } from '../input'
 import { useUnsaved } from '../control/appControl'
 import { Button, Icon, Keycap, ReviewLayout, ScreenHeader, Spinner, useHelp, useScreenHelp, type MoreItem, type ScreenHelp } from '../ui'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import {
-  GROUPS, PARAMS, PRESETS, chooseActors, defaultHitFrame, defaultMotion, differingParams, formatValue, profileSummary, parseLabStorage, readLab, readLegacySaved, toCandidate,
-  type ActorCandidate, type ActorPick, type EffectProfile, type GroupId, type LabState, type ParamSpec, type Scene, type Slot
+  PRESETS, chooseActors, defaultHitFrame, defaultMotion, differingParams, fitValue, formatValue, parseLabStorage, readLab, readLegacySaved, toCandidate,
+  type ActorCandidate, type ActorPick, type EffectProfile, type LabEdit, type LabState, type ParamSpec, type Scene, type Slot
 } from './effects'
 import { freeBundle, profileToStaging, skillBundle, stagingToProfile, trialEffectRef, trialSkill } from './bundles'
-import { NumberInput } from './NumberInput'
 import { Playhead, useHitSound } from './playback'
 import { useAttackerItem } from './heldWeapon'
 import { StageView, type StagePlay } from './StageView'
 import { ignoreKey } from './keys'
-import './effects.css'
 
 /** Assets inspected for the default pair; others load when picked. */
 const CANDIDATES = 8
@@ -47,6 +61,9 @@ const label = (rows: CharacterRow[], name: string): string => {
   return row?.displayName ?? row?.name ?? name
 }
 
+type LabPop = 'skill' | 'attacker' | 'target' | 'add' | { effect: number }
+/** What one change was made from. */
+interface LabStep { lab: LabState; trial: SkillTrial | null; refs: SkillEffect[] | null; hit: number | null; attacker: ActorPick | null; target: ActorPick | null; slot: Slot }
 interface SkillTrial { id: string; A: EffectProfile; B: EffectProfile; saved: string }
 
 /**
@@ -96,7 +113,12 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const [trial, setTrial] = useState<SkillTrial | null>(null)
   const sound = useHitSound()
   const [playhead] = useState(() => new Playhead())
-  const [sideTab, setSideTab] = useState<LabTab>('values')
+  /** 비교 and 저장 open beside the stage; null leaves the stage alone. */
+  const [sideTab, setSideTab] = useState<LabTab | null>(null)
+  /** What is being pulled, shown but not kept yet. */
+  const [draft, setDraft] = useState<LabEdit | null>(null)
+  const [pop, setPop] = useState<{ what: LabPop; x: number; y: number } | null>(null)
+  const [steps, setSteps] = useState<{ back: LabStep[]; forth: LabStep[] }>({ back: [], forth: [] })
   const [saveForm, setSaveForm] = useState<SaveForm>({ name: '', memo: '', pick: null, problem: '' })
   const [skillName, setSkillName] = useState('')
   const [skillNotice, setSkillNotice] = useState('')
@@ -104,6 +126,8 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const [headNotice, setHeadNotice] = useState('')
   /** 값 저장's result at the top: what the 저장 tab does next (typing a name, 불러오기, 지우기) replaces it. */
   const [saveNotice, setSaveNotice] = useState('')
+  /** The notice over the stage that was closed. */
+  const [seenNotice, setSeenNotice] = useState('')
   const [storeFailed, setStoreFailed] = useState(false)
   useScreenHelp(LAB_HELP)
   const closeHelp = useHelp()?.close
@@ -223,8 +247,9 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   // Assets picked later (or named by a skill) are loaded on demand.
   const attackerName = actor?.name
   const targetName = target?.name
+  const skillsOpen = pop?.what === 'skill'
   useEffect(() => {
-    const missing = [...new Set([attackerName, targetName])].filter((name): name is string => name !== undefined && !(name in views))
+    const missing = [...new Set([attackerName, targetName, ...(skillsOpen ? (plays?.skills ?? []).map((entry) => entry.skill?.character).filter((name) => rows.some((row) => row.name === name)) : [])])].filter((name): name is string => name !== undefined && !(name in views))
     if (missing.length === 0) return
     let alive = true
     void Promise.all(missing.map((name) => window.wb.getCharacter(gameId, name).catch(() => null))).then((list) => {
@@ -234,7 +259,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     return () => {
       alive = false
     }
-  }, [gameId, attackerName, targetName, views])
+  }, [gameId, attackerName, targetName, views, skillsOpen, plays, rows])
 
   // A new skill or a changed skill file: the trial values start from the file unless the user has unsaved changes.
   const skillStaging = skill ? JSON.stringify(skill.staging) : ''
@@ -256,39 +281,76 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const tMotion = pickMotion(tView, target, 'target')
   const frameCount = aMotion?.sheet.frameCount ?? 1
   const hitFrame = skill ? Math.min(skill.hitFrame, frameCount - 1)
-    : hitChoice === null ? defaultHitFrame(frameCount, aMotion?.frameIntents) : Math.max(0, Math.min(frameCount - 1, hitChoice))
+    : draft?.hit !== undefined ? draft.hit : hitChoice === null ? defaultHitFrame(frameCount, aMotion?.frameIntents) : Math.max(0, Math.min(frameCount - 1, hitChoice))
   const inSkill = skill !== null && trial !== null && trial.id === skill.id
   const trialDirty = inSkill && trial !== null && (JSON.stringify(profileToStaging(trial.A)) !== trial.saved || JSON.stringify(profileToStaging(trial.B)) !== trial.saved)
   useUnsaved(`trial:${skill?.id ?? ''}`, `자유 실험의 스킬 ‘${skill?.name ?? ''}’ 시험 값(저장 안 함)`, trialDirty, { gameId, tab: 'skills', gymMode: 'effects' })
   const profile = inSkill ? trial[slot] : lab[slot]
+  const shownProfile = useMemo(() => draft?.values ? { ...profile, ...draft.values } : profile, [profile, draft])
   const initialEffect = playLocation?.kind === 'effect' ? effects.get(playLocation.id) : undefined
   const trialEffects = useMemo(() => effectDraft ?? (initialEffect ? [trialEffectRef(initialEffect, hitFrame)] : []), [effectDraft, initialEffect, hitFrame])
+  const shownRefs = draft?.refs ?? trialEffects
   const reactionKey = skill?.combat?.reaction ?? 'light'
   const reactions = reactionDraft && reactionDraft.name === tView?.name ? reactionDraft.reactions : targetReactions(tView)
   const reactionMotion = tView?.motions.find((motion) => motion.name === reactions[showDeath ? 'death' : reactionKey])
 
   const play: StagePlay | null = useMemo(() => {
     if (skill) return { skill, effects, sheets }
-    if (trialEffects.length && actor && aMotion) {
-      return { skill: trialSkill(trialEffects, actor.name, aMotion.name, frameCount, hitFrame, profileToStaging(lab[slot])), effects, sheets }
+    if (shownRefs.length && actor && aMotion) {
+      return { skill: trialSkill(shownRefs, actor.name, aMotion.name, frameCount, hitFrame, profileToStaging(shownProfile)), effects, sheets }
     }
     return null
-  }, [skill, effects, sheets, trialEffects, actor, aMotion, frameCount, hitFrame, lab, slot])
+  }, [skill, effects, sheets, shownRefs, actor, aMotion, frameCount, hitFrame, shownProfile])
 
-  const setValue = (key: keyof EffectProfile, value: number | boolean): void => {
-    if (inSkill) setTrial((current) => current ? { ...current, [slot]: { ...current[slot], [key]: value } } : current)
-    else setLab((current) => ({ ...current, [slot]: { ...current[slot], [key]: value } }))
+  const step: LabStep = { lab, trial, refs: effectDraft, hit: hitChoice, attacker, target, slot }
+  const mark = (): void => setSteps(({ back }) => ({ back: [...back.slice(-99), step], forth: [] }))
+  const walk = (from: 'back' | 'forth', to: 'back' | 'forth'): void => {
+    const next = steps[from].at(-1)
+    if (!next) return
+    setSteps({ ...steps, [from]: steps[from].slice(0, -1), [to]: [...steps[to], step] })
+    setLab(next.lab)
+    // What the skill's file holds is not undone.
+    setTrial((current) => next.trial && current?.id === next.trial.id ? { ...next.trial, saved: current.saved } : current)
+    setEffectDraft(next.refs)
+    setHitChoice(next.hit)
+    setAttacker(next.attacker)
+    setTarget(next.target)
+    setSlot(next.slot)
   }
+  const undoRef = useRef(walk)
+  undoRef.current = walk
+  useEffect(() => {
+    const down = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.code !== 'KeyZ' || isEditableTarget(event.target)) return
+      event.preventDefault()
+      if (event.shiftKey) undoRef.current('forth', 'back'); else undoRef.current('back', 'forth')
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
+  /** One pull, key or number: one step to undo. */
+  const change = ({ values, refs, hit }: LabEdit): void => {
+    if (!refs && (!values || Object.entries(values).every(([key, value]) => profile[key as keyof EffectProfile] === value)) && (hit === undefined || hit === hitFrame)) return
+    mark()
+    if (values && inSkill) setTrial((current) => current ? { ...current, [slot]: { ...current[slot], ...values } } : current)
+    if (values && !inSkill) setLab((current) => ({ ...current, [slot]: { ...current[slot], ...values } }))
+    if (refs) setEffectDraft(refs)
+    if (hit !== undefined) setHitChoice(hit)
+  }
+
   const applyProfile = (next: EffectProfile): void => {
+    mark()
     if (inSkill) setTrial((current) => current ? { ...current, [slot]: { ...stagingToProfile(profileToStaging(next)) } } : current)
     else setLab((current) => ({ ...current, [slot]: { ...next } }))
   }
   const copyOther = (): void => {
+    mark()
     const other = slot === 'A' ? 'B' : 'A'
     if (inSkill) setTrial((current) => current ? { ...current, [slot]: { ...current[other] } } : current)
     else setLab((current) => ({ ...current, [slot]: { ...current[other] } }))
   }
   const pickActor = (role: 'attacker' | 'target', next: ActorPick): void => {
+    mark()
     if (role === 'attacker') {
       if (next.name !== actor?.name) setSavedWeapon(null)
       setHitChoice(null)
@@ -307,6 +369,8 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     setSaved((current) => [{ ...entry, version: 1, id: result.id }, ...current.filter((item) => item.id !== result.id)])
   }
   const load = (item: LabEntry): void => {
+    setSteps({ back: [], forth: [] })
+    setPop(null)
     setLoadedEntry(item)
     setSavedWeapon(item.equip?.attacker ? { actor: item.attacker.name, item: item.equip.attacker } : null)
     setSkillId(null)
@@ -445,6 +509,9 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       <Button variant="segment" pressed={scene === 'miss'} onClick={() => { setScene('miss'); setShowDeath(false) }}>빗나감</Button>
       <label className="fx-check"><input type="checkbox" checked={showDeath} disabled={scene !== 'hit'} onChange={(event) => setShowDeath(event.target.checked)} />쓰러짐 보기</label>
     </div>
+    <div className="view-seg" role="group" aria-label={`${slot}에 프리셋 적용`}>
+      {PRESETS.map((preset) => <Button key={preset.name} variant="segment" pressed={differingParams(preset.profile, profile).filter(visible).length === 0} onClick={() => applyProfile(preset.profile)}>{preset.name}</Button>)}
+    </div>
     <span className="view-gap" />
     <div className="view-seg" role="group" aria-label="보고 고칠 쪽">
       <span className="view-seg-label">보고 고칠 쪽</span>
@@ -452,146 +519,117 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       <Keycap>X</Keycap>
     </div>
     <label className="fx-check" title="한 번 끝날 때마다 A와 B 번갈아 보기"><input type="checkbox" checked={alternate} onChange={(event) => setAlternate(event.target.checked)} aria-label="한 번 끝날 때마다 A와 B 번갈아 보기" />번갈아 보기</label>
+    <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!steps.back.length} onClick={() => walk('back', 'forth')} />
+    <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!steps.forth.length} onClick={() => walk('forth', 'back')} />
+    <Button variant="text" aria-pressed={sideTab !== null} onClick={() => setSideTab(sideTab ? null : 'ab')}>비교·저장</Button>
   </>
-  const stage = <div className="sk-stage-col sk-stage-app fx-lab-stage">
+  const other = shownLab[slot === 'A' ? 'B' : 'A']
+  const press = (what: LabPop, node: Element): void => {
+    const { left, right, top, bottom } = node.getBoundingClientRect()
+    setPop({ what, x: (left + right) / 2, y: typeof what === 'object' ? top : Math.min(bottom, top + 60) })
+  }
+  const closePop = (): void => setPop(null)
+  const pickSkill = (id: string | null): void => { closePop(); setSteps({ back: [], forth: [] }); setSkillId(id); setLoadNonce((n) => n + 1) }
+  const addEffect = (id: string | undefined): void => {
+    closePop()
+    const effect = id && effects.get(id)
+    if (effect && trialEffects.length < 16) change({ refs: [...trialEffects, trialEffectRef(effect, hitFrame)] })
+  }
+  const popTitle = (what: LabPop): string => typeof what === 'object' ? '이펙트' : { skill: '스킬 고르기', attacker: '공격자', target: '피격자', add: '이펙트 붙이기' }[what]
+  const popBody = (what: LabPop): ReactNode => {
+    if (typeof what === 'object') return play && plays && <EffectPop skill={play.skill} index={what.effect} plays={plays} effects={effects} motion={aMotion} change={(next) => change({ refs: next(play.skill).effects })} close={closePop} onOpen={(id) => onPlayAsset({ kind: 'effect', id })} />
+    if (what === 'add') return plays && <PicturePop title="이펙트 붙이기" plays={plays} none={false} onPick={addEffect} />
+    if (what === 'skill') return <div className="ss-pop-column" role="group" aria-label="스킬">
+      <div className="ss-pop-row"><button type="button" aria-pressed={!skillId} onClick={() => pickSkill(null)}>스킬 없이 시험</button>
+        {skill && <button type="button" onClick={() => onPlayAsset({ kind: 'skill', id: skill.id })}>스킬 편집</button>}</div>
+      <div className="ss-pop-row">{validSkills.map((entry) => entry.skill && <SkillPick key={entry.id} skill={entry.skill} view={views[entry.skill.character] ?? null} on={entry.id === skillId} onPick={() => pickSkill(entry.id)} />)}</div></div>
+    if (what === 'attacker') return skill
+      ? <div className="ss-pop-row"><span className="cs-pop-text">{aTitle} · {skill.motion} · 맞는 컷 {skill.hitFrame + 1} · 스킬에서 읽음</span>
+        {aView && !aMotion && <button type="button" onClick={() => onRequestMotion(aView.name, skill.motion)}>{skill.motion} 동작 만드는 곳 보기</button>}<button type="button" onClick={() => onPlayAsset({ kind: 'skill', id: skill.id })}>스킬 편집</button></div>
+      : actor && <ActorPop title="공격자" rows={rows} pick={actor} view={aView} motion={aMotion} onPick={(next) => pickActor('attacker', next)} onRequestMotion={onRequestMotion} />
+    return target && <ActorPop title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onRequestMotion={onRequestMotion} onPick={(next) => { if (next.name !== target.name) setReactionDraft(null); pickActor('target', next) }}>
+      {tView && <ReactionPicks key={tView.name} gameId={gameId} target={tView} reactions={reactions} reaction={reactionKey}
+        onChange={(value) => setReactionDraft({ name: tView.name, reactions: value })}
+        onSaved={(name, value) => setViews((current) => current[name] ? { ...current, [name]: { ...current[name], reactions: value, reactionWarnings: [] } } : current)}
+        onRequestMotion={onRequestMotion} />}
+    </ActorPop>
+  }
+  const edit = { draft: setDraft, change }
+  const keptRefs = skill ? null : trialEffects
+  const tools = <div className="ss-statuses" role="group" aria-label="장면 고르기">
+    <button type="button" aria-label={`스킬 ${skill?.name ?? '없이 시험'}`} onClick={(event) => press('skill', event.currentTarget)}><Tool d="M4 20 16 8M13 5l6 6M6 14l4 4" /><span>스킬</span></button>
+    <button type="button" onClick={(event) => press('attacker', event.currentTarget)}><Tool d="M9 7a3 3 0 1 0 0-.1M4 20c0-5 2-8 5-8s5 3 5 8M15 12h6M18 9l3 3-3 3" /><span>공격자</span></button>
+    <button type="button" onClick={(event) => press('target', event.currentTarget)}><Tool d="M15 7a3 3 0 1 0 0-.1M10 20c0-5 2-8 5-8s5 3 5 8M3 9l4 3-4 3" /><span>피격자</span></button>
+    {!skill && <button type="button" disabled={trialEffects.length >= 16} onClick={(event) => press('add', event.currentTarget)}><Tool d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3" /><span>이펙트</span></button>}
+  </div>
+  const warnings = [headNotice, saveNotice, migrationNotice, ...labProblems, storeFailed ? '연출 값 저장 실패' : null, frame.problem, skillProblem,
+    missingEffects.length ? `없는 이펙트 · ${missingEffects.join(', ')} · 스킬 화면에서 다시 고르기` : null].filter((item): item is string => Boolean(item))
+  const seen = seenNotice === warnings.join()
+  const stage = <div className="sk-stage-col sk-stage-app fx-lab-stage ss-root" onKeyDown={(event) => { if (event.key === 'Escape') closePop() }}>
     <StageView playhead={playhead}
       cast={{ attacker: actor && aMotion ? { title: aTitle, motion: aMotion, facesLeft: actor.facesLeft, item: heldItem, gameId } : null,
         target: target && tMotion ? { title: tTitle, motion: tMotion, facesLeft: target.facesLeft } : null, waiting, hitFrame, reaction: { motion: reactionMotion, hold: showDeath } }}
-      show={{ scene, seed, profile, play, seekKey: `${actor?.name}|${aMotion?.name}|${hitFrame}|${loadNonce}|${reactionMotion?.name}|${showDeath}`, showHitbox: skill !== null }}
+      show={{ scene, seed, profile: shownProfile, play, seekKey: `${actor?.name}|${aMotion?.name}|${hitFrame}|${loadNonce}|${reactionMotion?.name}|${showDeath}`, showHitbox: skill !== null }}
       sound={{ on: soundOn, onSound: sound.play }}
       extras={{ slot, alternate, onWrap: switchSlot, onSwap: switchSlot,
+        over: (context) => <LabHandles stage={context} playhead={playhead} attack={aMotion} names={{ attacker: aTitle, target: tTitle }} kept={{ profile, refs: keptRefs }} shown={shownProfile} other={other}
+          free={!skill && !trialEffects.length} edit={edit} onActor={press} onEffect={(index, node) => press({ effect: index }, node)} />,
+        renderTimeline: ({ tl, profile: played, cursorRef, windows, sounds, phase, onSeek, onFrame }) => <TimelineView playhead={playhead} tl={tl} profile={played} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
+          sound={{ on: soundOn, windows: sounds, attachedOn: false }} nav={{ onSeek, onFrame }}
+          edit={{ ...edit, kept: { profile, refs: keptRefs, hit: !skill }, other: { slot: slot === 'A' ? 'B' : 'A', profile: other }, press: (index, node) => press({ effect: index }, node) }} />,
         // The timeline is the strip under the play line (FX-Lab.dc.html): one tab, the legend at its right.
         under: (timeline) => <>
           <p className="caption fx-reaction-note" role="status">{scene === 'hit' && tView && !reactionMotion
             ? (showDeath ? '쓰러짐 동작 없음' : '피격 동작 없음') : ''}</p>
           <section className="sk-under" aria-label="무대 아래">
-            <div className="sk-under-bar"><span className="view-tab" aria-current="true">타임라인</span><span className="view-gap" /><span className="caption">폭 = 실제 시간 · 빗금 = 타격 정지</span></div>
+            <div className="sk-under-bar"><span className="view-tab" aria-current="true">타임라인</span><span className="view-gap" />
+              {!skill && !trialEffects.length && <LabCounts profile={shownProfile} change={change} />}
+              <StageNumber text={`모양 ${seed}`} value={seed} label="시드" onValue={(value) => setSeed(Math.max(0, Math.min(99999, Math.round(value))))} />
+              <Button variant="text" title="파편과 먼지가 튀는 모양을 바꿉니다" onClick={() => setSeed((value) => (value * 48271 + 11) % 99991)}>다른 모양</Button>
+              <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(event) => { if (event.target.checked) sound.unlock(); setSoundOn(event.target.checked) }} />소리 내기</label>
+              <Button variant="text" onClick={() => { sound.unlock(); sound.play(profile.volume) }}>소리 듣기</Button>
+              {sound.problem && <span className="caption" role="alert">{sound.problem}</span>}</div>
             <div className="sk-under-panels"><div className="sk-under-body">{timeline}</div></div>
           </section>
         </> }} />
+    {tools}
+    {!sideTab && warnings.length > 0 && !seen && <div className="ss-notice" role="alert">{warnings.map((text) => <p key={text}>{text}</p>)}<Button variant="text" onClick={() => setSeenNotice(warnings.join())}>닫기</Button></div>}
+    {pop && <Pop key={popTitle(pop.what)} pop={{ x: pop.x, y: pop.y, above: typeof pop.what === 'object', label: popTitle(pop.what), content: popBody(pop.what) }} onClose={closePop} />}
   </div>
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {LAB_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => setSideTab(item.id)}>{item.label}</button>)}
   </div>
-  const warnings = [headNotice, saveNotice, migrationNotice, ...labProblems, storeFailed ? '연출 값 저장 실패' : null, frame.problem, skillProblem,
-    missingEffects.length ? `없는 이펙트 · ${missingEffects.join(', ')} · 스킬 화면에서 다시 고르기` : null].filter((item): item is string => Boolean(item))
   const side = <div className="review-side fx-lab-side">
-    {/* All four tabs stay mounted (as on 스킬 한 장), so a name or memo being written survives a switch. */}
-    <div className="sk-tab" hidden={sideTab !== 'scene'} role="region" aria-label="장면 고르기">
-      <label className="fx-field"><span className="fx-lbl">스킬</span>
-        <select aria-label="스킬" className="input" value={skillId ?? ''} onChange={(event) => { setSkillId(event.target.value || null); setLoadNonce((n) => n + 1) }}>
-          <option value="">스킬 없이 시험</option>
-          {validSkills.map((entry) => <option key={entry.id} value={entry.id}>{entry.skill?.name ?? entry.id}</option>)}
-        </select></label>
-      {skill && <p className="caption fx-skill-note">스킬에서 읽음 · <Button variant="text" className="fx-asset-link" onClick={() => onPlayAsset({ kind: 'skill', id: skill.id })}>스킬 편집</Button></p>}
-      {!skill && plays && <EffectListFields refs={trialEffects} onChange={setEffectDraft} hitFrame={hitFrame}
-        plays={plays} effects={effects} aMotion={aMotion} frameCount={frameCount} onOpenEffect={(id) => onPlayAsset({ kind: 'effect', id })} />}
-      {actor && !skill && <ActorFields role="attacker" title="공격자" rows={rows} pick={actor} view={aView} motion={aMotion} onRequestMotion={onRequestMotion} onPick={(next) => pickActor('attacker', next)}>
-        {aMotion && <label className="fx-field"><span className="fx-lbl">맞는 컷</span>
-          <select aria-label="맞는 컷" className="input" value={hitFrame} onChange={(event) => setHitChoice(Number(event.target.value))}>
-            {Array.from({ length: frameCount }, (_, index) => <option key={index} value={index}>프레임 {index + 1}{aMotion.frameIntents?.[index]?.intent ? ` · ${aMotion.frameIntents[index].intent}` : ''}</option>)}
-          </select></label>}
-      </ActorFields>}
-      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 컷 {skill.hitFrame + 1}</span>
-        {aView && !aMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, skill.motion)}>{skill.motion} 동작 만드는 곳 보기</Button>}
-      </div>}
-      {target && <ActorFields role="target" title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onRequestMotion={onRequestMotion} onPick={(next) => { if (next.name !== target.name) setReactionDraft(null); pickActor('target', next) }}>
-        {tView && <ReactionFields key={tView.name} gameId={gameId} target={tView} reactions={reactions} reaction={reactionKey}
-          onChange={(value) => setReactionDraft({ name: tView.name, reactions: value })}
-          onSaved={(name, value) => setViews((current) => current[name] ? { ...current, [name]: { ...current[name], reactions: value, reactionWarnings: [] } } : current)}
-          onRequestMotion={onRequestMotion} />}
-      </ActorFields>}
-      <div className="fx-field">
-        <label className="fx-lbl" htmlFor="fx-seed">시드</label>
-        <div className="fx-seed">
-          <NumberInput id="fx-seed" value={seed} min={0} max={99999} onCommit={setSeed} label="시드" />
-          <Button onClick={() => setSeed((value) => (value * 48271 + 11) % 99991)}>다른 시드</Button>
-        </div>
-      </div>
-    </div>
-    <LabSide saved={saved} trialEffectCount={trialEffects.length} lab={shownLab} slot={slot} tab={sideTab} soundOn={soundOn} soundProblem={sound.problem} notice={notice}
+    {/* Both tabs stay mounted, so a name or memo being written survives a switch. */}
+    <LabSide saved={saved} trialEffectCount={trialEffects.length} lab={shownLab} slot={slot} tab={sideTab} notice={notice}
       context={{ scene, seed, hitFrame, attacker: actor && aMotion ? `${aTitle} ${aMotion.name}` : '', target: target && tMotion ? `${tTitle} ${tMotion.name}` : '' }}
-      skill={inSkill && skill ? { name: skill.name, effects: skill.effects.map((item) => `${effects.get(item.effect)?.name ?? `없는 이펙트 ${item.effect}`}`),
-        onEdit: () => onPlayAsset({ kind: 'skill', id: skill.id }) } : null}
+      skill={inSkill && skill ? { name: skill.name } : null}
       saveForm={saveForm} onSaveForm={(change) => {
         if (change.name !== undefined) setSaveNotice('')
         setSaveForm((form) => ({ ...form, ...change }))
       }} onSaveHere={saveHere}
       skillSave={{ name: skillName, notice: skillNotice, onName: setSkillName, onSaveNew: () => saveToSkill(skillName) }}
-      onSlot={setSlot} onValue={setValue} onProfile={applyProfile} onCopy={copyOther}
-      onSound={(on) => { if (on) sound.unlock(); setSoundOn(on) }}
-      onListen={() => { sound.unlock(); sound.play(profile.volume) }}
+      onSlot={setSlot} onCopy={copyOther}
       onLoad={load} onRemove={(item) => void remove(item)}
       onImport={(item) => experimentFrom(item[item.pick], item.name, { local: item.name, savedAt: item.savedAt }, item)} />
   </div>
-  return <ReviewLayout rootLabel="연출 실험" label="연출 무대" wide head={head} view={view} stage={stage} sideHead={sideHead} side={side}
-    notice={warnings.length ? <>{warnings.map((text) => <p key={text}>{text}</p>)}</> : undefined} />
+  return <ReviewLayout rootLabel="연출 실험" label="연출 무대" wide hideSide={sideTab === null} head={head} view={view} stage={stage} sideHead={sideHead} side={side}
+    notice={sideTab && warnings.length ? <>{warnings.map((text) => <p key={text}>{text}</p>)}</> : undefined} />
 }
 
-// ───────────────────────── Setup ─────────────────────────
-
-function ActorFields({ role, title, rows, pick, view, motion, onPick, onRequestMotion, children }: {
-  role: 'attacker' | 'target'; title: string; rows: CharacterRow[]; pick: ActorPick; view: CharacterView | null; motion: MotionView | null
-  onPick: (next: ActorPick) => void; onRequestMotion: RequestMotion; children?: ReactNode
-}) {
-  const missing = view && pick.motion && !view.motions.some((item) => item.name === pick.motion)
-  return <fieldset className="fx-actor">
-    <legend className="fx-legend">{title}<FrameSize motion={motion} /></legend>
-    <label className="fx-field"><span className="fx-lbl">에셋</span>
-      <select aria-label={`${title} 에셋`} className="input" value={pick.name} onChange={(event) => onPick({ name: event.target.value, motion: '', facesLeft: false })}>
-        {rows.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}
-      </select></label>
-    <label className="fx-field"><span className="fx-lbl">동작{role === 'target' ? ' (서 있기 우선)' : ''}</span>
-      <select aria-label={`${title} 동작`} className="input" value={missing ? pick.motion : motion?.name ?? ''} disabled={!view} onChange={(event) => onPick({ ...pick, motion: event.target.value })}>
-        {!view && <option value="">불러오는 중…</option>}
-        {missing && <option value={pick.motion}>{pick.motion} (없음)</option>}
-        {view?.motions.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.sheet.frameCount}프레임</option>)}
-      </select></label>
-    <div className="fx-motion-fallback">
-      {view && missing && <Button variant="text" onClick={() => onRequestMotion(view.name, pick.motion)}>{pick.motion} 동작 만드는 곳 보기</Button>}
-      {missing && motion && <p className="caption" title={motion.name}>{motion.name}로 재생</p>}
-    </div>
-    {children}
-    <label className="fx-check"><input type="checkbox" checked={pick.facesLeft} onChange={(event) => onPick({ ...pick, facesLeft: event.target.checked })} />원본 그림이 왼쪽을 봄</label>
-  </fieldset>
-}
-
-/** The actor's frame size beside its pick (impl-plan-r2: the stage's size row moved to the 장면 tab). */
-function FrameSize({ motion }: { motion: MotionView | null }) {
-  return motion ? <span className="caption fx-size">{motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span> : null
-}
+const Tool = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 
 const savedText = (name: string): string => `“${name}” 저장함 · gym/lab`
 
 // ───────────────────────── Side panel ─────────────────────────
 
-function ParamRow({ spec, profile, other, slot, onValue }: {
-  spec: ParamSpec; profile: EffectProfile; other: EffectProfile; slot: Slot; onValue: (key: keyof EffectProfile, value: number | boolean) => void
-}) {
-  const id = `fx-p-${spec.key}`
-  const toggle = spec.toggle
-  const enabled = toggle ? profile[toggle] : true
-  const differs = profile[spec.key] !== other[spec.key] || (toggle !== undefined && profile[toggle] !== other[toggle])
-  return <div className="fx-prm">
-    {toggle
-      ? <label className="fx-prm-lbl fx-check"><input type="checkbox" checked={enabled} onChange={(event) => onValue(toggle, event.target.checked)} aria-label={`${spec.label} 켜기`} />
-        {differs && <span className="fx-dd" title="A와 B가 다릅니다" aria-hidden="true" />}{spec.label}</label>
-      : <label className="fx-prm-lbl" htmlFor={id}>{differs && <span className="fx-dd" title="A와 B가 다릅니다" aria-hidden="true" />}{spec.label}</label>}
-    <input id={id} type="range" min={spec.min} max={spec.max} step={spec.step} value={profile[spec.key]} disabled={!enabled}
-      aria-label={spec.toggle ? `${spec.label} 강도` : undefined} aria-valuetext={`${slot} ${formatValue(spec, profile[spec.key])}`}
-      onChange={(event) => onValue(spec.key, Number(event.target.value))} />
-    <span className="fx-prm-val"><NumberInput value={profile[spec.key]} min={spec.min} max={spec.max} disabled={!enabled}
-      label={`${spec.label} 값 (${spec.unit})`} onCommit={(value) => onValue(spec.key, value)} /><span className="fx-unit">{spec.unit}</span></span>
-  </div>
-}
-
-interface SkillPanel { name: string; effects: string[]; onEdit: () => void }
+interface SkillPanel { name: string }
 
 /** What the 저장 tab is writing; the 화면 머리's 값 저장 reads it too. */
 export interface SaveForm { name: string; memo: string; pick: Slot | null; problem: string }
 
-type LabTab = 'scene' | 'values' | 'ab' | 'save'
-const LAB_TABS: readonly { id: LabTab; label: string }[] = [{ id: 'scene', label: '장면' }, { id: 'values', label: '연출 값' }, { id: 'ab', label: 'A/B' }, { id: 'save', label: '저장' }]
+type LabTab = 'ab' | 'save'
+const LAB_TABS: readonly { id: LabTab; label: string }[] = [{ id: 'ab', label: 'A/B' }, { id: 'save', label: '저장' }]
 
 /** The sentences 자유 실험 shows in "?" (FX-Lab.dc.html). */
 export const LAB_HELP: ScreenHelp = { topic: 'skill', items: [
@@ -601,6 +639,7 @@ export const LAB_HELP: ScreenHelp = { topic: 'skill', items: [
   '붙인 이펙트 없으면 기본 고리·먼지·파편·잔상',
   '같은 시드 = 같은 파편과 먼지 모양',
   '소리 = 앱 임시 타격음 · 가져온 소리와 Godot 소리는 안 남',
+  '그림의 화살표와 고리, 타임라인의 막대 끝과 점을 끌어 고치기 · 화살표 키로도 옮김 · 숫자를 누르면 적기 · Delete로 끄기',
   '타임라인 · 폭 = 실제 시간 · 빗금 = 타격 정지 · 점선 = 마지막 자세 유지',
   'Space 재생·일시정지 · ← → 프레임 · Home 처음 · X A/B 전환'
 ] }
@@ -610,9 +649,7 @@ interface SideProps {
   trialEffectCount: number
   lab: LabState
   slot: Slot
-  tab: LabTab
-  soundOn: boolean
-  soundProblem: string
+  tab: LabTab | null
   notice: string
   context: { scene: Scene; seed: number; hitFrame: number; attacker: string; target: string }
   /** A skill is playing: only its staging values are adjustable and saving writes the skill file explicitly. */
@@ -622,11 +659,7 @@ interface SideProps {
   onSaveHere: () => void
   skillSave: { name: string; notice: string; onName: (name: string) => void; onSaveNew: () => void }
   onSlot: (slot: Slot) => void
-  onValue: (key: keyof EffectProfile, value: number | boolean) => void
-  onProfile: (profile: EffectProfile) => void
   onCopy: () => void
-  onSound: (on: boolean) => void
-  onListen: () => void
   onLoad: (item: LabEntry) => void
   onRemove: (item: LabEntry) => void
   onImport: (item: LabEntry) => void
@@ -636,44 +669,14 @@ const slotSummary = (profile: EffectProfile): string => `정지 ${profile.hitsto
 const skillSummary = (profile: EffectProfile): string => `정지 ${profile.hitstop}ms · 밀림 ${profile.knockback}px · 번쩍임 ${profile.flash}ms`
 const shown = (spec: ParamSpec, profile: EffectProfile): string => spec.toggle && !profile[spec.toggle] ? '끔' : formatValue(spec, profile[spec.key])
 
-/** The side panel's tabs 연출 값, A/B and 저장 (FX-Lab.dc.html); 장면 is drawn by the lab itself. */
+/** The side panel's tabs A/B and 저장. */
 function LabSide(props: SideProps) {
   const { lab, slot, context, skill, tab, saveForm } = props
-  const profile = lab[slot]
-  const other = lab[slot === 'A' ? 'B' : 'A']
   const visible = (spec: ParamSpec): boolean => (!skill && props.trialEffectCount === 0) || STAGING_KEYS.has(spec.key)
   const diff = differingParams(lab.A, lab.B).filter(visible)
-  const [open, setOpen] = useState<Record<GroupId, boolean>>({ hit: true, fx: true, screen: false, sound: false })
   const chosen = saveForm.pick ?? slot
   const summary = skill || props.trialEffectCount > 0 ? skillSummary : slotSummary
-  const sameAs = (preset: EffectProfile): boolean => PARAMS.filter(visible).every((spec) => preset[spec.key] === profile[spec.key] && (!spec.toggle || preset[spec.toggle] === profile[spec.toggle]))
   return <>
-    <section className="sk-tab fx-panel" hidden={tab !== 'values'} aria-label="연출 값">
-      <div className="fx-panel-head">
-        <div className="view-seg" role="group" aria-label={`${slot}에 프리셋 적용`}>
-          {PRESETS.map((preset) => <Button key={preset.name} variant="segment" pressed={sameAs(preset.profile)} onClick={() => props.onProfile(preset.profile)}>{preset.name}</Button>)}
-        </div>
-        <span className="caption"><b className="fx-slot-inline">{slot}</b> 수정 중</span>
-      </div>
-      {GROUPS.map((group) => <div key={group.id} className="fx-grp">
-        <button type="button" className="fx-grp-head" aria-expanded={open[group.id]} aria-controls={`fx-grp-${group.id}`}
-          onClick={() => setOpen((current) => ({ ...current, [group.id]: !current[group.id] }))}>
-          <Icon name={open[group.id] ? 'chevronDown' : 'chevronRight'} size={14} /><span className="fx-grp-name">{group.label}</span>
-          {!open[group.id] && <span className="fx-grp-sum">{(skill || props.trialEffectCount > 0) && group.id === 'fx' ? `번쩍임 ${profile.flash}ms · 이펙트 ${skill?.effects.length ?? props.trialEffectCount}개` : profileSummary(profile, group.id)}</span>}
-        </button>
-        <div className="fx-grp-body" id={`fx-grp-${group.id}`} hidden={!open[group.id]}>
-          {group.id === 'sound' && <label className="fx-check"><input type="checkbox" checked={props.soundOn} onChange={(event) => props.onSound(event.target.checked)} />재생할 때 소리 내기</label>}
-          {PARAMS.filter((spec) => spec.group === group.id && visible(spec)).map((spec) => <ParamRow key={spec.key} spec={spec} profile={profile} other={other} slot={slot} onValue={props.onValue} />)}
-          {group.id === 'fx' && skill && <div className="fx-skill-effects">
-            <span className="fx-lbl">스킬에 붙인 이펙트</span>
-            {skill.effects.length ? <ul>{skill.effects.map((item, index) => <li key={index} className="caption">{item}</li>)}</ul> : <p className="caption">붙인 이펙트 없음</p>}
-            <Button variant="text" className="fx-asset-link" onClick={skill.onEdit}>스킬 화면에서 시점·위치 고치기</Button>
-          </div>}
-          {group.id === 'sound' && <div><Button onClick={props.onListen}>임시 소리 듣기</Button>{props.soundProblem && <p className="caption" role="alert">{props.soundProblem}</p>}</div>}
-        </div>
-      </div>)}
-    </section>
-
     <section className="sk-tab fx-panel" hidden={tab !== 'ab'} aria-label="A/B 비교">
       <div className="fx-ab" role="group" aria-label="보고 고칠 쪽 요약">
         {(['A', 'B'] as const).map((key) => <button key={key} type="button" className="fx-ab-btn" aria-pressed={slot === key} onClick={() => props.onSlot(key)}>

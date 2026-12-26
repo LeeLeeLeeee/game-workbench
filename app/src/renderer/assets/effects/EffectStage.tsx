@@ -1,6 +1,6 @@
 // 효과 탭의 무대, 보기 줄, 읽는 줄 (AssetFx-*.dc.html). The pictures read the effects' clock themselves, so only they
 // and the 읽는 줄 draw again while it runs.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { EFFECT_LABEL, type AssetEffect } from '../../../shared/assetEffects'
 import { effectMargin, fogShift, shakeOffset } from '../../../shared/effectShader'
 import type { MotionView, SpriteSheet } from '../../../shared/types'
@@ -9,6 +9,7 @@ import { FrameCanvas } from '../sprite'
 import { FrameStrip, characterMotionLabel } from '../player/SpritePlayer'
 import { useBrightPixels, useClockTime, type EffectClock } from './effectClock'
 import { EffectCanvas } from './EffectCanvas'
+import { BARS_ROOM, FxHandles, type FxEdit } from './FxHandles'
 import './asset-effects.css'
 
 const SIDE_ROOM = 16
@@ -35,9 +36,9 @@ export function ViewTabs({ tab, onTab, effects = true, room = false }: {
  * the effects draw past the frame shows outside the box (lead decision 7: the stage does not crop). The picture that
  * counts bright pixels for the 읽는 줄 hands them to the clock.
  */
-function EffectPicture({ sheet, frame, effects, timeMs, scale, probeId, clock, counts, label }: {
+function EffectPicture({ sheet, frame, effects, timeMs, scale, probeId, clock, counts, label, children }: {
   sheet: SpriteSheet; frame: number; effects: readonly AssetEffect[]; timeMs: number; scale: number
-  probeId: string | null; clock: EffectClock; counts: boolean; label?: string
+  probeId: string | null; clock: EffectClock; counts: boolean; label?: string; children?: ReactNode
 }) {
   const margin = effectMargin(effects)
   useEffect(() => { if (counts && probeId === null) clock.setBright(null) }, [counts, probeId, clock])
@@ -48,6 +49,7 @@ function EffectPicture({ sheet, frame, effects, timeMs, scale, probeId, clock, c
         effects={effects} timeMs={timeMs} scale={scale} probeId={counts ? probeId : null}
         onBrightPixels={counts ? (n) => clock.setBright(n) : undefined} />
     </span>
+    {children}
   </span>
 }
 
@@ -64,7 +66,7 @@ const wholeSheet = (sheet: SpriteSheet): SpriteSheet => ({ ...sheet, frameWidth:
  * A character's effects stage (AssetFx-Character, AssetFx-1100): 원본 (비교 on), the motion with its effects, and its
  * 실제 크기; then the frame row. Without effects only the picture and 실제 크기 (AssetFx-Empty).
  */
-export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale, compare, effects, probeId, clock, onRoom, stripPlace, narrow, durations, onFrame }: {
+export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale, compare, effects, probeId, clock, onRoom, stripPlace, narrow, durations, onFrame, edit }: {
   characterName: string; motion: MotionView; bitmap: ImageBitmap | null; frame: number; scale: number
   compare: boolean
   /** The target's effects, off ones too; only the ones on are drawn. */
@@ -73,9 +75,10 @@ export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale,
   clock: EffectClock
   onRoom: (room: { width: number; height: number }) => void
   stripPlace: boolean; narrow: boolean; durations: number[]; onFrame: (index: number) => void
+  edit: FxEdit | null
 }) {
   const on = effects.filter((e) => e.on)
-  const showOriginal = compare && effects.length > 0
+  const showOriginal = compare && effects.length > 0, bars = edit ? BARS_ROOM : 0
   const stageRef = useRef<HTMLDivElement>(null)
   const actualRef = useRef<HTMLElement>(null)
   const room = useRef(onRoom)
@@ -85,7 +88,7 @@ export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale,
     if (!stage) return
     const measure = (): void => {
       const gap = parseFloat(getComputedStyle(stage).columnGap) || 0
-      const width = stage.clientWidth - 2 * SIDE_ROOM - (actual ? actual.offsetWidth + gap : 0)
+      const width = stage.clientWidth - 2 * SIDE_ROOM - bars - (actual ? actual.offsetWidth + gap : 0)
       room.current({ width: showOriginal ? (width - gap) / 2 : width, height: stage.clientHeight - 2 * CAPTION })
     }
     measure()
@@ -93,7 +96,7 @@ export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale,
     observer.observe(stage)
     if (actual) observer.observe(actual)
     return () => observer.disconnect()
-  }, [showOriginal])
+  }, [showOriginal, bars])
   const at = `${characterName} ${characterMotionLabel(motion)} ${frame + 1}번 프레임`
   return <>
     <div ref={stageRef} className="as-stage" tabIndex={-1}>
@@ -101,9 +104,11 @@ export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale,
         <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={frame} scale={scale} pad={1} label={`${at} 원본`} />
         <figcaption className="caption">원본 · {scale}배</figcaption>
       </figure>}
-      <figure className="as-picture">
+      <figure className="as-picture" style={{ marginRight: bars }}>
         <ClockedPicture sheet={motion.sheet} frame={frame} effects={on} scale={scale} probeId={probeId} clock={clock} counts
-          label={on.length > 0 ? `${at}, ${on.map((e) => EFFECT_LABEL[e.kind]).join('와 ')}` : at} />
+          label={on.length > 0 ? `${at}, ${on.map((e) => EFFECT_LABEL[e.kind]).join('와 ')}` : at}>
+          {edit && <FxHandles edit={edit} width={(motion.sheet.frameWidth + 2) * scale} height={(motion.sheet.frameHeight + 2) * scale} scale={scale} bitmap={bitmap} frame={{ x: frame * motion.sheet.frameWidth, width: motion.sheet.frameWidth, height: motion.sheet.frameHeight }} />}
+        </ClockedPicture>
         <figcaption className="caption">{effects.length === 0 ? '효과 없음' : '효과'} · {scale}배</figcaption>
       </figure>
       <figure ref={actualRef} className="as-picture as-actual">
@@ -126,21 +131,21 @@ function fitScale(space: [number, number], size: [number, number], across: numbe
  * A static picture's effects stage (AssetFx-Map, AssetFx-Compare): the whole picture with its effects; with 비교 the
  * 원본 beside it or above it, whichever leaves the larger scale (맵: 3배 → 2배, 위아래).
  */
-export function EffectStaticStage({ label, motion, bitmap, compare, actual, effects, probeId, clock, onScale }: {
+export function EffectStaticStage({ label, motion, bitmap, compare, actual, effects, probeId, clock, onScale, edit }: {
   /** The kind's name for the stage region (맵 미리보기). */
   label: string
   motion: MotionView; bitmap: ImageBitmap | null; compare: boolean; actual: boolean
   effects: readonly AssetEffect[]; probeId: string | null; clock: EffectClock
-  onScale: (scale: number) => void
+  onScale: (scale: number) => void; edit: FxEdit | null
 }) {
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null), bars = edit ? BARS_ROOM : 0
   const [space, setSpace] = useState<[number, number]>([480, 360])
   useLayoutEffect(() => {
     if (!box.current) return
-    const observer = new ResizeObserver(([entry]) => setSpace([entry.contentRect.width, entry.contentRect.height]))
+    const observer = new ResizeObserver(([entry]) => setSpace([entry.contentRect.width - bars, entry.contentRect.height]))
     observer.observe(box.current)
     return () => observer.disconnect()
-  }, [])
+  }, [bars])
   const sheet = wholeSheet(motion.sheet)
   const size: [number, number] = [sheet.frameWidth + 2, sheet.frameHeight + 2]
   const both = compare && effects.length > 0
@@ -158,9 +163,11 @@ export function EffectStaticStage({ label, motion, bitmap, compare, actual, effe
       <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={scale} pad={1} label={`${motion.name} 원본`} />
       <figcaption className="caption">원본 · {shown}</figcaption>
     </figure>}
-    <figure className="as-picture">
+    <figure className="as-picture" style={{ marginRight: bars }}>
       <ClockedPicture sheet={sheet} frame={0} effects={on} scale={scale} probeId={probeId} clock={clock} counts
-        label={on.length > 0 ? `${motion.name}, ${on.map((e) => EFFECT_LABEL[e.kind]).join('와 ')}` : `${motion.name} 전체 그림`} />
+        label={on.length > 0 ? `${motion.name}, ${on.map((e) => EFFECT_LABEL[e.kind]).join('와 ')}` : `${motion.name} 전체 그림`}>
+        {edit && <FxHandles edit={edit} width={size[0] * scale} height={size[1] * scale} scale={scale} bitmap={bitmap} frame={{ x: 0, width: sheet.frameWidth, height: sheet.frameHeight }} />}
+      </ClockedPicture>
       {both && <figcaption className="caption">효과 · {shown}</figcaption>}
     </figure>
   </section>

@@ -4,7 +4,7 @@ import { DEFAULT_COMBAT, type CombatBox } from '../../../shared/play/types'
 import type { EffectFile, SkillFile } from '../../../shared/playAssets'
 import { isSkillGuidePath, skillPathRange, type SkillPathLink } from '../../../shared/paths'
 import type { PlayAssetList } from '../../../shared/types'
-import { eventBase, eventWord, FEEDBACK_LABEL, fires, pieceLength, RESULT_LABEL, triggerText, type Feedback, type MotionEvent } from '../../../shared/skillFeedback'
+import { eventBase, eventWord, FEEDBACK_LABEL, fires, pieceLength, RESULT_LABEL, TRIGGER_LABEL, triggerText, type Feedback, type FeedbackTrigger, type MotionEvent } from '../../../shared/skillFeedback'
 import { skippedFlashes } from '../../../shared/screenFeel'
 import * as edit from '../../../shared/skillStage'
 import { FOLD_WIDTH, foldClock, foldX, MOVE_WORDS, nextMove, setDot, setMs, statusWord, type Fold } from '../../../shared/skillStatus'
@@ -19,8 +19,8 @@ import type { Pressed, Pull } from './SkillStage'
 const NAMES = 92, CUTS = 52
 const COLOR = { warn: '#f2784b', dash: '#8fd0ff', hit: '#e8506a', shot: '#ffb35c', area: '#c98af0', safe: '#7ee0a8', guard: '#e9c277', trail: '#a9b8ff', shake: '#b9c4d3', touch: '#ffffff', cue: '#ffb35c', sound: '#9fe7ff', event: '#d4d4d5' }
 const WINDOWS: readonly [edit.WindowKey, string][] = [['warn', '예고'], ['safe', '안 맞음'], ['guard', '막음'], ['trail', '잔상']]
-const TABS = [['time', '시간줄'], ['meter', '프레임 미터'], ['sweep', '조건 바꿔 돌리기']] as const
-type Tab = typeof TABS[number][0]
+/** Another view of what is under the bar. `open` changes when it should come up by itself. */
+export interface UnderTab { id: string; label: string; body: (fight: Fight, go: (time: number) => void) => ReactNode; open?: unknown }
 type Chip = edit.WindowKey | 'hit' | 'shake' | 'effect' | 'sound' | 'event'
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
@@ -45,12 +45,12 @@ interface Cue {
   drop: (from: SkillFile) => SkillFile
 }
 
-export function SkillTimeline({ skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guide, meter, sweep, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status, range }: {
+export function SkillTimeline({ skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guides, guide, onGuideStart, tabs, go, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status, range }: {
   /** As shown now, also while something is dragged; `saved` keeps the scale still meanwhile. */
   skill: SkillFile; saved: SkillFile; locked: boolean
   durations: number[]; attack: Art | null; fight: Fight; lead: number; enemy: boolean
   plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>
-  guide?: SkillPathLink; meter: ReactNode; sweep: ReactNode
+  guides: boolean; guide?: SkillPathLink; onGuideStart: ((frame: number) => void) | null; tabs: readonly UnderTab[]; go: (time: number) => void
   change: (next: (now: SkillFile) => SkillFile) => void; pull: Pull
   press: (what: Pressed, label: string, at: Element | { x: number; y: number }) => void
   seek: (clock: number) => void
@@ -63,9 +63,17 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
   /** The part to save as a GIF. Its ends stick to the stops. */
   range: { stops: readonly number[]; span: Span; set: (span: Span) => void; look: (clock: number | null) => void } | null
 }) {
-  const [chosenTab, setTab] = useState<Tab>('time'), tab = range ? 'time' : chosenTab
+  const [chosenTab, setTab] = useState('time'), under = range ? undefined : tabs.find(({ id }) => id === chosenTab)
+  const calls = tabs.map(({ open }) => open), called = useRef(calls)
+  useEffect(() => {
+    const at = calls.findIndex((open, index) => open && open !== called.current[index])
+    called.current = calls
+    if (at >= 0) setTab(tabs[at].id)
+  })
   const [carry, setCarry] = useState<{ chip: Chip; x: number; y: number; at: number | null } | null>(null)
-  const tracks = useRef<HTMLDivElement>(null)
+  /** The piece on its way to another moment, and the moment under the pointer. */
+  const [hanging, setHanging] = useState<{ index: number; over: string | null } | null>(null)
+  const tracks = useRef<HTMLDivElement>(null), slots = useRef<HTMLDivElement>(null)
   const [wide, setWide] = useState(900)
   useEffect(() => {
     const node = tracks.current
@@ -215,6 +223,16 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
   const take = <T,>(list: readonly T[] | undefined, index: number): T[] => (list ?? []).filter((_, at) => at !== index)
   const soundName = (id: string): string => plays.sounds?.find((entry) => entry.id === id)?.sound?.name ?? id
   const setPiece = (now: SkillFile, index: number, patch: (piece: Feedback) => Partial<Feedback>): SkillFile => ({ ...now, feedbacks: now.feedbacks?.map((piece, at) => at === index ? { ...piece, ...patch(piece) } as Feedback : piece) })
+  const triggers: { key: string; trigger: FeedbackTrigger }[] = [...(['cast', 'hit', 'block', 'kill', 'miss'] as const).map((kind) => ({ key: kind, trigger: { kind } })),
+    ...events.map(({ id }) => ({ key: `motion:${id}`, trigger: { kind: 'motion' as const, id } }))]
+  const keyOf = (trigger: FeedbackTrigger): string => trigger.kind === 'motion' ? `motion:${trigger.id}` : trigger.kind
+  /** Sideways a piece waits longer; let go on a moment above the cuts it hangs on that one. */
+  const pullPiece = (event: ReactPointerEvent, cue: Cue, index: number, click: () => void): void => pull(event, (now, dx, _dy, { clientX, clientY }) => {
+    const over = [...slots.current?.querySelectorAll<HTMLElement>('[data-slot]') ?? []].find((node) => { const at = node.getBoundingClientRect(); return clientX >= at.left && clientX <= at.right && clientY >= at.top - 6 && clientY <= at.bottom + 4 })?.dataset.slot ?? null
+    setHanging((was) => was?.index === index && was.over === over ? was : { index, over })
+    const found = triggers.find(({ key }) => key === over)
+    return found ? setPiece(now, index, () => ({ trigger: found.trigger })) : cue.move(now, ms(dx))
+  }, { click, done: () => setHanging(null) })
   const cues: Cue[] = [
     ...skill.effects.map((ref, index): Cue => ({ what: { kind: 'effect', index }, label: effects.get(ref.effect)?.name ?? `없는 이펙트 ${ref.effect}`, at: refAt(ref), length: null, color: COLOR.cue, off: misses && (ref.when === 'hit' || ref.at === 'hit'),
       move: (now, by) => ({ ...now, effects: now.effects.map((one, at) => at === index ? edit.moveCue(one, refAt(one) + by, durations, hitClock, now.hitFrame) : one) }), drop: (now) => ({ ...now, effects: take(now.effects, index) }) })),
@@ -253,7 +271,9 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     {cue.length !== null && <i className="st-long" style={{ left: X(cue.at), width: Math.max(2, X(cue.at + cue.length) - X(cue.at)) }} />}
     <button type="button" className="st-cue" data-cue={`${cue.what.kind}:${'index' in cue.what ? cue.what.index : ''}`} data-off={cue.off || undefined} data-on={same(picked as TimelinePick | null, cue.what) || undefined}
       aria-label={`${cue.label} ${seconds(cue.at)}${cue.off ? `, ${RESULT_LABEL[fight.outcome]}에서는 나오지 않음` : ''}`} style={{ left: X(cue.at) }}
-      onPointerDown={(event) => { const node = event.currentTarget; pull(event, (now, dx) => cue.move(now, ms(dx)), { click: () => press(cue.what, cue.label, node) }) }}
+      onPointerDown={(event) => { const node = event.currentTarget, click = (): void => press(cue.what, cue.label, node)
+        if (cue.what.kind === 'piece') pullPiece(event, cue, cue.what.index, click)
+        else pull(event, (now, dx) => cue.move(now, ms(dx)), { click }) }}
       onKeyDown={keysOf(cue.what, cue.label, stepCue(cue), cue.drop)}>{cue.label}</button>
     {cue.grow && cue.length !== null && <button type="button" className="st-grip" aria-label={`${cue.label} 끝`} style={{ left: X(cue.at + cue.length) }} onPointerDown={(event) => pull(event, (now, dx) => cue.grow!(now, ms(dx)))}
       onKeyDown={arrowKeys((dx, dy) => change((now) => cue.grow!(now, (dx || -dy) * 10)))} />}
@@ -263,11 +283,14 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     if (!guide || !isSkillGuidePath(guide.path)) return null
     const from = starts[guide.startFrame] ?? 0, { end, clipped } = skillPathRange(guide.path, from, motionEnd)
     return lane('guide', '참고선', '#76e3ff', <><i className="st-long st-guide" style={{ left: X(from), width: Math.max(2, (end - from) * scale) }} />
+      {onGuideStart && <button type="button" className="st-grip" data-grip="guide" aria-label={`참고선이 시작하는 컷 ${guide.startFrame + 1}번`} style={{ left: X(from) }}
+        onPointerDown={(event) => drag(event, { move: (_dx, _dy, at) => onGuideStart(edit.cutAt(durations, toClock(at.clientX))) })} onKeyDown={arrowKeys((dx, dy) => onGuideStart(clamp(guide.startFrame + (dx || -dy), 0, cuts - 1)))} />}
       <span className="st-ms" style={{ left: X(end) + 10 }}><span>{guide.path.meaning}</span>{clipped > 0 && <span> · 동작 끝에서 {clipped}ms 잘림</span>}</span></>)
   }
 
   // ── Pieces to put on ──
-  const chips: (readonly [Chip, string, string])[] = [
+  // The old format holds one box and its effects only.
+  const chips: (readonly [Chip, string, string])[] = skill.version === 1 ? [['effect', '이펙트', COLOR.cue]] : [
     ...(way === 'melee' || way === 'dash' ? [['hit', '때리기', COLOR.hit] as const] : []),
     ...WINDOWS.filter(([key]) => !skill.combat?.[key] && (key !== 'guard' || enemy)).sort((a, b) => enemy ? 0 : Number(a[0] === 'warn') - Number(b[0] === 'warn')).map(([key, name]) => [key, name, COLOR[key]] as const),
     ...(staging.shake || !hits ? [] : [['shake', '흔들림', COLOR.shake] as const]),
@@ -306,9 +329,14 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
 
   return <section className="st-root" aria-label="시간줄">
     <div className="st-bar">{bar}<span className="ss-grow-space" />
-      <span className="ss-group" role="group" aria-label="아래 보기">{TABS.map(([id, name]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>)}</span>{undo}</div>
+      <span className="ss-group" role="group" aria-label="아래 보기">{[{ id: 'time', label: '시간줄' }, ...tabs].map(({ id, label }) => <button key={id} type="button" aria-pressed={(under?.id ?? 'time') === id} onClick={() => setTab(id)}>{label}</button>)}</span>{undo}</div>
     {/* What is under the bar keeps its height, so another view of it never moves the stage. */}
-    <div className="st-body"><div className="st-time" data-off={tab !== 'time' || undefined}><div className="st-chips" role="group" aria-label="시간줄에 끌어 놓기" inert={locked}>
+    <div className="st-body"><div className="st-time" data-off={under !== undefined || undefined}>
+    {hanging ? <div ref={slots} className="st-chips" aria-label="붙는 때"><span>여기에 놓으면</span>
+      {triggers.map(({ key, trigger }) => { const piece = skill.feedbacks?.[hanging.index]
+        return <span key={key} className="st-slot" data-slot={key} data-hot={hanging.over === key || undefined} data-on={(piece && keyOf(piece.trigger) === key) || undefined}>{trigger.kind === 'motion' ? `◆ ${triggerText(trigger, events)}` : TRIGGER_LABEL[trigger.kind]}</span> })}
+      <span>에 붙습니다</span></div>
+    : <div className="st-chips" role="group" aria-label="시간줄에 끌어 놓기" inert={locked}>
       <span>끌어 놓기</span>
       {chips.map(([chip, name, color]) => <button key={chip} type="button" className="st-chip" data-chip={chip} style={{ color }}
         onPointerDown={(event) => { const node = event.currentTarget; drag(event, {
@@ -318,8 +346,8 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
         onClick={(event) => { if (event.detail === 0) add(chip, null, event.currentTarget) }}>{name}</button>)}
       <span className="ss-grow-space" />
       {plays.effectSets?.length ? <button type="button" className="st-plain" onClick={(event) => press({ kind: 'set' }, '그림 묶음', event.currentTarget)}>그림 묶음</button> : null}
-      <button type="button" className="st-plain" onClick={(event) => press({ kind: 'guide' }, '미리 보기 참고선', event.currentTarget)}>참고선{guide ? ` · ${guide.path.name}` : ''}</button>
-    </div>
+      {guides && <button type="button" className="st-plain" onClick={(event) => press({ kind: 'guide' }, '미리 보기 참고선', event.currentTarget)}>참고선{guide ? ` · ${guide.path.name}` : ''}</button>}
+    </div>}
     <div ref={tracks} className="st-tracks" data-hot={carry?.at != null || undefined}><div className="st-inner" style={{ width: total }} inert={locked}>
       <div className="st-cuts" onPointerDown={(event) => { if (event.target === event.currentTarget) scrub(event) }}>
         <span className="st-name">{attack ? `컷 ${cuts}` : '동작 없음'}</span>
@@ -344,7 +372,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       {range && <><i className="st-range" style={{ left: X(range.span.from), width: X(range.span.to) - X(range.span.from) }} />{rangeEnd('from', '시작')}{rangeEnd('to', '끝')}</>}
       <i className="st-head" style={{ '--from': `${NAMES + rest * scale}px`, '--scale': `${scale}px`, ...(fold && { '--fold': fold.clock, '--fold-scale': `${fold.scale}px` }) } as CSSProperties} />
     </div></div></div>
-    {tab !== 'time' && <div className="st-other">{tab === 'meter' ? meter : sweep}</div>}</div>
+    {under && <div className="st-other">{under.body(fight, go)}</div>}</div>
     {carry && <span className="st-ghost" data-ok={carry.at !== null || undefined} style={{ left: carry.x, top: carry.y }}>{chips.find(([chip]) => chip === carry.chip)?.[1]}{carry.at !== null && ` · ${seconds(carry.at)}`}</span>}
   </section>
 }

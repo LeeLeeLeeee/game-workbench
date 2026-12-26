@@ -1,4 +1,5 @@
-import { expect, test, type ElectronApplication } from '@playwright/test'
+import { typeNumber } from './type-number'
+import { expect, test, type ElectronApplication, type Locator } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -554,6 +555,13 @@ test('quarter 01 keeps candidate bounds while checking the boundary hash', async
   expect(await img.boundingBox()).toEqual(imgBefore)
 })
 
+/** The numbers lie beside the handles and come up on them. */
+async function setFloor(picture: Locator, name: '왼쪽' | '위' | '너비' | '높이', value: number): Promise<void> {
+  const knob = picture.getByRole('button', { name: name === '너비' || name === '높이' ? '바닥 꼭짓점 1' : /^바닥 자리/ })
+  await knob.focus()
+  await typeNumber(knob.locator('..'), `바닥 ${name}`, value)
+}
+
 test('quarter 01 adjusts a failed boundary on the same picture and saves the preview', async () => {
   const { page, dir } = await openReview('01-design', [], { quarter: true, adjustBoundary: true })
   const picture = page.getByRole('img', { name: '후보 1', exact: true })
@@ -565,13 +573,21 @@ test('quarter 01 adjusts a failed boundary on the same picture and saves the pre
   const diamond = candidate.locator('.mk-room-boundary polygon')
   await expect(diamond).toBeVisible()
   expect(await picture.boundingBox()).toEqual(before)
-  await candidate.getByLabel('왼쪽', { exact: true }).fill('20')
-  await candidate.getByLabel('위', { exact: true }).fill('10')
-  await candidate.getByLabel('너비', { exact: true }).fill('120')
+  await setFloor(candidate, '왼쪽', 20)
+  await setFloor(candidate, '위', 10)
+  await setFloor(candidate, '너비', 120)
   await expect(diamond).toHaveAttribute('points', '68,10 140,48.4 92,74 20,35.6')
-  await candidate.getByLabel('높이', { exact: true }).fill('60')
+  await setFloor(candidate, '높이', 60)
   await expect(diamond).toHaveAttribute('points', '68,10 140,46 92,70 20,34')
-  await candidate.getByLabel('높이', { exact: true }).fill('64')
+  await setFloor(candidate, '높이', 64)
+  // A corner is pulled: the first lies on the top side, so only the top moves; the middle moves it all.
+  const corner = candidate.getByRole('button', { name: '바닥 꼭짓점 1' })
+  await corner.press('ArrowDown')
+  await expect(diamond).toHaveAttribute('points', /^68,11 /)
+  await corner.press('ArrowUp')
+  await candidate.getByRole('button', { name: '바닥 자리 20, 10' }).press('ArrowRight')
+  await expect(candidate.getByRole('button', { name: '바닥 자리 21, 10' })).toBeVisible()
+  await candidate.getByRole('button', { name: '바닥 자리 21, 10' }).press('ArrowLeft')
   const shots = process.env.WB_W2_SHOTS
   if (shots) await page.screenshot({ path: join(shots, 'g2-boundary-adjust.png'), animations: 'disabled' })
   await candidate.getByRole('button', { name: '경계 적용', exact: true }).click()
@@ -590,9 +606,9 @@ test('quarter 01 restores the only excluded candidate by adjusting its boundary'
   await expect(failed.locator('.mk-room-doodle-overlay')).toHaveCount(0)
   await expect(page.getByText('--box X Y W H', { exact: false })).toHaveCount(0)
   await failed.getByRole('button', { name: '바닥 경계 조절', exact: true }).click({ timeout: 5_000 })
-  await failed.getByLabel('왼쪽', { exact: true }).fill('20')
-  await failed.getByLabel('위', { exact: true }).fill('10')
-  await failed.getByLabel('너비', { exact: true }).fill('120')
+  await setFloor(failed, '왼쪽', 20)
+  await setFloor(failed, '위', 10)
+  await setFloor(failed, '너비', 120)
   await failed.getByRole('button', { name: '경계 적용', exact: true }).click()
   await expect(failed).toHaveCount(0)
   await expect(page.getByRole('img', { name: '후보 1', exact: true })).toBeVisible()
@@ -609,10 +625,10 @@ test('quarter 02 retries conversion from the failed picture after adjusting its 
   await expect(page.getByText('바닥 경계를 못 찾음', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('--box X Y W H', { exact: false })).toHaveCount(0)
   await failed.getByRole('button', { name: '바닥 경계 조절', exact: true }).click()
-  await failed.getByLabel('왼쪽', { exact: true }).fill('20')
-  await failed.getByLabel('위', { exact: true }).fill('10')
-  await failed.getByLabel('너비', { exact: true }).fill('120')
-  await failed.getByLabel('높이', { exact: true }).fill('60')
+  await setFloor(failed, '왼쪽', 20)
+  await setFloor(failed, '위', 10)
+  await setFloor(failed, '너비', 120)
+  await setFloor(failed, '높이', 60)
   const shots = process.env.WB_W2_SHOTS
   if (shots) await page.screenshot({ path: join(shots, 'g2-boundary-retry.png'), animations: 'disabled' })
   await failed.getByRole('button', { name: '경계 적용', exact: true }).click()

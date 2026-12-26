@@ -106,9 +106,15 @@ function source(game: string, skill: SkillFile) {
   return { png, partRig, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet, groundY: motion.groundY, scale }
 }
 
-export function skillBoxParts(game: string, skill: SkillFile): SkillBoxPartsResult {
-  try { return { ok: true, parts: source(game, skill).options } }
-  catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+/** `areas`: with where each part is drawn, to press it on the picture. */
+export function skillBoxParts(game: string, skill: SkillFile, areas = false): SkillBoxPartsResult {
+  try {
+    const found = source(game, skill), { options, front, sheet, scale, groundY } = found
+    if (!areas || options.source !== 'rig') return { ok: true, parts: options }
+    const pixels = partPixels(game, found)
+    return { ok: true, parts: { ...options, areas: Object.fromEntries(options.parts.map(({ id }) => [id, Array.from({ length: sheet.frameCount }, (_, frame) =>
+      scaledBox(bounds(pixels(frame, id === 'front-tips' ? front : [id], id === 'front-tips'), sheet.frameWidth, sheet.frameHeight, groundY), scale))])) } }
+  } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
 }
 
 function bounds(points: Point[], width: number, height: number, groundY?: number): CombatBox | null {
@@ -124,6 +130,35 @@ function bounds(points: Point[], width: number, height: number, groundY?: number
     throw new Error(`그림의 범위가 상자로 저장할 수 있는 크기(${MAX_BOX}px)를 넘습니다.`)
   }
   return box
+}
+
+/** Where a part of the rig is drawn in one frame. */
+function partPixels(game: string, { partRig, rig, sheet: { frameWidth: width, frameHeight: height } }: ReturnType<typeof source>) {
+  const tiles = new Map<string, z.infer<typeof tileInfo>>()
+  return function pixels(frame: number, ids: string[], attack: boolean): Point[] {
+    if (partRig) return partRig.frames[frame].parts.filter(({ id }) => ids.includes(id)).flatMap((part): Point[] => {
+      const { x, y, width, height } = (attack ? part.tipBox : undefined) ?? part.box
+      return [[x, y], [x + width - 1, y + height - 1]]
+    })
+    if (!rig) return []
+    return rig.poses[frame].parts.filter((p) => ids.includes(p.part)).flatMap(({ part, variant, pos }) => {
+      const key = part + '.' + variant
+      const tile = tiles.get(key) ?? json(game, join(rig.dir, 'parts', key + '.json'), tileInfo)
+      if (!tile) throw new Error(`${part} 부위의 그림을 읽지 못했습니다.`)
+      tiles.set(key, tile)
+      const visible: Point[] = []
+      for (const [y, row] of tile.rows.entries()) for (const [x, symbol] of [...row].entries()) {
+        if (rig.info.symbols[symbol] !== 'transparent' && symbol !== '.') visible.push([x, y])
+      }
+      const distance = ([x, y]: Point): number => (x - tile.ref[0]) ** 2 + (y - tile.ref[1]) ** 2
+      const end = visible.length && attack && /leg.*_lo$/.test(part)
+        ? visible.reduce((a, b) => distance(a) >= distance(b) ? a : b) : null
+      return (end ? visible.filter(([x, y]) => (x - end[0]) ** 2 + (y - end[1]) ** 2 <= 25) : visible)
+        .map(([x, y]): Point => [x + pos[0], y + pos[1]])
+        .filter(([x, y]) => x >= 0 && x < width && y >= 0 && y < height)
+        .map(([x, y]): Point => [rig.info.facing === 'left' ? width - 1 - x : x, y])
+    })
+  }
 }
 
 function framePixels(png: PNG, frame: number, width: number, height: number, compare?: number): Point[] {
@@ -166,37 +201,14 @@ export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }:
       const { skill: parsed, motion, scale } = registeredMotion(game, skill)
       return weaponBoxes(game, parsed, motion, attackPart.item, scale, motion.groundY)
     }
-    const { png, partRig, rig, front, options, sheet, scale, groundY } = source(game, skill)
+    const found = source(game, skill)
+    const { png, rig, front, options, sheet, scale, groundY } = found
     const { frameWidth: width, frameHeight: height, frameCount: count } = sheet
     const attackId = attackPart ?? options.attackPart
     const hurtId = hurtPart ?? options.hurtPart
     if (options.source === 'rig' && [attackId, hurtId].some((id) => !options.parts.some((p) => p.id === id))) throw new Error('동작에 있는 부위를 골라 주세요.')
     const raster = options.source === 'rig' ? null : PNG.sync.read(png)
-    const tiles = new Map<string, z.infer<typeof tileInfo>>()
-    function pixels(frame: number, ids: string[], attack: boolean): Point[] {
-      if (partRig) return partRig.frames[frame].parts.filter(({ id }) => ids.includes(id)).flatMap((part): Point[] => {
-        const { x, y, width, height } = (attack ? part.tipBox : undefined) ?? part.box
-        return [[x, y], [x + width - 1, y + height - 1]]
-      })
-      if (!rig) return []
-      return rig.poses[frame].parts.filter((p) => ids.includes(p.part)).flatMap(({ part, variant, pos }) => {
-        const key = part + '.' + variant
-        const tile = tiles.get(key) ?? json(game, join(rig.dir, 'parts', key + '.json'), tileInfo)
-        if (!tile) throw new Error(`${part} 부위의 그림을 읽지 못했습니다.`)
-        tiles.set(key, tile)
-        const visible: Point[] = []
-        for (const [y, row] of tile.rows.entries()) for (const [x, symbol] of [...row].entries()) {
-          if (rig.info.symbols[symbol] !== 'transparent' && symbol !== '.') visible.push([x, y])
-        }
-        const distance = ([x, y]: Point): number => (x - tile.ref[0]) ** 2 + (y - tile.ref[1]) ** 2
-        const end = visible.length && attack && /leg.*_lo$/.test(part)
-          ? visible.reduce((a, b) => distance(a) >= distance(b) ? a : b) : null
-        return (end ? visible.filter(([x, y]) => (x - end[0]) ** 2 + (y - end[1]) ** 2 <= 25) : visible)
-          .map(([x, y]): Point => [x + pos[0], y + pos[1]])
-          .filter(([x, y]) => x >= 0 && x < width && y >= 0 && y < height)
-          .map(([x, y]): Point => [rig.info.facing === 'left' ? width - 1 - x : x, y])
-      })
-    }
+    const pixels = partPixels(game, found)
     const frames = Array.from({ length: count }, (_, frame) => {
       const attack = bounds(raster ? framePixels(raster, frame, width, height, count === 1 ? undefined : frame === 0 ? 1 : frame - 1)
         : pixels(frame, attackId === 'front-tips' ? front : [attackId], true), width, height, groundY)

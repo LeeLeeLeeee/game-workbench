@@ -77,7 +77,9 @@ export function StageNumber({ text, value, label, className, plain, onValue }: {
   text: string; value: number; label: string; className?: string; plain?: boolean; onValue: (value: number) => void
 }) {
   const [typing, setTyping] = useState(false)
-  if (!typing) return <button type="button" className={`cs-num ${className ?? ''}`} data-plain={plain || undefined} aria-label={`${label} ${text}, 눌러서 숫자 치기`} onClick={() => setTyping(true)}>{text}</button>
+  /** Typed or given up by key: the keys go on from here, such as Escape in a pop. */
+  const byKey = useRef(false)
+  if (!typing) return <button type="button" autoFocus={byKey.current} className={`cs-num ${className ?? ''}`} data-plain={plain || undefined} aria-label={`${label} ${text}, 눌러서 숫자 치기`} onClick={() => { byKey.current = false; setTyping(true) }}>{text}</button>
   const finish = (raw: string): void => {
     setTyping(false)
     const next = Number.parseFloat(raw)
@@ -87,6 +89,8 @@ export function StageNumber({ text, value, label, className, plain, onValue }: {
     onPointerDown={(event) => event.stopPropagation()} onBlur={(event) => finish(event.target.value)}
     onKeyDown={(event) => {
       event.stopPropagation()
+      // Enter must not press the button that takes the focus.
+      if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); byKey.current = true }
       if (event.key === 'Enter') finish(event.currentTarget.value)
       if (event.key === 'Escape') setTyping(false)
     }} />

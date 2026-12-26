@@ -137,10 +137,15 @@ export interface StageViewProps {
     under?: (timeline: ReactNode, result: PreviewResult) => ReactNode
     /** S4: 스킬 화면이 그리는 끄는 타임라인. 주면 기본 타임라인 대신 이것을 그린다. */
     renderTimeline?: (context: StageTimelineContext) => ReactNode
+    /** 자유 실험: handles over the picture, in the stage box. */
+    over?: (context: StageOverContext) => ReactNode
     /** Registers this stage for Workbench MCP app control (Gym experiment review). */
     control?: StageTarget | null
   }
 }
+
+/** What handles over the picture are placed by. */
+export interface StageOverContext { input: SceneInput; scale: number; windows: PlayWindow[] }
 
 /** 바깥 타임라인이 무대와 같은 시계·커서를 쓰도록 넘기는 것. */
 export interface StageTimelineContext {
@@ -396,6 +401,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <canvas ref={canvasRef} role="img" aria-label={`공격자 ${aTitle}, 피격자 ${tTitle} 연출 미리보기`}
           data-contact-x={layout ? layout.contact.x * scale : undefined} data-world-width={layout?.width}
           style={layout ? { width: layout.width * scale, height: layout.height * scale } : { width: 0, height: 0 }} />
+        {ready && tl && layout && targetDurations && extras.over?.({ input: { tl, profile, layout, scene, seed, targetDurations }, scale, windows })}
         {extras.slot && <span className="fx-slot-mark" aria-label={`지금 보는 쪽 ${extras.slot}`}>{extras.slot}</span>}
         {stageTags && <span className="fx-miss-tag">{stageTags}</span>}
         {(!ready || cast.waiting) && <span className="fx-stage-wait" role="status">{(cast.waiting ?? '').endsWith('중…') || !cast.waiting ? <Spinner /> : null}{cast.waiting ?? '스프라이트 읽는 중…'}</span>}

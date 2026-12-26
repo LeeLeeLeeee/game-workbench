@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page, type Locator } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -77,6 +77,24 @@ const open = async (name: string): Promise<void> => {
 }
 const back = (): Promise<void> => closeAssetPictures(page)
 
+const amountOf = (screen: Locator): Locator => screen.getByRole('button', { name: /^떨기 폭 px/ })
+async function setAmount(screen: Locator, amount: number): Promise<void> {
+  await amountOf(screen).focus()
+  await page.keyboard.press('Enter')
+  await screen.getByRole('textbox', { name: '떨기 폭 px' }).fill(String(amount))
+  await page.keyboard.press('Enter')
+}
+async function pull(handle: Locator, dx: number, dy: number): Promise<void> {
+  const box = await handle.boundingBox()
+  if (!box) throw new Error('no handle')
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 3 })
+  await page.mouse.move(x + dx, y + dy, { steps: 3 })
+  await page.mouse.up()
+}
+
 test('a character motion keeps its own effects, saved as they change, and the pictures stay as they were', async ({}, testInfo) => {
   const before = { png: hash(join(chars, 'bat_cave/walk.png')), aseprite: hash(join(chars, 'bat_cave/walk.aseprite')) }
   await open('bat_cave')
@@ -93,8 +111,7 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem')).toHaveCount(1)
   await expect(side.getByRole('status')).toHaveText('저장됨')
   await expect(status).toContainText('이펙트 재질 없음 · 효과 1개 켬')
-  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('2')
-  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
+  await setAmount(screen, 2)
   await expect.poll(() => effectsFile('bat_cave').targets.walk?.[0]?.values.amount).toBe(2)
   await expect(list.getByRole('button', { name: /^walk/ })).toContainText('8컷 · 효과 1')
   // A pressed frame shows the effects at its start: frame 3 starts at 110 + 70 = 180ms, where a 2px shake at 4회/초 is at
@@ -111,12 +128,12 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await list.getByRole('button', { name: /^idle/ }).click()
   await expect(status).toContainText('효과 없음')
   await list.getByRole('button', { name: /^walk/ }).click()
-  await expect(side.getByRole('spinbutton', { name: '폭 값 (px)' })).toHaveValue('2')
+  await expect(amountOf(screen)).toHaveText('2px')
   expect(Object.keys(effectsFile('bat_cave').targets).sort()).toEqual(['attack', 'run', 'walk'])
 
-  // 빛 번짐 goes to the end and is picked; ↑ moves it first; off says 끔.
+  // 빛 번짐 goes to the end and is picked; the arrow key moves it first; off says 끔.
   await side.getByRole('button', { name: '빛 번짐', exact: true }).click()
-  await expect(side.getByRole('region', { name: '고른 효과' })).toContainText('고른 효과 · 빛 번짐')
+  await expect(screen.getByRole('button', { name: '번짐 3px', exact: true })).toBeVisible()
   // One 빛 번짐 per target; 떨기 can be added again.
   await expect(side.getByRole('button', { name: '빛 번짐', exact: true })).toBeDisabled()
   await expect(side.getByRole('button', { name: '떨기', exact: true })).toBeEnabled()
@@ -124,7 +141,7 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await expect(screen.getByText(/기준보다 밝은 픽셀 \d+개/)).toBeVisible()
   await expect(screen.locator('canvas[aria-label="효과 미리보기"]')).toHaveCount(2)
   await page.screenshot({ path: testInfo.outputPath('bat-walk-glow-1440.png') })
-  await side.getByRole('button', { name: '빛 번짐 위로' }).click()
+  await side.getByRole('listitem').filter({ hasText: '빛 번짐' }).getByRole('button', { name: /^빛 번짐 기준/ }).press('ArrowUp')
   await side.getByRole('checkbox', { name: '빛 번짐 켬' }).uncheck()
   await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem').first()).toContainText('끔 · 기준 70% · 3px')
   await expect.poll(() => effectsFile('bat_cave').targets.walk?.map((e) => `${e.kind}:${e.on}`)).toEqual(['glow:false', 'shake:true'])
@@ -176,6 +193,13 @@ test('a map adds fog and glow on its whole picture with its own clock; a prop co
   await side.getByRole('button', { name: '안개', exact: true }).click()
   await expect.poll(() => effectsFile('draft_cave_arena').targets['map-preview.png']?.[0]?.kind).toBe('fog')
   await expect(screen.getByText(/오른쪽으로 \d+px 흘러감/)).toBeVisible()
+  // Pulled past the middle it blows the other way; the bar beside the picture sets how thick it is.
+  const fog = () => effectsFile('draft_cave_arena').targets['map-preview.png']?.[0]?.values
+  await page.screenshot({ path: testInfo.outputPath('arena-fog-1440.png') })
+  await pull(screen.getByRole('button', { name: '오른쪽으로 2px/초 흐르기', exact: true }), -48, 0)
+  await expect.poll(fog).toMatchObject({ direction: 'left', speed: 10 })
+  await screen.getByRole('button', { name: '농도 35%', exact: true }).press('ArrowUp')
+  await expect.poll(fog).toMatchObject({ density: 36 })
   // The map starts without 원본 beside it; 비교 원본 adds it.
   const preview = screen.getByRole('region', { name: '방 미리보기' })
   await expect(preview.locator('figure')).toHaveCount(1)
@@ -258,8 +282,7 @@ test('F2: 이펙트 재질 만들기 follows the effects: none, made and the sam
   const made = readFileSync(join(out, 'effect.gdshader'), 'utf8')
   await page.screenshot({ path: testInfo.outputPath('idle-material-same-1440.png') })
 
-  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('3')
-  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
+  await setAmount(screen, 3)
   await expect(status).toContainText('이펙트 재질 갱신 필요')
   await expect(box).toContainText('갱신 필요')
 
@@ -293,7 +316,7 @@ test('F2: 이펙트 재질 만들기 follows the effects: none, made and the sam
   const fx = JSON.parse(readFileSync(join(chars, 'bat_cave/asset-effects.json'), 'utf8')) as { targets: Record<string, { values: Record<string, unknown> }[]> }
   fx.targets.idle[0].values.amount = 4
   writeFileSync(join(chars, 'bat_cave/asset-effects.json'), JSON.stringify(fx))
-  await expect(side.getByRole('spinbutton', { name: '폭 값 (px)' })).toHaveValue('4')
+  await expect(amountOf(screen)).toHaveText('4px')
   await expect(status).toContainText('이펙트 재질 갱신 필요')
   await make.click()
   await expect(status).toContainText('이펙트 재질 저장됨 · 현재 효과와 같음')
@@ -358,4 +381,33 @@ test('F1 re-review 2: a file change heard while a save failed is read, and a lat
   expect(saved().targets.walk.slice(0, 2).map(effect => effect.id)).toEqual(['fx-walk-glow', 'fx-walk-shake'])
   expect(saved().targets.attack[0].values.threshold).toBe(25)
   await back()
+})
+
+test('W232: an effect is pulled on its picture: the shake turns, the glow widens, a pixel sets its light, and rows are pulled into order', async () => {
+  await open('bat_cave')
+  const screen = page.getByRole('region', { name: '게임에 넣은 에셋' }), side = screen.getByRole('complementary', { name: '옆 패널' })
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ }).click()
+  await side.getByRole('button', { name: '떨기', exact: true }).click()
+  const idle = () => effectsFile('bat_cave').targets.idle ?? []
+  await expect.poll(() => idle()[0]?.values).toMatchObject({ axis: 'x', amount: 1, rate: 4 })
+  await pull(screen.getByRole('button', { name: /^좌우 \dpx 떨기$/ }), 0, 45)
+  await expect.poll(() => idle()[0]?.values).toMatchObject({ axis: 'y' })
+  await expect(screen.getByRole('button', { name: /^상하 [2-8]px 떨기$/ })).toBeVisible()
+  await pull(screen.getByRole('button', { name: '속도 4회/초', exact: true }), 0, -40)
+  await expect.poll(() => idle()[0]?.values).toMatchObject({ rate: 8 })
+
+  await side.getByRole('button', { name: '빛 번짐', exact: true }).click()
+  await pull(screen.getByRole('button', { name: '번짐 3px', exact: true }), 30, 0)
+  await expect.poll(() => Number((idle()[1]?.values as { radius: number } | undefined)?.radius)).toBeGreaterThan(3)
+  // Pressed on the picture, everything from that pixel's light glows.
+  const light = screen.locator('.ae-light'), box = (await light.boundingBox())!
+  await expect.poll(async () => { await page.mouse.move(box.x + box.width * (0.3 + Math.random() * 0.4), box.y + box.height * (0.4 + Math.random() * 0.4)); return light.locator('b').count() }).toBe(1)
+  const said = Number((await light.locator('b').innerText()).match(/(\d+)%/)![1])
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(() => idle()[1]?.values).toMatchObject({ threshold: said })
+
+  await pull(side.getByRole('button', { name: /^빛 번짐 기준/ }), 0, -40)
+  await expect.poll(() => idle().map(({ kind }) => kind)).toEqual(['glow', 'shake'])
 })

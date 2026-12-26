@@ -6,8 +6,8 @@ import { NewRoomForm } from '../../src/renderer/assets/maker/RoomEditor'
 it('starts with the source room’s width and height', () => {
   const props = { gameId: 'g', source: 'cave', sourceSize: [24, 12] as [number, number], perimeterWalls: 3, waitForSource: async () => {}, onCreated: () => {}, onCancel: () => {} }
   const form = renderToStaticMarkup(createElement(NewRoomForm, props))
-  expect(form).toMatch(/가로 칸 수 <input[^>]+value="24"/)
-  expect(form).toMatch(/세로 칸 수 <input[^>]+value="12"/)
+  expect(form).toMatch(/가로 칸 수 24칸/)
+  expect(form).toMatch(/세로 칸 수 12칸/)
 })
 
 it('turns off copying the edge walls of a room without any, with the reason (W93 #10)', () => {

@@ -33,13 +33,6 @@
 .ae-gap { flex: 1; }
 .ae-save { color: var(--fog); font-size: 12px; white-space: nowrap; }
 
-.ae-field { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.ae-label { width: 64px; flex: none; white-space: nowrap; }
-.ae-field input[type='range'] { flex: 1; min-width: 0; accent-color: var(--white); }
-.ae-field input[type='range']:disabled { opacity: .35; }
-.ae-unit { width: 30px; flex: none; color: var(--fog); font-size: 12px; white-space: nowrap; }
-.ae-color { width: 40px; height: 26px; padding: 0 2px; border: 1px solid var(--iron); border-radius: 8px; background: transparent; }
-
 /* The effect picture takes the frame's box; the canvas, larger by what the effects draw past the frame, sits centred on it. */
 .ae-picture { position: relative; display: block; flex: none; }
 .ae-picture-canvas { position: absolute; display: block; }
@@ -54,3 +47,26 @@
 
 /* The 알림 칸 on the effects tab: a long path (a file system error) wraps instead of scrolling the box sideways. */
 .ae-notice { overflow-wrap: anywhere; }
+
+/* ── The picked effect, pulled on its picture ── */
+.ae-pick[data-order] { cursor: grab; touch-action: none; }
+.ae-lines { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: #ffd166; stroke-width: 2; filter: drop-shadow(0 0 1px #000); }
+.ae-lines circle { stroke-dasharray: 5 4; }
+.ae-knob { position: absolute; z-index: 5; width: 0; height: 0; }
+.ae-knob .ss-knob, .ae-bar .ss-knob { touch-action: none; }
+.ae-said { position: absolute; left: 14px; top: -11px; display: flex; align-items: center; padding-left: 7px; border-radius: 5px; background: #000b; color: var(--white); font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; }
+.ae-knob:is(:hover, :focus-within, :active) { z-index: 6; }
+.ae-knob:is(:hover, :focus-within, :active) .ae-said { opacity: 1; pointer-events: auto; }
+.ae-said .cs-num { border: 0; background: none; color: inherit; }
+.ae-bars { position: absolute; left: calc(100% + 12px); top: 50%; display: flex; align-items: flex-start; gap: 4px; transform: translateY(-50%); }
+.ae-bar { display: grid; justify-items: center; gap: 2px; width: 36px; color: var(--fog); font-size: 11px; white-space: nowrap; }
+.ae-bar-line { position: relative; width: 4px; margin: 12px 0; border-radius: 2px; background: var(--iron); }
+.ae-bar-line i { position: absolute; left: 0; bottom: 0; width: 4px; border-radius: 2px; background: #ffd166; }
+.ae-bar .ss-knob { cursor: ns-resize; }
+.ae-bar .cs-num { padding: 0 2px; color: var(--white); }
+.ae-tint { display: grid; justify-items: center; gap: 4px; width: 36px; padding-top: 12px; color: var(--fog); font-size: 11px; cursor: pointer; }
+.ae-tint input { width: 28px; height: 28px; padding: 0; border: 1px solid var(--iron); border-radius: 8px; background: transparent; cursor: pointer; }
+.ae-light { position: absolute; z-index: 2; }
+.ae-light[data-on] { cursor: crosshair; }
+.ae-light > span { position: absolute; outline: 2px solid #ffd166; pointer-events: none; }
+.ae-light b { position: absolute; left: 50%; bottom: calc(100% + 6px); padding: 0 7px; border-radius: 5px; background: #000d; color: var(--white); font-size: 12px; font-weight: 400; line-height: 22px; white-space: nowrap; transform: translateX(-50%); }

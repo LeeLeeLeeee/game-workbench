@@ -37,6 +37,7 @@ import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
 import { atStageEnd, edgeBox, keptCells, pulledCells, pullRoom, RoomEdgePullNote, RoomEdges, type EdgePull } from './RoomEdgePull'
+import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
@@ -176,7 +177,7 @@ export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWa
   const autoName = assetId(displayName) || source
   const name = typedName ?? (usedIds.has(autoName.toLowerCase()) ? suggestId(autoName, usedIds) : autoName)
   const id = useId()
-  const [size, setSize] = useState<[string, string]>(() => [String(sourceSize[0]), String(sourceSize[1])])
+  const [size, setSize] = useState<Point>([...sourceSize])
   const [busy, setBusy] = useState<'waiting' | 'creating' | null>(null)
   const cancelled = useRef(false)
   useEffect(() => {
@@ -199,7 +200,7 @@ export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWa
       await waitForSource()
       if (cancelled.current) return
       setBusy('creating')
-      const result = await window.wb.makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])], displayName, copyPerimeter && perimeterWalls > 0)
+      const result = await window.wb.makerRoomCreate(gameId, source, name, size, displayName, copyPerimeter && perimeterWalls > 0)
       if (result.ok) onCreated(name)
       else setProblem(result.message ?? '방 만들기 실패')
     } catch (error) { setProblem(errorText(error)) }
@@ -231,8 +232,7 @@ export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWa
             onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
           <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small></>}
       </div>
-      <label>가로 칸 수 <input required type="number" min={8} max={128} value={size[0]} onChange={(event) => setSize([event.target.value, size[1]])} /></label>
-      <label>세로 칸 수 <input required type="number" min={8} max={128} value={size[1]} onChange={(event) => setSize([size[0], event.target.value])} /></label>
+      <RoomSizeGrid size={size} onSize={(next) => setSize(next)} />
       <Button type="submit" variant="primary" disabled={!!busy}>새 방 만들기</Button>
       <Button onClick={cancel} disabled={busy === 'creating'}>취소</Button>
       {problem && <span role="alert">{problem}</span>}

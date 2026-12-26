@@ -1,11 +1,10 @@
-// 스킬 경로 안내선 (SkillPathLink)이 쓰는 경로 판 읽기와 놓는 자리 입력. 경로는 aixel에서 그립니다;
+// 스킬 경로 안내선 (SkillPathLink)이 쓰는 경로 판 읽기. 경로는 aixel에서 그립니다;
 // game-workbench는 저장된 경로 판을 읽어 스킬 무대에 놓기만 합니다.
-import { useEffect, useId, useState } from 'react'
-import { pathGameView, pathScale, type PathListing, type PathPlacement, type PathRevision, type PathView } from '../../../shared/paths'
+import { useEffect, useState } from 'react'
+import { pathGameView, type PathListing, type PathView } from '../../../shared/paths'
 import type { SpriteSheet } from '../../../shared/types'
 import { decodeImage } from '../../gym/playDraw'
 import { errorText } from '../../input'
-import './pathGuide.css'
 
 /** 경로를 그리는 곳 안내: 이 앱에서는 경로를 그리지 않습니다. */
 export const PATH_IN_AIXEL = 'aixel에서 보낸 무기 끝 경로와 투사체 경로를 고릅니다.'
@@ -109,27 +108,4 @@ export function usePathPose(gameId: string, character: string) {
     return () => { active = false }
   }, [gameId, character, key])
   return loaded?.key === key ? loaded.pose : undefined
-}
-
-export function PathPlacementFields({ path, placement, measuredHeightPx, heightHelp, onChange }: {
-  path: PathRevision; placement: PathPlacement; measuredHeightPx?: number; heightHelp?: string
-  onChange: (placement: PathPlacement) => void
-}) {
-  const targetHeightPx = placement.targetHeightPx ?? measuredHeightPx
-  const heightHelpId = useId()
-  return <>
-    <div className="path-fields">
-      <label>대상 키 (px)<input type="number" min="1" max="4096" value={targetHeightPx ?? ''} aria-describedby={heightHelp ? heightHelpId : undefined} onChange={(e) =>
-        onChange({ ...placement, targetHeightPx: e.target.value ? Number(e.target.value) : undefined })} /></label>
-      <label>추가 배율<input type="number" min="0.01" max="16" step="0.01" value={placement.scale} onChange={(e) =>
-        onChange({ ...placement, scale: Number(e.target.value) })} /></label>
-      <label>위치 x (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetX} onChange={(e) =>
-        onChange({ ...placement, offsetX: Number(e.target.value) })} /></label>
-      <label>위치 y (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetY} onChange={(e) =>
-        onChange({ ...placement, offsetY: Number(e.target.value) })} /></label>
-    </div>
-    {heightHelp
-      ? <p className="caption" id={heightHelpId} role="status">{heightHelp}</p>
-      : <p className="caption">원본 키 {path.backdrop.heightPx ? path.backdrop.heightPx + 'px' : '없음'} · 적용 배율 {pathScale(path, { ...placement, targetHeightPx }).toFixed(2)}배</p>}
-  </>
 }

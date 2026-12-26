@@ -7,6 +7,7 @@ import { useMinutesSince } from '../../ui/useAgentRun'
 import { SoundWave, soundWarnings, useSoundDrop } from './SoundParts'
 import { addTakes, changeMaking, dropTakes, generateTakes, useSoundMaking, type Take } from './soundMaking'
 import { MAX_SECONDS, MAX_TAKES, SOUND_KINDS, soundRequestProblem, soundRequestText, withKind, type SoundRequest } from '../../../shared/soundRequest'
+import { arrowKeys, drag, StageNumber } from '../character/pointer'
 import { SoundAudio } from './useSoundAudio'
 import './sound-parts.css'
 import './sound-maker.css'
@@ -31,6 +32,27 @@ function useTakeAudio(takes: readonly Take[]): SoundAudio {
     })
   }, [audio, takes])
   return audio
+}
+
+const LEAST_SECONDS = 0.1
+/** A click and a song share the bar, so it grows by times, not by seconds. */
+const along = (seconds: number): number => Math.log(seconds / LEAST_SECONDS) / Math.log(MAX_SECONDS / LEAST_SECONDS)
+const tidy = (seconds: number): number => Math.max(LEAST_SECONDS, Math.min(MAX_SECONDS, seconds < 10 ? Math.round(seconds * 10) / 10 : Math.round(seconds)))
+
+/** How long the sound is: the bar's end is pulled, or the number typed. */
+function SoundLength({ seconds, disabled, onSeconds }: { seconds: number; disabled: boolean; onSeconds: (seconds: number) => void }) {
+  const [pulled, setPulled] = useState<number | null>(null)
+  const shown = pulled ?? seconds, at = `${Math.max(0, Math.min(1, along(shown))) * 100}%`
+  return <fieldset className="snd-length" disabled={disabled}><legend>길이</legend>
+    <div className="snd-length-bar"><i style={{ width: at }} />
+      {[1, 10, 60].map((mark) => <small key={mark} style={{ left: `${along(mark) * 100}%` }}>{mark}초</small>)}
+      <button type="button" className="ss-knob" style={{ left: at, top: '50%' }} title="좌우로 끌기" aria-label={`길이 ${shown}초`} onPointerDown={(event) => {
+        const width = event.currentTarget.parentElement?.offsetWidth ?? 1
+        let next = seconds
+        drag(event, { move: (dx) => { next = tidy(LEAST_SECONDS * (MAX_SECONDS / LEAST_SECONDS) ** Math.max(0, Math.min(1, along(seconds) + dx / width))); setPulled(next) }, end: (_at, cancelled) => { setPulled(null); if (!cancelled && next !== seconds) onSeconds(next) } })
+      }} onKeyDown={arrowKeys((dx, dy) => onSeconds(tidy(seconds + (dx || -dy) * (seconds < 10 ? 0.1 : 1))))} /></div>
+    <StageNumber text={`${shown}초`} value={seconds} label="길이 초" onValue={(value) => onSeconds(Math.max(LEAST_SECONDS, Math.min(MAX_SECONDS, Math.round(value * 10) / 10)))} />
+  </fieldset>
 }
 
 /** 「소리 만들기」 in the 화면 머리, which also says what goes on while its window is closed. */
@@ -114,10 +136,11 @@ export function SoundMaker({ gameId, onClose, onRegistered }: { gameId: string; 
         <textarea className="input" disabled={making} rows={3} maxLength={1000} placeholder={`예: ${kind.example}`} value={request.description} onChange={(event) => setRequest({ ...request, description: event.target.value })} />
       </label>
       <div className="snd-make-row">
-        <label className="snd-make-field">길이(초)<input className="input" type="number" disabled={making} min={0.1} max={MAX_SECONDS} step={0.1} value={request.seconds} onChange={(event) => setRequest({ ...request, seconds: event.target.value })} /></label>
-        <label className="snd-make-field">개수<select className="input" disabled={making} value={request.takes} onChange={(event) => setRequest({ ...request, takes: Number(event.target.value) })}>
-          {Array.from({ length: MAX_TAKES }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count}개</option>)}
-        </select></label>
+        <SoundLength seconds={Number(request.seconds) || LEAST_SECONDS} disabled={making} onSeconds={(seconds) => setRequest({ ...request, seconds: String(seconds) })} />
+        <div className="snd-make-field">개수<div role="group" aria-label="개수" className="snd-takes">
+          {Array.from({ length: MAX_TAKES }, (_, index) => index + 1).map((count) => <button key={count} type="button" disabled={making} data-on={count <= request.takes || undefined} aria-pressed={count === request.takes}
+            aria-label={`${count}개`} title={`${count}개 만들기`} onClick={() => setRequest({ ...request, takes: count })}>{count === request.takes && count}</button>)}
+        </div></div>
       </div>
       <div className="snd-make-row">
         <Button disabled={making || problem !== null} disabledReason={making ? null : problem} icon={making ? <Spinner /> : undefined} onClick={() => void generateTakes(gameId)}>{making ? '만드는 중' : 'Codex로 생성'}</Button>

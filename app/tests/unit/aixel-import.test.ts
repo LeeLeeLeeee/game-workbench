@@ -336,6 +336,8 @@ it('installs part positions with their sheet and uses them in proposals until th
   expect(skillBoxParts(game, skill)).toMatchObject({ ok: true, parts: {
     source: 'rig', attackPart: 'hand_near', hurtPart: 'torso', parts: [{ id: 'hand_near', label: '가까운 손' }, { id: 'torso', label: '몸통' }]
   } })
+  // Where each part is drawn, for pressing it on the picture.
+  expect(skillBoxParts(game, skill, true)).toMatchObject({ ok: true, parts: { areas: { torso: [{ x: -8, y: -26, width: 16, height: 10 }] } } })
   expect(proposeSkillBoxes(game, { skill })).toEqual({ ok: true, frames: [{ frame: 0,
     attack: { x: 4, y: -37, width: 9, height: 5, groundY: 57 }, hurt: { x: -8, y: -26, width: 16, height: 10, groundY: 57 }, ground: { frame: 0, x: 9, y: 0 }
   }] })

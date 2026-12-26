@@ -2,31 +2,14 @@
 
 .pa-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .pa-row .input { min-width: 0; }
-.pa-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.pa-phases { display: flex; flex-direction: column; gap: 6px; }
-.pa-phases .xp-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; }
-.pa-ref-body select.input, .pa-phases select.input { font-size: 12px; padding: 0 24px 0 8px; background-position: right 6px center; }
 .pa-seed { display: inline-flex; align-items: center; gap: 6px; color: var(--pearl); font-size: 12px; }
-.pa-quad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: end; }
-.pa-trio .fx-num, .pa-quad .fx-num { width: 100%; }
 .xp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .xp-field .input { width: 100%; }
-
-.pa-box { margin: 0; padding: 8px; border: 1px solid var(--charcoal); border-radius: 8px; }
 .pa-stage { display: flex; justify-content: center; padding: 8px 0; border: 1px solid var(--graphite); border-radius: 10px; background: #05070a; overflow: hidden; }
 .pa-stage canvas { display: block; image-rendering: pixelated; }
 .pa-transport { border: 1px solid var(--graphite); border-radius: 10px; background: var(--charcoal); }
 .pa-time { flex: 1 1 160px; min-width: 120px; accent-color: var(--white); }
 .pa-preview-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.pa-ref { min-width: 200px; }
-
-.pa-refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.pa-ref { border: 1px solid var(--graphite); border-radius: 8px; }
-.pa-ref.open { border-color: var(--iron); }
-.pa-ref-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 6px 8px; border: 0; background: none; color: var(--white); text-align: left; cursor: pointer; }
-.pa-ref-head b { font-size: 13px; font-weight: 500; }
-.pa-ref-body { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
-.pa-flip { align-self: end; height: 28px; }
 .al-thumb-dark { background: #0b0f15; }
 
 /* S5 스킬 표(스킬·이펙트 목록의 '목록' 보기). 줄 높이 40px 고정, 입력칸 열만 입력칸 모양, 계산 열은 글자. 색으로 상태를 말하지 않음. */
@@ -57,15 +40,3 @@
 .st-mono { word-spacing: 2px; }
 .st-problem { color: var(--white); }
 .st-foot { min-height: 18px; margin: 0; color: var(--white); }
-
-.pa-effect-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.pa-effect-picker .pa-row { flex: 1 1 160px; }
-.pa-effect-picker-preview { display: grid; flex: 0 0 58px; height: 58px; }
-.pa-effect-stage { position: relative; height: 158px; background: var(--midnight); border: 1px solid var(--graphite); border-radius: 6px; }
-.pa-effect-track { position: absolute; inset: 31px; }
-.pa-effect-anchor { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; transform: translate(-50%, -50%); }
-.pa-effect-anchor::before, .pa-effect-anchor::after { content: ''; position: absolute; background: var(--fog); }
-.pa-effect-anchor::before { inset: 5px 0 6px; }
-.pa-effect-anchor::after { inset: 0 5px 0 6px; }
-.pa-effect-handle { position: absolute; display: grid; padding: 0; transform: translate(-50%, -50%); border: 1px dashed var(--fog); border-radius: 4px; background: transparent; cursor: grab; touch-action: none; }
-.pa-effect-handle:active { cursor: grabbing; }

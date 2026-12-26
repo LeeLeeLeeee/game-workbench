@@ -1,6 +1,6 @@
 import { findMotionFor, idleMotion } from '../../shared/motionUse'
 import type { EffectProfile, LabDraft } from '../../shared/lab'
-import { rng } from '../../shared/playAssets'
+import { rng, type SkillEffect } from '../../shared/playAssets'
 /**
  * 연출 실험 model: an app-side preview of one attack between two registered sprites.
  * Pure (no DOM): time line with hit-stop, preview stage layout, seeded effects and saved lab state.
@@ -32,12 +32,14 @@ export interface ParamSpec {
   toggle?: ToggleKey
 }
 
-export const GROUPS: { id: GroupId; label: string }[] = [
-  { id: 'hit', label: '타격' },
-  { id: 'fx', label: '이펙트' },
-  { id: 'screen', label: '화면' },
-  { id: 'sound', label: '소리' }
-]
+/** What 자유 실험 shows while something is being pulled, and keeps when it is let go. */
+export interface LabEdit { values?: Partial<EffectProfile>; refs?: SkillEffect[]; hit?: number }
+export const specOf = (key: ParamSpec['key']): ParamSpec => PARAMS.find((spec) => spec.key === key) ?? PARAMS[0]
+/** Within its limits, on its step. */
+export const fitValue = (key: ParamSpec['key'], value: number, step = 1): number => {
+  const { min, max } = specOf(key)
+  return Math.max(min, Math.min(max, Math.round(value / step) * step))
+}
 
 // Legacy keys keep step 1 and the old limits so saved values survive unchanged.
 export const PARAMS: ParamSpec[] = [
@@ -68,11 +70,6 @@ export const DEFAULT_B: EffectProfile = PRESETS[1].profile
 
 export function formatValue(spec: ParamSpec, value: number): string {
   return `${spec.key === 'soundOffset' && value > 0 ? '+' : ''}${value}${spec.unit}`
-}
-
-export function profileSummary(profile: EffectProfile, group: GroupId): string {
-  return PARAMS.filter((spec) => spec.group === group)
-    .map((spec) => spec.toggle && !profile[spec.toggle] ? `${spec.short} 끔` : `${spec.short} ${formatValue(spec, profile[spec.key])}`).join(', ')
 }
 
 /** Keys whose value differs between A and B (a switched-off effect differs from a switched-on one). */

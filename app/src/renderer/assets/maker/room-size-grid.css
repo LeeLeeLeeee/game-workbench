@@ -1,0 +1,16 @@
+/* 방 크기: the grid whose right and bottom edges are pulled. */
+.room-size { display: grid; gap: 4px; width: max-content; max-width: 100%; }
+.room-size-box { overflow: visible; padding: 0 14px 14px 0; }
+.room-size-grid { position: relative; border: 1px solid var(--fog); box-sizing: border-box; background-color: var(--graphite); background-image: linear-gradient(to right, #fff2 1px, transparent 1px), linear-gradient(to bottom, #fff2 1px, transparent 1px); }
+.room-size-grid[data-fine] { background-image: none; }
+.room-size-grid > i { position: absolute; box-sizing: border-box; border: 1px dashed #ffd166; pointer-events: none; }
+.room-size-edge { position: absolute; padding: 0; border: 0; background: none; touch-action: none; }
+.room-size-edge::before { content: ''; position: absolute; border-radius: 3px; background: var(--white); }
+.room-size-edge[data-edge='cols'] { right: -9px; top: 0; bottom: 9px; width: 18px; cursor: ew-resize; }
+.room-size-edge[data-edge='cols']::before { left: 7px; top: calc(50% - 9px); width: 4px; height: 18px; }
+.room-size-edge[data-edge='rows'] { left: 0; right: 9px; bottom: -9px; height: 18px; cursor: ns-resize; }
+.room-size-edge[data-edge='rows']::before { left: calc(50% - 9px); top: 7px; width: 18px; height: 4px; }
+.room-size-edge[data-edge='both'] { right: -11px; bottom: -11px; width: 22px; height: 22px; cursor: nwse-resize; }
+.room-size-edge[data-edge='both']::before { inset: 5px; border: 2px solid #000; border-radius: 50%; }
+.room-size-edge:is(:hover, :focus-visible)::before { background: var(--pick, #ffd166); }
+.room-size > p { display: flex; align-items: center; gap: 4px; margin: 0; }

@@ -30,6 +30,8 @@ export function setDelivery(skill: SkillFile, patch: Partial<Omit<Delivery, 'kin
   // The patch only names what this way of attacking has, which TypeScript cannot follow through the union.
   return combat.delivery ? { ...skill, combat: { ...combat, delivery: { ...combat.delivery, ...patch } as Delivery } } : skill
 }
+/** An undecided skill is shown striking until a way of attacking is chosen. */
+export const playable = (skill: SkillFile): SkillFile => deliveryOf(skill) ? skill : { ...skill, combat: { ...DEFAULT_COMBAT, ...skill.combat, delivery: { kind: 'melee' } } }
 const setAddition = (skill: SkillFile, key: 'warn' | 'safe' | 'guard' | 'trail' | 'shots' | 'aim' | 'shotHeight', value: unknown): SkillFile => {
   const { [key]: _old, ...rest } = combatOf(skill)
   return { ...skill, combat: value === undefined ? rest : { ...rest, [key]: value } }

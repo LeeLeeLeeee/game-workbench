@@ -1,3 +1,4 @@
+import { typeNumber } from './type-number'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { PNG } from 'pngjs'
@@ -209,8 +210,8 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
     await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('m7b_doodle')
     await form.getByRole('textbox', { name: '설명', exact: true }).fill('바위 옆에 출입구가 있는 작은 방')
     await form.getByRole('button', { name: '세부 설정', exact: true }).click()
-    await form.getByLabel('가로 칸', { exact: true }).fill('16')
-    await form.getByLabel('세로 칸', { exact: true }).fill('12')
+    await typeNumber(form, '가로 칸 수', 16)
+    await typeNumber(form, '세로 칸 수', 12)
     await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
     const drawing = form.getByLabel('방 배치 낙서 캔버스', { exact: true })
     await form.getByRole('button', { name: '벽', exact: true }).click()
@@ -467,10 +468,10 @@ test.describe('방 구성과 배치', () => {
     await expect.poll(() => JSON.parse(readFileSync(join(game, 'art/make/_game.json'), 'utf8'))).toMatchObject({ tileSize: 16, view: 'quarter' })
     await form.getByRole('button', { name: '자세히 정하기 접기', exact: true }).click()
     await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
-    await form.getByLabel('가로 칸', { exact: true }).fill('7')
-    await expect(form.getByText('방 크기 확인 필요', { exact: true })).toBeVisible()
-    await form.getByLabel('가로 칸', { exact: true }).fill('8')
-    await form.getByLabel('세로 칸', { exact: true }).fill('10')
+    // A room is at least 8 wide: a smaller number becomes 8.
+    await typeNumber(form, '가로 칸 수', 7)
+    await expect(form.getByRole('button', { name: /^가로 칸 수 8칸/ })).toBeVisible()
+    await typeNumber(form, '세로 칸 수', 10)
     const guide = form.getByRole('img', { name: '방 칸 구성', exact: true })
     await expect(guide.locator('path')).toHaveCount(80)
     await expect(guide).toHaveAttribute('viewBox', '0 0 144 72')
@@ -486,8 +487,8 @@ test.describe('방 구성과 배치', () => {
     setGamePalette(game)
     const { dir, form, roomTab } = await openForm(game, page, 'large_colour_map')
     await form.getByRole('button', { name: '세부 설정', exact: true }).click()
-    await form.getByLabel('가로 칸', { exact: true }).fill('128')
-    await form.getByLabel('세로 칸', { exact: true }).fill('96')
+    await typeNumber(form, '가로 칸 수', 128)
+    await typeNumber(form, '세로 칸 수', 96)
     await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
     await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
     const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as MapSpecFile
@@ -515,10 +516,10 @@ test.describe('방 구성과 배치', () => {
     await expect(result.getByText('바닥 전체 · 색 블록', { exact: true })).toBeVisible()
     await expect(result.getByText(/이어 줄 타일셋 없음/)).toHaveCount(0)
     await result.getByRole('button', { name: '칸과 소품 편집', exact: true }).click()
-    const terrain = result.getByLabel('칠할 지형', { exact: true })
-    await expect(terrain.locator('option')).toHaveText(['색 1', '색 2'])
-    await terrain.selectOption('color:#805030')
-    await expect(result.locator('.mk-map-swatch')).toHaveCSS('background-color', 'rgb(128, 80, 48)')
+    const terrain = result.getByRole('group', { name: '칠할 지형', exact: true })
+    await expect(terrain.getByRole('button')).toHaveText(['색 1', '색 2'])
+    await terrain.getByRole('button', { name: '색 2' }).click()
+    await expect(terrain.locator('[aria-pressed="true"] .room-swatch')).toHaveCSS('background-color', 'rgb(128, 80, 48)')
     await page.locator('.view-bar').getByRole('group', { name: '방 배율', exact: true }).getByRole('button', { name: '4배', exact: true }).click()
     const mapStage = result.locator('.mk-map-stage')
     const overflow = await mapStage.evaluate((el) => {

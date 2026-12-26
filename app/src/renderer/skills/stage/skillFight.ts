@@ -1,7 +1,8 @@
+import { laneFight } from '../../../shared/combat'
 import { createArena, deliveryOf, simulateArena, type ArenaRules, type ArenaScene, type ArenaState, type CombatEvent } from '../../../shared/arena'
 import { activeHurtboxes, damageForGroup, singleCast } from '../../../shared/arenaCombat'
 import { attackBoxes, castLead, castLength, shotsOf } from '../../../shared/play/combatPrimitives'
-import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatView, type SkillFile } from '../../../shared/play/types'
+import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatBox, type CombatScene, type CombatView, type SkillFile } from '../../../shared/play/types'
 import { cutStarts, muzzleOf, setAim } from '../../../shared/skillStage'
 import type { PreviewResult } from '../../../shared/skillFeedback'
 import { STATUS_END_MS, type SkillStatus } from '../../../shared/status/status'
@@ -87,6 +88,22 @@ export function mouseOf(skill: SkillFile, view: CombatView, gap: number, enemy: 
   return pointer ?? { x: gap, y: view === 'side' ? muzzleOf(skill).y : 0 }
 }
 
+/** 한 번 맞히기's lane: everyone stands where the scene says, and it is judged as Godot's check and the replays judge it. */
+export interface Lane { scene: CombatScene; obstacle: CombatBox | null }
+
+export function runLane(skill: SkillFile, durations: number[], rules: ArenaRules, { scene, obstacle }: Lane): Fight {
+  const run = laneFight(skill, scene, durations, obstacle, 1, rules)
+  if (!run) throw new Error('A lane needs a way of attacking')
+  return fightOf(run.states, run.length, scene.targetHp, run.lane)
+}
+
+function fightOf(states: ArenaState[], length: number, maxHp: number, scene: ArenaScene): Fight {
+  const last = states[states.length - 1], events = last.eventsV2 ?? []
+  const touch = events.find(({ kind }) => kind === 'hit' || kind === 'block')
+  const outcome = !touch ? 'miss' : touch.kind === 'block' ? 'block' : events.some(({ kind }) => kind === 'kill') ? 'kill' : 'hit'
+  return { states, length, events, frames: last.frameEntries ?? [], outcome, hitAt: touch ? stateAt(states, touch.time).clock ?? null : null, maxHp, scene }
+}
+
 export function runFight({ skill: given, durations, view, rules, gap, result, enemy, pointer, status = null, stopLimited = false }: {
   skill: SkillFile; durations: number[]; view: CombatView; rules: ArenaRules
   gap: number; result: PreviewResult
@@ -124,10 +141,7 @@ export function runFight({ skill: given, durations, view, rules, gap, result, en
     length = Math.min(MOST_MS, lastHit.time + status.ms + STATUS_END_MS)
     states = run(length)
   }
-  const last = states[states.length - 1], events = last.eventsV2 ?? []
-  const touch = events.find(({ kind }) => kind === 'hit' || kind === 'block')
-  const outcome = !touch ? 'miss' : touch.kind === 'block' ? 'block' : events.some(({ kind }) => kind === 'kill') ? 'kill' : 'hit'
-  return { states, length, events, frames: last.frameEntries ?? [], outcome, hitAt: touch ? stateAt(states, touch.time).clock ?? null : null, maxHp, scene: sceneOf(length) }
+  return fightOf(states, length, maxHp, sceneOf(length))
 }
 
 /** What a shot that reaches the attacker at this moment of the cast does. */

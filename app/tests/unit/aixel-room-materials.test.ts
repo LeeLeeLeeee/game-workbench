@@ -88,7 +88,7 @@ it('detects a reimported standalone material alongside tileset and wall changes'
   const bundle = publishTileBundle(library, 'material', 1, materialFiles())
   const name = basename(importAixelBundle(bundle, game).dir)
   const store = createMakeStore(game)
-  expect(listRegisteredRoomMaterials(game, store)).toContainEqual({ name, displayName: '돌바닥', tileSize: 16 })
+  expect(listRegisteredRoomMaterials(game, store)).toContainEqual({ name, displayName: '돌바닥', tileSize: 16, image: expect.stringMatching(/^data:image\/png/) })
   const withMaterial = {
     ...map, terrains: map.terrains.map(terrain => terrain.id === stoneId ? { ...terrain, material: name } : terrain)
   }

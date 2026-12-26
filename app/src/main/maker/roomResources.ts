@@ -28,6 +28,7 @@ import { isItemAnimation } from '../../shared/maker/itemAnimation'
 import { registeredAsset, registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
+import { pngThumbnail } from '../infra/pngThumb'
 import { resolveInside } from '../infra/pathGuard'
 import { listMapAssets } from './mapAssetSources'
 import type { RegisteredMapMaterialReader } from './ports'
@@ -71,7 +72,9 @@ export function listRegisteredRoomMaterials(game: string, store: RegisteredMapMa
     try {
       const bytes = store.readRegisteredMapMaterial(name, 'material.json')
       const settings = bytes && roomMaterialSettings(JSON.parse(bytes.toString('utf8')))
-      return settings ? [{ name, displayName: title, tileSize: settings.tileSize }] : []
+      if (!settings) return []
+      const { tileSize } = settings, picture = store.readRegisteredMapMaterial(name, 'tiles.png')
+      return [{ name, displayName: title, tileSize, ...(picture ? { image: pngThumbnail(PNG.sync.read(picture), tileSize, tileSize).image } : {}) }]
     } catch {
       return []
     }

@@ -825,8 +825,14 @@
   margin: 0;
   min-width: 0;
 }
-.mk-room-boundary-controls label { display: inline-flex; align-items: center; gap: 4px; }
-.mk-room-boundary-controls input { width: 64px; }
+.mk-room-boundary-knobs { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.mk-room-boundary-knobs > span { position: absolute; width: 0; height: 0; }
+.mk-room-boundary-knobs :is(button, input) { pointer-events: auto; touch-action: none; }
+.mk-room-boundary-knobs b { position: absolute; left: 0; top: 12px; display: flex; align-items: center; padding-left: 7px; border-radius: 5px; background: #000c; color: var(--white); font-size: 12px; font-weight: 400; white-space: nowrap; transform: translateX(-50%); opacity: 0; }
+.mk-room-boundary-knobs > span:is(:hover, :focus-within, :active) { z-index: 9; }
+.mk-room-boundary-knobs > span:is(:hover, :focus-within, :active) b { opacity: 1; }
+.mk-room-boundary-knobs > span:not(:hover, :focus-within, :active) b * { pointer-events: none; }
+.mk-room-boundary-knobs .cs-num { background: none; color: inherit; }
 
 .mk-diagnostic {
   display: grid;

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { Point } from '../../../../shared/maker/projection'
 import { Button } from '../../../ui'
+import { arrowKeys, drag, StageNumber } from '../../character/pointer'
 import { dataUrlSha256 } from '../mapBackdrop'
 
 type Box = [number, number, number, number]
@@ -28,7 +29,6 @@ export function RoomBoundary({ gameId, char, src, size, display, save, onClose }
     })
     return () => { active = false }
   }, [gameId, char])
-  const drag = useRef<{ x: number; y: number; box: Box } | null>(null)
   const [x, y, w, h] = box
 
   function adjust(x: number, y: number, width: number, height: number) {
@@ -37,13 +37,21 @@ export function RoomBoundary({ gameId, char, src, size, display, save, onClose }
     setBox([Math.max(0, Math.min(size[0] - w, Math.round(x))), Math.max(0, Math.min(size[1] - h, Math.round(y))), w, h])
     setProblem('')
   }
-  function move(event: PointerEvent<SVGSVGElement>) {
-    if (!drag.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const from = drag.current
-    const rect = event.currentTarget.getBoundingClientRect()
-    adjust(from.box[0] + (event.clientX - from.x) * size[0] / rect.width,
-      from.box[1] + (event.clientY - from.y) * size[1] / rect.height, from.box[2], from.box[3])
+  /** Moves the sides a corner touches (every corner of the floor lies on one or two sides of its box). */
+  const stretch = ([u, v]: Point, dx: number, dy: number, from: Box): void => {
+    let [left, top] = from, right = left + from[2], bottom = top + from[3]
+    if (u === 0) left = Math.max(0, Math.min(right - 1, left + dx))
+    if (u === 1) right = Math.max(left + 1, Math.min(size[0], right + dx))
+    if (v === 0) top = Math.max(0, Math.min(bottom - 1, top + dy))
+    if (v === 1) bottom = Math.max(top + 1, Math.min(size[1], bottom + dy))
+    adjust(left, top, right - left, bottom - top)
   }
+  const pull = (event: PointerEvent, go: (dx: number, dy: number, from: Box) => void): void => {
+    if (saving) return
+    const by = [size[0] / display[0], size[1] / display[1]]
+    drag(event, { move: (dx, dy) => go(dx * by[0], dy * by[1], box), end: (_at, cancelled) => { if (cancelled) setBox(box) } })
+  }
+  const shift = (dx: number, dy: number, from: Box): void => adjust(from[0] + dx, from[1] + dy, from[2], from[3])
   async function apply() {
     setSaving(true)
     try {
@@ -58,23 +66,24 @@ export function RoomBoundary({ gameId, char, src, size, display, save, onClose }
     }
   }
 
+  const at = (u: number, v: number): CSSProperties => ({ left: (x + w * u) * display[0] / size[0], top: (y + h * v) * display[1] / size[1] })
+
   return <>
     <svg aria-hidden="true" className="mk-room-doodle-overlay mk-room-boundary" width={display[0]} height={display[1]}
-      viewBox={`0 0 ${size[0]} ${size[1]}`} onPointerMove={move} onLostPointerCapture={() => { drag.current = null }}>
+      viewBox={`0 0 ${size[0]} ${size[1]}`}>
       {projection && <polygon points={projection.map(([u, v]) => `${x + w * u},${y + h * v}`).join(' ')}
-        vectorEffect="non-scaling-stroke" onPointerDown={event => {
-          if (saving || event.button !== 0 || !event.currentTarget.ownerSVGElement) return
-          drag.current = { x: event.clientX, y: event.clientY, box }
-          event.currentTarget.ownerSVGElement.setPointerCapture(event.pointerId)
-        }} />}
+        vectorEffect="non-scaling-stroke" onPointerDown={event => pull(event, shift)} />}
     </svg>
+    {projection && <div className="mk-room-boundary-knobs" style={{ width: display[0], height: display[1] }}>
+      <span style={at(.5, .5)}><button type="button" className="ss-knob" disabled={saving} aria-label={`바닥 자리 ${x}, ${y}`} onPointerDown={event => pull(event, shift)} onKeyDown={arrowKeys((dx, dy) => shift(dx, dy, box))} />
+        <b>왼쪽<StageNumber text={`${x}`} value={x} label="바닥 왼쪽" onValue={value => adjust(value, y, w, h)} />위<StageNumber text={`${y}`} value={y} label="바닥 위" onValue={value => adjust(x, value, w, h)} /></b></span>
+      {projection.map((corner, index) => <span key={index} style={at(...corner)}><button type="button" className="ss-knob" disabled={saving} aria-label={`바닥 꼭짓점 ${index + 1}`} title="끌어서 바닥 크기 맞추기"
+        onPointerDown={event => pull(event, (dx, dy, from) => stretch(corner, dx, dy, from))} onKeyDown={arrowKeys((dx, dy) => stretch(corner, dx, dy, box))} />
+        <b>너비<StageNumber text={`${w}`} value={w} label="바닥 너비" onValue={value => adjust(x, y, value, h)} />높이<StageNumber text={`${h}`} value={h} label="바닥 높이" onValue={value => adjust(x, y, w, value)} /></b></span>)}
+    </div>}
     <div className="mk-room-boundary-controls">
       <fieldset disabled={saving}>
-        <legend>마름모를 그림의 바닥에 맞추세요.</legend>
-        <label>왼쪽 <input type="number" min={0} max={size[0] - w} value={x} onChange={event => adjust(event.currentTarget.valueAsNumber || 0, y, w, h)} /></label>
-        <label>위 <input type="number" min={0} max={size[1] - h} value={y} onChange={event => adjust(x, event.currentTarget.valueAsNumber || 0, w, h)} /></label>
-        <label>너비 <input type="number" min={1} max={size[0]} value={w} onChange={event => adjust(x, y, event.currentTarget.valueAsNumber || 1, h)} /></label>
-        <label>높이 <input type="number" min={1} max={size[1]} value={h} onChange={event => adjust(x, y, w, event.currentTarget.valueAsNumber || 1)} /></label>
+        <legend>마름모를 옮기고 꼭짓점을 끌어 그림의 바닥에 맞추세요.</legend>
         <Button variant="primary" disabled={saving || !projection} onClick={() => void apply()}>{saving ? '적용 중' : '경계 적용'}</Button>
         <Button variant="text" disabled={saving} onClick={onClose}>취소</Button>
       </fieldset>

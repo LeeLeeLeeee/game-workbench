@@ -22,12 +22,9 @@
 .tr-drag { cursor: grab; }
 .tr-drag:active { cursor: grabbing; }
 .tr-grip { margin-right: 3px; color: var(--fog); font-weight: 400; }
-.tr-piece:focus-visible, .tr-mark:focus-visible, .tr-jump:focus-visible, .tr-jump-lbl:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
+.tr-piece:focus-visible, .tr-mark:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
 .tr-handle { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: ew-resize; border-right: 2px solid var(--white); }
 /* 기본 연출 줄: 누르면 오른쪽 값 칸으로. */
-.tr-jump-lbl { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--iron); text-underline-offset: 2px; }
-.tr-jump-lbl:hover { color: var(--white); }
-.tr-jump { position: absolute; inset: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 /* 고른 것의 값 칸: 머리 바로 아래, 높이 고정. */
 .tr-detail { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 6px 12px; height: 132px; overflow-y: auto; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--graphite); border-radius: 10px; }
 .tr-detail-name { font-size: var(--text-md); }
@@ -59,12 +56,8 @@
 .tr-detail-box { position: relative; }
 .tr-detail-box .tr-detail { padding-right: 40px; }
 /* In the 스킬 화면's side panel the values grow with their content (the panel is the one that scrolls). */
-.sk-detail-host .tr-detail { height: auto; overflow: visible; }
 .tr-detail-close { position: absolute; top: 6px; right: 6px; }
 
-.tr-path-guide { padding: 6px 10px; }
-.tr-path-guide summary { cursor: pointer; }
-.tr-path-guide .path-fields { margin-top: 8px; }
 .tr-path-meaning { margin: 4px 10px; overflow-wrap: anywhere; }
 .tr-path-band { background: #1b5164; color: #b5efff; }
 .tr-path-clipped { white-space: nowrap; }

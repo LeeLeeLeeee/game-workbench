@@ -1,0 +1,6457 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`한 번 맞히기 · side > v1 area 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    148,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    130,
+    130.59,
+    141.22,
+    146.3,
+    147.88,
+    148,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 area · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      216,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    112,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      120,
+      53,
+    ],
+  ],
+  "moved": [
+    130,
+    123.72,
+    115.89,
+    112.67,
+    112.01,
+    112,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      216,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 area · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 area · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    139.96,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "wall 357",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    130,
+    130.12,
+    133,
+    135.88,
+    138.76,
+    139.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": 357,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 area · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    148,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "kill 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      120,
+      0,
+    ],
+  ],
+  "moved": [
+    130,
+    130.59,
+    141.22,
+    146.3,
+    147.88,
+    148,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 dash 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      254,
+      false,
+    ],
+    [
+      536,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      254,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    153.37,
+    162.67,
+    166.85,
+    167.96,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      254,
+      "stunned",
+    ],
+    [
+      536,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 dash · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    132,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      254,
+      53,
+    ],
+  ],
+  "moved": [
+    150,
+    141.61,
+    134.9,
+    132.39,
+    132,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 dash · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 dash · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      254,
+      false,
+    ],
+    [
+      536,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    159.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "wall 491",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      254,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    150.72,
+    153.6,
+    156.48,
+    159.36,
+    159.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      254,
+      "stunned",
+    ],
+    [
+      536,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 491,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 dash · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      254,
+      false,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "kill 254",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      254,
+      0,
+    ],
+  ],
+  "moved": [
+    150,
+    153.37,
+    162.67,
+    166.85,
+    167.96,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      254,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 melee 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 melee · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      216,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    74,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      120,
+      53,
+    ],
+  ],
+  "moved": [
+    92,
+    85.72,
+    77.89,
+    74.67,
+    74.01,
+    74,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      216,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 melee · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 melee · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    101.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "wall 357",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.12,
+    95,
+    97.88,
+    100.76,
+    101.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 357,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 melee · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "kill 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      120,
+      0,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 projectile 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+    [
+      864,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      581,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    175.59,
+    183.78,
+    187.23,
+    187.99,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      581,
+      "stunned",
+    ],
+    [
+      864,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 projectile · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    152,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      581,
+      53,
+    ],
+  ],
+  "moved": [
+    170,
+    159.94,
+    154.18,
+    152.21,
+    152,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 projectile · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 projectile · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+    [
+      864,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    179.96,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "wall 818",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      581,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    171.26,
+    174.14,
+    177.02,
+    179.9,
+    179.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      581,
+      "stunned",
+    ],
+    [
+      864,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": 818,
+}
+`;
+
+exports[`한 번 맞히기 · side > v1 projectile · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "kill 581",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      581,
+      0,
+    ],
+  ],
+  "moved": [
+    170,
+    175.59,
+    183.78,
+    187.23,
+    187.99,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      581,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 area 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    148,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    130,
+    130.59,
+    141.22,
+    146.3,
+    147.88,
+    148,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 area · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      336,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    112,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      120,
+      53,
+    ],
+  ],
+  "moved": [
+    130,
+    123.72,
+    115.89,
+    112.67,
+    112.01,
+    112,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      336,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 area · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 area · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    139.96,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "wall 357",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    130,
+    130.12,
+    133,
+    135.88,
+    138.76,
+    139.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": 357,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 area · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      824,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    148,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 120",
+    "kill 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      120,
+      0,
+    ],
+  ],
+  "moved": [
+    130,
+    130.59,
+    141.22,
+    146.3,
+    147.88,
+    148,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 dash 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      254,
+      false,
+    ],
+    [
+      536,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      254,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    153.37,
+    162.67,
+    166.85,
+    167.96,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      254,
+      "stunned",
+    ],
+    [
+      536,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 dash · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      254,
+      false,
+    ],
+    [
+      464,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    132,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      254,
+      53,
+    ],
+  ],
+  "moved": [
+    150,
+    141.61,
+    134.9,
+    132.39,
+    132,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      254,
+      "stunned",
+    ],
+    [
+      464,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 dash · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 dash · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      254,
+      false,
+    ],
+    [
+      536,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    159.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "wall 491",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      254,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    150.72,
+    153.6,
+    156.48,
+    159.36,
+    159.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      254,
+      "stunned",
+    ],
+    [
+      536,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 491,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 dash · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      254,
+      false,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 254",
+    "kill 254",
+    "ready 900",
+  ],
+  "hitAt": 254,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      254,
+      0,
+    ],
+  ],
+  "moved": [
+    150,
+    153.37,
+    162.67,
+    166.85,
+    167.96,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      254,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      254,
+      true,
+    ],
+    [
+      328,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 melee 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 melee · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      336,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    74,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      120,
+      53,
+    ],
+  ],
+  "moved": [
+    92,
+    85.72,
+    77.89,
+    74.67,
+    74.01,
+    74,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      336,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 melee · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 melee · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    101.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "wall 357",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.12,
+    95,
+    97.88,
+    100.76,
+    101.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 357,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 melee · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "kill 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      120,
+      0,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 projectile 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+    [
+      864,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      581,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    175.59,
+    183.78,
+    187.23,
+    187.99,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      581,
+      "stunned",
+    ],
+    [
+      864,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 projectile · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+    [
+      792,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    152,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      581,
+      53,
+    ],
+  ],
+  "moved": [
+    170,
+    159.94,
+    154.18,
+    152.21,
+    152,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      581,
+      "stunned",
+    ],
+    [
+      792,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 projectile · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 projectile · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+    [
+      864,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    179.96,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "wall 818",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      581,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    171.26,
+    174.14,
+    177.02,
+    179.9,
+    179.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      581,
+      "stunned",
+    ],
+    [
+      864,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": 818,
+}
+`;
+
+exports[`한 번 맞히기 · side > v2 projectile · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      581,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 581",
+    "kill 581",
+    "ready 900",
+  ],
+  "hitAt": 581,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      581,
+      0,
+    ],
+  ],
+  "moved": [
+    170,
+    175.59,
+    183.78,
+    187.23,
+    187.99,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      581,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      581,
+      true,
+    ],
+    [
+      656,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 area 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 area · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 area · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 area · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 area · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 dash 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      265,
+      false,
+    ],
+    [
+      552,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      265,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    150.3,
+    161.06,
+    166.24,
+    167.87,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      265,
+      "stunned",
+    ],
+    [
+      552,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 dash · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    132,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      265,
+      53,
+    ],
+  ],
+  "moved": [
+    150,
+    143.94,
+    136,
+    132.7,
+    132.01,
+    132,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 dash · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 dash · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      265,
+      false,
+    ],
+    [
+      552,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    159.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "wall 502",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      265,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    150.06,
+    152.94,
+    155.82,
+    158.7,
+    159.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      265,
+      "stunned",
+    ],
+    [
+      552,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 502,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 dash · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      265,
+      false,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "kill 265",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      265,
+      0,
+    ],
+  ],
+  "moved": [
+    150,
+    150.3,
+    161.06,
+    166.24,
+    167.87,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      265,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 melee 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 melee · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      216,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    74,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      120,
+      53,
+    ],
+  ],
+  "moved": [
+    92,
+    85.72,
+    77.89,
+    74.67,
+    74.01,
+    74,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      216,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 melee · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 melee · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    101.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "wall 357",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.12,
+    95,
+    97.88,
+    100.76,
+    101.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 357,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 melee · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "kill 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      120,
+      0,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 projectile 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+    [
+      888,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      601,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    170.3,
+    181.06,
+    186.24,
+    187.87,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      601,
+      "stunned",
+    ],
+    [
+      888,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 projectile · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    152,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      601,
+      53,
+    ],
+  ],
+  "moved": [
+    170,
+    163.94,
+    156,
+    152.7,
+    152.01,
+    152,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 projectile · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 projectile · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+    [
+      888,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    179.96,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "wall 838",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      601,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    170.06,
+    172.94,
+    175.82,
+    178.7,
+    179.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      601,
+      "stunned",
+    ],
+    [
+      888,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": 838,
+}
+`;
+
+exports[`한 번 맞히기 · top > v1 projectile · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "kill 601",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      601,
+      0,
+    ],
+  ],
+  "moved": [
+    170,
+    170.3,
+    181.06,
+    186.24,
+    187.87,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      601,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 area 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 area · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 area · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 area · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 area · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    130,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+  ],
+  "moved": [
+    130,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 dash 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      265,
+      false,
+    ],
+    [
+      552,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      265,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    150.3,
+    161.06,
+    166.24,
+    167.87,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      265,
+      "stunned",
+    ],
+    [
+      552,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 dash · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      265,
+      false,
+    ],
+    [
+      480,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    132,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      265,
+      53,
+    ],
+  ],
+  "moved": [
+    150,
+    143.94,
+    136,
+    132.7,
+    132.01,
+    132,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      265,
+      "stunned",
+    ],
+    [
+      480,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 dash · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 dash · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      265,
+      false,
+    ],
+    [
+      552,
+      true,
+    ],
+  ],
+  "ends": [
+    120,
+    159.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "wall 502",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      265,
+      23,
+    ],
+  ],
+  "moved": [
+    150,
+    150.06,
+    152.94,
+    155.82,
+    158.7,
+    159.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      265,
+      "stunned",
+    ],
+    [
+      552,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 502,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 dash · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      265,
+      false,
+    ],
+  ],
+  "ends": [
+    120,
+    168,
+  ],
+  "events": [
+    "cast 0",
+    "hit 265",
+    "kill 265",
+    "ready 900",
+  ],
+  "hitAt": 265,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      265,
+      0,
+    ],
+  ],
+  "moved": [
+    150,
+    150.3,
+    161.06,
+    166.24,
+    167.87,
+    168,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      265,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      265,
+      true,
+    ],
+    [
+      336,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 melee 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 melee · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      336,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    74,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      120,
+      53,
+    ],
+  ],
+  "moved": [
+    92,
+    85.72,
+    77.89,
+    74.67,
+    74.01,
+    74,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      336,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 melee · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "miss 290",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 melee · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      290,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+    [
+      400,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    101.96,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "wall 357",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      120,
+      23,
+    ],
+  ],
+  "moved": [
+    92,
+    92.12,
+    95,
+    97.88,
+    100.76,
+    101.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "stunned",
+    ],
+    [
+      400,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": 357,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 melee · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      360,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      120,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    110,
+  ],
+  "events": [
+    "cast 0",
+    "hit 120",
+    "kill 120",
+    "ready 900",
+  ],
+  "hitAt": 120,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      120,
+      0,
+    ],
+  ],
+  "moved": [
+    92,
+    92.59,
+    103.22,
+    108.3,
+    109.88,
+    110,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      120,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      192,
+      false,
+    ],
+  ],
+  "total": 1170,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 projectile 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+    [
+      888,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      601,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    170.3,
+    181.06,
+    186.24,
+    187.87,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      601,
+      "stunned",
+    ],
+    [
+      888,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 projectile · 당김과 소품 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+    [
+      816,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    152,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      60,
+    ],
+    [
+      601,
+      53,
+    ],
+  ],
+  "moved": [
+    170,
+    163.94,
+    156,
+    152.7,
+    152.01,
+    152,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      601,
+      "stunned",
+    ],
+    [
+      816,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 projectile · 빗나감 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      820,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    270,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "miss 820",
+    "ready 900",
+  ],
+  "hitAt": null,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+  ],
+  "moved": [
+    270,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 projectile · 저항과 벽 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+    [
+      888,
+      true,
+    ],
+  ],
+  "ends": [
+    60,
+    179.96,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "wall 838",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      30,
+    ],
+    [
+      601,
+      23,
+    ],
+  ],
+  "moved": [
+    170,
+    170.06,
+    172.94,
+    175.82,
+    178.7,
+    179.96,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      601,
+      "stunned",
+    ],
+    [
+      888,
+      "idle",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": 838,
+}
+`;
+
+exports[`한 번 맞히기 · top > v2 projectile · 죽음 1`] = `
+{
+  "active": [
+    [
+      0,
+      false,
+    ],
+    [
+      120,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "acts": [
+    [
+      0,
+      true,
+    ],
+    [
+      601,
+      false,
+    ],
+  ],
+  "ends": [
+    60,
+    188,
+  ],
+  "events": [
+    "cast 0",
+    "spawn 120",
+    "hit 601",
+    "kill 601",
+    "ready 900",
+  ],
+  "hitAt": 601,
+  "hp": [
+    [
+      0,
+      5,
+    ],
+    [
+      601,
+      0,
+    ],
+  ],
+  "moved": [
+    170,
+    170.3,
+    181.06,
+    186.24,
+    187.87,
+    188,
+  ],
+  "readyAt": 896,
+  "state": [
+    [
+      0,
+      "idle",
+    ],
+    [
+      601,
+      "dead",
+    ],
+  ],
+  "stop": [
+    [
+      0,
+      false,
+    ],
+    [
+      601,
+      true,
+    ],
+    [
+      672,
+      false,
+    ],
+  ],
+  "total": 1280,
+  "wallAt": null,
+}
+`;

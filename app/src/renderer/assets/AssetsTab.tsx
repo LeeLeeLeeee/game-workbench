@@ -24,7 +24,7 @@ import { PlayerReadBar, PlayerViewBar, SpriteStage, characterMotionLabel, compar
 import { EquipmentPanel, useEquipment } from './equipment/EquipmentPanel'
 import { ItemCombatCard } from './equipment/ItemCombatCard'
 import { WeaponStage } from './equipment/WeaponStage'
-import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
+import { effectKindsFor, effectTargetFile, effectTargetKey, type AssetEffect } from '../../shared/assetEffects'
 import { selectShaderEffects } from '../../shared/effectShader'
 import { EffectClockRead, EffectReadout, EffectSpriteStage, EffectStaticStage, EffectViewControls, ViewTabs } from './effects/EffectStage'
 import { useEffectClock } from './effects/effectClock'
@@ -227,6 +227,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const [creatingRoom, setCreatingRoom] = useState(false)
   /** 비교 원본 on the effects tab; null = the kind's default (on for characters and props, off for maps). */
   const [effectCompare, setEffectCompare] = useState<boolean | null>(null)
+  const [fxDraft, setFxDraft] = useState<AssetEffect | null>(null)
   const [effectActual, setEffectActual] = useState(false)
   const [effectScale, setEffectScale] = useState(1)
   /** A static picture's effects clock plays on its own (a character's follows its frames). */
@@ -537,8 +538,11 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     const ignoredGlows = selectShaderEffects(list).ignoredGlowIds
     const probeId = picked?.kind === 'glow' && picked.on && !ignoredGlows.includes(picked.id) ? picked.id : null
     const compareOn = effectCompare ?? kind !== 'map'
+    const shownFx = fxDraft && picked?.id === fxDraft.id ? list.map((e) => (e.id === fxDraft.id ? fxDraft : e)) : list
     const missingPath = missing !== null ? `${character.dir}/${effectTargetFile(kind, missing)}` : ''
     const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준 그림' : null)
+    const fxEdit = locked === null && picked ? { effect: picked, shown: shownFx.find((e) => e.id === picked.id) ?? picked, draft: setFxDraft,
+      change: (next: AssetEffect) => effects.change(effectTarget, list.map((e) => (e.id === next.id ? next : e))) } : null
     // A target whose picture is gone keeps only × (빼기), to clear what is left in the file (lead, F1 answer 2).
     const removeOnly = effects.loaded && effects.problem === null && missing !== null
     // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
@@ -561,9 +565,9 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       actual={isCharacter ? null : { on: effectActual, onToggle: () => setEffectActual((a) => !a), scale: effectScale }} />}</>
     const fxStage = shownMotion === null ? <div className="as-stage"><div className="ae-missing"><b>원본을 찾을 수 없습니다</b><span className="secondary">{missingPath}</span></div></div>
       : isCharacter ? <EffectSpriteStage characterName={character.name} motion={shownMotion} bitmap={bitmap} frame={shown} scale={fxScale} compare={compareOn}
-        effects={list} probeId={probeId} clock={clock} onRoom={setEffectRoom} stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow}
+        effects={shownFx} edit={fxEdit} probeId={probeId} clock={clock} onRoom={setEffectRoom} stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow}
         durations={durations} onFrame={showFrame} />
-      : <EffectStaticStage label={kindLabel} motion={shownMotion} bitmap={bitmap} compare={compareOn} actual={effectActual} effects={list} probeId={probeId}
+      : <EffectStaticStage label={kindLabel} motion={shownMotion} bitmap={bitmap} compare={compareOn} actual={effectActual} effects={shownFx} edit={fxEdit} probeId={probeId}
         clock={clock} onScale={setEffectScale} />
     // The FPS is read only here: the effects tab writes asset-effects.json and nothing else.
     const fxRead = shownMotion === null ? undefined : <>

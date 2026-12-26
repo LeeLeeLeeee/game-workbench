@@ -1,15 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
 import type { HitPartName } from '../../shared/characterStage'
 import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
-import { attackBoxToFeet, drawnAtBodyHeight, hurtBoxToFeet, type AttackBox, type SkillFile } from '../../shared/playAssets'
+import { type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { MotionView, WeaponItem } from '../../shared/types'
 import { useSheetBitmap } from '../assets/sprite'
 import { formatGameScale } from '../assets/assetScale'
-import { Button, Spinner } from '../ui'
 import { AgentBoxButton, AgentBoxOverlay } from './AgentBoxProposal'
 import {
   boxesAt, defaultHurtbox, editableBoxes, facingBack, firstContact, groundAt, insideDistance, isActive, nextBoxId, outsideBoxes,
-  setGround, splitBox, toggleActive, wayOf
+  setGround, toggleActive, wayOf
 } from './skillRange'
 import { firstHitFrame, radiusJudgement, radiusPreview, type RadiusCircle } from './skillSweep'
 import { drawCombatShapes } from '../gym/combatPlayback'
@@ -395,112 +394,4 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     </div>
     <p className="sk-range-line" role="status">{state.note || diff}</p>
   </div>
-}
-
-/** 공격 범위 카드 (오른쪽 열): 공격 번호별 상자, 맞는 범위와 그 저장 확인, 바닥점. 투사체·장판도 맞는 범위는 고치고 저장한다. */
-export function RangeCard({ gameId, skill, set, target, state, setState, onTool, view = 'side', onHurtSaved }: {
-  gameId: string; skill: SkillFile; set: Patch; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; onTool: (tool: RangeTool) => void
-  view?: CombatView
-  /** A saved hurt box: the sheet keeps it so the table, the replays and this card all judge with it. */
-  onHurtSaved?: (character: string, motion: string, boxes: FrameBox[]) => void
-}) {
-  const [saving, setSaving] = useState(false)
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
-  const way = wayOf(skill)
-  const top = view === 'top'
-  const hurt = hurtList(target, state, view)
-  const edit = hurtEdit(target, state)
-  const own = target.motion?.hurtboxes
-  const changed = edit !== null && JSON.stringify(edit) !== JSON.stringify(own ?? null)
-  const first = hurt.boxes[0]?.box
-  // A top view judges on the floor at the feet; a box wholly above the feet line was likely drawn on the body.
-  const bodyHurt = top && !hurt.fallback && hurt.boxes.some((b) => drawnAtBodyHeight(b.box))
-  const save = async (): Promise<void> => {
-    const motion = target.motion
-    if (!edit || !motion) return
-    setSaving(true)
-    const result = await window.wb.saveHurtboxes(gameId, target.character, motion.name, edit).catch((e: unknown) => ({ ok: false as const, message: String(e) }))
-    setSaving(false)
-    if (result.ok) {
-      setState(withHurtEdit(state, target, null))
-      onHurtSaved?.(target.character, motion.name, edit)
-    }
-    setNote(result.ok
-      ? { ok: true, text: `${target.title} ${motion.name} 피격 범위 저장함` }
-      : { ok: false, text: `저장 못 함 · ${result.message}` })
-  }
-  const hurtPart = target.only ? <div className="sk-range-feet">
-    <div className="sk-value"><span>피격 범위 · {target.title} {target.only.part}</span><span className="sk-meta">{first ? `${first.width}×${first.height}` : '없음'}</span></div>
-    <p className="sk-meta">{headNote(target)}</p>
-    {target.onHead ? <button type="button" className="sk-link" onClick={target.onHead}>이동 미리보기에서 고치기 ›</button> : <p className="sk-meta">{target.only.part} 범위는 캐릭터 화면의 「이동 미리보기」에서 고칩니다</p>}
-  </div> : <>
-    <div className="sk-value"><span>피격 범위 · {target.title} {target.motion?.name ?? ''}</span>
-      <span className="sk-meta">{first ? `${first.width}×${first.height}` : '없음'}{changed ? ' · 저장 전' : hurt.fallback ? ' · 기본값' : ''}</span></div>
-    {bodyHurt && <div className="sk-range-feet">
-      {/* On the stage the target faces back, turned round, so a box above its own feet line is drawn below it (close check P2). */}
-      <p className="sk-problem">{target.title}의 피격 범위가 몸 높이에 있음 · 이 게임은 발밑으로 판정</p>
-      <button type="button" className="sk-mini" onClick={() => setState(withHurtEdit(state, target, hurt.boxes.map((b) => drawnAtBodyHeight(b.box) ? { ...b, box: hurtBoxToFeet(b.box) } : b)))}>발밑으로 옮기기</button>
-    </div>}
-    <button type="button" className="sk-link" disabled={!target.motion} onClick={() => { setState({ ...state, tool: 'hurt' }); onTool('hurt') }}>{target.title} 동작에서 고치기 ›</button>
-    <div className="sk-range-confirm">
-      {changed ? <>
-        <span><b>등록 캐릭터 파일을 고침</b> · {target.title}을 맞히는 모든 스킬에 쓰임</span>
-        <span className="sk-row"><Button disabled={saving} icon={saving ? <Spinner /> : undefined} onClick={() => void save()}>저장</Button>
-          <Button variant="text" disabled={saving} onClick={() => setState(withHurtEdit(state, target, null))}>되돌리기</Button></span>
-      </> : null}
-      {note && (!changed || !note.ok) && <span className="sk-meta" role="status">{note.text}</span>}
-    </div>
-  </>
-  if (way === 'projectile' || way === 'area') {
-    return <section className="sk-card" aria-label="공격 물체"><h2 className="sk-card-title">공격 물체</h2>
-      <p className="sk-meta">공격 물체의 원으로 맞힘 · 반경과 수명은 「모든 값」에서</p>
-      {hurtPart}</section>
-  }
-  const boxes = editableBoxes(skill)
-  const outside = outsideBoxes(skill, boxes)
-  const groups = [...new Set(boxes.map((b) => b.group))].sort((a, b) => a - b)
-  const frame = state.frame
-  const locked = skill.version === 1
-  const patchBoxes = (next: AttackBox[]): void => set({ hitboxes: next, hitbox: next[0]?.box ?? skill.hitbox })
-  const addGroup = boxes.find((b) => b.id === state.selected)?.group ?? 1
-  const add = (group: number): void => {
-    const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: 8, y: top ? -8 : -24, width: 16, height: 16 } }
-    patchBoxes([...boxes, box])
-    setState({ ...state, selected: box.id, tool: 'attack' })
-    onTool('attack')
-  }
-  const bodyBoxes = top && !locked ? boxes.filter((b) => drawnAtBodyHeight(b.box)) : []
-  const keys = skill.anchors?.ground ?? []
-  return <section className="sk-card sk-range-card" aria-label="범위 값">
-    <div className="sk-card-head"><h2 className="sk-card-title">범위 값</h2><span className="sk-meta">{locked ? '옛 형식 · 공격 방식 고르기 전' : outside.length ? '저장 못 함 · 판정 구간 밖 상자' : ''}</span></div>
-    {groups.map((group) => <div key={group} className="sk-range-group">
-      <p className="sk-meta">공격 {group} · 같은 적에게 한 번</p>
-      {boxes.filter((b) => b.group === group).map((b) => {
-        const n = boxes.indexOf(b) + 1
-        const out = outside.includes(b)
-        return <div key={b.id} className="sk-range-box" aria-current={state.selected === b.id}>
-          <button type="button" className="sk-range-pick" onClick={() => { setState({ ...state, selected: b.id, tool: 'attack', frame: frame >= b.from && frame <= b.to ? frame : b.from }); onTool('attack') }}>
-            상자 {n}{state.selected === b.id ? ' · 고름' : ''}</button>
-          <span>{b.from === b.to ? `${b.from + 1}번` : `${b.from + 1}~${b.to + 1}번`}</span>
-          <span className="sk-range-vals">{`x\u00a0${b.box.x} y\u00a0${b.box.y} 폭\u00a0${b.box.width} 높이\u00a0${b.box.height}`}</span>
-          <span className="sk-row">
-            {b.from !== b.to && frame >= b.from && frame <= b.to && <button type="button" className="sk-mini" disabled={locked} onClick={() => patchBoxes(splitBox(boxes, b.id, frame))}>{frame + 1}번만 따로</button>}
-            <button type="button" className="sk-mini" disabled={locked || boxes.length < 2} onClick={() => patchBoxes(boxes.filter((x) => x.id !== b.id))}>지우기</button>
-          </span>
-          {out && <p className="sk-problem sk-range-out">{b.to > skill.activeEnd ? b.to + 1 : b.from + 1}번 판정 꺼짐 · 상자 구간 줄이기</p>}
-        </div>
-      })}
-    </div>)}
-    {bodyBoxes.length > 0 && <div className="sk-range-feet">
-      <p className="sk-problem">상자 {bodyBoxes.map((b) => boxes.indexOf(b) + 1).join(', ')}이 몸 높이에 있음 · 이 게임은 발밑으로 판정</p>
-      <button type="button" className="sk-mini" onClick={() => patchBoxes(boxes.map((b) => drawnAtBodyHeight(b.box) ? { ...b, box: attackBoxToFeet(b.box) } : b))}>발밑으로 옮기기</button>
-    </div>}
-    <div className="sk-row">
-      <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(addGroup)}>+ 공격 {addGroup}에 상자 더하기</button>
-      <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(Math.max(0, ...boxes.map((b) => b.group)) + 1)}>+ 새 공격 (따로 피해)</button>
-    </div>
-    {hurtPart}
-    <div className="sk-value"><span>바닥점</span><span className="sk-meta">{keys.length ? keys.map((k) => `${k.frame + 1}번부터 x ${k.x} y ${k.y}`).join(' · ') + (keys[0].frame > 0 ? ` (${keys[0].frame}번까지는 발밑)` : '') : '없음 · 발밑 가운데'}</span></div>
-    {keys.length > 0 && <button type="button" className="sk-link" disabled={locked} onClick={() => set({ anchors: { ...skill.anchors, ground: keys.filter((k) => k.frame !== frame) } })}>{frame + 1}번 바닥점 지우기</button>}
-  </section>
 }

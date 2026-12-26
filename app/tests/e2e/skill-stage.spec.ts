@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
+import { DEFAULT_DELIVERY } from '../../src/shared/play/types'
 import { launchApp } from '../fixtures/launch'
 
 // 스킬 무대(W158): values are pulled on the picture and the timeline; a skill that is only opened keeps its file.
@@ -257,4 +258,124 @@ test('이펙트를 처음 붙이면 닿은 곳에 나오고, 닿기 전으로 �
   expect(read('thrust').effects?.[0].at).toBe('hit')
   await ask.getByRole('button', { name: '몸에 붙이기' }).click()
   await expect.poll(() => read('thrust').effects?.[0]).toMatchObject({ at: 'start', attach: 'attacker' })
+})
+
+test('W232: 붙인 연출은 끌어서 다른 때에 붙이고, 정확한 값은 숫자를 눌러 적는다', async () => {
+  const slash = read('slash')
+  skill({ ...slash, motionEvents: [{ id: 'foot_down', frame: 0 }], feedbacks: [
+    { id: 'shake-1', trigger: { kind: 'hit' }, delayMs: 0, kind: 'shake', amount: 2, ms: 160 },
+    { id: 'effect-1', trigger: { kind: 'hit' }, delayMs: 0, kind: 'effect', effect: 'sparks', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
+  await open('베기')
+  const piece = stage().locator('.st-cue[data-cue="piece:0"]'), slot = (key: string): Locator => stage().locator(`[data-slot="${key}"]`)
+  const chips = (await stage().locator('.st-chips').boundingBox())!
+  const [x, y] = await middle(piece)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 6, y - 6)
+  await expect(slot('hit')).toHaveAttribute('data-on')
+  // The moments stand where the chips were, so nothing moves under the pointer.
+  expect(await stage().locator('.st-chips').boundingBox()).toEqual(chips)
+  await page.mouse.move(...await middle(slot('motion:foot_down')))
+  await expect(slot('motion:foot_down')).toHaveAttribute('data-hot')
+  await page.screenshot({ path: test.info().outputPath('hang.png'), animations: 'disabled', scale: 'css' })
+  await page.mouse.up()
+  await expect.poll(() => read('slash').feedbacks?.[0]).toMatchObject({ trigger: { kind: 'motion', id: 'foot_down' }, delayMs: 0 })
+  await expect(slot('hit')).toHaveCount(0)
+  // One pull, one step back.
+  await stage().getByRole('button', { name: '되돌리기' }).click()
+  await expect.poll(() => read('slash').feedbacks?.[0].trigger).toEqual({ kind: 'hit' })
+
+  await piece.press('Enter')
+  const pop = stage().locator('.cs-pop'), type = async (label: string, value: string): Promise<void> => {
+    await pop.getByRole('button', { name: new RegExp(`^${label} `) }).click()
+    await pop.getByRole('textbox', { name: label }).fill(value)
+    await page.keyboard.press('Enter')
+  }
+  await expect(pop.getByRole('spinbutton').or(pop.getByRole('combobox'))).toHaveCount(0)
+  await type('흔들림 세기 px', '9')
+  await type('흔들림 시간 초', '0.237')
+  await type('기다리는 시간 초', '0.043')
+  await pop.getByRole('group', { name: '붙는 때' }).getByRole('button', { name: '막힘' }).click()
+  await expect.poll(() => read('slash').feedbacks?.[0]).toEqual({ id: 'shake-1', trigger: { kind: 'block' }, delayMs: 43, kind: 'shake', amount: 9, ms: 237 })
+  await pop.getByRole('button', { name: '복제' }).click()
+  await expect.poll(() => read('slash').feedbacks?.map(({ id }) => id)).toEqual(['shake-1', 'effect-1', 'shake-2'])
+  await pop.getByRole('button', { name: '빼기' }).click()
+  await expect.poll(() => read('slash').feedbacks?.map(({ id }) => id)).toEqual(['shake-1', 'effect-1'])
+  await stage().locator('.st-cue[data-cue="piece:1"]').press('Enter')
+  await pop.getByRole('button', { name: '바꾸기' }).click()
+  await expect(pop.getByRole('button', { name: /불티/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: test.info().outputPath('piece-effect.png'), animations: 'disabled', scale: 'css' })
+  await pop.getByRole('button', { name: /불티/ }).click()
+  await pop.getByRole('group', { name: '붙는 곳' }).getByRole('button', { name: '피격자' }).click()
+  await expect.poll(() => read('slash').feedbacks?.[1]).toMatchObject({ effect: 'sparks', attach: 'target' })
+})
+
+test('W232: 동작 사건은 이름과 코드 이름을 그 자리에서 적고, 쓰는 연출이 있으면 지우지 못한다', async () => {
+  skill({ ...read('slash'), motionEvents: [{ id: 'swing', frame: 1 }], anchors: { ground: [{ frame: 0, x: 0, y: 0 }] } })
+  await open('베기')
+  await stage().locator('.st-cue[data-cue="event:0"]').press('Enter')
+  const pop = stage().locator('.cs-pop'), words = async (label: string, value: string): Promise<void> => {
+    await pop.getByTitle(`${label} · 눌러서 고치기`).click()
+    await pop.getByRole('textbox', { name: label }).fill(value)
+    await page.keyboard.press('Enter')
+  }
+  await words('동작 사건 이름', '칼 뽑기')
+  await expect.poll(() => read('slash').motionEvents).toEqual([{ id: 'swing', frame: 1, name: '칼 뽑기' }])
+  await words('동작 사건 코드 이름', 'Bad Name')
+  await expect(pop.getByRole('status')).toContainText('Bad Name')
+  await words('동작 사건 코드 이름', 'draw')
+  await pop.getByRole('group', { name: '일어나는 곳' }).getByRole('button', { name: '바닥점' }).click()
+  await expect.poll(() => read('slash').motionEvents).toEqual([{ id: 'draw', frame: 1, name: '칼 뽑기', anchor: 'ground' }])
+  await pop.getByRole('group', { name: '이 순간에 연출 붙이기' }).getByRole('button', { name: '번쩍임' }).click()
+  await expect.poll(() => read('slash').feedbacks?.[0].trigger).toEqual({ kind: 'motion', id: 'draw' })
+  await page.keyboard.press('Escape')
+  await stage().locator('.st-cue[data-cue="event:0"]').press('Enter')
+  await expect(pop.getByRole('button', { name: '붙은 연출 1개를 빼야 지울 수 있음' })).toBeDisabled()
+  await expect(pop.getByTitle('동작 사건 코드 이름 · 눌러서 고치기')).toBeDisabled()
+})
+
+/** A file as it was written before attacks had boxes of their own. */
+function oldSkill(id: string, name: string, combat?: SkillFile['combat']): SkillFile {
+  const { hitboxes: _boxes, ...rest } = newSkill(id, name, 'hunter', '공격', 4, 1, 'melee')
+  const old: SkillFile = { ...rest, version: 1, activeEnd: 2, damage: 13, hitbox: { x: 7, y: -58, width: 41, height: 33 }, combat }
+  if (!combat) delete old.combat
+  mkdirSync(join(game, 'assets/skills', id), { recursive: true })
+  writeFileSync(path(id), JSON.stringify(old))
+  return old
+}
+
+test('W232: 옛 형식 스킬도 무대로 열리고, 옮기거나 공격 방식을 고를 때까지 파일은 그대로다', async () => {
+  const { combat } = read('slash')
+  oldSkill('old-slash', '옛 베기', { ...combat!, delivery: { ...DEFAULT_DELIVERY, kind: 'melee' } })
+  oldSkill('no-way', '방식 없는 베기')
+  // Away and back, so the list is read again.
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await open('옛 베기')
+  const before = readFileSync(path('old-slash'), 'utf8')
+  await expect(page.getByRole('spinbutton')).toHaveCount(0)
+  await expect(stage().locator('.ss-layer')).toHaveAttribute('inert')
+  await page.screenshot({ path: test.info().outputPath('old.png'), animations: 'disabled', scale: 'css' })
+  await stage().getByRole('button', { name: '새 형식으로 옮기기' }).click()
+  // Its own box and cuts come along.
+  await expect.poll(() => read('old-slash').version).toBe(2)
+  expect(read('old-slash')).toMatchObject({ damage: 13, activeStart: 1, activeEnd: 2, hitFrame: 1, hitboxes: [{ from: 1, to: 2, box: { x: 7, y: -58, width: 41, height: 33 } }] })
+  await expect(stage().locator('.ss-ask')).toHaveCount(0)
+  // An exact number for the box is typed.
+  await stage().locator('[data-box]').click()
+  await stage().getByRole('button', { name: /^상자 너비 px / }).click()
+  await stage().getByRole('textbox', { name: '상자 너비 px' }).fill('45')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => read('old-slash').hitboxes?.[0].box).toEqual({ x: 7, y: -58, width: 45, height: 33 })
+  expect(before).toContain('"version":1')
+
+  await page.getByRole('button', { name: '스킬·이펙트', exact: true }).last().click()
+  await open('방식 없는 베기')
+  const ways = stage().getByRole('group', { name: '공격 방식' })
+  await expect(ways.locator('[aria-pressed=true]')).toHaveCount(0)
+  expect(read('no-way').version).toBe(1)
+  await ways.getByRole('button', { name: '때리기' }).click()
+  await expect.poll(() => read('no-way').combat?.delivery?.kind).toBe('melee')
+  expect(read('no-way').hitboxes?.[0].box).toEqual({ x: 7, y: -58, width: 41, height: 33 })
+  // Back to the file as it was opened, which is not saved over.
+  await expect(stage().getByRole('button', { name: '되돌리기' })).toBeEnabled()
 })

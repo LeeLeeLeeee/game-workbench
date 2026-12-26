@@ -7,6 +7,7 @@ import { bakeEffect } from '../../src/main/assets/effectBake'
 import { newEffectLayer, newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
 import type { SkillStatus } from '../../src/shared/status/status'
 import { launchApp } from '../fixtures/launch'
+import { oneHitStage } from '../fixtures/one-hit-stage'
 
 // 맞으면 걸리는 상태(W192): put on the one who is hit, and changed on the timeline.
 
@@ -231,13 +232,13 @@ test('스킬·피격 실험의 한 줄 장면에도 상태의 색이 보인다',
   await expect.poll(() => own('slash')?.kind).toBe('ice')
   await page.getByRole('button', { name: 'Godot 검사', exact: true }).click()
   await page.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
-  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true }), canvas = lab.getByRole('img', { name: '스킬 판정 장면' })
-  const attacker = Number(await lab.getByRole('spinbutton', { name: '공격자 위치 (px)' }).inputValue()), target = lab.getByRole('spinbutton', { name: '피격자 위치 (px)' })
-  await target.fill(String(attacker + 20))
-  await target.press('Enter')
-  await lab.getByRole('button', { name: /상태 걸림/ }).first().click({ timeout: 8000 })
-  await lab.getByRole('slider', { name: '스킬 시점' }).focus()
-  for (let i = 0; i < 2; i++) await page.keyboard.press('PageUp')
+  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true }), canvas = lab.getByRole('img', { name: /미리 보기$/ }), stage = oneHitStage(lab)
+  const attacker = Number(/(\d+)px/.exec(await stage.thing('attackerX').getAttribute('aria-label') ?? '')?.[1])
+  await stage.placeTarget(attacker + 20)
+  // Two cuts after it takes hold, as the ice takes a moment to grow.
+  await stage.events()
+  await lab.locator('.combat-events').getByRole('button', { name: /상태 걸림/ }).first().click()
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight')
   await expect.poll(() => icy(canvas), { timeout: 8000 }).toBeGreaterThan(200)
   await lab.getByRole('checkbox', { name: '효과' }).uncheck()
   await expect.poll(() => icy(canvas)).toBeLessThan(50)

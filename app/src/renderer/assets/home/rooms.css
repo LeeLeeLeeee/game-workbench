@@ -32,7 +32,6 @@
 .room-list-panel textarea { resize: vertical; }
 .room-list-panel fieldset { margin: 0; border: 0; min-width: 0; padding: 0; }
 .room-list-panel legend { padding: 0; margin-bottom: var(--space-1); }
-.room-list-size { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .room-list-materials { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); margin-bottom: var(--space-1); }
 .room-list-choice { cursor: pointer; border: 1px solid var(--graphite); font-family: inherit; text-align: left; }
 .room-list-choice span { opacity: .8; }

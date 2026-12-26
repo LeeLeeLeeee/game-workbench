@@ -91,6 +91,12 @@ const api = {
 }
 const harness = createDraftHarness(() => createElement(NewAsset, { gameId: 'g', draft, onOpen: opened, onBack: back }), expand, hooks)
 const { render, unmount, button, click, change, labeled, drain } = harness
+function resize(size: [number, number], held = false): void {
+  const grid = elements(harness.tree).find((node) => 'onSize' in node.props)
+  if (!grid) throw new Error('missing the size grid')
+  ;(grid.props.onSize as (size: [number, number], held: boolean) => void)(size, held)
+  render()
+}
 async function mount(kind: ReadyAssetKind, saved = true): Promise<void> {
   render(); await drain()
   change(labeled('파일 ID'), 'asset_test'); change(labeled('설명'), '처음 설명')
@@ -168,7 +174,7 @@ describe('final draft adversarial saves with actual persistence', () => {
     const swatches = elements(harness.tree).find((node) => Array.isArray(node.props.colors) && 'onChange' in node.props)!
     ;(swatches.props.onChange as (colors: string[]) => void)(['#112233', '#445566']); render()
     click('그림체 지정 안 함 · 바꾸기'); change(labeled('그림체'), ART_STYLES[0].id)
-    change(labeled('가로 칸'), '48'); change(labeled('세로 칸'), '32')
+    resize([48, 32])
     unmount()
     for (let n = 0; n < 40; n++) await Promise.resolve()
     expect(view().spec.criteria).toMatchObject({ description: '다시 연 뒤 고친 설명', artStyle: ART_STYLES[0].id,
@@ -191,14 +197,13 @@ describe('final draft adversarial saves with actual persistence', () => {
     expect(textOf(description())).not.toContain('디스크 저장 실패')
     expect(view().spec.criteria.description).toBe('마지막 수정')
   })
-  it('draws the new map dimensions and blocks sizes below eight', async () => {
+  it('draws the new map dimensions, also while an edge is pulled, and saves them when it is let go', async () => {
     await mount('map')
-    change(labeled('가로 칸'), '8'); change(labeled('세로 칸'), '10'); await drain()
+    resize([8, 10]); await drain()
     const preview = elements(harness.tree).find((node) => node.type === 'svg' && node.props.role === 'img')
     expect(elements(preview).filter((node) => node.type === 'path')).toHaveLength(80)
-    change(labeled('가로 칸'), '7'); await drain()
-    expect(labeled('가로 칸').props['aria-invalid']).toBe(true)
-    expect(button('만들기 시작').props.disabled).toBe(true)
+    resize([9, 10], true); await drain()
+    expect(elements(elements(harness.tree).find((node) => node.type === 'svg' && node.props.role === 'img')).filter((node) => node.type === 'path')).toHaveLength(90)
     expect(view().spec).toMatchObject({ map: { size: [8, 10] } })
   })
   it('flushes the last criteria edit on navigation unmount', async () => {

@@ -6,6 +6,7 @@ import type { RoomPlacement } from '../../../shared/maker/room'
 import { resizeRoom, roomResizeSteps, type RoomResizeReceipt } from '../../../shared/maker/roomResize'
 import type { RoomWallSets } from '../../../shared/maker/roomWalls'
 import { Button } from '../../ui'
+import { RoomSizeGrid } from './RoomSizeGrid'
 
 /** How many placed things (props, characters, items, exits) a resize moves; lists that lose entries are left to the review. */
 function movedCount(before: RoomPlacement, after: RoomPlacement): number {
@@ -97,13 +98,11 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const [cols, setCols] = useState(String(map.size[0]))
-  const [rows, setRows] = useState(String(map.size[1]))
+  const [size, setSize] = useState<Point>([...map.size])
   const [mode, setMode] = useState<'middle' | 'edge'>('middle')
   const [anchor, setAnchor] = useState(4)
   const [fill, setFill] = useState(() => (baseWalkTerrain(map.terrain, map.terrains) ?? map.terrains[0]).id)
   const [review, setReview] = useState<ReturnType<typeof resizeRoom> | null>(null)
-  const size: Point = [Number(cols), Number(rows)]
   const unchanged = size.every((length, axis) => length === map.size[axis])
   const grows = size.some((length, axis) => length > map.size[axis])
   const option = mode === 'middle' ? { mode } as const : { mode, anchor: [anchor % 3, Math.floor(anchor / 3)] as Point, terrain: fill }
@@ -150,8 +149,8 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
         <ul>{review.propsKept.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
       </details>}
       {!review && <>
-        <label>가로 칸 수 <input type="number" min={8} max={128} required value={cols} onChange={(event) => setCols(event.target.value)} /></label>
-        <label>세로 칸 수 <input type="number" min={8} max={128} required value={rows} onChange={(event) => setRows(event.target.value)} /></label>
+        <RoomSizeGrid size={size} onSize={(next) => setSize(next)} before={option.mode === 'middle' ? undefined
+          : { size: map.size, at: [0, 1].map((axis) => Math.trunc((size[axis] - map.size[axis]) * option.anchor[axis] / 2)) as Point }} />
         <div className="room-pick-line"><span>크기를 바꾸는 방식</span><RoomPicks label="크기를 바꾸는 방식" value={mode} disabled={false}
           picks={[{ value: 'middle', label: '가운데 줄 늘이기' }, { value: 'edge', label: '가장자리에 더하기' }]} onPick={(value) => setMode(value === 'edge' ? 'edge' : 'middle')} /></div>
         {moved > 0 && <p className="caption" role="status">배치 {moved}개 이동</p>}

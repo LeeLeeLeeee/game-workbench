@@ -4,7 +4,7 @@ import { effectMirrored } from '../../../shared/effectPixels'
 import { castLead, castLength, deliveryOf } from '../../../shared/play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatScene, type CombatView } from '../../../shared/combat'
 import type { EffectFile, EffectPalettes, SkillEffect, SkillFile } from '../../../shared/playAssets'
-import { effectLayers } from '../../../shared/playAssets'
+import { effectLayers, effectLife } from '../../../shared/playAssets'
 import { feedbackFlash, feedbackShake, screenFlash } from '../../../shared/screenFeel'
 import { weaponTipPosition } from '../../../shared/weapon'
 import type { Art, CharacterArt } from '../../assets/character/characterArt'
@@ -39,6 +39,7 @@ const tipOf = (cast: Cast) => (event: CombatEvent): ArenaPoint | null => event.a
 
 interface Placed { key: string; ref: SkillEffect; event: CombatEvent; origin: ArenaPoint | null; index: number }
 /** Every effect this cast shows: those tied to the skill, then those of its pieces. */
+const castTime = ({ skill, durations }: Cast): number => Math.max(skill.cooldownMs, castLead(skill) + castLength(skill, durations) + (skill.combat ?? DEFAULT_COMBAT).recoveryMs)
 function placedEffects(cast: Cast): Placed[] {
   const { skill, fight } = cast, tip = tipOf(cast)
   const own = skill.effects.flatMap((ref, index) => combatEffectEvents(skill, ref, fight.events, fight.frames, tip).map(({ event, origin }) => ({ key: `effect:${index}`, ref, event, origin, index })))
@@ -60,6 +61,16 @@ export function effectSpots(cast: Cast): EffectSpot[] {
   })
 }
 
+/** When the last effect of the cast is over: one that lasts by its own numbers goes on after the fight. */
+export function effectsEnd(cast: Cast): number {
+  const { fight } = cast, castMs = castTime(cast)
+  return Math.max(fight.length, ...placedEffects(cast).flatMap(({ ref, event, origin }) => {
+    const effect = cast.effects.get(ref.effect)
+    if (!effect || !(origin || (effect.version === 2 && event.anchors.attacker)) || !effectLayers(effect).some((layer) => !layer.hidden && layer.lasts !== undefined)) return []
+    return [event.time + effectLife(effect, combatCastEnd(event, fight.events, castMs))]
+  }))
+}
+
 const statusArts = new WeakMap<ImageBitmap, StatusArt | null>()
 /** A motion as drawStatus reads it; its pixels are read once. */
 export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusArt | null {
@@ -71,11 +82,13 @@ export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusA
   return made
 }
 
-export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean }): void {
-  const { skill, durations, view, fight, attack, idle, attacker, target, effects, sheets, palettes, weapon } = cast
-  const combat = skill.combat ?? DEFAULT_COMBAT, lead = castLead(skill), state = stateAt(fight.states, time), events = fight.events.filter((event) => event.time <= state.time)
+const NO_EFFECTS: Cast['effects'] = new Map()
+export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean; /** Without the outlines, or without what the hit sets off. */ hide?: { ranges: boolean; effects: boolean } }): void {
+  const { skill, durations, view, fight, attack, idle, attacker, target, sheets, palettes, weapon } = cast
+  const plain = extra.hide?.effects === true, bare = extra.asGame || extra.hide?.ranges, effects = plain ? NO_EFFECTS : cast.effects
+  const combat = skill.combat ?? DEFAULT_COMBAT, lead = castLead(skill), state = stateAt(fight.states, time), events = plain ? [] : fight.events.filter((event) => event.time <= state.time)
   const motionMs = durations.reduce((sum, ms) => sum + ms, 0)
-  const castMs = Math.max(skill.cooldownMs, lead + castLength(skill, durations) + combat.recoveryMs)
+  const castMs = castTime(cast), now = time > fight.length ? time : state.time
   const shake = feedbackShake(events, state.time, skill.staging.shakeMs, skill.staging.shake)
   ctx.save()
   ctx.translate(Math.round(home + shake.x * zoom), Math.round(floor + shake.y * zoom))
@@ -126,7 +139,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
       const effect = effects.get(ref.effect), from = base ?? (effect?.version === 2 ? event.anchors.attacker : null)
       if (!effect || !from || event.time > state.time) continue
       const layers = effect.version === 2 || ref.attach === 'weapon' ? { ...combatLayerOptions(skill, ref, event, events, sample, tip), trailAt: trailAt(event.time) } : {}
-      drawEffect(ctx, effect, state.time - event.time, from, { seed: 42 + index, scale: ref.scale, targetColors: palettes.target ?? [], sheets, pass, palettes,
+      drawEffect(ctx, effect, now - event.time, from, { seed: 42 + index, scale: ref.scale, targetColors: palettes.target ?? [], sheets, pass, palettes,
         facingX: event.direction.x, flip: effectMirrored(event.direction.x, ref.flip), untilEnd: fight.length - event.time, castEnd: combatCastEnd(event, fight.events, castMs), ...layers })
     }
   }
@@ -157,7 +170,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   if (victim) {
     const ms = hurtArt.ms.reduce((sum, one) => sum + one, 0), clock = hurtArt === cast.targetIdle ? (victim.clock ?? 0) % ms : Math.min(victim.age ?? 0, ms - 1)
     const { frameWidth } = hurtArt.motion.sheet, flash = feedbackFlash(events, state.time, victim.id, skill.staging.flash, combat.flashStrength / 100, combat.flashColor)
-    const flip = (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = victim.status, look = held && statusArt(hurtArt)
+    const flip = (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = plain ? undefined : victim.status, look = held && statusArt(hurtArt)
     if (held && look) {
       ctx.save()
       ctx.globalAlpha = victim.hp > 0 ? 1 : 0.35
@@ -173,7 +186,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   drawEffects('front')
 
   ctx.lineWidth = 1 / zoom
-  for (const shape of extra.asGame ? [] : state.hurtShapes ?? []) {
+  for (const shape of bare ? [] : state.hurtShapes ?? []) {
     if (shape.kind !== 'rect') continue
     ctx.beginPath()
     shape.corners.forEach(({ x, y }, index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y) })
@@ -185,7 +198,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   ctx.setLineDash([])
   ctx.fillStyle = 'rgba(255, 179, 92, 0.24)'
   ctx.strokeStyle = 'rgba(255, 179, 92, 0.85)'
-  for (const shape of extra.asGame ? [] : state.attackShapes ?? []) {
+  for (const shape of bare ? [] : state.attackShapes ?? []) {
     if (shape.kind !== 'circle') continue // The boxes are handles over the picture.
     ctx.beginPath(); ctx.arc(shape.x, shape.y, shape.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
   }
