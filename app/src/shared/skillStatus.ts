@@ -1,5 +1,5 @@
 import { DEFAULT_COMBAT, type SkillFile } from './play/types'
-import { STATUS_LIMITS, STATUS_MOVES, STATUS_SAMPLES, type NamedStatus, type SkillStatus, type StatusKind, type StatusLayer } from './status/status'
+import { STATUS_LIMITS, STATUS_MOVES, STATUS_SAMPLES, type NamedStatus, type SkillStatus, type StatusEffect, type StatusKind, type StatusLayer } from './status/status'
 
 // What the skill stage does to the status a hit leaves. A named one is shared by the skills that hold its id, so
 // a change gives the skill and the named ones that change with it, saved and undone together.
@@ -18,6 +18,12 @@ const plain = ({ name: _name, ...status }: NamedStatus): SkillStatus => status
 
 /** A copy of a sample, so changing it leaves the sample as it is. */
 export const putSample = (skill: SkillFile, kind: StatusKind): StatusChange => ({ skill: hold(skill, structuredClone(STATUS_SAMPLES[kind])), statuses: {} })
+/** A new status made from an effect: no pieces of the four kinds, only the effect and the colour of the body. */
+export const putEffect = (skill: SkillFile, id: string): StatusChange => {
+  const { layers, ...rules } = structuredClone(STATUS_SAMPLES.poison), off = { on: false, strength: 100 }
+  return { skill: hold(skill, { ...rules, cover: 100, layers: { ...layers, ground: off, attach: off, scatter: off }, effect: { id, colour: '#9b6cff', at: 'middle' } }), statuses: {} }
+}
+export const setEffect = (status: SkillStatus, change: Partial<StatusEffect>): SkillStatus => status.effect ? { ...status, effect: { ...status.effect, ...change } } : status
 export const putNamed = (skill: SkillFile, id: string): StatusChange => ({ skill: hold(skill, id), statuses: {} })
 export const dropStatus = (skill: SkillFile): StatusChange => ({ skill: hold(skill, undefined), statuses: {} })
 
@@ -56,6 +62,7 @@ export const nextMove = (status: SkillStatus): SkillStatus => ({ ...status, move
 
 export const STATUS_WORDS: Record<StatusKind, { name: string; on: string }> = {
   ice: { name: '얼음', on: '얼음' }, fire: { name: '불', on: '불탐' }, poison: { name: '독', on: '중독' }, shock: { name: '감전', on: '감전' } }
+export const statusWord = ({ kind, effect }: SkillStatus): string => effect ? '이펙트 상태' : STATUS_WORDS[kind].on
 export const MOVE_WORDS: Record<SkillStatus['move'], string> = { stop: '멈춤', slow: '느려짐', keep: '그대로' }
 
 // ── The timeline's folded end ──

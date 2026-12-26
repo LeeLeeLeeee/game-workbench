@@ -48,7 +48,8 @@ function freed(body: StatusBody, time: number): void {
 export function putStatus(body: StatusBody, look: SkillStatus, time: number): BodyStatus {
   const old = statusOn(body)
   if (old?.move === 'stop' && look.move !== 'stop') freed(body, time)
-  body.status = { look, at: old?.look.kind === look.kind ? old.at : time, until: time + look.ms, since: old?.since ?? time,
+  const same = old?.look.kind === look.kind && old.look.effect?.id === look.effect?.id
+  body.status = { look, at: same ? old.at : time, until: time + look.ms, since: old?.since ?? time,
     move: limited(body, look.move, time), pace: old?.pace ?? 0 }
   return body.status
 }

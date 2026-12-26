@@ -21,7 +21,7 @@ import { actorSprite, useHeldWeapon } from './heldWeapon'
 import { drawEffect, type EffectDrawOptions } from './playDraw'
 import { atShot, drawWarning, trailStamps } from './skillExtras'
 import { useBitmaps, useOwnedBitmaps } from './stageAssets'
-import { useSkillStatus, type NamedStatuses } from './useSkillStatus'
+import { useSkillStatus, useStatusEffect, type NamedStatuses } from './useSkillStatus'
 
 export interface ArenaCast {
   bundle: PlayBundle; scene: CombatScene & { arena: ArenaScene }; attacker: CharacterView | null; target: CharacterView | null
@@ -39,7 +39,7 @@ const NO_SHEETS = new Map<string, string>()
 export function useArenaPicture(gameId: string | undefined, { bundle, scene, attacker, target, item, named, map = null, prop = null, effectSheets = NO_SHEETS }: ArenaCast, view: CombatView, exact: boolean, placementOnly = false) {
   const arena = scene.arena, skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT
   const damage = item?.combat?.damage
-  const status = useSkillStatus(gameId, skill, named)
+  const status = useSkillStatus(gameId, skill, named), statusEffect = useStatusEffect(gameId, status)
   const rules: ArenaRules = useMemo(() => ({ ...arenaRules(view, scene, target, damage), ...(status && { status }) }), [view, scene, target, damage, status])
   const weapon = useHeldWeapon(gameId, item)
   const attack = findSkillMotion(attacker?.motions, skill.motion) ?? null
@@ -63,8 +63,8 @@ export function useArenaPicture(gameId: string | undefined, { bundle, scene, att
   const ready = !!(attackImage || idleImage) && (arena.targets.length === 0 || !!targetImage)
   /** Nothing is still being read. */
   const complete = !!attackImage && !!idleImage && (arena.targets.length === 0 || !!targetImage && targetImages.size >= targetSheets.size) && effectImages.size >= effectSheets.size
-  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, scale, ready, complete }),
-    [bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, scale, ready, complete])
+  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete }),
+    [bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete])
 }
 
 /** From a figure's place to the left and top of its frame: half size with the frame's end at the place, or (`game`) the size the game draws it, with its feet there. */
@@ -175,7 +175,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     const feet = m.groundY ?? m.sheet.frameHeight, art = held && statusArt({ bitmap: image, motion: m, feet })
     if (held && art) {
       ctx.save(); ctx.globalAlpha = alpha
-      drawStatus(ctx, { art, frame: frameAt(clock, motionDurations(m)), x: px, y: py - frameHeight + feet * size, flip, scale: size, status: held.look, age: state.time - held.at,
+      drawStatus(ctx, { art, frame: frameAt(clock, motionDurations(m)), x: px, y: py - frameHeight + feet * size, flip, scale: size, status: held.look, age: state.time - held.at, effect: picture.statusEffect && { ...picture.statusEffect, palettes },
         standing: (targetImage && victim && statusArt({ bitmap: targetImage, motion: victim, feet: victim.groundY ?? victim.sheet.frameHeight })) || undefined,
         flash: { strength: flash.strength, color: flashRgb(flash.color) }, ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
       ctx.restore()

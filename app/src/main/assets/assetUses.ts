@@ -252,6 +252,10 @@ export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & 
     useSkill(entry, any((id) => found(entry.skill, id, {}, subject.asset ? '스킬' : subject.sounds.length ? '스킬에 붙인 소리' : '스킬에 붙인 이펙트', (keys) => keys[0] === 'name' || keys[0] === 'description')))
     if (projectiles.some(([skill, effect]) => skill === entry.id && subject.effects.includes(String(effect)))) useSkill(entry, ['날아가는 이펙트'])
   }
+  const statusFile = read(STATUSES_FILE, '함께 쓰는 상태')
+  for (const status of isRecord(statusFile) && isRecord(statusFile.statuses) ? Object.values(statusFile.statuses) : []) {
+    if (isRecord(status) && isRecord(status.effect) && subject.effects.includes(String(status.effect.id))) file(STATUSES_FILE, `상태 「${text(status.name) ?? ''}」`, '상태의 이펙트')
+  }
   for (const id of folders(effectSetRoot, '이펙트 세트 폴더')) {
     if (subject.sets.includes(id)) continue
     const set = read(`${effectSetRoot}/${id}/set.json`, `이펙트 세트 「${id}」`)

@@ -1,6 +1,6 @@
 import { painted, trunkAt, trunkWidth, type BodySheet } from '../bodyBox'
 import art from './art.json'
-import { STATUS_END_MS, type SkillStatus, type StatusKind } from './status'
+import { STATUS_END_MS, type SkillStatus, type StatusEffect, type StatusKind } from './status'
 
 // Where every cell of a status goes on one cut of any character. status_look.gd has the same numbers and order, and its
 // shader the same colours, so the app and the game show one picture. The same age always gives the same picture.
@@ -52,18 +52,19 @@ export function statusTop(sheet: BodySheet, frame: number, cover: number): numbe
 const SHOCK_MS = 120
 
 /** Two ages with the same key colour the body the same, so a painted cut can be kept. */
-export function bodyColourKey(body: StatusFigure, { kind, cover }: Pick<SkillStatus, 'kind' | 'cover'>, age: number): string {
+export function bodyColourKey(body: StatusFigure, { kind: own, cover, effect }: Pick<SkillStatus, 'kind' | 'cover' | 'effect'>, age: number): string {
+  const kind = effect ? effect.colour : own
   const grown = Math.min(1, age / GROW_MS), beat = kind === 'fire' ? Math.floor(age / 110) : kind === 'shock' ? Math.floor(age / SHOCK_MS) % 3 : 0
   return `${kind}:${cover}:${Math.ceil((body.feet - body.top) * cover / 100 * grown)}:${grown === 1}:${beat}`
 }
 
 /** The colour a painted cell of the body gets, or -1 to keep its own. `r`, `g`, `b`: 0–255. */
-export function bodyColour(body: StatusFigure, status: Pick<SkillStatus, 'kind' | 'cover'>, age: number, x: number, y: number, r: number, g: number, b: number): number {
+export function bodyColour(body: StatusFigure, status: Pick<SkillStatus, 'kind' | 'cover' | 'effect'>, age: number, x: number, y: number, r: number, g: number, b: number): number {
   const { kind, cover } = status, all = cover === 100 && age >= GROW_MS
   const reach = (body.feet - body.top) * cover / 100 * Math.min(1, age / GROW_MS)
   if (!all && body.feet - 1 - y >= reach - Math.floor(noise(x, 1) * 5)) return -1
   const light = r * 30 + g * 59 + b * 11, i = Math.min(4, Math.floor(light * 62 / 255000))
-  if (kind === 'poison') return i
+  if (kind === 'poison' || status.effect) return i
   if (kind === 'shock') {
     const beat = Math.floor(age / SHOCK_MS) % 3
     return beat === 2 ? -1 : beat === 1 ? 4 - i : Math.min(4, i + 1)
@@ -90,6 +91,10 @@ const USUAL = 84
 export interface StatusStand { middle: number; wide: number; tall: number }
 export const standOf = (body: StatusFigure, left: number): StatusStand =>
   ({ middle: left + (body.x0 + body.x1) / 2, wide: body.x1 - body.x0, tall: body.feet - body.top })
+
+/** Where the effect of a status is put, in whole game px from the feet. */
+export const statusEffectSpot = ({ middle, tall }: StatusStand, flip: boolean, scale: number, at: StatusEffect['at']): { x: number; y: number } =>
+  ({ x: round((flip ? -middle : middle) * scale), y: at === 'feet' ? 0 : round(-tall * scale / 2) })
 
 export interface StatusPlace {
   /** Where the feet are in the sheet: its left edge from them, in px of the sheet. */

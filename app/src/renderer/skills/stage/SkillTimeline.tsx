@@ -7,8 +7,8 @@ import type { PlayAssetList } from '../../../shared/types'
 import { eventBase, eventWord, FEEDBACK_LABEL, fires, pieceLength, RESULT_LABEL, triggerText, type Feedback, type MotionEvent } from '../../../shared/skillFeedback'
 import { skippedFlashes } from '../../../shared/screenFeel'
 import * as edit from '../../../shared/skillStage'
-import { FOLD_WIDTH, foldClock, foldX, MOVE_WORDS, nextMove, setDot, setMs, STATUS_WORDS, type Fold } from '../../../shared/skillStatus'
-import { STATUS_END_MS, STATUS_LIMITS, STATUS_RAMPS, STATUS_STOP_LIMIT, type SkillStatus } from '../../../shared/status/status'
+import { FOLD_WIDTH, foldClock, foldX, MOVE_WORDS, nextMove, setDot, setMs, statusWord, type Fold } from '../../../shared/skillStatus'
+import { STATUS_END_MS, STATUS_LIMITS, STATUS_STOP_LIMIT, statusRamp, type SkillStatus } from '../../../shared/status/status'
 import type { Art } from '../../assets/character/characterArt'
 import { arrowKeys, drag, StageNumber } from '../../assets/character/pointer'
 import { stateAt, testShot, type Fight } from './skillFight'
@@ -190,7 +190,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
 
   const statusLane = (): ReactNode => {
     if (!status || !hits) return null
-    const { look, name } = status, { on } = STATUS_WORDS[look.kind], color = STATUS_RAMPS[look.kind][3], label = name ?? on, what = { kind: 'status' } as const
+    const { look, name } = status, color = statusRamp(look)[3], label = name ?? statusWord(look), what = { kind: 'status' } as const
     const longer = (dx: number) => (from: SkillStatus): SkillStatus => setMs(from, foldClock(fold, foldX(fold, touch + from.ms, plainX) + dx, plainClock) - touch)
     return lane('status', label, color, <>
       <button type="button" className="st-band" data-band="status" data-on={picked?.kind === 'status' || undefined} data-off={fight.outcome !== 'hit' || undefined}

@@ -19,7 +19,7 @@ import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { deleteSkillPathLink } from './pathStore'
 import { readSkillNames, setSkillProjectileEffect, skillNamesForDeletion } from './skillNames'
 import { readStatuses, writeStatuses } from './statuses'
-import type { NamedStatus, StatusesView } from '../../shared/status/status'
+import { resolveStatus, type NamedStatus, type StatusesView } from '../../shared/status/status'
 import { findNamedMotion, MOTION_NAME_LABEL, MOTION_USES, normalizeMotionName, type MotionNameRules, type MotionNameRulesResult } from '../../shared/motionUse'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
@@ -201,6 +201,7 @@ export function listPlayAssets(game: string): PlayAssetList {
     if (list) list.push(name)
     else names.set(entry.skill, [name])
   }
+  const named = readStatuses(game).statuses
   const skills = ids(game, 'skills').map((id) => ({ ...readSkill(game, id), gameNames: names.get(id) ?? [] }))
   const sounds = listSounds(game)
   const knownSounds = new Set(sounds.filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
@@ -208,7 +209,7 @@ export function listPlayAssets(game: string): PlayAssetList {
   for (const skill of skills) {
     if (!skill.skill) continue
     skill.missingSounds = skillSoundIds(skill.skill).filter((id) => !knownSounds.has(id))
-    const refs = skillEffectIds(skill.skill)
+    const refs = usedEffectIds(skill.skill, named)
     skill.missing = refs.filter((effect) => !known.has(effect))
     for (const effect of effects) if (refs.includes(effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
   }
@@ -276,10 +277,17 @@ export function deleteEffect(game: string, id: string): PlaySaveResult {
   try {
     const list = listPlayAssets(game)
     const users = list.skills.filter((entry) => entry.skill && skillEffectIds(entry.skill).includes(id))
+    const held = Object.values(readStatuses(game).statuses).filter((status) => status.effect?.id === id)
+    if (held.length) return { ok: false, message: `이 이펙트를 쓰는 상태가 있어 지울 수 없습니다: ${held.map(({ name }) => name).join(', ')}` }
     if (users.length) return { ok: false, message: `이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다: ${users.map((skill) => skill.skill?.name ?? skill.id).join(', ')}` }
     rmSync(entryDir(game, 'effects', id), { recursive: true })
     return { ok: true, id }
   } catch (error) { return fail(error) }
+}
+
+function usedEffectIds(skill: SkillFile, named: Readonly<Record<string, NamedStatus>>): string[] {
+  const id = resolveStatus(skill, named)?.effect?.id
+  return [...new Set([...skillEffectIds(skill), ...(id ? [id] : [])])]
 }
 
 function roomAttackSkills(game: string): SkillFile[] {
@@ -470,7 +478,8 @@ function validateSkillReferences(game: string, skill: SkillFile, changes: Readon
   const sounds = new Set(listSounds(game).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
   const status = skill.combat?.status, shared = typeof status === 'string' && !changes[status] ? readStatuses(game) : null
   const lost = shared && typeof status === 'string' && (changes[status] === null || !Object.hasOwn(shared.statuses, status))
-  return [...skillIssues(skill, motion.sheet.frameCount, effects), ...(lost ? [shared.problem ?? `함께 쓰는 상태가 없습니다: ${status}`] : []),
+  const unread = Object.values(changes).flatMap((change) => change?.effect && !readEffect(game, change.effect.id).effect ? [`상태 「${change.name}」의 이펙트가 없습니다: ${change.effect.id}`] : [])
+  return [...skillIssues(skill, motion.sheet.frameCount, effects), ...unread, ...(lost ? [shared.problem ?? `함께 쓰는 상태가 없습니다: ${status}`] : []),
     ...skillSoundIds(skill).filter((id) => !sounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`)]
 }
 

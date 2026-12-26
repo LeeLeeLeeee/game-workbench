@@ -14,7 +14,7 @@ import { controlTarget } from '../ui/decisionKeys'
 import { sprite } from './effectsDraw'
 import { drawEffect, effectSheetKey, type EffectDrawOptions } from './playDraw'
 import { useOwnedBitmaps } from './stageAssets'
-import { useSkillStatus } from './useSkillStatus'
+import { useSkillStatus, useStatusEffect } from './useSkillStatus'
 import { drawStatus } from '../skills/stage/drawStatus'
 import { statusArt } from '../skills/stage/skillPicture'
 import './combat.css'
@@ -68,7 +68,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const idle = idleMotion(target?.motions ?? []) ?? null
   const obstacle = useMemo(() => propCollider(scene, prop), [scene, prop])
   const damage = item?.combat?.damage
-  const status = useSkillStatus(gameId, bundle.skill)
+  const status = useSkillStatus(gameId, bundle.skill), statusEffect = useStatusEffect(gameId, status)
   const rules = useMemo(() => ({ ...arenaRules(view, scene, target, damage), ...(status && { status }) }), [view, scene, target, damage, status])
   const replay = useMemo(() => simulateCombat(bundle.skill, scene, a ? motionDurations(a) : [100], obstacle, 1, rules), [bundle.skill, scene, a, obstacle, rules])
   const motionEnd = (a ? motionDurations(a) : [100]).reduce((sum, ms) => sum + ms, 0)
@@ -281,7 +281,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     const feetOf = (motion: MotionView): number => motion.groundY ?? motion.sheet.frameHeight
     const held = effectsOn ? sample.targetStatus : undefined, art = held && tMotion && statusArt({ bitmap: tBitmap, motion: tMotion, feet: feetOf(tMotion) })
     const idleBitmap = idle && images.get(`t:${idle.name}`)
-    if (held && art) drawStatus(ctx, { art, frame: tFrame, x: targetX, y: COMBAT_FLOOR - art.frameHeight + art.feet, flip: true, scale: 1, status: held.look, age: Math.floor(time) - held.at,
+    if (held && art) drawStatus(ctx, { art, frame: tFrame, x: targetX, y: COMBAT_FLOOR - art.frameHeight + art.feet, flip: true, scale: 1, status: held.look, age: Math.floor(time) - held.at, effect: statusEffect && { ...statusEffect, palettes },
       standing: (idleBitmap && statusArt({ bitmap: idleBitmap, motion: idle, feet: feetOf(idle) })) || undefined,
       flash: { strength: flash.strength, color: flashRgb(flash.color) }, ...(held.endedAt !== undefined && { ended: Math.floor(time) - held.endedAt }) })
     else drawActor(tMotion ? actorSprite(tBitmap, tMotion) : null, tFrame, targetX, true, flash)
@@ -315,7 +315,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     return true
     }
     paintRef.current()
-  }, [aBitmap, weapon, mapBitmap, propBitmap, a, tMotion, sample, scene, bundle, c, time, replay, replayEnd, boxes, effectsOn, images, attacker, target, obstacle, prop, idle, playhead, effectCues, selected])
+  }, [aBitmap, weapon, mapBitmap, propBitmap, a, tMotion, sample, scene, bundle, c, time, replay, replayEnd, boxes, effectsOn, images, statusEffect, attacker, target, obstacle, prop, idle, playhead, effectCues, selected])
   useEffect(() => {
     if (!control) return
     const state = (): StageState => {

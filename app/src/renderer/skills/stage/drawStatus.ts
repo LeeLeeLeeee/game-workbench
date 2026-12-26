@@ -1,6 +1,8 @@
 import type { BodySheet } from '../../../shared/bodyBox'
-import { STATUS_RAMPS, type SkillStatus, type StatusKind, type StatusLayer } from '../../../shared/status/status'
-import { bodyColour, bodyColourKey, standOf, STATUS_PIECES, statusFigure, statusLook, type PieceName, type StatusDot, type StatusFigure, type StatusPiece } from '../../../shared/status/statusLook'
+import { effectLayers, materialLife, withEffectLayers, type EffectFile, type EffectLayer, type EffectPalettes } from '../../../shared/playAssets'
+import { drawEffect } from '../../gym/playDraw'
+import { STATUS_RAMPS, statusRamp, type SkillStatus, type StatusKind, type StatusLayer } from '../../../shared/status/status'
+import { bodyColour, bodyColourKey, standOf, STATUS_PIECES, statusEffectSpot, statusFigure, statusLook, type PieceName, type StatusDot, type StatusFigure, type StatusPiece } from '../../../shared/status/statusLook'
 
 // A character with a status on it, body and all: the ground is behind the body and the pieces are on both sides of it.
 // What goes where is statusLook.ts, as in the game; this only paints it.
@@ -23,8 +25,27 @@ export interface StatusDraw {
   ended?: number
   /** This layer alone, over a faint body. */
   only?: StatusLayer
+  /** What the effect of the status (`status.effect`) is drawn from; left out while it is still being read. */
+  effect?: StatusEffectArt
   /** The hit flash on the body: 0–1 and `r,g,b`. */
   flash?: { strength: number; color: string }
+}
+
+export interface StatusEffectArt { file: EffectFile; sheets: ReadonlyMap<string, ImageBitmap>; palettes?: EffectPalettes }
+
+export function statusEffectArt({ effect }: SkillStatus, files: ReadonlyMap<string, EffectFile>, sheets: StatusEffectArt['sheets'], palettes?: EffectPalettes): StatusEffectArt | undefined {
+  const file = effect && files.get(effect.id)
+  return file && { file, sheets, palettes }
+}
+
+/** The layers of the effect on one side of the body. Each goes round on its own, whatever it says of how long it lasts, as status_look.gd plays it. */
+function drawStatusEffect(ctx: CanvasRenderingContext2D, { file, sheets, palettes }: StatusEffectArt, age: number, at: { x: number; y: number }, pass: 'behind' | 'front'): void {
+  for (const layer of [...effectLayers(file)].sort((a, b) => a.order - b.order)) {
+    const since = age - layer.delayMs
+    if (since < 0) continue
+    const once: EffectLayer = { ...layer, delayMs: 0, trigger: 'inherit', lasts: 'once' }
+    drawEffect(ctx, withEffectLayers(file, [once]), since % materialLife(once), at, { seed: 1, scale: 1, flip: false, targetColors: palettes?.target ?? [], sheets, palettes, pass })
+  }
 }
 
 const FAINT = 0.22
@@ -39,8 +60,8 @@ function figureOf(art: BodySheet, frame: number): StatusFigure | null {
   return made
 }
 
-const rgb = Object.fromEntries(Object.entries(STATUS_RAMPS).map(([kind, ramp]) =>
-  [kind, ramp.map((hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)))])) as Record<StatusKind, number[][]> // Keys come from STATUS_RAMPS.
+const rgbOf = (ramp: readonly string[]): number[][] => ramp.map((hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)))
+const rgb = Object.fromEntries(Object.entries(STATUS_RAMPS).map(([kind, ramp]) => [kind, rgbOf(ramp)])) as Record<StatusKind, number[][]> // Keys come from STATUS_RAMPS.
 
 const pieces = new Map<string, OffscreenCanvas>()
 function pieceOf(name: PieceName, cut: number, kind: StatusKind): OffscreenCanvas {
@@ -61,13 +82,14 @@ function bodyOf(art: StatusArt, body: StatusFigure | null, frame: number, status
   bodies.set(art.data, own)
   const known = own.get(key)
   if (known) return known
+  const colours = status && (status.effect ? rgbOf(statusRamp(status)) : rgb[status.kind])
   const { frameWidth: width, frameHeight: height, frameCount } = art, cell = new ImageData(width, height)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const from = (y * width * frameCount + frame * width + x) * 4, to = (y * width + x) * 4
     const [r, g, b, a] = art.data.subarray(from, from + 4)
     if (a === 0) continue
     const colour = body && status ? bodyColour(body, status, age, x, y, r, g, b) : -1
-    cell.data.set(colour < 0 || !status ? [r, g, b, a] : [...rgb[status.kind][colour], a], to)
+    cell.data.set(colour < 0 || !colours ? [r, g, b, a] : [...colours[colour], a], to)
   }
   const canvas = new OffscreenCanvas(width, height)
   canvas.getContext('2d')?.putImageData(cell, 0, 0)
@@ -87,10 +109,14 @@ function flashed(body: OffscreenCanvas, flash: StatusDraw['flash']): OffscreenCa
   return canvas
 }
 
-export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, standing, x, y, flip, scale, status, age, ended, only, flash }: StatusDraw): void {
+export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, standing, x, y, flip, scale, status, age, ended, only, effect, flash }: StatusDraw): void {
   const body = figureOf(art, frame), { kind, layers } = status
   const still = standing && figureOf(standing, 0), stand = still ? standOf(still, -standing.frameWidth / 2) : undefined
   const look = body && statusLook(body, status, { left: -art.frameWidth / 2, flip, scale, age, ended, stand })
+  const own = stand ?? (body && standOf(body, -art.frameWidth / 2))
+  const spin = (pass: 'behind' | 'front'): void => {
+    if (status.effect && effect && own && ended === undefined && !only) drawStatusEffect(ctx, effect, age, statusEffectSpot(own, flip, scale, status.effect.at), pass)
+  }
   const wants = (layer: StatusLayer): boolean => !only || only === layer
   const dots = (list: StatusDot[]): void => {
     for (const dot of list) {
@@ -114,6 +140,7 @@ export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, standing
   ctx.translate(Math.round(x), Math.round(y))
   if (look && wants('ground')) dots(look.ground)
   if (look && wants('attach')) put(look.back)
+  spin('behind')
   ctx.save()
   if (only && !(only === 'body' && layers.body.on)) ctx.globalAlpha *= FAINT
   if (flip) ctx.scale(-1, 1)
@@ -122,5 +149,6 @@ export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, standing
   ctx.restore()
   if (look && wants('attach')) { put(look.front); dots(look.burst) }
   if (look && wants('scatter')) dots(look.scatter)
+  spin('front')
   ctx.restore()
 }

@@ -40,6 +40,11 @@ static func _usable(status: Variant) -> bool:
 		return false
 	if not ["ms", "damagePerSecond", "cover"].all(func(key: String) -> bool: return status.get(key) is float or status.get(key) is int):
 		return false
+	if status.has("effect"):
+		var effect: Variant = status.effect
+		if not effect is Dictionary or not effect.get("id") is String or not effect.get("colour") is String \
+			or not effect.colour.is_valid_html_color() or not effect.get("at") in ["middle", "feet"]:
+			return false
 	var layers: Variant = status.get("layers")
 	return layers is Dictionary and ["ground", "body", "attach", "scatter"].all(func(name: String) -> bool:
 		return layers.get(name) is Dictionary and layers[name].get("on") is bool \
@@ -81,7 +86,8 @@ static func put(body: Dictionary, look: Dictionary, time: int) -> void:
 	var old := current(body)
 	if old.get("move") == "stop" and look.move != "stop":
 		_freed(body, time)
-	body.status = {"look": look, "at": old.at if old and old.look.kind == look.kind else time, "until": time + int(look.ms),
+	var same: bool = not old.is_empty() and old.look.kind == look.kind and old.look.get("effect", {}).get("id") == look.get("effect", {}).get("id")
+	body.status = {"look": look, "at": old.at if same else time, "until": time + int(look.ms),
 		"since": old.since if old else time, "move": _limited(body, look.move, time)}
 
 static func end(body: Dictionary, time: int) -> void:

@@ -1,4 +1,4 @@
-import { FieldReader, PLAY_ID, isRecord } from '../validators'
+import { FieldReader, HEX_COLOR, PLAY_ID, isRecord } from '../validators'
 import ramps from './ramps.json'
 import samples from './samples.json'
 
@@ -13,6 +13,10 @@ export type StatusMove = typeof STATUS_MOVES[number]
 export const STATUS_LAYERS = ['ground', 'body', 'attach', 'scatter'] as const
 export type StatusLayer = typeof STATUS_LAYERS[number]
 
+/** W231: a status whose picture is an installed layer effect: its layers loop on the body while it is on, and the body takes `colour`. */
+export const STATUS_EFFECT_SPOTS = ['middle', 'feet'] as const
+export interface StatusEffect { id: string; colour: string; at: typeof STATUS_EFFECT_SPOTS[number] }
+
 export interface SkillStatus {
   kind: StatusKind
   ms: number
@@ -21,6 +25,8 @@ export interface SkillStatus {
   /** How much of the body it covers, from the feet up, in %. */
   cover: number
   layers: { ground: StatusStrength; body: { on: boolean }; attach: StatusStrength; scatter: StatusStrength }
+  /** An add-on older than STATUS_API 2 passes over it and draws `kind` alone. */
+  effect?: StatusEffect
 }
 export interface StatusStrength { on: boolean; strength: number }
 export interface NamedStatus extends SkillStatus { name: string }
@@ -46,6 +52,10 @@ export const STATUS_END_MS = 800
 
 /** Dark to light. */
 export const STATUS_RAMPS: Record<StatusKind, readonly string[]> = ramps
+/** The five colours of a status made from an effect: [times, plus] of each channel. status_look.gd has the same. */
+const SHADES = [[0.25, 0], [0.55, 0], [1, 0], [0.6, 102], [0.25, 191]] as const
+export const statusRamp = ({ kind, effect }: Pick<SkillStatus, 'kind' | 'effect'>): readonly string[] => effect ? SHADES.map(([times, plus]) =>
+  '#' + [1, 3, 5].map((at) => Math.floor(parseInt(effect.colour.slice(at, at + 2), 16) * times + plus + 0.5).toString(16).padStart(2, '0')).join('')) : STATUS_RAMPS[kind]
 export const STATUS_SAMPLES = samples as Record<StatusKind, SkillStatus> // The unit test reads each one with statusProblems.
 
 /** Strict about what it knows; an entry it does not know is no problem and stays in the file. */
@@ -64,6 +74,12 @@ export function statusProblems(value: unknown, path = 'combat.status.'): string[
     const l = new FieldReader(layers[layer], problems, `${path}layers.${layer}.`)
     l.bool('on')
     if (layer !== 'body') l.int('strength', STATUS_LIMITS.strength.min, STATUS_LIMITS.strength.max)
+  }
+  if (value.effect !== undefined) {
+    const { id, colour } = isRecord(value.effect) ? value.effect : {}
+    if (typeof id !== 'string' || !PLAY_ID.test(id)) problems.push(`${path}effect.id: 이펙트 ID가 올바르지 않습니다`)
+    if (typeof colour !== 'string' || !HEX_COLOR.test(colour)) problems.push(`${path}effect.colour: #rrggbb 색이어야 합니다`)
+    new FieldReader(value.effect, problems, `${path}effect.`).oneOf('at', STATUS_EFFECT_SPOTS)
   }
   return problems
 }

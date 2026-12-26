@@ -3,7 +3,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
+import { bakeEffect } from '../../src/main/assets/effectBake'
+import { newEffectLayer, newSkill, skillDefinition, type SkillFile } from '../../src/shared/playAssets'
 import type { SkillStatus } from '../../src/shared/status/status'
 import { launchApp } from '../fixtures/launch'
 
@@ -289,4 +290,53 @@ test('잇달아 때리는 스킬은 건너뛴 번쩍임을 시간줄에 적고, 
   await expect(page.locator('.sk-head-addon').getByTitle(/흔들림과 번쩍임을 게임에서 쓰려면/)).toBeVisible()
   await open('찍기')
   await expect(stage().locator('.st-skip')).toHaveCount(0)
+})
+
+test('이펙트로 새 상태를 만들어 뒤 층은 몸 뒤, 앞 층은 몸 앞에 돌고, 몸 색과 자리를 바꾼다', async () => {
+  // Two squares: a blue one behind the body and a small green one before it.
+  const dir = join(game, 'assets/effects/aura')
+  mkdirSync(join(dir, 'layers'), { recursive: true })
+  const layers = ([['front', 12, 1, [0, 255, 0]], ['back', 110, -1, [0, 0, 255]]] as const).map(([id, size, order, colour]) => {
+    const png = new PNG({ width: size, height: size })
+    for (let i = 0; i < size * size; i++) png.data.set([...colour, 255], i * 4)
+    writeFileSync(join(dir, `layers/${id}.png`), PNG.sync.write(png))
+    return { ...newEffectLayer(id, { style: 'sheet', sheet: { file: `layers/${id}.png`, frameWidth: size, frameHeight: size, frameCount: 1, durations: [100], loop: false, anchor: { x: size / 2, y: size / 2 } } }), order }
+  })
+  writeFileSync(join(dir, 'effect.json'), JSON.stringify({ version: 2, id: 'aura', name: '푸른 기운', layers }))
+  expect(bakeEffect(game, { effectId: 'aura', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
+  const addon = join(game, 'addons/workbench_play'), main = join(addon, 'workbench_play.gd'), notice = page.locator('.sk-head-addon').getByTitle(/이펙트로 만든 상태를 게임에서 쓰려면/)
+  cpSync(join(__dirname, '../../../godot/addons/workbench_play'), addon, { recursive: true })
+  writeFileSync(main, readFileSync(main, 'utf8').replace(/^const STATUS_API := \d+/m, 'const STATUS_API := 1'))
+
+  await open('베기')
+  await expect(tray('effect')).toBeEnabled()
+  await tray('effect').click()
+  await expect.poll(() => own('slash')).toMatchObject({ kind: 'poison', effect: { id: 'aura', at: 'middle' }, layers: { body: { on: true }, attach: { on: false } } })
+  await expect(notice).toBeVisible()
+  await stage().getByRole('button', { name: '멈추기' }).click()
+  await stage().locator('.st-cuts').click({ position: { x: 700, y: 5 } })
+  const count = (canvas: Locator): Promise<{ front: number; back: number; body: number }> => canvas.evaluate((node: HTMLCanvasElement) => {
+    const { data } = node.getContext('2d')!.getImageData(0, 0, node.width, node.height), found = { front: 0, back: 0, body: 0 }
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = data.subarray(i, i + 3)
+      if (r === 0 && g === 255 && b === 0) found.front++
+      if (r === 0 && g === 0 && b === 255) found.back++
+      if (r === 255 && g === 128 && b === 0) found.body++
+    }
+    return found
+  })
+  await band().click()
+  await page.getByLabel('몸 색', { exact: true }).last().fill('#ff8000')
+  await expect.poll(() => own('slash').effect?.colour).toBe('#ff8000')
+  const canvas = stage().locator('.cs-canvas').first()
+  await expect.poll(async () => Object.values(await count(canvas)).every((cells) => cells > 100)).toBe(true)
+  if (process.env.W231_SHOT) await page.screenshot({ path: process.env.W231_SHOT })
+  await page.getByRole('button', { name: '발밑', exact: true }).click()
+  await expect.poll(() => own('slash').effect?.at).toBe('feet')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
+  const map = page.locator('.sk-map-view')
+  await map.getByRole('button', { name: /상태 피해/ }).first().click()
+  await expect.poll(async () => { const { front, back } = await count(map.locator('canvas').first()); return front > 0 && back > 0 }).toBe(true)
 })

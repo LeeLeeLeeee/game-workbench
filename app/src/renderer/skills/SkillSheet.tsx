@@ -651,7 +651,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const locked = side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : null
   const olderFeature = usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : null
   const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
-    <PlayAddonUpdate gameId={gameId} features={[...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status !== undefined ? ['status'] as const : []), ...(hasFeel(draft) ? ['screenFeel'] as const : [])]} install inline />
+    <PlayAddonUpdate gameId={gameId} features={[...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status === undefined ? [] : resolveStatus(draft, statuses.named)?.effect ? ['statusEffect'] as const : ['status'] as const), ...(hasFeel(draft) ? ['screenFeel'] as const : [])]} install inline />
   </div>
   const openGameNames = (): void => {
     if (onStage) { setNamesOpen(!namesOpen); setGameNameFocus((request) => request + 1); return }

@@ -33,6 +33,8 @@ export interface PlayAddonState {
   ownScreen: boolean
   /** workbench_play.gd puts the status of a skill on whom it hits. */
   status: boolean
+  /** It also plays a status made from an effect (status.effect). */
+  statusEffect: boolean
   /** workbench_play.gd shakes and flashes as a skill says. */
   screenFeel: boolean
   /** The add-on plays sounds of several files, sounds on cuts and room music. */

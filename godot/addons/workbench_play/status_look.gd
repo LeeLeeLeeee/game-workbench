@@ -5,8 +5,11 @@ extends Node
 
 const Status = preload("status.gd")
 const Art = preload("status_art.gd")
+const Baked = preload("baked_effects.gd")
 const KINDS := ["ice", "fire", "poison", "shock"]
 const GROW_MS := 250
+## The five colours of a status made from an effect, as status.ts makes them: [times, plus] of each channel.
+const SHADES := [[0.25, 0], [0.55, 0], [1.0, 0], [0.6, 102], [0.25, 191]]
 const ICE_ORDER := [1, 3, 0, 2, 3, 1, 2, 0, 3, 1]
 const ICE_HIGH := [34, 26, 21, 12]
 const LITTLE := 45.0 # Bodies lower than this would be lost under the pieces.
@@ -63,6 +66,7 @@ void fragment() {
 static var _shader: Shader
 static var _pieces := {}
 static var _boxes := {}
+static var _effects := Baked.new() # Each effect is read once for all who hold a status.
 
 var _sprite: Node2D
 var _body: Dictionary
@@ -74,6 +78,8 @@ var _coloured := false
 var _images := {}
 var _figures := {}
 var _stand := {}
+var _effect := ""
+var _turning: Array[Dictionary] = [] # The layers of the effect: its sprite, cells, textures and layer.
 
 ## Paints dots and pieces at whole px from the feet.
 class Layer extends Node2D:
@@ -150,6 +156,53 @@ func _process(_delta: float) -> void:
 	_back.pieces = made.back
 	_front.pieces = made.front
 	_front.over = made.burst + made.scatter
+	_turn({} if place.has("ended") else look.get("effect", {}), place)
+
+## The layers of an effect loop on their own while the status is on, those of an order below 0 behind the body.
+func _turn(effect: Dictionary, place: Dictionary) -> void:
+	var id: String = effect.get("id", "")
+	if id != _effect:
+		_effect = id
+		for entry in _turning:
+			entry.sprite.queue_free()
+		_turning.clear()
+		for entry: Dictionary in _effects.layers_of(id):
+			var sprite := Sprite2D.new()
+			Baked.place_display(sprite, Baked.display_of(entry.cells), Vector2(entry.cells.anchor.x, entry.cells.anchor.y), 1.0, false)
+			if entry.layer.get("blend") == "add" or entry.cells.get("blend") == "add":
+				sprite.material = Baked.add_material()
+			(_back if int(entry.layer.get("order", 0)) < 0 else _front).add_child(sprite)
+			_turning.append({"sprite": sprite, "cells": entry.cells, "textures": entry.textures, "layer": entry.layer})
+	if _turning.is_empty():
+		return
+	var spot := effect_spot(place.get("stand", _stand), place.flip, place.scale, effect.at)
+	for entry in _turning:
+		var since: int = place.age - int(entry.layer.get("delayMs", 0))
+		entry.sprite.visible = since >= 0
+		entry.sprite.position = spot + Vector2(entry.layer.get("offsetX", 0), entry.layer.get("offsetY", 0))
+		if since >= 0:
+			entry.sprite.texture = entry.textures[frame_at(entry.cells.durations, since)]
+
+static func frame_at(durations: Array, since: int) -> int:
+	var left: int = since % int(durations.reduce(func(sum: float, ms: float) -> float: return sum + ms, 0.0))
+	for frame in durations.size():
+		left -= int(durations[frame])
+		if left < 0:
+			return frame
+	return 0
+
+## Where the effect is put, in whole px from the feet.
+static func effect_spot(stand: Dictionary, flip: bool, scale: float, at: String) -> Vector2:
+	if stand.is_empty():
+		return Vector2.ZERO
+	return Vector2(_round((-stand.middle if flip else stand.middle) * scale), 0 if at == "feet" else _round(-stand.tall * scale / 2.0))
+
+static func ramp_of(look: Dictionary) -> Array:
+	if not look.has("effect"):
+		return Art.RAMPS[look.kind].map(func(hex: String) -> Color: return Color(hex))
+	var colour := Color(look.effect.colour)
+	return SHADES.map(func(shade_of: Array) -> Color:
+		return Color8(_round(colour.r8 * shade_of[0] + shade_of[1]), _round(colour.g8 * shade_of[0] + shade_of[1]), _round(colour.b8 * shade_of[0] + shade_of[1])))
 
 func _colour(status: Dictionary, cut: Dictionary, figure: Dictionary) -> void:
 	var on: bool = not figure.is_empty() and not status.has("endedAt") and status.look.layers.body.on
@@ -167,7 +220,7 @@ func _colour(status: Dictionary, cut: Dictionary, figure: Dictionary) -> void:
 
 ## What the shader needs besides the place of the cut.
 static func shade(figure: Dictionary, look: Dictionary, age: int) -> Array:
-	return [["kind", KINDS.find(look.kind)], ["ramp", PackedColorArray(Art.RAMPS[look.kind].map(func(hex: String) -> Color: return Color(hex)))],
+	return [["kind", KINDS.find("poison" if look.has("effect") else look.kind)], ["ramp", PackedColorArray(ramp_of(look))],
 		["feet", figure.feet], ["age", age], ["all", look.cover == 100 and age >= GROW_MS],
 		["reach", ceili((figure.feet - figure.top) * float(look.cover) / 100.0 * minf(1.0, age / float(GROW_MS)))]]
 

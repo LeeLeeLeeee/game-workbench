@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { setCover, setStrength, toggleLayer } from '../../../shared/skillStatus'
-import { STATUS_LAYERS, STATUS_RAMPS, type SkillStatus, type StatusLayer } from '../../../shared/status/status'
+import { STATUS_LAYERS, statusRamp, type SkillStatus, type StatusLayer } from '../../../shared/status/status'
 import type { Art, CharacterArt } from '../../assets/character/characterArt'
 import { arrowKeys } from '../../assets/character/pointer'
 import { frameAt } from '../../../shared/combat'
@@ -60,7 +60,7 @@ export function StatusLayers({ look, target, idle, flip, playing, change, pull, 
     return () => cancelAnimationFrame(id)
   }, [])
   const more = (layer: StatusLayer, by: number) => (from: SkillStatus): SkillStatus => layer === 'body' ? setCover(from, from.cover + by) : setStrength(from, layer, from.layers[layer].strength + by)
-  return <div className="ss-layers" role="group" aria-label="상태의 네 겹" style={{ color: STATUS_RAMPS[look.kind][3] }}>
+  return <div className="ss-layers" role="group" aria-label="상태의 네 겹" style={{ color: statusRamp(look)[3] }}>
     <canvas ref={canvas} aria-hidden="true" />
     <div className="ss-layer-columns">{STATUS_LAYERS.map((layer) => {
       const { on } = look.layers[layer], value = layer === 'body' ? `높이 ${look.cover}%` : `세기 ${look.layers[layer].strength}%`

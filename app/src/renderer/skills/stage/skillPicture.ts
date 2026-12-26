@@ -14,7 +14,7 @@ import { actorSprite } from '../../gym/heldWeapon'
 import { drawEffect, layerSheetRect, type EffectDrawOptions } from '../../gym/playDraw'
 import { readPixels } from '../../assets/sprite'
 import { atShot, drawWarning, trailStamps } from '../../gym/skillExtras'
-import { drawStatus, type StatusArt } from './drawStatus'
+import { drawStatus, statusEffectArt, type StatusArt } from './drawStatus'
 import { stateAt, testShot, type Fight } from './skillFight'
 
 export interface Camera { width: number; height: number; floor: number; zoom: number; /** The attacker's feet, in screen px. */ home: number; origin: number }
@@ -161,7 +161,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
     if (held && look) {
       ctx.save()
       ctx.globalAlpha = victim.hp > 0 ? 1 : 0.35
-      drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x: victim.x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, flash: { strength: flash.strength, color: flashRgb(flash.color) },
+      drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x: victim.x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, effect: statusEffectArt(held.look, effects, sheets, palettes), flash: { strength: flash.strength, color: flashRgb(flash.color) },
         ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
       ctx.restore()
     } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame, x: victim.x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,

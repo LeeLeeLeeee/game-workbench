@@ -430,6 +430,8 @@ export function skillEffectReferences(skill: SkillFile): string[] {
   const delivery = deliveryOf(skill)
   if (delivery?.bodyEffect) ids.push(delivery.bodyEffect)
   if (delivery?.endEffect) ids.push(delivery.endEffect)
+  const status = skill.combat?.status
+  if (typeof status === 'object' && status.effect) ids.push(status.effect.id)
   return ids
 }
 
@@ -570,6 +572,8 @@ export function skillIssues(skill: SkillFile, frameCount: number | null, effects
     const id = delivery?.[key]
     if (id && !effects.has(id)) issues.push(`combat.delivery.${key}: '${id}' 이펙트가 없습니다`)
   }
+  const status = skill.combat?.status, look = typeof status === 'object' ? status.effect : undefined
+  if (look && !effects.has(look.id)) issues.push(`combat.status.effect: '${look.id}' 이펙트가 없습니다`)
   skill.effects.forEach((item, index) => {
     const name = `이펙트 ${index + 1}`
     const effect = effects.get(item.effect)

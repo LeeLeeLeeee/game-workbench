@@ -10,8 +10,8 @@ import { DEFAULT_TILE_SIZE } from '../../../shared/maker/kinds'
 import type { SkillPathLink } from '../../../shared/paths'
 import { PREVIEW_RESULTS, RESULT_LABEL, type PreviewResult } from '../../../shared/skillFeedback'
 import * as edit from '../../../shared/skillStage'
-import { dropStatus, editStatus, setCover, nameStatus, putNamed, putSample, unshareStatus, type NamedStatuses, type StatusChange } from '../../../shared/skillStatus'
-import { resolveStatus, STATUS_RAMPS, type SkillStatus } from '../../../shared/status/status'
+import { dropStatus, editStatus, setCover, setEffect, nameStatus, putEffect, putNamed, putSample, unshareStatus, type NamedStatuses, type StatusChange } from '../../../shared/skillStatus'
+import { resolveStatus, statusRamp, type SkillStatus } from '../../../shared/status/status'
 import type { CharacterRow, CharacterView, PlayAssetList, WeaponItem } from '../../../shared/types'
 import { ownSkills, plainKeys, putOnKey, takeOff } from '../../../shared/characterStage'
 import { errorText, isEditableTarget } from '../../input'
@@ -157,6 +157,7 @@ export function SkillStage(props: SkillStageProps) {
   const stands = useMemo(() => gap ?? standing(skill, result, rules, enemy), [gap, skill, result, rules, enemy])
   const { named } = props.statuses, holds = now.combat?.status
   const status = useMemo(() => statusDraft ?? resolveStatus(now, named) ?? null, [statusDraft, now, named])
+  const layerEffects = props.plays.effects.filter(({ effect, layerImages, baked }) => effect && baked && layerImages)
   const lostStatus = props.statuses.loaded && typeof holds === 'string' && !named[holds] ? '이 스킬이 쓰던 상태가 게임에 없습니다. 왼쪽에서 다시 골라 주세요' : null
   const fight = useMemo(() => runFight({ skill: now, durations, view, rules, gap: stands, result, enemy, pointer, status, stopLimited: target?.role === 'boss' || target?.role === 'player' }), [now, durations, view, rules, stands, result, enemy, pointer, status, target])
   const lead = castLead(now)
@@ -507,7 +508,7 @@ export function SkillStage(props: SkillStageProps) {
     const middleOf = art.frameWidth / 2, { x0, x1 } = targetIdle.box, half = Math.max(12, props.facesLeft ? x1 - middleOf : middleOf - x0) * otherArt.scale * zoom, back = tall * 0.35 * zoom
     const top = floor - statusTop(art, 0, status.cover) * otherArt.scale * zoom, whole = Math.max(1, statusTop(art, 0, 100) * otherArt.scale * zoom)
     const left = Math.min(tx + half + 6, size.width - 96), shown = (fight.hitAt ?? 0) + Math.min(700, status.ms / 2)
-    return <div style={{ color: STATUS_RAMPS[status.kind][3] }}>
+    return <div style={{ color: statusRamp(status)[3] }}>
       <i className="ss-cover" style={{ left: tx - back, top: top - 1, width: Math.max(0, left - tx + back) }} />
       <span className="ss-cover-grip" style={{ left, top }}>
         <button type="button" data-knob="cover" aria-label={`상태가 덮는 높이 ${status.cover}%`} onPointerDown={(event) => pullStatus(event, (from, _dx, dy) => setCover(from, from.cover - dy / whole * 100), undefined, shown)}
@@ -611,6 +612,13 @@ export function SkillStage(props: SkillStageProps) {
           <div className="ss-pop-row"><Words key={id ?? 'own'} value={id ? named[id]?.name ?? '' : ''} empty="이름 붙여 다른 스킬에도 쓰기" label="상태 이름" most={40} className="ss-desc" locked={locked !== null} onValue={(name) => { if (name) props.onStatus(nameStatus(skill, named, name)) }} />
             {id && act('이 스킬만 따로', () => props.onStatus(unshareStatus(skill, named)))}
             {act('빼기', () => props.onStatus(dropStatus(skill)))}</div>
+          {status.effect && <div className="ss-pop-row">
+            <select className="input" aria-label="상태 이펙트" value={status.effect.id} disabled={locked !== null} onChange={(event) => { const { value } = event.currentTarget; changeStatus((from) => setEffect(from, { id: value })) }}>
+              {!layerEffects.some((entry) => entry.id === status.effect?.id) && <option value={status.effect.id}>게임에 없는 이펙트</option>}
+              {layerEffects.map((entry) => <option key={entry.id} value={entry.id}>{entry.effect?.name}</option>)}</select>
+            <label>몸 색 <input type="color" className="tr-color" aria-label="몸 색" value={status.effect.colour} disabled={locked !== null} onChange={(event) => { const { value } = event.currentTarget; changeStatus((from) => setEffect(from, { colour: value })) }} /></label>
+            {keep('몸 가운데', () => changeStatus((from) => setEffect(from, { at: 'middle' })), status.effect.at === 'middle')}
+            {keep('발밑', () => changeStatus((from) => setEffect(from, { at: 'feet' })), status.effect.at === 'feet')}</div>}
           {id && <span className="cs-pop-text">{users.length > 1 ? `스킬 ${users.length}개가 함께 씀 · 고치면 모두 바뀝니다 · ${users.map(({ name }) => name).join(', ')}` : '이 스킬만 쓰고 있습니다'}</span>}
         </div>
       }
@@ -679,7 +687,8 @@ export function SkillStage(props: SkillStageProps) {
       </div>
       <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind} disabled={locked !== null} onClick={() => { if (way !== kind) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold, side ? hurtMiddle(rules) : undefined)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       <StatusTray named={named} holds={holds} blocked={locked ?? (hits ? null : '때리지 않는 스킬에는 걸 수 없습니다')} target={() => stage.current?.querySelector('.ss-target')?.getBoundingClientRect() ?? null} onOver={setOverTarget} onSpread={status && !locked ? () => { close(); setMode({ kind: 'layers' }) } : null}
-        onSample={(kind) => putStatus((from) => putSample(from, kind))} onNamed={(id) => putStatus((from) => putNamed(from, id))} /></>}
+        onSample={(kind) => putStatus((from) => putSample(from, kind))} onNamed={(id) => putStatus((from) => putNamed(from, id))}
+        onEffect={layerEffects.length ? () => putStatus((from) => putEffect(from, layerEffects[0].id)) : null} /></>}
       {(props.tag || locked) && <span className="ss-tag">{[props.tag, locked].filter(Boolean).join(' · ')}</span>}
       {!enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
         {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}

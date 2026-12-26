@@ -1,5 +1,6 @@
 extends SceneTree
 ## W192: a skill's status on an enemy, a boss and the hero in the three views (tests/godot/room-status.test.ts).
+## W231: a status made from an effect on an enemy that stands beside the middle of its picture, turned either way.
 
 const Status = preload("res://addons/workbench_play/status.gd")
 
@@ -174,12 +175,60 @@ func _hero(view: String) -> void:
 	_check(life.down and hero.status.status.has("endedAt"), "it can defeat the hero")
 	scene.free()
 
+func _effect(view: String) -> void:
+	await _open(view + "_effect")
+	_with(fight.player_play, {"move": "keep", "ms": 6000, "effect": {"id": "aura", "colour": "#ff8000", "at": "middle"}})
+	await _strike()
+	var spots := []
+	for left: bool in [false, true]:
+		# It turns to the hero by itself.
+		fight.player.node.position.x = enemy.node.position.x + (-24.0 if left else 24.0)
+		enemy.rest_until = 0.0
+		for i in 120:
+			await _wait(1)
+			if enemy.sprite.flip_h == left:
+				break
+		enemy.rest_until = INF
+		await _wait(3)
+		var sprite: Sprite2D = enemy.sprite
+		var way := "left" if left else "right"
+		_check(sprite.flip_h == left, "the enemy looks " + way)
+		var picture := sprite.texture.get_image()
+		var used := picture.get_region(Rect2i(Vector2(sprite.frame_coords) * sprite.get_rect().size, sprite.get_rect().size)).get_used_rect()
+		var from: float = sprite.get_rect().size.x - used.end.x if left else used.position.x
+		var middle := sprite.global_position + sprite.get_rect().position + Vector2(from, used.position.y) + used.size / 2.0
+		spots.append(roundi(middle.x - sprite.global_position.x))
+		var turning: Array = enemy.look._turning
+		_check(turning.size() == 2, "both layers are there, looking %s: %d" % [way, turning.size()])
+		for entry: Dictionary in turning:
+			var name := "%s, looking %s" % [entry.layer.id, way]
+			_check(entry.sprite.is_visible_in_tree() and entry.sprite.texture != null, name + " is seen")
+			_check(entry.sprite.global_position.distance_to(middle) <= 1.0, "%s is on the body: %s for %s" % [name, entry.sprite.global_position, middle])
+			_check(entry.sprite.get_parent().show_behind_parent == (entry.layer.id == "back"), name + " is on its side of the body")
+			_check(entry.sprite.get_parent().get_parent() == sprite and entry.sprite.z_index == 0, name + " goes with the body")
+	_check(spots[0] == -spots[1] and spots[0] != 0, "turned, the place turns too: %s" % [spots])
+
+	# Its one round is 100 ms: it goes on while the status does, and is gone with it.
+	var turns := 0
+	var back: Sprite2D = enemy.look._turning.filter(func(entry: Dictionary) -> bool: return entry.layer.id == "back")[0].sprite
+	var shown := back.texture
+	for i in 60:
+		await _wait(1)
+		turns += int(back.texture != shown)
+		shown = back.texture
+	_check(turns in range(18, 22), "it goes round and round: %d" % turns)
+	Status.end(enemy.status, enemy.status.clock)
+	await _wait(2)
+	_check(enemy.look._turning.is_empty() and enemy.sprite.material == null, "it ends with the status")
+	scene.free()
+
 func _run() -> void:
 	root.size = Vector2i(640, 360)
 	for view: String in OS.get_cmdline_user_args():
 		await _enemy(view)
 		await _boss(view)
 		await _hero(view)
+		await _effect(view)
 	for failure in failures:
 		print("FAILED " + failure)
 	if failures.is_empty():
