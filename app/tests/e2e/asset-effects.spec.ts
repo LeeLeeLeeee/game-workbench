@@ -384,6 +384,9 @@ test('F1 re-review 2: a file change heard while a save failed is read, and a lat
 })
 
 test('W232: an effect is pulled on its picture: the shake turns, the glow widens, a pixel sets its light, and rows are pulled into order', async () => {
+  // The tests before this one leave effects on idle.
+  const fx = effectsFile('bat_cave')
+  writeFileSync(join(chars, 'bat_cave/asset-effects.json'), JSON.stringify({ ...fx, targets: { ...fx.targets, idle: [] } }))
   await open('bat_cave')
   const screen = page.getByRole('region', { name: '게임에 넣은 에셋' }), side = screen.getByRole('complementary', { name: '옆 패널' })
   await screen.getByRole('tab', { name: '효과' }).click()

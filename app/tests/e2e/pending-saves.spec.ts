@@ -65,7 +65,7 @@ test('quitting right after a skill edit saves it', async () => {
   expect(status()).toMatchObject({ kind: 'ice' })
 })
 
-test('quitting while a typed number is still in its pause saves it', async () => {
+test('quitting while a number is still being typed saves it', async () => {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await openAssetPictures(page, 'hunter')
   const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
@@ -75,7 +75,13 @@ test('quitting while a typed number is still in its pause saves it', async () =>
   const file = join(game, 'assets/characters/hunter/asset-effects.json')
   const saved = (): string => { try { return readFileSync(file, 'utf8') } catch { return '' } }
   await expect.poll(saved).toContain('shake')
-  const number = side.getByRole('spinbutton').first()
+  // Its number shows beside the knob the pointer is on; the way over to it is walked, as by hand.
+  await screen.getByRole('button', { name: /^좌우 \dpx 떨기$/ }).hover()
+  const said = (await screen.getByRole('button', { name: /^떨기 폭 px/ }).boundingBox())!
+  await page.mouse.move(said.x + said.width / 2, said.y + said.height / 2, { steps: 30 })
+  await page.mouse.down()
+  await page.mouse.up()
+  const number = screen.getByRole('textbox', { name: '떨기 폭 px' })
   const next = Number(await number.inputValue()) + 1
   const before = saved()
   await number.fill(String(next))

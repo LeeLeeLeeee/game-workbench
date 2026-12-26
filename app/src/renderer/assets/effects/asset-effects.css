@@ -55,6 +55,8 @@
 .ae-knob { position: absolute; z-index: 5; width: 0; height: 0; }
 .ae-knob .ss-knob, .ae-bar .ss-knob { touch-action: none; }
 .ae-said { position: absolute; left: 14px; top: -11px; display: flex; align-items: center; padding-left: 7px; border-radius: 5px; background: #000b; color: var(--white); font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; }
+/* The pointer crosses from the knob to its number without losing it. */
+.ae-said::before { content: ''; position: absolute; top: 0; bottom: 0; left: -4px; width: 4px; }
 .ae-knob:is(:hover, :focus-within, :active) { z-index: 6; }
 .ae-knob:is(:hover, :focus-within, :active) .ae-said { opacity: 1; pointer-events: auto; }
 .ae-said .cs-num { border: 0; background: none; color: inherit; }

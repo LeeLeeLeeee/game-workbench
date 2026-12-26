@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { registerTyping } from '../../wb/pendingSaves'
 
 export interface DragHandlers {
   move?: (dx: number, dy: number, event: PointerEvent) => void
@@ -79,13 +80,18 @@ export function StageNumber({ text, value, label, className, plain, onValue }: {
   const [typing, setTyping] = useState(false)
   /** Typed or given up by key: the keys go on from here, such as Escape in a pop. */
   const byKey = useRef(false)
-  if (!typing) return <button type="button" autoFocus={byKey.current} className={`cs-num ${className ?? ''}`} data-plain={plain || undefined} aria-label={`${label} ${text}, 눌러서 숫자 치기`} onClick={() => { byKey.current = false; setTyping(true) }}>{text}</button>
+  const input = useRef<HTMLInputElement>(null)
   const finish = (raw: string): void => {
     setTyping(false)
     const next = Number.parseFloat(raw)
     if (Number.isFinite(next) && next !== value) onValue(next)
   }
-  return <input className={`cs-type ${className ?? ''}`} aria-label={label} inputMode="decimal" defaultValue={value} autoFocus onFocus={(event) => event.target.select()}
+  const latest = useRef(finish)
+  latest.current = finish
+  // Quitting while it is typed keeps the number.
+  useEffect(() => typing ? registerTyping(() => { if (input.current) latest.current(input.current.value) }) : undefined, [typing])
+  if (!typing) return <button type="button" autoFocus={byKey.current} className={`cs-num ${className ?? ''}`} data-plain={plain || undefined} aria-label={`${label} ${text}, 눌러서 숫자 치기`} onClick={() => { byKey.current = false; setTyping(true) }}>{text}</button>
+  return <input ref={input} className={`cs-type ${className ?? ''}`} aria-label={label} inputMode="decimal" defaultValue={value} autoFocus onFocus={(event) => event.target.select()}
     onPointerDown={(event) => event.stopPropagation()} onBlur={(event) => finish(event.target.value)}
     onKeyDown={(event) => {
       event.stopPropagation()

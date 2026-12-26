@@ -75,17 +75,20 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   await page.getByRole('menuitem', { name: '검사 장면에서 시험', exact: true }).click()
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   // The asset page's motion and frame become the attacker and its hit frame; another registered asset is hit.
-  await expect(lab.getByLabel('공격자 에셋', { exact: true })).toHaveValue('bat_cave')
-  await expect(lab.getByLabel('공격자 동작', { exact: true })).toHaveValue('walk')
-  await expect(lab.getByLabel('맞는 컷', { exact: true })).toHaveValue('5')
-  await expect(lab.getByLabel('피격자 에셋', { exact: true })).toHaveValue('legacy')
-  await expect(lab.getByLabel('피격자 동작', { exact: true })).toHaveValue('idle')
+  await expect(lab.locator('.fx-stage-bar .fx-cast')).toHaveText(/공격자 동굴 박쥐 walk.*피격자 legacy idle/)
+  await expect(lab.getByRole('button', { name: '맞는 컷 6', exact: true })).toBeVisible()
+  const hitstop = lab.getByRole('button', { name: /^타격 정지 ms .*눌러서 숫자 치기$/ })
   await expect(lab.getByRole('img', { name: /연출 미리보기/ })).toHaveCount(1)
   await expect(lab.getByRole('group', { name: '선택한 프레임' })).toContainText('타격 정지 중 · 가장 접은 상승')
   await lab.getByRole('button', { name: '강하게', exact: true }).click()
-  await expect(lab.getByRole('slider', { name: /^타격 정지/ })).toHaveValue('120')
+  await expect(hitstop).toContainText('120ms')
   // 2차 V2 (FX-Lab.dc.html): the name is in the side panel's 저장 tab; 값 저장 is the 화면 머리's 주 버튼.
   const tabs = lab.getByRole('group', { name: '옆 패널 탭' })
+  const openSide = async (): Promise<void> => {
+    const side = lab.getByRole('button', { name: '비교·저장', exact: true })
+    if (await side.getAttribute('aria-pressed') !== 'true') await side.click()
+  }
+  await openSide()
   await tabs.getByRole('button', { name: '저장', exact: true }).click()
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('walk 6 강하게')
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
@@ -99,7 +102,8 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   // 2026-11-15: leaving 자유 실험 for the 스킬·이펙트 list and coming back (its button there) keeps the values.
   await lab.getByRole('button', { name: '스킬·이펙트', exact: true }).first().click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
-  await expect(lab.getByRole('slider', { name: /^타격 정지/ })).toHaveValue('120')
+  await expect(hitstop).toContainText('120ms')
+  await openSide()
   await tabs.getByRole('button', { name: '저장', exact: true }).click()
   await expect(lab.getByRole('button', { name: 'walk 6 강하게 불러오기' })).toBeVisible()
   const canvas = lab.getByRole('img', { name: /연출 미리보기/ })

@@ -160,6 +160,8 @@
 .fx-knob:is(:hover, :focus-within) { z-index: 9; }
 .fx-knob-said { position: absolute; left: 14px; top: -11px; display: flex; align-items: center; padding-left: 7px; border-radius: 5px; background: #000b; font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; }
 .fx-knob:is(:hover, :focus-within, :active) .fx-knob-said { opacity: 1; pointer-events: auto; }
+/* The pointer crosses from the knob to its number without losing it. */
+.fx-knob-said::before { content: ''; position: absolute; top: 0; bottom: 0; left: -4px; width: 4px; }
 .fx-knob-said .cs-num { background: none; }
 .fx-counts { display: flex; gap: 6px; }
 .fx-count { display: flex; align-items: center; height: 26px; border: 1px solid var(--graphite); border-radius: 8px; color: var(--fog); font-size: 12px; }

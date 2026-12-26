@@ -14,6 +14,7 @@ import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
 import { launchApp } from '../fixtures/launch'
+import { pickFrom } from './room-picks'
 
 const APP_DIR = join(__dirname, '..', '..')
 const CHAR = 'doodle_room'
@@ -360,7 +361,7 @@ test('02 counts materials and adds bulk paint to the existing draft until confir
   await expect(canvas.locator('[data-room-doodle-layer="differences"] path[stroke-dasharray]')).toHaveAttribute('d', 'M2 0h1v1h-1z')
 
   await review.getByRole('button', { name: '칸 편집', exact: true }).click()
-  await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
+  await pickFrom(review.getByLabel('칠할 지형', { exact: true }), DIRT)
   const active = review.getByRole('button', { name: '지형 칸', exact: true })
   await active.press('ArrowDown')
   await active.press('Enter')
@@ -404,7 +405,7 @@ test('02 undo keeps later hand paint and shows the active cell material after ea
   const resetNote = '모든 수정을 되돌려 처음 칸 색상표로 돌아갑니다.'
   await expect(counts).toContainText('다른 재질 칸 0개')
   await review.getByRole('button', { name: '칸 편집', exact: true }).click()
-  await terrain.selectOption(DIRT)
+  await pickFrom(terrain, DIRT)
   await active.press('ArrowRight')
   await active.press('Enter')
   await expect(counts).toContainText('다른 재질 칸 1개')
@@ -420,9 +421,9 @@ test('02 undo keeps later hand paint and shows the active cell material after ea
 
   await apply.click()
   await expect(undo).toHaveAccessibleDescription('마지막 일괄 칠하기를 되돌립니다. 손으로 칠한 칸은 남습니다.')
-  await terrain.selectOption(GRASS)
+  await pickFrom(terrain, GRASS)
   await active.press('Enter') // Manually keep the bulk material on this cell.
-  await terrain.selectOption(DIRT)
+  await pickFrom(terrain, DIRT)
   await active.press('ArrowDown')
   await active.press('Enter') // Paint a cell that the bulk action did not touch.
   await undo.click()
@@ -694,7 +695,7 @@ for (const step of ['02-pixel', '05-map'] as const) {
     const canvas = review.getByLabel('방 편집 그림', { exact: true })
     await page.getByRole('button', { name: '4배', exact: true }).click()
     await review.getByRole('button', { name: step === '02-pixel' ? '칸 편집' : '칸과 소품 편집', exact: true }).click()
-    await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
+    await pickFrom(review.getByLabel('칠할 지형', { exact: true }), DIRT)
     const [x, y] = step === '02-pixel' ? [5, 38.75] : [9, 46.75]
     await canvas.scrollIntoViewIfNeeded()
     const click = await canvas.evaluate((element, [x, y]) => {

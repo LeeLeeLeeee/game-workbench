@@ -2329,7 +2329,7 @@ test('ignores editing keys while focus is in the new room form', async () => {
   const form = page.getByRole('form', { name: '이 방으로 새 방' })
   await form.getByLabel('화면 이름').focus()
   const cancel = form.getByRole('button', { name: '취소' })
-  for (let step = 0; step < 5 && !await cancel.evaluate((button) => button === document.activeElement); step++) {
+  for (let step = 0; step < 12 && !await cancel.evaluate((button) => button === document.activeElement); step++) {
     await page.keyboard.press('Tab')
   }
   await expect(cancel).toBeFocused()
