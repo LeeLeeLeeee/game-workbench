@@ -143,7 +143,7 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
     motion: <>
       <p className="guide-lead">재생과 함께 볼 것: 컷마다 하는 일, 기준 그림</p>
       <Walkthrough steps={[
-        { title: '컷 살펴보기', screen: 'character', action: '에셋 → 캐릭터 카드 → 왼쪽 동작 → 아래 컷', result: '지금 컷의 의도, 다음 변화, 기준 그림 비교 · 재생과 정지를 번갈아' }
+        { title: '컷 살펴보기', screen: 'character', action: '에셋 → 캐릭터 카드 → “더 보기” → “그림 살피기” → 왼쪽 동작 → 아래 컷', result: '지금 컷의 의도, 다음 변화, 기준 그림 비교 · 재생과 정지를 번갈아' }
       ]} />
       <div className="guide-checks"><span><b>기준 그림</b> 얼굴·손·몸의 특징 유지</span><span><b>컷이 하는 일</b> 준비 → 행동 → 회복 연결</span><span><b>재생</b> 끊김·누락·반복 연결 확인</span></div>
       <p className="caption">그림 고치기·동작 추가는 aixel에서 · 캐릭터를 열고 「aixel에서 열기」, 또는 「더 보기」 → 「aixel ID 복사」 · aixel로 안 옮긴 캐릭터는 「aixel로 옮기기」 먼저</p>
@@ -153,14 +153,14 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
       <p className="guide-lead">이펙트 = 여러 스킬이 다시 쓰는 모양 · 스킬 = 공격 동작 + 맞는 순간 + 이펙트</p>
       <Walkthrough steps={[
         { title: '이펙트 가져오기', screen: 'effect', action: 'aixel에서 이펙트 만들기 → 게임에 보내기 → 에셋 → “aixel에서 가져오기”', result: '“스킬·이펙트” 목록에 나옴 · 모양 고치기는 aixel에서 고쳐 다시 보내기' },
-        { title: '스킬에 연결', screen: 'skill', action: '에셋 → 캐릭터 → 동작을 키나 거리 띠에 끌어 놓으면 스킬이 생김 → 그 스킬을 눌러 “스킬 열기” → 옆 “값” 탭: 모든 값 › 발동에서 맞는 컷, “붙인 이펙트” → “이펙트 붙이기”', result: '공격 동작의 어느 순간, 어느 위치에 이펙트가 나올지 정해짐' },
-        { title: '맞혀 보기', screen: 'skill-preview', action: '“앱에서 미리 보기”로 공격자와 피격자 재생 · “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봄', result: '타격 정지·밀림·피해량은 “값” 탭에서 바로 · 에이전트에게 맡기려면 “에이전트” 탭 · 앱 미리보기는 실제 충돌 계산 아님, 실제 판정은 “Godot 검사”와 “맵에서 싸워 보기”' }
+        { title: '스킬에 연결', screen: 'skill', action: '에셋 → 캐릭터 → 동작을 키나 거리 띠에 끌어 놓으면 스킬이 생김 → 그 스킬을 눌러 “스킬 열기” → 시간줄의 “이펙트”를 컷에 끌어 놓고 이펙트 고르기 · 때리는 스킬은 “맞는 때” 막대를 끌어 맞는 컷 정하기', result: '공격 동작의 어느 순간, 어느 위치에 이펙트가 나올지 정해짐' },
+        { title: '맞혀 보기', screen: 'skill-preview', action: '“무대”에서 공격자와 피격자 재생 · “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봄', result: '타격 정지·밀림·피해량은 무대와 시간줄에서 끌거나 숫자를 눌러 바로 · 에이전트에게 맡기려면 오른쪽 위 “에이전트” · “무대”는 실제 충돌 계산 아님, 실제 판정은 “Godot 검사”와 “맵에서 싸워 보기”' }
       ]} />
       <Section title="저장한 것들은 이렇게 연결됩니다"><SkillDiagram /></Section>
       <p className="caption">이펙트를 고치면 그 이펙트를 쓰는 스킬이 모두 바뀜 · 이펙트 화면에서 쓰는 스킬 먼저 확인</p>
       <Section title="소리 가져와 붙이기">
         <p>에셋 → “소리 가져오기”(WAV·OGG) → “재생”으로 듣기 → 이름·“반복 재생” → “저장”</p>
-        <p>스킬 “값” 탭 → “추가할 소리” → “소리 붙이기” → “앱에서 미리 보기”에서 “붙인 소리 듣기” 켜고 재생 · 게임과 연결한 스킬은 게임에서도 소리 남</p>
+        <p>스킬 시간줄의 “소리”를 컷에 끌어 놓고 소리 고르기 → 재생 단추 옆 “소리”에서 “붙인 소리” 켜고 재생 · 게임과 연결한 스킬은 게임에서도 소리 남</p>
         <p className="caption">새로 가져온 소리가 게임에서 안 들리면 Godot 에디터로 게임을 한 번 열어 가져오기 마치기</p>
       </Section>
       {open('skills', '스킬·이펙트')}

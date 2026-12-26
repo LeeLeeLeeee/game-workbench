@@ -146,7 +146,7 @@ export function useArenaLab({ gameId, bundle, scene, assets, rows, plays, target
       layout={(parts) => layout({ ...parts,
         stage: <div className="ss-root am-root" onKeyDown={(event) => { if (event.key !== 'Escape') return; if (open) close(); else if (chosen) setChosen(null); else setPainting(false) }} onPointerDown={(event) => { if (event.target instanceof HTMLCanvasElement) setChosen(null) }}>
           {parts.stage}{tools}
-          {painting && <div className="ss-ask"><span>끌어서 벽을 칠하고, 벽에서 시작하면 지웁니다</span><button type="button" disabled={!walls} onClick={() => change({ obstacles: arena.obstacles.filter(({ kind }) => kind !== 'terrain') })}>벽 모두 지우기</button><button type="button" onClick={() => setPainting(false)}>다 됐어요</button></div>}
+          {painting && <div className="ss-ask"><span>끌어서 벽을 칠하고, 벽에서 시작하면 지웁니다</span><button type="button" className="view-pick" disabled={!walls} onClick={() => change({ obstacles: arena.obstacles.filter(({ kind }) => kind !== 'terrain') })}>벽 모두 지우기</button><button type="button" className="view-pick" onClick={() => setPainting(false)}>다 됐어요</button></div>}
           {open && <Pop key={open.label} pop={{ x: open.x, y: open.y, label: open.label, content: popBody(open.what) }} onClose={close} />}
         </div>,
         events: <><ArenaTimeline picture={picture} skill={skill} playhead={playhead} onDraft={setDraft} onChange={commit} />{parts.events}</> })} />
