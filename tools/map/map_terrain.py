@@ -47,7 +47,19 @@ def backup_placement_file(d, attempt, source, content, reason):
     return str(backup.relative_to(d))
 
 
-def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=None, box=None, sets=()):
+def side_hints(d, design):
+    meta = (d / design).with_suffix(".json")
+    try:
+        record = json.loads(meta.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        record = {}
+    layout = record.get("sideLayout") if isinstance(record, dict) else None
+    ref = status.verified_room_doodle(d, status.read_json(d / "requests/manifest.json"))
+    drawing = status.read_json(ref.with_name("doodle.json"))["cells"] if ref else []
+    return layout if isinstance(layout, dict) else {}, drawing
+
+
+def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=None, box=None, sets=(), design=None):
     if terrains is None:
         from map import palette_terrains, resources
         terrains, sets, _, _ = resources(d, {**spec["map"], "props": []}, tile_hashes=tile_hashes)
@@ -57,14 +69,32 @@ def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=N
     if image.size != tuple(spec["map"]["size"]) or image.getextrema()[3] != (255, 255):
         raise ValueError("색상표는 타일 한 칸당 픽셀 하나이며 빈 칸 없이 채워야 합니다.")
     grid = classify(image, terrains)
+    extra = {}
+    if spec["map"]["view"] == "side" and source is not None and len(terrains) == 2:
+        from map_geometry import side_ground
+        solid, air = sorted(terrains, key=lambda t: not t.get("draw", True))
+        if solid.get("draw", True) and not air.get("draw", True):
+            layout, drawing = side_hints(d, design) if design else ({}, [])
+            original = Image.fromarray(source).resize(image.size, Image.Resampling.BOX)
+            grid, ambiguous = side_ground(original, solid["id"], air["id"], layout, drawing)
+            if ambiguous:
+                extra["sideAmbiguous"] = True
     if spec["map"]["view"] in ("top-down", "quarter") and source is not None and sets:
         tiles = {}
         for entry in sets:
             tiles.setdefault(entry["upper"], entry["tiles"][max(entry["tiles"])])
             if entry["lower"] is not None and not entry["lowerEmpty"]:
                 tiles.setdefault(entry["lower"], entry["lowerImage"])
-        grid = classify_materials(source, spec["map"], box, tiles, grid)
-    return {"version": 1, "terrains": terrains, "terrain": grid}
+        grid, cells = classify_materials(source, spec["map"], box, tiles, grid)
+        if cells:
+            groups = {}
+            for x, y in cells:
+                color = "#%02x%02x%02x" % image.getpixel((x, y))[:3]
+                groups.setdefault(color, []).append([x, y])
+            def contrast(color):
+                return min(sum((a - b) ** 2 for a, b in zip(rgb(color), rgb(t["color"]))) for t in terrains)
+            extra["decorations"] = {key: groups[key] for key in sorted(groups, key=contrast, reverse=True)}
+    return {"version": 1, "terrains": terrains, "terrain": grid, **extra}
 
 
 def cells_valid(s, cells, ids):
@@ -423,7 +453,7 @@ def reclassified(d, spec, state, data, cells, name):
         box = data.get("designBox", [])[:4]
         if not valid_quarter_box(box, source.shape[1], source.shape[0]):
             raise status.Stop("디자인의 마름모 영역을 다시 지정한 뒤 칸 색상표를 만드세요.")
-    new = classified(d, spec, terrains, source=source, box=box, sets=sets)
+    new = classified(d, spec, terrains, source=source, box=box, sets=sets, design=design[0]["file"])
     saved, conflicts = colour_edits(d, spec, data["terrains"])
     edits, overwritten = merge_paint(saved, cells)
     entry = sets[0]
@@ -539,6 +569,14 @@ def review(d):
             ids = {tile["id"] for tile in result["terrains"]}
             settings = {**settings, "styles": [style for style in settings["styles"] if style["id"] in ids]}
         result["settings"] = settings
+        if rec["state"] != "done" and not data.get("decision"):
+            edits = {(c["x"], c["y"]) for c in data.get("edits", [])}
+            if data.get("sideAmbiguous"):
+                result["sideAmbiguous"] = True
+                result["edits"] = data.get("edits", [])
+            if data.get("decorations"):
+                result["decorations"] = {color: [p for p in cells if tuple(p) not in edits]
+                                         for color, cells in data["decorations"].items()}
         for key in ("designBackground", "designBox"):
             if key in data:
                 result[key] = data[key]
@@ -637,8 +675,13 @@ def apply_confirmation(d, spec, st, dec):
                 raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
             count = classification["overwritten"]
             return {**data, **classification, **choices, "decision": dec["id"]}, count
+        if "sideChoice" in change:
+            data = {**data, "sideAmbiguous": False}
+            if change["sideChoice"] == "reverse":
+                a, b = (t["id"] for t in data["terrains"][:2])
+                data["terrain"] = [[b if cell == a else a for cell in row] for row in data["terrain"]]
         edits, overwritten = merge_paint(saved, cells)
-        if (path.exists() and edits == data.get("edits", [])
+        if ("sideChoice" not in change and path.exists() and edits == data.get("edits", [])
                 and all(data.get(k) == v for k, v in choices.items())
                 and not any(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)):
             return None, 0
@@ -659,7 +702,7 @@ def apply_confirmation(d, spec, st, dec):
     rec["message"] = " · ".join(filter(None, (message, overwrite_note(overwritten))))
 
 
-def confirm(d, expected, cells, design_background=None, settings=None, reclassification=None):
+def confirm(d, expected, cells, design_background=None, settings=None, reclassification=None, side_choice=None):
     """Called by the app. Journal both decisions before applying either of them."""
     if design_background is not None and type(design_background) is not bool:
         raise ValueError("디자인 배경 설정을 읽을 수 없습니다.")
@@ -731,6 +774,10 @@ def confirm(d, expected, cells, design_background=None, settings=None, reclassif
             id = f"d{first}"
             at = status.now_iso()
             change = {"revision": current, "cells": cells}
+            if data.get("sideAmbiguous") and not data.get("decision") and rec["state"] != "done":
+                if side_choice not in ("first", "reverse"):
+                    raise status.Stop("그림에서 땅으로 쓸 쪽을 고르세요.")
+                change["sideChoice"] = side_choice
             if design_background is not None:
                 change["designBackground"] = design_background
             if settings_change is not None:
@@ -782,7 +829,7 @@ def main():
                                                 draft.get("token"), draft.get("settings"))
             else:
                 result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"),
-                                 draft.get("settings"), draft.get("reclassification"))
+                                 draft.get("settings"), draft.get("reclassification"), draft.get("sideChoice"))
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (status.Stop, ValueError, OSError, KeyError, TypeError) as e:

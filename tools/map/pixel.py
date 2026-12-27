@@ -98,7 +98,7 @@ def run(d, box=None, recovery=None):
         active_spec = spec
         if saved:
             active_spec = {**spec, "map": {**spec["map"], "tilesets": [saved["classifiedTileset"]]}}
-        data = classified(d, active_spec, image=image, tile_hashes=tile_hashes, source=source,
+        data = classified(d, active_spec, image=image, tile_hashes=tile_hashes, source=source, design=path,
                           box=boundary["box"] if boundary else None)
         if saved:
             data["terrains"] = retain_terrains(data["terrains"], saved["terrains"])

@@ -35,6 +35,7 @@ interface MapOutputProps {
   edits: FixEdits | null
   onEdits: (edits: FixEdits | null) => void
   roomDoodle?: RoomDoodleDraft
+  onSideChoice?: (choice: 'first' | 'reverse' | undefined) => void
   onTerrainRevision?: (revision: string | null) => void
   designBackground?: boolean
   onDesignBackground?: (enabled: boolean) => void
@@ -50,7 +51,7 @@ export interface AppliedTerrainClassification {
   selection: TerrainClassification
 }
 
-export function MapOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onTerrainRevision, designBackground, onDesignBackground, onTerrainSettings, terrainClassification, onTerrainClassification, roomDoodle }: MapOutputProps) {
+export function MapOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onTerrainRevision, onSideChoice, designBackground, onDesignBackground, onTerrainSettings, terrainClassification, onTerrainClassification, roomDoodle }: MapOutputProps) {
   const reviewingTerrain = onTerrainRevision !== undefined
   const viewKey = JSON.stringify([gameId, view.char, reviewingTerrain, version])
   const viewStates = useSessionSlot('room-output-view', () => new Map<string, {
@@ -58,7 +59,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   }>())
   const savedView = viewStates.get(viewKey)
   const reviewDrafts = useSessionSlot('map-terrain-settings', () => new Map<string, TerrainReviewSettings>())
-  const [review, setReview] = useState<{ key: string; revision: string; settings: TerrainReviewSettings }>()
+  const [review, setReview] = useState<{ key: string; revision: string; settings: TerrainReviewSettings
+    protectedCells?: Set<string>; decorations: [string, Point[]][]
+  }>()
+  const [group, setGroup] = useState('')
+  const [focusCell, setFocusCell] = useState<Point>()
   const [classification, setClassification] = useState<{ session: string; tileset: string }>()
   const [storedData, setData] = useState<MapData | null>(null)
   const applied = terrainClassification?.revision === review?.revision ? terrainClassification : undefined
@@ -146,13 +151,24 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         if (!grid) throw new Error('칸 색상표를 읽을 수 없습니다.')
         const key = JSON.stringify([gameId, view.char, json.revision])
         const choices = reviewDrafts.get(key) ?? readTerrainReviewSettings(json.settings, grid.terrains, settings.view) ?? { styles: [], links: [] }
-        setReview({ key, revision: json.revision, settings: choices })
+        const protectedCells = json.sideAmbiguous === true && grid.terrains.length >= 2
+          ? new Set(Array.isArray(json.edits) ? json.edits.filter(isRecord).map((c) => `${c.x},${c.y}`) : []) : undefined
+        const decorations: [string, Point[]][] = []
+        for (const [color, cells] of Object.entries(isRecord(json.decorations) ? json.decorations : {})) {
+          if (!Array.isArray(cells) || !/^#[0-9a-f]{6}$/.test(color)) continue
+          decorations.push([color, cells.filter((p): p is Point => Array.isArray(p) && p.length === 2
+            && p.every(Number.isInteger) && grid.terrain[p[1]]?.[p[0]] !== undefined)])
+        }
+        setGroup('')
+        setFocusCell(undefined)
+        setReview({ key, revision: json.revision, settings: choices, protectedCells, decorations })
         setData(grid)
         const box = json.designBox
         setDesignBox(Array.isArray(box) && box.length === 6 && box.every((n) => Number.isInteger(n)) ? box : null)
         onDesignBackground?.(picture !== null && Math.max(...mapCanvas(settings)) <= DISPLAY_EDGE &&
           (typeof json.designBackground === 'boolean' ? json.designBackground : settings.view === 'side'))
-        onTerrainRevision?.(json.revision)
+        onSideChoice?.(undefined)
+        onTerrainRevision?.(protectedCells ? null : json.revision)
         const recovery = json.recovery
         if (isRecord(recovery) && typeof recovery.id === 'string' && typeof recovery.message === 'string') {
           setRecoveryMessage(recovery.message)
@@ -177,7 +193,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       if (reviewingTerrain) setLoadProblem(errorText(error))
     })
     return () => { alive = false; onTerrainRevision?.(null) }
-  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onDesignBackground, onEdits, reviewDrafts])
+  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onSideChoice, onDesignBackground, onEdits, reviewDrafts])
   useEffect(() => {
     if (reviewSettings) onTerrainSettings?.(reviewSettings)
   }, [reviewSettings, onTerrainSettings])
@@ -319,6 +335,49 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     const local = point.matrixTransform(matrix.inverse())
     return reviewMapCellAt(settings, local.x - data.preview.origin[0], local.y - data.preview.origin[1])
   }
+  if (review?.protectedCells) {
+    if (!concept) return <p role="alert">땅을 고르려면 콘셉트 그림을 다시 불러오세요.</p>
+    const [a, b] = data.terrains
+    const ground = a.draw === false ? b.id : a.id
+    return <section className="mk-map-output" aria-label="땅 고르기">
+      <strong>어느 쪽이 땅인가요?</strong>
+      <span className="caption">초록색으로 덧칠한 곳이 땅입니다. 발판과 출입구 아래를 살펴보세요.</span>
+      <div className="mk-side-choices">{[false, true].map((reverse) => {
+        const rows = data.terrain.map((row, y) => row.map((cell, x) =>
+          !reverse || review.protectedCells?.has(`${x},${y}`) ? cell : cell === a.id ? b.id : a.id))
+        const overlay = rows.flatMap((row, y) => row.map((cell, x) =>
+          (changed.get(`${x},${y}`) ?? cell) === ground ? path(x, y) : '')).join('')
+        return <button key={String(reverse)} type="button" onClick={() => {
+          setData({ ...data, terrain: rows })
+          setReview({ ...review, protectedCells: undefined })
+          onSideChoice?.(reverse ? 'reverse' : 'first')
+          onTerrainRevision?.(review.revision)
+        }}>
+          <svg viewBox={`0 0 ${width} ${height}`}>
+            <image href={concept} width={width} height={height} preserveAspectRatio="none" />
+            <path d={overlay} fill="#3aff91" fillOpacity=".55" />
+          </svg>
+          {reverse ? '오른쪽을 땅으로 쓰기' : '왼쪽을 땅으로 쓰기'}
+        </button>
+      })}</div>
+    </section>
+  }
+  const groups = !review || applied ? [] : review.decorations.map(([color, points]) => ({
+    color, cells: points.filter((cell) => !changed.has(cell.join(',')))
+  })).filter(({ cells }) => cells.length)
+  const candidate = groups.find(({ color }) => color === group) ?? groups[0]
+  const terrainIndex = terrains.findIndex((t) => t.id === selected)
+  const label = mapTerrainName(terrains[terrainIndex], terrainIndex)
+  const final = (label.charCodeAt(label.length - 1) - 0xac00) % 28
+  const suffix = /[가-힣]$/.test(label) && final !== 0 && final !== 8 ? '으로' : '로'
+  const seeNext = (cells: Point[]): void => {
+    const i = cells.findIndex((cell) => cell === focusCell)
+    const next = cells[(i + 1) % cells.length]
+    setFocusCell(next)
+    setActive(next)
+    setZoom(4)
+    requestAnimationFrame(() => stage?.querySelector(`[data-decoration="${next.join(',')}"]`)?.scrollIntoView({ block: 'center', inline: 'center' }))
+  }
   return <section aria-label={reviewingTerrain ? "칸 색상표 확인" : "방 배치 초안"} className="mk-map-output">
     {reviewingTerrain && recoveryMessage && <p role="status" className="caption mk-notice">{recoveryMessage}</p>}
     <div className="light-views" style={{ alignItems: 'center', columnGap: 12 }}>
@@ -346,6 +405,20 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       {[1, 2, 4].map((value) => <Button variant="segment" style={{ minHeight: 36 }} key={value} pressed={scale === value} disabled={mode === 'concept'} onClick={() => setZoom(value)}>{value}배<Picked on={scale === value} /></Button>)}
       <Button variant="segment" style={{ minHeight: 36 }} pressed={zoom === 'fit' || (zoom === null && initial < 1)} disabled={mode === 'concept'} onClick={() => setZoom('fit')}>맞춤<Picked on={zoom === 'fit' || (zoom === null && initial < 1)} /></Button>
     </div>, controls)}
+    {candidate && <div className="mk-map-tools">
+      <span className="caption">장식 후보 {candidate.cells.length}칸 · 둘레의 바닥으로 채웠습니다.</span>
+      <select aria-label="장식 후보 색" value={candidate.color} style={{ borderLeft: `12px solid ${candidate.color}` }}
+        onChange={(e) => { setGroup(e.target.value); setFocusCell(undefined) }}>
+        {groups.map(({ color, cells }, index) => <option key={color} value={color}>색 {index + 1} · {cells.length}칸</option>)}
+      </select>
+      <Button onClick={() => seeNext(candidate.cells)}>자리 보기</Button>
+      {!canPaint && <Button disabled={!editable} onClick={() => setEditing(true)}>지형 고르기</Button>}
+      <Button disabled={!editable} onClick={() => {
+        setEditing(true)
+        setBulkUndo({ session, draft: latest.current })
+        update(paintTerrain(latest.current, candidate.cells.map(([x, y]) => ({ x, y, terrain: selected }))))
+      }}>{label}{suffix} 모두 칠하기</Button>
+    </div>}
     {canPaint && <div className="mk-map-tools">
       <div className="room-pick-line"><span>칠할 지형</span><RoomPicks label="칠할 지형" value={selected} disabled={!editable} onPick={setTerrain}
         picks={terrains.map((t, index) => ({ value: t.id, label: mapTerrainName(t, index), color: colors.get(t.id) }))} /></div>
@@ -426,6 +499,10 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
             {designBox ? <svg width={width} height={height} viewBox={designBox.slice(0, 4).join(' ')} preserveAspectRatio="none">
               <image href={concept} width={designBox[4]} height={designBox[5]} />
             </svg> : <image href={concept} width={width} height={height} preserveAspectRatio="none" />}
+          </g>}
+          {candidate && <g pointerEvents="none">
+            {candidate.cells.map((cell) => <path key={cell.join(',')} data-decoration={cell.join(',')} d={path(...cell)}
+              fill="#ffcb55" fillOpacity=".28" stroke={focusCell === cell ? '#fff' : '#ffc84a'} strokeWidth={focusCell === cell ? 3 : 1} />)}
           </g>}
           {!reviewingTerrain && positions.map((p, index) => {
             const moved = p.x !== data.props[index].x || p.y !== data.props[index].y

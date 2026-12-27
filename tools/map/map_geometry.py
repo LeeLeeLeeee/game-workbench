@@ -1,5 +1,6 @@
 """Map colour sampling, terrain classification and tile-grid geometry. No sprite cleanup."""
 import copy
+from collections import Counter
 import json
 import math
 import re
@@ -288,6 +289,80 @@ def material_features(pixels):
     return np.concatenate(((pixels - light) / (light + 12), light / 510), axis=-1)
 
 
+def side_ground(image, solid, air, layout, drawing):
+    width, height = image.size
+    mask = np.zeros((height, width), dtype=bool)
+
+    def point(v):
+        return (isinstance(v, list) and len(v) == 2 and all(type(i) is int for i in v)
+                and 0 <= v[0] < width and 0 <= v[1] < height)
+
+    boxes = layout.get("solid", [])
+    if isinstance(boxes, list):
+        for box in boxes:
+            if isinstance(box, list) and point(box[:2]) and point(box[2:]):
+                x, y, right, bottom = box
+                mask[y:bottom + 1, x:right + 1] = True
+    hints = {}
+    standing = layout.get("standing", [])
+    if isinstance(standing, list):
+        for x, y in filter(point, standing):
+            hints[x, y] = False
+            if y + 1 < height:
+                hints[x, y + 1] = True
+    for cell in drawing:
+        x, y, key = cell["x"], cell["y"], cell["key"]
+        if not point([x, y]):
+            continue
+        if key in (solid, air, "structure:wall", "structure:hole", "structure:entrance"):
+            hints[x, y] = key in (solid, "structure:wall")
+        if key == "structure:entrance" and y + 1 < height:
+            hints[x, y + 1] = True
+
+    ambiguous = False
+    if not mask.any():
+        # Split the picture into two regions. Only geometry decides which is walkable.
+        pixels = np.asarray(image.convert("RGB"), dtype=float)
+        floor = np.median(pixels[-1], axis=0)
+        other = pixels.reshape(-1, 3)[np.square(pixels - floor).sum(-1).argmax()]
+        for _ in range(8):
+            mask = np.square(pixels - floor).sum(-1) < np.square(pixels - other).sum(-1)
+            if not mask.any() or mask.all():
+                break
+            floor, other = pixels[mask].mean(0), pixels[~mask].mean(0)
+        votes = [1 if mask[y, x] == value else -1 for (x, y), value in hints.items()]
+        score = mask[-1].mean() - mask[height // 3:2 * height // 3].mean()
+        if votes and sum(votes) != 0:
+            score = sum(votes) / len(votes)
+        footing = any(not value and hints.get((x, y + 1)) for (x, y), value in hints.items())
+        ambiguous = abs(score) < .25 and not footing
+        if score < 0:
+            mask = ~mask
+    for (x, y), value in hints.items():
+        mask[y, x] = value
+    return np.where(mask, solid, air).tolist(), ambiguous
+
+
+def fill_decorations(grid, cells, base):
+    # Grow the surrounding ground one ring at a time, independently of scan order.
+    pending = set(map(tuple, cells))
+    width, height = len(grid[0]), len(grid)
+    while pending:
+        fill = {}
+        for x, y in pending:
+            near = Counter(grid[j][i] for i, j in ((x-1, y), (x+1, y), (x, y-1), (x, y+1))
+                           if 0 <= i < width and 0 <= j < height and (i, j) not in pending)
+            if near:
+                fill[x, y] = max(near, key=lambda k: (near[k], k == base))
+        if not fill:
+            for x, y in pending:
+                grid[y][x] = base
+            break
+        for (x, y), key in fill.items():
+            grid[y][x] = key
+        pending.difference_update(fill)
+
+
 def classify_materials(source, s, box, tiles, fallback):
     from pixel import sample_foreground
 
@@ -303,7 +378,8 @@ def classify_materials(source, s, box, tiles, fallback):
             ids.append(terrain)
             references.append(np.percentile(material_features(pixels), percentiles, axis=0))
     if not references:
-        return fallback
+        return fallback, []
+    decorations = []
     references = np.asarray(references)
     offsets = (np.arange(12) + .5) / 12
     x = np.arange(cols)[:, None, None] + offsets[None, None, :]
@@ -321,8 +397,18 @@ def classify_materials(source, s, box, tiles, fallback):
                 continue
             distribution = np.percentile(material_features(samples[mask]), percentiles, axis=0)
             distance = np.abs(references - distribution).sum(axis=(1, 2))
-            fallback[row][col] = ids[distance.argmin()]
-    return fallback
+            best = distance.argmin()
+            # Allow shifts in shading, but not a change of the dominant channel.
+            ref, sample = references[best, 1], distribution[1]
+            chroma = np.abs(ref[:3] - sample[:3]).max()
+            shade = ref[:3].argmax() == sample[:3].argmax() and abs(ref[3] - sample[3]) <= .12
+            if chroma > (.32 if shade else .15) or (abs(ref[3] - sample[3]) > .12 and chroma > .08):
+                decorations.append([col, row])
+                continue
+            fallback[row][col] = ids[best]
+    counts = Counter(cell for row in fallback for cell in row if cell in ids)
+    fill_decorations(fallback, decorations, max(reversed(ids), key=lambda k: counts[k]))
+    return fallback, decorations
 
 
 def rim_box(lefts, rights, cols, rows):

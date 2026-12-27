@@ -286,6 +286,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** confirmGate → decisions.json. */
   makerConfirm(gameId: string, char: string, step: StepId, reason?: string, terrainReview?: {
     revision: string; cells: import('../maker/map').MapFix['terrain']; designBackground?: boolean; settings?: import('../maker/map').TerrainReviewSettings
+    sideChoice?: 'first' | 'reverse'
     reclassification?: import('../maker/map').TerrainClassification
   }, metadata?: AssetRegistrationMetadata): Promise<MakerActionResult>
   makerRoomProjection(gameId: string, char: string): Promise<Point[]>

@@ -226,6 +226,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [confirmReason, setConfirmReason] = useState('')
   const [designBackground, setDesignBackground] = useState<boolean>()
   const [terrainSettings, setTerrainSettings] = useState<TerrainReviewSettings>()
+  const [sideChoice, setSideChoice] = useState<'first' | 'reverse'>()
   const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
   const [terrainClassification, setTerrainClassification] = useState<AppliedTerrainClassification>()
   const [stepFix, setFix] = useState<FixEdits | null>(null)
@@ -481,7 +482,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirmTerrain = (): void => {
     if (!gateStep || !canConfirmNow || !terrainRevision) return
     const reclassification = terrainClassification?.revision === terrainRevision ? terrainClassification.selection : undefined
-    const draft = { revision: terrainRevision, designBackground, settings: terrainSettings, cells: isMapFix(fix) ? fix.terrain : [], reclassification }
+    const draft = { revision: terrainRevision, sideChoice, designBackground, settings: terrainSettings, cells: isMapFix(fix) ? fix.terrain : [], reclassification }
     void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => {
       setTerrainClassification(undefined)
       setSelected(null)
@@ -968,7 +969,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           view={view as MakerViewOf<'map'>} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen}
           backdrop="dark" edits={fix} onEdits={editingPlacement ? editPlacement : setFix} roomDoodle={roomDoodle} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
-          editable={canConfirmNow} backdrop="dark" edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} designBackground={designBackground} onDesignBackground={setDesignBackground} onTerrainSettings={setTerrainSettings}
+          editable={canConfirmNow} backdrop="dark" edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} onSideChoice={setSideChoice} designBackground={designBackground} onDesignBackground={setDesignBackground} onTerrainSettings={setTerrainSettings}
           terrainClassification={terrainClassification} onTerrainClassification={setTerrainClassification} roomDoodle={roomDoodle} />}
         {!failedConcept && !terrainView && !picking && stage.id !== 'finish' && stage.id !== 'complete' && (
           (rejected.length > 0 || hasDesignSheet) && !displayImage

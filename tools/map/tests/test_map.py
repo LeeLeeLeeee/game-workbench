@@ -2898,3 +2898,40 @@ def test_quarter_preview_mirrors_a_left_facing_prop_and_its_light_about_its_foot
     assert preview.getpixel((140, 50))[:3] != (255, 0, 0)
     geom.render_preview(settings, ground, [placement], props)
     assert lights[-1] == [(148, 48)]
+
+
+def test_side_choice_required_once_and_not_stored_as_hand_paint(map_dir):
+    registered_empty_tileset(map_dir, "floor_a", "side", 16, "돌", {"source": "empty"})
+    settings(map_dir, {**SETTINGS, "tilesets": ["floor_a"]})
+    image = Image.new("RGBA", (128, 128), "black")
+    image.paste("white", (64, 0, 128, 128))
+    prepare_pixel_design(map_dir, image)
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    assert draft["sideAmbiguous"]
+    with pytest.raises(status.Stop, match="땅으로"):
+        map_terrain.confirm(map_dir, draft["revision"], [])
+    paint = [{"x": 1, "y": 1, "terrain": "words:돌"}]
+    map_terrain.confirm(map_dir, draft["revision"], paint, side_choice="reverse")
+    saved = read(map_dir / map_terrain.TERRAIN)
+    assert saved["edits"] == paint
+    assert saved["terrain"][1][1] == "words:돌"
+    assert saved["terrain"][0][0] != draft["terrain"][0][0]
+    assert saved["terrain"][0][6] != draft["terrain"][0][6]
+    assert "sideAmbiguous" not in map_terrain.review(map_dir)
+
+
+def test_side_uses_the_chosen_design_geometry_and_keeps_confirmed_grid(map_dir):
+    registered_empty_tileset(map_dir, "floor_a", "side", 16, "돌", {"source": "empty"})
+    settings(map_dir, {**SETTINGS, "tilesets": ["floor_a"]})
+    design = prepare_pixel_design(map_dir)
+    record = design.with_suffix(".json")
+    record.write_text(json.dumps({"version": 2, "sideLayout": {"solid": [[0, 6, 7, 7], [3, 4, 4, 4]]}}))
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    assert "sideAmbiguous" not in draft
+    assert draft["terrain"][6] == ["words:돌"] * 8
+    assert draft["terrain"][4][2:5] == ["empty:lower", "words:돌", "words:돌"]
+    map_terrain.confirm(map_dir, draft["revision"], [])
+    record.write_text("{}")
+    assert map_terrain.review(map_dir)["terrain"] == draft["terrain"]
