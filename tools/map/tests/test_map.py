@@ -443,19 +443,22 @@ def test_tileset_taken_out_of_the_room_stays_out_when_the_picture_is_made_again(
     assert read(path)["tilesets"] == read(map_dir / "map.json")["tilesets"] == []
 
 
-@pytest.mark.parametrize("low", [True, False])
+@pytest.mark.parametrize("low", [True, False, None])
 def test_quarter_front_wall_preference_survives_redo_before_painting_walls(map_dir, low):
     settings(map_dir, {**SETTINGS, "view": "quarter"})
     base(map_dir)
     assert map_tool.run(map_dir, no_props=True) == 0
     path = map_dir / "05-map/placement.json"
-    assert "lowFrontWalls" not in read(path)
-    status.write_json_atomic(path, {**read(path), "lowFrontWalls": low})
+    draft = read(path)
+    assert draft.pop("lowFrontWalls") is True
+    if low is not None:
+        draft["lowFrontWalls"] = low
+    status.write_json_atomic(path, draft)
     decide(map_dir, "redo")
     status.prepare(map_dir)
     assert map_tool.run(map_dir, no_props=True) == 0
-    assert read(map_dir / "map.json")["lowFrontWalls"] is low
-    assert read(path)["lowFrontWalls"] is low
+    assert read(map_dir / "map.json").get("lowFrontWalls") is low
+    assert read(path).get("lowFrontWalls") is low
 
 
 def test_quarter_map_ignores_legacy_shadow_data(map_dir):

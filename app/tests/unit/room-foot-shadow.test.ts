@@ -1,0 +1,71 @@
+import { expect, it } from 'vitest'
+import { blankRoom } from '../../src/shared/maker/blankRoom'
+import { roomFootShadow } from '../../src/shared/maker/roomFootShadow'
+import { roomImage } from '../../src/shared/maker/roomGround'
+import { roomSprites, type RoomSnapshot } from '../../src/shared/maker/room'
+
+function sample(view: 'top-down' | 'side' | 'quarter', w = 12, h = 20) {
+  const map = blankRoom({ size: [20, 12], tileSize: 16, view }, {}, null)
+  map.props.push({ name: 'jar', x: 3, y: 9, order: 0 })
+  map.actors.push({ asset: 'hero', at: [48, 144], scale: 1, tag: 'player', order: 1 })
+  const image = roomImage(w, h)
+  image.data.fill(255)
+  const ground = roomImage(320, 192)
+  ground.data.fill(255)
+  const room: Pick<RoomSnapshot, 'actors' | 'props'> = {
+    actors: { hero: { image, anchor: [6, h], file: '', visibleBounds: null } },
+    props: { jar: { image, anchor: [6, h], footprint: [1, 1] } }
+  }
+  const shade = (kind: 'actor' | 'prop') => roomFootShadow(map, room,
+    roomSprites(map, room.props, room.actors).find(s => s.kind === kind)!, ground)
+  return { map, room, shade, ground }
+}
+
+it('starts a new quarter room with low front walls before the first wall and honours both shadow switches', () => {
+  const { map, shade } = sample('quarter')
+  expect(map.lowFrontWalls).toBe(true)
+  expect(shade('prop')?.width).toBe(14)
+  map.props[0].noFootShadow = true
+  expect(shade('prop')).toBeNull()
+  expect(shade('actor')).toBeTruthy()
+  map.footShadows = false
+  expect(shade('actor')).toBeNull()
+})
+
+it('preserves the character setting in old rooms and skips flying actors in new ones', () => {
+  const { map, room, shade } = sample('top-down')
+  delete map.footShadows
+  expect(shade('actor')).toBeNull()
+  room.actors.hero.shadow = true
+  expect(shade('actor')).toBeTruthy()
+  expect(shade('prop')).toBeNull()
+  map.footShadows = true
+  room.actors.hero.skipShadow = true
+  expect(shade('actor')).toBeNull()
+})
+
+it('skips mats, a translucent base, a baked shadow and a suspended prop', () => {
+  expect(sample('top-down', 16, 16).shade('prop')).toBeNull()
+  expect(sample('quarter', 16, 8).shade('prop')).toBeNull()
+  const soft = sample('top-down')
+  soft.room.props.jar.image.data[12 * 20 * 4 - 1] = 100
+  expect(soft.shade('prop')).toBeNull()
+  const { room, map, shade } = sample('side')
+  room.props.jar.skipShadow = true
+  expect(shade('prop')).toBeNull()
+  room.props.jar.skipShadow = false
+  expect(shade('prop')?.y).toBe(160)
+  map.props[0].y--
+  expect(shade('prop')).toBeNull()
+})
+
+it('clips a jumping actor to the opaque part of a ledge, not the air or the adjacent gap', () => {
+  const { ground, map, shade } = sample('side')
+  map.pass[10] = '...' + '#'.repeat(17)
+  ground.data[(160 * 320 + 48) * 4 + 3] = 0
+  const shadow = shade('actor')!
+  expect(shadow.y).toBe(160)
+  expect(shadow.image.data[(48 - shadow.x) * 4 + 3]).toBe(0)
+  expect(shadow.image.data[(47 - shadow.x) * 4 + 3]).toBe(0)
+  expect(shadow.image.data[(49 - shadow.x) * 4 + 3]).toBe(102)
+})

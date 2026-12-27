@@ -1,6 +1,8 @@
 import { RoomFilm } from './RoomFilm'
 import { GameCodeHandoff } from '../GameCodeHandoff'
-import { type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { faintLedges } from '../../../shared/maker/roomLedges'
+import { roomFootShadow } from '../../../shared/maker/roomFootShadow'
+import { Fragment, type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
@@ -2131,6 +2133,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const litGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness),
     [outsideGround, stageLights, brightness])
   const stageGround = useMemo(() => mixRoomLight(outsideGround, litGround, lighting), [outsideGround, litGround, lighting])
+  const [showLedges, setShowLedges] = useState(false)
+  const checkLedges = map.view === 'side' && (tool === 'place' || tool === 'picture') && !comparing && !edgePull && !showOriginal
+  const ledgeCamera = cameraPreview ? pictureCamera : roomOrigin
+  const ledgeViewport = cameraPreview ? initial.viewport : undefined
+  const ledges = useMemo(() => checkLedges
+    ? faintLedges(map, stageGround, stagePictures, pictureSources, ledgeCamera, stageLights, brightness, lighting, ledgeViewport)
+    : [], [checkLedges, map, stageGround, stagePictures, pictureSources, ledgeCamera, stageLights, brightness, lighting, ledgeViewport])
+  const backLayer = stagePictures.findLast(picture => picture.layer === 'back' && pictureSources[picture.id])
   const stageImages = useMemo(() => frame.sprites.map(({ prop, width, height }) => scaleRoomSprite(prop.image, width, height)), [frame.sprites])
   const litImages = useMemo(() => frame.sprites.map(({ x, y }, index) => lightRoomImage(stageImages[index], x, y, stageLights, brightness)),
     [frame.sprites, stageImages, stageLights, brightness])
@@ -2300,17 +2310,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       {frame.sprites.map(({ kind, index, x, y, prop, width, height }, i) => {
         const key = `${kind}:${index}`, at = shift(x, y), opacity = layerOpacity(kind)
-        if (goalShow.showing && kind === 'prop' && index === goalProp && prop.goalMotion) return <RoomLayeredProp key={`${key}:goal`} layers={[prop.goalMotion]}
+        const shadow = roomFootShadow(visual, initial, frame.sprites[i], floor.ground)
+        const picture = goalShow.showing && kind === 'prop' && index === goalProp && prop.goalMotion ? <RoomLayeredProp key={`${key}:goal`} layers={[prop.goalMotion]}
           fallback={spriteImages[i]} sourceWidth={prop.image.width} sourceHeight={prop.image.height} clock={goalShow.clock} playing x={x} y={y} at={at} zoom={zoom}
           opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
-        return (kind === 'prop' || kind === 'item' || kind === 'effect') && prop.layers
+        : (kind === 'prop' || kind === 'item' || kind === 'effect') && prop.layers
           ? <RoomLayeredProp key={key} index={kind === 'prop' ? index : undefined} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
               sourceHeight={prop.image.height} clock={motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
           : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
+        return shadow ? <Fragment key={key}>
+          <RoomBitmap image={shadow.image} at={shift(shadow.x, shadow.y)} size={[shadow.width, shadow.height]} zoom={zoom} opacity={opacity} />
+          {picture}
+        </Fragment> : picture
       })}
       {stageMap.rest && <RoomCampfire at={shift(stageMap.rest[0], stageMap.rest[1] - restRise)} tileSize={map.tileSize} zoom={zoom} />}
       {pictures('front')}
+      {showLedges && ledges.map(({ x, y }) => <span key={x + ',' + y} aria-hidden className="room-ledge-mark"
+        style={{ left: (x - camera[0]) * zoom, top: (y - camera[1]) * zoom, width: map.tileSize * zoom }} />)}
     </>
   }
   const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
@@ -2900,6 +2917,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const { lowFrontWalls: _, ...rest } = current
             updatePlacement(reframeExits(next ? { ...rest, lowFrontWalls: true } : rest, current, registeredFrames, initial.wallSets))
           }, locked)}
+          {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}
           {toggle('크기 보기', sizeView, setSizeView)}
@@ -3008,6 +3026,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </aside>}
       <div className="room-stage-column">
         <div className="room-stage-shell">
+          {checkLedges && (ledges.length > 0 || showLedges) && <div className="room-ledge-note" title="윗면과 바로 위 배경을 네 줄씩 비교합니다. 밝기 차이가 20 미만인 칸을 표시합니다.">
+            <Button aria-pressed={showLedges} onClick={() => setShowLedges(!showLedges)}>
+              배경에 묻힌 윗면 {ledges.length}칸 · {showLedges ? '숨기기' : '보기'}
+            </Button>
+            {showLedges && <>
+              <span>해를 내리면 땅도 어두워집니다.{backLayer && ' 배경을 밝게 두려면 「빛 안 받기」를 켜세요.'}</span>
+              {backLayer && <Button onClick={() => {
+                chooseTool('picture')
+                setCameraPreview(false)
+                setSingleLayer(!!backLayer.background)
+                setActivePicture(backLayer.id)
+              }}>배경의 빛 받기 설정</Button>}
+            </>}
+          </div>}
           {showDepth && grouped?.background && <div className="room-depth-actions">
             <strong>{pictureName(grouped.id)} · 겹 {map.pictures?.filter(row => row.background?.assetId === grouped.background?.assetId).length}장</strong>
             <Button aria-pressed={walking} onClick={() => { setCameraPreview(true); setWalking(!walking) }}>{walking ? '멈추기' : '걸어 보기'}</Button>

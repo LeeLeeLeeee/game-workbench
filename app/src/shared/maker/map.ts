@@ -66,7 +66,7 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 }
 
 /** facing 'left': the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
-export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
+export interface MapProp { noFootShadow?: true; name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
 export interface MapPicture extends DisplaySpec {
   /** Source of one independently placed copy. Only layered pictures move as a group. */
   singleBackground?: { slot?: string; libraryId: string; assetId: string; exportVersion: number; name: string }
@@ -196,6 +196,8 @@ export interface MapV2 extends MapLayout {
   wallSets: { name: string; height: number; lowHeight: number; shape?: 'box' }[]
   /** Quarter box sets only. Omitted means all four walls stay high. */
   lowFrontWalls?: boolean
+  /** Omitted in older rooms, where only a character setting can enable a shadow. */
+  footShadows?: boolean
   walls: (string | null)[][]
   wallPieces: number[][]
   exits: MapExit[]
@@ -206,7 +208,7 @@ export interface MapV2 extends MapLayout {
    * `talk`, not for the hero, enemies and bosses: what this character says.
    * `end`, only for an enemy or a boss: the game is won when this one falls.
    */
-  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
+  actors: { noFootShadow?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
   /** `pickup` false: a decoration, walked past and not counted. `still`: its picture without its own cuts. */
   effects?: RoomEffect[]
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
@@ -485,10 +487,12 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   }
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
     (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
+    (p.noFootShadow === undefined || p.noFootShadow === true) &&
     (p.facing === undefined || p.facing === 'left' || p.facing === 'right') && (p.change === undefined || propChange(p.change)))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
+  if (v.footShadows !== undefined && typeof v.footShadows !== 'boolean') return false
   if (v.lowFrontWalls !== undefined && (s.view !== 'quarter' || typeof v.lowFrontWalls !== 'boolean')) return false
   const quarterBoxes = new Set<string>()
   const wallNames = new Set<string>()
@@ -524,6 +528,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
+    (a.noFootShadow === undefined || a.noFootShadow === true) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&
     (a.talk === undefined || (canTalk(a.tag) && talk(a.talk))) && (a.end === undefined || a.end === true)) ||

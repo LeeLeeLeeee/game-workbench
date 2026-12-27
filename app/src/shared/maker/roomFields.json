@@ -11,6 +11,7 @@
   "walls": "game",
   "wallPieces": "game",
   "wallSets": "game",
+  "footShadows": "game",
   "lowFrontWalls": "game",
   "props": "game",
   "actors": "game",

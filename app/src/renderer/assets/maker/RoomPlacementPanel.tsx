@@ -297,6 +297,8 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
             aria-pressed={(prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) === pass}
             onClick={() => setProp({ pass })}>{passes[pass]}</button>)}
       </span>}
+      {map.footShadows && (prop || actor) && <Button aria-pressed={!(prop ?? actor)?.noFootShadow} disabled={disabled}
+        onClick={() => (prop ? setProp : setActor)({ noFootShadow: (prop ?? actor)?.noFootShadow ? undefined : true })}>발밑 그림자</Button>}
       {prop && map.view === 'side' && <Button aria-pressed={!!prop.front} disabled={disabled} onClick={() => front(!prop.front)}>캐릭터 앞에</Button>}
   </>
   const another = <Button disabled={disabled} onClick={duplicate}>하나 더</Button>

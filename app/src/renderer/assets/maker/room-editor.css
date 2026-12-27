@@ -405,3 +405,15 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-film-map { position: relative; overflow: hidden; touch-action: none; cursor: crosshair; background-size: 100% 100%; }
 .room-film-map i { position: absolute; box-sizing: border-box; cursor: grab; border: 2px solid #ffb664; box-shadow: 0 0 0 800px #0008; }
 .room-film-grid hr { margin: 16px 0; border: 0; border-top: 1px solid var(--iron); }
+
+/* Over the stage, so that it never moves the room when it comes and goes. */
+.room-ledge-note {
+  position: absolute; z-index: 8; left: 12px; bottom: 16px; max-width: calc(100% - 240px); pointer-events: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; background: #000c; border-radius: 4px;
+}
+.room-ledge-note button { pointer-events: auto; }
+.room-ledge-note button:first-child { color: #ffb083; }
+.room-ledge-mark {
+  position: absolute; pointer-events: none; height: 3px; margin-top: -2px;
+  background: #ff9f43; box-shadow: 0 1px #251502, 0 -1px #251502;
+}

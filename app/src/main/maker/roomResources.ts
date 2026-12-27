@@ -319,6 +319,7 @@ export function roomResources(game: string, settings: MapSettings,
           !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
+        ...(meta.shadow === true || meta.bakedShadow === true || meta.fly === true ? { skipShadow: true } : {}),
         ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(installed ? { folder: from, displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName } : {}),
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta), ...(readExitLayer(meta) === 'floor' && { exitLayer: 'floor' as const }) } : {}),
         ...(meta.layers === PROP_LAYER_API ? { animated: true } : {}),
@@ -407,6 +408,8 @@ export function roomResources(game: string, settings: MapSettings,
           sheet: { frameWidth, frameHeight, frameCount, sheetWidth, sheetHeight: frameHeight, image: 'data:image/png;base64,' + bytes.toString('base64') } }]
       })
       actors[name] = {
+        ...(settingsOf[name]?.shadow && { shadow: true }),
+        ...(settingsOf[name]?.fly || meta.bakedShadow === true ? { skipShadow: true } : {}),
         ...(portrait && { portrait, expressions }),
         ...(imported ? { aixel: { exportVersion: imported.source.exportVersion, importedAt: imported.importedAt,
           gameConnection: gameConnection(motions, directions, motionNames, settings.view === 'side') } } : {}),

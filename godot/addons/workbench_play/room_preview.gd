@@ -302,8 +302,12 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 		var trail: Variant = registration.get("trail")
 		var kind: GDScript = SideTrail if room.view == "side" else WalkTrail if trail is Dictionary and trail.get("kind") is String and trail.kind == "walk" else SnakeTrail
 		snake = kind.of(room, sprite, registration, texture_path.get_base_dir(), character_settings.get(mark.asset, {}), sprite.flip_h, actor)
-	if character_settings.get(mark.asset, {}).get("shadow", false):
-		CharacterShadow.new().setup(room, sprite if snake == null else snake.stand)
+	var settings: Dictionary = character_settings.get(mark.asset, {})
+	var shadow: bool = settings.get("shadow", false)
+	if data.has("footShadows"):
+		shadow = body == null and data.footShadows and not settings.get("fly", false) and not registration.get("bakedShadow", false)
+	if shadow and not mark.get("noFootShadow", false):
+		CharacterShadow.new().setup(room, sprite if snake == null else snake.stand, data.has("footShadows"))
 	var weapon: String = character_settings.get(mark.asset, {}).get("weapon", "")
 	if not weapon.is_empty():
 		_put_in_hand(sprite, texture_path, texture_path.get_base_dir().get_base_dir().path_join(weapon).path_join("item.json"), null if snake == null else snake.front)
