@@ -114,7 +114,8 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
               const character = actor ? actor.displayName?.trim() || readableAssetName(actor.name) : '캐릭터 없음'
               const keys = actor?.role === 'player' ? entry.playerKeys?.map(key =>
                 key === 'MouseLeft' ? '마우스 왼쪽' : key === 'MouseRight' ? '마우스 오른쪽' : key) : []
-              const subject = [character, ...(keys ?? [])].filter(Boolean).join(' · ')
+              const uses = actor?.role === 'player' ? entry.playerUse?.map(use => use === 'auto' ? '저절로' : '무기') : []
+              const subject = [character, ...(keys ?? []), ...(uses ?? [])].filter(Boolean).join(' · ')
               const description = [subject, entry.skill?.description?.trim() || (!subject && readableAssetName(entry.skill?.motion))].filter(Boolean).join(' · ')
               const effectCount = entry.skill ? skillEffectReferences(entry.skill).length : 0
               const linkedEffects = entry.skill && effectCount > 0 ? skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name) : undefined

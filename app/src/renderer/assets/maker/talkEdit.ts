@@ -1,3 +1,4 @@
+import type { RoomImage } from '../../../shared/maker/roomGround'
 import { talkRows, type MapTalk } from '../../../shared/maker/map'
 
 /** Writes one line of what a character says. An emptied line goes; with none left it says nothing. The same talk when nothing changed. */
@@ -10,4 +11,29 @@ export function withLine(talk: MapTalk | undefined, at: number, text: string): M
   const lineMotions = talkRows(talk)
   lineMotions.splice(at, 1, ...line ? [{ line, motion: lineMotions[at]?.motion ?? null }] : [])
   return { ...talk, lines: next, lineMotions }
+}
+
+/** As _face in room_talk.gd: a square from the top of the painted picture, centred on its head. */
+export function talkFace(image: RoomImage): RoomImage | null {
+  const painted = (top: number, bottom: number) => {
+    let [x0, y0, x1, y1] = [image.width, bottom, 0, top]
+    for (let y = top; y < bottom; y++) for (let x = 0; x < image.width; x++) {
+      if (!image.data[(y * image.width + x) * 4 + 3]) continue
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1)
+    }
+    return { x0, y0, x1, y1 }
+  }
+  const body = painted(0, image.height)
+  if (body.x1 <= body.x0) return null
+  const [width, height] = [body.x1 - body.x0, body.y1 - body.y0]
+  const head = painted(body.y0, body.y0 + Math.ceil(height / 4))
+  const side = Math.min(width, height, 56)
+  const middle = head.x0 + Math.floor((head.x1 - head.x0) / 2)
+  const left = Math.max(body.x0, Math.min(middle - Math.floor(side / 2), body.x1 - side))
+  const data = new Uint8Array(side * side * 4)
+  for (let y = 0; y < side; y++) {
+    const from = ((body.y0 + y) * image.width + left) * 4
+    data.set(image.data.subarray(from, from + side * 4), y * side * 4)
+  }
+  return { width: side, height: side, data }
 }

@@ -1,6 +1,6 @@
 import { talkRows } from '../../src/shared/maker/map'
 import { expect, it } from 'vitest'
-import { withLine } from '../../src/renderer/assets/maker/talkEdit'
+import { talkFace, withLine } from '../../src/renderer/assets/maker/talkEdit'
 import { withActorTag } from '../../src/renderer/assets/maker/spawnEdit'
 
 it('writes, adds and takes away lines, keeping the portrait', () => {
@@ -29,4 +29,13 @@ it('keeps the next matching expression after an older editor changed lines', () 
   const talk = { lines: lineMotions.map(r => r.line), lineMotions }
   expect(withLine(talk, 0, '')?.lineMotions?.[0].motion).toBe('화남')
   expect(withLine(talk, 1, '네?')?.lineMotions?.[1]).toEqual({ line: '네?', motion: '화남' })
+})
+
+it('cuts the old kind of face from the painted body, as the game does', () => {
+  const data = new Uint8Array(64 * 64 * 4)
+  for (let y = 20; y < 60; y++) for (let x = 22; x < 42; x++) data[(y * 64 + x) * 4 + 3] = 255
+  const face = talkFace({ width: 64, height: 64, data })
+  expect([face?.width, face?.height]).toEqual([20, 20])
+  expect(face?.data.every((value, index) => index % 4 !== 3 || value === 255)).toBe(true)
+  expect(talkFace({ width: 8, height: 8, data: new Uint8Array(256) })).toBeNull()
 })

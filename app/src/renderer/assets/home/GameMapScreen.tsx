@@ -275,7 +275,8 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
       if (result.ok) {
         if (request === read.current) setMap(result.map)
         else load()
-        if (request === read.current && picking) {
+        // Shown even while an older change is still being read again: this is what was saved.
+        if (picking) {
           const room = result.map.rooms.find(r => r.name === picking.room)
           const door = room?.layout?.doors.find(d => d.id === picking.exit)
           const next = room && door && doorMenu(room, door)
@@ -386,7 +387,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
         {row && <span><b>{row.state}</b> · {row.stage} · {noteOf(row)}</span>}
         <span>{setup ? `${viewName(setup.view)} · ${setup.size.join('×')}칸` : '시점·크기 미기록'}{start?.tried !== undefined && ` · 시작 방(${start.tried}판 해 보기 장면)`}</span>
         {!row?.draft && <span>{labelForRoom(row?.room)}</span>}
-        {room.layout && rooms.some(r => r.layout?.rest) && <span>쓰러지면 마지막으로 지난 모닥불에서 다시 시작합니다. 아직 지나지 않았다면 시작 깃발에서 시작합니다.</span>}
+        {room.layout && rooms.some(r => r.layout?.rest) && <span>쓰러지면 마지막으로 지난 모닥불에서 다시 시작합니다. 아직 지나지 않았다면 게임을 시작한 자리로 돌아갑니다.</span>}
         {room.problem && <span className="gm-problem">{room.problem}</span>}
       </p>
     </> })

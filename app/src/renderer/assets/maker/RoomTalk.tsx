@@ -3,7 +3,7 @@ import { MAX_TALK_LENGTH, MAX_TALK_LINES, talkRows, type MapTalk } from '../../.
 import { roomPreview, type roomFrame, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { calm, Expressions, faceName, FaceThumb, TalkScreen } from '../Portrait'
 import { roomAssetName, RoomThumb } from './RoomThumb'
-import { withLine } from './talkEdit'
+import { talkFace, withLine } from './talkEdit'
 
 export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, change, close }: {
   gameId: string; actor: RoomPlacement['actors'][number]; map: RoomPlacement; room: RoomSnapshot; frame: ReturnType<typeof roomFrame>
@@ -25,7 +25,8 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const count = Math.max(lines.length, at + 1)
   const face = talk?.face ? room.actors[talk.face] : undefined
   const info = face?.portrait
-  const side = face && !info ? Math.min(face.image.width, face.image.height, 56) : 0
+  const head = useMemo(() => face && !face.portrait ? talkFace(face.image) : null, [face])
+  const side = head?.width ?? 0
   const size = side ? side * Math.floor(56 / side) : 0
   const motions = face?.expressions ?? []
   const expression = (i: number) => motions.find(m => m.name === (rows[i]?.motion ?? calm)) ?? motions.find(m => m.name === calm)
@@ -93,7 +94,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
       }}>{playing ? '■ 멈추기' : '▶ 이어 보기'}</button>
       <button onClick={finish}>닫기</button></header>
     <TalkScreen {...{ gameId, width, height, info, large, background, replay }} motion={current}
-      legacyFace={face && size ? { size, picture: <RoomThumb image={face.image} size={size} /> } : undefined}
+      legacyFace={size ? { size, picture: <RoomThumb image={head!} size={size} /> } : undefined}
       reading={playing ? { words: text, index: at, space: Math.max(y - sy - heroHeight, height - y + sy), next: nextLine } : undefined}
       left={(x + actor.at[0]) / 2 - sx >= width / 2} above={y - sy - heroHeight > height - y + sy}>
       <textarea ref={input} aria-label="대사" placeholder="대사 적기" maxLength={MAX_TALK_LENGTH} value={text}
