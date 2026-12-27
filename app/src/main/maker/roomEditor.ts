@@ -21,7 +21,7 @@ import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsPortraits, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomFrame, roomRenderPlacement, roomSceneLayout, roomSoundSettings, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { blankRoom } from '../../shared/maker/blankRoom'
 import { gameRoom } from '../../shared/maker/roomFields'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -885,7 +885,7 @@ function sideRoomLinks(game: string, current: string, incomingOnly = false): { l
       if (!isRecord(raw)) continue
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
       if (!map || map.version === 1) continue
-      linkRooms.push({ name, title: titleOf(), exits: map.exits.map(({ id }) => id), exitNames: roomExitNames(map), registered })
+      linkRooms.push({ name, title: titleOf(), exits: map.exits.map(({ id }) => id), exitNames: roomExitNames(map), registered, sounds: roomSoundSettings(map) })
     } catch {
       if (incomingOnly) throw linkReadError(name)
       // Opening a room still offers the destinations we could read.

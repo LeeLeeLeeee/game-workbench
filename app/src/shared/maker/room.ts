@@ -98,9 +98,15 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 /** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
+export type RoomSoundSettings = Pick<RoomPlacement, 'music' | 'ambience' | 'pickupSound'> & Pick<NonNullable<RoomPlacement['goal']>, 'collectedSound'>
+
+export function roomSoundSettings({ music, ambience, pickupSound, goal }: RoomPlacement): RoomSoundSettings {
+  return { music, ambience, pickupSound, collectedSound: goal?.collectedSound }
+}
+
 /** `registered`: the room has no production request, so it opens in the registered room's editor. */
 /** `exitNames`: what the app calls each of `exits`. */
-export interface RoomLinkRoom { name: string; title: string; exits: string[]; exitNames: string[]; registered?: boolean }
+export interface RoomLinkRoom { name: string; title: string; exits: string[]; exitNames: string[]; registered?: boolean; sounds?: RoomSoundSettings }
 
 /**
  * Another room's exit (`exit`) whose link names an exit of the room open now (`to`), from any copy of that room,
