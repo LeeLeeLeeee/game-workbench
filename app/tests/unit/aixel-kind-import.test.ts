@@ -410,6 +410,21 @@ it('blocks malformed layered manifests, sheets and hashes before installation', 
   expect(planAixelImport(bundle, game).status).toBe('blocked')
 })
 
+it('labels an identical item update only while the game picture and item values still match', () => {
+  const outputs = { 'item.json': data({ size: 16, grip: [2, 4] }), 'item.png': image(16, 16) }
+  publish('item', 1, outputs)
+  expect(apply().status).toBe('installed')
+  const preview = () => planAixelImport(bundle, game).bundleSummary
+  publish('item', 2, outputs)
+  expect(preview().detail).toContain('2번째 묶음 · 그림과 아이템 정보 같음')
+  publish('item', 2, { ...outputs, 'item.png': image(16, 16, 45) })
+  expect(preview().itemPictureChanged).toBe(true)
+  expect(preview().detail).not.toContain('같음')
+  publish('item', 2, { ...outputs, 'item.json': data({ size: 16, grip: [3, 4] }) })
+  expect(preview().itemPictureChanged).toBeUndefined()
+  expect(preview().detail).not.toContain('같음')
+})
+
 const poseSet = { version: 1, sheet: 'item.poses.png', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [
   pose, { cell, angle: WEAPON_POSE_ANGLES[pose], grip: [1, 1], tip: [2, 2] }
 ])) }

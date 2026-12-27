@@ -1397,7 +1397,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const offerPortrait = !imported && plan?.status === 'update' && plan.bundleSummary.portrait && plan.gameKeeps && plan.gameKeeps.role !== 'portrait'
   const beforeInstall = plan?.status === 'first-install' && !imported
   const compare = !imported && plan?.status === 'update' && !!plan.installed && plan.source.exportVersion > plan.installed.exportVersion
-  const kindCompareFile = compare && plan?.bundleSummary.base && ['prop', 'material', 'tileset'].includes(plan.kind)
+  const kindCompareFile = compare && plan?.bundleSummary.base && (plan.bundleSummary.itemPictureChanged || ['prop', 'material', 'tileset'].includes(plan.kind))
     ? plan.files.find((file) => file.images?.bundle?.path === plan.bundleSummary.base?.path) : undefined
   const summary = beforeInstall ? plan?.bundleSummary ?? null : installedNow
   const installing = busy !== null
