@@ -42,6 +42,7 @@ var _clock := 0.0
 var _plays: Array[Dictionary] = []
 var _last := {} # When each body, and the screen (""), last began to flash, on _clock.
 var _lit: Array[Sprite2D] = []
+var _trembling: Array[Node2D] = []
 var _screen := ColorRect.new()
 var _notice: Label
 var _notice_left := 0.0
@@ -163,7 +164,18 @@ static func white_at(entries: Array, time: int, staging: Dictionary) -> float:
 			return staging.screenFlash / 100.0 * (1.0 - age / SCREEN_FLASH_MS) if age < SCREEN_FLASH_MS else 0.0
 	return 0.0
 
+# Only the drawing moves. Positions, hurt boxes and the weapon anchor stay where they were.
+func _restore_pictures() -> void:
+	for sprite in _trembling:
+		if is_instance_valid(sprite):
+			RenderingServer.canvas_item_set_transform(sprite.get_canvas_item(), sprite.transform)
+	_trembling.clear()
+
+func _exit_tree() -> void:
+	_restore_pictures()
+
 func _process(delta: float) -> void:
+	_restore_pictures()
 	_read_key(delta)
 	for picture in _lit:
 		if is_instance_valid(picture):
@@ -186,6 +198,16 @@ func _process(delta: float) -> void:
 			shake = own
 		white = maxf(white, white_at(one.entries, time, staging))
 		for entry: Dictionary in one.entries:
+			if not less and entry.has("tremor") and time < entry.until and is_instance_valid(entry.tremor):
+				var sprite: Node2D = entry.tremor
+				var dx: int = play.combat.tremor * (1 if (time - entry.event.time) % 40 < 20 else -1)
+				var local := sprite.to_local(sprite.global_position + Vector2(dx, 0))
+				RenderingServer.canvas_item_set_transform(sprite.get_canvas_item(), sprite.transform.translated_local(local))
+				_trembling.append(sprite)
+				var shadow := sprite.get_node_or_null("Shadow") as Node2D
+				if shadow:
+					RenderingServer.canvas_item_set_transform(shadow.get_canvas_item(), shadow.transform.translated(-local))
+					_trembling.append(shadow)
 			if not entry.flash or not is_instance_valid(entry.sprite):
 				continue
 			var on_attacker: bool = entry.event.kind == "feedback" and entry.event.feedback.target == "attacker"

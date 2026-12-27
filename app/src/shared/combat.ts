@@ -44,6 +44,8 @@ export function combatSettingsProblems(value: unknown, version = 1): string[] {
   if (!isRecord(value)) return ['combat: 객체여야 합니다']
   const v = value
   const errors: string[] = []
+  if (v.tremor !== undefined && v.tremor !== 1 && v.tremor !== 2) errors.push('combat.tremor: 1 또는 2px로 적습니다')
+  if (v.stand !== undefined && v.stand !== true) errors.push('combat.stand: 켤 때만 true로 적습니다')
   const ranges = { dashDistance: [0, 256], dashMs: [1, 2000], stunMs: [0, 3000], recoveryMs: [0, 3000], knockMs: [1, 2000], flashStrength: [0, 100] }
   for (const [key, [min, max]] of Object.entries(ranges)) {
     const n = v[key]

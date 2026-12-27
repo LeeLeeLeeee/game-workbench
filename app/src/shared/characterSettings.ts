@@ -51,6 +51,8 @@ export interface CharacterSettings extends FighterValues {
   drops?: CharacterDrop[]
   /** How the hero jumps in a side view. */
   jump?: CharacterJump
+  /** Keep the last attack key for 100ms. */
+  earlyAttack?: true
   trail?: TrailSettings
 }
 
@@ -225,7 +227,7 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
     if (trail) result.trail = trail
     else problems.push('trail: 몸통 수, 보폭과 피격 범위를 확인하세요')
   }
-  for (const key of ['shadow', 'fly', 'touch'] as const) {
+  for (const key of ['shadow', 'fly', 'touch', 'earlyAttack'] as const) {
     if (raw[key] === true) result[key] = true
     else if (raw[key] !== undefined) problems.push(`${key}: 켤 때만 true로 적습니다`)
   }
@@ -247,7 +249,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'weapon', 'drops', 'jump', 'trail'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'earlyAttack', 'weapon', 'drops', 'jump', 'trail'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this

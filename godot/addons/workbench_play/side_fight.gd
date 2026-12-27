@@ -65,6 +65,9 @@ var _leaving: Array[Dictionary] = []
 var _status_ms := 0.0
 var _clock := 0.0
 var _keys_down := {}
+var _early_key := ""
+var _early_play: Node2D
+var _early_until := 0
 
 ## Picks a character's skills from skill.json contents: the ones the game uses (a name in workbench-skills.json) first,
 ## then by id in natural order (skill-2 before skill-10). "main" is the first, "ranged" the first other one that is thrown
@@ -97,6 +100,10 @@ static func pick(skills: Array, used: Dictionary, character: String) -> Dictiona
 			break
 	return result
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_early_key = ""
+
 func _ready_skills(fighter: Dictionary, skills: Array, used: Dictionary) -> Array:
 	return _ranked_skills(skills, used, fighter.mark.asset).filter(func(skill: Dictionary) -> bool:
 		return _has_attack_motion(fighter, skill))
@@ -127,6 +134,8 @@ func _chosen_play(fighter: Dictionary, skills: Dictionary, id: String, plays: Di
 ## Gives the hero its skills: the first attack on Z, or the keys the person set, and the one that needs no key.
 func _arm_hero(skills: Dictionary, used: Dictionary) -> void:
 	player.status = Status.new_body(true)
+	if _body() != null and "stand_attack" in _body():
+		_body().stand_attack = _standing
 	for one: Variant in [_character_motion(player), _body()]:
 		if one != null and "status" in one:
 			one.status = player.status
@@ -396,7 +405,7 @@ func _enter_parts(enemy: Dictionary) -> void:
 
 ## Only the head of a snake can be hit, and only the body of one with legs.
 func _target_options(fighter: Dictionary) -> Dictionary:
-	var options := {"status": fighter.status}
+	var options := {"status": fighter.status, "tremorSprite": fighter.sprite}
 	if fighter.snake != null:
 		options.hurtboxes = [{"id": "head", "box": _trail_box(fighter)}]
 	if room.view == "side":
@@ -411,7 +420,15 @@ func _trail_box(fighter: Dictionary) -> Dictionary:
 
 ## How fast the hero walks now, 1 as usual.
 func hero_rate() -> float:
+	if _standing():
+		return 0.0
 	return 1.0 if player.is_empty() else Status.rate(player.status)
+
+func _standing() -> bool:
+	for play in player_plays:
+		if play.combat.get("stand", false) and _swinging(play):
+			return true
+	return false
 
 func _hold_status(play: Node2D, fighter: Dictionary) -> void:
 	if play.has_method("hold_status"): # A game's older combat add-on puts no status on anyone.
@@ -664,19 +681,55 @@ func _read_keys() -> void:
 	var objects: Variant = _host.get("objects")
 	var used: bool = objects is Object and is_instance_valid(objects) and objects.get("used_at") == Engine.get_physics_frames()
 	var cast := false
+	var fresh := false
 	for key: String in player_keys:
 		var down := CharacterSettings.key_down(key)
 		if down and not _keys_down.get(key, false) and not cast and not (key == "Z" and used):
-			var weapons := _weapons() if key == "Z" else null
-			if weapons != null and not weapons.can_fire():
-				weapons.refused()
-			else:
-				cast = _cast(player_keys[key])
-				if cast and weapons != null:
-					weapons.fired()
+			fresh = true
+			_early_key = ""
+			cast = _press(key, true)
 		_keys_down[key] = down
+	if not fresh and not _early_key.is_empty():
+		_retry_key(used)
 	if player_auto != null:
 		_cast(player_auto)
+
+func _press(key: String, fresh: bool) -> bool:
+	var weapons := _weapons() if key == "Z" else null
+	if weapons != null and not weapons.can_fire():
+		if fresh:
+			weapons.refused()
+		return false
+	var play: Node2D = player_keys[key]
+	if _cast(play):
+		if weapons != null:
+			weapons.fired()
+		return true
+	if fresh and player.settings.get("earlyAttack", false) and not _down():
+		_early_key = key
+		_early_play = play
+		_early_until = play.state.time + 100
+	return false
+
+func _retry_key(used: bool) -> void:
+	if (_early_key == "Z" and used) or _down() or player_keys.get(_early_key) != _early_play:
+		_early_key = ""
+		return
+	# A physics frame can straddle the deadline. Use the actual ready event within that frame.
+	var now: int = _early_play.state.time
+	if now > _early_until and not _ready_in_time(now):
+		_early_key = ""
+		return
+	if _press(_early_key, false) or now > _early_until:
+		_early_key = ""
+
+func _ready_in_time(now: int) -> bool:
+	# Another key only waits for the swing, not that skill’s cooldown. Each skill has its own clock.
+	var ready: int = _early_play.state.get("lastReady", -1)
+	for other in player_plays:
+		if other == _early_play or other == player_auto or not other.state.has("swingEnd"): continue
+		ready = maxi(ready, now - (other.state.time - other.state.swingEnd))
+	return ready >= _early_until - 100 and ready <= _early_until
 
 func _settle_hero() -> void:
 	if player_plays.is_empty() or _down():
@@ -1215,6 +1268,8 @@ func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null, f
 	for each: Dictionary in [enemy] + enemy.parts if enemy.hp <= 0 else [one]:
 		var pictures := _character_motion(each)
 		var shown: bool = pictures != null and pictures.report_state("defeat" if enemy.hp <= 0 else "hit")
+		if shown and play != null and play.has_method("reaction_shown"):
+			play.reaction_shown(each.id)
 		if (not shown or each.snake != null) and not flashed: # A snake's sheet is not seen, so all of it flashes.
 			_flash(each)
 	if enemy.hp <= 0:
@@ -1277,9 +1332,11 @@ func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	play.set_target_hp("player", PLAYER_HP)
 	var damage: Variant = event.get("damage")
 	var life := _life()
-	if life != null and (damage is int or damage is float) and life.hit(int(damage)) and not life.reaction_picture \
-			and not (play.has_method("flashes") and play.flashes(event)):
+	var hit: bool = life != null and (damage is int or damage is float) and life.hit(int(damage))
+	if hit and not life.reaction_picture and not (play.has_method("flashes") and play.flashes(event)):
 		_flash(player)
+	if (not hit or life.reaction_picture) and play.has_method("reaction_shown"):
+		play.reaction_shown("player")
 
 ## The guide line's word for turning shakes and flashes down, "" when no skill of the room has any.
 func screen_hint() -> String:

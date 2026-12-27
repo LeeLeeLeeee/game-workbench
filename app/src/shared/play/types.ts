@@ -5,6 +5,8 @@ import type { SkillStatus } from '../status/status'
 
 export interface CombatSettings {
   delivery?: SkillDelivery | null
+  stand?: true
+  tremor?: 1 | 2
   dashDistance: number
   dashMs: number
   hitstopTarget: 'both' | 'attacker' | 'target'

@@ -23,6 +23,7 @@ export const IPC = {
   setGodotPath: 'wb:set-godot-path',
   pickGamePath: 'wb:pick-game-path',
   getCharacterGame: 'wb:get-character-game',
+  characterIsEnemyInRoom: 'wb:character-is-enemy-in-room',
   getCharacterRoom: 'wb:get-character-room',
   saveCharacterSettings: 'wb:save-character-settings',
   weaponArms: 'wb:weapon-arms',

@@ -5,7 +5,7 @@ import { castLead, castLength, deliveryOf } from '../../../shared/play/combatPri
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatScene, type CombatView } from '../../../shared/combat'
 import type { EffectFile, EffectPalettes, SkillEffect, SkillFile } from '../../../shared/playAssets'
 import { effectLayers, effectLife, withEffectLayers, type EffectLayer } from '../../../shared/playAssets'
-import { feedbackFlash, feedbackShake, screenFlash } from '../../../shared/screenFeel'
+import { feedbackFlash, feedbackShake, screenFlash, tremorAt } from '../../../shared/screenFeel'
 import { weaponTipPosition } from '../../../shared/weapon'
 import type { Art, CharacterArt } from '../../assets/character/characterArt'
 import { combatCastEnd, combatEffectEvents, combatLayerOptions, feedbackEffects, flashRgb } from '../../gym/combatPlayback'
@@ -31,7 +31,7 @@ export interface EffectSpot { key: string; name: string; x: number; y: number; b
 
 const footOf = (event: CombatEvent): ArenaPoint => event.anchors.attacker ?? event
 
-function weaponAt(cast: Cast, foot: ArenaPoint, frame: number, left: boolean): ArenaPoint | null {
+export function weaponAt(cast: Cast, foot: ArenaPoint, frame: number, left: boolean): ArenaPoint | null {
   const { motion, feet } = cast.attack, scale = cast.attacker.scale, { frameWidth } = motion.sheet
   return weaponTipPosition(motion.partRig, frame, { x: foot.x - frameWidth * scale / 2, y: foot.y - feet * scale, width: frameWidth, scale, flip: left }, cast.weapon, motion.hand)
 }
@@ -93,7 +93,7 @@ export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusA
 }
 
 const NO_EFFECTS: Cast['effects'] = new Map()
-export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean; /** Without the outlines, or without what the hit sets off. */ hide?: { ranges: boolean; effects: boolean } }): void {
+export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { gap?: { point: ArenaPoint; edge: ArenaPoint } | null; testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean; /** Without the outlines, or without what the hit sets off. */ hide?: { ranges: boolean; effects: boolean } }): void {
   const { skill, durations, view, fight, attack, idle, attacker, target, sheets, palettes, weapon } = cast
   const plain = extra.hide?.effects === true, bare = extra.asGame || extra.hide?.ranges, effects = plain ? NO_EFFECTS : cast.effects
   const combat = skill.combat ?? DEFAULT_COMBAT, lead = castLead(skill), state = stateAt(fight.states, time), events = plain ? [] : fight.events.filter((event) => event.time <= state.time)
@@ -170,7 +170,8 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   }
 
   const victim = state.targets[0]
-  const hurtArt = (victim?.reaction && target.all.get(cast.reactions[victim.reaction] ?? '')) || cast.targetIdle
+  const reaction = victim?.reaction && target.all.get(cast.reactions[victim.reaction] ?? '')
+  const hurtArt = reaction || cast.targetIdle
   shadow(state.x, state.y, attacker)
   if (victim) shadow(victim.x, victim.y, target)
   drawWarning(ctx, warnShapes(state, fight.scene, skill, durations, view), state.time)
@@ -178,16 +179,18 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   drawShots('behind')
   drawEffects('behind')
   if (victim) {
+    const shakes = combat.tremor && !reaction && events.some((event) => event.time === victim.lastHit && event.targetId === victim.id && event.kind === 'hit')
+    const x = victim.x + (shakes ? tremorAt(combat.tremor, state.time - victim.lastHit, victim.stopUntil - victim.lastHit) : 0)
     const ms = hurtArt.ms.reduce((sum, one) => sum + one, 0), clock = hurtArt === cast.targetIdle ? (victim.clock ?? 0) % ms : Math.min(victim.age ?? 0, ms - 1)
     const { frameWidth } = hurtArt.motion.sheet, flash = feedbackFlash(events, state.time, victim.id, skill.staging.flash, combat.flashStrength / 100, combat.flashColor)
     const flip = (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = plain ? undefined : victim.status, look = held && statusArt(hurtArt)
     if (held && look) {
       ctx.save()
       ctx.globalAlpha = victim.hp > 0 ? 1 : 0.35
-      drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x: victim.x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, effect: statusEffectArt(held.look, effects, sheets, palettes), flash: { strength: flash.strength, color: flashRgb(flash.color) },
+      drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, effect: statusEffectArt(held.look, effects, sheets, palettes), flash: { strength: flash.strength, color: flashRgb(flash.color) },
         ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
       ctx.restore()
-    } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame, x: victim.x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
+    } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame, x: x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
       flip, scale: target.scale }, flash, victim.hp > 0 ? 1 : 0.35)
   }
   const test = extra.testAt === null ? null : testBall(cast, state, extra.testAt)
@@ -211,6 +214,13 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   for (const shape of bare ? [] : state.attackShapes ?? []) {
     if (shape.kind !== 'circle') continue // The boxes are handles over the picture.
     ctx.beginPath(); ctx.arc(shape.x, shape.y, shape.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+  }
+  if (extra.gap && frameAt(state.clock ?? 0, durations) === skill.hitFrame && (state.clock ?? 0) < motionMs) {
+    const { point, edge } = extra.gap
+    ctx.strokeStyle = '#ff754d'
+    ctx.lineWidth = 2 / zoom
+    ctx.beginPath(); ctx.moveTo(point.x, point.y); ctx.lineTo(edge.x, edge.y); ctx.stroke()
+    ctx.beginPath(); ctx.arc(point.x, point.y, 5 / zoom, 0, Math.PI * 2); ctx.stroke()
   }
   if (test && test.after < 500) {
     ctx.beginPath(); ctx.arc(test.x, test.y, 4, 0, Math.PI * 2)

@@ -68,23 +68,23 @@ export function renamedCharacterMotions(bytes: Buffer | null, character: string,
 }
 
 /** A new character of a side-view game starts with the easy jump. */
-export function giveEasyJump(game: string, character: string): void {
+export function giveFirstControls(game: string, character: string, side: boolean): void {
   const own = new Map(Object.entries(characterSettingsOf(game))).get(character)
   // A file that cannot be read stays as it is.
-  if (!own?.jump) saveCharacterSettings(game, character, { ...own, jump: EASY_JUMP })
+  if (!own) saveCharacterSettings(game, character, { earlyAttack: true, ...(side && { jump: EASY_JUMP }) })
 }
 
-/** The heroes of the game's registered rooms. */
-function heroes(game: string): Set<string> {
+/** Characters placed with any of the requested roles in registered rooms. */
+export function roomActors(game: string, tags: string[]): Set<string> {
   const found = new Set<string>()
   for (const { kind, name } of registeredAssets(game).assets) {
     if (kind !== 'map') continue
     try {
       const map = registrationJson(game, `${relative(game, registeredDirectory(game, name))}/map.json`)
       for (const actor of isRecord(map) && Array.isArray(map.actors) ? map.actors : []) {
-        if (isRecord(actor) && actor.tag === 'player' && typeof actor.asset === 'string') found.add(actor.asset)
+        if (isRecord(actor) && typeof actor.tag === 'string' && tags.includes(actor.tag) && typeof actor.asset === 'string') found.add(actor.asset)
       }
-    } catch { /* A room that cannot be read has no hero to give the jump to. */ }
+    } catch { /* Skip rooms that cannot be read. */ }
   }
   return found
 }
@@ -99,7 +99,7 @@ export function keepHandJump(game: string, script: string): void {
   }
   const jump = { ...number('jump_cells', 1, 'cells'), ...number('rise_seconds', 1000, 'riseMs') }
   if (!Object.keys(jump).length) return
-  for (const hero of heroes(game)) {
+  for (const hero of roomActors(game, ['player'])) {
     const { settings, problem } = readCharacterGame(game, hero)
     if (!problem && !settings.jump) saveCharacterSettings(game, hero, { ...settings, jump })
   }

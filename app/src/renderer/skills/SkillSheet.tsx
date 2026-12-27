@@ -13,7 +13,7 @@ import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOT
 import { AixelOpenButton } from '../assets/aixel/entry'
 import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathGuide'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
-import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDefinition, skillDeliveryConflict, skillIssues, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDefinition, skillDeliveryConflict, skillIssues, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type MotionTiming, type SkillFile } from '../../shared/playAssets'
 import type { CombatBox } from '../../shared/play/types'
 import { startShot, withNewBox } from '../../shared/skillStage'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
@@ -129,7 +129,7 @@ function useGodotReady(gameId: string): boolean | null {
 /** Weapon hands by "character/motion"; null where the motion has none. */
 type HandEdits = Record<string, MotionHand | null>
 /** `statuses` and `hands` hold only what that step changed; null where there was none. */
-interface Step { skill: SkillFile; statuses: StatusEdits; hands: HandEdits }
+interface Step { skill: SkillFile; statuses: StatusEdits; hands: HandEdits; timing?: MotionTiming }
 
 /**
  * 스킬 한 장: the stage with 앱 / Godot / 맵 views and 지금 값 / 에이전트 제안 / 번갈아 보기, 바뀐 곳,
@@ -262,8 +262,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mapPropName = savedArena?.prop ?? ''
   const mapTargetName = (savedArena && mapStaging?.conditions.target.name) || shownStage.target
   const fights = useFights(gameId, entry.id), fight = decision ? null : fights.chosen
+  const [revision, setRevision] = useState(0)
+  const [writing, setWriting] = useState(false)
   const loadedViews = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', mapStaging?.bundle.skill.character ?? '', shownStage.target, mapTargetName, mapName, mapPropName,
-    ...(fight ? [fight.values.attacker.name, fight.values.target.name, fight.scene.map ?? '', fight.scene.prop ?? ''] : [])])
+    ...(fight ? [fight.values.attacker.name, fight.values.target.name, fight.scene.map ?? '', fight.scene.prop ?? ''] : [])], revision)
   // Hurt boxes saved from the range card ("character/motion"): laid over the loaded characters so the condition table,
   // the replays and the card all judge with the saved box before the sheet reopens.
   const [savedHurt, setSavedHurt] = useState<Record<string, FrameBox[]>>({})
@@ -431,9 +433,27 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       ? `${back.length ? `공격 범위 ${back.length}개 되살림 · ` : ''}${names}은 판정 구간(${next.activeStart + 1}~${next.activeEnd + 1}번) 밖이라 못 되살림`
       : `공격 범위 ${back.length}개 되살림`)
   }
+  const retime = async (next: SkillFile, timing: MotionTiming, from?: 'back' | 'forth'): Promise<void> => {
+    if (dirty || writing) { tell('저장이 끝나면 다시 눌러 주세요.'); return }
+    setWriting(true)
+    const snapshot = { ...stepOf({}), timing: { ...timing, undo: !timing.undo } }
+    const previous = written.current
+    const parsed = parseSkill(skillDefinition(next))
+    const saved = parsed.ok ? parsed.value : next
+    written.current = canonical(saved)
+    const result = await window.wb.saveSkill(gameId, next, {}, timing).catch((error: unknown) => ({ ok: false as const, message: errorText(error) }))
+    setWriting(false)
+    if (!result.ok) { written.current = previous; tell(result.message); return }
+    setHistory(({ back, forth }) => from === 'back' ? { back: back.slice(0, -1), forth: [...forth, snapshot] }
+      : { back: [...back.slice(-99), snapshot], forth: from ? forth.slice(0, -1) : [] })
+    setRevision(value => value + 1)
+    setDraft(saved)
+    setBase(saved)
+  }
   const step = (from: 'back' | 'forth', to: 'back' | 'forth'): void => {
     const next = history[from].at(-1)
-    if (!next) return
+    if (!next || writing) return
+    if (next.timing) { void retime(next.skill, next.timing, from); return }
     setHistory({ ...history, [from]: history[from].slice(0, -1), [to]: [...history[to], stepOf(next.statuses, next.hands)] })
     setDraft(next.skill)
     writeHands(next.hands)
@@ -626,7 +646,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     text: repeats ? `${deliveryOf(draft)?.maxHits}번까지 ${(deliveryOf(draft)?.intervalMs ?? 0) / 1000}초마다 맞는 옛 형식입니다. 게임 코드에서 새 형식으로 옮긴 뒤 고칠 수 있습니다`
       : way === null ? '공격 방식을 고르면 고칠 수 있습니다' : '옛 형식입니다. 새 형식으로 옮기면 고칠 수 있습니다',
     undecided: way === null, move: repeats || way === null ? null : () => changeWay(way) }
-  const locked = side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : old ? '옛 형식' : null
+  const locked = writing ? '저장 중' : side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : old ? '옛 형식' : null
   const olderFeature = usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : null
   const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
     <PlayAddonUpdate gameId={gameId} features={[...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status === undefined ? [] : resolveStatus(draft, statuses.named)?.effect ? ['statusEffect'] as const : ['status'] as const), ...(hasFeel(draft) ? ['screenFeel'] as const : [])]} install inline />
@@ -691,7 +711,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <StageNumber text={`맞고 ${draft.staging.soundOffset / 1000}초 뒤`} value={draft.staging.soundOffset / 1000} label="합성 타격음 시점 초" onValue={(at) => set({ staging: { ...draft.staging, soundOffset: Math.round(Math.max(-60, Math.min(120, at * 1000))) } })} /></span>
   </>
   const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={playable(shown.skill)} locked={locked} old={old} onChange={put}
-    undo={undo}
+    undo={undo} onWeight={dirty ? undefined : retime}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
     attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={new Map([...effects, ...play.effects])} sheets={sheets}
     result={shownResult} onResult={(next) => { setResult(next); setStage({ ...shownStage, scene: next === 'miss' ? 'miss' : 'hit' }) }} gap={gap} onGap={setGap}

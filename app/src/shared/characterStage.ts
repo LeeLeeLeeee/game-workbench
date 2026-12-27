@@ -132,7 +132,7 @@ export function setValue(settings: CharacterSettings, key: 'hp' | 'speed' | 'sig
   return value === plain ? without(settings, key) : { ...settings, [key]: value }
 }
 
-export const setFlag = (settings: CharacterSettings, key: 'shadow' | 'fly' | 'touch', on: boolean): CharacterSettings =>
+export const setFlag = (settings: CharacterSettings, key: 'shadow' | 'fly' | 'touch' | 'earlyAttack', on: boolean): CharacterSettings =>
   on ? { ...settings, [key]: true } : without(settings, key)
 
 export const setWeapon = (settings: CharacterSettings, weapon: string | null): CharacterSettings =>

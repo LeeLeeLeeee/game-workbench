@@ -82,6 +82,11 @@ export function HitPop({ skill, change, children }: { skill: SkillFile; change: 
       {seconds('못 움직임', combat.stunMs, 3000, (stunMs) => edit.setCombat(skill, { stunMs }))}
     </div>
     <div className="ss-pop-row">
+      {word('치는 동안 서 있기', () => change((now) => edit.setCombat(now, { stand: now.combat?.stand ? undefined : true })), !!combat.stand)}
+      <span title="맞는 그림이 없을 때 멈칫하는 동안만 떱니다">맞은 쪽 떨림</span>
+      {([undefined, 1, 2] as const).map((tremor) => <span key={tremor ?? 0}>{word(tremor ? `${tremor}px` : '없음', () => change((now) => edit.setCombat(now, { tremor })), combat.tremor === tremor)}</span>)}
+    </div>
+    <div className="ss-pop-row">
       {seconds('번쩍임', staging.flash, 240, (flash) => setStaging(skill, { flash }))}
       {number(`세기 ${combat.flashStrength}%`, combat.flashStrength, '번쩍임 세기 %', (value) => edit.setCombat(skill, { flashStrength: clamp(value, 0, 100) }))}
       <input type="color" className="tr-color" aria-label="번쩍임 색" value={combat.flashColor} onChange={(event) => { const flashColor = event.target.value; change((now) => edit.setCombat(now, { flashColor })) }} />

@@ -142,6 +142,27 @@ const idle: StageInput = { dx: 0, jump: false, skill: null }
 const run = (at: StageWorld, ms: number, input: StageInput = idle): void => { for (let i = 0; i < ms; i++) stepStage(at, input) }
 
 describe('the stage fight', () => {
+  it.each([[true, 100, 2], [true, 101, 1], [false, 100, 1]] as const)('buffers one key with earlyAttack %s and %ims left', (enabled, left, count) => {
+    const swing = { ...skill('one', '공격'), cooldownMs: 800 }
+    const at = world(fighter('player', [swing], enabled ? { earlyAttack: true } : {}), fighter('enemy', []), 1000)
+    const press = { ...idle, skill: 'one' }
+    let starts = 0
+    for (let ms = 0; ms < 1000; ms++) {
+      stepStage(at, ms === 0 || ms === 800 - left ? press : idle)
+      if (at.hero.casts.some(({ state }) => state.time === 1)) starts++
+    }
+    expect(starts).toBe(count)
+  })
+  it('stands through the swing and recovery, then walks during the remaining cooldown', () => {
+    const swing = { ...skill('one', '공격'), cooldownMs: 1000 }
+    swing.combat = { ...swing.combat!, stand: true, recoveryMs: 100 }
+    const at = world(fighter('player', [swing]), fighter('enemy', []), 1000)
+    stepStage(at, { ...idle, skill: 'one' })
+    run(at, 500, { ...idle, dx: 1 })
+    expect(at.hero.x).toBe(500)
+    run(at, 50, { ...idle, dx: 1 })
+    expect(at.hero.x).toBeGreaterThan(500)
+  })
   it('hits the enemy with the hero\'s skill', () => {
     const at = world(fighter('player', [skill('skill-1', '공격')]), fighter('enemy', []), 24)
     at.awake = false

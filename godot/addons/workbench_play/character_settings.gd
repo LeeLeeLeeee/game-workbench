@@ -79,7 +79,7 @@ static func read(raw: Variant) -> Dictionary:
 	var trail := _trail(raw.get("trail"))
 	if not trail.is_empty():
 		result.trail = trail
-	for key: String in ["shadow", "fly", "touch"]:
+	for key: String in ["shadow", "fly", "touch", "earlyAttack"]:
 		if raw.get(key) is bool and raw[key]:
 			result[key] = true
 	return result
