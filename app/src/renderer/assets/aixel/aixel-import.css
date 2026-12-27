@@ -169,3 +169,7 @@
 .ai-detail:has(.pt-preview) { gap: 8px; padding-bottom: 12px; }
 .ai-detail:has(.pt-preview) .ai-value { padding: 9px 12px; gap: 5px; }
 .as-message:has(.pt-preview) { height: 100%; display: flex; justify-content: center; }
+@media (max-width: 1400px) {
+  .ai-values-row:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; }
+  .ai-values-row > :nth-child(2):not(:last-child) { grid-column: 1 / -1; grid-row: 2; }
+}
