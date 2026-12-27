@@ -67,6 +67,13 @@ def test_room_sounds_are_read_as_the_app_does(map_dir, value, ok):
     output = read(map_dir / "map.json")
     ids = {terrain["id"] for terrain in output["terrains"]}
     goal = {"item": "key", "count": 3, "area": [1, 1, 2, 2]}
+    reach = {"item": None, "count": 0, "area": [1, 1, 2, 2], "prop": 4, "state": "flipped", "effect": "burst", "hide": True}
+    assert map_geometry.valid_layout(SETTINGS, {**output, "goal": reach}, ids)
+    for wrong in ({"count": 1}, {"collectedSound": value}, {"state": "gone"}, {"effect": "../x"}, {"hide": False}):
+        assert not map_geometry.valid_layout(SETTINGS, {**output, "goal": {**reach, **wrong}}, ids)
+    door = {"id": "west", "cell": [0, 5], "end": True, "markerEffect": "burst", "arrival": {"prop": 4, "state": "open", "sound": "tick"}}
+    assert map_geometry.valid_layout(SETTINGS, {**output, "exits": [door]}, ids)
+    assert not map_geometry.valid_layout(SETTINGS, {**output, "exits": [{**door, "arrival": {"state": "open"}}]}, ids)
     assert map_geometry.valid_layout(SETTINGS, {**output, "goal": goal}, ids)
     for extra in ({"ambience": value}, {"pickupSound": value}, {"goal": {**goal, "collectedSound": value}}):
         assert map_geometry.valid_layout(SETTINGS, {**output, **extra}, ids) is ok

@@ -1,6 +1,7 @@
 // 다른 창이 그사이 저장한 방에 초안의 편집을 합칩니다. 파일은 읽거나 쓰지 않습니다.
 import { readTerrainDetailEdits, type DetailSite, type PinnedDetail } from '../../shared/maker/terrainDetail'
-import { duplicateExitCells, mapCellKey, type MapPicture, type MapProp } from '../../shared/maker/map'
+import { duplicateExitCells, mapCellKey, type MapPicture, type MapProp, type RoomArrival } from '../../shared/maker/map'
+import { PROP_STATE_NAMES } from '../../shared/maker/prop'
 import { roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { Point } from '../../shared/maker/projection'
 import { pinPropOrders, roomNextOrder, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice } from '../../shared/maker/room'
@@ -59,7 +60,8 @@ function matchRoomProps(base: MapProp[], current: MapProp[]): Map<number, number
 export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: RoomPlacement, recoveredIDs: string[],
   decision: (id: string) => RoomRecoveryChoice['use'] | undefined, chosenID?: string) {
   // Linking in one window pins the old prop indices. Compare all three rooms with those same identities.
-  if ([base, current, placement].some(room => room.effects?.some(e => e.when === 'prop'))) {
+  if ([base, current, placement].some(room => room.effects?.some(e => e.when === 'prop') || room.goal?.prop !== undefined ||
+    room.exits.some(({ arrival }) => arrival?.prop !== undefined))) {
     base = pinPropOrders(base)
     current = pinPropOrders(current)
     placement = pinPropOrders(placement)
@@ -284,6 +286,13 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   const oldExits = new Map(base.exits.map((exit) => [exit.id, exit]))
   const draftExits = new Map(placement.exits.map((exit) => [exit.id, exit]))
   const exits = new Map(current.exits.map((exit) => [exit.id, exit]))
+  const describeArrival = ({ prop, state, sound, effect, hide }: RoomArrival) =>
+    [prop !== undefined && `소품 ${prop}`, state && `${PROP_STATE_NAMES[state]} 그림`, sound && `소리 ${sound}`, effect && `이펙트 ${effect}`, hide && '주인공 사라짐']
+      .filter(Boolean).join(' · ')
+  /** Points an arrival at the order its prop got here. */
+  const arriving = <T extends RoomArrival>(arrival: T): T =>
+    arrival.prop === undefined ? arrival : { ...arrival, prop: newPropOrders.get(arrival.prop) ?? arrival.prop }
+  const putExit = (exit: RoomPlacement['exits'][number]) => exits.set(exit.id, exit.arrival ? { ...exit, arrival: arriving(exit.arrival) } : exit)
   const describeExit = (exit: RoomPlacement['exits'][number], other: typeof exit | undefined) => [
     exit.id, `칸 ${exit.cell.join(', ')}`,
     exit.frame !== other?.frame && `닫힌 문틀 ${exit.frame ?? '없음'}`,
@@ -294,6 +303,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     !equal(exit.moreLinks, other?.moreLinks) && `다른 길 ${exit.moreLinks?.length ?? 0}개`,
     exit.end !== other?.end && (exit.end ? '여기서 게임 끝' : '게임 끝 아님'),
     !equal(exit.reward, other?.reward) && `보상 ${exit.reward?.asset ?? '없음'}`,
+    exit.markerEffect !== other?.markerEffect && `바닥 이펙트 ${exit.markerEffect ?? '없음'}`,
+    !equal(exit.arrival, other?.arrival) && `도착 연출 ${exit.arrival ? describeArrival(exit.arrival) : '없음'}`,
     exit.framePosition !== other?.framePosition && `그림 위치 ${exit.framePosition === 'cell' ? '칸에 맞춤' : '예전 자리'}`
   ].filter(Boolean).join(' · ')
   const repairedExits = new Set<string>()
@@ -317,7 +328,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
       mine: moved ? describeExit(mine, saved) : mine.id }, true)) {
       exits.delete(saved.id)
       if (blocker) exits.delete(blocker.id)
-      exits.set(mine.id, mine)
+      putExit(mine)
     }
     for (const { id } of group) repairedExits.add(id)
   }
@@ -369,7 +380,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     recovered.add(`exit:${id}`)
     const blocker = displaced.get(id)
     if (blocker) exits.delete(blocker)
-    if (mine) exits.set(id, mine)
+    if (mine) putExit(mine)
     else exits.delete(id)
     const source = draftDoodleExits.get(id)
     if (source && draftDoodleID === doodleID) doodleExits.set(id, source)
@@ -412,10 +423,10 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   let pickupSound = current.pickupSound
   mergeItem('pickupSound', '줍는 소리', base.pickupSound, current.pickupSound, placement.pickupSound, describeSound, (value) => { pickupSound = value })
   let goal = current.goal
-  mergeItem('goal', '목표', base.goal, current.goal, placement.goal, ({ item, count, area, prop, sound, collectedSound }) =>
-    [`${item} ${count}개`, `도착 칸 ${area.join(', ')}`, prop !== undefined && `소품 ${prop}`, sound,
+  mergeItem('goal', '목표', base.goal, current.goal, placement.goal, ({ item, count, area, collectedSound, ...arrival }) =>
+    [item === null ? '모을 것 없음' : `${item} ${count}개`, `도착 칸 ${area.join(', ')}`, describeArrival(arrival),
       collectedSound && `다 모으면 ${describeSound(collectedSound)}`].filter(Boolean).join(' · '), (value) => {
-    goal = value && value.prop !== undefined ? { ...value, prop: newPropOrders.get(value.prop) ?? value.prop } : value
+    goal = value && arriving(value)
   })
   let backdrop = current.backdrop
   mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })

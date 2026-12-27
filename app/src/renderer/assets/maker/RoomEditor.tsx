@@ -54,7 +54,7 @@ import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
 import { blockedExits, passLabels, roomReach, sideFooting } from './roomReach'
-import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
+import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
 import { ArrivalFields, effectPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
@@ -2706,18 +2706,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
-  const unmarked = useMemo(() => {
-    const marked = new Set(map.props.map(prop => [prop.x, prop.y].join()))
-    map.effects?.forEach((effect, index) => {
-      const cell = itemCell(map, { kind: 'effect', index })
-      if (cell && effect.when === 'always' && effect.repeat) marked.add(cell.join())
-    })
-    return map.exits.flatMap((door, i) => {
-      if (marked.has(door.cell.join()) || (door.markerEffect && initial.effects?.[door.markerEffect])) return []
-      const picture = door.openFrame || door.frame
-      return picture && initial.props[picture] ? [] : [i]
-    })
-  }, [map, initial])
+  const unmarked = useMemo(() => unmarkedExits(map, initial), [map, initial])
   const nothingToCheck = !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}

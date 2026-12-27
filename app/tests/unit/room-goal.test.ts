@@ -1,6 +1,7 @@
 // W214: a room's goal (gather and reach) and items placed as decorations.
 import { describe, expect, it } from 'vitest'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
+import { unmarkedExits } from '../../src/renderer/assets/maker/roomEdits'
 import { pullRoom } from '../../src/renderer/assets/maker/RoomEdgePull'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
@@ -201,5 +202,49 @@ describe('decorations', () => {
       .filter(({ kind }) => kind === 'item')
     expect([!!moving.prop.layers, !!still.prop.layers]).toEqual([true, false])
     expect([still.x, still.y, still.width, still.height]).toEqual([moving.x, moving.y, moving.width, moving.height])
+  })
+})
+
+describe('arriving at a door', () => {
+  const clock = (x: number, order?: number) => ({ name: 'clock', x, y: 9, ...(order !== undefined && { order }) })
+  const door = (more: object = {}): RoomPlacement['exits'] => [{ id: 'out', cell: [15, 9], end: true, ...more }]
+
+  it('keeps the prop of an arrival when another window took its order', () => {
+    const base = room({ props: [clock(3, 10)], exits: door(), nextOrder: 11 })
+    const current = { ...base, props: [...base.props, clock(6, 11)], nextOrder: 12 }
+    const draft = { ...base, props: [...base.props, clock(14, 11)], nextOrder: 12, exits: door({ arrival: { prop: 11, state: 'open' } }) }
+    const { next, conflicts } = mergeRoomDraft(base, current, draft, [], () => undefined)
+    expect(conflicts).toEqual([])
+    expect(next.props[goalPropIndex(next.props, next.exits[0].arrival?.prop)]).toMatchObject({ x: 14 })
+  })
+
+  it('does not double props that had no order before the arrival was chosen', () => {
+    const base = room({ props: [clock(3), clock(6)], exits: door() })
+    const current = { ...base, props: [clock(4), clock(6)] }
+    const draft = { ...base, props: [clock(3, 0), clock(6, 1)], exits: door({ arrival: { prop: 1 } }) }
+    const { next, conflicts } = mergeRoomDraft(base, current, draft, [], () => undefined)
+    expect(conflicts).toEqual([])
+    expect(next.props.map(({ x, order }) => [x, order])).toEqual([[4, 0], [6, 1]])
+  })
+
+  it('tells two arrivals apart when both windows changed them', () => {
+    const reach: RoomGoal = { item: null, count: 0, area: [14, 8, 3, 2] }
+    const base = room({ exits: door() })
+    const goals = mergeRoomDraft(base, { ...base, goal: { ...reach, hide: true } }, { ...base, goal: { ...reach, effect: 'burst' } }, [], () => undefined)
+    expect(goals.conflicts).toMatchObject([{ saved: expect.stringMatching(/^모을 것 없음.*주인공 사라짐$/), mine: expect.stringMatching(/^모을 것 없음.*이펙트 burst$/) }])
+    const doors = mergeRoomDraft(base, { ...base, exits: door({ arrival: { hide: true } }) }, { ...base, exits: door({ markerEffect: 'burst' }) }, [], () => undefined)
+    expect(doors.conflicts).toMatchObject([{ saved: expect.stringContaining('도착 연출 주인공 사라짐'), mine: expect.stringContaining('바닥 이펙트 burst') }])
+  })
+
+  it('asks for a sign only at a way out nobody can see', () => {
+    const wide = { props: { ...pictures.props, gate: { ...pictures.props.clock, footprint: [3, 1] } }, effects: {} } as unknown as RoomSnapshot
+    const check = (extra: Partial<RoomPlacement>) => unmarkedExits(room({ exits: door(), ...extra }), wide)
+    expect(check({})).toEqual([0])
+    expect(check({ exits: door({ end: undefined }) })).toEqual([])
+    expect(check({ exits: door({ end: undefined, link: { room: 'next', exit: 'in' } }) })).toEqual([0])
+    expect(check({ props: [{ name: 'gate', x: 13, y: 9 }] })).toEqual([])
+    expect(check({ props: [{ name: 'gate', x: 12, y: 9 }] })).toEqual([0])
+    const walls = room().walls.map((row, y) => row.map((_, x) => y === 9 && (x === 14 || x === 16) ? 'stone' : null))
+    expect(check({ walls })).toEqual([])
   })
 })
