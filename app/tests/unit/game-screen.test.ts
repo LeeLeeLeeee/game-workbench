@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { DEFAULT_END_TEXT, readGameScreen, screenAnchor, screenPosition, withEndText } from '../../src/shared/gameScreen'
+import { DEFAULT_END_TEXT, readGameScreen, screenAnchor, screenPosition, withCounterHidden, withEndText } from '../../src/shared/gameScreen'
 
 it('reads only supported pieces, game-relative PNGs, and a single anchor per axis', () => {
   const good = { version: 1, health: { at: { center: -8, top: 6 }, style: 'hearts', image: 'assets/heart.png' }, damageNumbers: true }
@@ -35,4 +35,14 @@ it('keeps the end text only when it is not the usual one', () => {
   expect(readGameScreen(own)).toEqual(own)
   for (const text of ['', '  ', DEFAULT_END_TEXT]) expect(withEndText(own, text)).toEqual(layout)
   for (const end of [{}, { text: ' ' }, { text: 3 }, { text: 'a\nb' }, { text: 'a'.repeat(41) }, { text: 'a', size: 2 }]) expect(readGameScreen({ ...layout, end })).toBeNull()
+})
+
+it('hides only automatic counters without dropping their placements or leaving a new field after showing them', () => {
+  const placed = { version: 1, health: { at: { left: 8, top: 5 }, style: 'bar' } } as const
+  const hidden = withCounterHidden(withCounterHidden(placed, 'health', true), 'ammo', true)
+  expect(readGameScreen(hidden)).toEqual({ ...placed, hidden: { health: true, ammo: true } })
+  expect(withCounterHidden(withCounterHidden(hidden, 'ammo', false), 'health', false)).toEqual(placed)
+  for (const invalid of [null, [], {}, { health: false }, { ammo: 1 }, { coin: true }]) {
+    expect(readGameScreen({ ...placed, hidden: invalid })).toBeNull()
+  }
 })

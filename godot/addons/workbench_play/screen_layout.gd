@@ -1,5 +1,6 @@
 extends RefCounted
 
+const HIDDEN_COUNTERS_API := 1
 const FILE := "res://workbench-screen.json"
 const SAFE := 9007199254740991
 const END_LENGTH := 40 # As MAX_END_TEXT in gameScreen.ts.
@@ -11,7 +12,10 @@ const FONT_TIMES := 4
 static func read() -> Dictionary:
 	if not FileAccess.file_exists(FILE):
 		return {}
-	return parse(JSON.parse_string(FileAccess.get_file_as_string(FILE)))
+	var layout := parse(JSON.parse_string(FileAccess.get_file_as_string(FILE)))
+	for key: String in layout.get("hidden", {}):
+		layout.erase(key)
+	return layout
 
 static func parse(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or not _whole(raw.get("version"), 1) or raw.version != 1:
@@ -23,6 +27,13 @@ static func parse(raw: Variant) -> Dictionary:
 		if key == "ui" or key == "font":
 			if not (_ui(piece) if key == "ui" else _font(piece)):
 				return {}
+			continue
+		if key == "hidden":
+			if not piece is Dictionary or piece.is_empty():
+				return {}
+			for name: String in piece:
+				if name not in ["health", "ammo", "boss", "collection"] or not is_same(piece[name], true):
+					return {}
 			continue
 		if key == "end":
 			if not piece is Dictionary or piece.size() != 1 or not _line(piece.get("text")):

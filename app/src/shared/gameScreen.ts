@@ -3,11 +3,15 @@ import { isRecord } from './validators'
 
 export const GAME_SCREEN_FILE = 'workbench-screen.json'
 export const SCREEN_PIECES = ['health', 'boss', 'coin', 'key', 'ammo', 'minimap', 'damageNumbers'] as const
+export const AUTO_COUNTERS = ['health', 'ammo', 'boss', 'collection'] as const
+export type AutoCounter = typeof AUTO_COUNTERS[number]
 export type ScreenPiece = typeof SCREEN_PIECES[number]
 export type ScreenAnchor = Partial<Record<'left' | 'right' | 'center' | 'top' | 'bottom', number>>
 type Placed = { at: ScreenAnchor }
 export type GameScreen = {
   version: 1
+  /** Keep placed pieces intact while hidden. Omit when empty so older apps can read the layout. */
+  hidden?: Partial<Record<AutoCounter, true>>
   health?: Placed & { style: 'hearts' | 'bar' | 'number'; width?: number; /** Of a bar. */ height?: number; image?: string }
   boss?: Placed & { width: number; /** Of the bar alone, without the name. */ height?: number }
   coin?: Placed & { image?: string }
@@ -21,6 +25,14 @@ export type GameScreen = {
   /** Drawn parts of UI sets in the game (assets/ui/<set>) and the pixel font (assets/fonts/<id>). A game without them looks as before (W209). */
   ui?: ScreenUi
   font?: ScreenFont
+}
+
+export function withCounterHidden(layout: GameScreen, key: AutoCounter, hide: boolean): GameScreen {
+  const { hidden, ...rest } = layout
+  const next = { ...hidden }
+  if (hide) next[key] = true
+  else delete next[key]
+  return Object.keys(next).length ? { ...rest, hidden: next } : rest
 }
 
 /** As room_end.gd and screen_layout.gd. */
@@ -58,6 +70,11 @@ export function readGameScreen(raw: unknown): GameScreen | null {
     if (key === 'damageNumbers' && piece === true) continue
     if (key === 'ui' && isScreenUi(piece)) continue
     if (key === 'font' && isScreenFont(piece)) continue
+    if (key === 'hidden') {
+      if (!isRecord(piece) || !Object.keys(piece).length ||
+        Object.entries(piece).some(([name, value]) => !AUTO_COUNTERS.some(counter => counter === name) || value !== true)) return null
+      continue
+    }
     if (key === 'end') {
       if (!isRecord(piece) || Object.keys(piece).length !== 1 || !isEndText(piece.text)) return null
       continue

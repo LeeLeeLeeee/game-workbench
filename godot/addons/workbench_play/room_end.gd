@@ -100,10 +100,12 @@ static func once(stream: AudioStream) -> AudioStream:
 	return copy
 
 ## The goal's lines under the info lines (room_objects.gd).
-func goal_lines() -> Array[String]:
+func goal_lines(show_count := true) -> Array[String]:
 	if goal.item == null: return []
 	var have := mini(_host.links.item_count(goal.item), int(goal.count))
-	var lines: Array[String] = ["%s %d/%d" % [_goal_name, have, int(goal.count)]]
+	var lines: Array[String] = []
+	if show_count:
+		lines.append("%s %d/%d" % [_goal_name, have, int(goal.count)])
 	if _goal_short:
 		lines.append("%s %d개가 더 필요합니다" % [_goal_name, int(goal.count) - have])
 	return lines

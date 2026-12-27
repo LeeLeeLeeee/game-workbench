@@ -6,6 +6,7 @@
   min-height: 0;
   background: var(--ws-bg, #17171c);
 }
+.gs-editor > .play-addon-update { flex: none; padding: 8px 16px; }
 .gs-stage {
   display: grid;
   flex: 1;
@@ -103,6 +104,11 @@
 .gs-missing { position: absolute; right: 0; top: 0; color: #ffd078; }
 .gs-bottom { position: relative; flex: none; padding: 14px 14px 15px; display: grid; justify-items: center; gap: 8px; border-top: 1px solid #33323b; }
 .gs-tray, .gs-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.gs-counters { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; color: #bbb7c6; }
+.gs-counters label { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; color: #eceaf2; cursor: pointer; }
+.gs-counters input { margin: 0; accent-color: #efbf80; }
+.gs-counters span { color: #b9b4c3; }
+.gs-counters input:not(:checked) + span { color: #ffd49a; }
 .gs-history { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid #44434f; }
 /* Under the pieces, never over the screen; as high with the hint as with the buttons, so the screen keeps its size. */
 .gs-foot { display: grid; place-items: center; min-height: 38px; }

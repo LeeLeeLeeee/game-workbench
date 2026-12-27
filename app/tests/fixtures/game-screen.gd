@@ -14,6 +14,19 @@ func _run() -> void:
 	var room: Node = load("res://generated/rooms/a/published.tscn").instantiate()
 	root.add_child(room)
 	var hud: Node = room.screen_hud
+	if hud.layout.has("hidden"):
+		room.life.hit(2)
+		hud.links.remember_picked("coin-a", "coin")
+		room.ending.goal = {"item": "coin", "count": 3, "area": [1, 1, 1, 1]}
+		room.ending._goal_name = "동전"
+		room.objects._show()
+		var line: String = room.objects._label.text
+		room.ending._goal_short = true
+		room.objects._show()
+		print("SCREEN_HUD " + JSON.stringify({"attached": not room.life._hearts.visible, "placed": hud.has_placed_pieces(),
+			"damage": room.life.hp, "count": hud.links.hud_coin_count(), "line": line, "short": room.objects._label.text}))
+		quit()
+		return
 	var first: Dictionary = room.fight.enemies[0]
 	var second: Dictionary = room.fight.enemies[1]
 	report.attached = hud != null and not room.life._hearts.visible
