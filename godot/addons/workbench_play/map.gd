@@ -757,9 +757,26 @@ func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
 		var feet := _feet(own)
 		var slack := (1.0 - SIDE_BOX.x) * tile_size / 2.0
 		return Vector2(clampf(at.x, feet.x - slack, feet.x + slack), feet.y)
-	var best := at
-	# On a closed door a tie goes to the side toward the middle of the room.
-	var door := _blocked_exits.has(own)
+	return _nearest_standing(at, at, _blocked_exits.has(own))
+
+## A normal drop onto a floor or a ledge is intentional. A drop into a hazard or
+## out of the room would reset the player to the same air cell forever.
+func entry_spot(door: Vector2, at: Vector2) -> Vector2:
+	if _clear_at(at):
+		if view != "side":
+			return at
+		var cell := cell_at(at - Vector2(0, 0.001))
+		for y in range(cell.y + 1, size.y):
+			var below := Vector2i(cell.x, y)
+			if pass_at(below) in ["block", "platform"]:
+				return at
+			if hazard_at(below):
+				break
+	return _nearest_standing(door, spot("player"), true)
+
+func _nearest_standing(at: Vector2, fallback: Vector2, door: bool) -> Vector2:
+	var best := fallback
+	# On a door a tie goes to the side toward the middle of the room.
 	var nearest := Vector2(INF, INF)
 	for y in size.y:
 		for x in size.x:

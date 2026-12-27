@@ -55,7 +55,7 @@ import { useRoomPublish } from './useRoomPublish'
 import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
-import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting } from './roomReach'
+import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
@@ -540,6 +540,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const fire = useMemo(() => blockedCampfire(map, reachability), [map, reachability])
   const heightBlockedEntrances = useMemo(() => roomExitHeightBlocks(map), [map])
   const goalBlock = useMemo(() => blockedGoal(map, reachability, footprints), [map, reachability, footprints])
+  const entryWarnings = useMemo(() => unsafeEntries(map), [map])
   const blockedEntrances = useMemo(() => blockedExits(map, passage, heightBlockedEntrances), [map, passage, heightBlockedEntrances])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
   const stair = map.version === 3 && directionCell ? map.stairs.find(({ cell }) => cell.join() === directionCell.join()) : undefined
@@ -2762,7 +2763,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       updatePlacement({ ...map, rest: roomCellFoot(map, fire.near) })
     }}>{fire.near ? `${cellLabel(fire.near)}로 옮기기` : '통행 고치기'}</Button>
   </div>
-  const nothingToCheck = !fire && !goalBlock && !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
+  const nothingToCheck = !fire && !entryWarnings.length && !goalBlock && !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
       acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
@@ -2793,6 +2794,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {placementName(initial, map, { kind: 'prop', index: goalBlock.index })} · 다닐 수 있음으로 바꾸기
       </Button>}
     </div>}
+    {entryWarnings.map(({ id, index, cell, reason }) => <div key={id} className="room-blocked-entry">
+      <span className="room-chip" data-warn>{exitTitle(id, index)} · 도착 위치</span>
+      <Button disabled={locked} onClick={() => showProblemCell(cell, 'pass')}>{cellLabel(cell)} 보기</Button>
+      <span>{reason}</span>
+    </div>)}
     {blockedEntrances.map(({ id, inner, index, canOpen, heightBlocked }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>
       <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}{heightBlocked && ` · ${exitHeightRepair}`}</span>

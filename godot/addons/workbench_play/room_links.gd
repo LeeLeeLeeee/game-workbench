@@ -50,6 +50,7 @@ var _fallback_player: Node2D
 var _mark: Dictionary
 var _asset: Dictionary
 var _last_exit := ""
+var _arrival_door := ""
 var _arrival_exits: Array = []
 var _arrival_cell: Vector2i
 var _notice := ""
@@ -338,6 +339,7 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	if arrival.has("at"):
 		mover.position = Vector2(float(arrival.at[0]), float(arrival.at[1]))
 	elif _exits.has(arrival.get("exit", "")):
+		_arrival_door = arrival.exit
 		mover.position = _inside(arrival.exit)
 		reward_spot = _before(arrival.exit, mover.position)
 	else:
@@ -347,6 +349,17 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	# In a door several cells wide the landing cell is a door too.
 	_arrival_exits = [arrival.get("exit", ""), _exit_at(mover)].filter(func(id: String) -> bool: return not id.is_empty())
 	_arrival_cell = _foot_cell(mover)
+
+## Switches and cleared rooms can open doors during setup. Judge the landing only afterwards.
+func settle_arrival(mover: Node2D) -> void:
+	open_cleared()
+	if _arrival_door.is_empty():
+		return
+	mover.position = _room.entry_spot(_room.exit_spot(_arrival_door), mover.position)
+	_arrival_cell = _foot_cell(mover)
+	var id := _exit_at(mover)
+	if not id.is_empty() and id not in _arrival_exits:
+		_arrival_exits.append(id)
 
 ## Opens a closed exit now. Returns false when it was not closed.
 func open_exit(id: String) -> bool:

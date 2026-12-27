@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { unmarkedExits } from '../../src/renderer/assets/maker/roomEdits'
-import { blockedCampfire, blockedGoal, roomReach } from '../../src/renderer/assets/maker/roomReach'
+import { blockedCampfire, blockedGoal, roomReach, unsafeEntries } from '../../src/renderer/assets/maker/roomReach'
 import { pullRoom } from '../../src/renderer/assets/maker/RoomEdgePull'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { writeMapOutput, isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
@@ -304,4 +304,30 @@ it('counts the side fire above its floor and never suggests a gap', () => {
   const door = room({ rest: [50, 32], pass: ['.....', '.....', '#####'], exits: [{ id: 'gate', cell: [2, 1], opens: 'key' }] })
   expect(blockedCampfire(door, null)?.near).toEqual([3, 1])
   expect(blockedCampfire({ ...map, pass: ['#####', '#####', '#####'] }, null)?.near).toBeUndefined()
+})
+
+it('checks the actual side entrance column down to the first floor, ledge, hazard or pit', () => {
+  const map = room({ size: [5, 4], pass: ['.....', '.....', '...!.', '#####'], exits: [{ id: 'right', cell: [4, 0] }] })
+  expect(unsafeEntries(map)).toMatchObject([{ id: 'right', cell: [3, 2] }])
+  for (const ledge of ['...=.', '...#.']) {
+    expect(unsafeEntries({ ...map, pass: ['.....', ledge, '...!.', '#####'] })).toEqual([])
+  }
+  expect(unsafeEntries({ ...map, pass: ['.....', '.....', '.....', '###.#'] })).toMatchObject([{ cell: [3, 3] }])
+  expect(unsafeEntries({ ...map, view: 'top-down' })).toEqual([])
+})
+
+it('warns about a closed entrance without a walkable neighbour, including tall locks but not cleared doors', () => {
+  const map = room({ size: [5, 3], pass: ['.....', '.....', '#####'], exits: [
+    { id: 'outer', cell: [0, 0], opens: 'key' }, { id: 'inner', cell: [1, 1], opens: 'key', tall: true }
+  ] })
+  expect(unsafeEntries(map).map(e => e.id)).toEqual(['outer'])
+  expect(unsafeEntries({ ...map, exits: map.exits.map(e => ({ ...e, opens: 'enemy-clear' })) })).toEqual([])
+  // The entry column is picked before the empty room opens its doors.
+  const cleared = room({ size: [5, 3], pass: ['.....', '!....', '#####'], exits: [
+    { id: 'gate', cell: [0, 0] }, { id: 'next', cell: [1, 0], opens: 'enemy-clear' }
+  ] })
+  expect(unsafeEntries(cleared)).toMatchObject([{ id: 'gate', cell: [0, 1] }])
+  const top = room({ view: 'top-down', size: [5, 3], pass: ['.####', '#....', '#####'], exits: [map.exits[0]] })
+  expect(unsafeEntries(top).map(e => e.id)).toEqual(['outer'])
+  expect(unsafeEntries({ ...top, pass: ['.####', '.....', '#####'] })).toEqual([])
 })

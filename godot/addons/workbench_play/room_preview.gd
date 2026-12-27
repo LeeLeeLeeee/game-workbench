@@ -626,7 +626,7 @@ func _ready() -> void:
 	objects.attach(info_label)
 	if player != null:
 		if room_links != null:
-			room_links.open_cleared() # With no enemy left, its doors are open before a place is judged.
+			room_links.settle_arrival(player)
 		walk_start = room.safe_spot(player.position, room.spot("player"))
 		player.position = walk_start
 		if side_body != null:

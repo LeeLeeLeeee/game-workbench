@@ -71,6 +71,44 @@ export function blockedGoal(map: RoomPlacement, reach: ReturnType<typeof roomRea
   return canArrive(next, after) ? { index, props } : { index: -1 }
 }
 
+/** Follow room_links._inside. A side drop is fine until it hits danger or leaves the room. */
+export function unsafeEntries(map: RoomPlacement) {
+  const [width, height] = map.size
+  const side = map.view === 'side'
+  const enemies = map.actors.some(actor => ['enemy', 'boss', 'spawn'].includes(actor.tag))
+  const doors = new Set(map.exits.map(exit => exit.cell.join()))
+  // _inside sees every lock. By the time the player lands, an empty room has opened its enemy doors.
+  const closed = new Map<string, boolean>()
+  for (const { opens, tall, cell: [x, y] } of map.exits) {
+    if (!opens) continue
+    const staysClosed = opens !== 'enemy-clear' || enemies
+    closed.set([x, y].join(), staysClosed)
+    if (!side || !tall) continue
+    for (let v = y - 1; v >= 0 && map.pass[v][x] !== '#' && !doors.has([x, v].join()); v--) closed.set([x, v].join(), staysClosed)
+  }
+  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' && !closed.has([x, y].join())
+  const warnings: { id: string; index: number; cell: Point; reason: string }[] = []
+  for (const [index, { id, cell }] of map.exits.entries()) {
+    const [x, y] = cell
+    const dx = x < width / 2 ? 1 : -1
+    const neighbors: Point[] = [[x + dx, y], [x - dx, y]]
+    if (!side) neighbors.push([x, y - 1], [x, y + 1])
+    const inner = neighbors.find(walk)
+    if (!inner && closed.get(cell.join())) {
+      warnings.push({ id, index, cell, reason: '문이 닫히면 설 곳이 없습니다. 문 옆 한 칸을 비우세요.' })
+      continue
+    }
+    if (!side) continue
+    const u = inner?.[0] ?? x
+    let v = y + 1
+    while (v < height && map.pass[v][u] === '.' && !closed.get([u, v].join())) v++
+    if (v < height && map.pass[v][u] !== '!') continue
+    const reason = v === height ? '문 안쪽에 바닥이 없습니다.' : '문 안쪽 아래에 위험 칸이 있습니다.'
+    warnings.push({ id, index, cell: [u, Math.min(v, height - 1)], reason: `${reason} 발판을 놓으세요.` })
+  }
+  return warnings
+}
+
 /** Exits whose inner cell cannot be walked onto. `canOpen`: opening that one cell is enough. */
 export function blockedExits(map: RoomPlacement, passage: Passage, heightBlockedEntrances: ReturnType<typeof roomExitHeightBlocks>) {
   if (map.view !== 'quarter') return []

@@ -370,3 +370,15 @@ func _fire() -> Dictionary:
 		seen.previous = scene.links._run.rest.room == "earlier"
 		result[view] = seen
 	return result
+
+func _entry() -> Dictionary:
+	var result := {}
+	for name: String in ["drop", "immediate", "ledge", "pit", "locked", "top", "none"]:
+		set_meta(&"workbench_room_arrival", {"path": "res://entry-%s/room.tscn" % name, "exit": "gate"})
+		await _open("entry-" + name)
+		var at: Vector2 = scene.walk_start
+		result[name] = [at.x, at.y]
+		if name != "none": # No floor anywhere: only the fallback start can be checked.
+			await _frames(30)
+			result[name].append(scene.player.position.y)
+	return result

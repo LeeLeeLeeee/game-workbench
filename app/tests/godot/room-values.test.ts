@@ -284,3 +284,24 @@ it('W281: a start that has to move goes into the room, no farther than it needs,
   room('place-cleared', { exits: [{ ...gate, id: 'outer', cell: [0, 8] }, gate], actors: [hero([200, 144])] })
   expect(run('place')).toEqual({ 'side-door': [40, 144], 'top-door': [40, 136], 'side-edge': [36, 144], cleared: [8, 144] })
 })
+
+it('W281: land near the entrance when a fall would loop or a closed door has no inside cell', () => {
+  const air = '.'.repeat(20)
+  const floor = '#'.repeat(20)
+  const gate = { id: 'gate', cell: [0, 6] }
+  const drop = [...Array<string>(7).fill(air), '..#' + air.slice(3), '!!' + air.slice(2), floor]
+  room('entry-drop', { pass: drop, exits: [gate] })
+  room('entry-immediate', { pass: [...drop.slice(0, 7), '.!#' + air.slice(3), ...drop.slice(8)], exits: [gate] })
+  room('entry-ledge', { pass: [...drop.slice(0, 8), '.=' + air.slice(2), '.!' + floor.slice(2)], exits: [gate] })
+  room('entry-pit', { pass: [...drop.slice(0, 8), air, '..' + floor.slice(2)], exits: [gate] })
+  const exits = ['gate', 'lock'].map((id, x) => ({ id, cell: [x, 8], opens: 'key' }))
+  const pass = [...Array<string>(8).fill('##' + air.slice(2)), air, floor]
+  const actors = [{ asset: 'hero', at: [200, 144], tag: 'player', scale: 1, order: 0 }]
+  room('entry-locked', { exits, pass, actors })
+  room('entry-top', { exits, pass, actors: [{ ...actors[0], at: [200, 136] }], view: 'top-down' })
+  room('entry-none', { exits: [gate], pass: [...Array<string>(9).fill(air), '!'.repeat(20)], actors })
+  expect(run('entry')).toEqual({
+    drop: [40, 112, 112], immediate: [40, 112, 112], ledge: [24, 112, 128], pit: [40, 112, 112],
+    locked: [40, 144, 144], top: [40, 136, 136], none: [200, 144]
+  })
+})
