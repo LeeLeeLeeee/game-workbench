@@ -129,7 +129,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const version = raw.source.exportVersion
   if (!aixelEdition(version)) throw new Error(`등록 기록의 묶음 번호를 확인하세요. ${recordPath}`)
   if (version > source.exportVersion) throw new Error(`게임에 ${aixelBundleLabel(version)}이 이미 들어 있습니다.`)
-  const same = version === source.exportVersion
+  let same = version === source.exportVersion
   if (same && raw.bundleHash !== bundle.hash) throw new Error('같은 묶음에 다른 내용이 들어 있습니다.')
 
   const originalMarker = registrationJson(game, `${record.dir}/${REGISTRATION_MARKER}`)
@@ -154,6 +154,18 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   // An import that skipped the poses never recorded their bundle hash or installed PNG.
   const posesSkipped = same && bundle.kind === 'item' && bundle.madeFor !== null &&
     oldBundle !== undefined && !oldBundle.has(posesPath) && !Object.hasOwn(record.files, posesPath)
+  // An older installer can record the same edition while dropping the two extra sheets.
+  if (same && bundle.kind === 'character') {
+    const saved = isRecord(raw.aixelLayout) && isRecord(raw.aixelLayout.motions) ? raw.aixelLayout.motions : {}
+    for (const [name, { motion, path }] of bundle.motions) {
+      const old = saved[name]
+      const extra = motion.weaponless
+      if (!extra || !isRecord(old) || isDeepStrictEqual(old.weaponless, extra)) continue
+      if (extra.sheetSha256 !== bundle.hashes[path] || registrationHash(game, dir + '/' + path) !== extra.sheetSha256) continue
+      same = false
+      break
+    }
+  }
   const compareInstalled = !same || posesSkipped
   const work = registrationWorkPath(record.registrationId, record.transactionId)
   const path = work + '/journal'

@@ -233,6 +233,8 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   const sheetChecks = shade && basename(file).toLowerCase() === WALL_SHADE_FILE ? shadeChecks(analysis.checks, image, shade) : analysis.checks
   const checks = normalResult === null ? sheetChecks : [...sheetChecks, normalResult.check]
   const key = judgmentKey(character, motion)
+  const sheetHash = layout.partRig || layout.weaponless ? createHash('sha256').update(bytes).digest('hex') : undefined
+  const matchesLayout = layout.frameWidth === analysis.frameWidth && layout.frameHeight === analysis.frameHeight && layout.frameCount === analysis.frameCount
   return {
     name: motion,
     ...(layout === UNKNOWN_LAYOUT ? { unregistered: true } : {}),
@@ -256,8 +258,9 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     hurtboxes: layout.hurtboxes,
     hurtboxProblem: layout.hurtboxProblem,
     hand: isMotionHand(layout.hand, analysis.frameCount, analysis.frameWidth, analysis.frameHeight) ? layout.hand : undefined,
-    partRig: layout.partRig && layout.partRigSheetSha256 === createHash('sha256').update(bytes).digest('hex') &&
-      layout.frameWidth === analysis.frameWidth && layout.frameHeight === analysis.frameHeight && layout.frameCount === analysis.frameCount
+    ...(layout.partRig?.weapon || layout.weaponless ? { hasOriginalWeapon: true } : {}),
+    weaponless: layout.weaponless && layout.weaponless.sheetSha256 === sheetHash && matchesLayout ? layout.weaponless : undefined,
+    partRig: layout.partRig && layout.partRigSheetSha256 === sheetHash && matchesLayout
       ? layout.partRig : undefined,
     loop: layout.loop,
     strides: readStrides(layout.strides, analysis.frameCount),

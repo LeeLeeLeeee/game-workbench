@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { z } from 'zod'
 import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
@@ -173,6 +174,21 @@ export function isGroundY(value: unknown, height: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < height
 }
 
+// These pictures are optional. A damaged or incomplete pair must leave the entire motion intact.
+function readWeaponless(value: unknown, width: number, height: number) {
+  if (!isRecord(value) || !validHash(value.sheetSha256) || typeof value.body !== 'string' || typeof value.hand !== 'string') return
+  for (const source of [value.body, value.hand]) {
+    const bytes = Buffer.from(source, 'base64')
+    if (bytes.length < 24 || bytes.readUInt32BE(16) !== width || bytes.readUInt32BE(20) !== height) return
+    try {
+      PNG.sync.read(bytes)
+    } catch {
+      return
+    }
+  }
+  return { body: value.body, hand: value.hand, sheetSha256: value.sheetSha256 }
+}
+
 export function parseMotionLayout(name: string, value: unknown) {
   if (!isRecord(value) || !positiveInt(value.frameWidth) || !positiveInt(value.frameHeight) || !positiveInt(value.frameCount)) {
     throw new Error('invalid frame layout')
@@ -184,6 +200,7 @@ export function parseMotionLayout(name: string, value: unknown) {
   const poses = keyPoses(value.keyPoses, value.frameCount)
   const strides = readStrides(value.strides, value.frameCount), grounded = readGrounded(value.grounded, value.frameCount)
   const sounds = readMotionSounds(value.sounds, value.frameCount)
+  const weaponless = readWeaponless(value.weaponless, value.frameWidth * value.frameCount, value.frameHeight)
   const partRig = value.partRig === undefined ? undefined : readPartRig(value.partRig, value.frameCount, value.frameWidth, value.frameHeight)
   return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
     ...(typeof value.hold === 'number' && Number.isInteger(value.hold) && value.hold >= 0 && value.hold < value.frameCount ? { hold: value.hold } : {}),
@@ -193,6 +210,7 @@ export function parseMotionLayout(name: string, value: unknown) {
     ...(strides ? { strides } : {}),
     ...(grounded ? { grounded } : {}),
     ...(sounds ? { sounds } : {}),
+    ...(weaponless ? { weaponless } : {}),
     ...(partRig ? { partRig } : {}),
     ...(partRig && validHash(value.partRigSheetSha256) ? { partRigSheetSha256: value.partRigSheetSha256 } : {}),
     ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),

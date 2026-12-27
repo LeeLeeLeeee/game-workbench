@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { WeaponlessSheets } from '../../shared/contracts/assets'
 import type { PixelPos, SpriteSheet } from '../../shared/types'
 import type { HandFrame, WeaponPoint, WeaponPoseCell } from '../../shared/weapon'
 
@@ -11,23 +12,45 @@ export function dataUrlToBlob(url: string): Blob {
   return new Blob([bytes], { type })
 }
 
+// Keep the three bitmaps together. Never paint the original while waiting for the other two.
+const replacement = new WeakMap<CanvasImageSource, { body: ImageBitmap; hand: ImageBitmap }>()
+
+export async function decodeSheet(src: string, extra?: WeaponlessSheets) {
+  const decode = (url: string) => createImageBitmap(dataUrlToBlob(url), { colorSpaceConversion: 'none' })
+  const bitmap = await decode(src)
+  if (!extra) return bitmap
+  const pair = await Promise.all([extra.body, extra.hand].map(data => decode('data:image/png;base64,' + data))).catch(() => null)
+  if (pair) replacement.set(bitmap, { body: pair[0], hand: pair[1] })
+  return bitmap
+}
+
+export function drawEquipped(bitmap: CanvasImageSource, equipped: boolean, layer: HandFrame['layer'] | undefined,
+  draw: (image: CanvasImageSource) => void, drawHeld: () => void) {
+  const pair = equipped ? replacement.get(bitmap) : undefined
+  if (layer === 'back') drawHeld()
+  draw(pair?.body ?? bitmap)
+  if (layer !== 'front') return
+  drawHeld()
+  if (pair) draw(pair.hand)
+}
+
 /**
  * Decodes a sheet data URL without color-space conversion, so drawn pixels and pixel lookups use the
  * file's raw RGB (the same values the main process checked). null until decoded.
  */
-export function useSheetBitmap(src: string | null): ImageBitmap | null {
-  const [loaded, setLoaded] = useState<{ src: string; bitmap: ImageBitmap } | null>(null)
+export function useSheetBitmap(src: string | null, extra?: WeaponlessSheets): ImageBitmap | null {
+  const [loaded, setLoaded] = useState<{ src: string; extra?: WeaponlessSheets; bitmap: ImageBitmap } | null>(null)
   useEffect(() => {
     if (!src) return
     let alive = true
-    void createImageBitmap(dataUrlToBlob(src), { colorSpaceConversion: 'none' }).then((bitmap) => {
-      if (alive) setLoaded({ src, bitmap })
+    void decodeSheet(src, extra).then((bitmap) => {
+      if (alive) setLoaded({ src, extra, bitmap })
     })
     return () => {
       alive = false
     }
-  }, [src])
-  return loaded?.src === src ? loaded.bitmap : null
+  }, [src, extra])
+  return loaded?.src === src && loaded.extra === extra ? loaded.bitmap : null
 }
 
 /** Largest scale that fits one frame in a `box`-px square; whole numbers when enlarging. */
@@ -102,13 +125,14 @@ interface FrameCanvasProps {
   label?: string
   /** Generated source cell, fitted uniformly into the frame canvas; never fit its opaque bounds. */
   sourceRect?: { x: number; y: number; width: number; height: number }
+  equipped?: boolean
   held?: HeldFrame
   handPoint?: WeaponPoint
   onPick?: (point: WeaponPoint) => void
 }
 
 /** One sprite frame on a canvas, crisp at any devicePixelRatio. */
-export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NONE, label, sourceRect, held, handPoint, onPick }: FrameCanvasProps) {
+export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NONE, label, sourceRect, equipped, held, handPoint, onPick }: FrameCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null)
   const width = Math.round((sheet.frameWidth + pad * 2) * scale)
   const height = Math.round((sheet.frameHeight + pad * 2) * scale)
@@ -139,9 +163,8 @@ export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NO
       ctx.drawImage(held.bitmap, cell.cell * size, 0, size, size,
         (pad + x - cell.grip[0]) * scale, (pad + y - cell.grip[1]) * scale, size * scale, size * scale)
     }
-    if (held?.hand.layer === 'back') drawHeld()
-    ctx.drawImage(bitmap, frame * fw, 0, fw, fh, pad * scale, pad * scale, fw * scale, fh * scale)
-    if (held?.hand.layer === 'front') drawHeld()
+    drawEquipped(bitmap, !!equipped || !!held, held?.hand.layer,
+      image => ctx.drawImage(image, frame * fw, 0, fw, fh, pad * scale, pad * scale, fw * scale, fh * scale), drawHeld)
     strokeOutlines(ctx, outline, pad, scale)
     if (handPoint) {
       const x = (pad + handPoint[0] + 0.5) * scale
@@ -158,7 +181,7 @@ export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NO
       ctx.lineWidth = 1
       ctx.stroke()
     }
-  }, [bitmap, sheet, frame, scale, pad, outline, width, height, sourceRect, held, handPoint])
+  }, [bitmap, sheet, frame, scale, pad, outline, width, height, sourceRect, equipped, held, handPoint])
 
   return (
     <canvas

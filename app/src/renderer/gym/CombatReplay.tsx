@@ -110,7 +110,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const reaction = reactionName ? target?.motions.find((m) => m.name === reactionName) ?? null : null
   const tMotion = reaction ?? idle
   const weapon = useHeldWeapon(gameId, item)
-  const aBitmap = useSheetBitmap(a?.sheet.image ?? null)
+  const aBitmap = useSheetBitmap(a?.sheet.image ?? null, a?.weaponless)
   const mapMotion = map?.motions.find((m) => m.name === 'map-preview') ?? map?.motions[0]
   const mapBitmap = useSheetBitmap(mapMotion?.sheet.image ?? null)
   const propMotion = prop?.motions[0]

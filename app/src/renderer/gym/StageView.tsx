@@ -193,7 +193,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const aMotion = attacker?.motion ?? null
   const tMotion = target?.motion ?? null
   const weapon = useHeldWeapon(attacker?.gameId, attacker?.item)
-  const aBitmap = useSheetBitmap(aMotion?.sheet.image ?? null)
+  const aBitmap = useSheetBitmap(aMotion?.sheet.image ?? null, aMotion?.weaponless)
   const tBitmap = useSheetBitmap(tMotion?.sheet.image ?? null)
   const reactionBitmap = useSheetBitmap(reaction?.motion?.sheet.image ?? null)
   const reactionMotion = reaction?.motion

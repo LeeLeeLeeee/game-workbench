@@ -41,7 +41,7 @@ export function scaleOptions(frameWidth: number, frameHeight: number, room: numb
 }
 
 export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, stripPlace, narrow, durations, onFrame,
-  pad = 1, held, handPoint, onHandPick }: {
+  pad = 1, equipped, held, handPoint, onHandPick }: {
   asset: PlayerAsset
   /** 0-based frame on the stage. */
   frame: number
@@ -58,6 +58,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
   durations: number[]
   onFrame: (index: number) => void
   pad?: number
+  equipped?: boolean
   held?: HeldFrame
   handPoint?: WeaponPoint
   onHandPick?: (point: WeaponPoint) => void
@@ -104,7 +105,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
       <figure className="as-picture">
         <div className="as-sprite">
           <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={frame} scale={scale} pad={pad}
-            outline={overlay.stageOutline} label={stageLabel} held={held} handPoint={handPoint} onPick={onHandPick} />
+            outline={overlay.stageOutline} label={stageLabel} equipped={equipped} held={held} handPoint={handPoint} onPick={onHandPick} />
         </div>
         <figcaption className="caption as-stage-meta">{count > 1 ? '동작 그림' : motionLabel} · {scale}배</figcaption>
       </figure>
@@ -115,7 +116,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
           : `기준 그림 · ${shownReference!.sheet.frameWidth}×${shownReference!.sheet.frameHeight}`}</figcaption>
       </figure>}
       <figure ref={actualRef} className="as-picture as-actual">
-        <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={frame} scale={1} pad={pad === 1 ? 0 : pad} held={held} />
+        <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={frame} scale={1} pad={pad === 1 ? 0 : pad} equipped={equipped} held={held} />
         <figcaption className="caption">실제 크기</figcaption>
       </figure>
     </div>

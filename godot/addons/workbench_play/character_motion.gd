@@ -84,7 +84,7 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 	var motions: Variant = _asset.get("motions")
 	_has_sounds = motions is Dictionary and motions.values().any(func(entry: Variant) -> bool: return entry is Dictionary and entry.has("sounds"))
 	_base_name = options.get("baseMotion", "기준그림")
-	_base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect, "flip": sprite.flip_h,
+	_base = {"texture": sprite.get_meta(&"workbench_original", sprite.texture), "region": sprite.region_enabled, "rect": sprite.region_rect, "flip": sprite.flip_h,
 		"hframes": sprite.hframes, "vframes": sprite.vframes, "frame": sprite.frame}
 	var rect := sprite.get_rect()
 	_anchor = -rect.position
@@ -479,6 +479,7 @@ func _show_frame(frame: int, driven := false) -> void:
 	var size: Vector2 = _sheet.size
 	var flip: bool = _sheet.flip
 	var cut := clampi(frame, 0, _sheet.count - 1)
+	sprite.remove_meta(&"workbench_original")
 	sprite.texture = _sheet.texture
 	if driven:
 		sprite.region_enabled = false
@@ -497,6 +498,7 @@ func _show_frame(frame: int, driven := false) -> void:
 
 func _show_base(flip: bool, ground: Variant = null) -> void:
 	var sprite := _sprite
+	sprite.remove_meta(&"workbench_original")
 	sprite.texture = _base.texture
 	sprite.hframes = _base.hframes
 	sprite.vframes = _base.vframes

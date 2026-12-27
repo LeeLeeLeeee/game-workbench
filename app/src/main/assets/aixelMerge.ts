@@ -41,6 +41,7 @@ export function mergeProductionMotion(
   delete merged.hold
   delete merged.partRig
   delete merged.partRigSheetSha256
+  delete merged.weaponless
   delete merged.strides
   delete merged.grounded
   return { ...merged, ...next }

@@ -6,7 +6,7 @@ import { isBasePicture } from '../../../shared/animation'
 import { idleMotion } from '../../../shared/motionUse'
 import type { CharacterView, MotionView } from '../../../shared/types'
 import { itemHandFrame, type ItemHold } from '../../../shared/weapon'
-import { dataUrlToBlob, readPixels } from '../sprite'
+import { decodeSheet, readPixels } from '../sprite'
 import { solesOf, type Sole } from './footprints'
 
 /** One motion ready to draw: where its painted pixels are in any frame, and the row its feet stand on. */
@@ -81,7 +81,7 @@ export function shotStartOf(art: CharacterArt | null, motion: string, cut: numbe
 
 async function artOf(view: CharacterView): Promise<CharacterArt | null> {
   const loaded = await Promise.all(view.motions.map(async (motion): Promise<Art | null> => {
-    const bitmap = await createImageBitmap(dataUrlToBlob(motion.sheet.image), { colorSpaceConversion: 'none' }).catch(() => null)
+    const bitmap = await decodeSheet(motion.sheet.image, motion.weaponless).catch(() => null)
     if (!bitmap) return null
     const data = readPixels(bitmap), box = painted(data, bitmap, motion), feet = motion.groundY ?? motion.sheet.frameHeight
     return { motion, bitmap, ms: motionMs(motion), box, feet, soles: solesOf(data, bitmap.width, motion.sheet, Math.min(feet, box.y1 - 1)) }

@@ -8,6 +8,7 @@ import { airCut, walkCut, walkPlace } from '../../../shared/stride'
 import { getsNowhere, isStuck, swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
 import { drawWarning } from '../../gym/skillExtras'
 import type { Art, CharacterArt } from './characterArt'
+import { drawEquipped } from '../sprite'
 import { drawWeapon, type Weapon } from './weapon'
 import type { HandFrame } from '../../../shared/weapon'
 
@@ -159,7 +160,7 @@ export function drawHands(ctx: CanvasRenderingContext2D, body: StageBody, scale:
 }
 
 /** What a body holds in the cut on show; `alpha` under 1 when the game itself does not show it. */
-export interface InHand { weapon: Weapon; hand: HandFrame; alpha: number }
+export interface InHand { weapon: Weapon; hand: HandFrame | null | undefined; alpha: number }
 
 export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: CharacterArt, picture: Picture, { floor, zoom }: StageLayout, camera: number, held?: InHand | null): void {
   const x = Math.round(body.x * zoom - camera)
@@ -180,14 +181,13 @@ export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: Ch
   if (body.flashMs > 0) ctx.filter = 'brightness(1.3) sepia(1) saturate(6) hue-rotate(-40deg)'
   ctx.translate(-Math.floor(frameWidth / 2), -feet)
   const drawHeld = (): void => {
-    if (!held) return
+    if (!held?.hand) return
     ctx.globalAlpha = picture.alpha * held.alpha
     drawWeapon(ctx, held.weapon, held.hand)
     ctx.globalAlpha = picture.alpha
   }
-  if (held?.hand.layer === 'back') drawHeld()
-  ctx.drawImage(bitmap, picture.frame * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight)
-  if (held?.hand.layer === 'front') drawHeld()
+  drawEquipped(bitmap, !!held, held?.hand?.layer,
+    image => ctx.drawImage(image, picture.frame * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight), drawHeld)
   ctx.restore()
 }
 

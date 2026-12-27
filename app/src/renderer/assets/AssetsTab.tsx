@@ -278,7 +278,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     return () => window.clearTimeout(id)
   }, [isCharacter, playing, motionKey, fps, count, shown, motion?.durations, motion?.loop])
 
-  const bitmap = useSheetBitmap(motion?.sheet.image ?? null)
+  const bitmap = useSheetBitmap(motion?.sheet.image ?? null, motion?.weaponless)
   const pixels = useMemo(() => (motion ? highlightPixels(highlight, motion, bitmap) : NONE), [highlight, motion, bitmap])
   const frameOutline = useMemo(() => pixels.filter((p) => p.frame === shown + 1), [pixels, shown])
   const hasEquipment = supportsEquipment(character)
@@ -609,7 +609,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const stage = staticView ? combatItem ? <WeaponStage key={combatItem.name} gameId={gameId} item={combatItem}><StaticStage view={staticView} pixels={pixels} /></WeaponStage>
     : <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
-      pad={equipment.pad} held={equipment.held}
+      pad={equipment.pad} equipped={!!equipment.item} held={equipment.held}
       handPoint={sideTab === 'equipment' && (equipment.editing || receivedHand) ? equipment.hand?.at : undefined}
       onHandPick={sideTab === 'equipment' && equipment.editing ? equipment.pick : undefined}
       stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={showFrame}

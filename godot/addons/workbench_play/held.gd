@@ -10,6 +10,10 @@ var motions: Dictionary = {}
 var base_motion := "기준그림"
 var _target: Node2D
 var _weapon: Sprite2D
+var _hand: Sprite2D
+var _folder: String
+var _sheets := {}
+var _original_frames: SpriteFrames
 var _character: Dictionary
 var _poses: Dictionary
 var _hold: Dictionary
@@ -23,8 +27,13 @@ func _init() -> void:
 	process_priority = 50 # After whatever chose this frame's picture.
 
 func setup(sprite: Node2D, character_path: String, item_path: String, mouth: Sprite2D = null) -> void:
+	_restore()
+	if is_instance_valid(_hand):
+		_hand.free()
 	if is_instance_valid(_weapon):
 		_weapon.free()
+	_folder = character_path.get_base_dir()
+	_sheets.clear()
 	_target = sprite
 	if not (sprite is Sprite2D or sprite is AnimatedSprite2D):
 		return
@@ -38,6 +47,13 @@ func setup(sprite: Node2D, character_path: String, item_path: String, mouth: Spr
 	_mouth = mouth
 	if mouth == null:
 		sprite.add_child(_weapon)
+		_hand = Sprite2D.new()
+		_hand.centered = false
+		_hand.region_enabled = true
+		_hand.region_filter_clip_enabled = true
+		_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_hand.hide()
+		sprite.add_child(_hand)
 	else:
 		_weapon.name = "Weapon"
 		mouth.add_child(_weapon)
@@ -48,6 +64,7 @@ func set_item(path: String) -> void:
 	if not is_instance_valid(_weapon):
 		return
 	_weapon.hide()
+	_restore()
 	_weapon.texture = null
 	_poses = {}
 	_hold = {}
@@ -83,12 +100,90 @@ func set_item(path: String) -> void:
 	var hold: Variant = item.get("hold")
 	if hold is Dictionary:
 		_hold = hold
+	if _target is AnimatedSprite2D and _mouth == null:
+		_replace_frames(_target)
 	_process(0.0)
+
+func _restore() -> void:
+	if is_instance_valid(_hand):
+		_hand.hide()
+	if not is_instance_valid(_target):
+		return
+	if _target is Sprite2D and _target.has_meta(&"workbench_original"):
+		_target.texture = _target.get_meta(&"workbench_original")
+		_target.remove_meta(&"workbench_original")
+	if _target is AnimatedSprite2D and _original_frames != null:
+		_set_frames(_target, _original_frames)
+		_original_frames = null
+
+# One decision per motion. Never put the old weapon back on a cut with no grip.
+func _pair(animation: String) -> Dictionary:
+	var key: String = motions.get(animation, animation)
+	if _sheets.has(key):
+		return _sheets[key]
+	_sheets[key] = {}
+	var entries: Variant = _character.get("motions")
+	var entry: Variant = entries.get(key) if entries is Dictionary else null
+	var extra: Variant = entry.get("weaponless") if entry is Dictionary else null
+	if not extra is Dictionary or key.get_file() != key:
+		return {}
+	var path := _folder.path_join(key + ".png")
+	if not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != extra.get("sheetSha256"):
+		return {}
+	for field in ["frameWidth", "frameHeight", "frameCount"]:
+		if not _integer(entry.get(field)) or entry[field] <= 0:
+			return {}
+	var size := Vector2i(entry.frameWidth * entry.frameCount, entry.frameHeight)
+	var pair := {}
+	for part in ["body", "hand"]:
+		if not extra.get(part) is String:
+			return {}
+		var bytes := Marshalls.base64_to_raw(extra[part])
+		var image := Image.new()
+		if bytes.is_empty() or image.load_png_from_buffer(bytes) != OK or image.get_size() != size:
+			return {}
+		pair[part] = ImageTexture.create_from_image(image)
+	_sheets[key] = pair
+	return pair
+
+# Only edit a private copy. Other characters may share this SpriteFrames resource.
+func _replace_frames(sprite: AnimatedSprite2D) -> void:
+	var source := sprite.sprite_frames
+	if source == null:
+		return
+	var copy: SpriteFrames
+	for animation in source.get_animation_names():
+		var pair := _pair(animation)
+		if pair.is_empty():
+			continue
+		var entry: Dictionary = _character.motions[motions.get(animation, animation)]
+		if source.get_frame_count(animation) != entry.frameCount:
+			continue
+		if copy == null:
+			copy = source.duplicate()
+		for i in range(int(entry.frameCount)):
+			var frame := AtlasTexture.new()
+			frame.atlas = pair.body
+			frame.region = Rect2(i * entry.frameWidth, 0, entry.frameWidth, entry.frameHeight)
+			copy.set_frame(animation, i, frame, source.get_frame_duration(animation, i))
+	if copy != null:
+		_original_frames = source
+		_set_frames(sprite, copy)
+
+func _set_frames(sprite: AnimatedSprite2D, frames: SpriteFrames) -> void:
+	var animation := sprite.animation
+	var frame := sprite.frame
+	var progress := sprite.frame_progress
+	sprite.sprite_frames = frames
+	sprite.animation = animation
+	sprite.set_frame_and_progress(frame, progress)
 
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_weapon) or _weapon.texture == null:
 		return
 	_weapon.hide()
+	if is_instance_valid(_hand):
+		_hand.hide()
 	if _mouth != null:
 		_bite(_target.get_meta(&"workbench_motion", base_motion), _target.get_meta(&"workbench_cut", _target.frame))
 	elif _target is Sprite2D:
@@ -139,6 +234,17 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	var motion: Variant = entries.get(motions.get(animation, animation))
 	if not motion is Dictionary:
 		return
+	var pair := _pair(animation)
+	if _target is Sprite2D:
+		if not pair.is_empty() and pair.body.get_size() == _target.texture.get_size():
+			if _target.texture != pair.body:
+				_target.set_meta(&"workbench_original", _target.texture)
+				_target.texture = pair.body
+		else:
+			_target.remove_meta(&"workbench_original")
+			pair = {}
+	elif _original_frames == null or _target.sprite_frames.get_frame_count(animation) != motion.get("frameCount"):
+		pair = {}
 	var hand: Variant = motion.get("hand")
 	if not hand is Dictionary or hand.get("version") != 1:
 		return
@@ -190,6 +296,14 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	_weapon.self_modulate = _target.self_modulate
 	_weapon.show_behind_parent = layer == "back"
 	_weapon.show()
+	if layer == "front" and not pair.is_empty():
+		_hand.texture = pair.hand
+		_hand.region_rect = Rect2(Vector2(frame * rect.size.x, 0), rect.size)
+		_hand.position = rect.position
+		_hand.flip_h = flip_h
+		_hand.flip_v = flip_v
+		_hand.self_modulate = _target.self_modulate
+		_hand.show()
 
 func _pixel(value: Variant, bounds: Vector2) -> bool:
 	return value is Array and value.size() == 2 and _integer(value[0]) and _integer(value[1]) \

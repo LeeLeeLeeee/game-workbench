@@ -45,7 +45,7 @@ export function useArenaPicture(gameId: string | undefined, { bundle, scene, att
   const attack = findSkillMotion(attacker?.motions, skill.motion) ?? null
   const idle = idleMotion(attacker?.motions ?? []) ?? attack
   const victim = idleMotion(target?.motions ?? []) ?? null
-  const attackImage = useSheetBitmap(attack?.sheet.image ?? null), idleImage = useSheetBitmap(idle?.sheet.image ?? null)
+  const attackImage = useSheetBitmap(attack?.sheet.image ?? null, attack?.weaponless), idleImage = useSheetBitmap(idle?.sheet.image ?? null, idle?.weaponless)
   const targetImage = useSheetBitmap(victim?.sheet.image ?? null), propImage = useSheetBitmap(prop?.motions[0]?.sheet.image ?? null)
   const targetSheets = useMemo(() => new Map(target?.motions.map((motion) => [motion.name, motion.sheet.image])), [target])
   const targetImages = useBitmaps(targetSheets)

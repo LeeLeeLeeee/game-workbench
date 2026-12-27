@@ -349,7 +349,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (!showing && !fitting) drawTreads(ctx, treads.current, layout, camera, clock.now)
     const facing = pictureOf(theirs, otherArt, otherPictures, clock.now, clock.theirs, side), theirWeapon = weaponOf(opponent?.settings.weapon)
     const theirHand = theirWeapon && handsOf(otherArt.view, facing.art.motion.name, theirWeapon)[facing.frame]
-    drawBody(ctx, theirs, otherArt, facing, layout, camera, theirWeapon && theirHand && { weapon: theirWeapon, hand: theirHand, alpha: 1 })
+    drawBody(ctx, theirs, otherArt, facing, layout, camera, theirWeapon && { weapon: theirWeapon, hand: theirHand, alpha: 1 })
     let shown = pictureOf(mine, art, pictures, clock.now, clock.mine, side)
     if (showing) {
       const { art: motion, state, ms } = showing
@@ -363,7 +363,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (fitting && still) shown = { state: null, art: still, frame: fitting.cut, alpha: 1 }
     const motionName = shown.art.motion.name
     const hand = weapon && hands(motionName)[shown.frame], scale = zoom * art.scale
-    drawBody(ctx, mine, art, shown, layout, camera, weapon && hand && { weapon, hand, alpha: previewWeapon ? 0.45 : 1 })
+    drawBody(ctx, mine, art, shown, layout, camera, weapon && { weapon, hand, alpha: previewWeapon ? 0.45 : 1 })
     drawn.current = { motion: motionName, cut: shown.frame, facing: mine.facing, scale, x: Math.round(mine.x * zoom - camera), y: Math.round(layout.floor + mine.y * zoom) }
     drawAttacks(ctx, at, layout, camera)
     drawHands(ctx, mine, art.scale, parts, handArts, shown.alpha, layout, camera)
@@ -533,7 +533,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const pressWeapon = (name: string, node: Element): void => {
     const found = weaponOf(name)
     if (!found) return
+    const missing = character.motions.some(m => m.hasOriginalWeapon)
+      ? character.motions.filter(m => !m.weaponless).map(m => m.name) : []
     openPop(node, weaponName(found), <>
+      {missing.length > 0 && <span className="cs-pop-text cs-pop-long">원래 무기가 함께 보임 · {missing.join(', ')}</span>}
       {settings.weapon !== name && act(previewWeapon === found ? '게임에서도 들기' : '손에 들기', () => equip(name))}
       {weapon === found && drawn.current && act('손 자리 맞추기', () => { if (drawn.current) openFitting(drawn.current.motion, drawn.current.cut) })}
       {weapon === found && act('손에서 놓기', () => void unequip())}
@@ -1015,7 +1018,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         {trailing && roomView !== 'side' && trailing.kind === 'snake' && <TrailTry size={size} cell={cell} quarter={roomView === 'quarter'} trail={trailing} scale={art.scale} speed={stats.speed} settings={settings} road={road} onRoad={setRoad} onTurn={turnTrail} commit={save.commit} pull={pull} say={setSaid} />}
         {trying && own && other && pictures && <JumpTry stage={stage} size={size} cell={cell} room={room} art={art} pictures={pictures} fighter={own} other={other} fit={fit} fitRow={fit === null ? 0 : FIT_ROW}
           running={running} onRun={setRunning} held={held} asked={asked} letGo={letGo} frozen={frozen} arrow={arrow} commit={save.commit} pull={pull} say={setSaid} hear={cuts.hear}
-          inHand={(motion, cut) => { const hand = weapon && hands(motion)[cut]; return weapon && hand ? { weapon, hand, alpha: previewWeapon ? 0.45 : 1 } : null }} />}
+          inHand={(motion, cut) => { const hand = weapon && hands(motion)[cut]; return weapon ? { weapon, hand, alpha: previewWeapon ? 0.45 : 1 } : null }} />}
         {(cutting || cuts.any) && <Button className="cs-sound-on" aria-pressed={cuts.on} onClick={() => cuts.setOn(!cuts.on)}>{cuts.on ? '소리 켜짐' : '소리 꺼짐'}</Button>}
         <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
           onPointerDown={(event) => {

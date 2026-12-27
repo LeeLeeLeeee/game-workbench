@@ -53,6 +53,8 @@ export interface MotionPartRig {
 }
 
 /** One horizontal animation strip's own frame layout, never inherited from game settings. */
+export interface WeaponlessSheets { body: string; hand: string; sheetSha256: string }
+
 export interface SheetLayout {
   frameWidth: number | null
   frameHeight: number | null
@@ -68,6 +70,7 @@ export interface SheetLayout {
   /** The game's own sounds on its cuts (motionSounds.ts). */
   sounds?: MotionSound[]
   partRig?: MotionPartRig
+  weaponless?: WeaponlessSheets
   partRigSheetSha256?: string
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
@@ -235,6 +238,8 @@ export interface MotionView {
   hold?: number
   hand?: MotionHand
   partRig?: MotionPartRig
+  weaponless?: WeaponlessSheets
+  hasOriginalWeapon?: boolean
   /** Unscaled image row aligned to the feet in a side view. */
   pictureSource?: 'model'
   groundY?: number

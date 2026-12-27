@@ -689,6 +689,11 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     }
     delete updated.partRig
     delete updated.partRigSheetSha256
+    delete updated.weaponless
+    const extra = rigMotion?.weaponless
+    if (isRecord(extra) && extra.sheetSha256 === (useLocal ? row.game : row.bundle) &&
+        rigMotion?.frameCount === updated.frameCount && rigMotion?.frameWidth === updated.frameWidth &&
+        rigMotion?.frameHeight === updated.frameHeight) updated.weaponless = extra
     if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&
         rigMotion.frameCount === updated.frameCount && rigMotion.frameWidth === updated.frameWidth &&
         rigMotion.frameHeight === updated.frameHeight) {

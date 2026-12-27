@@ -1,3 +1,4 @@
+import { drawEquipped } from '../assets/sprite'
 import { itemHandFrame, type ItemHold, type MotionHand, type WeaponPoseSet } from '../../shared/weapon'
 import { ringPixels } from '../../shared/effectPixels'
 import type { SceneFrame, StageLayout } from './effects'
@@ -8,7 +9,7 @@ export interface ActorSprite {
   frameWidth: number
   frameHeight: number
   partRig?: MotionPartRig
-  held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hold?: ItemHold; hand: MotionHand }
+  held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hold?: ItemHold; hand?: MotionHand }
   /** The character's game scale (asset.json gameScale): drawn this many world pixels per sheet pixel; absent means 1. */
   scale?: number
 }
@@ -50,7 +51,7 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
   let source: CanvasImageSource = s.bitmap
   let sx = frame * w
   // Compose first so the body and the weapon share a single flash and trail opacity.
-  if (size || flash > 0) {
+  if (held || flash > 0) {
     if (!tint || tint.width < width || tint.height < height) {
       tint = new OffscreenCanvas(Math.max(width, tint?.width ?? 0), Math.max(height, tint?.height ?? 0))
     }
@@ -61,9 +62,8 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
         if (!held || !cell) return
         t.drawImage(held.bitmap, cell.cell * size, 0, size, size, dx - left, dy - top, size, size)
       }
-      if (hand?.layer === 'back') drawHeld()
-      t.drawImage(s.bitmap, sx, 0, w, h, -left, -top, w, h)
-      if (hand?.layer === 'front') drawHeld()
+      drawEquipped(s.bitmap, !!held, hand?.layer,
+        image => t.drawImage(image, sx, 0, w, h, -left, -top, w, h), drawHeld)
       if (flash > 0) {
         t.globalCompositeOperation = 'source-atop'
         t.fillStyle = `rgba(${color},${flash})`
