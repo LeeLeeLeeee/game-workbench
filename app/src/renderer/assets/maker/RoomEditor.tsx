@@ -2939,7 +2939,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const { lowFrontWalls: _, ...rest } = current
             updatePlacement(reframeExits(next ? { ...rest, lowFrontWalls: true } : rest, current, registeredFrames, initial.wallSets))
           }, locked)}
-          {map.view === 'quarter' && toggle('방 밖 밝게', !!map.brightOutside, (next) => updatePlacement({ ...latest.current, brightOutside: next }), locked)}
+          {map.view === 'quarter' && toggle('방 밖 밝게', !!map.brightOutside, (next) => {
+            const { brightOutside: _, ...rest } = latest.current
+            updatePlacement(next ? { ...rest, brightOutside: true } : rest)
+          }, locked)}
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}

@@ -952,6 +952,49 @@ def test_placed_prop_only_requests_missing_sizes(map_dir, monkeypatch, capsys):
     assert read(map_dir / "05-map/prop-ideas.json")[0]["name"] == "큰 바위"
 
 
+def test_a_redo_keeps_the_ideas_and_does_not_ask_again(map_dir, monkeypatch):
+    base(map_dir)
+    concept = map_dir / "01-design/choice.png"
+    concept.parent.mkdir(exist_ok=True)
+    Image.new("RGB", (8, 8)).save(concept)
+    monkeypatch.setattr(sys, "argv", ["map.py", str(map_dir), "--no-props", "--suggest-prop", "큰", "바위", "4", "1", "1", "회색 바위"])
+    assert map_tool.main() == 0
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+    monkeypatch.setattr(sys, "argv", ["map.py", str(map_dir)])
+    assert map_tool.main() == 0
+    assert any(o["file"] == "05-map/prop-ideas.json" for o in status.read_status(map_dir)["steps"]["05-map"]["outputs"])
+
+
+def test_a_room_left_empty_on_purpose_needs_no_ideas(map_dir, monkeypatch):
+    base(map_dir)
+    concept = map_dir / "01-design/choice.png"
+    concept.parent.mkdir(exist_ok=True)
+    Image.new("RGB", (8, 8)).save(concept)
+    monkeypatch.setattr(sys, "argv", ["map.py", str(map_dir), "--no-props", "--keep-empty"])
+    assert map_tool.main() == 0
+    assert not (map_dir / "05-map/prop-ideas.json").exists()
+
+
+@pytest.mark.parametrize("view, cols, rows, up, size", [("side", "4", "1", "1", "큰"), ("quarter", "4", "1", "1", "중간"), ("quarter", "4", "4", "1", "큰")])
+def test_suggested_size_matches_the_picture_it_makes(view, cols, rows, up, size):
+    s = {**SETTINGS, "view": view}
+    assert map_tool.prop_suggestions(s, [(size, "바위", cols, rows, up, "회색")])[0]["size"] == size
+    with pytest.raises(ValueError, match="긴 변"):
+        map_tool.prop_suggestions(s, [("작은", "바위", cols, rows, up, "회색")])
+
+
+def test_open_sky_of_a_tall_side_room_is_not_an_empty_screen(tmp_path):
+    project = tmp_path / "project.godot"
+    project.write_text("window/size/viewport_width=320\nwindow/size/viewport_height=180\n")
+    s = {**SETTINGS, "size": [40, 30]}
+    passes = ["." * 40] * 28 + ["#" * 40] * 2
+    floor = [(x, 400, x + 64, 448) for x in range(0, 640, 128)]
+    assert map_tool.empty_viewport(s, floor, project, passes) is None
+    assert map_tool.empty_viewport(s, floor[:2], project, passes) == (192, 284, 320, 180)
+    assert map_tool.empty_viewport(s, [], project, ["." * 40] * 30) is None
+
+
 def test_only_a_whole_empty_game_screen_needs_more_props(tmp_path):
     project = tmp_path / "project.godot"
     project.write_text("window/size/viewport_width=320\nwindow/size/viewport_height=180\n")
