@@ -513,12 +513,12 @@ Godot은 `wallPieces`의 `index`와 칸 좌표의 변형으로 벽을 그립니�
 | 열 | 역할 순서 | 앞벽을 낮춘 벌 |
 |---|---|---|
 | 0~3 | top, bottom, left, right | H, F, H, F |
-| 4~7 | outer-top-left, outer-top-right, outer-bottom-left, outer-bottom-right | H, 계단, 계단, F |
+| 4~7 | outer-top-left, outer-top-right, outer-bottom-left, outer-bottom-right | H, 직각, 직각, F |
 | 8~11 | inner-top-left, inner-top-right, inner-bottom-left, inner-bottom-right | H, 계단, 계단, F |
 
 마름모를 한 변 T/2인 정사각형의 투영으로 봅니다. 각 벽은 방 안쪽 절반을 차지합니다. top은 남쪽 절반, bottom은 북쪽 절반, left는 동쪽 절반, right는 서쪽 절반입니다. outer는 두 띠가 겹치는 부분, inner는 두 띠를 합친 부분을 채웁니다. 높은 벌은 모서리까지 전부 H입니다.
 
-낮춘 벌의 `transition` 네 열은 한 칸 안에서 높은 이웃과 닿는 변을 H, 낮은 이웃과 닿는 변을 F로 맞춥니다. 두 띠가 겹치는 구간에서 네 단으로 잇습니다. 단 k의 높이는 `round(H + (F-H) × k / cornerSteps)`입니다. T=32이면 48→37→26→15→4px입니다. 해상도가 낮아 단을 합쳐야 해도 양끝의 높이와 이웃이 닿는 폭을 지킵니다. 별도 끝 열은 없습니다. 빛은 항상 화면 왼쪽 위에서 옵니다.
+낮춘 벌의 `transition` 네 열은 한 칸 안에서 높은 이웃과 닿는 변을 H, 낮은 이웃과 닿는 변을 F로 맞춥니다. 바깥 모서리(5·6열)는 높은 벽을 끝까지 수직으로 세우고 앞벽과 닿는 마지막 줄만 낮춥니다. 안쪽 모서리(9·10열)는 두 띠가 겹치는 구간을 네 단으로 잇습니다. 단 k의 높이는 `round(H + (F-H) × k / cornerSteps)`입니다. T=32이면 48→37→26→15→4px입니다. 해상도가 낮아 단을 합쳐야 해도 양끝의 높이와 이웃이 닿는 폭을 지킵니다. 별도 끝 열은 없습니다. 빛은 항상 화면 왼쪽 위에서 옵니다.
 
 #### 돌려 보기와 방 데이터
 
