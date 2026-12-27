@@ -187,7 +187,7 @@ export const DEFAULT_HIDE_MS = 250
  * `prop`: the placed prop that moves then, by its order (its index when it has none), as an exit's `switch`. `sound`: heard then.
  * `collectedSound`: heard once when the count is first reached, instead of the room's `pickupSound`.
  */
-export interface RoomGoal extends RoomArrival { item: string | null; count: number; area: [number, number, number, number]; collectedSound?: RoomMusic }
+export interface RoomGoal extends RoomArrival { item: string | null; count: number; area: [number, number, number, number]; showMs?: number; collectedSound?: RoomMusic }
 export const MAX_GOAL_COUNT = 999
 /** The items a room needs pictures of: those placed, those its doors and props give and the one its goal counts. */
 export const roomItemNames = ({ items = [], exits = [], props = [], goal }: Partial<Pick<MapV2, 'items' | 'exits' | 'props' | 'goal'>>): Set<string> =>
@@ -473,6 +473,7 @@ export function isRoomGoal(v: unknown, [cols, rows]: Point): v is RoomGoal {
   if (!Array.isArray(v.area) || v.area.length !== 4 || !v.area.every(integer)) return false
   const [x, y, width, height] = v.area as number[]
   return x >= 0 && y >= 0 && width >= 1 && height >= 1 && x + width <= cols && y + height <= rows &&
+    (v.showMs === undefined || (integer(v.showMs) && v.showMs > 0 && v.showMs <= 10000)) &&
     (v.collectedSound === undefined || isRoomMusic(v.collectedSound))
 }
 

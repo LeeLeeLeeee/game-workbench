@@ -217,5 +217,73 @@ func _run() -> void:
 	result.depart.append(current_scene == depart)
 	var next := await _next(depart)
 	result.depart.append_array([paused, next != null and next.player.visible])
+	result.thread = await _thread()
+	result.path = _steps()
 	print("ROOM_GOAL " + JSON.stringify(result))
 	quit()
+
+func _thread() -> Array:
+	var file := FileAccess.open("res://workbench-characters.json", FileAccess.WRITE)
+	var path := {"enabled": true, "color": "#ffe184", "width": 3, "blocks": true, "knots": true, "effect": "burst"}
+	file.store_string(JSON.stringify({"version": 1, "characters": {"hero": {"footpath": path}}}))
+	file.close()
+	var scene := await _open("thread")
+	var counts := []
+	for action: String in ["gear1", "return", "spend"]:
+		var spot := "gear1" if action == "gear1" else "key"
+		var at := Vector2(_spots[spot][0], _spots[spot][1])
+		var before := at - Vector2.RIGHT
+		scene.footpath.walk(before, at)
+		await _to(scene, spot)
+		counts.append(scene.links.hud_key_count() if spot == "key" else scene.links.item_count("gear"))
+		if action == "spend":
+			scene.links.try_key_door()
+		scene.footpath.walk(at, before, true)
+		await _frames(4)
+		counts.append(scene.links.hud_key_count() if spot == "key" else scene.links.item_count("gear"))
+		await _to(scene, "away")
+		if spot == "gear1":
+			await _to(scene, spot)
+			counts.append(scene.links.item_count("gear"))
+			await _to(scene, "away")
+	counts.append(not scene.links._picked_keys.is_empty() and scene.links.closed_count() == 0)
+	await _to(scene, "inside")
+	counts.append(scene.ending.shown)
+	await create_timer(0.6).timeout
+	counts.append(scene.ending.shown)
+	return counts
+
+func _steps() -> Dictionary:
+	var path = current_scene.footpath.get_script().new()
+	path.setup({"blocks": true}, 12.0, 16)
+	var at := Vector2.ZERO
+	for way: Vector2 in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT, Vector2.DOWN]:
+		for i in 48:
+			at = path.walk(at, at + way)
+	var result := {"stamp": current_scene.footpath._stamp != null, "stopped": at.y < -7 and path._flash > 0, "points": path.points.size()}
+	result.rewind = path.winding(at, Vector2.UP)
+	for i in 50:
+		at = path.walk(at, path.back(at, 1.0), true)
+	result.turn = at.x > 0 and path.winding(at, Vector2.UP)
+	path.free()
+	path = current_scene.footpath.get_script().new()
+	path.setup({"blocks": true}, 12.0, 16)
+	at = Vector2.ZERO
+	for i in 48:
+		at = path.walk(at, at + Vector2.RIGHT)
+	for i in 32:
+		at = path.walk(at, at + Vector2(-1, -1).normalized())
+	result.bend = at.y < -22
+	path.free()
+	path = current_scene.footpath.get_script().new()
+	path.setup({"short": true}, 12.0, 16)
+	path.walk(Vector2.ZERO, Vector2.RIGHT)
+	path._process(1.0)
+	path.walk(Vector2(50, 0), Vector2(51, 0))
+	result.jump = path.distance == 2.0 and not path.points[2].is_finite()
+	path._process(1.1)
+	result.short = path.distance == 1.0
+	path._process(1.0)
+	result.gone = path.points.is_empty()
+	path.free()
+	return result

@@ -25,11 +25,11 @@ export const goalPropIndex = (props: RoomPlacement['props'], order: number | und
   order === undefined ? -1 : props.findIndex((prop, index) => (prop.order ?? index) === order)
 
 /** The room with its goal changed. A picked prop is named by its order, so every prop gets one written first. */
-export function withRoomGoal(room: RoomPlacement, { item, count, area, prop, sound, state, effect, hide, hideMs, collectedSound }: RoomGoal): RoomPlacement {
+export function withRoomGoal(room: RoomPlacement, { item, count, area, prop, sound, state, effect, hide, hideMs, showMs, collectedSound }: RoomGoal): RoomPlacement {
   return { ...room, goal: { item, count, area, ...(prop !== undefined && { prop }), ...(sound !== undefined && { sound }),
     ...(state && { state }), ...(effect && { effect }), ...(hide && { hide }),
     ...(hide && prop !== undefined && !state && hideMs !== undefined && hideMs !== DEFAULT_HIDE_MS && { hideMs }),
-    ...(collectedSound && { collectedSound }) },
+    ...(showMs && { showMs }), ...(collectedSound && { collectedSound }) },
     ...(prop !== undefined && room.props.some(({ order }) => order === undefined) &&
       { props: room.props.map((entry, index) => entry.order === undefined ? { ...entry, order: index } : entry) }) }
 }

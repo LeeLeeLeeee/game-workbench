@@ -41,6 +41,9 @@ it('only offers to open a prop if it gives access to the goal', () => {
 
 describe('what map.json may hold', () => {
   it.each<[string, unknown, boolean]>([
+    ['hold the finished room', { ...goal, showMs: 10000 }, true],
+    ['too long', { ...goal, showMs: 10001 }, false],
+    ['no wait omits showMs', { ...goal, showMs: 0 }, false],
     ['motion boundary', { ...goal, prop: 0, hide: true, hideMs: 200 }, true],
     ['without hiding', { ...goal, prop: 0, hideMs: 200 }, false],
     ['without a prop', { ...goal, hide: true, hideMs: 200 }, false],
@@ -101,7 +104,9 @@ describe('the sounds of the room', () => {
   })
 
   it('stay when the goal is set again, the edge is pulled and the room is turned', () => {
-    const start = withRoomGoal(room(sounds, 'quarter'), { ...goal, collectedSound })
+    const start = withRoomGoal(room(sounds, 'quarter'), { ...goal, collectedSound, showMs: 2000 })
+    expect(start.goal?.showMs).toBe(2000)
+    expect(withRoomGoal(start, goal).goal).not.toHaveProperty('showMs')
     expect(start).toMatchObject({ ...sounds, goal: { ...goal, collectedSound } })
     expect(withRoomGoal(start, goal).goal).not.toHaveProperty('collectedSound')
     expect(pullRoom(start, { side: 'right', cells: 2 }, {}, {}).placement).toMatchObject({ ...sounds, goal: { collectedSound } })

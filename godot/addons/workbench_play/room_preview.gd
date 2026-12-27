@@ -2,6 +2,7 @@ extends Node2D
 ## Runs the numbered room snapshot in the current project without changing its main scene.
 
 
+const Footpath = preload("footpath.gd")
 const MapLoader = preload("map.gd")
 const SideBody = preload("side_body.gd")
 const SideFight = preload("side_fight.gd")
@@ -79,6 +80,7 @@ var talk: RoomTalk
 var ending: RoomEnd
 ## Exits that lead to other rooms, in every view (room_links.gd).
 var links: RoomLinks
+var footpath: Footpath
 ## Rooms seen from above: where touching a hazard cell puts the player back (side rooms keep side_body.start).
 var walk_start := Vector2.ZERO
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
@@ -475,6 +477,12 @@ func _ready() -> void:
 			player_top = (CharacterShadow.image_of(player_picture).get_used_rect().position.y + player_picture.offset.y) * player_picture.scale.y
 			player_room_feet = actor.room_feet
 			player_settings = character_settings.get(mark.asset, {})
+	if player_settings.get("footpath", {}).get("enabled", false):
+		footpath = Footpath.new()
+		room.add_child(footpath)
+		if heights:
+			footpath.ground = room
+		footpath.setup(player_settings.footpath, CharacterShadow.image_of(player_picture).get_used_rect().size.x * player_picture.scale.x, room.tile_size)
 	var player_stats := CharacterSettings.stats("player", player_settings)
 	if player_settings.has("speed"):
 		walk_speed = player_stats.speed
@@ -526,8 +534,12 @@ func _ready() -> void:
 	objects.hero_picture = player_picture
 	objects.hero_top = player_top
 	objects.setup(self, room, data, placed, room_links)
+	if footpath != null:
+		objects.footpath = footpath
+		footpath.untied.connect(objects.untie)
 	if side_body != null:
 		side_body.up_taken = objects.takes_up
+		side_body.footpath = footpath
 	talk = RoomTalk.new()
 	talk.name = "RoomTalk"
 	add_child(talk)
@@ -644,23 +656,40 @@ func _process(delta: float) -> void:
 	)
 	var before := player.position
 	var wanted: Vector2 = direction.normalized() * walk_speed * fight.hero_rate()
-	if character_motion.strides() and fight.hero_rate() > 0.0:
+	var winding := footpath != null and footpath.winding(before, direction)
+	if winding:
+		wanted *= Footpath.REWIND_RATE
+	elif character_motion.strides() and fight.hero_rate() > 0.0:
 		wanted = Stride.sped_up(_walk_velocity, wanted, walk_speed, delta)
-	_walk_velocity = wanted
+	_walk_velocity = Vector2.ZERO if winding else wanted
 	var remaining := wanted * delta
 	var stopped := ""
 	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too:
 	# the last step is the remainder itself, so this ends at exactly zero.
 	while remaining != Vector2.ZERO:
 		var step := remaining.limit_length(1.0)
-		var next := player.position + step
+		var next := footpath.back(player.position, step.length()) if winding else player.position + step
+		if next == player.position:
+			break
 		# Rooms with heights walk by cell edges (cliffs, stairs); version 2 rooms keep the old cell check.
 		stopped = room.blocked_by(player.position, next) if heights else ("" if room.pass_at(room.cell_at(next)) == "walk" else "blocked")
+		# Flat rooms sample passability once per pixel. Winding at a different
+		# speed can sample a blocked corner between two legal steps. Stay on
+		# this exact segment and check the next pixel before stopping.
+		if winding and not heights and not stopped.is_empty():
+			next = footpath.back(player.position, step.length() + 1.0)
+			if room.pass_at(room.cell_at(next)) == "walk":
+				stopped = ""
 		if not stopped.is_empty():
 			_walk_velocity = Vector2.ZERO
 			break
+		if footpath != null:
+			next = footpath.walk(player.position, next, winding)
+			if next == player.position:
+				_walk_velocity = Vector2.ZERO
+				break
+		remaining = remaining.move_toward(Vector2.ZERO, player.position.distance_to(next)) if winding else remaining - step
 		player.position = next
-		remaining -= step
 	var moved := player.position - before
 	character_motion.report_state("idle" if moved == Vector2.ZERO else "move", moved)
 	character_motion.walked(moved.length())

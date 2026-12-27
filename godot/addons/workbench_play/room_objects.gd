@@ -16,6 +16,7 @@ extends Node
 
 const RoomEffects = preload("room_effects.gd")
 var effects: RoomEffects
+const Footpath = preload("footpath.gd")
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")
 const Weapons = preload("weapons.gd")
@@ -43,6 +44,7 @@ var problem := ""
 
 var _host: Node2D
 var _room: MapLoader
+var footpath: Footpath
 ## {node, id, asset, key: whether it is one, wait: seconds until it can be taken} and where it came from: key_id of a placed
 ## key, drop of a chest, reward, left by an enemy, shots of a weapon the hero put down.
 var _pickups: Array[Dictionary] = []
@@ -534,7 +536,12 @@ func _physics_process(delta: float) -> void:
 		if pickup.get("wait", 0.0) > 0.0:
 			pickup.wait -= delta
 			continue
-		if not is_instance_valid(node) or _pickup_distance_squared(pickup, at) == INF:
+		if not is_instance_valid(node):
+			continue
+		if _pickup_distance_squared(pickup, at) == INF:
+			pickup.erase("leave_first")
+			continue
+		if pickup.has("leave_first"):
 			continue
 		if _is_weapon(pickup):
 			if _weapons.held.item.is_empty():
@@ -597,7 +604,12 @@ func _take(pickup: Dictionary) -> void:
 	if not _goal().is_empty():
 		fade.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS) # The last one can reach the goal, which stops the game.
 	fade.tween_property(pickup.node, "modulate:a", 0.0, 0.15)
-	fade.tween_callback(pickup.node.queue_free)
+	var thread := footpath != null and not pickup.has("shots") and not _is_weapon(pickup) and footpath.ends_at(_host.get("player").position)
+	if thread and footpath.blocks:
+		pickup.fade = fade
+		fade.tween_callback(pickup.node.hide)
+	else:
+		fade.tween_callback(pickup.node.queue_free)
 	if pickup.has("shots"): # It was the hero's already.
 		return
 	_taken += 1
@@ -613,10 +625,26 @@ func _take(pickup: Dictionary) -> void:
 		_links.take_left(pickup.id, pickup.left)
 	else:
 		_links.remember_picked(pickup.id, pickup.asset)
+	if thread:
+		if pickup.key:
+			pickup.key_number = _links.keys_spent + _links.hud_key_count()
+		footpath.tie(pickup)
 	_filled = _filled or (missing > 0 and _goal_missing() <= 0)
 	if not _took:
 		_took = true
 		_hear_pickup.call_deferred()
+	_show()
+
+func untie(pickup: Dictionary) -> void:
+	if pickup.key and pickup.key_number <= _links.keys_spent:
+		return
+	_links.return_pickup(pickup)
+	_taken -= 1
+	pickup.fade.kill()
+	pickup.node.modulate.a = 1.0
+	pickup.node.show()
+	pickup.leave_first = true
+	_pickups.append(pickup)
 	_show()
 
 ## How many of the goal's item are still to be picked up, 0 without a goal.

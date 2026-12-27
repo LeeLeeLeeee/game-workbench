@@ -91,6 +91,32 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
+test('지나온 길은 걸어서 확인하고, 잠깐만 남길 때는 선 막기를 켤 수 없다', async () => {
+  await launch([1180, 740])
+  await open('사냥꾼')
+  await button('지나온 길').click()
+  await button('꺼짐').click()
+  const panel = stage().getByRole('group', { name: '지나온 길 설정' })
+  const time = panel.getByLabel('남는 시간')
+  const blocks = panel.getByLabel('지나온 선은 다시 못 지나감')
+  await time.selectOption('short')
+  await expect(blocks).toBeDisabled()
+  await time.selectOption('room')
+  await blocks.check()
+  await expect(time.locator('option[value=short]')).toHaveJSProperty('disabled', true)
+  await panel.getByLabel('주운 곳에 매듭').check()
+  await expect.poll(() => saved('hunter')?.footpath).toMatchObject({ enabled: true, width: 3, color: '#ffe184', blocks: true, knots: true })
+  await page.keyboard.down('ArrowRight')
+  await expect.poll(() => stage().locator('.cs-canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 255 && pixels[i + 1] === 225 && pixels[i + 2] === 132) return true
+    }
+    return false
+  })).toBe(true)
+  await page.keyboard.up('ArrowRight')
+})
+
 test('아슬아슬하게 피하기는 처음에 꺼져 있고, 선을 끌거나 숫자를 바꿔도 실제 간격은 그대로다', async () => {
   await launch([990, 650])
   await open('사냥꾼')

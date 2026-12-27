@@ -180,6 +180,11 @@ func _arrive(spec: Dictionary, cell: Vector2i) -> void:
 		if not _hide_at_cut(hero, ms):
 			enter.chain().tween_callback(hero.hide)
 		_wait = seconds + 0.2
+	if won and spec.has("showMs"):
+		var duration := float(spec.showMs) / 1000.0
+		_wait = maxf(_wait, duration)
+		if _host.footpath != null:
+			_host.footpath.shine(duration)
 	if spec.has("effect"):
 		_effect = RoomEffects.once(room, spec.effect, at)
 		if _effect != null:

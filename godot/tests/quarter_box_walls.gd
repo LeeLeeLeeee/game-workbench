@@ -397,6 +397,25 @@ func check_review_rooms() -> void:
 	if capture:
 		var plain := await save(viewport, "review-without-shades")
 		check(with_legacy.get_data() == plain.get_data(), "Platform and stair pixels ignore stored wall shadows")
+		# The opaque wall at (2, 2) hides the stair and the ledge behind it.
+		data.walls[2][2] = null
+		data.wallPieces[2][2] = -1
+		data["pass"][2] = "....."
+		check(room.open_data("res://", data, options), "Open stair without foreground wall")
+		var thread := preload("res://addons/workbench_play/footpath.gd").new()
+		thread.ground = room
+		room.add_child(thread)
+		thread.setup({"color": "#ff00ff", "width": 3}, 12.0, 32)
+		var at := room.cell_center(Vector2i(1, 2))
+		var top := room.cell_center(Vector2i(1, 0))
+		while at != top:
+			at = thread.walk(at, at.move_toward(top, 1.0))
+		var marked := await save(viewport, "raised-path")
+		for cell in [Vector2i(1, 1), Vector2i(1, 0)]:
+			var midpoint := room.cell_center(cell)
+			var pixel := midpoint + room.position - Vector2(1, room.height_at(midpoint) - 1)
+			check(marked.get_pixelv(Vector2i(pixel)) == Color.MAGENTA, "Footpath on raised floor and stair")
+
 	viewport.free()
 
 func check_camera_modes() -> void:

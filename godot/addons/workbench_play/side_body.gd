@@ -9,6 +9,7 @@ extends Node
 const MapLoader = preload("map.gd")
 const Status = preload("status.gd")
 const Stride = preload("stride.gd")
+const Footpath = preload("footpath.gd")
 const Jump = preload("jump.gd")
 ## The fastest fall, in cells per second.
 const FALL_CELLS: float = Jump.DEFAULTS.fallCells
@@ -24,6 +25,7 @@ const FALL_CELLS: float = Jump.DEFAULTS.fallCells
 
 var room: MapLoader
 var body: Node2D
+var footpath: Footpath
 var velocity := Vector2.ZERO
 var on_floor := false
 ## In the air because it jumped, until it stands again; walking off a ledge is not a jump.
@@ -143,7 +145,8 @@ func step(delta: float, direction: int, jump: bool, held := true) -> void:
 	var fell := velocity.y
 	velocity.y = minf(velocity.y + gravity * delta, FALL_CELLS * cell)
 	var from := body.position.x
-	_move_x(velocity.x * delta)
+	var winding := footpath != null and on_floor and velocity.x != 0.0 and footpath.winding(body.position, Vector2(direction, 0))
+	_move_x(direction * speed * rate * delta * Footpath.REWIND_RATE if winding else velocity.x * delta, winding)
 	var step_px := (body.position.x - from) * facing
 	if not walks or held_facing == 0 and step_px < 0.0: # In the air, or still stopping after it turned.
 		step_px = 0.0
@@ -188,11 +191,16 @@ func _strides() -> bool:
 func _walk_name() -> String:
 	return "뛰기" if _motions.has("뛰기") else "걷기"
 
-func _move_x(distance: float) -> void:
+func _move_x(distance: float, winding: bool) -> void:
 	while absf(distance) > 0.0001:
 		var part := clampf(distance, -1.0, 1.0)
-		var next := body.position + Vector2(part, 0)
+		var next := footpath.back(body.position, absf(part)) if winding else body.position + Vector2(part, 0)
 		if _hits_block(next):
+			velocity.x = 0.0
+			return
+		if footpath != null and on_floor and next != body.position:
+			next = footpath.walk(body.position, next, winding)
+		if next == body.position:
 			velocity.x = 0.0
 			return
 		body.position = next

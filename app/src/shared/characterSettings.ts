@@ -30,6 +30,8 @@ export interface TrailSettings {
   walkBox?: [number, number, number, number]
 }
 
+export interface Footpath { enabled: boolean; color: string; width: number; short?: boolean; blocks?: boolean; knots?: boolean; effect?: string }
+
 export interface NearMiss { enabled: boolean; cells: number; effect?: string; sound?: string }
 
 export interface CharacterSettings extends FighterValues {
@@ -55,6 +57,7 @@ export interface CharacterSettings extends FighterValues {
   jump?: CharacterJump
   /** Keep the last attack key for 100ms. */
   earlyAttack?: true
+  footpath?: Footpath
   nearMiss?: NearMiss
   trail?: TrailSettings
 }
@@ -234,6 +237,15 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (parts) result.parts = parts
   const jump = raw.jump === undefined ? undefined : readJump(raw.jump, problems)
   if (jump) result.jump = jump
+  const path = raw.footpath
+  if (isRecord(path) && typeof path.enabled === 'boolean' && typeof path.color === 'string' && /^#[0-9a-f]{6}$/i.test(path.color)
+    && typeof path.width === 'number' && Number.isInteger(path.width) && path.width >= 1 && path.width <= 12
+    && !(path.short && path.blocks) && (path.effect === undefined || skillId(path.effect))
+    && ['short', 'blocks', 'knots'].every(key => path[key] === undefined || typeof path[key] === 'boolean')) {
+    result.footpath = { enabled: path.enabled, width: path.width, color: path.color }
+    if (skillId(path.effect)) result.footpath.effect = path.effect
+    for (const key of ['short', 'blocks', 'knots'] as const) if (typeof path[key] === 'boolean') result.footpath[key] = path[key]
+  } else if (path !== undefined) problems.push('footpath: 색과 굵기(1~12px), 선 설정을 확인하세요')
   const near = readNearMiss(raw.nearMiss)
   if (near) result.nearMiss = near
   else if (raw.nearMiss !== undefined) problems.push('nearMiss: 거리(0.01~2칸), 이펙트와 소리를 확인하세요')
@@ -264,7 +276,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'earlyAttack', 'weapon', 'drops', 'jump', 'trail', 'nearMiss'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'earlyAttack', 'weapon', 'drops', 'jump', 'trail', 'nearMiss', 'footpath'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this

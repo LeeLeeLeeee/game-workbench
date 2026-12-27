@@ -51,6 +51,9 @@ static func read(raw: Variant) -> Dictionary:
 	var result := fighter_values(raw)
 	if not raw is Dictionary:
 		return result
+	var path := _footpath(raw.get("footpath"))
+	if not path.is_empty():
+		result.footpath = path
 	var motions: Variant = _names(raw.get("motions"), STATES, _motion_name)
 	if motions != null:
 		result.motions = motions
@@ -203,6 +206,24 @@ static func _parts(raw: Variant) -> Variant:
 			part.facing = "left"
 		result.append(part)
 	return result
+
+static func _footpath(value: Variant) -> Dictionary:
+	if not value is Dictionary or not value.get("enabled") is bool or not _whole(value.get("width"), 1, 12):
+		return {}
+	var color: Variant = value.get("color")
+	if not color is String or color.length() != 7 or not color.begins_with("#") or not Color.html_is_valid(color):
+		return {}
+	var path := {"enabled": value.enabled, "width": int(value.width), "color": color}
+	if value.has("effect") and not _skill_id(value.effect):
+		return {}
+	if value.has("effect"):
+		path.effect = value.effect
+	for key in ["short", "blocks", "knots"]:
+		if not value.get(key, false) is bool:
+			return {}
+		if value.has(key):
+			path[key] = value[key]
+	return {} if path.get("short", false) and path.get("blocks", false) else path
 
 ## Whether it goes as a snake (snake_trail.gd) or on legs (walk_trail.gd), how many body pieces the snake has, how long a
 ## step of the legs is, and where the head or the body can be hit: left, top, right and bottom from its middle, in px of

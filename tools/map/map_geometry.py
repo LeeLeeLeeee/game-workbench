@@ -131,6 +131,7 @@ def valid_goal(goal, cols, rows):
         return False
     x, y, width, height = area
     return (x >= 0 and y >= 0 and width >= 1 and height >= 1 and x + width <= cols and y + height <= rows
+            and ("showMs" not in goal or type(goal["showMs"]) is int and 0 < goal["showMs"] <= 10000)
             and ("collectedSound" not in goal or valid_sound(goal["collectedSound"])))
 
 

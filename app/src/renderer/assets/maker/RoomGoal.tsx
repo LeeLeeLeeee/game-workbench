@@ -111,7 +111,17 @@ export function RoomGoalDock({ map, room, goal, show, disabled, onStart, onChang
       <p>{area ? `칸 (${area[0]}, ${area[1]})부터 ${area[2]}×${area[3]}칸` : '주인공이 설 곳을 방에서 끌어 표시'}</p>
       {area && <p>다시 끌면 바뀜</p>}
     </div>
-    <ArrivalFields map={map} room={room} value={goal} disabled={disabled} show={show} end onChange={onChange} onRemove={onRemove}
+    <div className="room-goal-part">
+      <label className="room-goal-line">다 이룬 모습 보여 주기
+        <select value={goal.showMs ?? 0} disabled={disabled} onChange={event => onChange({ showMs: Number(event.target.value) || undefined })}>
+          <option value={0}>기다리지 않음</option>
+          {[...new Set([500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 10000, ...goal.showMs ? [goal.showMs] : []])].sort((a, b) => a - b)
+            .map(ms => <option key={ms} value={ms}>{ms / 1000}초</option>)}
+        </select>
+      </label>
+      {goal.showMs && <p>도착하면 선이 한 번 빛납니다. 연출이 더 길면 끝까지 기다립니다.</p>}
+    </div>
+    <ArrivalFields map={map} room={room} value={goal} minimum={goal.showMs} disabled={disabled} show={show} end onChange={onChange} onRemove={onRemove}
       status={!full ? (item === undefined ? '모을 아이템' : '도착 범위') + '까지 정하면 저장됨' : problems.join(' · ')} />
   </section>
 }
@@ -151,9 +161,9 @@ function HideTime({ durations, value = DEFAULT_HIDE_MS, disabled, onChange }: {
   </label>
 }
 
-export function ArrivalFields({ map, room, value, disabled, show, onChange, onRemove, status, end }: {
+export function ArrivalFields({ map, room, value, disabled, show, onChange, onRemove, status, end, minimum = 0 }: {
   map: RoomPlacement; room: RoomSnapshot; value: RoomArrival; disabled: boolean; show: RoomGoalShow
-  onChange: (patch: Partial<RoomArrival>) => void; onRemove?: () => void; status?: string; end: boolean
+  onChange: (patch: Partial<RoomArrival>) => void; onRemove?: () => void; status?: string; end: boolean; minimum?: number
 }) {
   const { prop, state, effect, hide, sound } = value
   const looks = map.props.flatMap((entry, index) => {
@@ -170,7 +180,7 @@ export function ArrivalFields({ map, room, value, disabled, show, onChange, onRe
   const motion = state ? undefined : room.props[map.props[goalPropIndex(map.props, prop)]?.name]?.goalMotion
   const effects = room.effects ?? {}
   const cycle = effect ? effects[effect]?.layers?.[0]?.effect?.cycle : 0
-  const duration = Math.max(state ? 450 : 0, hide ? (value.hideMs ?? DEFAULT_HIDE_MS) + 200 : 0, cycle ?? 0)
+  const duration = Math.max(minimum, state ? 450 : 0, hide ? (value.hideMs ?? DEFAULT_HIDE_MS) + 200 : 0, cycle ?? 0)
   const missing = prop !== undefined && !chosen ? '없는 소품이나 그림' : effect && !cycle ? '없는 이펙트' : ''
   const active = motion || sound || duration
   return <>

@@ -424,9 +424,9 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   let pickupSound = current.pickupSound
   mergeItem('pickupSound', '줍는 소리', base.pickupSound, current.pickupSound, placement.pickupSound, describeSound, (value) => { pickupSound = value })
   let goal = current.goal
-  mergeItem('goal', '목표', base.goal, current.goal, placement.goal, ({ item, count, area, collectedSound, ...arrival }) =>
+  mergeItem('goal', '목표', base.goal, current.goal, placement.goal, ({ item, count, area, showMs, collectedSound, ...arrival }) =>
     [item === null ? '모을 것 없음' : `${item} ${count}개`, `도착 칸 ${area.join(', ')}`, describeArrival(arrival),
-      collectedSound && `다 모으면 ${describeSound(collectedSound)}`].filter(Boolean).join(' · '), (value) => {
+      showMs && `완료 모습 ${showMs / 1000}초`, collectedSound && `다 모으면 ${describeSound(collectedSound)}`].filter(Boolean).join(' · '), (value) => {
     goal = value && arriving(value)
   })
   let backdrop = current.backdrop

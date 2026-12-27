@@ -29,6 +29,7 @@ var _label: Label
 var _exits: Dictionary = {}
 ## Closed exit id → what opens it ("enemy-clear", "switch", or "key").
 var _closed: Dictionary = {}
+var keys_spent := 0
 var _key_run := {"count": 0, "picked": {}, "opened": {}}
 var _run := {}
 var _room_id := ""
@@ -202,6 +203,24 @@ func _receive(item: Dictionary) -> void:
 	var counts: Dictionary = _run.get_or_add("counts", {})
 	counts[item.asset] = item_count(item.asset) + 1
 	item_received.emit(item.asset, counts[item.asset])
+
+## Undo the same source as the pickup. Doors and the props that produced drops stay open.
+func return_pickup(pickup: Dictionary) -> void:
+	if pickup.key:
+		_key_run.count -= 1
+		_picked_keys.erase(pickup.get("key_id", ""))
+	else:
+		_run.counts[pickup.asset] -= 1
+	if pickup.has("reward"):
+		var reward: Dictionary = pickup.reward
+		_run.rewards[reward.room].erase(reward.exit)
+		_memory("waiting")[_reward_id(reward)] = reward
+	elif pickup.has("drop"):
+		_memory("chests").erase(pickup.id + "/drop")
+	elif pickup.has("left") and has_rest():
+		_memory("dropped").get_or_add(pickup.id, []).append(pickup.left)
+	elif has_rest():
+		_memory("picked").erase(pickup.id)
 
 ## How many of an item were picked up in this run.
 func item_count(item: String) -> int:
@@ -393,6 +412,7 @@ func try_key_door() -> bool:
 		_show_key_notice(id)
 		return true
 	_key_run.count -= 1
+	keys_spent += 1
 	_opened_key_doors[id] = true
 	open_exit(id)
 	return true

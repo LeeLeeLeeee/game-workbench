@@ -25,6 +25,8 @@ export interface PlayAddonState {
   wallApis: ReturnType<typeof wallAddonNeeds>
   /** side_fight.gd hurts the hero that touches an enemy set to it. */
   touch: boolean
+  goalTime?: boolean
+  footpath?: boolean
   nearMiss: boolean
   /** room_objects.gd draws the stand-in item. */
   standinItems?: boolean

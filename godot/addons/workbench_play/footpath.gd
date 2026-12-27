@@ -1,0 +1,261 @@
+extends Node2D
+## Only the player's own steps consult the thread. Room passability and enemy movement stay unchanged.
+
+const BakedEffects = preload("baked_effects.gd")
+const MapLoader = preload("map.gd")
+const REWIND_RATE := 2.5
+const LIFETIME := 2.0
+
+signal untied(pickup: Dictionary)
+
+var knots: Array[Dictionary] = []
+var distance := 0.0
+var show_knots := false
+var points: Array[Vector2] = []
+var blocks := false
+var body := 20.0
+var thickness := 3
+var ink := Color("#ffe184")
+
+var ground: MapLoader
+var _overlays: Dictionary[Vector2i, RID] = {}
+var _stamp: Texture2D
+var _spacing := 0
+var _expired := 0.0
+var _short := false
+var _time := 0.0
+var _times: Array[float] = []
+var margin := 8.0
+var _held := Vector2.ZERO
+var _light := -1.0
+var _flash := 0.0
+var _contact := Vector2.ZERO
+var _along := Vector2.ZERO
+
+func setup(settings: Dictionary, body_width: float, tile: int) -> void:
+	z_index = -3
+	show_knots = settings.get("knots", false)
+	_short = settings.get("short", false)
+	blocks = settings.get("blocks", false)
+	margin = tile * 0.5
+	_spacing = tile
+	if settings.has("effect"):
+		var layers := BakedEffects.new().layers_of(settings.effect)
+		if layers.size() == 1:
+			var cuts: Array = layers[0].textures
+			_stamp = cuts[floori(cuts.size() * 0.5)]
+	thickness = settings.get("width", 3)
+	body = maxf(body_width, thickness * 2.5 + 1.0)
+	ink = Color.from_string(settings.get("color", ""), ink)
+
+## Keep winding around bends while the same direction is held. A short stray step
+## at the corner can also be wound in by aiming down the preceding segment.
+func winding(at: Vector2, direction: Vector2) -> bool:
+	if direction.is_zero_approx() or not blocks or not ends_at(at):
+		_held = Vector2.ZERO
+		return false
+	if direction == _held:
+		return true
+	_held = Vector2.ZERO
+	var left := margin
+	for i in range(points.size() - 1, 0, -1):
+		if not points[i - 1].is_finite():
+			break
+		if points[i].direction_to(points[i - 1]).dot(direction.normalized()) > 0.92:
+			_held = direction
+			return true
+		left -= points[i].distance_to(points[i - 1])
+		if left < 0.0:
+			break
+	return false
+
+func ends_at(at: Vector2) -> bool:
+	return has_line() and at.is_equal_approx(points.back())
+
+func has_line() -> bool:
+	return points.size() >= 2 and points[-2].is_finite()
+
+func back(at: Vector2, length: float) -> Vector2:
+	if not has_line():
+		return at
+	return at.move_toward(points[-2], length)
+
+## Called after the terrain test, in steps no longer than one pixel.
+func walk(at: Vector2, next: Vector2, winding_back := false) -> Vector2:
+	if points.is_empty() or not at.is_equal_approx(points.back()):
+		# A jump or respawn starts a separate stroke, never a connecting line.
+		if not points.is_empty():
+			_append(Vector2.INF)
+		_append(at)
+	var step := next - at
+	if winding_back:
+		if next.is_equal_approx(points[-2]):
+			points.pop_back()
+			next = points.back()
+		else:
+			points[-1] = next
+		distance = maxf(0.0, distance - at.distance_to(next))
+		while not knots.is_empty() and knots[-1].distance > distance + 0.001:
+			untied.emit(knots.pop_back().pickup)
+		queue_redraw()
+		return next
+	if blocks and _crosses(next):
+		return at
+	distance += step.length()
+	# Keep both ends of stairs, so a straight walk can change slope on screen.
+	var edge := ground != null and ground.cell_at(at) != ground.cell_at(next)
+	if not edge and has_line() and (not _short or _times[-1] == _time) and points[-2].direction_to(at).dot(step.normalized()) > 0.9999:
+		points[-1] = next
+	else:
+		_append(next)
+	queue_redraw()
+	return next
+
+func _append(point: Vector2) -> void:
+	points.append(point)
+	if _short:
+		_times.append(_time)
+
+func _crosses(next: Vector2) -> bool:
+	var skip := body
+	var reach := (body + thickness) * 0.5
+	for i in range(points.size() - 1, 0, -1):
+		var a := points[i]
+		var b := points[i - 1]
+		if not a.is_finite() or not b.is_finite():
+			skip = 0.0
+			continue
+		var length := a.distance_to(b)
+		if skip >= length:
+			# A sharp turn needs a body width on each arm of the bend.
+			if i != points.size() - 1:
+				skip -= length
+			continue
+		a = a.move_toward(b, skip)
+		skip = 0.0
+		var nearest := Geometry2D.get_closest_point_to_segment(next, a, b)
+		if nearest.distance_squared_to(next) > reach * reach:
+			continue
+		# A restart on an old stroke must still allow walking away from it.
+		if nearest.distance_squared_to(next) > Geometry2D.get_closest_point_to_segment(points.back(), a, b).distance_squared_to(points.back()):
+			continue
+		_contact = nearest
+		_along = points[i].direction_to(b)
+		_flash = 0.28
+		queue_redraw()
+		return true
+	return false
+
+func shine(seconds: float) -> void:
+	var sweep := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	sweep.tween_method(func(value: float) -> void:
+		_light = value
+		queue_redraw()
+	, -body, distance + body, seconds)
+
+func _process(delta: float) -> void:
+	if _flash > 0.0:
+		_flash -= delta
+		queue_redraw()
+
+	if not _short:
+		return
+	_time += delta
+	while not _times.is_empty() and _times[0] <= _time - LIFETIME:
+		_times.pop_front()
+		var first := points.pop_front() as Vector2
+		if first.is_finite() and not points.is_empty() and points[0].is_finite():
+			_expired += first.distance_to(points[0])
+			distance -= first.distance_to(points[0])
+		queue_redraw()
+	while not knots.is_empty() and knots[0].time <= _time - LIFETIME:
+		knots.pop_front()
+		queue_redraw()
+
+func tie(pickup: Dictionary) -> void:
+	if not has_line() or not (blocks or show_knots):
+		return
+	var sprite := pickup.get("sprite", pickup.node) as Sprite2D
+	knots.append({"time": _time, "pickup": pickup, "at": points.back(), "distance": distance, "texture": sprite.texture if sprite else null})
+	queue_redraw()
+
+## A raised tile is sorted with actors and props. Put its strokes directly
+## above that tile, in room coordinates, so the next cliff can still cover them.
+func _canvas(at: Vector2) -> RID:
+	if ground == null:
+		return get_canvas_item()
+	var cell := ground.cell_at(at)
+	if not ground._pieces_by_cell.has(cell):
+		return get_canvas_item()
+	if not _overlays.has(cell):
+		var piece: Node2D = ground._pieces_by_cell[cell].back()
+		var canvas := RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(canvas, piece.get_canvas_item())
+		RenderingServer.canvas_item_set_transform(canvas, Transform2D(0.0, -piece.position))
+		_overlays[cell] = canvas
+	return _overlays[cell]
+
+func _exit_tree() -> void:
+	for canvas: RID in _overlays.values():
+		RenderingServer.free_rid(canvas)
+	_overlays.clear()
+
+func _project(at: Vector2) -> Vector2:
+	return (at - Vector2(0, ground.height_at(at))).round() if ground != null else at.round()
+
+func _picture(texture: Texture2D, at: Vector2, scale: float) -> void:
+	var size := (texture.get_size() * scale).round().max(Vector2.ONE)
+	texture.draw_rect(_canvas(at), Rect2((_project(at) - size * 0.5).round(), size), false)
+
+func _draw() -> void:
+	for canvas: RID in _overlays.values():
+		RenderingServer.canvas_item_clear(canvas)
+	if points.size() < 2:
+		return
+	var offset := Vector2.ONE * (0.5 if thickness % 2 else 0.0)
+	var line := PackedVector2Array()
+	var canvas := get_canvas_item()
+	for i in range(1, points.size()):
+		var a := points[i - 1]
+		var b := points[i]
+		var connected := a.is_finite() and b.is_finite()
+		var target := _canvas((a + b) * 0.5) if connected else canvas
+		if not connected or target != canvas:
+			if line.size() > 1:
+				RenderingServer.canvas_item_add_polyline(canvas, line, PackedColorArray([ink]), thickness)
+			line.clear()
+			canvas = target
+		if not connected:
+			continue
+		if line.is_empty():
+			line.append(_project(a) + offset)
+		line.append(_project(b) + offset)
+	if line.size() > 1:
+		RenderingServer.canvas_item_add_polyline(canvas, line, PackedColorArray([ink]), thickness)
+	if _light >= 0.0 or _stamp != null:
+		var passed := 0.0
+		var stamp_at := _spacing - fmod(_expired, _spacing)
+		for i in range(1, points.size()):
+			var a := points[i - 1]
+			var b := points[i]
+			if not a.is_finite() or not b.is_finite():
+				continue
+			var end := passed + a.distance_to(b)
+			while _stamp != null and stamp_at <= end:
+				_picture(_stamp, a.move_toward(b, stamp_at - passed), _spacing * 0.65 / maxf(_stamp.get_width(), _stamp.get_height()))
+				stamp_at += _spacing
+			if _light >= 0.0 and _light + body >= passed and _light - body <= end:
+				var start := a.move_toward(b, maxf(0.0, _light - body - passed))
+				var stop := b.move_toward(a, maxf(0.0, end - _light - body))
+				RenderingServer.canvas_item_add_line(_canvas((a + b) * 0.5), _project(start), _project(stop), Color.WHITE, thickness + 3)
+			passed = end
+	if _flash > 0.0:
+		var bright := Color(1, 1, 1, minf(1.0, _flash * 6.0))
+		var span := _along * body * 0.55
+		RenderingServer.canvas_item_add_line(_canvas(_contact), _project(_contact - span), _project(_contact + span), bright, thickness + 3)
+	if not show_knots:
+		return
+	for knot in knots:
+		var texture: Texture2D = knot.texture
+		if texture != null:
+			_picture(texture, knot.at, minf(0.65, 12.0 / maxf(texture.get_width(), texture.get_height())))

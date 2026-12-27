@@ -25,6 +25,7 @@ import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import { CutSounds } from './CutSounds'
 import { useCutSounds } from './useCutSounds'
 import { drawTreads, noTreads, tread } from './footprints'
+import { drawFootpath, FootpathPanel, usePathStamp, type Step } from './Footpath'
 import { JumpTry } from './JumpTry'
 import { SideTry } from './SideTry'
 import { TrailTry } from './TrailTry'
@@ -183,7 +184,9 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const running = useRef<Running | null>(null)
   const [runs, setRuns] = useState(false)
   const [nearOpen, setNearOpen] = useState(false)
-  useEffect(() => setNearOpen(false), [character.name, hero])
+  const [pathOpen, setPathOpen] = useState(false)
+  const steps = useRef<Step[]>([])
+  useEffect(() => { setNearOpen(false); setPathOpen(false); steps.current = [] }, [character.name, hero])
   const standin = character.name === STANDIN_HERO
   const [jumps, setJumps] = useState(standin)
   const [trails, setTrails] = useState(false)
@@ -207,6 +210,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const preview = useRef<{ art: Art | null; state: CharacterState | null; ms: number; length: number } | null>(null)
 
   const settings = draft ?? save.settings
+  const stamp = usePathStamp(plays?.effects, settings.footpath?.effect)
   const parts = (!hero && settings.parts) || NO_PARTS
   const handArts = useHandArts(gameId, parts.map((part) => part.character))
   const weaponOf = (name: string | undefined): Weapon | undefined => weapons.all.find(({ item }) => item.name === name)
@@ -319,7 +323,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       const run = running.current, reach = Math.max(cell / 2, Math.min(RUN_CELLS * cell, Math.abs(theirs.x - mine.home) - cell))
       const turn = Math.max(standHalf / zoom, EDGE), [low, high] = hero ? [turn, at.width - turn] : [mine.home - reach, mine.home + reach]
       if (hero && (dx || asked.current.jump || asked.current.skill)) awakeUntil.current = clock.now + 6000
-      if (hero) at.awake = clock.now < awakeUntil.current
+      if (hero) at.awake = !pathOpen && clock.now < awakeUntil.current
       at.still = node.querySelector('.cs-handle:hover, .cs-handle:focus-visible, .cs-band:hover') !== null
       clock.rest += dt
       while (clock.rest >= 1) {
@@ -352,10 +356,11 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     const rise = hero ? Math.max(0, Math.min(-mine.y * zoom, (compact ? 144 : 158) - (floor + (mine.y - art.tall) * zoom))) : 0
     const layout: StageLayout = { width: size.width, height: size.height, floor: Math.round(floor + rise), zoom }
     drawGround(ctx, layout, cell, camera, room, mine.home)
-    if (!showing && !fitting) drawTreads(ctx, treads.current, layout, camera, clock.now)
+    if (hero) drawFootpath(ctx, steps.current, settings.footpath, layout, mine.x, side && mine.y < 0, clock.now, cell, stamp)
+    if (!settings.footpath?.enabled && !showing && !fitting) drawTreads(ctx, treads.current, layout, camera, clock.now)
     const facing = pictureOf(theirs, otherArt, otherPictures, clock.now, clock.theirs, side), theirWeapon = weaponOf(opponent?.settings.weapon)
     const theirHand = theirWeapon && handsOf(otherArt.view, facing.art.motion.name, theirWeapon)[facing.frame]
-    drawBody(ctx, theirs, otherArt, facing, layout, camera, theirWeapon && { weapon: theirWeapon, hand: theirHand, alpha: 1 })
+    if (!pathOpen) drawBody(ctx, theirs, otherArt, facing, layout, camera, theirWeapon && { weapon: theirWeapon, hand: theirHand, alpha: 1 })
     let shown = pictureOf(mine, art, pictures, clock.now, clock.mine, side)
     if (showing) {
       const { art: motion, state, ms } = showing
@@ -836,6 +841,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (picked && key && hero) { event.preventDefault(); if (!event.repeat) pickKey(key); return }
     if (event.code === 'Escape') {
       closePop()
+      if (pathOpen) { setPathOpen(false); return }
       if (fitting) { setFitting(null); return }
       if (cutting) { cuts.open(null); return }
       // Let go of a value, so the arrow keys walk again.
@@ -934,6 +940,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const problem = save.problem || notice || skillsProblem
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
     '--half': `${standHalf}px`, '--fit-row': `${fit === null ? 0 : FIT_ROW}px` }
+  const leavesPath = hero && settings.footpath?.enabled
   const dodges = hero && settings.nearMiss?.enabled === true
   const touches = !hero && side && settings.touch === true
   const follows = !hero && roomView !== null && settings.trail?.enabled === true
@@ -996,7 +1003,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {follows && character.trail && (!trailing || parts.length > 0) && <div className="cs-notice" role="status">
       <span>{[!trailing && `이 무대는 기본 동작을 보여 줍니다. 게임에서는 ${PARTS_SAID[character.trail.kind]} 그림으로 ${character.trail.kind === 'walk' ? '발을 디디며 걷고, 몸통만' : '지나온 길을 따라가고, 머리만'} 맞습니다.`, parts.length > 0 && handsTurn(character.trail.kind, roomView)].filter(Boolean).join(' ')}</span>
       {!trailing && <Button onClick={openTrail}>이동 미리보기 열기</Button>}</div>}
-    {(parts.length > 0 || cuts.any || touches || dodges || follows) && <PlayAddonUpdate gameId={gameId} features={[...follows ? [roomView !== 'top-down' ? 'trailViews' as const : character.trail?.kind === 'walk' ? 'walk' as const : 'trail' as const] : [], ...parts.length > 0 ? ['bossHands' as const] : [], ...dodges ? ['nearMiss' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
+    {(parts.length > 0 || cuts.any || touches || dodges || leavesPath || follows) && <PlayAddonUpdate gameId={gameId} features={[...follows ? [roomView !== 'top-down' ? 'trailViews' as const : character.trail?.kind === 'walk' ? 'walk' as const : 'trail' as const] : [], ...parts.length > 0 ? ['bossHands' as const] : [], ...leavesPath ? ['footpath' as const] : [], ...dodges ? ['nearMiss' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
     <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} data-near={near || undefined} data-jumping={trying || undefined} data-trailing={!!trailing || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {
@@ -1041,10 +1048,13 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         })}</div>}
       {placed && art && save.game && <>
         {!fitting && !trailing && <Button className="cs-run" icon={<Icon name={runs ? 'pause' : 'play'} />} onClick={() => { setNearOpen(false); setRunning(!runs) }}>{runs ? '멈추기' : '달려 보기'}</Button>}
-        {!fitting && hero && side && <Button className="cs-run cs-try" pressed={trying} onClick={() => { closePop(); cuts.open(null); preview.current = null; asked.current = { jump: false, skill: null }; setNearOpen(false); setJumps(!jumps) }}>뛰어 보기</Button>}
+        {!fitting && hero && side && <Button className="cs-run cs-try" pressed={trying} onClick={() => { closePop(); cuts.open(null); preview.current = null; asked.current = { jump: false, skill: null }; setPathOpen(false); setNearOpen(false); setJumps(!jumps) }}>뛰어 보기</Button>}
         {!fitting && !trying && hero && <Button className="cs-run cs-near-button" pressed={near} onClick={() => {
-          closePop(); cuts.open(null); setRunning(false); preview.current = null; setNearOpen(!nearOpen)
+          closePop(); cuts.open(null); setRunning(false); preview.current = null; setPathOpen(false); setNearOpen(!nearOpen)
         }}>아슬아슬하게 피하기</Button>}
+        {!fitting && !trying && !near && hero && <Button className="cs-run cs-path-button" pressed={pathOpen} onClick={() => {
+          closePop(); cuts.open(null); preview.current = null; setPathOpen(!pathOpen)
+        }}>지나온 길</Button>}
         {near && <NearMissTry gameId={gameId} size={size} cell={cell} art={art} other={otherArt} effects={plays?.effects ?? []}
           sounds={cuts.sounds} value={settings.nearMiss} change={(nearMiss) => save.commit((current) => ({ ...current, nearMiss }))} />}
         {!fitting && !hero && roomView && character.trail && <Button className="cs-run cs-try" pressed={!!trailing} onClick={openTrail}>이동 미리보기</Button>}
@@ -1053,7 +1063,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         {trailing && roomView !== 'side' && trailing.kind === 'snake' && <TrailTry size={size} cell={cell} quarter={roomView === 'quarter'} trail={trailing} scale={art.scale} speed={stats.speed} settings={settings} road={road} onRoad={setRoad} onTurn={turnTrail} commit={save.commit} pull={pull} say={setSaid} />}
         {jumpTry}
         {(cutting || cuts.any) && <Button className="cs-sound-on" aria-pressed={cuts.on} onClick={() => cuts.setOn(!cuts.on)}>{cuts.on ? '소리 켜짐' : '소리 꺼짐'}</Button>}
-        <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
+        <button type="button" className="cs-other" hidden={pathOpen} aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
           onPointerDown={(event) => {
             const body = world.current && (hero ? world.current.enemy : world.current.hero)
             if (!body) return
@@ -1192,7 +1202,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
               <button type="button" onClick={() => changeCut(null)}>이 컷은 빈손</button></div>
           </> : <span>손이 있는 곳을 누르세요</span>}
           <Button onClick={() => setFitting(null)}>맞춤 끝</Button></div>
-      </div> : trying || near || trailing ? null : hero ? <div className="cs-keys">
+      </div> : trying || near || trailing ? null : hero && pathOpen ? <FootpathPanel value={settings.footpath} effects={plays?.effects ?? []} close={() => setPathOpen(false)}
+        change={footpath => save.commit(current => ({ ...current, footpath }))} /> : hero ? <div className="cs-keys">
         <div className="cs-skills"><span>{settings.auto ? `저절로 · ${skillOf(settings.auto)?.name ?? '없는 스킬'}` : '스킬'}</span>
           <div>{settings.auto && skillPiece(settings.auto, 'cs-mini', { miss: () => save.commit((current) => rules.takeOff(current, plainKeys, settings.auto ?? '')) })}{free.map(({ id }) => skillPiece(id, 'cs-mini'))}{newPiece}</div></div>
         {[KEY_ROWS, [Object.keys(MOUSE_KEYS) as SkillKey[]]].map((rows, board) => <div key={board} className={board ? 'cs-board cs-mouse' : 'cs-board'} role="group" aria-label={board ? '마우스' : '키보드'}>{board > 0 && <small>마우스</small>}{rows.map((row, index) => <div key={index}>{row.map((key) => {
