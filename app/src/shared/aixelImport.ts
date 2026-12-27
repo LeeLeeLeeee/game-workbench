@@ -610,7 +610,7 @@ export interface AixelGameProfile {
   /** The game screen's height in pixels from project.godot; absent when the game does not set it. */
   screenHeight?: number
   /** PNG paths relative to the profile file's folder. */
-  characters: { name: string; file: string }[]
+  characters: { name: string; file: string; player?: boolean; gameScale?: number }[]
   items: { name: string; file: string; grip: { x: number; y: number } }[]
 }
 

@@ -22,7 +22,7 @@ const MAX_REFERENCES = 8
 const safeName = (name: string): string => name.replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 60) || 'asset'
 
 /** `folder` is the registered folder name: two assets with the same display name still get their own picture. */
-interface Reference { name: string; folder: string; source: string; grip?: { x: number; y: number } }
+interface Reference { name: string; folder: string; source: string; player?: boolean; gameScale?: number; grip?: { x: number; y: number } }
 
 function references(gamePath: string, settings: GameSettings): { characters: Reference[]; items: Reference[] } {
   const characters: Reference[] = []
@@ -39,8 +39,8 @@ function references(gamePath: string, settings: GameSettings): { characters: Ref
     const dir = join(root, name)
     const info = readAssetInfo(dir)
     const label = info.displayName ?? name
-    if ((info.kind ?? 'character') === 'character' && characters.length < MAX_REFERENCES && existsSync(join(dir, '기준그림.png'))) {
-      characters.push({ name: label, folder: name, source: join(dir, '기준그림.png') })
+    if ((info.kind ?? 'character') === 'character' && existsSync(join(dir, '기준그림.png'))) {
+      characters.push({ name: label, folder: name, source: join(dir, '기준그림.png'), player: info.role === 'player', gameScale: info.gameScale })
     }
     if (info.kind !== 'item' || items.length >= MAX_REFERENCES || !existsSync(join(dir, `${name}.png`))) continue
     let grip: unknown
@@ -49,7 +49,9 @@ function references(gamePath: string, settings: GameSettings): { characters: Ref
       : isRecord(grip) && Number.isInteger(grip.x) && Number.isInteger(grip.y) ? { x: grip.x as number, y: grip.y as number } : null
     if (point) items.push({ name: label, folder: name, source: join(dir, `${name}.png`), grip: point })
   }
-  return { characters, items }
+  // A player can follow the first eight enemies in folder order.
+  if (characters.length > MAX_REFERENCES) characters.sort((a, b) => Number(!!b.player) - Number(!!a.player))
+  return { characters: characters.slice(0, MAX_REFERENCES), items }
 }
 
 /**
@@ -82,7 +84,10 @@ export function buildProfile(gamePath: string, gameId: string, settings = readSe
       ...(settings.aixelStyle !== undefined ? { styleRef: settings.aixelStyle && { styleId: settings.aixelStyle.styleId, version: settings.aixelStyle.version } } : {}),
       // The same 사람 기준 키 the game settings show (aixel used its own 48px when this was null).
       referenceHeight: gameReferenceHeight(make),
-      characters: refs.characters.map((ref) => ({ name: ref.name, file: place('characters', ref) })),
+      characters: refs.characters.map((ref) => ({
+        name: ref.name, file: place('characters', ref), ...(ref.player && { player: true }),
+        ...(ref.gameScale && ref.gameScale !== 1 && { gameScale: ref.gameScale })
+      })),
       items: refs.items.map((ref) => ({ name: ref.name, file: place('items', ref), grip: ref.grip ?? { x: 0, y: 0 } }))
     }
   }

@@ -217,6 +217,19 @@ describe('migration lock', () => {
 })
 
 describe('writeProfile', () => {
+  it('W278: keeps the player and game scale even after eight enemy folders', () => {
+    for (const folder of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'tol']) {
+      const dir = join(game, 'assets/characters', folder)
+      json(join(dir, 'asset.json'), { version: 1, kind: 'character', role: folder === 'tol' ? 'player' : 'enemy', gameScale: 1.5, motions: {} })
+      writeFileSync(join(dir, '기준그림.png'), png())
+    }
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    const profile = JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8'))
+    expect(profile.characters).toHaveLength(8)
+    expect(profile.characters[0]).toEqual({ name: 'tol', file: 'g/v1/characters/tol.png', player: true, gameScale: 1.5 })
+    expect(profile.characters[1]).toEqual({ name: 'a', file: 'g/v1/characters/a.png', gameScale: 1.5 })
+  })
+
   it('W63a: hands on the 사람 기준 키 the game settings show, not the registered characters\' heights', () => {
     for (const [folder, height] of [['small', 24], ['mid', 46], ['tall', 50]] as const) {
       const dir = join(game, 'assets/characters', folder)
