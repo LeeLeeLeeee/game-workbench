@@ -22,6 +22,16 @@ export function mapFinishCheck(game: string, char: string): { reason?: string; w
   }
 }
 
+export function registerFinishedMake(game: string, char: string, approval?: string, metadata?: AssetRegistrationMetadata): MakerRegistrationResult {
+  let recordOnly = false
+  const registered = registerMake(game, char, { approval, metadata, beforeWrite: state => { recordOnly = state === 'migrate' } })
+  if (!registered.ok || recordOnly || readSpec(game, char)?.kind !== 'map') return registered
+  const problem = writeRegisteredRoomScene(game, char, playAddonDir(dirname(app.getAppPath())))
+  if (!problem) return registered
+  const notice = `게임에 넣었지만 출입구로 들어갈 장면을 만들지 못했습니다. ${problem}`
+  return { ...registered, notice: [registered.notice, notice].filter(Boolean).join(' ') }
+}
+
 /**
  * 확정하고 게임에 넣기: the last confirm needs no agent session. The repository's own `status.py prepare` records it
  * (as an agent would), then the asset is registered like 게임에 넣기.
@@ -41,15 +51,8 @@ export async function finishMake(gameId: string, char: string, metadata?: AssetR
     const detail = pythonToolProblem(prepared.stderr.trim().split('\n').at(-1) ?? '', prepared.failed.message)
     return { ok: false, message: `제작 기록을 정리하지 못해 게임에 넣지 않았습니다: ${detail}` }
   }
-  const registered = registerMake(game, char, { metadata })
-  if (registered.ok) {
-    if (readSpec(game, char)?.kind !== 'map') return registered
-    const sceneProblem = writeRegisteredRoomScene(game, char, playAddonDir(repo))
-    if (!sceneProblem) return registered
-    const notice = `게임에 넣었지만 출구로 들어갈 장면을 만들지 못했습니다. ${sceneProblem}`
-    return { ...registered, notice: registered.notice ? `${registered.notice} ${notice}` : notice }
-  }
-  if (registered.nextAction || registered.addonOutdated) return registered
+  const registered = registerFinishedMake(game, char, undefined, metadata)
+  if (registered.ok || registered.nextAction || registered.addonOutdated) return registered
   let stop = ''
   try { stop = String((JSON.parse(prepared.stdout) as { stop?: unknown }).stop ?? '') } catch { stop = prepared.stderr.trim().split('\n').at(-1) ?? '' }
   return { ...registered, message: stop && !stop.includes('모두') ? `${registered.message} (${stop})` : registered.message }

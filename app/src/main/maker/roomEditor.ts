@@ -48,7 +48,7 @@ import { captureRoomMaterialRevisions, installedRoomMaterialChanges, roomMateria
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { readRoomWalls, roomResources } from './roomResources'
-import { previewScripts, refreshInstalledRoomRuntime, restorePublishedRoomRuntime, runtimeForRoomPublication, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
+import { previewScripts, refreshInstalledRoomRuntime, restorePublishedRoomRuntime, runtimeForRoomPublication, runtimePathRecord, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { gameClearColor, roomViewport } from './projectScreen'
 import { equal, mergeRoomDraft } from './roomDraftMerge'
@@ -477,6 +477,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const renderSettings = settings.view === 'quarter' && floorThickness ? { ...settings, floorThickness } : settings
   const floor = quarterFloor(renderSettings, placement, placement.tilesets.flatMap(({ name, upper, lower }) =>
     resources.tiles[name] ? [{ ...resources.tiles[name], upper, lower }] : []))
+  const sceneDiffers = isRecord(inGame) && inGame.version !== 1 && !matchesInstalledScene(game, files, inGame, configured)
   const savedVersions = roomVersions(game, name, settings)
   const installed = inGame === undefined || savedVersions.inGame !== undefined
     ? null : readRoomMapOutput(inGame, configured, legacyExitCells)
@@ -493,14 +494,14 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       tilesets: [...settings.tilesets, ...Object.keys(resources.tiles).filter((name) => makerNames.has(name))],
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
     }, { ...placement, unusedTilesets: undefined, unusedWallSets: undefined })),
-    inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
+    inGame: !sceneDiffers && isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
       isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor),
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
     ...(installed && { unnumberedInstalledTerrain: installed.version === 1 ? {}
       : { terrainOrder: installed.terrainOrder, tilesets: installed.tilesets } }),
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
-      : undefined,
+      : sceneDiffers ? '게임의 방 배치와 실행 장면이 다릅니다. 게임에 다시 넣으세요.' : undefined,
     tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, effects: resources.effects, wallSets: resources.wallSets,
     pictures: withVersionPictures(game, files, placement, pictures, savedVersions.latest),
     ...(placement.pictures?.length ? { pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
@@ -2382,6 +2383,29 @@ function installedSideScene(game: string, name: string): string {
   return resolveInside(game, join('generated/rooms', name, 'published.tscn'))
 }
 
+function publishedRoomRoot(source: string): string {
+  const root = source.match(/^\[node [^\r\n]*\](?:\r?\n(?!\[)[^\r\n]*)*/m)?.[0]
+  if (!root || !/^map_json = .+$/m.test(root) || !/^map_folder = .+$/m.test(root)) {
+    throw new Error('published.tscn의 방 설정을 찾을 수 없어 기존 장면을 보존했습니다.')
+  }
+  return root
+}
+
+function matchesInstalledScene(game: string, files: RoomFiles, raw: Record<string, unknown>, settings: MapSettings): boolean {
+  try {
+    const scene = installedSideScene(game, files.name)
+    // Old rooms from before exit scenes had neither a scene nor a runtime record.
+    if (!existsSync(scene)) return !existsSync(runtimePathRecord(game, files.name))
+    const source = publishedRoomRoot(readFileSync(scene, 'utf8'))
+    const embedded = source.match(/^map_json = (.+)$/m)?.[1]
+    if (!embedded || source.match(/^map_folder = (.+)$/m)?.[1] !== JSON.stringify(`res://${files.registered}`)) return false
+    const data: unknown = JSON.parse(JSON.parse(embedded))
+    if (!isRecord(data) || data.roomId !== files.name) return false
+    const { roomId, actorAssets, itemAssets, assetRoot, ...map } = data
+    return isDeepStrictEqual(map, readMapOutput(raw, roomMapSettings(settings, raw)))
+  } catch { return false }
+}
+
 function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string, knownActors?: RoomSnapshot['actors']) {
   const raw = readJsonOptional(files.inGame('map.json'))
   if (!isRecord(raw) || raw.version === 1) return
@@ -2394,8 +2418,18 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   const data = { ...map, roomId: files.name, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
   const scene = installedSideScene(game, files.name)
-  const runtime = runtimeForRoomPublication(game, files.name, existsSync(scene) ? readFileSync(scene, 'utf8') : undefined)
+  const folder = JSON.stringify(`res://${files.registered}`)
+  const json = JSON.stringify(JSON.stringify(data))
+  restorePublishedRoomRuntime(game, files.name, scripts)
+  const existing = existsSync(scene) ? readFileSync(scene, 'utf8') : undefined
+  const runtime = runtimeForRoomPublication(game, files.name, existing)
   writeInstalledRoomRuntime(game, scripts, runtime)
+  if (existing !== undefined) {
+    const root = publishedRoomRoot(existing)
+    const updated = root.replace(/^map_folder = .+$/m, () => `map_folder = ${folder}`)
+      .replace(/^map_json = .+$/m, () => `map_json = ${json}`)
+    return writeGeneratedFile(scene, existing.replace(root, () => updated))
+  }
   writeGeneratedFile(scene, `[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://${runtime}/room_preview.gd" id="1"]
@@ -2403,8 +2437,8 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
 [node name="Room" type="Node2D"]
 ; Set Game Content to a separate scene for world nodes inside the game SubViewport.
 script = ExtResource("1")
-map_folder = ${JSON.stringify(`res://${files.registered}`)}
-map_json = ${JSON.stringify(JSON.stringify(data))}
+map_folder = ${folder}
+map_json = ${json}
 `)
 }
 

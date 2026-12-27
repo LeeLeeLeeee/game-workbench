@@ -1936,6 +1936,23 @@ it('recovers and registers key doors and items with a locked-only picture', () =
   })
 })
 
+it('detects an outdated, broken or missing published scene even when the installed map matches', () => {
+  const { name } = publishExitPictureRoom()
+  const scene = join(game, 'generated/rooms', name, 'published.tscn')
+  const current = readFileSync(scene, 'utf8') + '\n[node name="Lamp" type="Node2D" parent="."]\nposition = Vector2(11, 3)\n'
+  expect(openRoom(game, name).inGame).toBe(true)
+  writeFileSync(scene, current.replace('gray_door_open', 'old_door'))
+  const stale = openRoom(game, name)
+  expect(stale.inGame).toBe(false)
+  expect(stale.legacyGameDifference).toContain('장면')
+  expect(publishRoom(game, name, stale.revision, undefined, undefined, addonScripts)).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(readFileSync(scene, 'utf8')).toBe(current)
+  writeFileSync(scene, current.replace(/^map_json = .+$/m, 'map_json = "broken"'))
+  expect(openRoom(game, name).inGame).toBe(false)
+  rmSync(scene)
+  expect(openRoom(game, name).inGame).toBe(false)
+})
+
 it('publishes a new room with scripts outside the old Workbench runtime', () => {
   const { name } = publishExitPictureRoom()
   const scene = readFileSync(join(game, 'generated/rooms', name, 'published.tscn'), 'utf8')
@@ -1957,7 +1974,7 @@ it.each(['opening the room', 'trying a version', 'republishing'])('restores the 
   const legacy = 'generated/rooms/_runtime'
   const original = readFileSync(scene, 'utf8')
   const customNode = '\n[node name="CustomMarker" type="Marker2D" parent="."]\nposition = Vector2(12, 20)\n'
-  const edited = operation === 'republishing' ? original : original + customNode
+  const edited = original + customNode
   writeFileSync(scene, edited.replace(dedicated, legacy))
   if (operation === 'opening the room') {
     expect(viewRoom(game, name, undefined, undefined, undefined, undefined, false, addonScripts)).toHaveProperty('placement')

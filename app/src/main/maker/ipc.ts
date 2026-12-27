@@ -12,7 +12,7 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { execFile } from 'node:child_process'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { refreshMakerWatch } from '../watch'
-import { finishMake, mapFinishCheck } from './finish'
+import { finishMake, mapFinishCheck, registerFinishedMake } from './finish'
 import { pythonToolProblem, toolEnv } from '../agents/executable'
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerActionResult } from '../../shared/types'
@@ -41,7 +41,7 @@ import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
 import { saveRegistrationSettings, withRegistrationLock } from '../assets/registrationTransaction'
 import { registeredAssetIds, registeredCharacterScales } from '../assets/scan'
-import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
+import { registrationChoiceImages, registrationPreview, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
   confirmGate,
@@ -163,7 +163,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
   handleMakeWrite('makerRegister', (gameId, char, approval, metadata) => {
-    const result = registerMake(getGame(gameId).path, char, { approval, metadata })
+    const result = registerFinishedMake(getGame(gameId).path, char, approval, metadata)
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   }, false)
