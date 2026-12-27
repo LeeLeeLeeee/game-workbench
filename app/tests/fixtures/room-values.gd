@@ -325,6 +325,15 @@ func _safe_here() -> bool:
 	var cell: Vector2i = scene.links._foot_cell(scene.player)
 	return scene.room.pass_at(cell) == "walk" and not scene.room.hazard_at(cell)
 
+func _place() -> Dictionary:
+	var result := {}
+	for name: String in ["side-door", "top-door", "side-edge", "cleared"]:
+		if name == "cleared":
+			set_meta(&"workbench_room_arrival", {"path": "res://place-cleared/room.tscn", "exit": "outer"})
+		await _open("place-" + name)
+		result[name] = [scene.player.position.x, scene.player.position.y]
+	return result
+
 func _fire() -> Dictionary:
 	var result := {}
 	for view: String in ["side", "top-down", "quarter", "raised"]:

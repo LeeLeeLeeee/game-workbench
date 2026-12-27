@@ -271,3 +271,16 @@ it('W281: a blocked fire revives beside it, with safe starts, entrances and haza
     })
   }
 })
+
+it('W281: a start that has to move goes into the room, no farther than it needs, and an emptied room keeps the door', () => {
+  const pass = [...Array<string>(9).fill('.#' + '.'.repeat(18)), '#'.repeat(20)]
+  pass[8] = '.'.repeat(20)
+  const hero = (at: number[]) => ({ asset: 'hero', at, tag: 'player', scale: 1, order: 0 })
+  const foe = { asset: 'hero', at: [280, 144], tag: 'enemy', scale: 1, order: 1 }
+  const gate = { id: 'gate', cell: [1, 8], opens: 'enemy-clear' }
+  room('place-side-door', { pass, exits: [gate], actors: [hero([24, 144]), foe] })
+  room('place-top-door', { pass, view: 'top-down', exits: [gate], actors: [hero([24, 136]), foe] })
+  room('place-side-edge', { pass: [...pass.slice(0, 8), '.#' + '.'.repeat(18), pass[9]], actors: [hero([35, 144])] })
+  room('place-cleared', { exits: [{ ...gate, id: 'outer', cell: [0, 8] }, gate], actors: [hero([200, 144])] })
+  expect(run('place')).toEqual({ 'side-door': [40, 144], 'top-door': [40, 136], 'side-edge': [36, 144], cleared: [8, 144] })
+})

@@ -537,6 +537,20 @@ func _show_exit_text(text: String) -> void:
 	if _label.get_parent() is VBoxContainer:
 		_label.visible = not text.is_empty()
 
+## Opens the doors that wait for the enemies once none is left. Returns how many are left.
+func open_cleared() -> int:
+	var enemies := get_tree().get_node_count_in_group(ENEMY)
+	if "spawns" in _host:
+		enemies += _host.spawns.left()
+	if enemies > 0:
+		_had_enemies = true
+	else:
+		for id: String in _closed.keys():
+			if _closed[id] == "enemy-clear" and open_exit(id) and _had_enemies:
+				_open_notice_left = OPEN_NOTICE_SECONDS
+		_had_enemies = false
+	return enemies
+
 func _process(delta: float) -> void:
 	if _hero_down():
 		_show_exit_text("")
@@ -549,16 +563,7 @@ func _process(delta: float) -> void:
 		return
 	_fit_key_notice()
 	_open_notice_left = maxf(0.0, _open_notice_left - delta)
-	var enemies := get_tree().get_node_count_in_group(ENEMY)
-	if "spawns" in _host:
-		enemies += _host.spawns.left()
-	if enemies > 0:
-		_had_enemies = true
-	else:
-		for id: String in _closed.keys():
-			if _closed[id] == "enemy-clear" and open_exit(id) and _had_enemies:
-				_open_notice_left = OPEN_NOTICE_SECONDS
-		_had_enemies = false
+	var enemies := open_cleared()
 	var mover := _player()
 	if not is_instance_valid(mover):
 		return

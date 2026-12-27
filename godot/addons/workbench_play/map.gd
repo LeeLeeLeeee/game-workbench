@@ -752,16 +752,24 @@ func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
 		return at
 	if _clear_at(fallback):
 		return fallback
+	var own := cell_at(at - Vector2(0, 0.001))
+	if view == "side" and _standing_cell(own): # Only a shoulder is in a wall: as far aside as the body needs.
+		var feet := _feet(own)
+		var slack := (1.0 - SIDE_BOX.x) * tile_size / 2.0
+		return Vector2(clampf(at.x, feet.x - slack, feet.x + slack), feet.y)
 	var best := at
-	var nearest := INF
+	# On a closed door a tie goes to the side toward the middle of the room.
+	var door := _blocked_exits.has(own)
+	var nearest := Vector2(INF, INF)
 	for y in size.y:
 		for x in size.x:
 			var cell := Vector2i(x, y)
 			if not _standing_cell(cell):
 				continue
 			var spot := _feet(cell)
-			if spot.distance_squared_to(at) < nearest:
-				nearest = spot.distance_squared_to(at)
+			var away := Vector2(spot.distance_squared_to(at), cell_distance_squared(cell_center(size / 2), cell) if door else 0.0)
+			if away < nearest:
+				nearest = away
 				best = spot
 	return best
 

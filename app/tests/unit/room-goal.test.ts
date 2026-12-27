@@ -301,5 +301,7 @@ it('counts the side fire above its floor and never suggests a gap', () => {
   expect(blockedCampfire(map, null)?.near).toEqual([3, 1])
   expect(blockedCampfire({ ...map, rest: [56, 32] }, null)).toBeNull()
   expect(blockedCampfire({ ...map, rest: [49, 32] }, null)?.reason).toBe('막힘')
+  const door = room({ rest: [50, 32], pass: ['.....', '.....', '#####'], exits: [{ id: 'gate', cell: [2, 1], opens: 'key' }] })
+  expect(blockedCampfire(door, null)?.near).toEqual([3, 1])
   expect(blockedCampfire({ ...map, pass: ['#####', '#####', '#####'] }, null)?.near).toBeUndefined()
 })
