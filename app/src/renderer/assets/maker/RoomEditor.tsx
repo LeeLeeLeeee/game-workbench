@@ -670,6 +670,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [feedback, setFeedback] = useState(reloadNotice)
   const stroke = useRef<{
     pointer: number; point: Point | null; screen: Point; placement: RoomPlacement; padTop: number
+    from: Point; to: Point; hit: typeof stageHit; snapped: boolean
     wallSkipped: string[]; directionCell: Point | null; heightNotice: string
   } | null>(null)
   const game = useRoomPublish({
@@ -1565,6 +1566,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (tool === 'wall') setWallSkipped([])
     setHeldStage(stageSize)
     stroke.current = { pointer: event.pointerId, point: cell, screen: at, placement: latest.current,
+      from: cell, to: cell, hit: stageHit, snapped: event.shiftKey,
       padTop, wallSkipped, directionCell, heightNotice }
     if (r) setStrokeTurn(r)
     paint([cell])
@@ -1616,6 +1618,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     updatePointerHover(onCanvas ? mapPoint(pointer) : null)
   }
 
+  /** Replace the whole preview when the line shortens, changes axis or starts partway through a free stroke. */
+  function snapStroke(active: NonNullable<typeof stroke.current>) {
+    active.snapped = true
+    active.placement = latest.current
+    setMap(active.placement)
+    if (tool === 'wall') setWallSkipped([])
+    if (tool === 'height') {
+      setDirectionCell(active.directionCell)
+      setHeightNotice(active.heightNotice)
+    }
+    paint(mapLine(active.from, active.to))
+  }
+
   function move(event: PointerEvent<HTMLCanvasElement>) {
     const turnDrag = turning.current
     if (turnDrag?.pointer === event.pointerId) {
@@ -1642,6 +1657,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const active = stroke.current
     if (!active || active.pointer !== event.pointerId || editablePlacements || locked) return
+    // Raising or erasing a step moves its hit surface. Aim on the board as it was at pointer-down.
+    const aim = tool === 'height' ? active.hit(at)?.cell : point
+    if (aim) {
+      const [x, y] = active.from
+      const dx = Math.abs(aim[0] - x), dy = Math.abs(aim[1] - y)
+      // A horizontal drag in quarter view is a tie. Keep the previous axis.
+      const across = dx === dy ? active.to[1] === y : dx > dy
+      const to: Point = across ? [aim[0], y] : [x, aim[1]]
+      const changed = active.to[0] !== to[0] || active.to[1] !== to[1]
+      active.to = to
+      if (event.shiftKey && (changed || !active.snapped)) snapStroke(active)
+    }
+    if (event.shiftKey) {
+      active.point = point
+      active.screen = at
+      return
+    }
+    active.snapped = false
     if (stageMap.version === 3) {
       const cells = heightStrokeCells(stageMap, heightTiles, active.screen, at)
         .filter(([x, y]) => x !== active.point?.[0] || y !== active.point?.[1])
@@ -1934,6 +1967,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setDoodleCell(null)
       return
     }
+    if (event.key === 'Shift' && stroke.current && !stroke.current.snapped && !locked) snapStroke(stroke.current)
     if (!inspectingDoodle) shortcuts(event)
     if ((!inspectingDoodle && tool === 'picture') || shortcutsDisabled(event) || event.metaKey || event.ctrlKey || stroke.current || draggingItem.current) return
     const [x, y] = keyboardCell ?? hover ?? [0, 0]
@@ -2007,7 +2041,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   const gameState = published ? '게임에 넣음' : registered ? '게임에 넣은 것과 다름' : '게임에 넣기 전'
-  const cursor = keyboardCell ?? hover
+  const cursor = stroke.current?.snapped ? stroke.current.to : keyboardCell ?? hover
   const hoverTerrain = cursor && map.terrains.findIndex((entry) => entry.id === map.terrain[cursor[1]][cursor[0]])
   const hoverPass = cursor && map.pass[cursor[1]][cursor[0]] as keyof typeof passMarks | null
   const drafts = [...new Set([...(failure?.draft ? [failure.draft] : []), ...initial.drafts])]
@@ -2083,7 +2117,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (asset) return '칸을 누를 때마다 하나씩 놓임 · Esc 그만'
         return '놓은 것이나 칸 고르기 · 끌어 옮기기 · Shift 여럿 고르기 · Esc 풀기'
       case 'wall':
-        return wallBrush === 'erase' ? '벽 지우기 · 칸을 누르거나 끌기' : '벽 칠하기 · 칸을 누르거나 끌기'
+        return wallBrush === 'erase' ? '벽 지우기 · Shift 직선' : '벽 칠하기 · Shift 직선'
       case 'exit':
         if (exitMode === 'move') return '출입구 옮기기 · 빈 칸 고르기 · Esc 취소'
         if (exitMode === 'new') return '벽이나 길의 칸을 누르면 문이 놓임'
@@ -2092,10 +2126,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (exit) return frameChoices.frames.length || frameChoices.props.length || exit.frame || exit.openFrame || exit.lockedFrame
           ? '문틀 고르기 · 「출입구 옮기기」' : '「출입구 옮기기」'
         return '출입구 고르기 · 「새 출입구」'
-      case 'height': return heightBrush === 'stair' ? '계단 · 층 앞쪽 칸 고르기' : '높이 칠하기 · 칸을 누르거나 끌기'
+      case 'height': return heightBrush === 'stair' ? '계단 · 층 앞쪽 칸 고르기' : '높이 칠하기 · Shift 직선'
       case 'picture': return cameraPreview ? '화면 끌어 옮기기 · 방향키' : selectedPicture ? '끌어 옮기기 · 가장자리로 자르거나 잇기 · 보라색 화살표로 빠르기' : '아래 그림을 방에 끌어 놓기'
-      case 'terrain': return '지형 칠하기'
-      case 'pass': return '통행 칠하기'
+      case 'terrain': return '지형 칠하기 · Shift 직선'
+      case 'pass': return '통행 칠하기 · Shift 직선'
       case 'goal': return goalCorner ? '반대쪽 칸에서 Enter · Esc 취소' : '모을 아이템이나 움직일 소품 누르기 · 도착할 곳은 끌어 표시'
     }
   }
@@ -2435,7 +2469,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const placedHeight = guideActor && guideBounds && !ghost ? guideBounds.height * guideActor.scale : 0
   const liveProp = highlight?.kind === 'prop' && transient.props[highlight.index]
   const footprint: Point = liveProp && Object.hasOwn(footprints, liveProp.name) ? footprints[liveProp.name] : [1, 1]
-  const highlightCell = keyboardCell ?? (liveProp ? [liveProp.x, liveProp.y] as Point : hover)
+  const highlightCell = stroke.current?.snapped ? null : keyboardCell ?? (liveProp ? [liveProp.x, liveProp.y] as Point : hover)
   const cells: Point[] = highlightCell
     ? Array.from({ length: keyboardCell ? 1 : footprint[0] * footprint[1] }, (_, i) => [
       highlightCell[0] + i % footprint[0], highlightCell[1] + Math.floor(i / footprint[0])
@@ -3308,6 +3342,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     event.currentTarget.focus({ preventScroll: true })
                     dropAsset(mapPoint(event))
                   }} />
+                {stroke.current && <BrushGuide map={stageMap} zoom={zoom}
+                  from={viewCell(stroke.current.from)} to={viewCell(stroke.current.to)} />}
                 {paths && !showOriginal && <RoomPaths gameId={gameId} map={transient} stage={visual} viewCell={viewCell}
                   actors={initial.actors} registered={registeredPlayer} zoom={zoom} above={above}
                   enemy={[hoverItem, tool === 'place' ? item : null].find(entry =>
@@ -4068,6 +4104,22 @@ function RoomCampfire({ at, tileSize, zoom }: { at: Point; tileSize: number; zoo
     style={{ left: at[0] * zoom - 8 * scale, top: at[1] * zoom - 11 * scale, width: 16 * scale, height: 11 * scale }}>
     {CAMPFIRE.map(([x, y, width, height, fill], index) => <rect key={index} x={x} y={y} width={width} height={height} fill={fill} />)}
   </svg>
+}
+
+function BrushGuide({ map, zoom, from, to }: { map: RoomPlacement; zoom: number; from: Point; to: Point }) {
+  const centers = mapLine(from, to).map((cell) => {
+    const [x, y] = mapCellPosition(map, ...cell)
+    return [(x + map.tileSize / 2) * zoom, (y + mapTileHeight(map) / 2 - heightCellRise(map, cell)) * zoom]
+  })
+  const points = centers.map(pair => pair.join(',')).join(' ')
+  return <div className="room-brush-guide" aria-hidden="true">
+    <svg width="100%" height="100%" overflow="visible" fill="none">
+      <polyline points={points} stroke="#102831" strokeWidth={4} />
+      <polyline points={points} stroke="currentColor" strokeWidth={2} strokeDasharray="6 3" />
+      <circle cx={centers[0][0]} cy={centers[0][1]} r={3} fill="currentColor" />
+    </svg>
+    <CellOutline map={map} cell={to} zoom={zoom} className="room-cell" />
+  </div>
 }
 
 function CellOutline({ map, cell, zoom, className }: { map: RoomPlacement; cell: Point; zoom: number; className: string }) {
