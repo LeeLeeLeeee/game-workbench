@@ -1,7 +1,7 @@
 extends Node
 ## Talking to a character of the room (map.json actors[].talk). ↑ or Z beside the character opens the box, the same
 ## keys go on, and the last line closes it. The game stands still meanwhile: the hero, enemies, shots and swings.
-## The box goes over the health and other lines, on the side of the screen with more room above or below the hero.
+## The box goes over the health and other lines, on the side of the screen with more room above or below the hero and speaker.
 
 const CharacterShadow = preload("character_shadow.gd")
 const PixelScreen = preload("pixel_screen.gd")
@@ -24,6 +24,7 @@ var line := ""
 var _host: Node2D
 var _picture: Sprite2D
 var _hero_top := 0.0
+var _speaker_rect: Rect2
 var _speakers: Array[Dictionary] = []
 var _faces := {}
 var _portraits := {}
@@ -171,6 +172,7 @@ func _start() -> void:
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.sprite.global_position.distance_squared_to(_picture.global_position) < b.sprite.global_position.distance_squared_to(_picture.global_position))
 	_talk = near[0].talk
+	_speaker_rect = _rect(near[0].sprite)
 	_index = 0
 	_texture = null
 	_actor = _portraits.get(_talk.get("face", ""), {})
@@ -253,8 +255,9 @@ func _lay_out() -> void:
 	var screen: PixelScreen = _host.pixel_screen
 	_units = screen.units() if screen != null else float(PixelScreen.hud_units(get_viewport()))
 	var seen := _picture.get_viewport().get_canvas_transform()
-	var feet := (seen * _picture.global_position).y
-	var top := (seen * (_picture.global_position + Vector2(0, _hero_top))).y
+	var speaker := seen * _speaker_rect
+	var feet := maxf((seen * _picture.global_position).y, speaker.end.y)
+	var top := minf((seen * (_picture.global_position + Vector2(0, _hero_top))).y, speaker.position.y)
 	if screen != null:
 		feet = _area.position.y + feet * _units
 		top = _area.position.y + top * _units

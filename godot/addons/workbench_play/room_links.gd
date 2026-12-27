@@ -40,6 +40,8 @@ var arrival_reward := {}
 var reward_spot := Vector2.ZERO
 var _picked_keys: Dictionary
 var _opened_key_doors: Dictionary
+var door_action := &""
+var _door_key := "Z"
 var _key_notice: Label
 var _key_notice_exit := ""
 var _key_notice_width := 0.0
@@ -56,6 +58,13 @@ var _rest_notice_left := 0.0
 var _changing := false
 
 func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> void:
+	if InputMap.has_action(&"interact") and not InputMap.action_get_events(&"interact").is_empty():
+		door_action = &"interact"
+		var bindings := InputMap.action_get_events(door_action)
+		var keys := bindings.filter(func(event: InputEvent) -> bool: return event is InputEventKey)
+		var binding: InputEvent = bindings[0] if keys.is_empty() else keys[0]
+		# A pad button's text goes on with every maker's name for it.
+		_door_key = binding.as_text_physical_keycode() if binding is InputEventKey and binding.physical_keycode else binding.as_text().get_slice(" (", 0)
 	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
 	if arrival.get("path") == path:
 		_key_run = arrival.get(KEY_RUN, _key_run)
@@ -188,7 +197,7 @@ static func _reward_id(reward: Dictionary) -> String:
 
 func _receive(item: Dictionary) -> void:
 	if item.get("role") == "key":
-		_key_run.count += 1
+		_gain_key()
 		return
 	var counts: Dictionary = _run.get_or_add("counts", {})
 	counts[item.asset] = item_count(item.asset) + 1
@@ -343,32 +352,50 @@ func picked_key(key_id: String) -> bool:
 
 func take_key(key_id: String) -> void:
 	_picked_keys[key_id] = true
-	_key_run.count += 1
+	_gain_key()
 
-## The same use press goes to a nearby key door first, even when the player is out of keys.
+func _gain_key() -> void:
+	_key_run.count += 1
+	if is_instance_valid(_key_notice):
+		_key_notice.hide()
+		_key_notice.queue_free()
+
+## Arrival has one preferred side. Unlocking accepts any neighbouring cell on the same floor.
+func _nearby_key_door(at: Vector2) -> String:
+	var cell := _room.cell_at(at - Vector2(0, 0.001) if _room.view == "side" else at)
+	var nearest := ""
+	var best := INF
+	for id: String in _closed:
+		if _closed[id] != "key":
+			continue
+		var xy: Array = _exits[id].cell
+		var door := Vector2i(int(xy[0]), int(xy[1]))
+		if not _room.can_reach_door(cell, door):
+			continue
+		var distance := _room.cell_distance_squared(at, door)
+		if distance < best:
+			best = distance
+			nearest = id
+	return nearest
+
+func has_key() -> bool:
+	return _key_run.count > 0
+
+## Opens a nearby key door, or says it needs a key when the player is out of them.
 func try_key_door() -> bool:
 	var mover := _player()
 	if _hero_down() or not is_instance_valid(mover):
 		return false
-	var above := Vector2(0, 0.001)
-	var cell := _room.cell_at(mover.position - above)
-	for id: String in _closed.keys():
-		if _closed[id] != "key":
-			continue
-		var inside := _inside(id)
-		if inside == _room.exit_spot(id) or _room.cell_at(inside - above) != cell:
-			continue
-		if _key_run.count > 0:
-			_key_run.count -= 1
-			_opened_key_doors[id] = true
-			open_exit(id)
-			if is_instance_valid(_key_notice):
-				_key_notice.hide()
-				_key_notice.queue_free()
-		else:
-			_show_key_notice(id)
+	var id := _nearby_key_door(_room.to_local(mover.global_position))
+	if id.is_empty():
+		return false
+	if _key_run.count == 0:
+		_show_key_notice(id)
 		return true
-	return false
+	_key_run.count -= 1
+	_opened_key_doors[id] = true
+	open_exit(id)
+	return true
 
 func _show_key_notice(id: String) -> void:
 	if is_instance_valid(_key_notice):
@@ -541,10 +568,16 @@ func _process(delta: float) -> void:
 	_show_exit_text("\n".join(lines))
 
 func _nearby_closed_exit(at: Vector2) -> String:
+	if _key_run.count > 0:
+		var ready := _nearby_key_door(at)
+		if not ready.is_empty():
+			return ready
 	# Like pickups, measure from the player's foot in cell units in all three views.
 	var nearest := ""
 	var limit := DOOR_NOTICE_RADIUS_TILES * DOOR_NOTICE_RADIUS_TILES
 	for id: String in _closed:
+		if _closed[id] == "key" and _key_run.count > 0:
+			continue
 		var cell: Array = _exits[id].cell
 		var distance := _room.cell_distance_squared(at, Vector2i(int(cell[0]), int(cell[1])))
 		if distance > limit or (distance == limit and not nearest.is_empty()):
@@ -558,6 +591,8 @@ func _locked_notice(id: String, enemies: int) -> String:
 		"enemy-clear":
 			return "남은 적 %d · %s" % [enemies, door_name(id)]
 		"key":
+			if _key_run.count > 0:
+				return "%s로 열기 · %s" % [_door_key, door_name(id)]
 			return "열쇠 필요 · %s" % door_name(id)
 		"switch":
 			return "스위치 필요 · %s" % door_name(id)

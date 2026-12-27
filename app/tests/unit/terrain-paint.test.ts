@@ -13,8 +13,15 @@ describe('ledges in a side room', () => {
   it('a floor painted in the air can be jumped onto from below', () => {
     expect(ledgePasses(empty, room(['........', '........', '..###...', '........', '########']))).toEqual({ platform: [[2, 2], [3, 2], [4, 2]], block: [] })
   })
+  it('a single row reaching either side stays a ledge even when extended to the edge', () => {
+    const after = room(['........', '........', '###...##', '........', '########'])
+    expect(ledgePasses(empty, after).platform).toEqual([[0, 2], [1, 2], [2, 2], [6, 2], [7, 2]])
+    const passEdits = [1, 2, 6].map((x) => ({ x, y: 2, pass: 'platform' as const }))
+    const before = room(['........', '........', '.##...#.', '........', '########'], { passEdits })
+    expect(ledgePasses(before, { ...after, passEdits })).toEqual({ platform: [[0, 2], [7, 2]], block: [] })
+  })
   it('the ground, a wall, a ceiling and a thick block keep blocking', () => {
-    for (const rows of [['........', '........', '........', '..###...', '########'], ['........', '........', '###.....', '........', '########'],
+    for (const rows of [['........', '........', '........', '..###...', '########'], ['........', '###.....', '###.....', '........', '########'],
       ['..###...', '........', '........', '........', '########'], ['........', '..##....', '..##....', '..##....', '........']])
       expect(ledgePasses(empty, room(rows)).platform).toEqual([])
   })

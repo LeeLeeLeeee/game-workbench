@@ -112,6 +112,9 @@ test('음악 아래에 환경음을 깔아 함께 듣고, 줍는 소리는 한 �
   await use('줍는 소리').click()
   await button('태엽 줍기 미리 듣기').dragTo(room().locator('.room-stage'), { targetPosition: { x: 600, y: 300 } })
   await expect.poll(() => saved().pickupSound).toEqual({ sound: 'sound-3', volume: 60 })
+  await shot('pickup-sound.png')
+  await expect(room().getByText('이 방의 줍는 소리로 정했습니다', { exact: false })).toBeVisible()
+  await expect(button('알림 보기')).toHaveCount(0)
   const before = (await starts()).length
   await bar('줍는 소리').getByRole('button', { name: '듣기' }).click()
   await expect.poll(async () => (await starts()).slice(before)).toEqual([false])

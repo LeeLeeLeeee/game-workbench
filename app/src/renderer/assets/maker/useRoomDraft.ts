@@ -21,17 +21,19 @@ export interface RoomSaveQueue {
   pending: EditTask[]; task: Promise<void> | null; running: boolean; blocked: SaveFailure | null; draft: string
 }
 
-function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back = false): string {
+function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back = false) {
   const named = (entries: { name: string; why: string }[]) => entries.map(({ name, why }) => `${name}(${why})`).join(', ')
-  return [rooms && `다른 방 ${rooms}개도 함께 ${back ? '되돌렸습니다' : '바꿨습니다'}.`,
+  const text = [rooms && `다른 방 ${rooms}개도 함께 ${back ? '되돌렸습니다' : '바꿨습니다'}.`,
     skipped.length && `${back ? '되돌리지' : '바꾸지'} 못한 방: ${named(skipped.map(({ title, why }) => ({ name: `「${title}」`, why })))}`,
     lost.length && `못 옮긴 스킬: ${named(lost)}`,
     copied.length && `옮긴 스킬: ${copied.join(', ')} · 새 주인공의 키에 맞췄습니다.`].filter(Boolean).join(' ')
+  return text ? { text, warning: skipped.length > 0 || lost.length > 0 } : null
 }
 
-function doorReturnsNote({ rooms, skipped }: DoorReturns, back = false): string {
-  return [rooms && `다른 방 ${rooms}개의 돌아오는 길도 ${back ? '되돌렸습니다' : '뗐습니다'}.`,
+function doorReturnsNote({ rooms, skipped }: DoorReturns, back = false) {
+  const text = [rooms && `다른 방 ${rooms}개의 돌아오는 길도 ${back ? '되돌렸습니다' : '뗐습니다'}.`,
     skipped.length && `돌아오는 길을 ${back ? '되돌리지' : '떼지'} 못한 방: ${skipped.map((title) => `「${title}」`).join(', ')}`].filter(Boolean).join(' ')
+  return text ? { text, warning: skipped.length > 0 } : null
 }
 
 const roomSaves = new Set<Promise<void>>()
@@ -90,12 +92,12 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<SaveFailure | null>(null)
   const [keptPropCount, setKeptPropCount] = useState(0)
-  const [exitLinkNotice, setExitLinkNotice] = useState('')
+  const [exitLinkNotice, setExitLinkNotice] = useState<{ ids: string[]; text: string }[]>([])
   /** A link warning from a save, kept in 「알림」 until dismissed. */
   const [linkWarning, setLinkWarning] = useState('')
   const [changingPlayer, setChangingPlayer] = useState(false)
   /** What changing the hero did outside this room. */
-  const [playerNote, setPlayerNote] = useState('')
+  const [playerNote, setPlayerNote] = useState<{ text: string; warning: boolean } | null>(null)
   /** The exit rename the next edit makes, sent with its save. */
   const nextRename = useRef<RoomExitRename | null>(null)
   const [recovering, setRecovering] = useState(false)
@@ -126,7 +128,8 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
         }
         const returned = result.returnLinks?.map(({ room, exit }) => {
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
-          return `「${title}」 ${roomExitMention(exit, ...otherExits(room))}도 이 방으로 이어짐`
+          const ids = task.placement.exits.filter(({ link }) => link?.room === room && link.exit === exit).map(({ id }) => id)
+          return { ids, text: `「${title}」 ${roomExitMention(exit, ...otherExits(room))}도 이 방으로 이어짐` }
         })
         const paired = result.pairedLinks ?? []
         if (paired.length) {
@@ -138,13 +141,13 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
           }) })
         }
         const mine = latest.current.exits.map(({ id }) => id)
-        const pairedNotes = paired.map(({ exit, link }) => `두 출입구 이어짐: 이 방 ${roomExitMention(exit, mine, roomExitNames(latest.current))} · ` +
-          `「${link.roomTitle ?? link.room}」 ${roomExitMention(link.exit ?? '', ...otherExits(link.room))}`)
+        const pairedNotes = paired.map(({ exit, link }) => ({ ids: [exit], text: `두 출입구 이어짐: 이 방 ${roomExitMention(exit, mine, roomExitNames(latest.current))} · ` +
+          `「${link.roomTitle ?? link.room}」 ${roomExitMention(link.exit ?? '', ...otherExits(link.room))}` }))
         // Other rooms' links followed an exit renamed here; a room already in the game needs putting in again.
         const renamed = result.renamedLinks ?? []
         const renamedNotes = renamed.map(({ room, exit }) => {
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
-          return `「${title}」 ${roomExitMention(exit, ...otherExits(room))}도 바뀐 이름으로 이어짐`
+          return { ids: (task.renames ?? []).map(({ to }) => to), text: `「${title}」 ${roomExitMention(exit, ...otherExits(room))}도 바뀐 이름으로 이어짐` }
         })
         // What needs doing (a room to put in again, a link not fixed) goes to 「알림」, which stays whatever tool is open.
         const inGameRooms = [...new Set(renamed.filter(({ inGame }) => inGame).map(({ room }) =>
@@ -156,7 +159,7 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
           result.returnLinkProblem].filter((line): line is string => !!line)
         if (warnings.length) setLinkWarning(warnings.join(' '))
         if (returned?.length || pairedNotes.length || renamedNotes.length) {
-          setExitLinkNotice([...(returned ?? []), ...pairedNotes, ...renamedNotes].join(' '))
+          setExitLinkNotice([...(returned ?? []), ...pairedNotes, ...renamedNotes])
         }
       }
       window.wb.makerRoomDraft(gameId, name, session, null, queue.base)
@@ -317,12 +320,12 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
   async function whileChangingRooms<T extends { ok: true }>(run: () => Promise<T | { ok: false; message: string }>): Promise<T | null> {
     cancelPointerEdit()
     setChangingPlayer(true)
-    setPlayerNote('')
+    setPlayerNote(null)
     try {
       const result = await run()
       if (result.ok) return result
-      setPlayerNote(result.message)
-    } catch (error) { setPlayerNote(errorText(error)) }
+      setPlayerNote({ text: result.message, warning: true })
+    } catch (error) { setPlayerNote({ text: errorText(error), warning: true }) }
     finally { setChangingPlayer(false) }
     return null
   }
@@ -373,7 +376,7 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
     }) })
     const links = end ? exitLinks(latest.current.exits.find((entry) => entry.id === id) ?? {}) : []
     if (!links.length) return void updatePlacement(ended(latest.current))
-    setExitLinkNotice('')
+    setExitLinkNotice([])
     // A link still being saved would put its way back after this took it off.
     await flushRoomSaves()
     const result = await whileChangingRooms(() => window.wb.makerDoorReturns(gameId, { room: name, exit: id }, links))

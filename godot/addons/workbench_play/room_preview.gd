@@ -110,7 +110,7 @@ func _fit_info() -> void:
 
 ## The spacer keeps the exit row in place and moves the controls and following rows together.
 func _avoid_hud() -> void:
-	if controls.is_empty() or not screen_hud.has_placed_pieces():
+	if controls.is_empty():
 		return
 	var units := pixel_screen.units() if pixel_screen != null else float(PixelScreen.hud_units(get_viewport()))
 	var screen := (pixel_screen.text.size if pixel_screen != null else get_viewport().get_visible_rect().size) / units
@@ -124,7 +124,17 @@ func _avoid_hud() -> void:
 	var font_size := info_label.get_theme_font_size("font_size")
 	var width := minf(screen.x - 16.0, ceilf(font.get_string_size(controls, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x / units))
 	var height := ceilf(info_label.get_combined_minimum_size().y / units)
-	var top := ScreenLayout.info_top(Rect2(8.0, base_top, width, height), screen.y, screen_hud.placed_boxes())
+	var boxes: Array[Rect2] = []
+	if screen_hud != null and screen_hud.has_placed_pieces():
+		boxes = screen_hud.placed_boxes()
+	var picture := objects.hero_picture
+	if is_instance_valid(picture) and picture.is_visible_in_tree():
+		# The pixel screen already draws the room in game units. A native viewport uses window pixels.
+		var hero := picture.get_global_transform_with_canvas() * picture.get_rect()
+		if pixel_screen == null:
+			hero = Rect2(hero.position / units, hero.size / units)
+		boxes.append(hero)
+	var top := ScreenLayout.info_top(Rect2(8.0, base_top, width, height), screen.y, boxes)
 	if _info_spacer != null:
 		var gap := (top - base_top) * units
 		_info_spacer.custom_minimum_size.y = maxf(0.0, gap - _hud_rows.get_theme_constant("separation"))
@@ -593,7 +603,7 @@ func _ready() -> void:
 	else:
 		_hud_rows.move_child(exit_label, 0)
 		exit_label.hide()
-		if screen_hud != null and screen_hud.has_placed_pieces() and not controls.is_empty():
+		if not controls.is_empty():
 			_info_spacer = Control.new()
 			_info_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_info_spacer.hide()
@@ -611,7 +621,7 @@ func _ready() -> void:
 		game_canvas.add_child(game_content.instantiate())
 
 func _process(delta: float) -> void:
-	if screen_hud != null and exit_label != null:
+	if exit_label != null:
 		_avoid_hud()
 	if player == null or exit_label == null:
 		return

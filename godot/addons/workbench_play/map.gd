@@ -538,9 +538,23 @@ func closed_edges() -> Array[PackedVector2Array]:
 func pass_at(cell: Vector2i) -> String:
 	if _blocked_exits.has(cell):
 		return "block"
+	return _ground_pass_at(cell)
+
+func _ground_pass_at(cell: Vector2i) -> String:
 	if _pass.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
 		return "block"
 	return PASS_VALUES[_pass[cell.y].unicode_at(cell.x)]
+
+## Ignore only the lock on the destination. An adjacent wall or a drop still separates the two cells.
+func can_reach_door(cell: Vector2i, door: Vector2i) -> bool:
+	if _ground_pass_at(door) != "walk":
+		return false
+	if cell == door:
+		return true
+	var delta := (door - cell).abs()
+	if delta.x + delta.y != 1 or (view == "side" and delta.y != 0):
+		return false
+	return pass_at(cell) == "walk" and _level(cell) == _level(door) and _height_edge_open(cell, door)
 
 ## Side rooms: a prop whose pass is "block" also blocks the rows its picture reaches above its footprint (the
 ## prop's 「위쪽 여유」), so a tall door cannot be jumped over. The picture counts at the room's 「배치 배율」 (walk check G1).
@@ -2267,6 +2281,9 @@ func _level(cell: Vector2i) -> int:
 func _edge_open(a: Vector2i, b: Vector2i) -> bool:
 	if pass_at(a) != "walk" or pass_at(b) != "walk":
 		return false
+	return _height_edge_open(a, b)
+
+func _height_edge_open(a: Vector2i, b: Vector2i) -> bool:
 	if _levels.is_empty():
 		return true
 	var a_stair := _stairs.has(a)

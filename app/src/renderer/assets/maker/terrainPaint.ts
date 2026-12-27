@@ -6,7 +6,7 @@ import { initialTerrainOrder, moveTerrainInOrder } from '../../../shared/maker/t
 /** Thicker pieces are blocks to climb around, not ledges. */
 const LEDGE_ROWS = 2
 
-/** Pieces of blocking ground that touch neither the room's sides, its floor nor its ceiling, as lists of cells. */
+/** A single row can meet the room's sides. A thicker piece against a side is a wall. */
 function floatingPieces(room: Pick<RoomPlacement, 'terrain' | 'terrains' | 'size'>): Point[][] {
   const [width, height] = room.size
   const solid = new Set(room.terrains.filter(({ pass, draw }) => pass === 'block' && draw !== false).map(({ id }) => id))
@@ -16,9 +16,10 @@ function floatingPieces(room: Pick<RoomPlacement, 'terrain' | 'terrains' | 'size
     if (seen.has(start) || !solid.has(room.terrain[Math.floor(start / width)][start % width])) continue
     seen.add(start)
     const piece: Point[] = [[start % width, Math.floor(start / width)]]
-    let held = false
+    let held = false, touchesSide = false
     for (const [x, y] of piece) {
-      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) held = true
+      if (y === 0 || y === height - 1) held = true
+      if (x === 0 || x === width - 1) touchesSide = true
       for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
         const next = ny * width + nx
         if (nx < 0 || ny < 0 || nx >= width || ny >= height || seen.has(next) || !solid.has(room.terrain[ny][nx])) continue
@@ -27,7 +28,7 @@ function floatingPieces(room: Pick<RoomPlacement, 'terrain' | 'terrains' | 'size
       }
     }
     const rows = piece.map(([, y]) => y)
-    if (!held && Math.max(...rows) - Math.min(...rows) < LEDGE_ROWS) pieces.push(piece)
+    if (!held && Math.max(...rows) - Math.min(...rows) < (touchesSide ? 1 : LEDGE_ROWS)) pieces.push(piece)
   }
   return pieces
 }

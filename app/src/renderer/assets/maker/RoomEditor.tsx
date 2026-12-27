@@ -424,6 +424,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     onEdited: (next) => {
       if (exitPreview && !next.exits.some((exit) => exit.id === exitPreview.id)) setExitPreview(undefined)
       edited(next)
+      setFeedback('')
       setHeightNotice('')
       setNotice('')
     },
@@ -648,7 +649,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [focusFooting])
   /** 「연결하기」 from the unlinked-tileset alert: the tileset the link fields should show (count re-shows the same one). */
   const [linkFocus, setLinkFocus] = useState<{ name: string; count: number }>()
-  const [notice, setNotice] = useState<string | Extract<TilesetTerrainAdd, { problem: string }>>(reloadNotice)
+  const [notice, setNotice] = useState<string | Extract<TilesetTerrainAdd, { problem: string }>>('')
   const noticeText = typeof notice === 'string' ? notice : notice.problem
   const tilesetReplacement = typeof notice === 'string' ? undefined : notice.replacement
   // A character or item placed just now, told once how to place another of it.
@@ -659,6 +660,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (justPlaced && (item?.kind !== justPlaced.kind || item.index !== justPlaced.index)) setJustPlaced(null)
   }, [item, justPlaced])
   const [heightNotice, setHeightNotice] = useState('')
+  const [feedback, setFeedback] = useState(reloadNotice)
   const stroke = useRef<{
     pointer: number; point: Point | null; screen: Point; placement: RoomPlacement; padTop: number
     wallSkipped: string[]; directionCell: Point | null; heightNotice: string
@@ -1036,7 +1038,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const state = roomSounds[soundRole], sound = newRoomSound(soundRole, id, latest.current[soundRole])
     if (!setRoomSound(soundRole, sound)) return
     if (state.playing !== null) state.play(id, sound.volume)
-    setNotice(`이 방의 ${roomSoundRoles[soundRole].to} 정했습니다 · ${state.sounds.find((entry) => entry.id === id)?.sound?.name ?? id}`)
+    setFeedback(`이 방의 ${roomSoundRoles[soundRole].to} 정했습니다 · ${state.sounds.find((entry) => entry.id === id)?.sound?.name ?? id}`)
   }
 
   /** Walls and pieces after an edit, with the door frames of exits whose wall side changed. */
@@ -1282,7 +1284,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     })) {
       chooseTool('pass')
       setLayers((layers) => ({ ...layers, pass: { visible: true, opacity: layers.pass.opacity || 100 } }))
-      setNotice(`통행 초안 ${cells.length}칸 적용`)
+      setFeedback(`통행 초안 ${cells.length}칸 적용`)
     }
   }
 
@@ -2389,7 +2391,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     else delete next.end
     if (!next.opens) delete next.opens
     if (next.opens !== 'switch' || next.switch === undefined) delete next.switch
-    if ('link' in patch) setExitLinkNotice('')
+    if ('link' in patch) setExitLinkNotice([])
     if (patch.id !== undefined && patch.id !== exit.id) {
       nextRename.current = { from: exit.id, to: patch.id }
       heldExitIds.current.delete(exit.id)
@@ -2615,7 +2617,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   // Everything is done on the room itself or in the line under it; only layers, tileset links and the doodle sit beside it.
   const toolPanel = (tool === 'exit' && !!doodleExit) || (tool === 'terrain' && terrainDetail) || (showDoodle && !!doodleImport)
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
-  const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || !!playerNote || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
+  const playerStatus = playerNote && <span role={playerNote.warning ? 'alert' : 'status'}>{playerNote.text} <Button variant="text" onClick={() => setPlayerNote(null)}>확인</Button></span>
+  const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || !!playerNote?.warning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
     urgentCard.current?.scrollIntoView({ block: 'nearest' })
     urgentCard.current?.focus()
@@ -3372,7 +3375,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <Button disabled={locked} onClick={removeExit}>출입구 빼기</Button>
                 <Button aria-expanded={itemDetail} onClick={() => setItemDetail(!itemDetail)}>자세히</Button>
               </div>
-              {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
+              {exitLinkNotice.filter(({ ids }) => ids.includes(pickedExit.id)).map(({ text }) =>
+                <p key={text} className="room-tool-hint" role="status">{text}</p>)}
               {itemDetail && <div className="room-picked-body">
               <p className="room-tool-hint">칸 {cellLabel(pickedExit.cell)}</p>
               <RoomExitFields exit={pickedExit} label={exitNames[exitIndex ?? 0]} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}
@@ -3498,7 +3502,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }}>{tilesetReplacement.from} 대신 이걸로 바꾸기</Button>}
           {failure && <p role="alert">{failure.message}</p>}
           {linkWarning && <p role="alert">{linkWarning} <Button variant="text" onClick={() => setLinkWarning('')}>확인</Button></p>}
-          {playerNote && <p role="status">{playerNote} <Button variant="text" onClick={() => setPlayerNote('')}>확인</Button></p>}
+          {playerNote?.warning && playerStatus}
           {(failure || notice) && <>
             <Button aria-describedby={reloadHintId} onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="caption" id={reloadHintId}>{reloadHint}</p>
@@ -3634,7 +3638,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }
             if (!edit(result.placement, false, remember)) return
             setTerrain(result.brush)
-            if (result.status) setNotice(result.status)
+            if (result.status) setFeedback(result.status)
           }} />
         </div>}
         {brushTools && <section className="room-dock room-dock-tools" aria-label="붓" onKeyDown={shortcuts}>{brushTools}</section>}
@@ -3693,6 +3697,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
             </p>
             <div className="room-notes">
+            {!playerNote?.warning && playerStatus}
+            {feedback && <span role="status">{feedback}</span>}
             {checks}
             {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
             {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
