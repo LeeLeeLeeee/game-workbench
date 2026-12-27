@@ -32,7 +32,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('offers shapes in a new %s gam
   const y = view === 'side' ? 11 : 7
   placement.actors = [
     { asset: STANDIN_HERO, at: roomCellFoot(placement, [9, y]), scale: 1, tag: 'player', order: 0 },
-    { asset: STANDIN_ENEMY, at: roomCellFoot(placement, [16, y]), scale: 1.25, tag: 'enemy', order: 1, override: { speed: 55 } }
+    { asset: STANDIN_ENEMY, at: roomCellFoot(placement, [16, y]), scale: 1.25, tag: 'enemy', order: 1, override: { speed: 55 }, lunge: { warnMs: 650, cells: 3 } }
   ]
   const saved = saveRoom(game, made.room, randomUUID(), room.revision, placement, false)
   if (!saved.ok) throw new Error(saved.message)

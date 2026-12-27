@@ -1304,6 +1304,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                         or display not in ("pixel", "smooth") or type(resolution) not in (int, float)
                         or not 1 <= resolution <= (16 if display == "smooth" else 1)
                         or type(picture.get("lit", True)) is not bool
+                        or type(picture.get("brightness", 100)) is not int or not 0 <= picture.get("brightness", 100) <= 100
                         or picture.get("repeat", "x") != "x"):
                     raise ValueError(f"방 그림의 배치를 읽을 수 없습니다. {file}")
                 if generated is not None:

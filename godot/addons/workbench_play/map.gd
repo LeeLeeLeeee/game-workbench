@@ -30,7 +30,7 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 # app/src/shared/display.ts pictureAt.
 const PICTURE_API := 1
 # Values a newer room can hold: backdrop, a picture's lit, an exit's tall. The app asks for it only when a room uses one.
-const ROOM_VALUES_API := 1
+const ROOM_VALUES_API := 2
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 # The room's goal and items laid out as decoration (room_end.gd, room_objects.gd).
@@ -2063,6 +2063,8 @@ func _build_pictures(folder: String, pictures: Variant) -> void:
 		sprite.name = entry.id
 		sprite.scale = Vector2.ONE / display.resolution
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if display.smooth else CanvasItem.TEXTURE_FILTER_NEAREST
+		var level := clampf(float(entry.get("brightness", 100)), 0.0, 100.0) / 100.0
+		sprite.modulate = Color(level, level, level)
 		var lit = entry.get("lit")
 		if not (lit is bool and lit):
 			sprite.light_mask = 0

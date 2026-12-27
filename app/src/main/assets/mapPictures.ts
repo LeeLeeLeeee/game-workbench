@@ -52,8 +52,9 @@ const usesRoomValues = (map: Pick<EditableMap, 'backdrop' | 'pictures' | 'exits'
 
 /** A game with its own room loader decides for itself what it draws. */
 export function roomValuesProblem(game: string, map: EditableMap): string | undefined {
-  if (!usesRoomValues(map) || readMapCompatibility(game).ownRoomLoader) return undefined
-  return supportsRoomValues(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') ? undefined : valuesLoaderOldMessage
+  const dim = map.pictures?.some(picture => picture.brightness !== undefined)
+  if ((!dim && !usesRoomValues(map)) || readMapCompatibility(game).ownRoomLoader) return undefined
+  return supportsRoomValues(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '', dim ? 2 : 1) ? undefined : valuesLoaderOldMessage
 }
 
 export function roomPictureAddonOutdated(game: string, version: number): boolean {

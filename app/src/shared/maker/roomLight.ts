@@ -173,11 +173,13 @@ export function lightRoomImage(image: RoomImage, left: number, top: number, ligh
 }
 
 /** A room picture drawn at `at` in room pixels, `resolution` picture pixels to one: `lit` decides which light reaches it. */
-export function lightRoomPicture(image: RoomImage, { lit, resolution = 1 }: Pick<MapPicture, 'lit' | 'resolution'>, at: Point,
-  lights: readonly RoomLight[], brightness: number): RoomImage {
-  if (lit === false) return image
-  return lightRoomImage(image, 0, 0, lit ? lights.map((light) => ({ ...light, x: (light.x - at[0]) * resolution, y: (light.y - at[1]) * resolution,
+export function lightRoomPicture(image: RoomImage, { lit, resolution = 1, brightness: level = 100 }: Pick<MapPicture, 'lit' | 'resolution' | 'brightness'>, at: Point,
+  lights: readonly RoomLight[], brightness: number, lighting = 1): RoomImage {
+  const base = lightRoomImage(image, 0, 0, [], level)
+  if (lit === false || lighting === 0) return base
+  const shaded = lightRoomImage(base, 0, 0, lit ? lights.map((light) => ({ ...light, x: (light.x - at[0]) * resolution, y: (light.y - at[1]) * resolution,
     radius: (light.radius - 0.5) * resolution + 0.5 })) : [], brightness)
+  return mixRoomLight(base, shaded, lighting)
 }
 
 /** The room's empty space at (left, top); undefined for a room without its own color. */
@@ -284,11 +286,11 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
   const back = pictures.some(({ layer, id }) => layer === 'back' && sources && Object.hasOwn(sources, id))
   let image = roomImage(width, height)
   function drawPictures(layer: MapPicture['layer']) {
-    for (const { id, layer: pictureLayer, at: [x, y], resolution = 1, lit: pictureLit, repeat, crop } of pictures) {
+    for (const { id, layer: pictureLayer, at: [x, y], resolution = 1, lit: pictureLit, brightness: level, repeat, crop } of pictures) {
       if (layer !== pictureLayer || !sources || !Object.hasOwn(sources, id)) continue
       const source = cropRoomPicture(sources[id].image, crop)
       if (resolution === 1 && !repeat) {
-        compositeRoomImage(image, lightRoomPicture(source, { lit: pictureLit }, [x, y], lights, brightness), x - left, y - top)
+        compositeRoomImage(image, lightRoomPicture(source, { lit: pictureLit, brightness: level }, [x, y], lights, brightness), x - left, y - top)
         continue
       }
       const dx = repeat ? left : Math.max(left, x), dy = Math.max(top, y)
@@ -296,7 +298,7 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
       const h = Math.min(top + height, y + Math.ceil(source.height / resolution)) - dy
       if (w <= 0 || h <= 0) continue
       const scaled = previewPicture(source, resolution, { x: dx - x, y: dy - y, width: w, height: h }, !!repeat)
-      compositeRoomImage(image, lightRoomPicture(scaled, { lit: pictureLit }, [dx, dy], lights, brightness), dx - left, dy - top)
+      compositeRoomImage(image, lightRoomPicture(scaled, { lit: pictureLit, brightness: level }, [dx, dy], lights, brightness), dx - left, dy - top)
     }
   }
   if (quarter) image = lightRoomImage(roomOutsideFloor(back ? roomImage(1, 1) : shaded, map, ground, left, top, width, height, modernOutside), left, top, lights, brightness)

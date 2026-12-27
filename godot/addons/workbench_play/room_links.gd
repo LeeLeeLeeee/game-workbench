@@ -49,7 +49,8 @@ var _fallback_player: Node2D
 var _mark: Dictionary
 var _asset: Dictionary
 var _last_exit := ""
-var _arrival_exit := ""
+var _arrival_exits: Array = []
+var _arrival_cell: Vector2i
 var _notice := ""
 var _had_enemies := false
 var _open_notice_left := 0.0
@@ -322,7 +323,11 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 		reward_spot = _before(arrival.exit, mover.position)
 	else:
 		return
-	_arrival_exit = _exit_at(mover)
+	# _inside normally puts the feet one cell off the door. Keep that door guarded
+	# while a held direction carries the hero from the landing cell onto it.
+	# In a door several cells wide the landing cell is a door too.
+	_arrival_exits = [arrival.get("exit", ""), _exit_at(mover)].filter(func(id: String) -> bool: return not id.is_empty())
+	_arrival_cell = _foot_cell(mover)
 	var side_body: Node = host.get("side_body") if "side_body" in host else null
 	if side_body != null:
 		side_body.set("start", mover.position)
@@ -459,6 +464,9 @@ func _won() -> bool:
 	var ending: Variant = _host.get("ending") if is_instance_valid(_host) else null
 	return ending is Object and is_instance_valid(ending) and ending.won
 
+func _foot_cell(mover: Node2D) -> Vector2i:
+	return _room.cell_at(mover.position - Vector2(0, 0.001))
+
 func _exit_at(mover: Node2D) -> String:
 	# The origin is the feet, which can sit exactly on the next row's top edge.
 	return _room.exit_at(mover.position - Vector2(0, 0.001))
@@ -537,12 +545,13 @@ func _process(delta: float) -> void:
 	_rest_notice_left = maxf(0.0, _rest_notice_left - delta)
 	_pass_campfire(_room.to_local(mover.global_position))
 	var id := _exit_at(mover)
+	# With every key let go the hero turns back on purpose.
+	if id not in _arrival_exits and (_last_exit in _arrival_exits or _foot_cell(mover) != _arrival_cell or not Input.is_anything_pressed()):
+		_arrival_exits = []
 	if id != _last_exit:
 		_last_exit = id
 		_notice = ""
-	if id != _arrival_exit:
-		_arrival_exit = ""
-	if _notice.is_empty() and not id.is_empty() and id != _arrival_exit and not _closed.has(id):
+	if _notice.is_empty() and not id.is_empty() and id not in _arrival_exits and not _closed.has(id):
 		_leave(id)
 	var lines: Array[String] = []
 	if _rest_notice_left > 0.0:

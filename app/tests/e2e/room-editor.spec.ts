@@ -678,7 +678,7 @@ test('room player attack explains unavailable name rules', async ({}, testInfo) 
   })
 })
 
-test('room and asset screens share motion names and show errors even with a saved skill', async ({}, testInfo) => {
+test('room and asset screens share motion names and keep a saved skill when the rules break', async ({}, testInfo) => {
   prepareRoomAttack('공격')
   const { cwd, file } = copyAppWithMotionRules()
   const manifest = join(registeredRoomPath(game, 'knight'), 'asset.json')
@@ -691,25 +691,38 @@ test('room and asset screens share motion names and show errors even with a save
   writeFileSync(file, JSON.stringify(rules))
   await openSentDoodleRoom(cwd)
   await expect(attackButton()).toHaveText('공격 스킬 만들기')
-  await attackButton().click()
-  await expect(attackStatus()).toHaveText('공격 있음')
-  await list()
-  await card('registered', 'knight').click()
-  await toAssetPictures(page)
+  const openPictures = async () => {
+    await list()
+    await card('registered', 'knight').click()
+    await toAssetPictures(page)
+  }
   const summary = () => page.getByText(/^게임이 쓰는 동작 ·/)
+  await openPictures()
   await expect(summary()).toHaveText('게임이 쓰는 동작 · 대기 있음, 걷기 없음, 공격 있음')
 
-  writeFileSync(file, JSON.stringify({ ...rules, idle: [' '] }))
-  await openSentDoodleRoom(cwd)
+  const invalid = JSON.stringify({ ...rules, idle: [' '] })
   const reason = '동작 이름 규칙 · 대기 이름 목록에는 비어 있지 않은 이름이 필요합니다.'
+  writeFileSync(file, invalid)
+  await openSentDoodleRoom(cwd)
+  await openPictures()
+  await expect(summary()).toHaveText('게임이 쓰는 동작 · ' + reason)
+  await summary().screenshot({ path: testInfo.outputPath('asset-invalid-motion-names.png') })
+
+  writeFileSync(file, JSON.stringify(rules))
+  await openSentDoodleRoom(cwd)
+  await attackButton().click()
+  await expect(attackStatus()).toHaveText('공격 있음')
+
+  writeFileSync(file, invalid)
+  await openSentDoodleRoom(cwd)
   await expect(attackStatus()).toHaveText(reason)
   await expect(attackButton()).toHaveCount(0)
   await attackRow().screenshot({ path: testInfo.outputPath('saved-skill-invalid-motion-names.png') })
-  await list()
-  await card('registered', 'knight').click()
-  await toAssetPictures(page)
-  await expect(summary()).toHaveText('게임이 쓰는 동작 · ' + reason)
-  await summary().screenshot({ path: testInfo.outputPath('asset-invalid-motion-names.png') })
+  await openPictures()
+  // Once saved, the picture buttons show the skill that actually uses each direction.
+  for (const dir of ['s', 'e']) {
+    await expect(page.getByRole('button', { name: '시험 주인공 공격 · attack-' + dir + ' 6컷', exact: true })).toBeVisible()
+  }
 })
 
 test('clears a room player attack lookup error after a successful reload', async () => {
@@ -2536,7 +2549,8 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   await place('knight')
   await expect(room().locator('.read-bar').getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
   await setRole('주인공 시작')
-  await footY(54)
+  // The rock spans Y 48–56. Its centre at 52 divides the front and back.
+  await footY(50)
   near(pixel(await screenshot()), rock)
   await makeScene(1)
   // The rock is a prop, so Godot draws no silhouette over it (only walls show one).
@@ -2549,8 +2563,10 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
 
   await footY(56)
   near(pixel(await screenshot()), knight)
+  // Offset the first knight so the second is distinguishable at equal depth.
+  await setValue('발밑 X', 114)
   await place('draft_cave_rock')
-  near(pixel(await screenshot()), rock)
+  near(pixel(await screenshot()), [59, 66, 82, 255])
   await place('knight')
   await expect.poll(() => readPlacement(game, legacyRoom).actors[1]?.at).toEqual([112, 52])
 
@@ -5912,7 +5928,7 @@ test('matches Phase 3 finished room art on the stage and in the camera', async (
   const camera = () => compositeStage('.room-camera-preview', [0, 0, 256, 128])
   await expectStageGolden('raised-camera', await camera())
 
-  for (const name of ['캐릭터·아이템', '높은 바닥·계단', '방 그림 뒤']) {
+  for (const name of ['캐릭터·아이템·이펙트', '높은 바닥·계단', '방 그림 뒤']) {
     await openLayers()
     await layerButton(name).click()
     await closeLayers()

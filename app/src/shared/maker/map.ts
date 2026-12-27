@@ -75,6 +75,8 @@ export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
   /** true: the room's brightness and lamps. false: stays as drawn. Missing (made before W159): brightness only. */
   lit?: boolean
+  /** Picture RGB percentage before room lighting. Missing is 100. */
+  brightness?: number
   /** Carried on sideways without end, both ways. */
   repeat?: 'x'
   /** The part of the file used, in its own pixels: [x, y, width, height]. `at` is where the part's corner goes. */
@@ -215,7 +217,7 @@ export interface MapV2 extends MapLayout {
    * `talk`, not for the hero, enemies and bosses: what this character says.
    * `end`, only for an enemy or a boss: the game is won when this one falls.
    */
-  actors: { noFootShadow?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
+  actors: { noFootShadow?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; lunge?: { warnMs: number; cells: number }; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
   /** `pickup` false: a decoration, walked past and not counted. `still`: its picture without its own cuts. */
   effects?: RoomEffect[]
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
@@ -327,7 +329,7 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
   const ids = new Set<string>()
   for (const entry of value as unknown[]) {
     if (!isRecord(entry)) return null
-    const { id, file, at, layer, order, parallax, lit, repeat, crop, prop, background, singleBackground } = entry
+    const { id, file, at, layer, order, parallax, lit, brightness, repeat, crop, prop, background, singleBackground } = entry
     if (singleBackground !== undefined && (background !== undefined || prop !== undefined ||
         !isRecord(singleBackground) || typeof singleBackground.libraryId !== 'string' || !singleBackground.libraryId.trim() ||
         typeof singleBackground.assetId !== 'string' || !/^[0-9a-f-]{36}$/i.test(singleBackground.assetId) ||
@@ -341,6 +343,7 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
     if (parallax !== undefined && (typeof parallax !== 'number' || !Number.isFinite(parallax) ||
         parallax < 0 || parallax > (layer === 'front' ? MAX_FRONT_PARALLAX : 1))) return null
     if (lit !== undefined && typeof lit !== 'boolean') return null
+    if (brightness !== undefined && (!integer(brightness) || brightness < 0 || brightness > 100)) return null
     if (repeat !== undefined && repeat !== 'x') return null
     if (crop !== undefined && (!pictureCrop(crop) || prop !== undefined)) return null
     if (prop !== undefined && !name(prop)) return null
@@ -354,6 +357,7 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
     pictures.push({ id, file, at, ...display, layer, order,
       ...(singleBackground && { singleBackground: singleBackground as MapPicture['singleBackground'] }),
       ...(background && { background: background as MapPicture['background'] }), ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}), ...(lit !== undefined && { lit }),
+      ...(brightness !== undefined && brightness !== 100 && { brightness }),
       ...(repeat && { repeat }), ...(crop && { crop }), ...(prop && { prop }) })
   }
   return pictures
@@ -550,6 +554,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
     (a.noFootShadow === undefined || a.noFootShadow === true) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
+    (a.lunge === undefined || (isRecord(a.lunge) && integer(a.lunge.warnMs) && a.lunge.warnMs >= 100 && a.lunge.warnMs <= 3000 &&
+      integer(a.lunge.cells) && a.lunge.cells >= 1 && a.lunge.cells <= 12)) &&
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&
     (a.talk === undefined || (canTalk(a.tag) && talk(a.talk))) && (a.end === undefined || a.end === true)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
