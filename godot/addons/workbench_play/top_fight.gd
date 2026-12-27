@@ -186,6 +186,9 @@ func cells_between(a: Vector2, b: Vector2) -> float:
 func _lunge_open(enemy: Dictionary, play: Node2D) -> bool:
 	var at: Vector2 = enemy.node.global_position
 	var target: Vector2 = player.node.global_position
+	# Terrain colliders alone do not include the closed edges of a raised floor.
+	if not room.can_move(enemy.node.position, player.node.position):
+		return false
 	# This close to a wall it cannot start: it walks on.
 	var steps := 0 if play.blocked(at.x, at.y, LUNGE_RADIUS) else ceili(at.distance_to(target) / 2.0)
 	var step := (target - at) / maxi(1, steps)
@@ -209,7 +212,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		if _try_lunge(enemy, cells_between(at, target), at.distance_to(target)):
 			return
 		if at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+			_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
 		return
 	var cells := cells_between(at, target)
 	_in_mind(enemy, cells)
@@ -217,7 +220,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 	if way in ["near", "strike"]:
 		_face_toward(enemy, target - at)
 		if way == "near" and at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+			_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
 		return
 	if way == "" and not enemy.usual.is_empty():
 		var near: Dictionary = enemy.usual[0]
@@ -228,7 +231,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		if cells <= enemy.stats.sight and not near.thrown:
 			_face_toward(enemy, target - at)
 			if at.distance_to(target) > near.reach:
-				_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+				_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
@@ -238,7 +241,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 			return
 	if way != "away" and not enemy.plays.is_empty() and _clock < enemy.roused_until:
 		_face_toward(enemy, target - at)
-		_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+		_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
 		return
 	_wander(enemy, delta)
 
@@ -261,8 +264,8 @@ func _shot_way(to_hero: Vector2) -> Vector2:
 func _flat(offset: Vector2) -> Vector2:
 	return offset * Vector2(1, 2) if room.view == "quarter" else offset
 
-func _same_floor(_enemy: Dictionary, _other: Dictionary) -> bool:
-	return true
+func _same_floor(enemy: Dictionary, other: Dictionary) -> bool:
+	return room._levels.is_empty() or room._level(room.cell_at(enemy.node.position)) == room._level(room.cell_at(other.node.position))
 
 func _spread(_from_hero: Vector2, index: int) -> Vector2:
 	return Vector2.from_angle(index * 2.4) # The golden angle: no two of them go the same way.
@@ -270,8 +273,12 @@ func _spread(_from_hero: Vector2, index: int) -> Vector2:
 func _give_way(enemy: Dictionary, push: Vector2) -> void:
 	var step := push / Vector2(1, 2) if room.view == "quarter" else push
 	# Along the wall when the way straight back is closed.
+	var at: Vector2 = enemy.node.position
 	for way: Vector2 in [step, step.orthogonal(), -step.orthogonal()]:
-		if _walk_to(enemy, enemy.node.position + way, way.length()):
+		var cell: Vector2i = room.cell_at(at + way)
+		if room.hazard_at(cell) or room._level(cell) != room._level(room.cell_at(at)):
+			continue
+		if _walk_to(enemy, at + way, way.length()):
 			return
 
 ## Moves the enemy up to `length` px straight toward `goal`; false (and no move) where the room is closed, the same test

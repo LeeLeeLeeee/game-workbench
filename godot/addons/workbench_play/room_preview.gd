@@ -673,7 +673,7 @@ func _process(delta: float) -> void:
 		exit_label.text = room.exit_at(player.position)
 		if _hud_rows != null:
 			exit_label.visible = not exit_label.text.is_empty()
-	if heights:
+	if heights and scene_file_path.get_file() != "published.tscn":
 		var lines: Array[String] = [_standing()]
 		if not stopped.is_empty():
 			lines[0] += " · 막힘: " + BLOCKED[stopped]

@@ -1225,9 +1225,14 @@ func _fly(enemy: Dictionary, step: Vector2) -> bool:
 	return moved
 
 ## Held by the hero's hit or in the middle of a swing.
-func _busy(enemy: Dictionary) -> bool:
-	return player_plays.any(func(play: Node2D) -> bool: return not play.can_act(enemy.id)) \
-		or enemy.plays.any(func(entry: Dictionary) -> bool: return not entry.play.can_act())
+func _busy(enemy: Dictionary, giving_way := false) -> bool:
+	if player_plays.any(func(play: Node2D) -> bool: return not play.can_act(enemy.id)):
+		return true
+	# Once a room lunge has landed, its recovery prevents a new attack, not making room.
+	if giving_way and room.view != "side" and enemy.mark.has("lunge") and not enemy.plays.is_empty():
+		var play: Node2D = enemy.plays[0].play
+		return play._pending_fire or _swinging(play, false) or Status.stops(enemy.status)
+	return enemy.plays.any(func(entry: Dictionary) -> bool: return not entry.play.can_act())
 
 ## Whether a shot let go now would reach the hero: the play's own wall test along the way the shot flies.
 func _clear_shot(enemy: Dictionary, play: Node2D) -> bool:
@@ -1275,7 +1280,7 @@ func _keep_apart(delta: float) -> void:
 			push += away.normalized() * (limit / maxf(gap, 0.01) - 1.0) # The nearest one counts most.
 		pushes.append(push.limit_length(1.0) * APART_SPEED * delta)
 	for i in enemies.size():
-		if pushes[i] != Vector2.ZERO and not _busy(enemies[i]):
+		if pushes[i] != Vector2.ZERO and not _busy(enemies[i], true):
 			_give_way(enemies[i], pushes[i])
 
 ## The distance as the eye reads it; only left and right count in a side room.
