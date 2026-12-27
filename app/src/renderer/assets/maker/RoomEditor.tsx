@@ -53,7 +53,7 @@ import { useRoomPublish } from './useRoomPublish'
 import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
-import { blockedExits, passLabels, roomReach, sideFooting } from './roomReach'
+import { blockedExits, blockedGoal, passLabels, roomReach, sideFooting } from './roomReach'
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
@@ -534,6 +534,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
   const reachability = useMemo(() => roomReach(map, passage), [map, passage])
   const heightBlockedEntrances = useMemo(() => roomExitHeightBlocks(map), [map])
+  const goalBlock = useMemo(() => blockedGoal(map, reachability, footprints), [map, reachability, footprints])
   const blockedEntrances = useMemo(() => blockedExits(map, passage, heightBlockedEntrances), [map, passage, heightBlockedEntrances])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
   const stair = map.version === 3 && directionCell ? map.stairs.find(({ cell }) => cell.join() === directionCell.join()) : undefined
@@ -2707,7 +2708,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
   const unmarked = useMemo(() => unmarkedExits(map, initial), [map, initial])
-  const nothingToCheck = !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
+  const nothingToCheck = !goalBlock && !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
       acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
@@ -2729,6 +2730,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {hasCodeHandoff && <div id={compatibilityId}>
       {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
       <GameCodeHandoff gameId={gameId} room={name} draft={map} />
+    </div>}
+    {goalBlock && <div className="room-blocked-entry">
+      <span className="room-chip" data-warn>막힌 도착지</span>
+      <span>도착 범위에 갈 수 있는 칸이 없습니다.</span>
+      {goalBlock.props && <Button disabled={locked} onClick={() => updatePlacement({ ...map, props: goalBlock.props! })}>
+        {placementName(initial, map, { kind: 'prop', index: goalBlock.index })} · 다닐 수 있음으로 바꾸기
+      </Button>}
     </div>}
     {blockedEntrances.map(({ id, inner, index, canOpen, heightBlocked }) => <div key={id} className="room-blocked-entry">
       <span className="room-chip" data-warn>막힌 출입구</span>

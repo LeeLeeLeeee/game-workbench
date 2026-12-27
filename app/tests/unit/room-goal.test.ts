@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { unmarkedExits } from '../../src/renderer/assets/maker/roomEdits'
+import { blockedGoal, roomReach } from '../../src/renderer/assets/maker/roomReach'
 import { pullRoom } from '../../src/renderer/assets/maker/RoomEdgePull'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
-import { isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
+import { writeMapOutput, isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
 import type { RoomPropLayer } from '../../src/shared/maker/propLayers'
 import { roomSceneLayout, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { areaCorners, goalArea, goalItemCount, goalProblems, goalPropIndex, withItemUse, withRoomGoal } from '../../src/shared/maker/roomGoal'
@@ -22,6 +23,21 @@ const pictures = {
   props: { clock: { image: picture(16), anchor: [8, 16], footprint: [1, 1], goalMotion: motion }, poster: { image: picture(16), anchor: [8, 16], footprint: [1, 1] } },
   items: { gear: { image: picture(16), anchor: [8, 16], layers: [motion] } }
 } as unknown as Pick<RoomSnapshot, 'props' | 'items'>
+
+it('only offers to open a prop if it gives access to the goal', () => {
+  const footprints = { clock: [2, 1] as [number, number] }
+  const at = { ...goal, area: [15, 8, 1, 1] as RoomGoal['area'] }
+  const map = writeMapOutput(room({ goal: at, props: [{ name: 'clock', x: 14, y: 8, order: 5 }] }, 'quarter'), footprints)
+  const check = (next: RoomPlacement) => blockedGoal(next, roomReach(next, null), footprints)
+  expect(check(map)?.index).toBe(0)
+  expect(map.pass[8][15]).toBe('#')
+  expect(check({ ...map, goal })).toBeNull()
+  const closed = writeMapOutput({ ...map, passEdits: [{ x: 15, y: 8, pass: 'block' }] }, footprints)
+  expect(check(closed)?.index).toBe(-1)
+  const cutOff = writeMapOutput({ ...map, props: [], exits: [{ id: 'start', cell: [0, 8] }],
+    passEdits: Array.from({ length: 12 }, (_, y) => ({ x: 10, y, pass: 'block' as const })) }, footprints)
+  expect(check(cutOff)?.index).toBe(-1)
+})
 
 describe('what map.json may hold', () => {
   it.each<[string, unknown, boolean]>([

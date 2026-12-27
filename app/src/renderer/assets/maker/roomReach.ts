@@ -1,4 +1,5 @@
-import { mapTerrainName } from '../../../shared/maker/map'
+import { goalPropIndex } from '../../../shared/maker/roomGoal'
+import { mapTerrainName, writeMapOutput } from '../../../shared/maker/map'
 import { heightGrid, roomCellReach, type roomExitHeightBlocks } from '../../../shared/maker/heightGeometry'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
@@ -19,6 +20,32 @@ export function roomReach(map: RoomPlacement, passage: Passage) {
   const message = !sources.length ? '주인공 시작과 출입구 없음'
     : warning || `${start}에서 모든 칸에 갈 수 있음`
   return { cells, warning, message, start }
+}
+
+export function blockedGoal(map: RoomPlacement, reach: ReturnType<typeof roomReach>, footprints: Readonly<Record<string, Point>>) {
+  if (!map.goal) return null
+  const [x, y, width, height] = map.goal.area
+  const canArrive = (room: RoomPlacement, result: ReturnType<typeof roomReach>) => {
+    const unreachable = new Set(result?.cells.map(cell => cell.join()))
+    for (let j = y; j < y + height; j++) for (let i = x; i < x + width; i++) {
+      const mark = room.pass[j]?.[i]
+      if ((mark === '.' || mark === '!' || mark === '=') && !unreachable.has([i, j].join())) return true
+    }
+    return false
+  }
+  if (canArrive(map, reach)) return null
+  const named = goalPropIndex(map.props, map.goal.prop)
+  const index = named >= 0 ? named : map.props.findIndex(prop => {
+    const [w, h] = footprints[prop.name] ?? [1, 1]
+    return prop.x < x + width && prop.x + w > x && prop.y < y + height && prop.y + h > y
+  })
+  const prop = map.props[index]
+  if (!prop || (prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) !== 'block') return { index: -1 }
+  // A painted block, wall or cliff can still close the route after opening the prop.
+  const props = map.props.map((p, i) => i === index ? { ...p, pass: 'walk' as const } : p)
+  const next = writeMapOutput({ ...map, props }, footprints)
+  const after = roomReach(next, next.version === 3 ? heightGrid(next) : null)
+  return canArrive(next, after) ? { index, props } : { index: -1 }
 }
 
 /** Exits whose inner cell cannot be walked onto. `canOpen`: opening that one cell is enough. */

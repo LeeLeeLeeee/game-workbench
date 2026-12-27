@@ -1,3 +1,4 @@
+import { writeMapOutput } from '../../src/shared/maker/map'
 import { bakeEffect } from '../../src/main/assets/effectBake'
 import { newEffectLayer } from '../../src/shared/playAssets'
 import { roomCellFoot } from '../../src/shared/maker/room'
@@ -85,7 +86,7 @@ function arrivalAssets(): void {
   expect(bakeEffect(game, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
 }
 
-async function setup(arrival?: CameraView) {
+async function setup(arrival?: CameraView, blocked = false) {
   const view = arrival ?? 'side'
   root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
   game = join(root, 'game')
@@ -107,10 +108,11 @@ async function setup(arrival?: CameraView) {
   name = made.room
   if (arrival) arrivalAssets()
   const { revision, placement } = openRoom(game, name)
-  const result = saveRoom(game, name, randomUUID(), revision, arrival ? {
+  const result = saveRoom(game, name, randomUUID(), revision, arrival ? writeMapOutput({
     ...placement, exits: [{ id: 'out', cell: [22, 11], end: true }], props: [{ name: 'box', x: 18, y: 11, order: 2 }],
+    ...(blocked && { goal: { item: null, count: 0, prop: 2, state: 'flipped', area: [18, 11, 1, 1] as [number, number, number, number] } }),
     actors: [{ asset: '@hero', tag: 'player', at: roomCellFoot(placement, [10, 11]), order: 1, scale: 1 }]
-  } : { ...placement, nextOrder: 20,
+  }, { box: [1, 1] }) : { ...placement, nextOrder: 20,
     items: [3, 5, 7, 9, 11].map((x, order) => ({ asset: 'gear', at: [x * 16 + 8, 12 * 16], order })),
     // Without an order, as rooms made before it was written.
     props: [{ name: 'wall_clock', x: 25, y: 11 }, { name: 'tower_clock', x: 22, y: 11 }] }, false)
@@ -275,6 +277,18 @@ for (const view of ['side', 'top-down', 'quarter'] as const) test(view + ' · �
   await expect.poll(starts).toBeGreaterThan(heard)
   await expect(button('성공 연출 미리 보기')).toBeVisible()
   await expect(room().locator('.room-arrive-hero')).toHaveCount(0)
+})
+
+test('도착지를 막은 소품은 통행 확인에서 직접 열 수 있다', async () => {
+  await setup('quarter', true)
+  const warning = room().getByText('막힌 도착지', { exact: true })
+  await expect(warning).toBeVisible()
+  expect(saved().pass[11][18]).toBe('#')
+  await button(/도시락.*다닐 수 있음/).click()
+  await expect(warning).toHaveCount(0)
+  await expect.poll(() => saved().props[0].pass).toBe('walk')
+  expect(saved().pass[11][18]).toBe('.')
+  expect(saved().goal?.prop).toBe(2)
 })
 
 test('게임이 끝나는 출입구에도 도착 연출을 붙였다가 뺀다', async () => {
