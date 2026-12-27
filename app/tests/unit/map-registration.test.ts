@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +12,8 @@ import type { RegistrationCheckpoint } from '../../src/main/assets/registrationT
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { makeEntries } from '../../src/main/maker/agentTarget'
+import { createTodoReader } from '../../src/main/maker/todoReader'
+import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
 import { copyPreparedFixture } from '../fixtures/fixture-tree'
@@ -21,6 +23,10 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 requirePrereqs('python')
 
 vi.setConfig({ testTimeout: 60_000 })
+
+const reading = vi.hoisted(() => ({ game: '' }))
+vi.mock('../../src/main/config', async importOriginal => ({ ...await importOriginal<object>(),
+  getGame: () => ({ id: 'g', path: reading.game }), agentSettings: () => ({ autoContinue: false }) }))
 
 const asset = 'hall_room'
 const maker = 'art/make/' + asset
@@ -749,4 +755,52 @@ it.each(checkpoints)('recovers the complete map generation after interruption at
     ...Object.fromEntries(mapFiles.map(file => [dest + '/' + file, readFileSync(join(game, maker, file)).toString('base64')]))
   } : before)
   expect(registration(game)?.state).toBe(committed ? 'current' : 'update')
+})
+
+/** 에셋 목록 as the map reads it, `collect` standing in for the reading thread, beside one read afresh. */
+const entriesOf = (game: string) => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
+function overviewReader(game: string, collect = async () => entriesOf(game)) {
+  reading.game = game
+  const overview = (_: string, entries?: ReturnType<typeof entriesOf>) => assetOverview('g', game, () => null, undefined, false, () => null, entries)
+  const { readOverview } = createTodoReader({ runOf: () => null, queuedOf: () => null, assetOverviewOf: overview } as never, collect)
+  return { cached: async () => (await readOverview('g')).makes, live: () => overview('g').makes }
+}
+
+it('W281: reads the state again after the other app that was registering is gone', async () => {
+  const game = migratedFixture()
+  const { cached, live } = overviewReader(game)
+  const locks = join(game, '.workbench/registration-locks')
+  mkdirSync(locks, { recursive: true })
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'ignore'] })
+  const ended = new Promise(done => child.once('exit', done))
+  writeFileSync(join(locks, `settings.settings.${child.pid}.${randomUUID()}.unknown`), '')
+  expect(await cached()).toMatchObject([{ char: asset, task: expect.stringContaining('다른 앱에서 등록 작업을 진행 중입니다') }])
+  child.kill('SIGKILL')
+  await ended
+  expect(await cached()).toEqual([])
+  expect(live()).toEqual([])
+})
+
+it('W281: says why a recovery failed and what a search found, which only the main process knows', async () => {
+  const broken = migratedFixture()
+  revise(broken)
+  expect(registerMake(broken, asset, { checkpoint: at => { if (at === 'after-publish') throw new Error(at) } }).ok).toBe(false)
+  const ground = join(broken, dest, 'map-ground.png'), edited = PNG.sync.read(readFileSync(ground))
+  edited.data[0] ^= 255
+  writeFileSync(ground, PNG.sync.write(edited))
+  recoverAssetRegistrations([{ path: broken }])
+  // A damaged journal listed later does not hide the one found first.
+  const later = join(broken, '.workbench/registration/ffffffff-0000-4000-8000-000000000000/00000000-0000-4000-8000-000000000000')
+  mkdirSync(later, { recursive: true })
+  writeFileSync(join(later, 'journal'), '{')
+  const first = overviewReader(broken, async () => [])
+  expect(await first.cached()).toMatchObject([{ task: expect.stringContaining('게시한 파일이 게임에서 바뀌었습니다') }])
+
+  const moved = migratedFixture()
+  rmSync(join(moved, dest), { recursive: true })
+  const second = overviewReader(moved, async () => [])
+  expect(await second.cached()).toEqual([])
+  expect((await searchRegistration(moved, asset, 'start')).state).toBe('reinstall')
+  expect(await second.cached()).toEqual(second.live())
+  expect(second.live()).toHaveLength(1)
 })

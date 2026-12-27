@@ -1,11 +1,13 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
-import type { TodoItem, TodoView } from '../../shared/todo'
+import type { MakeEntry } from './agentTarget'
 import type { AgentOrchestrator } from '../agents/orchestrator'
+import { registrationClaimed } from '../assets/registrationTransaction'
+import { registrationInMemory } from '../assets/transfer'
 import { agentSettings, getGame } from '../config'
 import { createMakeStore } from './store'
-import type { MakerQuery } from './todoWorker'
+import type { MakerQuery, MakerResult } from './todoWorker'
 
 async function stamp(root: string): Promise<string | null> {
   try {
@@ -26,17 +28,21 @@ async function stamp(root: string): Promise<string | null> {
   }
 }
 
-function collect(query: MakerQuery): Promise<TodoItem[]> {
+// Each scan starts a new worker. Carry over only the bounded dimensions keyed by verified file hashes.
+let sizes: MakerResult['sizes'] = new Map()
+
+function collect(query: MakerQuery): Promise<MakeEntry[]> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(join(__dirname, 'todo-worker.js'), { workerData: query })
+    const worker = new Worker(join(__dirname, 'todo-worker.js'), { workerData: { ...query, sizes } })
     const timeout = setTimeout(() => {
       reject(new Error('할 일 읽기 시간 초과'))
       void worker.terminate()
     }, 10_000)
     worker.once('exit', () => clearTimeout(timeout))
-    worker.once('message', (items: TodoItem[]) => {
+    worker.once('message', (result: MakerResult) => {
       clearTimeout(timeout)
-      resolve(items)
+      sizes = result.sizes
+      resolve(result.entries)
     })
     worker.once('error', reject)
     worker.once('exit', (code) => reject(new Error(`할 일 읽기 종료 (${code})`)))
@@ -45,14 +51,14 @@ function collect(query: MakerQuery): Promise<TodoItem[]> {
 
 /** Only UI reads use the worker. A queued agent still rechecks its decision synchronously. */
 export function createTodoReader(agents: AgentOrchestrator, read = collect) {
-  const cache = new Map<string, { key: string; items: Promise<TodoItem[]> }>()
+  const cache = new Map<string, { key: string; items: Promise<MakeEntry[] | undefined> }>()
 
-  async function readMaker(query: MakerQuery): Promise<TodoItem[]> {
+  async function readMaker(query: MakerQuery) {
     try {
       return await read(query)
     } catch (error) {
       console.error('할 일 작업 스레드가 실패해 메인에서 다시 읽습니다.', query.gameId, error)
-      return agents.todoOf(query.gameId).items.filter((item) => item.target.kind === 'make')
+      return undefined
     }
   }
 
@@ -71,8 +77,9 @@ export function createTodoReader(agents: AgentOrchestrator, read = collect) {
     return { query, key }
   }
 
-  async function makerItems(gameId: string, retry = true): Promise<TodoItem[]> {
+  async function makerEntries(gameId: string, retry = true): Promise<MakeEntry[] | undefined> {
     const { query, key } = await snapshot(gameId)
+    if (registrationInMemory(query.path)) return undefined
     if (key === null) return readMaker(query)
     const previous = cache.get(gameId)
     if (previous?.key === key) return previous.items
@@ -85,11 +92,11 @@ export function createTodoReader(agents: AgentOrchestrator, read = collect) {
       const after = await snapshot(gameId)
       if (after.key !== key) {
         forget()
-        if (retry) return makerItems(gameId, false)
+        if (retry) return makerEntries(gameId, false)
         throw new Error('할 일을 읽는 동안 게임이 변경되었습니다.')
       }
-      // A running step may time out without writing another file.
-      if (make.some((item) => item.group === 'running')) forget()
+      // A running step may time out, and another app's registration may end with it, without writing another file.
+      if (!make || make.some(({ item }) => item?.group === 'running') || registrationClaimed(query.path)) forget()
       return make
     }).catch((error: unknown) => {
       forget()
@@ -99,6 +106,16 @@ export function createTodoReader(agents: AgentOrchestrator, read = collect) {
     return items
   }
 
-  return async (gameId: string): Promise<TodoView> =>
-    agents.todoOf(gameId, { make: await makerItems(gameId) })
+  async function readTodo(gameId: string) {
+    const entries = await makerEntries(gameId)
+    return agents.todoOf(gameId, entries && { make: entries.flatMap(({ item }) => item ?? []) })
+  }
+
+  // The startup overview and 할 일 can arrive in either order. Share their verified work with the map.
+  async function readOverview(gameId: string) {
+    const entries = await makerEntries(gameId).catch(() => undefined)
+    return agents.assetOverviewOf(gameId, entries)
+  }
+
+  return { readTodo, readOverview }
 }

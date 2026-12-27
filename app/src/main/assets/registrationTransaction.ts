@@ -250,6 +250,12 @@ function validStart(token: string) {
     /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}$/.test(bytes.toString())
 }
 
+/** Whether any app holds or left a claim. It ends with its process, and no file changes then. */
+export function registrationClaimed(game: string) {
+  const folder = registrationPath(game, locks)
+  return !!folder.stat && readdirSync(folder.path).some(name => name !== '.gitignore')
+}
+
 export function registrationWorkInProgress(game: string, maker?: string, dir?: string, own?: string) {
   const folder = registrationPath(game, locks)
   if (!folder.stat) return false

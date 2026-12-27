@@ -12,7 +12,7 @@ import { migrationPlans, readDraftOwnership } from '../aixel/migrationFiles'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
-import { makeEntries } from '../maker/agentTarget'
+import { makeEntries, type MakeEntry } from '../maker/agentTarget'
 import { gameStartRoom } from '../maker/roomMainScene'
 import { readRoomVersionsFile } from '../maker/roomVersionStore'
 import { readMakeDisplayName } from '../maker/management'
@@ -29,7 +29,7 @@ import { listSounds } from './sounds'
  * 에셋 목록: every made asset by the same rules as 할 일 (its group there, or 작성 중), and the assets in the game with
  * room information. Reads no pictures.
  */
-export function assetOverview(gameId: string, game: string, runOf: RunOf, now = new Date().toISOString(), auto = false, queued: QueuedOf = () => null): AssetOverview {
+export function assetOverview(gameId: string, game: string, runOf: RunOf, now = new Date().toISOString(), auto = false, queued: QueuedOf = () => null, collected?: MakeEntry[]): AssetOverview {
   return withRegistrationDirectoryListing(game, directoryEntries => {
     const found = registeredAssets(game)
     const makeStore = createMakeStore(game, undefined, directoryEntries)
@@ -74,7 +74,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     const installedDirs = new Set(installed.map(({ dir }) => resolve(game, dir).normalize('NFC')))
     const migrationWarnings: { id: string; reason: string }[] = []
     const plans = migrationPlans(game, (id, reason) => migrationWarnings.push({ id, reason }))
-    const entries = makeEntries(gameId, game, runOf, now, auto, queued, installedDirs, plans)
+    const entries = collected ?? makeEntries(gameId, game, runOf, now, auto, queued, installedDirs, plans)
     const managed = new Set(found.assets.filter(({ name }) => found.characterDir !== null &&
       installedDirs.has(resolve(game, found.characterDir, name).normalize('NFC'))).map(({ name }) => name))
     // Registered from a make of this game: its make page opens from the asset (고쳐서 다시 만들기).
