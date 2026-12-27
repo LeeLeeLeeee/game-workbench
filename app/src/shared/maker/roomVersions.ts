@@ -90,7 +90,7 @@ function comparable(map: RoomPlacement): unknown {
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted)
   if (!isRecord(value)) return value
-  return Object.fromEntries(Object.keys(value).sort().flatMap((key) => value[key] === undefined ? [] : [[key, sorted(value[key])]]))
+  return Object.fromEntries(Object.keys(value).sort().flatMap((key) => key === 'singleBackground' || value[key] === undefined ? [] : [[key, sorted(value[key])]]))
 }
 
 export function sameRoomVersion(a: RoomPlacement, b: RoomPlacement): boolean {

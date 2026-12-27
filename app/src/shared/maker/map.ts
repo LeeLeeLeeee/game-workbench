@@ -68,6 +68,8 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 /** facing 'left': the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
 export interface MapPicture extends DisplaySpec {
+  /** Source of one independently placed copy. Only layered pictures move as a group. */
+  singleBackground?: { slot?: string; libraryId: string; assetId: string; exportVersion: number; name: string }
   background?: { assetId: string; exportVersion: number; layer: string }
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
   /** true: the room's brightness and lamps. false: stays as drawn. Missing (made before W159): brightness only. */
@@ -312,10 +314,16 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
   if (value === undefined) return []
   if (!Array.isArray(value)) return null
   const pictures: MapPicture[] = []
+  const slots = new Set<string>()
   const ids = new Set<string>()
   for (const entry of value as unknown[]) {
     if (!isRecord(entry)) return null
-    const { id, file, at, layer, order, parallax, lit, repeat, crop, prop, background } = entry
+    const { id, file, at, layer, order, parallax, lit, repeat, crop, prop, background, singleBackground } = entry
+    if (singleBackground !== undefined && (background !== undefined || prop !== undefined ||
+        !isRecord(singleBackground) || typeof singleBackground.libraryId !== 'string' || !singleBackground.libraryId.trim() ||
+        typeof singleBackground.assetId !== 'string' || !/^[0-9a-f-]{36}$/i.test(singleBackground.assetId) ||
+        !integer(singleBackground.exportVersion) || singleBackground.exportVersion < 1 ||
+        typeof singleBackground.name !== 'string' || !singleBackground.name.trim())) return null
     if (background !== undefined && (!isRecord(background) || typeof background.assetId !== 'string' ||
         !/^[0-9a-f-]{36}$/i.test(background.assetId) || !integer(background.exportVersion) || background.exportVersion < 1 ||
         typeof background.layer !== 'string' || !/^[a-z][a-z0-9_-]{0,47}$/.test(background.layer))) return null
@@ -330,8 +338,13 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
     const problems: string[] = []
     const display = readDisplay(entry, problems, 'pictures.')
     if (problems.length) return null
+    const slot = singleBackground?.slot ?? id
+    if (typeof slot !== 'string' || !PLAY_ID.test(slot) || slots.has(slot)) return null
+    slots.add(slot)
     ids.add(id)
-    pictures.push({ id, file, at, ...display, layer, order, ...(background && { background: background as MapPicture['background'] }), ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}), ...(lit !== undefined && { lit }),
+    pictures.push({ id, file, at, ...display, layer, order,
+      ...(singleBackground && { singleBackground: singleBackground as MapPicture['singleBackground'] }),
+      ...(background && { background: background as MapPicture['background'] }), ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}), ...(lit !== undefined && { lit }),
       ...(repeat && { repeat }), ...(crop && { crop }), ...(prop && { prop }) })
   }
   return pictures

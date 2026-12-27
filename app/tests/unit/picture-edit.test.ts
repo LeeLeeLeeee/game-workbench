@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dragPictureEdge, dropPicture, pictureLayer, pictureSpeed, resizePicture } from '../../src/renderer/assets/maker/pictureEdit'
+import { dragPictureEdge, dropPicture, pictureLayer, pictureSpeed, replaceSingleBackground, resizePicture } from '../../src/renderer/assets/maker/pictureEdit'
 import type { MapPicture } from '../../src/shared/maker/map'
 
 const image = { width: 1920, height: 1080 }
@@ -50,4 +50,20 @@ describe('a room picture changed on the stage', () => {
     expect(dropPicture([1200, 300], [200, 100], [1280, 544])).toEqual([1080, 250])
     expect(dropPicture([640, 200], [1400, 100], [1280, 544])).toEqual([-60, 150])
   })
+})
+
+it('같은 배경 두 장 중 고른 자리의 그림만 바꾸며 새 크기에 맞지 않는 잘라내기는 거절한다', () => {
+  const source = { libraryId: 'lib', assetId: '11111111-1111-4111-8111-111111111111', name: '숲', exportVersion: 1 }
+  const old: MapPicture = { ...forest, singleBackground: source, at: [-17, 22], layer: 'front', order: 2,
+    lit: false, parallax: 1.6, repeat: 'x', crop: [10, 20, 300, 200] }
+  const other = { ...forest, singleBackground: source, id: 'second', file: 'pictures/second.png' }
+  const next = { ...forest, id: 'new', file: 'pictures/new.png', singleBackground: { ...source, exportVersion: 2 } }
+  const before = [other, old]
+  expect(replaceSingleBackground(before, old.id, next, { width: 310, height: 220 })).toEqual([
+    other, { ...old, id: next.id, file: next.file, singleBackground: { ...next.singleBackground, slot: old.id } }
+  ])
+  expect(before[1].singleBackground?.exportVersion).toBe(1)
+  expect(() => replaceSingleBackground(before, old.id, next, { width: 309, height: 220 })).toThrow('잘라')
+  expect(() => replaceSingleBackground(before, old.id, other, image)).toThrow('새 판')
+  expect(() => replaceSingleBackground(before, old.id, { ...next, singleBackground: { ...next.singleBackground, libraryId: 'else' } }, image)).toThrow('새 판')
 })

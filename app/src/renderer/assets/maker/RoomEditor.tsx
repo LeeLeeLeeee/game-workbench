@@ -41,7 +41,7 @@ import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
-import { backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground, roomFitsScreen } from './pictureEdit'
+import { backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainOrder } from './RoomTerrainOrder'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
@@ -459,6 +459,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const doodleCells = useMemo(() => inspectingDoodle && doodleSource
     ? roomDoodleImportCells(map, doodleSource.snapshot, footprints, doodleSource) : [], [inspectingDoodle, doodleSource, map, footprints])
   const [activePicture, setActivePicture] = useState<string | null>(null)
+  const [fitTargets, setFitTargets] = useState<Record<string, MapPicture>>({})
   const [pictureSources, setPictureSources] = useState<Record<string, RoomPictureImage>>(() => initial.pictures ?? {})
   const [pictureError, setPictureError] = useState('')
   const [pictureImporting, setPictureImporting] = useState(false)
@@ -476,6 +477,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const cameraDrag = useRef<{ client: Point; at: Point } | null>(null)
   const pictureDrag = useRef<{ id: string; pointer: number; client: Point; at: Point; previous: string | null } | null>(null)
   const selectedPicture = map.pictures?.find(({ id }) => id === activePicture)
+  const fit = selectedPicture && fitTargets[selectedPicture.id]
   const shownPicture = pictureMove?.id === activePicture ? pictureMove : selectedPicture
   const stagePictures = useMemo(() => roomPictureOrder(pictureMove
     ? changeRoomPicture(map.pictures ?? [], pictureMove, singleLayer)
@@ -1065,7 +1067,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setActivePicture(null)
   }
 
-  async function addPicture(from?: RoomPictureFrom, dropped?: Point) {
+  async function addPicture(from?: RoomPictureFrom, dropped?: Point, replaceId?: string) {
     setPictureError('')
     setPictureImporting(true)
     try {
@@ -1082,21 +1084,33 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         return
       }
       const current = latest.current
-      if (result.layers) {
-        const added = result.layers
-        const images = { ...pictureSources, ...Object.fromEntries(added.map(row => [row.picture.id, row.image])) }
+      const added = result.layers ?? [result]
+      const images = { ...pictureSources, ...Object.fromEntries(added.map(row => [row.picture.id, row.image])) }
+      const before = current.pictures ?? []
+      let pictures: MapPicture[]
+      if (replaceId) {
+        const previous = pictureSources[replaceId]
+        pictures = replaceSingleBackground(before, replaceId, result.picture, result.image.image, previous?.chooseBackground)
+        const replaced = pictures.find(row => row.id === result.picture.id)!
+        const oldBox = previous && roomPictureRect(replaced, previous.image, roomOrigin)
+        const newBox = roomPictureRect(replaced, result.image.image, roomOrigin)
+        if (oldBox && (oldBox.width !== newBox.width || oldBox.height !== newBox.height)) {
+          const size = result.image.image
+          const target = result.picture.resolution ? result.picture :
+            resizePicture(result.picture, size, Math.min(width, size.width * height / size.height))
+          setFitTargets(targets => ({ ...targets, [replaced.id]: target }))
+        }
+      } else if (result.layers) {
         const heights = Object.fromEntries(Object.entries(images).map(([id, source]) => [id, source.image.height]))
-        setPictureSources(images)
-        updatePlacement({ ...current, pictures: placeBackground(current.pictures ?? [], added.map(row => row.picture), heights) })
+        pictures = placeBackground(before, added.map(row => row.picture), heights)
         setSingleLayer(false)
-        setActivePicture(result.picture.id)
-        setCameraPreview(false)
-        return
+      } else {
+        const box = roomPictureRect(result.picture, result.image.image, roomOrigin)
+        const picture = dropped ? { ...result.picture, at: dropPicture(dropped, [box.width, box.height], [width, height]) } : result.picture
+        pictures = [...before, picture]
       }
-      setPictureSources((sources) => ({ ...sources, [result.picture.id]: result.image }))
-      const box = roomPictureRect(result.picture, result.image.image, roomOrigin)
-      const picture = dropped ? { ...result.picture, at: dropPicture(dropped, [box.width, box.height], [width, height]) } : result.picture
-      if (updatePlacement({ ...current, pictures: [...current.pictures ?? [], picture] })) {
+      setPictureSources(images)
+      if (updatePlacement({ ...current, pictures })) {
         setActivePicture(result.picture.id)
         setCameraPreview(false)
       }
@@ -2572,7 +2586,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   // 「콘셉트 배경」 for the design background, 「그림 1」 by order for imported ones, never the file id.
   const pictureName = (id: string): string => {
-    const group = map.pictures?.find(row => row.id === id)?.background
+    const picture = map.pictures?.find(row => row.id === id)
+    if (picture?.singleBackground) return `${picture.singleBackground.name} · ${picture.singleBackground.exportVersion}판`
+    const group = picture?.background
     if (group && singleLayer) return layerName(group)
     if (group) return pictureCards.find(card => card.key === group.assetId)?.name.split(' · ')[0] ?? '겹 배경'
     return id === DESIGN_BACKGROUND_ID ? '콘셉트 배경'
@@ -3563,7 +3579,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             singleLayer || !row.background || all.findIndex(other => other.background?.assetId === row.background?.assetId) === index
           )} sources={pictureSources} name={pictureName} active={activePicture}
             disabled={locked} busy={pictureImporting} problem={pictureError} onPick={(id) => { setCameraPreview(false); setActivePicture(id) }}
-            onAdd={(from) => void addPicture(from)} onDragCard={setPictureCard}>
+            onAdd={(from, replaceId) => void addPicture(from, undefined, replaceId)} onDragCard={setPictureCard}>
+            {selectedPicture && fit && (selectedPicture.resolution ?? 1) !== (fit.resolution ?? 1) &&
+              <Button disabled={locked || pictureImporting} onClick={() => changePicture({
+                ...selectedPicture, resolution: fit.resolution, display: fit.display
+              })}>방에 맞추기</Button>}
             {!!map.pictures?.length && <Button aria-pressed={cameraPreview}
               onClick={() => { cancelPointerEdit(); setCameraPreview(!cameraPreview) }}>게임 화면으로 보기</Button>}
             {cameraPreview && <span className="room-camera-at">{([0, 1] as const).map((axis) => <StageValue key={axis} label={axis === 0 ? '화면 X' : '화면 Y'}

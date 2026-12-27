@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { sha256 } from '../../src/main/infra/jsonStore'
 import { readBackgrounds, readLibraryView, readNotices } from '../../src/main/aixel/library'
 import { planAixelImport } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
-import { importRoomBackground, roomBackgroundLayers } from '../../src/main/maker/roomBackground'
-import { createBlankRoom, importRoomPicture, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { identifyRoomBackgrounds, importRoomBackground, roomBackgroundLayers } from '../../src/main/maker/roomBackground'
+import { roomChangeCount, sameRoomVersion } from '../../src/shared/maker/roomVersions'
+import { createBlankRoom, sameRegisteredRoom, importRoomPicture, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { mapCanvas } from '../../src/shared/maker/map'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { placementPath } from '../fixtures/rooms'
@@ -59,6 +61,23 @@ it('W159: copies a background sent for this game into the room, byte for byte', 
   expect(readFileSync(join(dirname(placementPath(game, room)), 'pictures/background.png'))).toEqual(picture)
   expect(importRoomBackground(entry(), room, MINE)).toMatchObject({ ok: true, picture: { id: 'background-2' } })
   expect(importRoomBackground(entry(), room, OTHER)).toMatchObject({ ok: false, message: expect.stringContaining('찾을 수 없습니다') })
+})
+
+it('keeps the name of a replaced background taken after the room is copied without its first picture', () => {
+  const path = placementPath(game, room)
+  const first = importRoomPicture(game, room, { bytes: png(640, 320) })
+  if (!first.ok) throw new Error(first.message)
+  const slot = first.picture.id
+  const next = { ...first.picture, id: 'next', file: 'pictures/next.png',
+    singleBackground: { slot, libraryId: 'lib', assetId: MINE, name: '바다', exportVersion: 2 } }
+  renameSync(join(dirname(path), first.picture.file), join(dirname(path), next.file))
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pictures: [next] }))
+  const added = importRoomPicture(game, room, { bytes: png(640, 320) })
+  if (!added.ok) throw new Error(added.message)
+  expect(added.picture.id).not.toBe(slot)
+  const opened = openRoom(game, room)
+  expect(saveRoom(game, room, '99999999-9999-4999-8999-999999999999', opened.revision,
+    { ...opened.placement, pictures: [...opened.placement.pictures!, added.picture] }, false)).toMatchObject({ ok: true })
 })
 
 it('W175: a background larger than the room is shrunk to it, and one drawn in pixels stays at 1×', () => {
@@ -145,4 +164,61 @@ it('W159: a cut that leaves its picture is reported and keeps the room from goin
     { ...opened.placement, pictures: [{ ...placed.picture, crop: [600, 0, 41, 10] }] }, false)
   expect(saved).toMatchObject({ ok: true })
   expect(openRoom(game, room)).toMatchObject({ warnings: [expect.stringContaining('그림 밖')] })
+})
+
+it('한 장 배경의 원본과 판을 보존하고, 기록이 없으면 유일하게 일치하는 파일만 알아본다', () => {
+  send(MINE, 'mine')
+  const placed = importRoomBackground(entry(), room, MINE)
+  if (!placed.ok) throw new Error(placed.message)
+  const source = { libraryId: 'lib', assetId: MINE, name: '숲 배경', exportVersion: 1 }
+  expect(placed.picture.singleBackground).toEqual(source)
+  const opened = openRoom(game, room)
+  expect(saveRoom(game, room, '99999999-9999-4999-8999-999999999999', opened.revision,
+    { ...opened.placement, pictures: [placed.picture] }, false)).toMatchObject({ ok: true })
+  const saved = openRoom(game, room)
+  expect(saved.placement.pictures?.[0].singleBackground).toEqual(source)
+  const legacy = () => {
+    const snapshot = structuredClone(saved)
+    delete snapshot.placement.pictures![0].singleBackground
+    identifyRoomBackgrounds(entry(), snapshot)
+    return snapshot.placement.pictures![0].singleBackground
+  }
+  expect(legacy()).toEqual(source)
+  const bare = structuredClone(saved.placement)
+  delete bare.pictures![0].singleBackground
+  expect(sameRoomVersion(bare, saved.placement)).toBe(true)
+  expect(roomChangeCount(bare, saved.placement)).toBe(0)
+  expect(sameRegisteredRoom({ ...bare }, saved.placement)).toBe(true)
+  send(OTHER, 'mine')
+  expect(legacy()).toBeUndefined()
+  const ambiguous = structuredClone(saved)
+  ambiguous.placement = bare
+  identifyRoomBackgrounds(entry(), ambiguous)
+  expect(ambiguous.pictures![placed.picture.id].chooseBackground).toBe(true)
+  send(MINE, 'mine', png(300, 150))
+  ambiguous.pictures![placed.picture.id].copiedAt = Date.now() - 60000
+  identifyRoomBackgrounds(entry(), ambiguous)
+  expect(bare.pictures![0].singleBackground).toBeUndefined()
+  send(OTHER, 'mine', png(100, 100))
+  writeFileSync(join(library, 'exports', MINE, 'background.png'), png(200, 100))
+  expect(legacy()).toBeUndefined()
+  identifyRoomBackgrounds(entry(), saved)
+  expect(saved.placement.pictures?.[0].singleBackground).toEqual(source)
+})
+
+it.each(['top-down', 'quarter', 'side'] as const)('%s 방에서 한 장으로 놓은 겹 배경만 원본을 알아본다', view => {
+  const picture = png(64, 32)
+  const layers = ['sky', 'sea'].map(id => ({ id, name: id, file: `layer-${id}.png`, speed: 0.2, sha256: sha256(picture) }))
+  publishAixelBundle(join(library, 'exports', MINE), 'lib', { assetId: MINE, kind: 'background', name: '바다', profile: { gameId: 'mine', version: 1 } },
+    { 'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'background', layers })), 'background.png': picture })
+  for (const layer of layers) writeFileSync(join(library, 'exports', MINE, layer.file), picture)
+  expect(readAixelBundle(readBackgrounds(entry())[0].folder).kind).toBe('background')
+  const snapshot = openRoom(game, room)
+  const placed = importRoomPicture(game, room, { bytes: picture })
+  if (!placed.ok) throw new Error(placed.message)
+  snapshot.placement.view = view
+  snapshot.placement.pictures = [placed.picture]
+  snapshot.pictures = { [placed.picture.id]: placed.image }
+  identifyRoomBackgrounds(entry(), snapshot)
+  expect(placed.picture.singleBackground?.assetId).toBe(view === 'side' ? undefined : MINE)
 })

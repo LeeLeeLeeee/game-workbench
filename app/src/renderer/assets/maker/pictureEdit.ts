@@ -83,6 +83,21 @@ export function changeRoomPicture(pictures: MapPicture[], next: MapPicture, sing
   })
 }
 
+/** Keep the anchor, display scale and crop. The new file gets its own id so undo can still draw the original. */
+export function replaceSingleBackground(pictures: MapPicture[], id: string, next: MapPicture, size: Size, choose = false): MapPicture[] {
+  const old = pictures.find(row => row.id === id)
+  const source = next.singleBackground
+  const prior = old?.singleBackground
+  const valid = prior ? source && source.libraryId === prior.libraryId && source.assetId === prior.assetId &&
+    source.exportVersion > prior.exportVersion : choose
+  if (!old || !source || !valid) {
+    throw new Error('선택한 배경의 새 판을 확인할 수 없습니다. 방 그림을 다시 여세요.')
+  }
+  const [x, y, w, h] = old.crop ?? [0, 0, 0, 0]
+  if (x + w > size.width || y + h > size.height) throw new Error('잘라 쓰는 부분이 새 판보다 큽니다. 먼저 그림의 가장자리를 조절하세요.')
+  return pictures.map(row => row.id === id ? { ...row, id: next.id, file: next.file, singleBackground: { ...source, slot: prior?.slot ?? id } } : row)
+}
+
 export function placeBackground(pictures: MapPicture[], incoming: MapPicture[], heights: Record<string, number>): MapPicture[] {
   const assetId = incoming[0].background!.assetId
   const others = pictures.filter(row => row.background?.assetId !== assetId)

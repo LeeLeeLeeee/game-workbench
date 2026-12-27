@@ -21,7 +21,7 @@ import { cutDoorReturns, editGameMap, readGameMap, settleRoomPlaces, stepDoorRet
 import { changePlayer, stepPlayerChange } from './playerChange'
 import { makePlannedRooms } from './plannedRooms'
 import { playRooms } from './playRooms'
-import { importRoomBackground, roomBackgroundLayers } from './roomBackground'
+import { identifyRoomBackgrounds, importRoomBackground, roomBackgroundLayers } from './roomBackground'
 import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
 import { newRoomsProblem } from '../../shared/openRequest'
@@ -92,7 +92,10 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomOpen', async (gameId, room, draft, choice, layout, edit) => {
     const scripts = roomScripts()
     const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit, scripts)
-    if ((draft || layout || edit) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    if ('placement' in result) {
+      identifyRoomBackgrounds(getGame(gameId), result)
+      if (draft || layout || edit) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
     return result
   })
   handle('makerRoomNew', (gameId, from) => {
@@ -131,7 +134,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
   })
   handle('makerRoomBackgrounds', (gameId) => readBackgrounds(getGame(gameId))
-    .map(({ source, name, folder }) => ({ assetId: source.assetId, exportVersion: source.exportVersion, name,
+    .map(({ source, name, folder, files }) => ({ hash: files['background.png'], libraryId: source.libraryId, assetId: source.assetId, exportVersion: source.exportVersion, name,
       path: join(folder, 'background.png'), layers: roomBackgroundLayers(folder) })))
   handle('makerRoomLinkedIds', async (gameId, room): Promise<InvokeResult<'makerRoomLinkedIds'>> => {
     try {
