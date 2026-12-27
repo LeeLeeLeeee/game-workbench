@@ -42,7 +42,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
     [STANDIN_HERO]: { nearMiss: { enabled: true, cells: 0.5 } },
     hero: { keys: { Z: skill('hero') } }, foe: { attacks: [{ to: 2, skill: skill('foe') }] } } }))
   const y = view === 'side' ? 11 : 7
-  const room = (hero: string, enemy: string, lunge = false) => {
+  const room = (hero: string, enemy: string, lunge = false, walls: [number, number][] = []) => {
     const made = createBlankRoom(game, { view, tileSize: 16, size: [30, 14] }, 'right')
     if (!made.ok) throw new Error(made.message)
     const { revision, placement } = openRoom(game, made.room)
@@ -51,6 +51,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
       { asset: enemy, at: roomCellFoot(placement, [8, y]), scale: 1, tag: 'enemy', order: 1 }]
     if (lunge) placement.actors[1].lunge = { warnMs: 500, cells: 4 }
     else placement.exits[0].opens = 'enemy-clear'
+    placement.passEdits = [...placement.passEdits, ...walls.map(([x, y]) => ({ x, y, pass: 'block' as const }))]
     const saved = saveRoom(game, made.room, randomUUID(), revision, placement, false)
     if (!saved.ok) throw new Error(saved.message)
     const tried = tryRoomVersion(game, made.room, openRoom(game, made.room).revision, ADDON)
@@ -59,6 +60,8 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
   }
   const scenes = [room('hero', STANDIN_ENEMY), room(STANDIN_HERO, 'foe'), room(STANDIN_HERO, STANDIN_ENEMY)]
   const lunges = [room(STANDIN_HERO, STANDIN_ENEMY, true), room(STANDIN_HERO, 'foe', true)]
+  // A wall between them: only a room seen from above has a way round it.
+  const walled = room(STANDIN_HERO, STANDIN_ENEMY, true, Array.from({ length: view === 'side' ? 2 : 5 }, (_, i) => [7, view === 'side' ? y - i : y - 2 + i]))
   writeFileSync(join(game, 'test.gd'), `extends SceneTree
 
 func _initialize(): run.call_deferred()
@@ -111,6 +114,15 @@ func run() -> void:
 				scene.life.hp == hp - (0 if dodge else 1), not dodge or near, scene.fight.hint.is_empty()]))
 			scene.free()
 			await process_frame
+	var walled = load("res://${walled}").instantiate()
+	root.add_child(walled)
+	current_scene = walled
+	var hurt := false
+	for i in 500:
+		await physics_frame
+		hurt = hurt or walled.life.hp < 5
+		if hurt: break
+	print("WALLED:", JSON.stringify([hurt, walled.fight.enemy_casts]))
 	quit()
 `)
   spawnSync(GODOT, ['--headless', '--editor', '--import', '--path', game], { encoding: 'utf8', timeout: 60_000 })
@@ -118,6 +130,7 @@ func run() -> void:
   expect(result.stderr).not.toMatch(/SCRIPT ERROR|asset\.json/)
   expect(result.stdout.split('\n').filter(line => line.startsWith('DASH:')).map(line => JSON.parse(line.slice(5))))
     .toEqual(Array(4).fill([true, true, true, true, true, true, true]))
+  expect(result.stdout).toContain(`WALLED:${JSON.stringify(view === 'side' ? [false, 0] : [true, 1])}`)
   // [enemies left, doors still closed, the hero was hurt]
   expect(result.stdout.split('\n').filter((line) => line.startsWith('ROOM:')).map((line) => JSON.parse(line.slice(5)))).toEqual([
     [0, 0, expect.any(Boolean)], // The real hero's skill fells the stand-in.

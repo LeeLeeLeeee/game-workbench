@@ -260,8 +260,24 @@ func _try_lunge(enemy: Dictionary, cells: float, distance: float) -> bool:
 	if not enemy.mark.has("lunge") or cells > enemy.mark.lunge.cells or enemy.plays.is_empty():
 		return false
 	var play: Node2D = enemy.plays[0].play
+	if not _lunge_open(enemy, play):
+		return false
 	play.combat.dashDistance = distance
 	_strike(enemy, play)
+	return true
+
+## Whether a lunge at the hero gets there: no wall and no gap in the floor on the way, as _walk moves.
+func _lunge_open(enemy: Dictionary, _play: Node2D) -> bool:
+	var at: Vector2 = enemy.node.position
+	var way: float = player.node.position.x - at.x
+	var length: float = absf(way) - room.tile_size / 2.0
+	var inside: bool = enemy.body._hits_block(at)
+	var gone := 0.0
+	while gone < length:
+		gone = minf(gone + 4.0, length)
+		var next := Vector2(at.x + signf(way) * gone, at.y)
+		if room.ledge_at(next).size.x <= 0.0 or not inside and enemy.body._hits_block(next):
+			return false
 	return true
 
 ## What the attacks a person set do now: "" when none are set, so the enemy thinks as usual, "away" when the hero is out

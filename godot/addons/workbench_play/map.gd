@@ -29,8 +29,8 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 # Background and foreground pictures. Kept in sync with app/src/shared/maker/map.ts readMapPictures and
 # app/src/shared/display.ts pictureAt.
 const PICTURE_API := 1
-# Values a newer room can hold: backdrop, a picture's lit, an exit's tall. The app asks for it only when a room uses one.
-const ROOM_VALUES_API := 2
+# Values a newer room can hold: backdrop, a picture's lit, an exit's tall, an enemy's lunge. The app asks for it only when a room uses one.
+const ROOM_VALUES_API := 3
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 # The room's goal and items laid out as decoration (room_end.gd, room_objects.gd).

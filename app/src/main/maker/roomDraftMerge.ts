@@ -207,7 +207,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     actor.asset, actor.at.join(', '),
     actor.scale !== other?.scale && `배율 ${actor.scale}`,
     actor.tag !== other?.tag && `꼬리표 ${actor.tag || '없음'}`,
-    actor.end !== other?.end && (actor.end ? '쓰러뜨리면 게임 끝' : '게임 끝 아님')
+    actor.end !== other?.end && (actor.end ? '쓰러뜨리면 게임 끝' : '게임 끝 아님'),
+    !equal(actor.lunge, other?.lunge) && (actor.lunge ? `덮치기 예고 ${actor.lunge.warnMs}ms, ${actor.lunge.cells}칸` : '덮치기 끔')
   ].filter(Boolean).join(' · ')
   const removedActors = new Set<number>()
   for (const [key, before] of oldActors) {
