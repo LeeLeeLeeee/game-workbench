@@ -375,6 +375,7 @@ export interface AixelImportPlan {
   installed: AixelLibraryEntry['installed']
   /** What the bundle brings (4-2 line under the picture). */
   bundleSummary: {
+    effectDurations?: number[]
     portrait?: PortraitInfo
     base: AixelImageRef | null
     /** A character bundle's motions carry their sheet and play times (M53 재생 before install). */

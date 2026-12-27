@@ -429,6 +429,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     why: null, source, name: bundle.name, kind, bundle: folder, exportedAt: bundle.exportedAt,
     installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version, displayName, importedAt: previous.record.updatedAt, base: 'import' } : null,
     bundleSummary: { base: image.nextPicture?.ref ?? null,
+      ...(kind === 'effect' && bundle.sheet.frameCount > 1 && { effectDurations: bundle.sheet.durations }),
       motions: animation?.next && animation.row.images?.bundle ? [{ name: kind === 'prop' ? '성공 연출' : '방에 놓인 모습', frames: animation.next.frameCount,
         sheet: animation.row.images.bundle, durations: animation.next.durations, ...(!animation.next.loop && { once: true as const }) }] : [],
       colors: bundle.palette?.colors.length ?? 0,

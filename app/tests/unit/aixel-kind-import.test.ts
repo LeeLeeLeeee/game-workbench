@@ -592,6 +592,11 @@ function publishEffect(version: number, frameWidth: number, frameCount: number) 
   publish('effect', version, { 'effect.json': data({ sheet: sheet(frameWidth, frameCount) }), 'sheet.png': image(frameWidth * frameCount, 12, version) })
 }
 
+it('keeps the exact cut times for preview before importing an effect', () => {
+  publishEffect(1, 12, 3)
+  expect(planAixelImport(bundle, game).bundleSummary.effectDurations).toEqual([100, 120, 140])
+})
+
 it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)('recovers an interrupted effect at %s', (checkpoint, state) => {
   publishEffect(1, 12, 2)
   const id = aixelEffectName(assetId)
