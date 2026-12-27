@@ -112,14 +112,15 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
               const sheet = actor?.thumb
               const names = entry.gameNames?.join(', ')
               const character = actor ? actor.displayName?.trim() || readableAssetName(actor.name) : '캐릭터 없음'
-              const subject = [character, readableAssetName(entry.skill?.motion)].filter(Boolean).join(' ')
-              const description = entry.skill?.description?.trim() || subject
+              const keys = actor?.role === 'player' ? entry.playerKeys?.map(key =>
+                key === 'MouseLeft' ? '마우스 왼쪽' : key === 'MouseRight' ? '마우스 오른쪽' : key) : []
+              const subject = [character, ...(keys ?? [])].filter(Boolean).join(' · ')
+              const description = [subject, entry.skill?.description?.trim() || (!subject && readableAssetName(entry.skill?.motion))].filter(Boolean).join(' · ')
               const effectCount = entry.skill ? skillEffectReferences(entry.skill).length : 0
               const linkedEffects = entry.skill && effectCount > 0 ? skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name) : undefined
               const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} badge={badge} onSelect={() => onSkill(entry.id)}
                 subtitle={entry.skill ? description : entry.problem ?? ''} linkedEffects={linkedEffects}
-                chips={<>{!names && <Badge text="미사용" tier="notyet" />}
-                  {entry.skill && <span title={linkedEffects && `이펙트 ${linkedEffects}`}><Badge text={`이펙트 ${effectCount}개`} tier="done" /></span>}</>}
+                chips={entry.skill && <span title={linkedEffects && `이펙트 ${linkedEffects}`}><Badge text={`이펙트 ${effectCount}개`} tier="done" /></span>}
                 gameNames={names}
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
                   : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />

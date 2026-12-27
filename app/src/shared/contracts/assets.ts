@@ -337,6 +337,7 @@ export interface SkillEntry {
   missingSounds?: string[]
   /** Names from workbench-skills.json. Optional until the list reader supplies them. */
   gameNames?: string[]
+  playerKeys?: import('../characterSettings').SkillKey[]
 }
 
 export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[]; effectSets?: import('../aixelImport').InstalledAixelEffectSet[] }

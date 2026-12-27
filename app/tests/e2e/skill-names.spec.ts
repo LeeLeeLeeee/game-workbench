@@ -85,7 +85,7 @@ test('keeps import wiring available in a connected game and requires a current a
     await expect.soft(card('붉은 불꽃').locator('.al-subtitle')).toHaveText('용암 주술사', { timeout: 1500 })
     await expect.soft(card('작은 불꽃').locator('.al-subtitle')).toHaveText('불꽃 휘두르기', { timeout: 1500 })
     await expect.soft(card('붉은 불꽃').getByText(/^이펙트 \d+개$/)).toBeVisible({ timeout: 1500 })
-    await expect.soft(card('붉은 불꽃').getByText('미사용', { exact: true })).toBeVisible({ timeout: 1500 })
+    await expect.soft(card('붉은 불꽃').getByText('미사용', { exact: true })).not.toBeVisible({ timeout: 1500 })
     await expect.soft(card('붉은 불꽃')).not.toContainText('스킬 열기', { timeout: 1500 })
     await page.screenshot({ path: test.info().outputPath('skill-cards.png') })
     await expect(card('붉은 불꽃').locator('..').getByRole('button', { name: '이름 정하기' })).toBeVisible()

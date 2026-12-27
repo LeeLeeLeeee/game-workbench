@@ -18,6 +18,30 @@ export type StageMotion = Pick<MotionView, 'name' | 'of' | 'dir' | 'durations' |
 export const motionMs = (motion: Pick<StageMotion, 'durations' | 'fps' | 'sheet'>): number[] =>
   motion.durations ?? Array.from({ length: motion.sheet.frameCount }, () => Math.round(1000 / (motion.fps || 10)))
 
+export const STATE_LABEL: Record<CharacterState, string> = { idle: '서 있기', move: '걷기', jump: '점프', land: '착지', hit: '맞기', defeat: '쓰러지기' }
+
+export function motionLabels(motions: readonly StageMotion[], settings: CharacterSettings, names: CharacterMotionNames,
+  tag: FighterTag, side: boolean, skills: readonly SkillFile[]): Map<string, string[]> {
+  const uses = new Map<string, string[]>()
+  const add = (name: string, label: string) => uses.set(name, [...(uses.get(name) ?? []), label])
+  for (const state of statesFor(tag, side)) {
+    const { motion } = statePick(state, motions, settings, names, tag, side)
+    if (motion) add(motion.of || motion.name, STATE_LABEL[state])
+  }
+  for (const skill of skills) add(skill.motion, skill.name)
+  return uses
+}
+
+export function skillKeys(entries: readonly SkillEntry[], character: string, assigned: CharacterSettings['keys']) {
+  const keys = assigned ?? plainKeys(ownSkills(entries, character))
+  const result = new Map<string, SkillKey[]>()
+  for (const key of SKILL_KEYS) {
+    const id = keys[key]
+    if (id) result.set(id, [...(result.get(id) ?? []), key])
+  }
+  return result
+}
+
 /** The states a character can be given a motion for. Only a hero in a side view jumps. */
 export const statesFor = (tag: FighterTag, side: boolean): CharacterState[] =>
   tag === 'player' && side ? ['idle', 'move', 'jump', 'land', 'hit', 'defeat'] : ['idle', 'move', 'hit', 'defeat']

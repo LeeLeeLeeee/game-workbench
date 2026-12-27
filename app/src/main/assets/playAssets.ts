@@ -1,3 +1,5 @@
+import { characterSettingsOf } from '../characterSettings'
+import { skillKeys } from '../../shared/characterStage'
 import { saveTiming } from './timing'
 import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash } from 'node:crypto'
@@ -207,12 +209,18 @@ export function listPlayAssets(game: string): PlayAssetList {
     else names.set(entry.skill, [name])
   }
   const named = readStatuses(game).statuses
-  const skills = ids(game, 'skills').map((id) => ({ ...readSkill(game, id), gameNames: names.get(id) ?? [] }))
+  const skills: SkillEntry[] = ids(game, 'skills').map((id) => ({ ...readSkill(game, id), gameNames: names.get(id) ?? [] }))
   const sounds = listSounds(game)
   const knownSounds = new Set(sounds.filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
   const known = new Set(effects.map((entry) => entry.id))
+  const settings = new Map(Object.entries(characterSettingsOf(game)))
+  const bindings = new Map<string, ReturnType<typeof skillKeys>>()
   for (const skill of skills) {
     if (!skill.skill) continue
+    const { character } = skill.skill
+    if (!bindings.has(character)) bindings.set(character, skillKeys(skills, character, settings.get(character)?.keys))
+    const keys = bindings.get(character)?.get(skill.id)
+    if (keys) skill.playerKeys = keys
     skill.missingSounds = skillSoundIds(skill.skill).filter((id) => !knownSounds.has(id))
     const refs = usedEffectIds(skill.skill, named)
     skill.missing = refs.filter((effect) => !known.has(effect))
