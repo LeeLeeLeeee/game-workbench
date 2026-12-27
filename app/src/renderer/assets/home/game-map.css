@@ -1,6 +1,7 @@
 .game-map { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; --gm-go: #ffaf62; --gm-pick: #58c478; }
 .game-map .screen-head-actions { flex-wrap: nowrap; }
 .game-map .btn-primary:not(:disabled) { background: var(--todo-review); color: var(--obsidian); }
+.gm-pending { max-width: 11em; word-break: keep-all; text-align: right; text-wrap: balance; color: var(--todo-review); font-size: var(--text-sm); }
 .gm-filters { flex-wrap: nowrap; margin: 0; }
 .gm-filters button { white-space: nowrap; }
 .gm-filters button[aria-pressed='true'] { background: #1d382b; color: var(--todo-review); }
@@ -33,9 +34,11 @@
 .gm-stage :focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
 .gm-card img, .gm-window img, .gm-copy img { position: absolute; image-rendering: pixelated; pointer-events: none; }
 .gm-card svg, .gm-window svg, .gm-copy svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #5b6b5a; pointer-events: none; }
-.gm-name { position: absolute; z-index: 2; left: 0; bottom: calc(100% + 5px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; pointer-events: none; }
+.gm-name { display: flex; align-items: center; gap: 6px; position: absolute; z-index: 2; left: 0; bottom: calc(100% + 5px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000; pointer-events: none; }
 .gm-state, .gm-stagename { position: absolute; z-index: 2; left: 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: var(--radius-pill); background: #262626ee; color: var(--pearl); font-size: var(--text-sm); pointer-events: none; }
 .gm-state { top: 6px; }
+.gm-name > span { overflow: hidden; text-overflow: ellipsis; }
+.gm-name .gm-state { position: static; max-width: none; font-weight: 400; text-shadow: none; }
 .gm-state[data-state='내 차례'] { color: var(--todo-review); background: #1d382bee; }
 .gm-state[data-state='작업 중'] { color: var(--todo-running); }
 .gm-state[data-state='문제'] { color: var(--todo-stopped); }

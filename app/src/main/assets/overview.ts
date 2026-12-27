@@ -50,7 +50,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
         const file = resolveInside(game, roomChecksPath(name), { label: 'Godot에서 확인한 판 기록' })
         const checks = parseRoomChecks(readJsonOptional(file))
         check = latestRoomCheck(checks)
-        const versions = readRoomVersionsFile(game, name)
+        const versions = madeHere.get(name)?.roomVersions ?? readRoomVersionsFile(game, name)
         latest = versions.versions.at(-1)?.version
         const version = versions.inGame
         if (version !== undefined) inGame = { version, check: checks.checks.find((entry) => entry.version === version) ?? null }
@@ -62,7 +62,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
           return isRecord(map) && Array.isArray(map.actors) && map.actors.some((actor) => isRecord(actor) && isStandin(actor.asset))
         } catch { return false } // A room that cannot be read is told about elsewhere.
       })
-      const shown = { setup, check, ...(inGame ? { inGame } : {}), ...(latest !== undefined ? { latest } : {}), ...(standin ? { standin: true as const } : {}) }
+      const pending = madeHere.get(name)?.pending
+      const shown = { setup, check, ...(pending ? { pending } : {}), ...(inGame ? { inGame } : {}), ...(latest !== undefined ? { latest } : {}), ...(standin ? { standin: true as const } : {}) }
       if (startRoom?.room !== name) return shown
       return { ...shown, start: startRoom.version === undefined ? {} : { tried: startRoom.version } }
     }
