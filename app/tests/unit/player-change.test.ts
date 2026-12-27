@@ -233,3 +233,11 @@ it('keeps the stand-in jump and speed at the same feet, and restores the registe
   expect(characterSettingsOf(game).new).toEqual(original)
   expect(readPlacement(game, rooms[1]).actors[0]).toEqual(before)
 })
+
+it('keeps what was set on the hero after it took the place of a stand-in in another room', () => {
+  stand(rooms[0], ['@hero', 'player'])
+  stand(rooms[1], ['new', 'player'])
+  settings({ '@hero': { speed: 85, jump: { cells: 3.5, riseMs: 400 } }, new: { speed: 120, jump: { cells: 5, riseMs: 300 } } })
+  expect(changePlayer(game, { room: rooms[0], from: ['@hero'], to: 'new', everyRoom: true })).toMatchObject({ ok: true })
+  expect(characterSettingsOf(game).new).toMatchObject({ speed: 120, jump: { cells: 5, riseMs: 300 } })
+})

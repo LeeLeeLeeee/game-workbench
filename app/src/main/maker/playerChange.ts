@@ -129,7 +129,9 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
   }
   for (const key of ['hp', 'speed', 'sight', 'shadow', 'fly', 'weapon'] as const) fill(key, old[key])
   // Value by value: a new character has the easy jump of its own, but not the old hero's height.
-  const temporary = from[0] === STANDIN_HERO
+  // A hero that already stands in another room has values of its own by then.
+  const temporary = from[0] === STANDIN_HERO && !mapRooms(game).some(({ name, layout }) =>
+    name !== room && layout?.actors.some(({ tag, asset }) => tag === 'player' && asset === to))
   if (temporary && old.speed !== undefined) added.speed = old.speed
   const jump = temporary ? { ...own.jump, ...old.jump } : { ...old.jump, ...own.jump }
   if (old.jump && !isDeepStrictEqual(jump, own.jump)) added.jump = jump

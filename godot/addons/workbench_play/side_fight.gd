@@ -375,7 +375,9 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.body.player_input = false
 	add_child(enemy.body)
 	enemy.body.setup(room, enemy.node)
-	enemy.node.add_to_group(GROUP)
+	# Nothing in this game can fell a stand-in then, so a door for a cleared room does not wait for it.
+	if not enemy.has("standin") or not player_plays.is_empty():
+		enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, _target_options(enemy))
 	if enemy.snake != null:
@@ -420,6 +422,10 @@ func _target_options(fighter: Dictionary) -> Dictionary:
 	var options := {"status": fighter.status, "tremorSprite": fighter.sprite}
 	if fighter.snake != null:
 		options.hurtboxes = [{"id": "head", "box": _trail_box(fighter)}]
+	if fighter.has("standin"):
+		var width: float = fighter.anchor_width * float(fighter.mark.get("scale", 1.0))
+		options.asset = {"motions": {}}
+		options.hurtboxes = [{"id": "body", "box": {"x": -width * 0.5, "y": -fighter.height, "width": width, "height": fighter.height}}]
 	if room.view == "side":
 		options.hurtBoxY = _hurt_box_y.bind(fighter)
 	if is_same(fighter, player):

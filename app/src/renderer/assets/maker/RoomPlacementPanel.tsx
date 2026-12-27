@@ -322,7 +322,7 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
         {another}
       </>}
       {!!picks.length && <>바꾸기<RoomPicks label="캐릭터로 바꾸기" value={actor.asset} picks={picks} disabled={disabled}
-        onPick={to => hero ? onPlayer(actor.asset, to, false) : setActor({ asset: to, scale: room.actors[to].gameScale ?? 1,
+        onPick={to => hero ? onPlayer(actor.asset, to, true) : setActor({ asset: to, scale: room.actors[to].gameScale ?? 1,
           tag: room.actors[to].role === 'boss' ? 'boss' : 'enemy' })} /></>}
       <Button disabled={disabled} onClick={remove}>빼기</Button>
     </div>

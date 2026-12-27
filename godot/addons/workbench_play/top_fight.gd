@@ -58,7 +58,9 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.pictures_node = _enemy_motion(enemy)
 	enemy.way = Vector2.ZERO
 	enemy.plays = []
-	enemy.node.add_to_group(GROUP)
+	# Nothing in this game can fell a stand-in then, so a door for a cleared room does not wait for it.
+	if not enemy.has("standin") or not player_plays.is_empty():
+		enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, _target_options(enemy))
 	if enemy.snake != null:
