@@ -40,7 +40,7 @@ it('connects the room hero’s pictures in three views and lets handwritten game
       mkdirSync(join(root, folder))
       const view = folder === 'missing' ? 'top-down' : ['missing-side', 'jump', 'fall'].includes(folder) ? 'side' : folder
       const actor = folder.startsWith('missing') ? 'missing' : folder === 'jump' || folder === 'fall' ? 'jumper' : 'hero'
-      const directions = view === 'quarter' ? { set: view, base: 'se', flip: { sw: 'se' } }
+      const directions = view === 'quarter' ? { set: view, base: 'se', drawn: ['se', 'ne', 'sw', 'nw'], flip: {} }
         : view === 'top-down' ? { set: view, base: 's', drawn: ['s', 'e', 'n', 'w'], flip: {} } : undefined
       const heroMotions = {
         기준그림: base, 뛰기: frame,
@@ -48,9 +48,10 @@ it('connects the room hero’s pictures in three views and lets handwritten game
         위걷기: { ...frame, of: '걷기', dir: 'n', directionGroundY: 9 },
         대각걷기: { ...frame, of: '걷기', dir: 'ne', directionGroundY: 8 },
         휘두르기: attack, 달리기: frame, 비틀림: frame, 베기: { ...frame, directionGroundY: 10 },
-        ...(view === 'top-down' ? {
-          동쪽기준: { ...base, of: '기준그림', dir: 'e' },
-          동쪽휘두르기: { ...attack, of: '휘두르기', dir: 'e', directionGroundY: 12, partRig: { ...attack.partRig, groundY: 14,
+        ...(view === 'top-down' ? { 동쪽기준: { ...base, of: '기준그림', dir: 'e' } } : {}),
+        ...(view === 'quarter' ? { 대각맞음: { ...frame, of: '맞음', dir: 'ne' } } : {}),
+        ...(view !== 'side' ? {
+          방향휘두르기: { ...attack, of: '휘두르기', dir: view === 'quarter' ? 'ne' : 'e', directionGroundY: 12, partRig: { ...attack.partRig, groundY: 14,
             frames: [4, 11].map(x => ({ parts: [{ id: 'sword', tips: { weapon: [x, 3] } }] })) },
             hand: { version: 1, source: 'marked', frames: [4, 11].map(x => ({ at: [x, 3], pose: 'side', layer: 'front' })) } }
         } : {})

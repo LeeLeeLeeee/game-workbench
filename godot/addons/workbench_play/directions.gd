@@ -4,6 +4,7 @@ extends RefCounted
 const IDLE_NAMES := ["idle","대기","서 있기","서있기","stand"]
 const IDLE_COMPOSE := {"대":"대","기":"기","서":"서","있":"있","있":"있"}
 const TOP_DOWN := ["e", "s", "w", "n"]
+const MIRROR := {"e": "w", "w": "e", "se": "sw", "sw": "se", "ne": "nw", "nw": "ne"}
 const QUARTER := ["se", "sw", "nw", "ne"]
 
 static var _warned_missing: Dictionary = {}
@@ -124,15 +125,14 @@ static func pick(asset: Dictionary, motion: String, facing: Vector2, idle := fal
 	if direction.is_empty():
 		return fallback
 	var directions: Dictionary = asset.directions
+	# A drawn basis does not imply that this motion has both sides.
 	var sources := [direction]
+	if MIRROR.has(direction):
+		sources.append(MIRROR[direction])
 	var mirrors: Variant = directions.get("flip")
 	var source: Variant = mirrors.get(direction) if mirrors is Dictionary else null
-	if source is String and source != direction:
+	if source is String and not sources.has(source):
 		sources.append(source)
-	if direction in ["e", "w"]:
-		var opposite := "e" if direction == "w" else "w"
-		if source != opposite:
-			sources.append(opposite)
 	# A mirrored idle motion comes before a still picture: the still has no hand for a held item.
 	for still: bool in ([false, true] if idle else [false]):
 		for from: String in sources:

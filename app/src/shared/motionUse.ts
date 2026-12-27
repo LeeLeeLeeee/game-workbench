@@ -54,15 +54,17 @@ const DIRECTIONS = {
   quarter: ['se', 'ne', 'sw', 'nw']
 } as const
 
+const MIRROR: Partial<Record<DirectionId, DirectionId>> = { e: 'w', w: 'e', se: 'sw', sw: 'se', ne: 'nw', nw: 'ne' }
+
 function directionChoice<T extends NamedMotion>(
   motions: readonly T[], motion: T, directions: CharacterDirections, direction: DirectionId, idle: boolean
 ): { motion: T; source: DirectionId; flip: boolean } {
-  const explicit = directions.flip[direction]
-  const opposite: DirectionId | undefined = direction === 'e' ? 'w' : direction === 'w' ? 'e' : undefined
+  // The basis can have both sides drawn even when this motion has only one.
+  const sources = new Set([direction, MIRROR[direction], directions.flip[direction]])
   const base = motions.find(candidate => candidate.name === motion.name)
   // A mirrored idle motion comes before a still picture: the still has no hand for a held item.
   for (const still of idle ? [false, true] : [false]) {
-    for (const source of new Set([direction, explicit, opposite])) {
+    for (const source of sources) {
       if (!source) continue
       const variant = motions.find(candidate => candidate.dir === source && candidate.of === motion.name)
       const match = still ? motions.find(candidate => candidate.name === `${BASIS}-${source}`)

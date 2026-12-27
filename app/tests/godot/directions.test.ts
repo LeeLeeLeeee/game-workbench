@@ -30,6 +30,11 @@ func _initialize() -> void:
 	assert(Directions.pick(top, "walk", Vector2(0.1, 1)) == {"motion": "walk-front", "flip": false})
 	assert(Directions.pick(top, "walk", Vector2.UP) == {"motion": "walk-back", "flip": false})
 	assert(Directions.pick(top, "walk", Vector2.ZERO) == {"motion": "walk", "flip": false})
+	# Eight travel headings map to four top-down sectors.
+	for heading: Vector2 in [Vector2.RIGHT, Vector2.ONE, Vector2.DOWN, Vector2(-1, 1), Vector2.LEFT, -Vector2.ONE, Vector2.UP, Vector2(1, -1)]:
+		var sector := Directions.sector(top, heading)
+		var expected := {"s": "walk-front", "n": "walk-back", "e": "walk", "w": "walk"}
+		assert(Directions.pick(top, "walk", heading) == {"motion": expected[sector], "flip": sector == "w"})
 	var lateral := {
 		"directions": {"set": "top-down", "base": "s", "drawn": ["s", "e", "n", "w"], "flip": {}},
 		"motions": {
@@ -64,6 +69,19 @@ func _initialize() -> void:
 	assert(Directions.pick(quarter, "기준그림", Vector2(-2, 1)) == {"motion": "기준그림", "flip": true, "groundY": 27})
 	assert(Directions.pick(quarter, "기준그림", Vector2(2, -1)) == {"motion": "기준그림-ne", "flip": false, "groundY": 25})
 	assert(Directions.pick(quarter, "기준그림", Vector2(-2, -1)) == {"motion": "기준그림-ne", "flip": true, "groundY": 25})
+	var mixed := quarter.duplicate(true)
+	mixed.directions.drawn = ["se", "ne", "sw", "nw"]
+	mixed.directions.flip = {}
+	for dir: String in ["ne", "sw", "nw"]:
+		mixed.motions["stand-" + dir] = {"of": "stand", "dir": dir}
+	var nw := Vector2(-2, -1)
+	assert(Directions.pick(mixed, "stand", nw, true) == {"motion": "stand-nw", "flip": false})
+	assert(Directions.pick(mixed, "walk", nw) == {"motion": "walk-far", "flip": true})
+	assert(Directions.pick(mixed, "walk", Vector2(-2, 1)) == {"motion": "walk", "flip": true})
+	mixed.motions["walk-left"] = {"of": "walk", "dir": "nw"}
+	assert(Directions.pick(mixed, "walk", nw) == {"motion": "walk-left", "flip": false})
+	mixed.motions.erase("walk-far")
+	assert(Directions.pick(mixed, "walk", Vector2(2, -1)) == {"motion": "walk-left", "flip": true})
 	quarter.motions["stand"] = {"frameHeight": 32, "groundY": 22}
 	assert(Directions.pick(quarter, "stand", Vector2(-2, -1), true) == {"motion": "기준그림-ne", "flip": true, "groundY": 25})
 	quarter.motions["stand-ne"] = {"of": "stand", "dir": "ne", "frameHeight": 32, "groundY": 24}

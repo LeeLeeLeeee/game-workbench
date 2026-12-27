@@ -58,8 +58,13 @@ func _check_room(view: String) -> void:
 		await _frames(5)
 		_check(pictures.motion == ("위걷기" if view == "top-down" else "대각걷기") and not sprite.flip_h,
 			view + " chooses its original direction")
-		_key(KEY_UP, false)
 		_key(KEY_RIGHT, false)
+		if view == "quarter":
+			_key(KEY_LEFT, true)
+			await _frames(3)
+			_check(pictures.motion == "대각걷기" and sprite.flip_h, "northwest mirrors the northeast walk")
+			_key(KEY_LEFT, false)
+		_key(KEY_UP, false)
 	else:
 		_key(KEY_SPACE, true)
 		await _frames(4)
@@ -80,9 +85,12 @@ func _check_room(view: String) -> void:
 		_check(sprite.offset.y == -16, "the old sheet still uses the base picture's bottom")
 		pictures.finish_attack()
 
-	_check(life.hit(1) and pictures.motion == "맞음", view + " shows hit")
+	var back := view == "quarter"
+	_check(life.hit(1) and pictures.motion == ("대각맞음" if back else "맞음"), view + " shows hit")
+	if back:
+		_check(sprite.flip_h, "northwest mirrors the northeast hit")
 	await _frames(7)
-	_check(sprite.region_rect.position.x == 20 and sprite.self_modulate.a == 1.0, view + " plays hit in place")
+	_check(sprite.region_rect.position.x == (16 if back else 20) and sprite.self_modulate.a == 1.0, view + " plays hit in place")
 	_check(not life.hit(1) and life.hp == 4, view + " keeps its existing invulnerability")
 	await _frames(65)
 	_check(life.hit(5) and life.down and pictures.motion == "쓰러짐", view + " shows defeat")
@@ -198,11 +206,12 @@ func _check_skill_during_hit(view: String, left := false) -> void:
 	play.set_physics_process(false)
 	var points: Array[Vector2] = []
 	play.effect_requested.connect(func(_id, at, _event): points.append(at))
-	var aim := sprite.global_position + Vector2(-100 if left else 100, 100 if view == "quarter" else 0)
+	var reach := -100 if left else 100
+	var aim := sprite.global_position + Vector2(reach, reach if view == "quarter" else 0)
 	var input := {"aimX": aim.x, "aimY": aim.y, "dx": 0, "dy": 0, "fire": true}
 	play.step_check(input)
 	input.fire = false
-	var attack_name := "동쪽휘두르기" if view == "top-down" else "휘두르기"
+	var attack_name := "방향휘두르기" if view == "top-down" or left else "휘두르기"
 	_check(pictures.motion == attack_name and sprite.hframes == 2 and sprite.frame == 0 and sprite.flip_h == left, view + " starts the skill facing the cast direction")
 	preview.get("life").hit(1)
 	_check(pictures.motion == "맞음" and not sprite.flip_h, view + " shows a hit during the skill")
@@ -216,7 +225,7 @@ func _check_skill_during_hit(view: String, left := false) -> void:
 		_check(pictures.motion == "맞음" and sprite.flip_h and sprite.offset == Vector2(-12, -9), "side hit, two columns wider on each side, turns about the feet")
 	for i in 35:
 		play.step_check(input)
-	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(5.5, -10.5), "quarter": Vector2(7.5, -9.5)}
+	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(5.5, -10.5), "quarter": Vector2(5.5 if left else 7.5, -9.5)}
 	_check(points.size() == 1 and points[0].is_equal_approx(sprite.to_global(Vector2(-tip[view].x, tip[view].y) if left else tip[view])), view + " keeps the attack's weapon cue during the hit")
 	_check(pictures.motion == "맞음" and sprite.hframes == 1, view + " keeps showing the hit after the skill frame changes")
 	await _frames(13)
@@ -225,13 +234,13 @@ func _check_skill_during_hit(view: String, left := false) -> void:
 	if left:
 		var held := Held.new()
 		preview.add_child(held)
-		held.setup(sprite, "res://top-down/asset.json", "")
+		held.setup(sprite, "res://%s/asset.json" % view, "")
 		held._weapon.texture = ImageTexture.create_from_image(Image.create_empty(16, 4, false, Image.FORMAT_RGBA8))
 		held._size = 4
 		held._poses = {"side": {"grip": [2, 1], "cell": 0}}
 		held._process(0)
-		_check(held._weapon.visible and held._weapon.flip_h and held._weapon.position == Vector2(-7, -12),
-			"held item follows the mirrored hand point and grip of the east sheet's second cut")
+		_check(held._weapon.visible and held._weapon.flip_h and held._weapon.position == Vector2(-7, -11 if view == "quarter" else -12),
+			view + " held item follows the mirrored hand point and grip on the second cut")
 	for i in 1800:
 		play.step_check(input)
 	await _frames(3)
@@ -373,6 +382,7 @@ func _run() -> void:
 		await _check_room(view)
 		await _check_skill_during_hit(view)
 	await _check_skill_during_hit("top-down", true)
+	await _check_skill_during_hit("quarter", true)
 	await _check_missing()
 	await _check_missing_side_defeat()
 	await _check_jump()

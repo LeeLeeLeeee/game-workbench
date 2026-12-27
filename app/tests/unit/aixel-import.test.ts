@@ -859,6 +859,12 @@ it('describes the game motion and idle fallback for side, top and quarter views'
   expect(gameConnection(motions, top)).toContain('대기 서 있기 s n · e는 기준그림-e · w는 기준그림-e 뒤집기')
   expect(gameConnection(motions, top, names)).toContain('이동 walk s · e는 s로 대신 · n은 s로 대신 · w는 s 뒤집기')
   expect(gameConnection(motions, quarter)).toContain('대기 서 있기 se · ne는 기준그림-ne · sw는 se 뒤집기 · nw는 기준그림-ne 뒤집기')
+  const four: CharacterDirections = { ...quarter, drawn: ['se', 'ne', 'sw', 'nw'], flip: {} }
+  const farWalk = { name: 'walk-back', of: 'walk', dir: 'ne' as const }
+  const leftWalk = { name: 'walk-left', of: 'walk', dir: 'nw' as const }
+  expect(gameConnection([...motions, farWalk], four, names)).toContain('이동 walk se ne · sw는 se 뒤집기 · nw는 ne 뒤집기')
+  expect(gameConnection([...motions, leftWalk], four, names)).toContain('이동 walk se nw · ne는 nw 뒤집기 · sw는 se 뒤집기')
+  expect(gameConnection([...motions, farWalk, leftWalk], four, names)).toContain('이동 walk se ne nw · sw는 se 뒤집기')
   const bothSides: CharacterDirections = { ...top, drawn: ['s', 'e', 'n', 'w'], flip: {} }
   const westPicture = { name: '기준그림-w', of: '기준그림', dir: 'w' as const }
   const eastWalk = { name: 'walk-east', of: 'walk', dir: 'e' as const }
