@@ -51,11 +51,11 @@ export function RoomTerrainDock({ map, settings, sets, materials, tiles, picked,
 }
 
 /** What the picked floor does, over the room. */
-export function RoomTerrainBar({ entry, view, passes, disabled, detail, footing, label, onPass, onDraw, onDetail }: {
+export function RoomTerrainBar({ entry, view, passes, disabled, detail, footing, label, onFill, onPass, onDraw, onDetail }: {
   entry: RoomPlacement['terrains'][number]; view: RoomPlacement['view']; passes: readonly MapPass[]; disabled: boolean; detail: boolean
   /** Focused when the room has nothing to stand on yet. */
   footing?: Ref<HTMLButtonElement>; label: ReactNode
-  onPass: (pass: MapPass) => void; onDraw: (draw: boolean) => void; onDetail: (open: boolean) => void
+  onFill: () => void; onPass: (pass: MapPass) => void; onDraw: (draw: boolean) => void; onDetail: (open: boolean) => void
 }) {
   return <section className="room-terrain-bar" aria-label="고른 지형">
     {label}
@@ -63,6 +63,7 @@ export function RoomTerrainBar({ entry, view, passes, disabled, detail, footing,
       {passes.map((pass) => <button key={pass} ref={pass === 'block' ? footing : undefined} type="button" disabled={disabled} aria-pressed={(entry.pass ?? 'walk') === pass}
         onClick={() => onPass(pass)}>{passNotes[pass]}</button>)}
     </span>
+    {view !== 'side' && <button type="button" className="btn btn-ghost" disabled={disabled} title="벽과 높이는 그대로 둡니다. 한 번에 되돌릴 수 있습니다." onClick={onFill}>바닥 전체 채우기</button>}
     {view === 'side' && <button type="button" className="btn btn-ghost" aria-pressed={entry.draw === false} disabled={disabled} title="게임 배경이 보임" onClick={() => onDraw(entry.draw === false)}>그리지 않음</button>}
     <button type="button" className="btn btn-ghost" aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</button>
   </section>

@@ -2974,6 +2974,31 @@ test('offers the left-facing character handoff in both room panels with map supp
   await expect.poll(clipboardText).toContain('"facing":"left"')
 })
 
+test('바닥 전체 채우기는 벽과 높이를 두고 한 번에 되돌린다', async () => {
+  copyWallRoom(appDir, game, true)
+  const name = 'whole_floor'
+  expect(createRoom(game, wallRoom, name, [32, 24])).toMatchObject({ ok: true })
+  const read = () => readPlacement(game, name)
+  const base = read()
+  const floor = { id: 'color:#328877', name: '청록', label: '청록', color: '#328877', pass: 'walk' as const }
+  base.walls[1][1] = 'gray_wall'
+  base.wallPieces[1][1] = 0
+  const heights = base.terrain.map((row, y) => row.map((_, x) => x === 4 && y === 4 ? '1' : '0').join(''))
+  const before = writeMapOutput({ ...base, version: 3, heights, heightStep: 16, stairs: [], heightFaces: 'gray_wall',
+    terrains: [...base.terrains, floor], wallSets: [{ name: 'gray_wall', height: 32, lowHeight: 8 }] }, {})
+  writeFileSync(placementPath(game, name), JSON.stringify(before))
+  await restart()
+  await card('make', name).click()
+  await roomButton('지형').click()
+  await roomButton('청록').click()
+  await roomButton('바닥 전체 채우기').click()
+  await expect.poll(() => read().terrain.flat().filter(id => id === floor.id).length).toBe(768)
+  expect(read()).toMatchObject({ walls: before.walls, wallPieces: before.wallPieces, heights })
+  await roomButton('바닥 전체 채우기').click()
+  await roomButton('되돌리기').click()
+  await expect.poll(() => read().terrain).toEqual(before.terrain)
+})
+
 test('publishes changed height when the game opts into map version 3', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'raised_room'

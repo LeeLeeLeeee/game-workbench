@@ -954,6 +954,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (edgePull?.side === 'bottom') stageRef.current?.scrollTo({ top: stageRef.current.scrollHeight })
   }, [growing, edgePull?.cells])
 
+  function fillFloor() {
+    const cells: Point[] = []
+    latest.current.terrain.forEach((row, y) => row.forEach((id, x) => {
+      if (id !== terrain) cells.push([x, y])
+    }))
+    if (cells.length) paint(cells)
+  }
+
   function paint(cells: Point[]) {
     const active = stroke.current
     const current = active?.placement ?? latest.current
@@ -3532,7 +3540,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {tool === 'terrain' && !inspectingDoodle && (() => {
             const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
             return chosen && <RoomTerrainBar entry={chosen} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
-              detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
+              onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
               onDraw={(draw) => {
                 remember()
                 const current = latest.current
