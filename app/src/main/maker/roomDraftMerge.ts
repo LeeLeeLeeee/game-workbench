@@ -455,10 +455,11 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     const before = basePictures.get(id)
     const mine = draftPictures.get(id)
     const saved = pictures.get(id)
-    if (equal(before, mine) || equal(saved, mine)) continue
+    const plain = (rows?: MapPicture[]) => rows?.map(({ singleBackground: _, ...row }) => row)
+    if (equal(plain(before), plain(mine)) || equal(plain(saved), plain(mine))) continue
     if (!apply({ kind: 'placement', id: `picture:${id}`, name: `방 그림 · ${id}`, saved: saved?.map(describePicture).join(' / ') ?? '그림 없음',
       mine: mine?.map(describePicture).join(' / ') ?? '그림 없음' },
-      !equal(before, saved))) continue
+      !equal(plain(before), plain(saved)))) continue
     if (mine) pictures.set(id, mine)
     else pictures.delete(id)
   }

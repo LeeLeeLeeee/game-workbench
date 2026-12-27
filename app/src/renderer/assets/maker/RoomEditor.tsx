@@ -1092,9 +1092,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         const previous = pictureSources[replaceId]
         pictures = replaceSingleBackground(before, replaceId, result.picture, result.image.image, previous?.chooseBackground)
         const replaced = pictures.find(row => row.id === result.picture.id)!
-        const oldBox = roomPictureRect(replaced, previous.image, roomOrigin)
+        const oldBox = previous && roomPictureRect(replaced, previous.image, roomOrigin)
         const newBox = roomPictureRect(replaced, result.image.image, roomOrigin)
-        if (oldBox.width !== newBox.width || oldBox.height !== newBox.height) {
+        if (oldBox && (oldBox.width !== newBox.width || oldBox.height !== newBox.height)) {
           const size = result.image.image
           const target = result.picture.resolution ? result.picture :
             resizePicture(result.picture, size, Math.min(width, size.width * height / size.height))

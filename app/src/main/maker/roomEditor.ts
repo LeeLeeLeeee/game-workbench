@@ -1432,6 +1432,7 @@ export function importRoomPicture(game: string, name: string, source: string | n
       if (folder.stat && !folder.stat.isDirectory()) throw new Error('방 그림 폴더를 열 수 없습니다.')
       const taken = new Set([
         ...(placement.pictures ?? []).map(({ file }) => basename(file)),
+        ...(placement.pictures ?? []).flatMap(({ singleBackground }) => singleBackground?.slot ? [basename(mapPictureFile(singleBackground.slot))] : []),
         ...(folder.stat ? readdirSync(folder.path).map((file) => file.toLowerCase()) : [])
       ])
       const slug = source === null ? DESIGN_BACKGROUND_ID : basename(file ?? (concept ? 'concept' : flow ?? 'background'), extname(file ?? '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)

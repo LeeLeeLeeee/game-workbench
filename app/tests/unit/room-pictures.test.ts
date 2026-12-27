@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -61,6 +61,23 @@ it('W159: copies a background sent for this game into the room, byte for byte', 
   expect(readFileSync(join(dirname(placementPath(game, room)), 'pictures/background.png'))).toEqual(picture)
   expect(importRoomBackground(entry(), room, MINE)).toMatchObject({ ok: true, picture: { id: 'background-2' } })
   expect(importRoomBackground(entry(), room, OTHER)).toMatchObject({ ok: false, message: expect.stringContaining('찾을 수 없습니다') })
+})
+
+it('keeps the name of a replaced background taken after the room is copied without its first picture', () => {
+  const path = placementPath(game, room)
+  const first = importRoomPicture(game, room, { bytes: png(640, 320) })
+  if (!first.ok) throw new Error(first.message)
+  const slot = first.picture.id
+  const next = { ...first.picture, id: 'next', file: 'pictures/next.png',
+    singleBackground: { slot, libraryId: 'lib', assetId: MINE, name: '바다', exportVersion: 2 } }
+  renameSync(join(dirname(path), first.picture.file), join(dirname(path), next.file))
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pictures: [next] }))
+  const added = importRoomPicture(game, room, { bytes: png(640, 320) })
+  if (!added.ok) throw new Error(added.message)
+  expect(added.picture.id).not.toBe(slot)
+  const opened = openRoom(game, room)
+  expect(saveRoom(game, room, '99999999-9999-4999-8999-999999999999', opened.revision,
+    { ...opened.placement, pictures: [...opened.placement.pictures!, added.picture] }, false)).toMatchObject({ ok: true })
 })
 
 it('W175: a background larger than the room is shrunk to it, and one drawn in pixels stays at 1×', () => {
