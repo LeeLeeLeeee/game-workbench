@@ -1,8 +1,25 @@
 .room-dock:has(> .room-goal) { overflow: auto; }
 .room-goal { display: flex; align-items: stretch; gap: 0; min-width: 0; font-size: 12px; }
 .room-goal-part { flex: 1 1 0; display: grid; align-content: start; gap: 4px; min-width: 100px; padding: 0 5px; word-break: keep-all; border-left: 1px solid var(--iron); }
-.room-goal-part:first-child { flex-grow: 1.7; min-width: 225px; padding-left: 0; border-left: 0; }
-.room-goal-end { flex-grow: 1.9; min-width: 180px; }
+.room-goal-part:first-child { flex-grow: 1.3; min-width: 225px; padding-left: 0; border-left: 0; }
+.room-goal-end { flex-grow: 1.4; min-width: 180px; }
+
+/* Keep the board still from the first click on 목표 추가 through the full arrival preview. */
+@container (width < 1920px) {
+  .room-under:has(.room-goal, .room-goal-start) {
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 100% - 960px, 380px);
+  }
+  .room-under:has(.room-goal, .room-goal-start) > :is(.room-dock, .room-hints) { height: 222px; }
+  .room-goal {
+    display: grid;
+    grid-template-columns: minmax(225px, 1fr) 1fr 1fr minmax(245px, 1.1fr);
+    row-gap: 10px;
+  }
+  .room-goal > .room-goal-part { padding-right: 8px; }
+  .room-goal > .room-goal-arrival { grid-column: 1; padding-left: 0; border-left: 0; }
+}
+.room-goal .room-picks button:not(:has(.room-thumb)) { padding-inline: 4px; }
+
 .room-goal-part h3 { margin: 0; color: var(--white); font-size: 12px; font-weight: 600; }
 .room-goal-part[data-need] h3 { color: var(--room-accent); }
 .room-goal-part :is(p, ul) { margin: 0; padding: 0; color: var(--fog); list-style: none; word-break: keep-all; }
@@ -12,6 +29,7 @@
 .room-goal-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--fog); }
 .room-goal-line button { min-height: 26px; }
 .room-goal-line .room-value { position: static; background: var(--graphite); }
+.room-goal-line:has(.room-goal-name) { flex-wrap: nowrap; }
 .room-goal-name { max-width: 110px; overflow: hidden; color: var(--white); text-overflow: ellipsis; white-space: nowrap; }
 .room-goal-start { display: grid; align-content: center; gap: 4px; width: 280px; padding: 0 16px; border: 1px dashed var(--iron); border-radius: 8px; background: none; color: var(--fog); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .room-goal-start strong { color: var(--white); font-size: 13px; }

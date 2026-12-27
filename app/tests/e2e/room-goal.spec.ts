@@ -89,7 +89,7 @@ function arrivalAssets(): void {
   expect(bakeEffect(game, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
 }
 
-async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge') {
+async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge' | 'full') {
   const view = arrival ?? 'side'
   root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
   game = join(root, 'game')
@@ -103,9 +103,13 @@ async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge') {
     'asset.json': JSON.stringify({ version: 1, kind: 'item', displayName: '태엽', motions: {} }) })
   prop('tower_clock', '시계탑', true)
   prop('wall_clock', '벽시계', false)
-  mkdirSync(join(game, 'assets/sounds/sound-1'), { recursive: true })
-  writeFileSync(join(game, 'assets/sounds/sound-1/source.wav'), wave(300))
-  writeFileSync(join(game, 'assets/sounds/sound-1/sound.json'), JSON.stringify({ version: 1, id: 'sound-1', name: '종소리', file: 'source.wav', loop: true }))
+  const sounds = variant === 'full' ? ['시계방의 밤', '째깍째깍', '태엽 줍기', '다 모음'] : ['종소리']
+  for (const [i, label] of sounds.entries()) {
+    const id = `sound-${i + 1}`, dir = join(game, 'assets/sounds', id)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'source.wav'), wave(300))
+    writeFileSync(join(dir, 'sound.json'), JSON.stringify({ version: 1, id, name: label, file: 'source.wav', loop: true }))
+  }
   const made = createBlankRoom(game, { view, tileSize: 16, size: [30, 14] }, 'right')
   if (!made.ok) throw new Error(made.message)
   name = made.room
@@ -113,6 +117,12 @@ async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge') {
   const { revision, placement } = openRoom(game, name)
   const result = saveRoom(game, name, randomUUID(), revision, arrival ? writeMapOutput({
     ...placement, exits: [{ id: 'out', cell: [variant === 'edge' ? 0 : 22, 11], end: true }], props: [{ name: 'box', x: 18, y: 11, order: 2 }],
+    ...(variant === 'full' && {
+      items: [{ asset: 'gear', at: roomCellFoot(placement, [5, 11]), order: 3 }],
+      pickupSound: { sound: 'sound-3', volume: 60 },
+      goal: { item: 'gear', count: 1, area: [16, 10, 3, 2] as [number, number, number, number], showMs: 2000,
+        collectedSound: { sound: 'sound-4', volume: 60 }, prop: 2, hide: true, hideMs: 200, effect: 'burst', sound: 'sound-1' }
+    }),
     ...(variant === 'blocked' && { goal: { item: null, count: 0, prop: 2, state: 'flipped', area: [18, 11, 1, 1] as [number, number, number, number] } }),
     actors: [{ asset: '@hero', tag: 'player', at: roomCellFoot(placement, [10, 11]), order: 1, scale: 1 }]
   }, { box: [1, 1] }) : { ...placement, nextOrder: 20,
@@ -142,6 +152,20 @@ test.afterEach(async () => {
   await app?.close()
   app = null
   rmSync(root, { recursive: true, force: true })
+})
+
+test('1280×800에서 다 모은 소리와 도착 연출을 모두 정해도 목표 패널이 넘치지 않는다', async () => {
+  await setup('side', 'full')
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+  await tool('목표').click()
+  await expect(goalDock().getByRole('combobox', { name: '사라지는 시간' })).toHaveValue('200')
+  await expect(goalDock().getByRole('button', { name: '성공 연출 미리 보기' })).toBeEnabled()
+  await expect(goalDock().getByRole('button', { name: '다 모음', pressed: true })).toHaveCount(1)
+  await expect(goalDock().getByRole('button', { name: '별', pressed: true })).toHaveCount(1)
+  const dock = room().locator('.room-dock')
+  expect(await dock.evaluate(el => [el, ...el.querySelectorAll('.room-picks')]
+    .filter(part => part.scrollWidth > part.clientWidth || part.scrollHeight > part.clientHeight)
+    .map(part => part.getAttribute('aria-label') ?? part.className))).toEqual([])
 })
 
 test('방에서 태엽을 누르고 도착할 곳을 끌고 시계탑을 눌러 목표를 만들고, 연출을 미리 본다', async () => {

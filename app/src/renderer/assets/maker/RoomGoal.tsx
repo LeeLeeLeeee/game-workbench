@@ -184,7 +184,7 @@ export function ArrivalFields({ map, room, value, disabled, show, onChange, onRe
   const missing = prop !== undefined && !chosen ? '없는 소품이나 그림' : effect && !cycle ? '없는 이펙트' : ''
   const active = motion || sound || duration
   return <>
-    <div className="room-goal-part">
+    <div className="room-goal-part room-goal-arrival">
       <h3>도착할 때 소품</h3>
       <RoomPicks label="움직일 소품" value={chosen?.value ?? (prop === undefined ? '' : '?')} disabled={disabled}
         picks={[{ value: '', label: '없음' }, ...looks]} onPick={(id) => {
