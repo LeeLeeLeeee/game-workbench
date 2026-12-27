@@ -89,6 +89,14 @@ it('keeps the right-wall key notice visible and carries keys between rooms', () 
         exits: [{ ...frames, id: 'gate', cell: [3, 2] }, { ...frames, id: 'other', cell: [1, 2] }]
       })
     }
+    png('source/hall.png', 144, 72)
+    png('assets/wide/wide.png', 32, 24, 64)
+    write('assets/wide/prop.json', '{"footprint":[2,2],"tileSize":16,"anchor":[16,16]}')
+    installed('hall', {
+      ...map, roomId: 'hall', view: 'quarter', size: [9, 9], pass: Array(9).fill('.........'),
+      ground: { file: 'hall.png', size: [144, 72] },
+      exits: [{ ...frames, id: 'gate', cell: [4, 4], frame: 'wide' }]
+    })
     png('assets/chest/chest.png', 16, 16)
     png('assets/chest/states/open.png', 16, 16)
     write('assets/chest/prop.json', '{"footprint":[1,1],"tileSize":16,"anchor":[8,16],"states":{"open":{"file":"states/open.png"}}}')
@@ -96,7 +104,7 @@ it('keeps the right-wall key notice visible and carries keys between rooms', () 
       ...map, roomId: 'chest', exits: [{ ...frames, id: 'gate', cell: [3, 2] }],
       props: [{ name: 'chest', x: 5, y: 2, order: 3, pass: 'walk', change: { to: 'open' } }]
     })
-    const result = spawnSync(godot, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', '480', '--script', 'res://test.gd'],
+    const result = spawnSync(godot, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', '960', '--script', 'res://test.gd'],
       { encoding: 'utf8', timeout: 15_000 })
     const output = result.stdout + result.stderr
     expect(result.status, output).toBe(0)

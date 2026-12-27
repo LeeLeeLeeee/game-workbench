@@ -159,6 +159,7 @@ func _run() -> void:
 			assert(not frame.has_point(_room().get_global_transform_with_canvas() * gate))
 			assert(frame.intersects(sprite.get_global_transform_with_canvas() * sprite.get_rect()))
 			assert(view_notice.visible and _notice_on_screen(view_notice), "A partially visible door keeps the notice on screen")
+	await _walk_to_gate()
 	await _approach()
 	print("KEY_DOORS_OK")
 	quit()
@@ -221,14 +222,24 @@ func _approach() -> void:
 		var door := Vector2i(3, 2)
 		for step: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT]:
 			assert(links._nearby_key_door(room.cell_center(door + step)) == "gate")
-		assert(links._nearby_key_door(room.cell_center(Vector2i(4, 1))) == "")
+		var corner: Vector2 = room.cell_center(Vector2i(4, 1))
+		assert(links._nearby_key_door(corner) == ("gate" if view == "quarter" else ""))
 		assert(links._nearby_key_door(room.cell_center(Vector2i(5, 2))) == "")
 		room._pass[2] = "....#."
 		assert(links._nearby_key_door(room.cell_center(Vector2i(4, 2))) == "")
+		if view == "quarter":
+			assert(links._nearby_key_door(corner) == "gate", "One path around the corner")
+			room._pass[1] = "...#.."
+			assert(links._nearby_key_door(corner) == "", "Both paths blocked")
+			room._pass[1] = "......"
 		room._pass[2] = "......"
 		for row in 4:
 			room._levels.append(PackedByteArray([0, 0, 0, 0, 1, 0]))
 		assert(links._nearby_key_door(room.cell_center(Vector2i(4, 2))) == "")
+		assert(links._nearby_key_door(corner) == "", "Different floor")
+		room._levels[1][4] = 0
+		room._levels[1][3] = 1
+		assert(links._nearby_key_door(corner) == "", "Both routes cross a drop")
 		links.take_key("red")
 		links.take_key("blue")
 		var between: Vector2 = room.cell_center(Vector2i(2, 2)).lerp(room.cell_center(Vector2i(1, 2)), 0.25)
@@ -241,3 +252,41 @@ func _approach() -> void:
 		await _press(false, KEY_X)
 		assert(_keys() == 1 and _shade("gate") == 0 and _shade("other") == 255, "Only the nearest door")
 	InputMap.erase_action(&"interact")
+	change_scene_to_file("res://generated/rooms/approach-quarter/published.tscn")
+	await scene_changed
+	await _frames()
+	current_scene.get("links").take_key("red")
+	var at: Vector2 = _room().cell_center(Vector2i(2, 1))
+	await _go(at.lerp(_room().cell_center(Vector2i(3, 2)), 0.25))
+	assert(current_scene.get("exit_label").text == "Z로 열기 · 「gate」 문")
+	await _press(true)
+	await _press(false)
+	assert(_keys() == 0 and _shade("gate") == 255 and _shade("other") == 0, "Two corners, one key")
+
+## Screen axes reach the diamond's corners, paired arrows reach its edges.
+func _walk_to_gate() -> void:
+	var door := Vector2i(4, 4)
+	for keys in [
+		[KEY_UP], [KEY_DOWN], [KEY_LEFT], [KEY_RIGHT],
+		[KEY_UP, KEY_LEFT], [KEY_DOWN, KEY_RIGHT], [KEY_UP, KEY_RIGHT], [KEY_DOWN, KEY_LEFT]
+	]:
+		change_scene_to_file("res://generated/rooms/hall/published.tscn")
+		await scene_changed
+		await _frames()
+		current_scene.get("links").take_key("red")
+		var direction := Vector2(int(KEY_RIGHT in keys) - int(KEY_LEFT in keys), int(KEY_DOWN in keys) - int(KEY_UP in keys))
+		await _go(_room().cell_center(door) - direction * 14)
+		for code in keys:
+			_key(code, true)
+		await _frames(18)
+		for code in keys:
+			_key(code, false)
+		await _frames()
+		var cell: Vector2i = _room().cell_at(current_scene.get("player").position)
+		var offset := (cell - door).abs()
+		assert(offset == Vector2i.ONE if keys.size() == 1 else offset.x + offset.y == 1, str(cell))
+		assert(_room().pass_at(door) == "block" and _keys() == 1)
+		assert(current_scene.get("exit_label").text == "Z로 열기 · 「gate」 문", str(cell))
+		await _press(true)
+		await _press(false)
+		assert(_keys() == 0 and _shade("gate") == 255 and _room().pass_at(door) == "walk", str(cell))

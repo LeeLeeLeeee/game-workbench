@@ -552,9 +552,17 @@ func can_reach_door(cell: Vector2i, door: Vector2i) -> bool:
 	if cell == door:
 		return true
 	var delta := (door - cell).abs()
-	if delta.x + delta.y != 1 or (view == "side" and delta.y != 0):
+	if _level(cell) != _level(door):
 		return false
-	return pass_at(cell) == "walk" and _level(cell) == _level(door) and _height_edge_open(cell, door)
+	if delta.x + delta.y == 1:
+		return (view != "side" or delta.y == 0) and pass_at(cell) == "walk" and _height_edge_open(cell, door)
+	if view != "quarter" or delta != Vector2i.ONE:
+		return false
+	# A screen axis meets the diamond at a corner. Either route around it must be open.
+	for via in [Vector2i(cell.x, door.y), Vector2i(door.x, cell.y)]:
+		if _edge_open(cell, via) and _height_edge_open(via, door):
+			return true
+	return false
 
 ## Side rooms: a prop whose pass is "block" also blocks the rows its picture reaches above its footprint (the
 ## prop's 「위쪽 여유」), so a tall door cannot be jumped over. The picture counts at the room's 「배치 배율」 (walk check G1).
