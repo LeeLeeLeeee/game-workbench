@@ -331,6 +331,8 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 			if contacts.has(key) and (not legacy_multi or prior >= d.maxHits or s.time - contacts[key] < d.intervalMs): continue
 			for hurt in victim.shapes:
 				var hit = contact(attack.shape, hurt.shape)
+				if rules.has("nearMiss") and t.id == "player":
+					rules.nearMiss.call(shot.id if shot else cast.id, attack.shape, hurt.shape, hit != null)
 				if not hit: continue
 				contacts[key] = s.time
 				if shot: shot.hits[whole] = prior + 1

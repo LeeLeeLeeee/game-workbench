@@ -76,6 +76,13 @@ static func read(raw: Variant) -> Dictionary:
 	var jump := _jump(raw.get("jump"))
 	if not jump.is_empty():
 		result.jump = jump
+	var near: Variant = raw.get("nearMiss")
+	if near is Dictionary and near.get("enabled") is bool and typeof(near.get("cells")) in [TYPE_FLOAT, TYPE_INT] \
+			and near.cells >= 0.01 and near.cells <= 2 and (not near.has("sound") or _skill_id(near.sound)) \
+			and (not near.has("effect") or _skill_id(near.effect)):
+		result.nearMiss = {"enabled": near.enabled, "cells": near.cells}
+		for key: String in ["effect", "sound"]:
+			if near.has(key): result.nearMiss[key] = near[key]
 	var trail := _trail(raw.get("trail"))
 	if not trail.is_empty():
 		result.trail = trail

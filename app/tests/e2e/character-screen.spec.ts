@@ -91,6 +91,25 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
+test('아슬아슬하게 피하기는 처음에 꺼져 있고, 선을 끌거나 숫자를 바꿔도 실제 간격은 그대로다', async () => {
+  await launch([990, 650])
+  await open('사냥꾼')
+  await button('아슬아슬하게 피하기').click()
+  const line = stage().getByRole('slider', { name: '정한 거리' })
+  await expect(line).toHaveAttribute('aria-valuenow', '0.5')
+  await button('꺼짐').click()
+  await drag(line, { dx: 0, dy: -20 })
+  await expect.poll(() => saved('hunter')?.nearMiss?.cells).toBeGreaterThan(0.5)
+  const input = stage().getByRole('spinbutton', { name: /몸에서 거리/ })
+  await input.fill('0.37')
+  await input.press('Enter')
+  await expect.poll(() => saved('hunter')?.nearMiss).toEqual({ enabled: true, cells: 0.37 })
+  await expect(stage().getByText('실제 간격 0.44칸')).toBeVisible()
+  await expect(stage().getByText(/실제 간격이 더 넓어/)).toBeVisible()
+  await button('아슬아슬하게 피하기').click()
+  await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
+})
+
 test('동작을 키에 놓으면 스킬이 생기고, 지금 쓰던 공격도 그대로 남는다', async () => {
   await launch()
   await open('사냥꾼')

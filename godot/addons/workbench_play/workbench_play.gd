@@ -123,6 +123,7 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 		"readyAt":0,"stopUntil":0,"shots":[],"targets":[],"events":[],"serial":0,"casts":[],"facing":Vector2.RIGHT,"clock":0}
 	var rules := {"view":view,"hurtbox":options.get("hurtbox", DEFAULT_HURTBOX),"hurtBoxY":{}}
 	if options.has("attackBoxY"): rules.attackBoxY = options.attackBoxY
+	if options.has("nearMiss"): rules.nearMiss = options.nearMiss.bind(get_instance_id())
 	if options.has("floorY"): rules.floorY = options.floorY
 	var item_damage := _item_damage(options.get("item"))
 	if not item_damage.is_empty(): rules.itemDamage = item_damage
