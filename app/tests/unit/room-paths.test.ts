@@ -28,6 +28,28 @@ it('shares the trunk to a locked door and the first reachable part of a goal, th
   expect(roomPaths(map, 18)?.targets.map(t => t.blocked)).toEqual([false, true])
 })
 
+it('keeps to a straight way off the walls and never leads over a hazard', () => {
+  const map = room(Array(7).fill('.......'))
+  map.pass[0] = '#####.#'
+  map.actors[0].at = roomCellFoot(map, [1, 5])
+  map.exits = [{ id: 'north', cell: [5, 0] }]
+  const line = roomPaths(map, 12)!.lines[0]
+  expect(line).toHaveLength(10)
+  expect(line.slice(1, -1).filter(([, y]) => y === 1)).toEqual([[5, 1]])
+  expect(line.slice(2).filter(([x, y], i) => x - line[i + 1][0] !== line[i + 1][0] - line[i][0] || y - line[i + 1][1] !== line[i + 1][1] - line[i][1])).toHaveLength(1)
+  map.pass[3] = '!!!!!!!'
+  expect(roomPaths(map, 12)?.targets[0].blocked).toBe(true)
+})
+
+it('jumps with the feet over the edge, late, low under a ceiling, and steps off onto a top below', () => {
+  const far = room(['...........', '...........', '...........', '...........', '###.....###'], 'side')
+  expect(roomJumps(far, {})?.ledges.at(-1)?.reached).toBe(false)
+  expect(roomJumps(far, { jump: { lateMs: 200 } })?.ledges.at(-1)?.reached).toBe(true)
+  const under = room(['.......', '..===..', '.......', '.......', '#######'], 'side')
+  under.actors[0].at = [56, 16]
+  expect(roomJumps(under, {})?.ledges.every(ledge => ledge.reached)).toBe(true)
+})
+
 it('takes the scaled shadow at the feet, leaving a wide hat out', () => {
   const image = roomImage(64, 32)
   image.data.fill(255, 0, 64 * 4)

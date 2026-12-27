@@ -10,13 +10,45 @@ export function pathStart(map: RoomPlacement) {
   return door && roomCellFoot(map, door.cell)
 }
 
+/** Of the ways with the fewest cells, the one with the fewest turns, away from walls. `way`: the direction a cell is entered by. */
+function straightWays(map: Pick<RoomPlacement, 'size' | 'pass'>, parent: Int32Array, queue: Point[],
+  edge: ((a: Point, b: Point) => boolean) | undefined, diagonal: boolean) {
+  const [width] = map.size
+  const moves: Point[] = [[0, -1], [1, 0], [0, 1], [-1, 0], ...(diagonal ? [[1, 1], [1, -1], [-1, 1], [-1, -1]] as Point[] : [])]
+  const around = [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => [x, y]))
+  const far = new Int32Array(parent.length)
+  const cost = new Float64Array(parent.length * moves.length).fill(Infinity)
+  const before = new Int8Array(cost.length)
+  const from = (i: number, way: number) => i - moves[way][1] * width - moves[way][0]
+  for (const [x, y] of queue) {
+    const i = y * width + x
+    if (parent[i] === i) { cost.fill(0, i * moves.length, (i + 1) * moves.length); continue }
+    far[i] = far[parent[i]] + 1
+    const wall = Number(around.some(([dx, dy]) => map.pass[y + dy]?.[x + dx] !== '.'))
+    for (const [way, [dx, dy]] of moves.entries()) {
+      const last: Point = [x - dx, y - dy], p = from(i, way)
+      if (map.pass[last[1]]?.[last[0]] !== '.' || far[p] !== far[i] - 1 || parent[p] < 0 || (edge && !edge(last, [x, y]))) continue
+      for (let w = 0; w < moves.length; w++) {
+        const total = cost[p * moves.length + w] + wall + (w === way || parent[p] === p ? 0 : 2)
+        if (total < cost[i * moves.length + way]) { cost[i * moves.length + way] = total; before[i * moves.length + way] = w }
+      }
+    }
+  }
+  return {
+    end: (i: number) => moves.reduce((best, _, way) => cost[i * moves.length + way] < cost[i * moves.length + best] ? way : best, 0),
+    step: (i: number, way: number) => ({ i: from(i, way), way: before[i * moves.length + way] })
+  }
+}
+
 export function roomPaths(map: RoomPlacement, shadow: number) {
   const at = pathStart(map)
   const start = at && mapCellAt(map, ...at)
   if (!start) return null
   const [width, height] = map.size
   const edge = map.version === 3 ? heightGrid(map).edge : undefined
-  const { parent, queue } = walkTree(map, [start], edge, map.view === 'quarter' && !edge)
+  // A hazard puts the hero back where it started, so no way leads over one.
+  const safe = { size: map.size, pass: map.pass.map(row => row.replaceAll('!', '#')) }
+  const { parent, queue } = walkTree(safe, [start], edge, map.view === 'quarter' && !edge)
   const cell = (i: number): Point => [i % width, Math.floor(i / width)]
   const index = ([x, y]: Point) => y * width + x
   const targets = map.exits.map(exit => ({ at: exit.cell, key: exit.opens === 'key', goal: false }))
@@ -27,13 +59,16 @@ export function roomPaths(map: RoomPlacement, shadow: number) {
   }
   const drawn = new Set<number>()
   const lines: Point[][] = []
+  const back = straightWays(safe, parent, queue, edge, map.view === 'quarter' && !edge)
   for (const target of targets) {
     let i = index(target.at)
     if (parent[i] < 0) continue
     const line = [target.at]
-    while (!drawn.has(i) && parent[i] !== i) {
+    for (let way = back.end(i); !drawn.has(i) && parent[i] !== i;) {
       drawn.add(i)
-      i = parent[i]
+      const last = back.step(i, way)
+      i = last.i
+      way = last.way
       line.push(cell(i))
     }
     if (line.length > 1) lines.push(line.reverse())

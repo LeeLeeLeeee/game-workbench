@@ -28,6 +28,17 @@ function useJump(gameId: string, asset?: string) {
   return loaded && loaded.asset === asset ? loaded.settings : defaults
 }
 
+/** Jumps take longer to work out than ways, so a brush stroke in a side room is read once it rests. */
+function useRested(map: RoomPlacement, rests: boolean) {
+  const [rested, setRested] = useState(map)
+  useEffect(() => {
+    if (!rests) return
+    const timer = setTimeout(() => setRested(map), 150)
+    return () => clearTimeout(timer)
+  }, [map, rests])
+  return rests ? rested : map
+}
+
 export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, enemy, zoom, above }: {
   gameId: string; map: RoomPlacement; stage: RoomPlacement; viewCell: (cell: Point) => Point
   actors: RoomSnapshot['actors']; registered?: string; enemy?: number; zoom: number; above: number
@@ -40,7 +51,8 @@ export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, en
   const side = map.view === 'side'
   const settings = useJump(gameId, side ? asset : undefined)
   const walk = useMemo(() => side ? null : roomPaths(map, shadow), [side, map, shadow])
-  const jumps = useMemo(() => side ? roomJumps(map, settings) : null, [side, map, settings])
+  const rested = useRested(map, side)
+  const jumps = useMemo(() => side ? roomJumps(rested, settings) : null, [side, rested, settings])
   const actor = enemy === undefined ? null : stage.actors[enemy]
   const ruler = enemy !== undefined && actor && escapeWidth(map, map.actors[enemy].at)
   const unit = 1 / zoom
@@ -117,7 +129,7 @@ export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, en
         <rect x={left} y={y - 2 * unit} width={right - left} height={(reached ? 4 : 8) * unit}
           fill={reached ? mint : 'url(#narrow-floor)'} stroke={ink} strokeWidth={unit} />
       </g>)}
-      {label(jumps.start, `점프 ${jumps.cells}칸`, mint, 23)}
+      {label(jumps.start, `점프 ${jumps.cells}칸${jumps.ledges.some(ledge => !ledge.reached) ? ' · 빗금은 닿는 점프를 못 찾음' : ''}`, mint, 23)}
       {map.goal && label(center([map.goal.area[0], map.goal.area[1]]), '목표')}
       {map.exits.map((exit, i) => exit.opens === 'key' && <g key={i}>{label(center(exit.cell), '🔒')}</g>)}
     </>}
