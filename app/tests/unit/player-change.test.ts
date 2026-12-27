@@ -218,3 +218,18 @@ it('changes nothing when the settings file cannot be read', () => {
   expect(readFileSync(file, 'utf8')).toBe('{')
   expect(existsSync(join(game, 'assets/skills'))).toBe(false)
 })
+
+it('keeps the stand-in jump and speed at the same feet, and restores the registered values on undo', () => {
+  stand(rooms[1], ['@hero', 'player'])
+  const before = readPlacement(game, rooms[1]).actors[0]
+  const temporary = { speed: 85, jump: { cells: 3.5, riseMs: 400 } }
+  const original = { speed: 60, jump: { cells: 2, riseMs: 250 } }
+  settings({ '@hero': temporary, new: original })
+  const result = changePlayer(game, { room: rooms[0], from: ['@hero'], to: 'new', everyRoom: true })
+  if (!result.ok) throw new Error(result.message)
+  expect(characterSettingsOf(game).new).toEqual(temporary)
+  expect(readPlacement(game, rooms[1]).actors[0]).toEqual({ ...before, asset: 'new', scale: 2 })
+  step(result.id, 'undo')
+  expect(characterSettingsOf(game).new).toEqual(original)
+  expect(readPlacement(game, rooms[1]).actors[0]).toEqual(before)
+})

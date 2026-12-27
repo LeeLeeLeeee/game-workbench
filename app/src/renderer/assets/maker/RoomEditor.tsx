@@ -796,7 +796,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
   const frameSetCount = useMemo(() => new Set(Object.values(registeredFrames).map(({ exitSet }) => exitSet)).size, [registeredFrames])
   const registeredPlayer = useMemo(() => {
-    const players = Object.keys(initial.actors).filter((asset) => initial.actors[asset].role === 'player')
+    const players = Object.keys(initial.actors).filter((asset) => !initial.actors[asset].standin && initial.actors[asset].role === 'player')
     return players.length === 1 ? players[0] : undefined
   }, [initial.actors])
   const previousPlayers = registeredPlayer ? [...new Set(map.actors
@@ -1194,7 +1194,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function spawnAt(at: Point, asset: string, taken?: number): number | null {
     const { actors } = latest.current
     const tag = taken === undefined ? initial.actors[asset]?.role : actors[taken]?.tag
-    if (tag === 'player' || tag === 'spawn') return null
+    if (tag === 'player' || tag === 'spawn' || initial.actors[asset]?.standin) return null
     const hit = placementAt(at, 'actor')
     return hit && hit.index !== taken && actors[hit.index]?.tag === 'spawn' ? hit.index : null
   }
@@ -2567,7 +2567,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [marksShown, actorLayerVisible, nameTags, displayed, visual, stageView, zoom, initial])
   const pickedExit = tool === 'exit' ? exit : undefined
   const pickedActor = tool === 'place' && item?.kind === 'actor' ? visual.actors[item.index] : undefined
-  const fighterPlain = useFighterPlain(gameId, pickedActor && isFighter(pickedActor.tag) ? pickedActor.asset : undefined, pickedActor?.tag ?? '', map.tileSize)
+  const fighterPlain = useFighterPlain(gameId, pickedActor && !initial.actors[pickedActor.asset]?.standin && isFighter(pickedActor.tag) ? pickedActor.asset : undefined, pickedActor?.tag ?? '', map.tileSize)
   const pickAnchor = ((): StageBox | null => {
     if (moving || asset || comparing || inspectingDoodle || showOriginal || (tool === 'exit' && exitMode === 'move')) return null
     // A pick whose picture is not on the stage (a hidden layer, a place outside the room) keeps its bar at the top.
@@ -2620,12 +2620,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const playerStartAlert = noPlayer ? <div className="room-godot-line room-player-start">
     {!entered && <span className="room-chip">알림</span>}
     <span>{entered ? '다른 방에서 들어오는 방' : '주인공 시작 없음'} · 통행은 출입구에서 셈</span>
-    {map.actors.length === 0 ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
+    {map.actors.every(actor => initial.actors[actor.asset]?.standin) ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
       : choosePlayer ? <RoomPicks label="주인공 시작 캐릭터" value="" disabled={locked}
         picks={map.actors.map((actor, index) => {
           const cell = cellAt(actor.at)
           return { value: String(index), label: `${roomAssetName(initial, { kind: 'actor', name: actor.asset })}${cell ? ` · 칸 ${cellLabel(cell)}` : ''}` }
-        })} onPick={(value) => {
+        }).filter(({ value }) => !initial.actors[map.actors[Number(value)].asset]?.standin)} onPick={(value) => {
           const index = Number(value)
           const current = latest.current
           if (!current.actors[index] || current.actors.some(({ tag }) => tag === 'player')) return

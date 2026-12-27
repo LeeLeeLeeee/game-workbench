@@ -13,7 +13,6 @@ import type { AixelImportResult, AixelRoomFormatConflict, AixelRoomMaterial, Aix
 import { isGameScale } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
-import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
 import { readTerrainDetailEdits } from '../../shared/maker/terrainDetail'
 import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, talkRows, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied } from '../../shared/maker/roomDoodleImport'
@@ -47,7 +46,7 @@ import { readMapCompatibility } from './mapCompatibility'
 import { captureRoomMaterialRevisions, installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, roomTerrainMaterialNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
-import { readRoomWalls, roomResources } from './roomResources'
+import { readRoomWalls, roomGameSettings, roomResources } from './roomResources'
 import { previewScripts, refreshInstalledRoomRuntime, restorePublishedRoomRuntime, runtimeForRoomPublication, runtimePathRecord, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { gameClearColor, roomViewport } from './projectScreen'
@@ -55,7 +54,6 @@ import { equal, mergeRoomDraft } from './roomDraftMerge'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions, versionPicturePath } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersionRecord, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
-import { getGameMake, productionSettings } from '../productionFiles'
 import { aixelRoomFormatDifferences, readAixelRoomFormat, type AixelRoomFormat } from '../aixel/roomFormat'
 import { getMake } from './usecases'
 
@@ -328,15 +326,6 @@ function checkEmptyLowerLinks(links: MapV2['tilesets'], tiles: RoomSnapshot['til
   if (invalid) throw new Error(`「${invalid.name}」의 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.`)
 }
 const duplicateExitMessage = '같은 칸에 있는 출입구 중 남길 출입구를 먼저 고르세요.'
-
-function roomGameSettings(game: string) {
-  try {
-    const make = getGameMake(productionSettings(game))
-    return { characterReferenceHeight: gameReferenceHeight(make), floorThickness: make.view === 'quarter' ? make.floorThickness : 0 }
-  } catch {
-    return { characterReferenceHeight: TEMPLATE_HUMAN_HEIGHT, floorThickness: 0 }
-  }
-}
 
 function roomLayoutVersions({ work, made, inGame }: ReturnType<typeof readRoomData>) {
   if (work !== undefined || !isRecord(made) || !isRecord(inGame)) return
@@ -2371,6 +2360,7 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
     if (!actor && map.actors.every(({ asset, spawn }) => asset !== name || spawn)) return []
     if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor,
+      ...(actor.standin && { standin: actor.standin }),
       ...(actor.portrait && portraitData(map, name, actor)) }]]
   }))
 }

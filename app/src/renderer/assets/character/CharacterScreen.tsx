@@ -1,3 +1,4 @@
+import { STANDIN_HERO } from '../../../shared/maker/standin'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { arenaRules, hurtMiddle } from '../../../shared/arenaCombat'
 import { targetReactions, DEFAULT_SCENE, type CombatView, type SkillFile } from '../../../shared/play/types'
@@ -180,7 +181,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const frozen = useRef(false)
   const running = useRef<Running | null>(null)
   const [runs, setRuns] = useState(false)
-  const [jumps, setJumps] = useState(false)
+  const standin = character.name === STANDIN_HERO
+  const [jumps, setJumps] = useState(standin)
   const [trails, setTrails] = useState(false)
   /** Drawn and closed in 「이동 미리보기」, only to try the snake or the walker on. */
   const [road, setRoad] = useState<Road | null>(null)
@@ -822,7 +824,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   // ── Keyboard on the stage ──
   const onKey = useRef<(event: KeyboardEvent) => void>(() => undefined)
   onKey.current = (event) => {
-    if (event.isComposing || isEditableTarget(event.target) || document.querySelector('section.help, dialog[open]') !== null) return
+    if (event.isComposing || isEditableTarget(event.target) || document.querySelector('section.help, dialog[open]:not(.standin-jump)') !== null) return
     if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') { event.preventDefault(); if (event.shiftKey) save.redo(); else save.undo(); return }
     if (event.metaKey || event.ctrlKey || event.altKey) return
     const key = KEY_CODES[event.code]
@@ -938,6 +940,24 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {act('그림 살피기', () => onInspect(null))}
   </>)
 
+  const jumpTry = trying && art && own && other && pictures && <JumpTry stage={stage} size={size} cell={cell} room={room} art={art} pictures={pictures} fighter={own} other={other} fit={fit} fitRow={fit === null ? 0 : FIT_ROW}
+          running={running} onRun={setRunning} held={held} asked={asked} letGo={letGo} frozen={frozen} arrow={arrow} commit={save.commit} pull={pull} say={setSaid} hear={cuts.hear}
+          inHand={(motion, cut) => { const hand = weapon && hands(motion)[cut]; return weapon ? { weapon, hand, alpha: previewWeapon ? 0.45 : 1 } : null }} />
+  const speedControls = <>
+        <button type="button" className="cs-speed cs-handle" data-plain={settings.speed === undefined || undefined} aria-label={`빠르기, 1초에 ${stats.speed}px`}
+          onPointerDown={pullSpeed}
+          onKeyDown={arrowKeys((dx, dy) => save.commit((current) => withSpeed(current, stats.speed + (dx || -dy) * 5)))} />
+        <div className="cs-speed-text"><StageNumber text={`1초에 ${stats.speed}px`} value={stats.speed} label="빠르기" plain={settings.speed === undefined} onValue={(value) => save.commit((current) => withSpeed(current, value))} />
+          {fit !== null && <span className="cs-legs" data-off={stats.speed / fit < LEGS.slow || stats.speed / fit > LEGS.fast || undefined}>다리 <b>{(stats.speed / fit).toFixed(2)}배</b></span>}</div>
+  </>
+  if (standin) return <div className="review-screen cs-screen" style={{ height: '100%' }}>
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title="임시 주인공 · 뛰어 보기"
+      notice={<span role="status">{save.problem || said || '← → 걷기 · 스페이스로 점프 · 곡선을 끌어 점프 조절'}</span>} />
+    <div ref={stage} className="cs-stage" data-hero data-compact={compact || undefined} data-running={runs || undefined} data-jumping style={vars}>
+      {jumpTry}{speedControls}
+    </div>
+  </div>
+
   return <div className="review-screen cs-screen" role="region" aria-label="캐릭터">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title}
       notice={onAixelImport && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={onAixelImport} /> : undefined}
@@ -1020,9 +1040,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         {trailing && roomView === 'side' && <SideTry size={size} cell={cell} trail={trailing} scale={art.scale} speed={stats.speed} tall={art.tall} settings={settings} land={land} onLand={setLand} onTurn={turnTrail} commit={save.commit} pull={pull} say={setSaid} />}
         {trailing && roomView !== 'side' && trailing.kind === 'walk' && <WalkTry size={size} cell={cell} quarter={roomView === 'quarter'} trail={trailing} scale={art.scale} speed={stats.speed} settings={settings} road={road} onRoad={setRoad} blocks={blocks} onBlocks={setBlocks} onTurn={turnTrail} commit={save.commit} pull={pull} say={setSaid} />}
         {trailing && roomView !== 'side' && trailing.kind === 'snake' && <TrailTry size={size} cell={cell} quarter={roomView === 'quarter'} trail={trailing} scale={art.scale} speed={stats.speed} settings={settings} road={road} onRoad={setRoad} onTurn={turnTrail} commit={save.commit} pull={pull} say={setSaid} />}
-        {trying && own && other && pictures && <JumpTry stage={stage} size={size} cell={cell} room={room} art={art} pictures={pictures} fighter={own} other={other} fit={fit} fitRow={fit === null ? 0 : FIT_ROW}
-          running={running} onRun={setRunning} held={held} asked={asked} letGo={letGo} frozen={frozen} arrow={arrow} commit={save.commit} pull={pull} say={setSaid} hear={cuts.hear}
-          inHand={(motion, cut) => { const hand = weapon && hands(motion)[cut]; return weapon ? { weapon, hand, alpha: previewWeapon ? 0.45 : 1 } : null }} />}
+        {jumpTry}
         {(cutting || cuts.any) && <Button className="cs-sound-on" aria-pressed={cuts.on} onClick={() => cuts.setOn(!cuts.on)}>{cuts.on ? '소리 켜짐' : '소리 꺼짐'}</Button>}
         <button type="button" className="cs-other" aria-label={`상대 ${opponent?.view.displayName ?? opponent?.view.name ?? ''}, 끌어서 옮기기`}
           onPointerDown={(event) => {
@@ -1122,11 +1140,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             onClick={(event) => { if (event.detail === 0) addPhase(Math.max(1, Math.round((splitAt.at(-1) ?? stats.hp) / 2))) }}>✂</button>}
         </div>
         {fit !== null && <><i className="cs-fit" aria-hidden="true" /><span className="cs-fit-text">그림에 맞는 자리 {fit}</span></>}
-        <button type="button" className="cs-speed cs-handle" data-plain={settings.speed === undefined || undefined} aria-label={`빠르기, 1초에 ${stats.speed}px`}
-          onPointerDown={pullSpeed}
-          onKeyDown={arrowKeys((dx, dy) => save.commit((current) => withSpeed(current, stats.speed + (dx || -dy) * 5)))} />
-        <div className="cs-speed-text"><StageNumber text={`1초에 ${stats.speed}px`} value={stats.speed} label="빠르기" plain={settings.speed === undefined} onValue={(value) => save.commit((current) => withSpeed(current, value))} />
-          {fit !== null && <span className="cs-legs" data-off={stats.speed / fit < LEGS.slow || stats.speed / fit > LEGS.fast || undefined}>다리 <b>{(stats.speed / fit).toFixed(2)}배</b></span>}</div>
+        {speedControls}
         {!hero && <>
           {attacks.map((attack, index) => <div key={index} className="cs-band" data-drop={`band:${index}`} data-plain={plainBands || undefined}
             style={{ '--a': attacks[index - 1]?.to ?? 0, '--b': attack.to, '--c': BAND_COLORS[index % 4] } as Vars}>{skillPiece(attack.skill, 'cs-mini')}</div>)}
