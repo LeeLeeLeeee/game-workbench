@@ -246,6 +246,29 @@ func review_map() -> Dictionary:
 		"props": [{"name": "fore_prop", "x": 2, "y": 1}],
 	}
 
+func check_front_hand(room: MapLoader, body: Sprite2D) -> void:
+	var hand := Node2D.new()
+	var front := RoomPreview.InFront.new()
+	front.room = room
+	front.body = body
+	front.ahead = 0.01
+	var picture := Sprite2D.new()
+	picture.texture = body.texture
+	front.holder.add_child(picture)
+	hand.add_child(front)
+	body.position = Vector2(36, 56)
+	hand.position = body.position + Vector2.UP * 10
+	room.add_actor(hand, 101, picture)
+	await process_frame
+	for direction in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		body.position += direction * 2
+		hand.position = body.position + Vector2.UP * 10
+		await process_frame
+		var expected := maxf(room._actor_sort(hand), room._actor_sort(body) + front.ahead)
+		check(is_equal_approx(hand.position.y + front.position.y, expected), "Hand follows current sort when walking %s" % direction)
+		check(picture.global_position.is_equal_approx(hand.global_position), "Sorting leaves the hand in place")
+	hand.free()
+
 func check_review_rooms() -> void:
 	var viewport := SubViewport.new()
 	viewport.world_2d = World2D.new()
@@ -316,7 +339,30 @@ func check_review_rooms() -> void:
 		check(room._actor_sort(actor) > fixed.y and room._actor_sort(rear) < fixed.y and prop.position == fixed,
 			"Two people stay on opposite sides of a stationary long prop")
 		check(actor.position == point and rear.position == Vector2(124, 38), "Actor feet stay put")
+	actor.position = Vector2(64, 25)
+	for x in range(2, 64):
+		rear.position = Vector2(x, 44.5)
+		room._process(0)
+		check(room._actor_sort(rear) > room._actor_sort(actor) and room._actor_sort(actor) > fixed.y,
+			"Walking beside the long prop, the nearer person stays in front at x=%d" % x)
+		check(rear.position == Vector2(x, 44.5) and actor.position == Vector2(64, 25), "Sorting leaves feet in place")
+	actor.position = Vector2(128.98, 39.51)
+	rear.position = Vector2(72.98, 31.51)
+	room._process(0)
+	check(room._actor_sort(actor) > room._actor_sort(rear), "Rounding on the rear edge extension leaves the foot free")
+	# A tiny numerical difference can still compare equal in the canvas sort.
+	if capture:
+		actor.position = Vector2(64, 26)
+		actor.modulate = Color.RED
+		rear.position = Vector2(64, 25)
+		rear.texture = actor.texture
+		rear.offset = actor.offset
+		var overlap := await save(viewport, "review-people")
+		var pixel := overlap.get_pixel(58, 50)
+		check(pixel.r > 0.5 and pixel.g < 0.05, "The nearer person covers the later sibling at the same edge")
+		actor.modulate = Color.WHITE
 	rear.free()
+	await check_front_hand(room, actor)
 	var against := review_map()
 	against.props = [{"name": "long_prop", "x": 0, "y": 3}, {"name": "fore_prop", "x": 1, "y": 2, "pass": "walk"}]
 	against["pass"][3] = "###.."

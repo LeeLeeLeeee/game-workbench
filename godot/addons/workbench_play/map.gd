@@ -109,6 +109,7 @@ var _ledges: Array[Rect2] = []
 ## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)}.
 var _placed_props: Dictionary = {}
 var _depth_grid := {}
+var _foot_depths := {}
 var _sort_items := {}
 ## What change_prop works the passage out from again: the open map, its rows before tall props, and the ledge thickness.
 var _map_data: Dictionary = {}
@@ -160,6 +161,7 @@ func _init() -> void:
 ## Remove an actor from tracking when it leaves the room.
 func _forget(node: Node) -> void:
 	_actors.erase(node)
+	_foot_depths.erase(node)
 	_release_canvas(node, true)
 	# The picture goes back where the game had it, after this removal (the parent may be busy now).
 	if _lifted.has(node):
@@ -253,6 +255,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_pass = rows if version >= 2 else []
 	_placed_props.clear()
 	_depth_grid.clear()
+	_foot_depths.clear()
 	for actor in _sort_items.keys():
 		_release_canvas(actor)
 	_map_data = data
@@ -846,6 +849,7 @@ func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null, _legacy_b
 
 func _process(_delta: float) -> void:
 	if not _depth_grid.is_empty():
+		_sort_people()
 		for actor in _actors:
 			if not _lifted.has(actor):
 				_sort_canvas(actor)
@@ -2247,6 +2251,12 @@ func _lift(actor: Node2D) -> void:
 # Keep in sync with quarterDepth in room.ts. Each fixed object is sorted
 # once, independently of who is walking past it or whether it blocks passage.
 const DEPTH_GAP := 1.0 / 16.0
+# Allow wide frames even when the actor has no picture attached yet.
+const ACTOR_SPAN := 76.0
+# Smaller gaps can compare equal in the canvas Y sort.
+const FOOT_STEP := 1.0 / 128.0
+# Vector2 rounds the projected X and Y separately, even on an exact diagonal.
+const EDGE_TOLERANCE := 1.0 / 1024.0
 
 class DepthBox:
 	var rect: Rect2i
@@ -2327,37 +2337,100 @@ func _order_depth(boxes: Array[DepthBox]) -> void:
 		reach = maxf(reach, absf(box.depth - box.center.y) + tip)
 	for box in boxes:
 		for row in range(floori((box.depth - reach - DEPTH_GAP) / tile_size), floori((box.depth + reach + DEPTH_GAP) / tile_size) + 1):
-			for column in range(floori(box.left * 2 / tile_size) - 1, floori(box.right * 2 / tile_size) + 2):
+			for column in range(floori((box.left * 2 - ACTOR_SPAN) / tile_size), floori((box.right * 2 + ACTOR_SPAN) / tile_size) + 1):
 				var key := Vector2i(column, row)
 				if not _depth_grid.has(key):
 					_depth_grid[key] = []
 				_depth_grid[key].append(box)
 
-# The segment between the side tips divides the front and rear edges.
+class FootDepth:
+	var x: float
+	var own: float
+	var depth: float
+	var low: float
+	var high: float
+
 func _actor_sort(actor: Node2D) -> float:
+	if _foot_depths.has(actor) and actor.z_index == 0:
+		return _foot_depths[actor].depth
 	var foot := actor.position
 	var depth := foot.y + (height_at(foot) * HEIGHT_SORT_RATIO if _lifted.has(actor) else 0.0)
 	if _depth_grid.is_empty() or actor.z_index != 0:
 		return depth
+	# Before the first process tick there are no neighbours to compare yet.
+	var entry := FootDepth.new()
+	_set_depth(entry, foot, depth)
+	return entry.depth
+
+# The segment between the side tips divides the front and rear edges.
+func _set_depth(entry: FootDepth, foot: Vector2, depth: float) -> void:
+	entry.x = foot.x
+	entry.own = depth
+	entry.low = -INF
+	entry.high = INF
 	var low := -INF
 	var high := INF
 	var key := Vector2i(floori(foot.x * 2 / tile_size), floori(foot.y / tile_size))
 	for box: DepthBox in _depth_grid.get(key, []):
 		var beyond := maxf(box.left - foot.x, foot.x - box.right)
-		if beyond > tile_size / 2.0 or foot == box.center:
+		if beyond >= ACTOR_SPAN / 2.0 or foot == box.center:
 			continue
 		var column := clampf(foot.x, box.left, box.right)
 		var line := box.center.y + (column - box.center.x) * box.slope
-		if beyond > 0 and absf(foot.y - line) < beyond / 2.0 - 0.000001:
+		if beyond > 0 and foot.y >= line - beyond / 2.0 - EDGE_TOLERANCE and foot.y < line + beyond / 2.0 - EDGE_TOLERANCE:
 			continue
 		if foot.y >= line:
 			low = maxf(low, box.depth + DEPTH_GAP / 2)
 		else:
 			high = minf(high, box.depth - DEPTH_GAP / 2)
+		# Only outer edges constrain how far neighbours can move each other.
+		var dx := (foot.x - box.center.x) / 2.0
+		var dy := foot.y - box.center.y
+		if beyond < 0 and absf(dy + dx) < box.rect.size.x * tile_size / 4.0 and absf(dy - dx) < box.rect.size.y * tile_size / 4.0:
+			continue
+		if foot.y >= line:
+			entry.low = maxf(entry.low, box.depth)
+		else:
+			entry.high = minf(entry.high, box.depth)
 	# Preserve the order of two feet pressed against the same boundary.
 	var bound := maxf(low, minf(high, depth))
 	var delta := depth - bound
-	return bound + DEPTH_GAP / 2 * delta / (tile_size + absf(delta))
+	entry.depth = bound + DEPTH_GAP / 2 * delta / (tile_size + absf(delta))
+
+func _sort_people() -> void:
+	var people: Array[FootDepth] = []
+	for actor in _actors:
+		if actor.z_index != 0:
+			continue
+		if not _foot_depths.has(actor):
+			_foot_depths[actor] = FootDepth.new()
+		var entry: FootDepth = _foot_depths[actor]
+		var foot := actor.position
+		_set_depth(entry, foot, foot.y + (height_at(foot) * HEIGHT_SORT_RATIO if _lifted.has(actor) else 0.0))
+		people.append(entry)
+	people.sort_custom(func(a: FootDepth, b: FootDepth): return a.own < b.own)
+	# Move the nearer foot ahead. If blocked, try moving the other back.
+	var reverse := false
+	for i in range(1, people.size()):
+		var a := people[i]
+		for j in range(i - 1, -1, -1):
+			var b := people[j]
+			if a.depth >= b.depth + FOOT_STEP or a.own == b.own or absf(a.x - b.x) >= ACTOR_SPAN:
+				continue
+			if b.depth + FOOT_STEP < a.high:
+				a.depth = b.depth + FOOT_STEP
+			else:
+				reverse = true
+	if not reverse:
+		return
+	for i in range(people.size() - 2, -1, -1):
+		var a := people[i]
+		for j in range(i + 1, people.size()):
+			var b := people[j]
+			if a.depth <= b.depth - FOOT_STEP or a.own == b.own or absf(a.x - b.x) >= ACTOR_SPAN:
+				continue
+			if b.depth - FOOT_STEP > a.low:
+				a.depth = b.depth - FOOT_STEP
 
 # A root sprite has no separate picture to lift. Group its entire canvas
 # branch at the sort Y and cancel that translation before drawing the actor.

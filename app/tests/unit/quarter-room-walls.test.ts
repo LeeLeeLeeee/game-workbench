@@ -317,3 +317,22 @@ it('keeps a 3×1 in front of the rear wall and walkable neighbour while two feet
   room.actors = [room.actors[0]]
   expect(roomSprites(room, props, { hero: pic }).map(s => s.kind)).toEqual(['prop', 'actor'])
 })
+
+it('keeps the nearer of two neighbours in front without crossing a prop', () => {
+  const room = quarterRoom([12, 12])
+  const pic = { image: roomImage(76, 48), anchor: [38, 48] as [number, number], file: 'a.png', visibleBounds: null }
+  const props = { long: { ...pic, footprint: [3, 1] as [number, number] } }
+  room.props = [{ name: 'long', x: 5, y: 5 }]
+  const draw = (back: [number, number], front: [number, number]) => {
+    room.actors = [front, back].map((at, order) => ({ asset: 'hero', at, order, scale: 1, tag: '' }))
+    return roomSprites(room, props, { hero: pic }).map(s => s.kind + s.index)
+  }
+  // The left foot is beyond the tip. Its neighbour is pushed past the prop.
+  for (let x = 108; x <= 175; x++) expect(draw([176, 89], [x, 108.5])).toEqual(['prop0', 'actor1', 'actor0'])
+  // Exactly on the continuation of the rear edge, beside the right tip.
+  expect(draw([187.04, 94.48], [243.04, 102.48])).toEqual(['prop0', 'actor1', 'actor0'])
+  // The front person is still behind the prop. Move the other one back instead.
+  expect(draw([200, 95], [236, 101])).toEqual(['actor1', 'actor0', 'prop0'])
+  // On opposite outer edges the object has priority.
+  expect(draw([176, 90], [236, 101])).toEqual(['actor0', 'prop0', 'actor1'])
+})

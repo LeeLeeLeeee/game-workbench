@@ -571,26 +571,59 @@ function quarterDepth(map: RoomPlacement, props: RoomSnapshot['props'], placed: 
     }
   }
   // Cycles keep the original Y. Feet never participate in the fixed graph.
+  // Include the full 76 px span of wide character frames even when the
+  // preview uses a placeholder or the game supplies a bare actor root.
+  const span = 76, step = 1 / 128, edgeTolerance = 1 / 1024
+  const people: { foot: typeof placed[0], own: number, low: number, high: number }[] = []
   for (const foot of placed) {
     if (foot.layer || !['actor', 'item', 'effect'].includes(foot.kind)) continue
     const [x, y] = foot.at
     let low = -Infinity, high = Infinity
+    let back = -Infinity, front = Infinity
     for (const b of fixed) {
-      // Include the overhang of a one-cell sprite. Past either tip, the
-      // strip between the extended edges is beside the object, not behind it.
+      // Past a tip the rear edge extension is free. Keep the front edge inclusive.
       const beyond = Math.max(b.left - x, x - b.right)
-      if (beyond > unit * 2) continue
+      if (beyond >= span / 2) continue
       if (y === b.cy && x === (b.left + b.right) / 2) continue
       const column = Math.max(b.left, Math.min(b.right, x))
       const line = b.cy + (column - (b.left + b.right) / 2) * (b.w - b.h) / (2 * (b.w + b.h))
-      if (beyond > 0 && Math.abs(y - line) < beyond / 2 - 1e-6) continue
+      if (beyond > 0 && y >= line - beyond / 2 - edgeTolerance && y < line + beyond / 2 - edgeTolerance) continue
       if (y >= line) low = Math.max(low, b.s.sortY + gap / 2)
       else high = Math.min(high, b.s.sortY - gap / 2)
+      // A foot inside the footprint has no definite side. Only the
+      // outer edges constrain how far neighbours can move each other.
+      const dx = (x - (b.left + b.right) / 2) / 2, dy = y - b.cy
+      if (Math.abs(dy + dx) < b.w * unit && Math.abs(dy - dx) < b.h * unit) continue
+      if (y >= line) back = Math.max(back, b.s.sortY)
+      else front = Math.min(front, b.s.sortY)
     }
     // Preserve the order of two feet pressed against the same boundary.
+    people.push({ foot, own: foot.sortY, low: back, high: front })
     const bound = Math.max(low, Math.min(high, foot.sortY))
     const delta = foot.sortY - bound
     foot.sortY = bound + gap / 2 * delta / (map.tileSize + Math.abs(delta))
+  }
+  people.sort((a, b) => a.own - b.own)
+  // Move the nearer foot past its neighbour. When a fixed object blocks
+  // that move, make room on the other side in reverse order.
+  let reverse = false
+  for (let i = 1; i < people.length; i++) {
+    const a = people[i]
+    for (let j = i - 1; j >= 0; j--) {
+      const b = people[j]
+      if (a.foot.sortY >= b.foot.sortY + step || a.own === b.own || Math.abs(a.foot.at[0] - b.foot.at[0]) >= span) continue
+      if (b.foot.sortY + step < a.high) a.foot.sortY = b.foot.sortY + step
+      else reverse = true
+    }
+  }
+  if (!reverse) return
+  for (let i = people.length - 2; i >= 0; i--) {
+    const a = people[i]
+    for (let j = i + 1; j < people.length; j++) {
+      const b = people[j]
+      if (a.foot.sortY <= b.foot.sortY - step || a.own === b.own || Math.abs(a.foot.at[0] - b.foot.at[0]) >= span) continue
+      if (b.foot.sortY - step > a.low) a.foot.sortY = b.foot.sortY - step
+    }
   }
 }
 

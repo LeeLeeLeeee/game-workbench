@@ -205,8 +205,10 @@ class InFront extends Node2D:
 	var holder := Node2D.new()
 
 	func _init() -> void:
-		process_priority = 100 # After the fight moved both.
 		add_child(holder)
+
+	func _ready() -> void:
+		process_priority = room.process_priority + 1 # Read this frame's foot depths after the room sorts both actors.
 
 	func _process(_delta: float) -> void:
 		var hand: Node2D = get_parent()
