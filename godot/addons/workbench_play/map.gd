@@ -419,7 +419,8 @@ func can_move(from: Vector2, to: Vector2) -> bool:
 ## the straight move to that centre is closed, a point the actor can reach first (the middle of an edge of its cell).
 ## The way is searched once backwards from the goal cell and shared by every caller until the goal cell changes or
 ## another room opens. An actor that can go straight can be sent straight by the game.
-func next_step(from: Vector2, to: Vector2) -> Vector2:
+## A pursuer can stay put when there is no route, instead of heading straight for the closed edge.
+func next_step(from: Vector2, to: Vector2, stop_if_unreachable := false) -> Vector2:
 	var start := Vector2i(_cell_point(from).floor())
 	var goal := Vector2i(_cell_point(to).floor())
 	var bounds := Rect2i(Vector2i.ZERO, size)
@@ -427,7 +428,7 @@ func next_step(from: Vector2, to: Vector2) -> Vector2:
 		return to
 	_flow_to(goal)
 	if not _flow.has(start):
-		return to
+		return from if stop_if_unreachable else to
 	var next: Vector2i = _flow[start]
 	var own := cell_center(start)
 	var candidates: Array[Vector2] = [cell_center(next), (own + cell_center(next)) / 2.0, own]
@@ -2715,6 +2716,9 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 		if faces.has("box"):
 			corner.blit_rect(corner, Rect2i(1, 0, 1, tile_size), Vector2i.ZERO)
 			corner.blit_rect(corner, Rect2i(tile_size - 2, 0, 1, tile_size), Vector2i(tile_size - 1, 0))
+			# The bright left face includes the middle column. Start the right face one pixel later.
+			var mid := tile_size / 2
+			corner.blit_rect(corner, Rect2i(mid + 1, 0, 1, tile_size), Vector2i(mid, 0))
 	var rims := _height_rims(data)
 	for y in size.y:
 		for x in size.x:

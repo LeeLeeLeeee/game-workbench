@@ -43,17 +43,21 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
     [STANDIN_HERO]: { nearMiss: { enabled: true, cells: 0.5 } },
     hero: { keys: { Z: skill('hero') } }, foe: { attacks: [{ to: 2, skill: skill('foe') }] } } }))
   const y = view === 'side' ? 11 : 7
-  const room = (hero: string, enemy: string, lunge = false, walls: [number, number][] = [], raised = false) => {
+  const room = (hero: string, enemy: string, lunge = false, walls: [number, number][] = [], layout?: 'raised' | 'cliff' | 'reach' | 'stairs' | 'straddle' | 'pair') => {
     const made = createBlankRoom(game, { view, tileSize: 16, size: [30, 14] }, 'right')
     if (!made.ok) throw new Error(made.message)
     const opened = openRoom(game, made.room), { revision } = opened
     const heights = Array.from({ length: 14 }, (_, row) => row > 4 && row < 10 ? '000111111111'.padEnd(30, '0') : '0'.repeat(30))
-    const placement = raised ? withMapHeight(opened.placement, { heightStep: 8, heights, stairs: [], heightFaces: '' }) as typeof opened.placement : opened.placement
+    if (layout && !['raised', 'pair'].includes(layout)) heights.fill('1111111'.padEnd(30, '0'))
+    const placement = layout && layout !== 'pair' ? withMapHeight(opened.placement, {
+      heightStep: 8, heights, stairs: layout === 'stairs' || layout === 'straddle' ? [-1, 0, 1].map(dy => ({ cell: [7, y + dy], up: 'W' as const })) : [], heightFaces: ''
+    }) as typeof opened.placement : opened.placement
     // The app offers a stand-in only while the game has no character, but one already placed stays.
     placement.actors = [{ asset: hero, at: roomCellFoot(placement, [6, y]), scale: 1, tag: 'player', order: 0 },
-      { asset: enemy, at: roomCellFoot(placement, [8, y]), scale: 1, tag: 'enemy', order: 1 }]
+      { asset: enemy, at: roomCellFoot(placement, [layout === 'reach' ? 11 : 8, y]), scale: 1, tag: 'enemy', order: 1 }]
     if (lunge) placement.actors[1].lunge = { warnMs: 500, cells: 4 }
     else placement.exits[0].opens = 'enemy-clear'
+    if (layout === 'pair' || layout === 'straddle') placement.actors.push({ ...placement.actors[1], at: roomCellFoot(placement, [4, y]), order: 2 })
     placement.passEdits = [...placement.passEdits, ...walls.map(([x, y]) => ({ x, y, pass: 'block' as const }))]
     const saved = saveRoom(game, made.room, randomUUID(), revision, placement, false)
     if (!saved.ok) throw new Error(saved.message)
@@ -64,7 +68,13 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
   const scenes = [room('hero', STANDIN_ENEMY), room(STANDIN_HERO, 'foe'), room(STANDIN_HERO, STANDIN_ENEMY)]
   const lunges = [room(STANDIN_HERO, STANDIN_ENEMY, true), room(STANDIN_HERO, 'foe', true)]
   // Raised floors draw at 0, over a warning at -1.
-  if (view === 'quarter') lunges.push(room(STANDIN_HERO, STANDIN_ENEMY, true, [], true))
+  if (view === 'quarter') lunges.push(room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'raised'))
+  const pair = view === 'side' ? '' : room(STANDIN_HERO, 'foe', true, [], 'pair')
+  const cliff = view === 'quarter' ? room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'cliff') : ''
+  const stairs = view === 'quarter' ? room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'stairs') : ''
+  // A skill that reaches over the edge still comes near it, and two enemies on a stair and its landing part.
+  const reach = view === 'quarter' ? room(STANDIN_HERO, 'foe', false, [], 'reach') : ''
+  const straddle = view === 'quarter' ? room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'straddle') : ''
   // A wall between them: only a room seen from above has a way round it.
   const walled = room(STANDIN_HERO, STANDIN_ENEMY, true, Array.from({ length: view === 'side' ? 2 : 5 }, (_, i) => [7, view === 'side' ? y - i : y - 2 + i]))
   writeFileSync(join(game, 'test.gd'), `extends SceneTree
@@ -120,6 +130,58 @@ func run() -> void:
 				scene.life.hp == hp - (0 if dodge else 1), not dodge or near, scene.fight.hint.is_empty(), seen]))
 			scene.free()
 			await process_frame
+	for trial in ${JSON.stringify([pair, cliff, stairs].filter(Boolean).flatMap(path => path === pair ? [[path, false]] : [[path, false], [path, true]]))}:
+		var scene = load("res://" + trial[0]).instantiate()
+		root.add_child(scene)
+		current_scene = scene
+		var fight = scene.fight
+		var one = fight.enemies[0]
+		var start = one.node.position
+		if fight.enemies.size() == 2:
+			var two = fight.enemies[1]
+			var other = two.node.position
+			for i in 22: await physics_frame
+			var fixed = start == one.node.position and other == two.node.position
+			var landed = false
+			for i in 44:
+				await physics_frame
+				if one.node.position.distance_to(scene.player.position) < 1 and two.node.position.distance_to(scene.player.position) < 1:
+					landed = true
+			var gap = fight._flat(one.node.position - two.node.position).length()
+			print("PAIR:", JSON.stringify([fixed, landed, gap > 18, fight.enemy_casts]))
+		else:
+			if trial[1]:
+				one.node.position = scene.player.position
+				scene.player.position = start
+				start = one.node.position
+			var goal = scene.player.position
+			for i in 46: await physics_frame
+			var label = "CLIFF:" if trial[0] == "${cliff}" else "STAIRS:"
+			print(label, JSON.stringify([start == one.node.position, fight.enemy_casts, one.node.position.distance_to(goal) < 1]))
+		scene.free()
+		await process_frame
+	for path in ${JSON.stringify([reach, straddle].filter(Boolean))}:
+		var scene = load("res://" + path).instantiate()
+		root.add_child(scene)
+		current_scene = scene
+		var fight = scene.fight
+		if fight.enemies.size() == 1:
+			var hp: int = scene.life.hp
+			for i in 240: await physics_frame
+			print("REACH:", JSON.stringify([fight.enemy_casts > 0, scene.life.hp < hp]))
+		else:
+			var one = fight.enemies[0]
+			var two = fight.enemies[1]
+			var stair: Vector2 = scene.room.cell_center(Vector2i(7, ${y}))
+			var landing: Vector2 = scene.room.cell_center(Vector2i(6, ${y}))
+			for enemy in fight.enemies: enemy.rest_until = INF
+			scene.player.position = scene.room.cell_center(Vector2i(20, ${y}))
+			one.node.position = stair.lerp(landing, 0.45)
+			two.node.position = stair.lerp(landing, 0.55)
+			for i in 30: await physics_frame
+			print("STRADDLE:", fight._flat(one.node.position - two.node.position).length() > 10)
+		scene.free()
+		await process_frame
 	var walled = load("res://${walled}").instantiate()
 	root.add_child(walled)
 	current_scene = walled
@@ -136,6 +198,11 @@ func run() -> void:
   expect(result.stderr).not.toMatch(/SCRIPT ERROR|asset\.json/)
   expect(result.stdout.split('\n').filter(line => line.startsWith('DASH:')).map(line => JSON.parse(line.slice(5))))
     .toEqual(Array(lunges.length * 2).fill(Array(8).fill(true)))
+  if (pair) expect(result.stdout).toContain('PAIR:[true,true,true,2]')
+  if (cliff) expect(result.stdout.split('CLIFF:[true,0,false]')).toHaveLength(3)
+  if (stairs) expect(result.stdout.split('STAIRS:[false,1,true]')).toHaveLength(3)
+  if (reach) expect(result.stdout).toContain('REACH:[true,true]')
+  if (straddle) expect(result.stdout).toContain('STRADDLE:true')
   expect(result.stdout).toContain(`WALLED:${JSON.stringify(view === 'side' ? [false, 0] : [true, 1])}`)
   // [enemies left, doors still closed, the hero was hurt]
   expect(result.stdout.split('\n').filter((line) => line.startsWith('ROOM:')).map((line) => JSON.parse(line.slice(5)))).toEqual([

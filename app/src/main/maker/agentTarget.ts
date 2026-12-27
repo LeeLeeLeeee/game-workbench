@@ -8,6 +8,8 @@ import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
 import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutcome'
 import { CHAR_NAME } from '../../shared/maker/spec'
+import type { RoomVersionsFile } from '../../shared/maker/roomVersions'
+import { roomPendingNote } from '../../shared/overview'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
 import type { MigrationPlan } from '../../shared/migration'
@@ -19,6 +21,8 @@ import { getGame } from '../config'
 import { resolveInside } from '../infra/pathGuard'
 import { activity, item, messageOf, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
+import { pendingRoomChanges } from './roomEditor'
+import { readRoomVersionsFile } from './roomVersionStore'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { makeDisplayName } from './management'
 import { createMakeStore, makeDir } from './store'
@@ -32,6 +36,8 @@ export interface MakeEntry {
   stage: string | null
   place: 'todo' | 'draft' | 'registered'
   item: TodoItem | null
+  roomVersions?: RoomVersionsFile
+  pending?: number
   updatedAt: string
   registeredRoom?: boolean
   /** This registered map has an editable design stage. */
@@ -123,6 +129,16 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   const materials = registeredRoom && view.spec.kind === 'map' ? installedRoomMaterialChanges(game, char, view.spec.map) : []
   const materialNotice = materials.length ? roomMaterialNotice(materials) : null
+  if (registeredRoom && !materialNotice && view.spec.kind === 'map') {
+    try {
+      const versions = readRoomVersionsFile(game, char)
+      registeredEntry.roomVersions = versions
+      const latest = versions.versions.at(-1)?.version
+      registeredEntry.pending = pendingRoomChanges(game, char, view.spec.map, versions)
+      const task = roomPendingNote(registeredEntry.pending, latest, versions.inGame)
+      if (task) registeredEntry.item = { ...item(target, 'review', title, task, run, updatedAt), next: ROOM_UPDATE_NEXT }
+    } catch { /* The editor reports damaged files. Keep the room in the list. */ }
+  }
   const needsMaterials = materialNotice ? entry({ ...item(target, 'review', title,
     `${materialNotice} · ${ROOM_MATERIAL_NEXT}`, run, updatedAt), next: ROOM_MATERIAL_NEXT }, kind) : registeredEntry
   if (!view.job.sent && view.fileProblem === null) {

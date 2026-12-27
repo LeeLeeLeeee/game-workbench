@@ -344,6 +344,7 @@ func _chase() -> void:
 
 func _looks() -> void:
 	var scene := await _open("open")
+	_check(scene.fight._apart_width(scene.fight.enemies[0]) == 32.0, "snakes part by the head that is drawn, not the hidden sheet")
 	var enemy: Dictionary = scene.fight.enemies[0]
 	var snake: Node2D = enemy.snake
 	_still(enemy)

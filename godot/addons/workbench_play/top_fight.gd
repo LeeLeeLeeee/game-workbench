@@ -11,6 +11,8 @@ extends "side_fight.gd"
 const SHOT_AIM := 100000.0
 ## How near a wall a dash comes (combat.gd).
 const LUNGE_RADIUS := 6.0
+## Wait for two full trips across the same edge before holding a place in line.
+const QUEUE_TURNS := 4
 const NO_ATTACK := "주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다"
 
 ## Which way the hero faces, in room pixels: the last way it moved.
@@ -186,6 +188,9 @@ func cells_between(a: Vector2, b: Vector2) -> float:
 func _lunge_open(enemy: Dictionary, play: Node2D) -> bool:
 	var at: Vector2 = enemy.node.global_position
 	var target: Vector2 = player.node.global_position
+	# Terrain colliders alone do not include the closed edges of a raised floor.
+	if not room.can_move(enemy.node.position, player.node.position):
+		return false
 	# This close to a wall it cannot start: it walks on.
 	var steps := 0 if play.blocked(at.x, at.y, LUNGE_RADIUS) else ceili(at.distance_to(target) / 2.0)
 	var step := (target - at) / maxi(1, steps)
@@ -209,7 +214,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		if _try_lunge(enemy, cells_between(at, target), at.distance_to(target)):
 			return
 		if at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+			_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
 		return
 	var cells := cells_between(at, target)
 	_in_mind(enemy, cells)
@@ -261,8 +266,8 @@ func _shot_way(to_hero: Vector2) -> Vector2:
 func _flat(offset: Vector2) -> Vector2:
 	return offset * Vector2(1, 2) if room.view == "quarter" else offset
 
-func _same_floor(_enemy: Dictionary, _other: Dictionary) -> bool:
-	return true
+func _same_floor(enemy: Dictionary, other: Dictionary) -> bool:
+	return room._levels.is_empty() or room.can_move(enemy.node.position, other.node.position)
 
 func _spread(_from_hero: Vector2, index: int) -> Vector2:
 	return Vector2.from_angle(index * 2.4) # The golden angle: no two of them go the same way.
@@ -270,9 +275,37 @@ func _spread(_from_hero: Vector2, index: int) -> Vector2:
 func _give_way(enemy: Dictionary, push: Vector2) -> void:
 	var step := push / Vector2(1, 2) if room.view == "quarter" else push
 	# Along the wall when the way straight back is closed.
+	var at: Vector2 = enemy.node.position
 	for way: Vector2 in [step, step.orthogonal(), -step.orthogonal()]:
-		if _walk_to(enemy, enemy.node.position + way, way.length()):
-			return
+		var cell: Vector2i = room.cell_at(at + way)
+		if room.hazard_at(cell) or room._level(cell) != room._level(room.cell_at(at)):
+			continue
+		if not _walk_to(enemy, at + way, way.length()):
+			continue
+		if room.view == "quarter" and at != enemy.before:
+			_settle_queue(enemy)
+		return
+
+## A walker pushed back across a diamond edge can keep choosing alternating paths while
+## waiting in line. Hold only a subpixel return trip, and only while the same step repeats.
+func _settle_queue(enemy: Dictionary) -> void:
+	var start: Vector2 = enemy.before
+	var end: Vector2 = enemy.node.position
+	if start.distance_squared_to(end) >= 1.0 or room.cell_at(start) == room.cell_at(end):
+		return
+	var previous: Dictionary = enemy.get("queue_crossing", {})
+	var hero: Vector2 = player.node.position
+	var repeats: bool = not previous.is_empty() and previous.hero == hero and _clock - previous.time < 0.2
+	if repeats and previous.turns >= QUEUE_TURNS and start == previous.start and end == previous.end:
+		previous.time = _clock
+		enemy.node.position = start
+		return
+	var back: bool = repeats and previous.turns < QUEUE_TURNS and start.distance_squared_to(previous.end) < 1.0 \
+		and room.cell_at(end) == room.cell_at(previous.start)
+	var turns: int = previous.turns + 1 if back else 0
+	enemy.queue_crossing = {"start": start, "end": end, "hero": hero, "time": _clock, "turns": turns}
+	if turns >= QUEUE_TURNS:
+		enemy.node.position = start
 
 ## Moves the enemy up to `length` px straight toward `goal`; false (and no move) where the room is closed, the same test
 ## room_preview.gd walks the hero with.

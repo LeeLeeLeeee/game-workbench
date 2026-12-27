@@ -71,7 +71,11 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readon
     .map((key) => { const { subject, particle } = featureAddons[key]; return { subject, particle } })
   subjects.push(...wallReasons)
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
-  return featureNote(subjects, true) || '옛 파일 있음 · 게임이 앱과 다르게 돌 수 있음'
+  const note = featureNote(subjects, true)
+  if (state.old.includes('top_fight.gd')) {
+    return [note, '탑다운과 쿼터뷰에서 적이 덮친 뒤 서로 비키고, 벽과 절벽 너머로 덮치지 않습니다.'].filter(Boolean).join('\n')
+  }
+  return note || '옛 파일 있음 · 게임이 앱과 다르게 돌 수 있음'
 }
 
 /** Feature editors offer an update when the installed add-on lacks support. */
