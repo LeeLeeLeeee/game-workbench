@@ -216,3 +216,98 @@ test('주울수록 음 높이기를 켜면 한 옥타브를 차례로 듣고 끄
   await pickup.getByRole('button', { name: '듣기' }).click()
   expect(await pitch()).toBe(1)
 })
+
+function otherRoom(title: string, change: Pick<RoomPlacement, 'music' | 'ambience' | 'pickupSound' | 'goal'>): string {
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [30, 14] }, null, title)
+  if (!made.ok) throw new Error(made.message)
+  const { revision, placement } = openRoom(game, made.room)
+  const result = saveRoom(game, made.room, randomUUID(), revision, { ...placement, ...change }, false)
+  if (!result.ok) throw new Error(result.message)
+  return made.room
+}
+
+const clockSounds = {
+  music: { sound: 'sound-1', volume: 35 }, ambience: { sound: 'sound-2', volume: 30 },
+  pickupSound: { sound: 'sound-3', volume: 20, rising: true },
+  goal: { item: 'gear', count: 1, area: [4, 5, 2, 2], collectedSound: { sound: 'sound-4', volume: 70 } }
+} satisfies Partial<RoomPlacement>
+
+test('다른 방에서 고른 소리만 미리 듣고 한 번에 가져오거나 되돌린다', async () => {
+  const other = otherRoom('시계탑', clockSounds)
+  const original = readPlacement(game, other)
+  const goal = { item: 'gear', count: 3, area: [15, 10, 3, 2], sound: 'sound-1' } satisfies NonNullable<RoomPlacement['goal']>
+  await open({ pickupSound: { sound: 'sound-3', volume: 60 }, goal })
+  await button('소리 4').click()
+  await expect(button('태엽 줍기 미리 듣기')).toBeEnabled()
+  await shot('sounds-room.png')
+  const before = saved()
+  await button('다른 방에서 가져오기').click()
+  const dialog = page.getByRole('dialog', { name: '다른 방에서 소리 가져오기' })
+  await expect(dialog.getByText('덮어쓰기')).toBeVisible()
+  await expect(dialog.getByText('20% · 주울수록 음 높이기')).toBeVisible()
+  await dialog.getByLabel('환경음', { exact: true }).uncheck()
+  await shot('sounds-compare.png')
+  expect(await dialog.evaluate(el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0])
+  await button('다른 방 음악 듣기').click()
+  await button('다른 방 음악 멈추기').click()
+  await button('이 방 줍는 소리 듣기').click()
+  await button('다른 방 줍는 소리 1번째 듣기').click()
+  await button('다른 방 줍는 소리 2번째 듣기').click()
+  await button('다른 방 다 모은 소리 듣기').click()
+  expect(await starts()).toEqual([true, false, false, false, false])
+  expect(saved()).toEqual(before)
+  await button('3개 가져오기').click()
+  await expect.poll(saved).toEqual({ ...before, music: clockSounds.music, pickupSound: clockSounds.pickupSound,
+    goal: { ...goal, collectedSound: clockSounds.goal.collectedSound } })
+  await expect(bar('줍는 소리').getByLabel('주울수록 음 높이기')).toBeChecked()
+  await shot('sounds-applied.png')
+  expect(readPlacement(game, other)).toEqual(original)
+  await button('되돌리기').click()
+  await expect.poll(saved).toEqual(before)
+})
+
+test('다른 방에 없는 소리와 이 방에 없는 목표는 건너뛰고 방을 바꿔도 복사한 값은 독립적이다', async () => {
+  otherRoom('시계탑', clockSounds)
+  const other = otherRoom('새벽길', { ambience: clockSounds.ambience, goal: clockSounds.goal })
+  await open({ music: clockSounds.music })
+  await button('소리 4').click()
+  await button('다른 방에서 가져오기').click()
+  const dialog = page.getByRole('dialog', { name: '다른 방에서 소리 가져오기' })
+  await dialog.getByLabel('가져올 방').selectOption({ label: '시계탑' })
+  await expect(dialog.getByText('같은 설정')).toBeVisible()
+  await expect(dialog.getByText('수집 목표 필요')).toBeVisible()
+  await dialog.getByLabel('가져올 방').selectOption({ label: '새벽길' })
+  await expect(dialog.getByLabel('다 모은 소리', { exact: true })).toBeDisabled()
+  await expect(dialog.getByLabel('음악', { exact: true })).toBeDisabled()
+  await expect(button('1개 가져오기')).toBeEnabled()
+  await shot('sounds-skip.png')
+  const before = saved()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(saved()).toEqual(before)
+  await button('다른 방에서 가져오기').click()
+  await dialog.getByLabel('가져올 방').selectOption({ label: '새벽길' })
+  await button('1개 가져오기').click()
+  const expected = { ...before, ambience: clockSounds.ambience }
+  await expect.poll(saved).toEqual(expected)
+  const { revision, placement } = openRoom(game, other)
+  const changed = saveRoom(game, other, randomUUID(), revision, { ...placement, ambience: { sound: 'sound-3', volume: 55 } }, false)
+  expect(changed.ok).toBe(true)
+  expect(openRoom(game, name).placement.ambience).toEqual(clockSounds.ambience)
+  expect(saved()).toEqual(expected)
+})
+
+test('도착만 하는 방은 다 모은 소리를 건너뛰고 양쪽 줍는 소리는 같은 음부터 듣는다', async () => {
+  otherRoom('시계탑', { ...clockSounds, music: { sound: 'gone', volume: 35 } })
+  await open({ pickupSound: { ...clockSounds.pickupSound, volume: 40 }, goal: { item: null, count: 0, area: [15, 10, 3, 2] } })
+  const before = saved()
+  await button('소리 4').click()
+  await button('다른 방에서 가져오기').click()
+  const dialog = page.getByRole('dialog', { name: '다른 방에서 소리 가져오기' })
+  await expect(dialog.getByText('파일 확인 필요')).toBeVisible()
+  await expect(dialog.getByLabel('다 모은 소리', { exact: true })).toBeDisabled()
+  await button('다른 방 줍는 소리 1번째 듣기').click()
+  await button('이 방 줍는 소리 1번째 듣기').click()
+  await button('2개 가져오기').click()
+  await expect.poll(saved).toEqual({ ...before, ambience: clockSounds.ambience, pickupSound: clockSounds.pickupSound })
+})

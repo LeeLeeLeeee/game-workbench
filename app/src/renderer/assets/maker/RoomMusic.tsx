@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { RoomPlacement } from '../../../shared/maker/room'
+import { roomSoundSettings, type RoomLinkRoom, type RoomPlacement, type RoomSoundSettings } from '../../../shared/maker/room'
 import { pickupSteps, type RoomMusic } from '../../../shared/motionSounds'
 import type { SoundEntry } from '../../../shared/sounds'
 import { Button, Icon } from '../../ui'
@@ -68,10 +68,13 @@ export function useRoomSounds(gameId: string, listed: RoomSoundRole | null, map:
 }
 
 /** 「소리」 among what is put in the room: pressed it is heard, dropped on the room it is the room's. */
-export function RoomSoundList({ gameId, role, state, here, disabled, onRole, onPut, onNotice }: {
-  gameId: string; role: RoomSoundRole; state: RoomSoundState; here: RoomMusic | undefined; disabled: boolean
+export function RoomSoundList({ gameId, role, states, map, rooms, disabled, onRole, onPut, onNotice, onImport }: {
+  gameId: string; role: RoomSoundRole; states: Record<RoomSoundRole, RoomSoundState>; map: RoomPlacement; disabled: boolean
+  rooms: RoomLinkRoom[]; onImport: (sounds: RoomSoundSettings) => void
   onRole: (role: RoomSoundRole) => void; onPut: (id: string) => void; onNotice: (text: string) => void
 }) {
+  const [importing, setImporting] = useState(false)
+  const state = states[role], here = map[role]
   const { sounds, audio, playing } = state
   const { name, to, hint } = roomSoundRoles[role]
   const edit = soundEdit(gameId, () => undefined, onNotice)
@@ -80,7 +83,12 @@ export function RoomSoundList({ gameId, role, state, here, disabled, onRole, onP
   return <>
     <div className="room-seg room-palette-tabs" role="group" aria-label="소리를 쓸 곳">
       {roles.map((id) => <button key={id} type="button" aria-pressed={id === role} title={roomSoundRoles[id].hint} onClick={() => onRole(id)}>{roomSoundRoles[id].name}</button>)}
+      {rooms.length > 0 && <button type="button" disabled={disabled} onClick={() => {
+        for (const other of Object.values(states)) other.stop()
+        setImporting(true)
+      }}>다른 방에서 가져오기</button>}
     </div>
+    {importing && <RoomSoundImport rooms={rooms} map={map} audio={audio} disabled={disabled} onImport={onImport} onClose={() => setImporting(false)} />}
     <div className="room-palette-list" data-over={over || undefined} {...handlers}>
       <p className="room-sound-hint">{hint}</p>
       {sounds.map(({ id, sound }) => {
@@ -159,3 +167,89 @@ export function RoomSoundBar({ label, state, here, disabled, onChange, pickup }:
 }
 
 export const newRoomSound = (role: RoomSoundRole, sound: string, before: RoomMusic | undefined): RoomMusic => ({ ...before, sound, volume: before?.volume ?? roomSoundRoles[role].volume })
+
+const importRoles = [...roles, 'collectedSound'] as const
+type ImportRole = typeof importRoles[number]
+
+/** Compare only the four sounds. Neither the other room nor its goal is opened for editing. */
+function RoomSoundImport({ rooms, map, audio, disabled, onImport, onClose }: {
+  rooms: RoomLinkRoom[]; map: RoomPlacement; audio: SoundAudio; disabled: boolean
+  onImport: (sounds: RoomSoundSettings) => void; onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [source, setSource] = useState(() => rooms.find(room => importRoles.some(role => room.sounds?.[role]))?.name ?? rooms[0].name)
+  const [skip, setSkip] = useState<ImportRole[]>([])
+  const [looping, setLooping] = useState<string | null>(null)
+  const [steps, setSteps] = useState<Record<string, number>>({})
+  const here = roomSoundSettings(map), from = rooms.find(room => room.name === source)?.sounds
+  useEffect(() => {
+    dialog.current?.showModal()
+    return () => audio.stop()
+  }, [audio])
+
+  function listen(key: string, role: ImportRole, sound: RoomMusic) {
+    audio.stop()
+    setLooping(null)
+    if (looping === key) return
+    audio.unlock()
+    const loop = role !== 'collectedSound' && roomSoundRoles[role].loop
+    const step = steps[key] ?? 0
+    const rising = role === 'pickupSound' && sound.rising
+    if (!audio.play(sound.sound, sound.volume, rising ? 2 ** (pickupSteps[step] / 12) : 1, loop, loop ? 0 : undefined, rising)) return
+    if (loop) setLooping(key)
+    if (rising) setSteps({ ...steps, [key]: (step + 1) % pickupSteps.length })
+  }
+
+  function sample(role: ImportRole, label: string, sound: RoomMusic | undefined, side: string) {
+    if (!sound) return <span className="caption">없음</span>
+    const item = audio.items.get(sound.sound)
+    const name = item?.detail?.sound?.name ?? sound.sound
+    const key = side + role, playing = looping === key
+    const rising = role === 'pickupSound' && sound.rising
+    const action = playing ? '멈추기' : rising ? `${(steps[key] ?? 0) + 1}번째 듣기` : '듣기'
+    return <div className="room-import-sample">
+      <Button variant="icon" icon={<Icon name={playing ? 'pause' : 'play'} />} aria-label={`${side} ${label} ${action}`} title={action}
+        disabled={!item?.buffer || !sound.volume} onClick={() => listen(key, role, sound)} />
+      <span><b title={name}>{name}</b><small>{sound.volume}%{rising && ' · 주울수록 음 높이기'}</small></span>
+    </div>
+  }
+
+  const chosen: RoomSoundSettings = {}
+  const rows = importRoles.map(role => {
+    const label = role === 'collectedSound' ? '다 모은 소리' : roomSoundRoles[role].name
+    const before = here[role], after = from?.[role]
+    const same = before && after && before.sound === after.sound && before.volume === after.volume && !!before.rising === !!after.rising
+    const problem = !after ? '그대로' : role === 'collectedSound' && !map.goal?.item ? '수집 목표 필요'
+      : same ? '같은 설정' : audio.loading ? '읽는 중' : !audio.items.get(after.sound)?.buffer ? '파일 확인 필요' : null
+    const checked = !problem && !skip.includes(role)
+    if (checked && after) chosen[role] = { ...after }
+    return <div className="room-import-row" key={role} data-checked={checked}>
+      <label><input type="checkbox" disabled={!!problem} checked={checked}
+        onChange={() => setSkip(checked ? [...skip, role] : skip.filter(id => id !== role))} />{label}</label>
+      {sample(role, label, before, '이 방')}
+      <span className="caption">{checked && '→'}</span>
+      {sample(role, label, after, '다른 방')}
+      <span className="caption" data-replace={checked && !!before}>{problem ?? (!checked ? '그대로' : before ? '덮어쓰기' : '추가')}</span>
+    </div>
+  })
+  const count = Object.keys(chosen).length
+  return <dialog className="mk-manage-dialog room-import-sounds" ref={dialog} aria-label="다른 방에서 소리 가져오기" onClose={onClose}>
+    <header><h2 className="h-card">다른 방에서 소리 가져오기</h2>
+      <select aria-label="가져올 방" value={source} onChange={e => {
+        audio.stop()
+        setLooping(null)
+        setSteps({})
+        setSource(e.target.value)
+        setSkip([])
+      }}>
+        {rooms.map(room => <option key={room.name} value={room.name}>{room.title}</option>)}
+      </select>
+    </header>
+    <div className="room-import-row caption"><span>가져올 소리</span><span>이 방</span><span /><span>고른 방</span></div>
+    {rows}
+    <div className="mk-manage-footer">
+      <Button onClick={() => dialog.current?.close()}>취소</Button>
+      <Button variant="primary" disabled={disabled || !count} onClick={() => { onImport(chosen); dialog.current?.close() }}>{count}개 가져오기</Button>
+    </div>
+  </dialog>
+}

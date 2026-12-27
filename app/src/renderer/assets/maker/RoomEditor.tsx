@@ -3876,7 +3876,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </div>
         <div className="room-under">
         {tool === 'place' && <div className="room-dock"><RoomPalette room={initial} map={map} savedAt={newestVersion?.savedAt} acknowledged={acknowledgedImports} selected={asset} disabled={locked}
-          sound={{ count: roomSounds.music.sounds.length, onShown: setSoundListed, list: <RoomSoundList gameId={gameId} role={soundRole} state={roomSounds[soundRole]} here={map[soundRole]} disabled={locked} onRole={setSoundRole} onPut={putSound} onNotice={setNotice} /> }} onSelect={(next) => {
+          sound={{ count: roomSounds.music.sounds.length, onShown: setSoundListed, list: <RoomSoundList gameId={gameId} role={soundRole} states={roomSounds} map={map}
+            rooms={initial.linkRooms ?? []} disabled={locked} onRole={setSoundRole} onPut={putSound} onNotice={setNotice}
+            onImport={({ collectedSound, ...sounds }) => {
+              const next = { ...latest.current, ...sounds }
+              if (collectedSound && next.goal?.item) next.goal = { ...next.goal, collectedSound }
+              if (updatePlacement(next)) setFeedback('고른 소리를 이 방에 가져왔습니다')
+            }} /> }} onSelect={(next) => {
           setAsset(next)
           setItem(null)
           setSelectedCell(null)
