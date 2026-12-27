@@ -116,8 +116,8 @@ export function registerRoomIpc(ctx: MainContext): void {
     if (!('problem' in result)) ctx.emit(EVENTS.changed, { gameId: game.id, scope: 'maker' })
     return result
   })
-  handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter) => {
-    const result = createRoom(getGame(gameId).path, source, room, size, displayName, copyPerimeter)
+  handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter, description) => {
+    const result = createRoom(getGame(gameId).path, source, room, size, displayName, copyPerimeter, description)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

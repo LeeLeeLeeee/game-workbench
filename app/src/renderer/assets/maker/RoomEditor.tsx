@@ -7,16 +7,24 @@ import { Fragment, type CSSProperties, createContext, useCallback, useContext, u
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
-import { actorEndsGame, DESIGN_BACKGROUND_ID, roomItemNames, endsGame, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
+import { actorEndsGame, DESIGN_BACKGROUND_ID, roomItemNames, endsGame, exitLinks, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
 import { STANDIN_ITEM } from '../../../shared/maker/standin'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder } from '../../../shared/maker/terrainOrder'
+<<<<<<< HEAD
 import { stitchGround } from '../../../shared/maker/roomStitch'
 import { paintRoomTerrain, pinPropOrders, mirroredRoomImage, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
+||||||| 1ec642b8
+import { paintRoomTerrain, pinPropOrders, mirroredRoomImage, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
+=======
+import { paintRoomTerrain, pinPropOrders, mirroredRoomImage, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomPreview, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { areaCorners, canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
+>>>>>>> w281/newroom
 import type { RoomPlanRect } from '../../../shared/maker/roomPlan'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
@@ -164,10 +172,66 @@ export function perimeterWallCount({ size: [width, height], walls }: Pick<RoomPl
     key !== null && (x === 0 || y === 0 || x === width - 1 || y === height - 1)).length, 0)
 }
 
-export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWalls, waitForSource, onCreated, onCancel }: {
-  gameId: string; source: string; sourceSize: RoomPlacement['size']; floorName?: string; perimeterWalls: number; waitForSource: () => Promise<void>
+interface RoomReference {
+  title?: string
+  room: RoomSnapshot
+  map: RoomPlacement
+  ground: RoomImage
+  sprites: ReturnType<typeof roomSprites>
+}
+
+function RoomExtent({ map, viewport, children }: {
+  map: Pick<MapSettings, 'size' | 'tileSize' | 'view'>; viewport: Point; children?: ReactNode
+}) {
+  const [width, height] = mapCanvas(map)
+  const [w, h] = viewport
+  const x = (width - w) / 2, y = (height - h) / 2
+  const pad = Math.max(width, height, w, h) * 0.045
+  const box = [Math.min(0, x) - pad, Math.min(0, y) - pad, Math.max(width, w) + 2 * pad, Math.max(height, h) + 2 * pad]
+  return <svg className="room-extent" viewBox={box.join(' ')} role="img" aria-label={`방 ${width}×${height}px · 게임 화면 ${w}×${h}px`}>
+    <polygon points={areaCorners(map, [0, 0, ...map.size]).join(' ')} fill="#37495c" stroke="#8da1b6" vectorEffect="non-scaling-stroke" />
+    {children}
+    <rect x={x} y={y} width={w} height={h} fill="none" stroke="#82f3cd" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+  </svg>
+}
+
+function RoomReferencePicture({ room, map, ground, sprites }: RoomReference) {
+  const { image, geometry: { origin } } = useMemo(() => roomPreview(ground, sprites), [ground, sprites])
+  const { goal } = map
+  const goalText = goal?.item ? `${roomAssetName(room, { kind: 'item', name: goal.item })} ${goal.count}개 모아 도착` : goal ? '표시한 곳에 도착' : '없음'
+  const names = roomExitNames(map)
+  const doors = map.exits.map((exit, i) => {
+    const destinations = exitLinks(exit).map(link => roomExitDestination(room.linkRooms ?? [], link)?.title || link.roomTitle || link.room)
+    return `${i + 1} ${names[i]} → ${destinations.join(' / ') || (endsGame(exit) ? '게임 끝' : '연결 안 됨')}`
+  })
+  const radius = Math.max(...mapCanvas(map), ...room.viewport) / 48
+  return <div className="room-reference">
+    <RoomExtent map={map} viewport={room.viewport}>
+      <foreignObject x={-origin[0]} y={-origin[1]} width={image.width} height={image.height}>
+        <RoomBitmap image={image} zoom={1} at={[0, 0]} />
+      </foreignObject>
+      {goal && <polygon points={areaCorners(map, goal.area).join(' ')} transform={`translate(0 ${-heightCellRise(map, [goal.area[0], goal.area[1]])})`}
+        fill="#ffd166" fillOpacity=".45" stroke="#ffd166" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
+      {map.exits.map(({ id, cell }, i) => {
+        const [x, y] = mapCellPosition(map, ...cell)
+        return <g key={id} transform={`translate(${x + map.tileSize / 2} ${y + mapTileHeight(map) / 2 - heightCellRise(map, cell)})`}>
+          <title>{doors[i]}</title>
+          <circle r={radius} fill="#afd3ff" stroke="#132637" vectorEffect="non-scaling-stroke" />
+          <text textAnchor="middle" dy=".35em" fontSize={radius} fontWeight="bold" fill="#132637">{i + 1}</text>
+        </g>
+      })}
+    </RoomExtent>
+    <p className="room-reference-screen">게임 한 화면 {room.viewport.join('×')}px · 방 가운데 기준</p>
+    <p title={goalText}>목표 · {goalText}</p>
+    <p title={doors.join('\n')}>문 · {doors.join('　') || '없음'}</p>
+  </div>
+}
+
+export function NewRoomForm({ gameId, source, sourceSize, reference, floorName, perimeterWalls, waitForSource, onCreated, onCancel }: {
+  gameId: string; source: string; sourceSize: RoomPlacement['size']; reference?: RoomReference; floorName?: string; perimeterWalls: number; waitForSource: () => Promise<void>
   onCreated: (name: string) => void; onCancel: () => void
 }) {
+  const [description, setDescription] = useState(reference?.room.settings.description ?? '')
   const [typedName, setName] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState('')
   const [invalidId, setInvalidId] = useState(false)
@@ -184,6 +248,7 @@ export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWa
   const name = typedName ?? (usedIds.has(autoName.toLowerCase()) ? suggestId(autoName, usedIds) : autoName)
   const id = useId()
   const [size, setSize] = useState<Point>([...sourceSize])
+  const next = reference && { view: reference.map.view, tileSize: reference.map.tileSize, size }
   const [busy, setBusy] = useState<'waiting' | 'creating' | null>(null)
   const cancelled = useRef(false)
   useEffect(() => {
@@ -206,7 +271,7 @@ export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWa
       await waitForSource()
       if (cancelled.current) return
       setBusy('creating')
-      const result = await window.wb.makerRoomCreate(gameId, source, name, size, displayName, copyPerimeter && perimeterWalls > 0)
+      const result = await window.wb.makerRoomCreate(gameId, source, name, size, displayName, copyPerimeter && perimeterWalls > 0, description)
       if (result.ok) onCreated(name)
       else setProblem(result.message ?? '방 만들기 실패')
     } catch (error) { setProblem(errorText(error)) }
@@ -220,28 +285,44 @@ export function NewRoomForm({ gameId, source, sourceSize, floorName, perimeterWa
     if (busy !== 'creating') cancel()
   }} onKeyDown={(event) => event.stopPropagation()}>
     <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
-      <h2>새 방</h2>
-      <p>원본 방 · {source}</p>
-      <p className="caption">{floorName ? `새 바닥 · 「${floorName}」 한 가지 지형으로 채움` : '새 바닥 · 걸을 수 있는 지형 필요'}</p>
-      <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
-      <label><input type="checkbox" checked={copyPerimeter && perimeterWalls > 0} disabled={perimeterWalls === 0}
-        onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기{perimeterWalls === 0 && <small> · 둘레 벽 없음</small>}</label>
-      <div className="room-create-title">
-        <label>화면 이름 <input value={displayName} maxLength={80} aria-describedby={`${id}-title`}
-          onChange={(event) => setDisplayName(event.target.value)} /></label>
-        <small id={`${id}-title`}>비우면 원래 이름 뒤에 빈 번호</small>
-      </div>
-      <div className="room-create-id">
-        {typedName === null
-          ? <span className="caption">자동 파일 이름 {name} <Button variant="text" onClick={() => { setName(name); requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus()) }}>파일 이름 고치기</Button></span>
-          : <><label>파일 이름 <input id={`${id}-file`} name="room-id" value={typedName} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
-            onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
-          <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small></>}
-      </div>
-      <RoomSizeGrid size={size} onSize={(next) => setSize(next)} />
-      <Button type="submit" variant="primary" disabled={!!busy}>새 방 만들기</Button>
-      <Button onClick={cancel} disabled={busy === 'creating'}>취소</Button>
-      {problem && <span role="alert">{problem}</span>}
+      <section>
+        <h2>원본 방 · {reference?.title || source}</h2>
+        {reference && <RoomReferencePicture {...reference} />}
+        <p className="caption">목표와 문은 새 방에 복사되지 않습니다.</p>
+      </section>
+      <section>
+        <h2>새 방</h2>
+        <div className="room-create-title">
+          <label>화면 이름 <input value={displayName} maxLength={80} aria-describedby={`${id}-title`}
+            onChange={(event) => setDisplayName(event.target.value)} /></label>
+          <small id={`${id}-title`}>비우면 원래 이름 뒤에 빈 번호</small>
+        </div>
+        <div className="room-create-id">
+          {typedName === null
+            ? <span className="caption">자동 파일 이름 {name} <Button variant="text" onClick={() => { setName(name); requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus()) }}>파일 이름 고치기</Button></span>
+            : <><label>파일 이름 <input id={`${id}-file`} name="room-id" value={typedName} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
+              onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
+            <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small></>}
+        </div>
+        <label className="room-create-description">새 방 설명 <span className="caption">{reference?.room.settings.description ? '원본에서 가져옴 · 수정 가능' : '선택'}</span>
+          <textarea aria-label="새 방 설명" rows={3} maxLength={2000} value={description} placeholder="설명 없이 만들어도 됩니다."
+            onChange={(event) => setDescription(event.target.value)} />
+        </label>
+        <div className="room-create-size">
+          <RoomSizeGrid size={size} onSize={(next) => setSize(next)} />
+          {next && reference && <div><RoomExtent map={next} viewport={reference.room.viewport} />
+            <p className="caption">새 방 {mapCanvas(next).join('×')}px</p></div>}
+        </div>
+        <p className="caption">{floorName ? `새 바닥 · 「${floorName}」 한 가지 지형으로 채움` : '새 바닥 · 걸을 수 있는 지형 필요'}</p>
+        <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
+        <label><input type="checkbox" checked={copyPerimeter && perimeterWalls > 0} disabled={perimeterWalls === 0}
+          onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기{perimeterWalls === 0 && <small> · 둘레 벽 없음</small>}</label>
+        <div className="room-create-actions">
+          <Button type="submit" variant="primary" disabled={!!busy}>새 방 만들기</Button>
+          <Button onClick={cancel} disabled={busy === 'creating'}>취소</Button>
+        </div>
+        {problem && <span role="alert">{problem}</span>}
+      </section>
     </form>
   </dialog>
 }
@@ -250,7 +331,7 @@ export type RoomAssetRequest = { room: string } & ({ tool: 'exit'; tileSize: num
 
 interface EditorProps {
   gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode
-  form?: (sourceSize: RoomPlacement['size'], perimeterWalls: number, waitForSource: () => Promise<void>, floorName?: string) => ReactNode
+  form?: { onCreated: (name: string) => void; onCancel: () => void }
   onBack: () => void
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
@@ -797,7 +878,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     needsRoomSoundAddon && (ownRoomLoader ? '게임의 방 로더가 환경음과 아이템 소리를 지원하는지 확인할 수 없습니다.' : '게임에서는 지금 환경음과 아이템 소리가 나지 않음'),
     needsQuarterFloorAddon && '현재 방 로더에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.'
   ].filter((warning) => typeof warning === 'string')
-  const newRoomFloor = form || creatingRoom ? baseWalkTerrain(map.terrain, map.terrains) : undefined
+  const newRoom = form ?? (creatingRoom && onRoomCreated ? { onCreated: onRoomCreated, onCancel: () => setCreatingRoom(false) } : null)
+  const newRoomFloor = newRoom ? baseWalkTerrain(map.terrain, map.terrains) : undefined
   const newRoomFloorName = newRoomFloor && mapTerrainName(newRoomFloor, map.terrains.indexOf(newRoomFloor))
   const showAddonUpdate = !!addon[0]?.interrupted ||
     (!ownRoomLoader && !registrationReview?.addonOutdated && (oldAddon || map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0))
@@ -3045,9 +3127,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         else onOpenMaterial?.(room)
       }} />}
     <RegistrationBackups gameId={gameId} backups={registrationBackups} />
-    {form?.(map.size, perimeterWallCount(map), waitForSource, newRoomFloorName)}
-    {creatingRoom && onRoomCreated && <NewRoomForm gameId={gameId} source={name}
-      sourceSize={map.size} floorName={newRoomFloorName} perimeterWalls={perimeterWallCount(map)} waitForSource={waitForSource} onCancel={() => setCreatingRoom(false)} onCreated={onRoomCreated} />}
+    {newRoom && <NewRoomForm gameId={gameId} source={name} {...newRoom} reference={{ title, room: initial, map: stageMap, ...frame }}
+      sourceSize={map.size} floorName={newRoomFloorName} perimeterWalls={perimeterWallCount(map)} waitForSource={waitForSource} />}
     {hasDuplicateExits && <section className="room-exit-repair" aria-label="같은 칸에 있는 출입구">
       <p>같은 칸에 출입구 둘 이상</p>
       {duplicateExits.map((group) => {

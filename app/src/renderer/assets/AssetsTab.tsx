@@ -19,7 +19,7 @@ import { RenameDialog } from './maker/MakerActions'
 import { useAssetRemoval } from './removal/AssetRemoval'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, staticFileLabel, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
-import { NewRoomForm, RoomEditor, type RoomAssetRequest } from './maker/RoomEditor'
+import { RoomEditor, type RoomAssetRequest } from './maker/RoomEditor'
 import { useSheetBitmap } from './sprite'
 import { AutoChecks, visibleAssetChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
@@ -461,11 +461,13 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   }}>이 방으로 새 방</Button>
   const assetActions = <>{remakeButton}{createRoomButton}</>
   if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
-    tabs={tabs} actions={assetActions} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize, perimeterWalls, waitForSource, floorName) => <NewRoomForm gameId={gameId} waitForSource={waitForSource}
-      source={character.name} sourceSize={sourceSize} floorName={floorName} perimeterWalls={perimeterWalls} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
+    tabs={tabs} actions={assetActions} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? {
+      onCancel: () => setCreatingRoom(false),
+      onCreated: (name) => {
         setCreatingRoom(false)
         onMake?.(name)
-      }} /> : undefined} />
+      }
+    } : undefined} />
 
   const directionNotice = directionLayout && missingMotionDirectionsNotice(
     motions.map(({ name, of, dir, sheet }) => ({ name, of, dir, frameCount: sheet.frameCount })),

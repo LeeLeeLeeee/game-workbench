@@ -550,6 +550,25 @@ it('recovers placements and exports two numbered scenes without rewriting the re
   expect(files.map((file) => readFileSync(join(registered, file)))).toEqual(before)
 })
 
+it('lets a new room keep, replace or clear its description without editing its source', () => {
+  const text = '나루터에서 배를 기다린다. 소품 없음.'
+  expect(createRoom(game, legacyRoom, 'port', [8, 9], '', false, text)).toEqual({ ok: true })
+  const port = openRoom(game, 'port')
+  expect(port.settings.description).toBe(text)
+  const { passCheck, ...confirmed } = port.placement
+  confirmed.tilesets = [{ name: roomTiles, upper: lava, lower: floor }]
+  const saved = saveRoom(game, 'port', randomUUID(), port.revision, confirmed, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, 'port', saved.revision)).toMatchObject({ ok: true })
+  const original = openRoom(game, 'port')
+  for (const [name, description] of [['pier', undefined], ['shop', '과일을 파는 가게'], ['plain', '']] as const) {
+    expect(createRoom(game, 'port', name, [10, 9], '', false, description)).toEqual({ ok: true })
+    expect(openRoom(game, name).settings.description).toBe(description ?? text)
+  }
+  expect(openRoom(game, 'port').revision).toBe(original.revision)
+  expect(openRoom(game, 'port').settings.description).toBe(text)
+})
+
 it('opens a one-step blank room in the maker list and registers the generated files', () => {
   const original = openRoom(game, legacyRoom)
   original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
