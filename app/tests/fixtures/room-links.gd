@@ -72,6 +72,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	print("OPENED ", map.pass_at(gate) == "walk" and closed.texture.get_image().get_pixel(0, 0).r > 0.5)
+	var left := InputEventKey.new()
+	left.physical_keycode = KEY_LEFT
+	left.pressed = true
+	Input.parse_input_event(left)
 	player.position = map.exit_spot("gate")
 	for frame in range(10):
 		await process_frame
@@ -84,6 +88,20 @@ func _run() -> void:
 	if arriving == null:
 		arriving = current_scene.find_child("hero", true, false)
 	print("ARRIVED ", arriving.position.is_equal_approx(Vector2(24, 48)))
+	for frame in 24:
+		await process_frame
+	left.pressed = false
+	Input.parse_input_event(left)
+	var stayed := current_scene != null and current_scene.scene_file_path == DESTINATION and arriving.position.x < 16
+	print("HELD_LEFT_STAYS ", stayed)
+	if stayed:
+		arriving.position = Vector2(24, 48)
+		await process_frame
+		await process_frame
+		arriving.position = Vector2(8, 48)
+		for frame in 8:
+			await process_frame
+		print("CAN_RETURN ", current_scene != null and current_scene.scene_file_path == "res://generated/rooms/home/published.tscn")
 	await _check_quarter_door()
 	_check_legacy_key_state()
 	quit()

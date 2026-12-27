@@ -67,12 +67,16 @@ it('opens a gate after clearing enemies and enters the installed room in Godot a
       exits: [{ id: 'exit_1', cell: [0, 2], opens: 'enemy-clear' }]
     }))
     png('assets/bell/map-ground.png', 96, 64)
-    const installed = { ...map, actors: [], actorAssets: {}, exits: [{ id: 'west', cell: [0, 2] }] }
+    const installed = { ...map, actors: [], actorAssets: {}, exits: [{ id: 'west', cell: [0, 2], link: { room: 'home', exit: 'east' } }] }
     write('generated/rooms/bell/published.tscn', scene +
       'map_folder = "res://assets/bell"\nmap_json = ' + JSON.stringify(JSON.stringify(installed)) + '\n')
     write('generated/rooms/bell/2/room.tscn', scene)
 
-    const checks = ['CLOSED', 'OPEN_FRAME', 'MISSING', 'LOCKED_NOTICE', 'COUNT_NOTICE', 'STAYED', 'OPENED', 'ARRIVED',
+    const home = { ...map, exits: [{ id: 'east', cell: [5, 2] }] }
+    write('generated/rooms/home/published.tscn', scene +
+      'map_folder = "res://assets/bell"\nmap_json = ' + JSON.stringify(JSON.stringify(home)) + '\n')
+
+    const checks = ['HELD_LEFT_STAYS', 'CAN_RETURN', 'CLOSED', 'OPEN_FRAME', 'MISSING', 'LOCKED_NOTICE', 'COUNT_NOTICE', 'STAYED', 'OPENED', 'ARRIVED',
       'QUARTER_OUT_OF_RANGE', 'QUARTER_LOCKED', 'QUARTER_OPEN', 'QUARTER_OPEN_NOTICE_EXPIRED',
       'LEGACY_KEYS_MERGED', 'LEGACY_DOORS_MERGED', 'LEGACY_KEYS_REOPEN',
       'LOCK_WITH_LINK_ERROR', 'LONG_LABEL_FITS', 'INFO_RETURNS_AFTER_WRAP', 'OPEN_WITH_LINK_ERROR', 'LOCK_RETURNS_AFTER_OPEN', 'DOWN_CLEARS_LOCK', 'DOWN_CLEARS_OPEN_TIMER']
