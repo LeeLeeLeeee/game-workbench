@@ -24,6 +24,23 @@ func _run() -> void:
 	var base_top := 26.0 if pixel != null else maxf(24.0, (exit.position.y + exit.size.y) / units + 2.0)
 	var top: float = info.position.y if pixel == null else info.global_position.y - pixel.text.global_position.y
 	var controls_offset := roundi(top / units - base_top)
+	# Move the hero into the controls, including after a placed piece has shifted them down.
+	if scene.side_body != null:
+		scene.side_body.set_process(false)
+		var initial := info.global_position.y
+		var start: Vector2 = scene.player.position
+		var picture: Sprite2D = scene.objects.hero_picture
+		scene.player.position = Vector2.ZERO
+		await _frames(5)
+		var canvas := picture.get_viewport().get_canvas_transform()
+		var point := Vector2(32.0 * units, top) / (units if pixel != null else 1.0)
+		scene.player.position = canvas.affine_inverse() * point + Vector2(0, 10)
+		await _frames(5)
+		assert(info.global_position.y > initial, "Controls still cover the hero")
+		scene.player.position = start
+		await _frames(5)
+		assert(is_equal_approx(info.global_position.y, initial), "Controls did not return")
+		scene.side_body.set_process(true)
 	# Next to the locked door: its line, the keys line and the count line are all on screen.
 	scene.get("player").position = Vector2(370, scene.get("player").position.y)
 	await _frames(5)
