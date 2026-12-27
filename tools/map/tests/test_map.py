@@ -1806,6 +1806,24 @@ def test_review_ready_tileset_can_be_used_for_the_colour_table_and_map_draft(map
     assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "needs_review"
 
 
+def test_new_room_layer_order_uses_links_then_area_and_stops_on_missing_pairs_or_cycles():
+    layers = [{"id": k, "draw": k != "sky"} for k in ("water", "path", "grass", "sky")]
+    grid = [["path", "water"], ["grass", "grass"]]
+    links = [{"upper": a, "lower": b} for a, b in
+             [("path", "grass"), ("water", "path"), ("water", "grass")]]
+    ordered = ["sky", "grass", "path", "water"]
+    assert map_tool.initial_terrain_order(grid, layers, links) == (ordered, "")
+    overlay = {"upper": "water", "lower": None, "layout": 16}
+    assert map_tool.initial_terrain_order(grid, layers, [*links[:-1], overlay]) == (ordered, "")
+    order, notice = map_tool.initial_terrain_order(grid, layers, links[:-1])
+    assert order is None and "짝" in notice
+    order, notice = map_tool.initial_terrain_order(grid, layers, links + [{"upper": "grass", "lower": "water"}])
+    assert order is None and "순환" in notice
+    assert map_tool.initial_terrain_order(grid, layers, [
+        {"upper": "path", "lower": None, "layout": 16}, {"upper": "water", "lower": "path"}
+    ])[0] is None
+
+
 def test_room_tileset_starts_linked_and_side_sky_left_undrawn(map_dir):
     # W60d: the tileset chosen for a new room is not chosen again in the colour table; a side room over its concept
     # stands on the linked ground and leaves the linked sky undrawn.
@@ -1820,6 +1838,8 @@ def test_room_tileset_starts_linked_and_side_sky_left_undrawn(map_dir):
     map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"], side_choice="first")
     assert map_tool.run(map_dir, no_props=True) == 0
     result = read(map_dir / "map.json")
+    assert result["terrainOrder"] == ["asset:dirt", "asset:grass"]
+    assert read(map_dir / "05-map/placement.json")["terrainOrder"] == result["terrainOrder"]
     assert any(p["id"] == "design-background" for p in result["pictures"])
     assert {t["id"]: t.get("draw", True) for t in result["terrains"]} == {"asset:grass": True, "asset:dirt": False}
 
@@ -1841,6 +1861,7 @@ def test_existing_side_room_keeps_its_passes_and_drawn_sky_without_review_settin
     # The room editor saved its work with both terrains walkable and the sky's draw value missing, as older rooms have.
     layout = read(map_dir / "map.json")
     layout.pop("terrainReviewSettings", None)
+    layout.pop("terrainOrder", None)
     layout["terrains"] = [{key: value for key, value in t.items() if key != "draw"} | {"pass": "walk"}
                           for t in layout["terrains"]]
     status.write_json_atomic(map_dir / "05-map/placement.json", layout)
@@ -1851,6 +1872,7 @@ def test_existing_side_room_keeps_its_passes_and_drawn_sky_without_review_settin
     assert status.prepare(map_dir)["next"] == "05-map"
     assert map_tool.run(map_dir, no_props=True) == 0
     result = read(map_dir / "map.json")
+    assert "terrainOrder" not in result
     assert {t["id"]: (t["pass"], t.get("draw", True)) for t in result["terrains"]} == {
         "asset:grass": ("walk", True), "asset:dirt": ("walk", True)}
 

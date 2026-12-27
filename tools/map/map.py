@@ -737,6 +737,43 @@ def check_work_paths(d):
     require_supported_map(d)
 
 
+def initial_terrain_order(grid, layers, links):
+    # Match the editor's initialTerrainOrder, but leave ambiguous rooms to the user.
+    counts = Counter(cell for row in grid for cell in row)
+    ids = sorted((t["id"] for t in layers), key=lambda k: -counts[k])
+    hidden = {t["id"] for t in layers if t.get("draw") is False}
+    order = [k for k in ids if k in hidden]
+    left = {k: set() for k in ids if k not in hidden}
+    pairs = set()
+    overlays = set()
+    for link in links:
+        upper, lower = link["upper"], link["lower"]
+        if upper in left and lower in left:
+            left[upper].add(lower)
+        if lower is not None:
+            pairs.add((upper, lower))
+        if link.get("layout") == 16 and (lower is None or link.get("lowerEmpty")):
+            overlays.add(upper)
+    while left:
+        ready = next((k for k, below in left.items() if below.isdisjoint(left)), None)
+        if ready is None:
+            return None, "지형의 위아래가 순환해 층으로 겹치지 않았습니다."
+        order.append(ready)
+        del left[ready]
+
+    # Only pairs sharing a corner need a seam. A transparent overlay can cover any lower layer.
+    rank = {k: i for i, k in enumerate(order)}
+    for y, row in enumerate(grid):
+        for x, cell in enumerate(row):
+            for other in row[x+1:x+2] + (grid[y-1][max(0, x-1):x+2] if y else []):
+                if cell == other:
+                    continue
+                upper, lower = (cell, other) if rank[cell] > rank[other] else (other, cell)
+                if (upper, lower) not in pairs and upper not in overlays:
+                    return None, "맞닿은 지형의 타일셋 짝이 없어 층으로 겹치지 않았습니다."
+    return order, ""
+
+
 def motion_notice(diagnostics):
     notes = [f"움직임 겹침 {diagnostics['motionOverlaps']}픽셀"]
     for entry in diagnostics.get("motionOverlapCells", []):
@@ -890,6 +927,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         def build(snapshot):
             nonlocal original_layout
             base, (previous, conflicts) = snapshot
+            first_layout = previous is None and prior_result is None
             effective_terrains = base["terrains"] if base.get("classifiedTileset") else terrains
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             if not valid_terrain_order(layout):
@@ -998,6 +1036,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if materials:
                 summary += f" · 반복 재질 {', '.join(materials)}"
             order = layout.get("terrainOrder")
+            order_notice = ""
+            # Old 02 palettes kept the transparent tile's named lower terrain visible.
+            legacy_empty = any(ts["lowerEmpty"] and ts["lower"] not in (None, EMPTY_LOWER) for ts in sets)
+            if first_layout and scene_sets and order is None and not legacy_empty:
+                order, order_notice = initial_terrain_order(layout["terrain"], layers, scene_sets)
             render_settings = s
             if order is not None:
                 hidden = {t["id"] for t in layers if t.get("draw") is False}
@@ -1042,6 +1085,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 preview_detail = "연결한 재질 그림을 같은 색의 칸마다 반복합니다."
             else:
                 preview_detail = "타일셋 없이 색 블록으로 그립니다."
+            if order_notice:
+                summary += f" · {order_notice}"
+                preview_detail = f"{order_notice} {preview_detail}"
             active_strokes, active_doors, structure_conflicts = strokes, doors, []
             if original_layout is None:
                 original_layout = layout
