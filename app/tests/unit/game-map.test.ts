@@ -106,6 +106,40 @@ it('joins two doors from both sides, and more ways after the first', () => {
   expect(readPlacement(game, b).exits[0].link).toBeUndefined()
 })
 
+it.each([
+  ['right', 'left', 29, 0],
+  ['left', 'right', 0, 29]
+] as const)('connects a copy made to the %s via its %s side and leaves the far door free', (out, side, far, near) => {
+  const a = blank(out)
+  const copy = copyRoom(game, a)
+  if (!copy.ok) throw new Error(copy.message)
+  const b = copy.room
+  const before = readPlacement(game, b).exits
+  edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, side } })
+  expect(readPlacement(game, a).exits[0].link).toMatchObject({ room: b, exit: 'exit_2' })
+  expect(readPlacement(game, b).exits).toEqual([
+    { id: 'exit_1', cell: [far, 14], tall: true },
+    { id: 'exit_2', cell: [near, 14], tall: true, link: { room: a, exit: 'exit_1', roomTitle: '새 방' } }
+  ])
+  edit({ kind: 'undo' })
+  expect(readPlacement(game, b).exits).toEqual(before)
+  expect(readPlacement(game, a).exits[0].link).toBeUndefined()
+})
+
+it('leaves an opposite door for an explicit link when the requested side has no floor', () => {
+  const [a, b] = [blank('right'), blank('right')]
+  const file = join(game, 'art/make', b, '05-map/placement.json')
+  const placement = readPlacement(game, b)
+  placement.pass = placement.pass.map((row) => '.'.repeat(15) + row.slice(15))
+  writeFileSync(file, JSON.stringify(placement))
+  const before = files()
+  const from = { room: a, exit: 'exit_1' }
+  expect(editGameMap(game, { kind: 'link', from, to: { room: b, side: 'left' } }, [480, 270])).toMatchObject({ ok: false })
+  expect(files()).toEqual(before)
+  edit({ kind: 'link', from, to: { room: b, exit: 'exit_1' } })
+  expect(readPlacement(game, b).exits[0].link).toMatchObject(from)
+})
+
 it('makes a door on the side a line was dropped on when none is free', () => {
   const [a, b, c] = [blank('right'), blank('left'), blank('left')]
   edit({ kind: 'link', from: { room: a, exit: 'exit_1' }, to: { room: b, side: 'left' } })
