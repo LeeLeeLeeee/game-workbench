@@ -222,7 +222,7 @@ it('lists every committed and current add-on file in the built-in version list',
   const listed: Record<string, string[]> = existsSync(versionList) ? JSON.parse(readFileSync(versionList, 'utf8')) : {}
   const ids = [...new Set(blobs.map(({ blob }) => blob))]
   const batch = execFileSync('git', ['-C', source, 'cat-file', '--batch'], {
-    input: `${ids.join('\n')}\n`, maxBuffer: 16 * 1024 * 1024, timeout: 60_000, killSignal: 'SIGKILL'
+    input: `${ids.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024, timeout: 60_000, killSignal: 'SIGKILL'
   })
   const hashes = new Map<string, string>()
   let offset = 0
