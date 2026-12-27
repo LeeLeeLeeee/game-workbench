@@ -1,7 +1,8 @@
 import type { GameEntry } from '../../shared/contracts/shell'
-import type { RoomPictureFrom, RoomPictureImport } from '../../shared/maker/room'
+import type { RoomPictureFrom, RoomPictureImport, RoomSnapshot } from '../../shared/maker/room'
 import { isRecord } from '../../shared/validators'
 import { registrationJson } from '../assets/registrationOutput'
+import { sha256 } from '../infra/jsonStore'
 import { readBackgrounds } from '../aixel/library'
 import { readAixelBundle } from '../assets/aixelBundle'
 import { importRoomPicture } from './roomEditor'
@@ -19,6 +20,32 @@ export function roomBackgroundLayers(folder: string) {
   }
 }
 
+function singleSource({ source, name }: { source: { libraryId: string; assetId: string; exportVersion: number }; name: string }) {
+  const { libraryId, assetId, exportVersion } = source
+  return { libraryId, assetId, exportVersion, name }
+}
+
+/** Identify old copies in memory only. A missing library or an ambiguous match must never block opening a room. */
+export function identifyRoomBackgrounds(game: Pick<GameEntry, 'id' | 'aixelLibrary'>, room: RoomSnapshot) {
+  const copies = room.placement.pictures?.filter(row => !row.background && !row.singleBackground && !row.prop &&
+    /^background(?:-[0-9]+)?$/.test(row.id) && room.pictures?.[row.id])
+  if (!copies?.length) return
+  const sent = readBackgrounds(game)
+  for (const hash of new Set(copies.map(row => room.pictures![row.id].hash))) {
+    const matches = sent.filter(row => row.files['background.png'] === hash)
+    if (matches.length !== 1) continue
+    try {
+      const bundle = readAixelBundle(matches[0].folder)
+      if (bundle.kind !== 'background' || bundle.layers || sha256(bundle.picture) !== hash) continue
+      for (const row of copies) {
+        if (room.pictures![row.id].hash === hash) row.singleBackground = singleSource(bundle)
+      }
+    } catch {
+      // A stale or incomplete export is not evidence of the picture's origin.
+    }
+  }
+}
+
 /** A background sent from aixel, copied into the room after its bundle is checked. */
 export function importRoomBackground(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, name: string, assetId: string,
   view?: Extract<RoomPictureFrom, { background: string }>): RoomPictureImport {
@@ -27,8 +54,10 @@ export function importRoomBackground(game: Pick<GameEntry, 'id' | 'path' | 'aixe
     if (!found) throw new Error('라이브러리에서 이 배경을 찾을 수 없습니다. aixel에서 다시 보내세요.')
     const bundle = readAixelBundle(found.folder)
     if (bundle.kind !== 'background') throw new Error('배경 묶음이 아닙니다.')
-    return importRoomPicture(game.path, name, { bytes: bundle.picture, pixel: bundle.pixel,
+    const result = importRoomPicture(game.path, name, { bytes: bundle.picture, pixel: bundle.pixel,
       ...(bundle.layers && { depth: { layers: bundle.layers, assetId, exportVersion: bundle.source.exportVersion,
         screenHeight: view?.screenHeight ?? bundle.height, roomHeight: view?.roomHeight, skySpeed: view?.skySpeed } }) })
+    if (result.ok && !result.layers) result.picture.singleBackground = singleSource(bundle)
+    return result
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
 }

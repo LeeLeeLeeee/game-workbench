@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readBackgrounds, readLibraryView, readNotices } from '../../src/main/aixel/library'
 import { planAixelImport } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
-import { importRoomBackground, roomBackgroundLayers } from '../../src/main/maker/roomBackground'
+import { identifyRoomBackgrounds, importRoomBackground, roomBackgroundLayers } from '../../src/main/maker/roomBackground'
 import { createBlankRoom, importRoomPicture, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { mapCanvas } from '../../src/shared/maker/map'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
@@ -145,4 +145,31 @@ it('W159: a cut that leaves its picture is reported and keeps the room from goin
     { ...opened.placement, pictures: [{ ...placed.picture, crop: [600, 0, 41, 10] }] }, false)
   expect(saved).toMatchObject({ ok: true })
   expect(openRoom(game, room)).toMatchObject({ warnings: [expect.stringContaining('그림 밖')] })
+})
+
+it('한 장 배경의 원본과 판을 보존하고, 기록이 없으면 유일하게 일치하는 파일만 알아본다', () => {
+  send(MINE, 'mine')
+  const placed = importRoomBackground(entry(), room, MINE)
+  if (!placed.ok) throw new Error(placed.message)
+  const source = { libraryId: 'lib', assetId: MINE, name: '숲 배경', exportVersion: 1 }
+  expect(placed.picture.singleBackground).toEqual(source)
+  const opened = openRoom(game, room)
+  expect(saveRoom(game, room, '99999999-9999-4999-8999-999999999999', opened.revision,
+    { ...opened.placement, pictures: [placed.picture] }, false)).toMatchObject({ ok: true })
+  const saved = openRoom(game, room)
+  expect(saved.placement.pictures?.[0].singleBackground).toEqual(source)
+  const legacy = () => {
+    const snapshot = structuredClone(saved)
+    delete snapshot.placement.pictures![0].singleBackground
+    identifyRoomBackgrounds(entry(), snapshot)
+    return snapshot.placement.pictures![0].singleBackground
+  }
+  expect(legacy()).toEqual(source)
+  send(OTHER, 'mine')
+  expect(legacy()).toBeUndefined()
+  send(OTHER, 'mine', png(100, 100))
+  writeFileSync(join(library, 'exports', MINE, 'background.png'), png(200, 100))
+  expect(legacy()).toBeUndefined()
+  identifyRoomBackgrounds(entry(), saved)
+  expect(saved.placement.pictures?.[0].singleBackground).toEqual(source)
 })
