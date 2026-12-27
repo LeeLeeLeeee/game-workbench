@@ -274,7 +274,8 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   await page.getByRole('button', { name: '되돌리기' }).click()
   await expect.poll(() => placement('room_2').rest[0]).toBe(x)
   await part('room-room_2').click()
-  const back = stage().getByText('쓰러지면 이 모닥불에서')
+  await expect(menu()).toContainText('마지막으로 지난 모닥불')
+  const back = stage().getByText('시작 방에서 오면 · 이 모닥불에서')
   await expect(back).toBeVisible()
   // Where the hero comes back is no trouble: red is for a room the start does not reach.
   await expect(back).not.toHaveAttribute('data-lost')

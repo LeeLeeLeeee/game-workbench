@@ -386,6 +386,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
         {row && <span><b>{row.state}</b> · {row.stage} · {noteOf(row)}</span>}
         <span>{setup ? `${viewName(setup.view)} · ${setup.size.join('×')}칸` : '시점·크기 미기록'}{start?.tried !== undefined && ` · 시작 방(${start.tried}판 해 보기 장면)`}</span>
         {!row?.draft && <span>{labelForRoom(row?.room)}</span>}
+        {room.layout && rooms.some(r => r.layout?.rest) && <span>쓰러지면 마지막으로 지난 모닥불에서 다시 시작합니다. 아직 지나지 않았다면 시작 깃발에서 시작합니다.</span>}
         {room.problem && <span className="gm-problem">{room.problem}</span>}
       </p>
     </> })
@@ -530,7 +531,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
   const lost = map ? lostEnds(map) : []
   const falls = map && pick && roomOf(pick)?.layout ? returnsTo(map, pick) : undefined
   const fallWords = falls === undefined || !map?.start ? null : falls === null ? '시작에서 이어지지 않음' : falls === 'door' ? '쓰러지면 들어온 문에서'
-    : falls === 'start' ? '모닥불을 지나기 전에는 시작 깃발에서' : falls.room === pick ? '쓰러지면 이 모닥불에서' : `쓰러지면 「${roomOf(falls.room)?.title}」의 모닥불에서`
+    : falls === 'start' ? '시작 방에서 오면 · 시작 깃발에서' : falls.room === pick ? '시작 방에서 오면 · 이 모닥불에서' : `시작 방에서 오면 · 「${roomOf(falls.room)?.title}」의 모닥불에서`
   const imported = overview ? [...overview.registered, ...overview.makes.filter((row) => row.inGame)] : []
 
   const sizes = map ? screenStops(map.screen) : []
