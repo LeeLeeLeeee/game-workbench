@@ -25,8 +25,8 @@ import status
 from request_check import UnsupportedMapVersion, registered_root, require_supported_map
 from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
-from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, game_palette, height_face_colors, read_height
-from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, representative,
+from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, game_palette, height_face_colors, height_sort_y, read_height
+from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, prop_position, representative,
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_front_walls, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
@@ -573,7 +573,29 @@ def rebase_structure(original, latest, strokes, doors, view):
     return [(cell, wall) for cell, wall in strokes if cell not in skipped], accepted, sorted(conflicts)
 
 
-def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low_front=None):
+def check_wall_cover(s, added, props, walls, grid):
+    # Use the preview's sort order and actual wall pixels. Allow a low rim across the feet.
+    for name, x, y in added:
+        prop = props[name]
+        left, top = prop_position(s, {"x": x, "y": y}, prop)
+        rise = grid.level((x, y)) * grid.step if grid else 0
+        depth = height_sort_y(top + prop["anchor"][1], rise)
+        top -= rise
+        alpha = prop["image"].getchannel("A")
+        cover = Image.new("L", alpha.size)
+        for (_, wall_depth, _), wx, wy, image in walls:
+            if wall_depth <= depth or wx >= left + alpha.width or wx + image.width <= left:
+                continue
+            if wy >= top + alpha.height or wy + image.height <= top:
+                continue
+            cover.paste(255, (wx - left, wy - top), image.getchannel("A"))
+        solid = np.asarray(alpha) >= 128
+        area = np.count_nonzero(solid)
+        if area and 2 * np.count_nonzero(solid & (np.asarray(cover) >= 128)) >= area:
+            raise ValueError(f"{name} ({x}, {y}): 벽이 소품의 절반 이상을 가립니다. 벽에서 떨어진 칸에 다시 놓으세요.")
+
+
+def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low_front, *, first_layout):
     previous = wall_grid(layout)
     walls = [row.copy() for row in previous]
     pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
@@ -628,6 +650,8 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
     exits = list(exits.values())
     stats = {"substituted": 0, "unclosed": [], "unfit": []}
     boxes = {name: wall for name, wall in sets.items() if not top and wall.get("shape") == "box"}
+    if boxes and first_layout:
+        layout["lowFrontWalls"] = True
     if boxes:
         for row in walls:
             for key in row:
@@ -1094,7 +1118,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             elif strokes or doors:
                 active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors, s["view"])
             structure, wall_sets, wall_stats = room_structure(
-                d, s, layout, active_strokes, active_doors, manual_doors & active_doors.keys(), height, prior_low_front)
+                d, s, layout, active_strokes, active_doors, manual_doors & active_doors.keys(), height, prior_low_front,
+                first_layout=first_layout)
             quarter_box = s["view"] == "quarter" and any(wall.get("shape") == "box" for wall in wall_sets.values())
             frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame", "lockedFrame") if entry.get(key)}
             supplied_frames = {door[key] for door in active_doors.values() for key in ("frame", "openFrame") if door.get(key)}
@@ -1228,9 +1253,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 x, y = wall_set["regions"][wall_set["masks"][65]]
                 w, h = s["tileSize"], s["tileSize"] // 2 + grid.step
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
-            sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets,
-                                    layout.get("lowFrontWalls") is True),
-                       *exit_sprites(s, structure["exits"], placed_props, bool(height), quarter_box)]
+            sprites = list(wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets,
+                                        layout.get("lowFrontWalls") is True))
+            if sprites and s["view"] == "quarter" and placements:
+                check_wall_cover(s, new - old, placed_props, sprites, grid)
+            sprites.extend(exit_sprites(s, structure["exits"], placed_props, bool(height), quarter_box))
             placed_sprites = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
                 s, ground, layout["props"], placed_props, sprites, placed_sprites,

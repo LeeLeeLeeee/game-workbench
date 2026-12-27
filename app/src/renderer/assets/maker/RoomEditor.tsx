@@ -2943,6 +2943,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {ground.missingJunctionOverlays.map(({ terrain, corners }) => <p className="room-tool-hint room-order-notice" role="status" key={terrain}>
               세 지형 이상이 만나는 모서리 {corners}곳에 {terrainNameById(map, terrain)} 덮개 타일셋이 필요합니다
             </p>)}
+            {(ground.missingOverlays.length > 0 || ground.missingJunctionOverlays.length > 0) && <p className="room-tool-hint">
+              aixel에서 덮개마다 새 타일셋을 만들고 위쪽은 해당 재질, 아래쪽 바탕은 「빈 곳」으로 골라 게임에 보내세요.
+            </p>}
             {blockedNotices.map(({ key, text }) => <p className="room-tool-hint room-order-notice" role="status" key={key}>
               {text}
             </p>)}

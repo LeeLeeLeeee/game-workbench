@@ -74,9 +74,18 @@ def test_stage_05_matches_quarter_box_table(map_dir, tmp_path, case):
                 exits.append((f"d_{x}_{y}", x, y))
     assert map_tool.run(map_dir, no_props=True, walls=walls, exits=exits) == 0
 
+    # New box walls start low. A saved high room (flag absent) must stay high on redo.
+    draft_file = map_dir / "05-map/placement.json"
+    draft = read(draft_file)
+    assert draft.pop("lowFrontWalls", None) is True
+    assert read(map_dir / "map.json")["lowFrontWalls"] is True
+    if case["name"] == "rect":
+        assert next(d for d in draft["exits"] if d["id"] == "d_14_4")["frame"] == "gate_side_right_low_closed"
+    write(draft_file, draft)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
     for expected in (pick for pick in case["picks"] if pick["r"] == 0):
         low = expected["lowFrontWalls"]
-        draft_file = map_dir / "05-map/placement.json"
         if low:
             decide(map_dir, "redo")
             draft = read(draft_file)
@@ -190,7 +199,9 @@ def test_missing_low_door_warning_survives_an_unchanged_05_run(map_dir, tmp_path
     assert map_tool.run(map_dir, no_props=True, walls=walls, exits=[("gate", 3, 6)]) == 0
     path = map_dir / "05-map/placement.json"
     draft = read(path)
-    draft["lowFrontWalls"] = True
+    assert draft["lowFrontWalls"] is True
+    # Existing explicit high door in a room missing its low variant.
+    draft["exits"][0]["frame"] = "gate_down_high_closed"
     write(path, draft)
     for _ in range(2):
         capsys.readouterr()
@@ -236,3 +247,34 @@ def test_05_accepts_platform_next_to_low_front_and_ignores_legacy_shades(map_dir
         assert map_tool.run(map_dir) != 0
         message = read(map_dir / "status.json")["steps"]["05-map"]["message"]
         assert coordinate + "의 벽이" in message
+
+
+def test_new_prop_behind_wall_checks_visible_pixels(map_dir, tmp_path):
+    assets = register_walls(tmp_path)
+    settings(map_dir, {**SETTINGS, "view": "quarter", "tileSize": TILE, "props": ["lamp"]})
+    base(map_dir)
+    folder = assets / "lamp"
+    folder.mkdir()
+    write(folder / "prop.json", {"footprint": [1, 1], "tileSize": TILE, "anchor": [8, 16]})
+    Image.new("RGBA", (16, 16), "gold").save(folder / "lamp.png")
+    walls = [(NAME, 1, 6, 6, 6)]
+    # An opaque high wall sits in front of the lamp. The wall art in the low bank is clear.
+    atlas = assets / NAME / "walls.png"
+    image = Image.open(atlas).convert("RGBA")
+    image.paste("purple", (0, 0, image.width, image.height // 2))
+    image.save(atlas)
+    lamp = {"name": "lamp", "x": 4, "y": 5}
+    assert map_tool.run(map_dir, [lamp], walls=walls) == 0
+    path = map_dir / "05-map/placement.json"
+    draft = read(path)
+    draft.update(lowFrontWalls=False)
+    write(path, draft)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    assert read(path)["props"] == [lamp]
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, [{**lamp, "x": 3}]) != 0
+    assert "(3, 5)" in read(map_dir / "status.json")["steps"]["05-map"]["message"]
+    assert read(path)["props"] == [lamp]
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, [{**lamp, "y": 2}]) == 0
