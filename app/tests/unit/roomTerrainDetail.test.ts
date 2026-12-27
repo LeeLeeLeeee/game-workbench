@@ -233,6 +233,40 @@ it('clears fitted bedding against air while preserving the stone and interior jo
   expect(pixel(44, 126)).toEqual([255, 255, 255, 255])
 })
 
+it('covers every top cell of continuous ground and carries its top color up to the cell edge', () => {
+  const settings = { size: [12, 5], tileSize: 32, view: 'side' } as MapSettings
+  const terrain = ['............', '.#.##.####..', '............', '..######....', '############']
+    .map(row => [...row].map(cell => cell === '#' ? 'salt' : 'air'))
+  const tile = roomImage(32, 32)
+  tile.data.fill(255)
+  const atlas = roomImage(96, 96)
+  for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) {
+    // Each drawing starts two pixels down. Column 5 is a deep notch that stays open.
+    if (y % 32 >= (x % 32 === 5 ? 10 : 2)) atlas.data.set([y % 32 === 2 ? 200 : 90, 96, 96, 255], (y * 96 + x) * 4)
+  }
+  const pieces = [1, 2, 3].map(width => ({
+    id: `surface-${width}`, place: 'top' as const, cells: [width, 1] as [number, number],
+    rect: [0, (width - 1) * 32, width * 32, 32] as [number, number, number, number], offset: [0, 0] as [number, number], chance: 100
+  }))
+  for (let seed = 1; seed <= 20; seed++) {
+    const { image, detailPieces = [] } = renderRoomGround(settings, {
+      terrain, seed, terrainOrder: ['salt', 'air'], terrains: [
+        { id: 'salt', name: 'Salt', color: '#808080' }, { id: 'air', name: 'Air', color: '#000000', draw: false }
+      ]
+    }, [{
+      name: 'salt', upper: 'salt', lower: null, lowerEmpty: true, layout: 16,
+      tiles: { 0: tile, 15: tile }, lowerImage: tile, detailAtlas: atlas, detail: { version: 1, upper: { pieces } }
+    }])
+    const covered = detailPieces.flatMap(({ at: [x, y], source }) =>
+      Array.from({ length: source[2] / 32 }, (_, i) => `${x + i},${y}`)).sort()
+    const open = terrain.flatMap((row, y) => row.flatMap((id, x) => id === 'salt' && terrain[y - 1][x] === 'air' ? [`${x},${y}`] : [])).sort()
+    expect(covered).toEqual(open)
+    const pixel = (x: number, y: number) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)]
+    expect(pixel(48, 32)).toEqual([200, 96, 96, 255])
+    expect(pixel(37, 32)).toEqual([255, 255, 255, 255])
+  }
+})
+
 it('accepts only the deep flag on a full inside course piece', () => {
   const piece = { id: 'stone', place: 'inside', cells: [2, 1], rect: [0, 0, 64, 32], offset: [0, 0], chance: 100, depth: 'deep' }
   const read = (selected: Record<string, unknown>) => readTerrainDetail(

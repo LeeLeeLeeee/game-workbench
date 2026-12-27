@@ -15,6 +15,8 @@ export interface PlacedDetail extends DetailSite {
   atlas: RoomImage
   surface: boolean
   fittedStone?: true
+  /** A full-cell top drawing of continuous ground. It carries its top color up to the cell edge. */
+  cover?: true
 }
 interface Candidate extends PlacedDetail { key: string; priority: number; spacedTop: boolean; courseEnd: boolean }
 
@@ -120,6 +122,7 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     if (piece.depth && !course) return
     const fitted = assembled.has(material) && fullRow && (course || piece.place === 'top')
     const courseEnd = (course || fitted) && w === 1
+    const cover = fullRow && !fitted && piece.place === 'top' && piece.chance === 100
     // Offset the repeating two- and three-cell pattern by one cell per row.
     const rowOffset = y + seed - 1
     const fittedPhase = ((x + rowOffset) % 5 + 5) % 5
@@ -164,7 +167,9 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     if (occupied.some(bounds, () => true)) return
     const key = JSON.stringify([seed, material.tileset, terrain, piece.id, x, y])
     if (!pinned && priority(key + ':chance') % 100 >= piece.chance) return
-    const surface = course || fitted || (settings.view === 'side' && piece.place !== 'inside' && w > 1 &&
+    // A lone one-cell ledge keeps its square drawing. The rounded ground outline would leave only a peak to stand on.
+    const joined = same(x - 1, y, terrain, h) || same(x + 1, y, terrain, h)
+    const surface = course || fitted || (cover && joined) || (settings.view === 'side' && piece.place !== 'inside' && w > 1 &&
       piece.offset[1] >= 0 && piece.offset[1] + piece.rect[3] <= d * height)
     // Prefer alternating two- and three-cell starts on each row. Competing drawings still use the hash.
     const courseRow = course ? y - 1 : y
@@ -178,7 +183,7 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
       other.rect[2] === w * width && other.rect[3] === height) : undefined
     const alternate = twins?.length && twins[fittedSurfaceVariant(x, w, rowOffset, openSurface) % twins.length] === piece
     return { ...site, id: piece.id, bounds, source, atlas: material.atlas, pinned, key,
-      surface, ...(fitted && { fittedStone: true }), spacedTop, courseEnd,
+      surface, ...(fitted && { fittedStone: true }), ...(cover && { cover }), spacedTop, courseEnd,
       priority: priority(key) + (preferred || alternate ? 0x200000000 : 0) + (course ? 0x100000000 : 0) }
   }
 
@@ -237,6 +242,14 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
   // Fit single stones into the gaps left by wide stones without changing the wide layout.
   for (const entry of placed) occupied.put(entry)
   for (const entry of candidates.filter(entry => entry.courseEnd).sort((a, b) => outranks(a, b) ? -1 : 1)) {
+    if (occupied.some(entry.bounds, () => true)) continue
+    occupied.put(entry)
+    placed.push(entry)
+  }
+  // A wide cover that lost its place can still have beaten the single one, leaving the cell bare.
+  const kept = new Set(placed)
+  for (const entry of candidates.filter(entry => entry.cover && entry.source[2] === width && !kept.has(entry))
+    .sort((a, b) => outranks(a, b) ? -1 : 1)) {
     if (occupied.some(entry.bounds, () => true)) continue
     occupied.put(entry)
     placed.push(entry)

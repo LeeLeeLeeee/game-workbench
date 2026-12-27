@@ -920,6 +920,24 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       }
     }
   }
+  // Continuous ground stays flat at the cell edge, where characters stand. Cover the bedding above each top drawing with its top color.
+  for (const { at: [col, row], bounds: [x, y], source, atlas, cover } of pieces) {
+    if (!cover) continue
+    const top = cropDetail(atlas, source)
+    const rim = Math.ceil(w / 8) + 1
+    for (let sx = 0; sx < top.width; sx++) {
+      const dx = x - originX + sx
+      if (dx < 0 || dx >= width || !hidden.has(map.terrain[row - 1][col + Math.floor(sx / w)])) continue
+      let first = 0
+      while (first < rim && !top.data[(first * top.width + sx) * 4 + 3]) first++
+      if (first === rim) continue
+      const color = (first * top.width + sx) * 4
+      for (let dy = Math.max(0, y - originY); dy < Math.min(height, y - originY + first); dy++) {
+        const start = (dy * width + dx) * 4
+        if (image.data[start + 3]) image.data.set(top.data.subarray(color, color + 4), start)
+      }
+    }
+  }
   for (const { bounds: [x, y], source, atlas, surface } of pieces) {
     compositeRoomImage(image, cropDetail(atlas, source), x - originX, y - originY,
       surface ? (dx, dy) => image.data[(dy * image.width + dx) * 4 + 3] !== 0 : undefined)
