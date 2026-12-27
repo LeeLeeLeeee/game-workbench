@@ -1165,11 +1165,11 @@ export function copyRoom(game: string, source: string): RoomCreated {
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
 
-export function createRoom(game: string, source: string, name: string, size: Point, displayName = '', copyPerimeter = false): ActionResult {
+export function createRoom(game: string, source: string, name: string, size: Point, displayName = '', copyPerimeter = false, description?: string): ActionResult {
   try {
     const original = openRoom(game, source)
     const settings = {
-      ...original.settings, size,
+      ...original.settings, size, description: description ?? original.settings.description,
       tilesets: [...new Set([...original.settings.tilesets, ...original.placement.tilesets.map((t) => t.name), ...original.unlinked])],
       wallSets: [...new Set([...(original.settings.wallSets ?? []), ...original.placement.wallSets.map((set) => set.name)])],
       props: [...new Set([...original.settings.props, ...roomPropNames(original.placement)])]
