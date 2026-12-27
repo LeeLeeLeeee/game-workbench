@@ -1,7 +1,7 @@
 // The default timeline under the stage: phases, frames, contact, hit-stop and every effect and sound lane, scrubbable.
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { AT_LABEL, ATTACH_LABEL, WHEN_LABEL, type PlayWindow, type SkillEffect, type SoundWindow } from '../../shared/playAssets'
-import { moveCue } from '../../shared/skillStage'
+import { moveEffect } from '../../shared/skillStage'
 import { arrowKeys, drag, StageNumber } from '../assets/character/pointer'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { effectWindows, fitValue, formatValue, frameAt, PARAMS, specOf, type EffectProfile, type LabEdit, type ParamSpec, type Slot, type Timeline } from './effects'
@@ -99,9 +99,9 @@ export function TimelineView({ playhead, tl, profile, cursorRef, play, windows, 
   const nearestCut = (time: number): number => tl.starts.reduce((best, start, frame) => Math.abs(start - time) < Math.abs(tl.starts[best] - time) ? frame : best, 0)
   const contactKnob = edit?.kept.hit && <button type="button" className="fx-end fx-contact" data-way="along" style={{ left: pct(tl.hitAt) }} title="끌어서 맞는 컷 옮기기" aria-label={`맞는 컷 ${tl.hitFrame + 1}`}
     onPointerDown={(event) => pull(event, (dms) => ({ hit: nearestCut(tl.hitAt + dms) }))} onKeyDown={arrowKeys((dx, dy) => edit.change({ hit: Math.max(0, Math.min(tl.frames - 1, tl.hitFrame + (dx || -dy))) }))} />
-  /** An attached effect: sideways it sticks to a cut or to the hit. */
+  /** An attached effect can start between cuts. */
   const cue = (refs: SkillEffect[], index: number, name: string, at: number, win: PlayWindow | undefined, body: ReactNode): ReactNode => {
-    const moved = (time: number): LabEdit => ({ refs: refs.map((ref, i) => i === index ? moveCue(ref, time, tl.durations, tl.contact ? tl.hitBase : null, tl.hitFrame) : ref) })
+    const moved = (time: number): LabEdit => ({ refs: refs.map((ref, i) => i === index ? moveEffect(ref, time, tl.durations, tl.contact ? tl.hitBase : null, tl.hitFrame) : ref) })
     const stops = [...new Set([...tl.durations.reduce<number[]>((all, ms) => [...all, all[all.length - 1] + ms], [0]).slice(0, -1), tl.hitBase])].sort((a, b) => a - b)
     const here = stops.reduce((best, stop, i) => Math.abs(stop - at) < Math.abs(stops[best] - at) ? i : best, 0)
     return <button type="button" className="fx-ev fx-band soft fx-band-effect fx-cue" style={win ? { left: pct(win.t0), width: `max(14px, ${pct(win.t1 - win.t0)})` } : { left: 0 }} title="끌어서 시점 옮기기 · 눌러서 고치기 · Delete로 빼기" aria-label={`이펙트 ${index + 1} ${name}`}

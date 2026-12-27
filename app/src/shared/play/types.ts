@@ -191,7 +191,10 @@ export type LayerEffectDefinition = EffectHeader & { version: 2; layers: EffectL
 export type EffectFile = (EffectHeader & { version: 1 } & EffectBody) | (LayerEffectDefinition & EffectBody)
 
 export interface SkillEffect {
-  peak?: { layer: string; frame: number }
+  /** Real milliseconds after this placement's trigger, including hitstop. */
+  delayMs?: number
+  /** offsetMs preserves a manual drag relative to the hit when retiming the motion. */
+  peak?: { layer: string; frame: number; offsetMs?: number }
   effect: string
   at: EffectAt
   /** 0-based attacker frame when `at` is `frame`. */

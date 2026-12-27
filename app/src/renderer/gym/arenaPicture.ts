@@ -232,7 +232,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     return { attacker: pose, target: pose.targets.find((victim) => victim.id === targetId) ?? null,
       projectile: pose.shots.find((shot) => shot.id === shotId), frame: frameAt(pose.clock ?? at - pose.castAt, durations), weapon: tipAt(at) }
   }
-  const cues = skill.effects.map((ref) => ({ ref, entries: log ? combatEffectEvents(skill, ref, log, state.frameEntries ?? [], weaponAt) : [] }))
+  const cues = skill.effects.map((ref) => ({ ref, entries: log ? combatEffectEvents(skill, ref, log, state.frameEntries ?? [], weaponAt, poseAt) : [] }))
   for (const { ref, event, origin } of feedbackEffects(log ?? [], weaponAt)) cues.push({ ref, entries: [{ event, origin }] })
   let missingAnchor = false
   const drawEffects = (pass: EffectDrawOptions['pass']): void => {

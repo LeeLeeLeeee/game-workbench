@@ -42,7 +42,7 @@ interface Placed { key: string; ref: SkillEffect; event: CombatEvent; origin: Ar
 const castTime = ({ skill, durations }: Cast): number => Math.max(skill.cooldownMs, castLead(skill) + castLength(skill, durations) + (skill.combat ?? DEFAULT_COMBAT).recoveryMs)
 function placedEffects(cast: Cast): Placed[] {
   const { skill, fight } = cast, tip = tipOf(cast)
-  const own = skill.effects.flatMap((ref, index) => combatEffectEvents(skill, ref, fight.events, fight.frames, tip).map(({ event, origin }) => ({ key: `effect:${index}`, ref, event, origin, index })))
+  const own = skill.effects.flatMap((ref, index) => combatEffectEvents(skill, ref, fight.events, fight.frames, tip, time => stateAt(fight.states, time)).map(({ event, origin }) => ({ key: `effect:${index}`, ref, event, origin, index })))
   const pieces = feedbackEffects(fight.events, tip).map(({ ref, event, origin }) => ({ key: `piece:${(skill.feedbacks ?? []).findIndex(({ id }) => id === event.feedback?.id)}`, ref, event, origin, index: skill.effects.length }))
   return [...own, ...pieces]
 }

@@ -204,6 +204,23 @@ export function moveCue<T extends Pick<SkillEffect | SkillSound, 'at' | 'frame' 
   return near === 0 ? { ...cue, at: 'start', when: 'always' } : { ...cue, at: 'frame', frame: near, when }
 }
 
+export function atHit(ref: SkillEffect): SkillEffect {
+  return { ...ref, at: 'hit', when: 'hit', delayMs: undefined,
+    ...(ref.peak && { peak: { ...ref.peak, offsetMs: undefined } }) }
+}
+
+/** A placement can start between cuts. Keep a contact as the trigger when dragging within its cut. */
+export function moveEffect(ref: SkillEffect, at: number, cuts: readonly number[], hitAt: number | null, hitFrame: number): SkillEffect {
+  if (hitAt !== null && Math.abs(Math.round(at) - hitAt) <= 8) return atHit(ref)
+  const time = clamp(Math.round(at), 0, sum(cuts) - 1)
+  const frame = cutAt(cuts, time), start = cutStarts(cuts)[frame]
+  if (hitAt !== null && hitAt >= start && time > hitAt && ref.at === 'hit') {
+    return { ...ref, at: 'hit', when: 'hit', delayMs: time - hitAt || undefined }
+  }
+  const when = frame === 0 || frame < hitFrame ? 'always' : ref.when
+  return { ...ref, at: frame === 0 ? 'start' : 'frame', frame, when, delayMs: time - start || undefined }
+}
+
 /** An effect that shows where an attack touches, on a moment that touches nobody. */
 export const lostContact = (piece: Feedback): boolean => piece.kind === 'effect' && (piece.attach === 'contact' || piece.attach === 'target') &&
   (piece.trigger.kind === 'cast' || piece.trigger.kind === 'motion' || piece.trigger.kind === 'miss')
@@ -237,12 +254,10 @@ export function suggestPeak(counts: number[]): number | null {
 /** Real event times include hitstop. Only move to a cut that improves the match. */
 export function peakMatch(starts: (number | undefined)[], start: number, hit: number, delay: number) {
   const target = hit - delay, delta = Math.round(start - target)
-  let frame: number | null = null, best = Math.abs(delta)
-  if (target < (starts.find(time => time !== undefined) ?? Infinity)) return { delta, frame }
-  starts.forEach((time, index) => {
-    if (time === undefined || Math.abs(Math.round(time - target)) >= best) return
-    best = Math.abs(Math.round(time - target))
-    frame = index
-  })
-  return { delta, frame }
+  // Start on the preceding cut and wait the remainder. Even the first cut may be too late.
+  const first = starts.findIndex(time => time !== undefined)
+  const index = Math.max(first, starts.findLastIndex(time => time !== undefined && time <= target))
+  const base = starts[index]
+  if (base === undefined || Math.max(0, base - target) >= Math.abs(delta)) return { delta, frame: null, delayMs: 0 }
+  return { delta, frame: index, delayMs: Math.max(0, target - base) }
 }

@@ -3,8 +3,8 @@ import { createArena, deliveryOf, simulateArena, type ArenaRules, type ArenaScen
 import { activeHurtboxes, damageForGroup, singleCast } from '../../../shared/arenaCombat'
 import { attackBoxes, castLead, castLength, shotsOf } from '../../../shared/play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatBox, type CombatScene, type CombatView, type SkillFile } from '../../../shared/play/types'
-import { effectNeedsContact, type EffectLayer, type SheetSpec, type SkillEffect } from '../../../shared/playAssets'
-import { cutStarts, muzzleOf, peakMatch, setAim } from '../../../shared/skillStage'
+import { effectLayers, effectNeedsContact, type EffectFile, type EffectLayer, type SheetSpec, type SkillEffect } from '../../../shared/playAssets'
+import { cutStarts, moveEffect, muzzleOf, peakMatch, setAim } from '../../../shared/skillStage'
 import type { PreviewResult } from '../../../shared/skillFeedback'
 import { STATUS_END_MS, type SkillStatus } from '../../../shared/status/status'
 import { combatEffectEvents } from '../../gym/combatPlayback'
@@ -30,23 +30,43 @@ export interface Fight {
   outcome: PreviewResult
   /** The first touch, on the cast's own clock. */
   hitAt: number | null
+  /** Timing edits use a hit even while the stage previews another result. */
+  forPeaks?: () => Fight
   maxHp: number
   scene: ArenaScene
 }
 
-export function effectPeak(skill: SkillFile, ref: SkillEffect, fight: Fight, layer: EffectLayer & { sheet: SheetSpec }, peak: number | null, cuts: number) {
+export function effectPeak(skill: SkillFile, ref: SkillEffect, fight: Fight, layer: EffectLayer & { sheet: SheetSpec }, peak: number | null, cuts: number, offsetMs = 0) {
   const { trigger } = layer
   const times = cutStarts(layer.sheet.durations)
   const fire = (item: SkillEffect) => combatEffectEvents(skill, item, fight.events, fight.frames)[0]?.event
   const start = fire(ref), hit = fight.events.find(event => event.kind === 'hit' || event.kind === 'block')
-  const from = trigger === 'inherit' ? start : start && fight.events.find(event => event.castId === start.castId && event.seq >= start.seq &&
+  const from = trigger === 'inherit' ? start : start && fight.events.find(event => event.castId === start.castId && event.time >= start.time && event.seq >= start.seq &&
     event.kind === trigger.kind && (trigger.kind !== 'motion' || trigger.id === event.motionId))
   const delay = layer.delayMs + (from && start ? from.time - start.time : 0)
   const picked = peak !== null && peak < layer.sheet.frameCount
   const when: SkillEffect['when'] = effectNeedsContact(skill, ref) ? 'hit' : 'always'
-  const candidates = Array.from({ length: cuts }, (_, frame) => when === 'hit' && frame < skill.hitFrame ? undefined : fire({ ...ref, at: 'frame', frame, when })?.time)
-  const match = picked && hit && from && start ? peakMatch(candidates, start.time, hit.time, delay + times[peak]) : null
-  return { hit, picked, delay, when, match } as const
+  const candidates = Array.from({ length: cuts }, (_, frame) => {
+    if (when === 'hit' && ref.at === 'hit') return frame === skill.hitFrame ? hit?.time : undefined
+    if (when === 'hit' && frame < skill.hitFrame) return undefined
+    return fire({ ...ref, at: 'frame', frame, when, delayMs: undefined })?.time
+  })
+  const match = picked && hit && from && start ? peakMatch(candidates, start.time, hit.time + offsetMs, delay + times[peak]) : null
+  const move: Partial<SkillEffect> | null = match?.frame == null || trigger !== 'inherit' ? null
+    : when === 'hit' && ref.at === 'hit' ? { delayMs: match.delayMs || undefined }
+    : { at: 'frame', frame: match.frame, when, delayMs: match.delayMs || undefined }
+  return { hit, picked, delay, match, move } as const
+}
+
+/** Only a deliberate drag changes the distance to preserve on later timing edits. */
+export function dragEffect(skill: SkillFile, ref: SkillEffect, at: number, durations: number[], fight: Fight, effect?: EffectFile): SkillEffect {
+  if (ref.peak && fight.forPeaks) fight = fight.forPeaks()
+  const moved = moveEffect(ref, at, durations, fight.hitAt, skill.hitFrame)
+  if (!moved.peak || !effect) return moved
+  const layer = effectLayers(effect).find(item => item.id === moved.peak?.layer)
+  if (!layer || layer.style !== 'sheet' || layer.trigger !== 'inherit') return moved
+  const offsetMs = effectPeak(skill, moved, fight, layer, moved.peak.frame, durations.length).match?.delta
+  return { ...moved, peak: { ...moved.peak, offsetMs: offsetMs || undefined } }
 }
 
 export function stateAt(states: readonly ArenaState[], time: number): ArenaState {
@@ -158,7 +178,15 @@ export function runFight({ skill: given, durations, view, rules, gap, result, en
     length = Math.min(MOST_MS, lastHit.time + status.ms + STATUS_END_MS)
     states = run(length)
   }
-  return fightOf(states, length, maxHp, sceneOf(length))
+  const fight = fightOf(states, length, maxHp, sceneOf(length))
+  if (result === 'hit' && fight.hitAt !== null) return fight
+  // Simulate only on edit. A miss puts the target out of reach, so changing its defense alone is insufficient.
+  // A shortened dash may reach the hit frame before it has covered the whole distance.
+  const left = delivery?.kind === 'dash' ? combat.dashDistance * Math.max(0, 1 - (cutStarts(durations)[skill.hitFrame] - start) / combat.dashMs) : 0
+  const distance = fight.hitAt === null ? standing(skill, 'hit', rules, enemy) - left : gap
+  let hit: Fight | undefined
+  fight.forPeaks = () => hit ??= runFight({ skill, durations, view, rules, gap: distance, result: 'hit', enemy, pointer, status, stopLimited })
+  return fight
 }
 
 /** Real time includes pauses that do not advance the timeline's motion clock. */

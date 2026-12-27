@@ -80,11 +80,12 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   }
   const effectCues = useMemo(() => [...bundle.skill.effects.map((ref) => {
     const cue = (triggers: { at: number; origin: { x: number; y: number } | null; event: CombatEvent | null }[]) => ({ ref, triggers })
-    if (replay.contacts) return cue(combatEffectEvents(bundle.skill, ref, replay.contacts, replay.frameEntries ?? [], weaponAt).map(({ event, origin }) => ({ at: event.time, origin, event })))
+    if (replay.contacts) return cue(combatEffectEvents(bundle.skill, ref, replay.contacts, replay.frameEntries ?? [], weaponAt, time => ({ x: combatSample(replay, time).attackerX, y: COMBAT_FLOOR })).map(({ event, origin }) => ({ at: event.time, origin, event })))
     if (ref.when === 'hit' && replay.hitAt === null) return cue([])
     const frame = ref.at === 'hit' ? bundle.skill.hitFrame : ref.frame
-    const at = ref.at === 'hit' && ref.when === 'hit' ? replay.hitAt : ref.at === 'start' ? 0 : replay.samples.find((s) => s.frame >= frame)?.time ?? null
-    if (at === null) return cue([])
+    const trigger = ref.at === 'hit' && ref.when === 'hit' ? replay.hitAt : ref.at === 'start' ? 0 : replay.samples.find((s) => s.frame >= frame)?.time ?? null
+    if (trigger === null) return cue([])
+    const at = trigger + (ref.delayMs ?? 0)
     const sample = combatSample(replay, at)
     const contact = replay.hitAt !== null && replay.hitAt <= at
     const attacker = { x: sample.attackerX, y: COMBAT_FLOOR }

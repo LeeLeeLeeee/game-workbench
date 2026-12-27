@@ -95,6 +95,8 @@ describe('effect and skill files', () => {
     expect(t.t1).toBe(420 + 50) // lives past the 160ms contact, so the 50ms stop is added
     expect(r.t0).toBe(160) // contact: starts at the stop, its age stays 0 until the stop ends
     expect(r.t1).toBe(160 + 50 + 220)
+    const delayed = playWindows({ ...skill, effects: [{ ...r.ref, delayMs: 30 }] }, effects, durations, 50, true)
+    expect(delayed[0]).toMatchObject({ t0: 190, t1: 410 })
     expect(d.startBase).toBe(300)
     expect(d.t0).toBe(350) // frame 4 begins after the 50ms stop in real time
     const miss = playWindows(skill, effects, durations, 50, false)

@@ -43,7 +43,8 @@ export function WeightCompare({ gameId, cast, tips, plays, options, room, cell, 
   }, [gameId, skill.character, enemy])
   const protect = enemy || !!inRoom
   const next = useMemo(() => {
-    const plan = weighted(skill, cast.durations, tips, weight, protect)
+    const hitTips = cast.fight.forPeaks ? weaponCuts({ ...cast, fight: cast.fight.forPeaks() }) : tips
+    const plan = weighted(skill, cast.durations, hitTips, weight, protect)
     const fight = runFight({ ...plan, gap, rules, result, enemy, pointer, status, stopLimited, view })
     return { ...cast, ...plan, fight, ...alignPeaks(plan.skill, cast.effects, fight, plan.durations.length) }
   }, [cast, skill, tips, weight, protect, gap, rules, result, enemy, pointer, status, stopLimited, view])

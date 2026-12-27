@@ -37,11 +37,20 @@ export function weighted(skill: SkillFile, original: readonly number[], tips: We
   const starts = cutStarts(durations)
   const base = dash ? withDelivery(skill, 'dash') : skill
   const follow = <T extends SkillEffect | SkillSound>(ref: T): T => {
-    if (ref.at !== 'frame') return ref
-    if (ref.when === 'hit') return { ...ref, frame: Math.min(count - 1, hit + ref.frame - skill.hitFrame) }
-    return ref.frame === skill.hitFrame ? { ...ref, frame: hit } : ref
+    if (ref.at !== 'frame' || ref.frame < skill.hitFrame) return ref
+    return { ...ref, frame: Math.min(count - 1, hit + ref.frame - skill.hitFrame) }
   }
-  let next: SkillFile = { ...base, hitFrame: hit, effects: base.effects.map(follow),
+  const followEffect = (ref: SkillEffect): SkillEffect => {
+    if (ref.peak || ref.at === 'hit') return follow(ref)
+    const moved = ref.at === 'frame' && ref.frame < skill.hitFrame
+      ? { ...ref, frame: Math.min(ref.frame, Math.max(0, hit - 1)) } : follow(ref)
+    if (!ref.delayMs) return moved
+    const from = ref.at === 'start' ? 0 : ref.frame
+    const duration = durations[ref.at === 'start' ? 0 : moved.frame]
+    const delayMs = Math.min(duration - 1, Math.round(ref.delayMs * duration / original[from]))
+    return { ...moved, delayMs: delayMs || undefined }
+  }
+  let next: SkillFile = { ...base, hitFrame: hit, effects: base.effects.map(followEffect),
     ...(base.sounds && { sounds: base.sounds.map(follow) }), cooldownMs: [350, 450, 700][i],
     ...(single && { activeStart: dash ? step : kind === 'dash' ? Math.min(skill.activeStart, hit) : hit,
       activeEnd: hit, hitboxes: [{ ...boxes[0], from: hit, to: hit }] }),
@@ -63,6 +72,7 @@ export function weighted(skill: SkillFile, original: readonly number[], tips: We
 }
 
 export function alignPeaks(skill: SkillFile, effects: ReadonlyMap<string, EffectFile>, fight: Fight, count: number) {
+  if (fight.forPeaks && skill.effects.some(ref => ref.peak)) fight = fight.forPeaks()
   const peaks: { name: string; delta?: number }[] = []
   const refs = skill.effects.map(ref => {
     const effect = effects.get(ref.effect)
@@ -70,12 +80,11 @@ export function alignPeaks(skill: SkillFile, effects: ReadonlyMap<string, Effect
     const layer = effectLayers(effect).find(l => l.id === ref.peak?.layer)
     if (!layer || layer.hidden || layer.style !== 'sheet') return ref
     const peak = ref.peak.frame
-    const measure = (item: SkillEffect) => effectPeak(skill, item, fight, layer, peak, count).match
-    const match = measure(ref)
-    // Keep explicit contact conditions and layer triggers intact.
-    const frame = ref.when === 'always' && ref.at !== 'hit' && layer.trigger === 'inherit' ? match?.frame : null
-    const next: SkillEffect = frame == null ? ref : { ...ref, at: 'frame', frame }
-    peaks.push({ name: effect.name, delta: (frame == null ? match : measure(next))?.delta })
+    const measure = (item: SkillEffect, offsetMs = 0) => effectPeak(skill, item, fight, layer, peak, count, offsetMs)
+    const { move } = measure(ref, ref.peak.offsetMs)
+    // A hit-only cut keeps its distance from the hit. A contact still fires on every hit.
+    const next = move && (ref.when === 'always' || ref.at === 'hit') ? { ...ref, ...move } : ref
+    peaks.push({ name: effect.name, delta: measure(next).match?.delta })
     return next
   })
   return { skill: { ...skill, effects: refs }, peaks }

@@ -43,6 +43,7 @@ import { drawGif, endClock, gifCamera, onStops, rangeStops, spanTimes, type Exte
 import { LaneHandles, drawLane, lanePictures, onLane, type LaneChoice, type LaneSpot, type StageLane } from './Lane'
 import { propCollider } from '../../gym/propCollider'
 import { useSheetBitmap } from '../../assets/sprite'
+import { alignPeaks } from './weight'
 import { clockOf, clockPast, farthest, HOME, mouseOf, runFight, runLane, standing, stateAt, timeOfClock } from './skillFight'
 import { NewEvent } from './NewEvent'
 import { SkillTimeline, type UnderTab } from './SkillTimeline'
@@ -173,7 +174,8 @@ export function SkillStage(props: SkillStageProps) {
   const status = useMemo(() => statusDraft ?? resolveStatus(now, named) ?? null, [statusDraft, now, named])
   const layerEffects = props.plays.effects.filter(({ effect, layerImages, baked }) => effect && baked && layerImages)
   const lostStatus = props.statuses.loaded && typeof holds === 'string' && !named[holds] ? '이 스킬이 쓰던 상태가 게임에 없습니다. 왼쪽에서 다시 골라 주세요' : null
-  const fight = useMemo(() => scene ? runLane(now, durations, status ? { ...rules, status } : rules, { scene, obstacle: propCollider(scene, lane?.prop ?? null) }) : runFight({ skill: now, durations, view, rules, gap: stands, result, enemy, pointer, status, stopLimited: target?.role === 'boss' || target?.role === 'player' }), [now, durations, view, rules, stands, result, enemy, pointer, status, target, scene, lane?.prop])
+  const simulate = useCallback((skill: SkillFile) => scene ? runLane(skill, durations, status ? { ...rules, status } : rules, { scene, obstacle: propCollider(scene, lane?.prop ?? null) }) : runFight({ skill, durations, view, rules, gap: stands, result, enemy, pointer, status, stopLimited: target?.role === 'boss' || target?.role === 'player' }), [durations, view, rules, stands, result, enemy, pointer, status, target, scene, lane?.prop])
+  const fight = useMemo(() => simulate(now), [simulate, now])
   const lead = castLead(now)
   const palettes = useMemo(() => ({ game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }), [attacker, target])
   const cast: Cast | null = useMemo(() => art && otherArt && attack && idle && targetIdle ? { skill: now, durations, view, fight, attack, idle, attacker: art, target: otherArt, targetIdle, reactions,
@@ -316,6 +318,9 @@ export function SkillStage(props: SkillStageProps) {
 
   // ── Changing ──
   const put = (next: SkillFile): void => {
+    if (skill.hitFrame !== next.hitFrame && next.effects.some(ref => ref.peak)) {
+      next = alignPeaks(next, effects, simulate(next), durations.length).skill
+    }
     const lost = lostTouch(skill, next)
     if (lost) { setOpen(null); setAsking(lost); return }
     onChange(next)
@@ -851,7 +856,7 @@ function lostTouch(before: SkillFile, next: SkillFile): Asking | null {
   const pieces = (skill: SkillFile): number => (skill.feedbacks ?? []).filter(edit.lostContact).length
   if (refs(next) <= refs(before) && pieces(next) <= pieces(before)) return null
   const fix = (toBody: boolean): SkillFile => ({ ...next,
-    effects: next.effects.map((ref) => !edit.lostContactRef(ref, next.hitFrame) ? ref : toBody ? { ...ref, attach: 'attacker' } : { ...ref, at: 'hit', when: 'hit' }),
+    effects: next.effects.map((ref) => !edit.lostContactRef(ref, next.hitFrame) ? ref : toBody ? { ...ref, attach: 'attacker' } : edit.atHit(ref)),
     ...(next.feedbacks && { feedbacks: next.feedbacks.map((piece) => !edit.lostContact(piece) || piece.kind !== 'effect' ? piece : toBody ? { ...piece, attach: 'attacker' as const } : { ...piece, trigger: { kind: 'hit' as const } }) }) })
   return { next, body: fix(true), hit: fix(false) }
 }

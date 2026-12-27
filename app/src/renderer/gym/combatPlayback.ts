@@ -122,7 +122,8 @@ function replayEffectPosition(event: CombatEvent, ref: SkillEffect, weaponAt?: W
   return anchor && place(anchor, { x: ref.offsetX, y: ref.offsetY }, event.direction, event.view)
 }
 
-export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: CombatEvent[], frames: CombatEvent[], weaponAt?: WeaponAt) {
+export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: CombatEvent[], frames: CombatEvent[], weaponAt?: WeaponAt,
+  poseAt?: (time: number) => ArenaPoint & { facing?: { x: number; y?: number } }) {
   const hits = events.filter((event) => event.kind === 'hit' || event.kind === 'block')
   // After a wait the motion's own first cut is the start, not the key.
   const starts = castLead(skill) ? frames.filter((event) => event.animFrame === 0) : events.filter((event) => event.kind === 'cast')
@@ -134,13 +135,27 @@ export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: C
     const hit = ref.when === 'hit' ? hits.findLast((hit) => hit.castId === event.castId && hit.time <= event.time) : undefined
     if (ref.when === 'hit' && !hit) return []
     const withHit = hit && event !== hit ? { ...event, contact: hit.contact, targetId: hit.targetId, anchors: { ...event.anchors, target: hit.anchors.target } } : event
-    return [{ event: withHit, origin: replayEffectPosition(withHit, ref, weaponAt) }]
+    const time = event.time + (ref.delayMs ?? 0)
+    if (ref.delayMs && events.some(next => next.kind === 'cast' && next.castId !== event.castId && next.time > event.time && next.time <= time)) return []
+    if (!ref.delayMs) return [{ event: withHit, origin: replayEffectPosition(withHit, ref, weaponAt) }]
+    const pose = poseAt?.(time)
+    const animFrame = frames.findLast(cut => cut.castId === event.castId && cut.time <= time)?.animFrame ?? event.animFrame
+    const direction = pose?.facing ? { x: pose.facing.x, y: pose.facing.y ?? event.direction.y } : event.direction
+    const fired = { ...withHit, time, timeMs: time, animFrame, direction }
+    if (pose) {
+      const attacker = { x: pose.x, y: pose.y }
+      const local = groundAt(skill, animFrame ?? 0)
+      const floor = local ? place(attacker, local, direction, event.view) : attacker
+      const ground = event.view === 'side' ? { x: floor.x, y: event.anchors.ground?.y ?? pose.y } : floor
+      fired.anchors = { ...withHit.anchors, attacker, ground }
+    }
+    return [{ event: fired, origin: replayEffectPosition(fired, ref, weaponAt) }]
   })
 }
 
 /**
  * The moments the scene draws the skill's attached effects (skill.effects), as rows for the event list beside the rule
- * events and feedback pieces. They copy the triggering event's time and target; HP is left out so they never read as a hit.
+ * events and feedback pieces. They show the placement's time and target; HP is left out so they never read as a hit.
  */
 export function attachedEffectEvents(skill: SkillFile, events: CombatEvent[], frames: CombatEvent[], effects: readonly { id: string; name: string }[] = []): CombatEvent[] {
   let seq = events.reduce((most, event) => Math.max(most, event.seq), 0)

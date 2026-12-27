@@ -167,6 +167,9 @@ export function simulateArena(skill: SkillFile, c: CombatSettings, scene: ArenaS
   const state = createArena(scene), samples: ArenaState[] = [structuredClone(state)]
   let cursor = 0
   const modern = !!rules && !!deliveryOf(skill), step = modern ? 1 : ARENA_STEP
+  // A delayed placement can fire between regular samples while the attacker is moving.
+  const delays = new Set(skill.effects.flatMap(ref => ref.delayMs ? [ref.delayMs] : []))
+  const emissions = new Set<number>()
   for (let time = 0; time < scene.durationMs; time += step) {
     while (cursor + 1 < scene.inputs.length && scene.inputs[cursor + 1].time <= time) cursor++
     const recorded = scene.inputs[cursor]
@@ -174,8 +177,9 @@ export function simulateArena(skill: SkillFile, c: CombatSettings, scene: ArenaS
     const previousEvents = state.events.length + (state.frameEntries?.length ?? 0)
     if (modern) stepCombatArena(state, scene, skill, c, durations, input, rules!)
     else stepArena(state, scene, skill, c, durations, input)
-    if (!finalOnly && modern && exactEvents && (time % ARENA_STEP === 0 || state.time >= scene.durationMs ||
-      state.events.length + (state.frameEntries?.length ?? 0) !== previousEvents)) {
+    const changed = state.events.length + (state.frameEntries?.length ?? 0) !== previousEvents
+    if (exactEvents && changed) for (const delay of delays) emissions.add(time + delay)
+    if (!finalOnly && modern && exactEvents && (time % ARENA_STEP === 0 || state.time >= scene.durationMs || changed || emissions.has(time))) {
       const sample = structuredClone(state)
       sample.time = time
       if (samples.at(-1)?.time === time) samples.pop()

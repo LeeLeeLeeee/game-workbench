@@ -70,6 +70,7 @@ var _budget := 0.0
 var _reported_effects := {}
 var _projectile_picture := ""
 var _baked := BakedEffects.new()
+var _delayed_effects: Array[Dictionary] = []
 var _debug_contact = null
 var _debug_time := -1
 var _warn: Array = []
@@ -155,6 +156,7 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	_budget = 0
 	_debug_contact = null
 	_baked.clear()
+	_delayed_effects.clear()
 	_reported_effects.clear()
 	_warn = []
 	for ghost in _ghosts: ghost.sprite.queue_free()
@@ -287,6 +289,7 @@ func _quiet_ms() -> int:
 	if _pending_fire or draw_judgment or now == 0 or now <= state.stopUntil or state.get("statusBody", {}).has("status") \
 			or not state.get("pendingFeedback", []).is_empty() or state.casts.size() > 1: return 0
 	var left := QUIET_FOREVER
+	if not _delayed_effects.is_empty(): left = mini(left, _delayed_effects.front().at - now)
 	for t in state.targets:
 		if now <= t.stopUntil or not t.has("facing") or not t.get("statusShared", false) or t.statusBody.has("status"): return 0
 		if t.has("knock") and t.knock.age < combat.knockMs: return 0
@@ -374,6 +377,15 @@ func _step(input: Dictionary):
 	if finishing and last.clock >= _marks.back(): state.swingEnd = state.time - 1
 	var current = state.casts.back() if not state.casts.is_empty() else null
 	if current and not is_same(last, current): casts.append(current)
+	if not current or not is_same(last, current): _delayed_effects.clear()
+	while not _delayed_effects.is_empty() and _delayed_effects.front().at <= state.time - 1:
+		var pending: Dictionary = _delayed_effects.pop_front()
+		var pose := _cue_point(pending.cast)
+		# Keep the original contact and target, but sample the caster when the effect fires.
+		pending.event.direction = pose.direction
+		pending.event.animFrame = pose.animFrame
+		pending.event.anchors = pending.event.anchors.merged({"attacker":pose.anchors.attacker, "ground":pose.anchors.ground}, true)
+		_play_effect(pending.ref, pending.event, pending.cast)
 	if _uses_weapon:
 		for cast_state in casts: _weapon_anchor(cast_state, false)
 	var events: Array = state.events
@@ -527,7 +539,7 @@ func _feedback(current: Dictionary, events: Array):
 			if field == "effects" and ref.at == "hit":
 				for event in events:
 					if event.kind in ["hit", "block"]:
-						_request_effect(ref.effect, ref.attach, Vector2(ref.offsetX, ref.offsetY), event, current, ref.get("scale", 1.0), ref.get("flip", true))
+						_place_effect(ref, event, current)
 				continue
 			if fired.has(key): continue
 			var trigger = null
@@ -541,9 +553,24 @@ func _feedback(current: Dictionary, events: Array):
 			if trigger == null: continue
 			fired[key] = true
 			if field == "effects":
-				_request_effect(ref.effect, ref.attach, Vector2(ref.offsetX, ref.offsetY), trigger, current, ref.get("scale", 1.0), ref.get("flip", true))
+				_place_effect(ref, trigger, current)
 			else:
 				_play_sound(ref.sound, ref.volume)
+
+## Placement time follows the effect clock, which keeps running through hitstop.
+func _place_effect(ref: Dictionary, event: Dictionary, current: Dictionary):
+	var delay := int(ref.get("delayMs", 0))
+	if delay <= 0: return _play_effect(ref, event, current)
+	var at: int = state.time - 1 + delay
+	var invocation := event.duplicate()
+	invocation.time = at
+	invocation.timeMs = at
+	var i := _delayed_effects.size()
+	while i > 0 and _delayed_effects[i - 1].at > at: i -= 1
+	_delayed_effects.insert(i, {"at":at, "ref":ref, "event":invocation, "cast":current})
+
+func _play_effect(ref: Dictionary, event: Dictionary, current: Dictionary):
+	_request_effect(ref.effect, ref.attach, Vector2(ref.offsetX, ref.offsetY), event, current, ref.get("scale", 1.0), ref.get("flip", true))
 
 func _cue_point(current: Dictionary) -> Dictionary:
 	var origin := Vector2(state.x, state.y)

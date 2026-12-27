@@ -43,8 +43,8 @@ export function EffectPop({ skill, index, plays, effects, motion, item, change, 
   const cut = ref.at === 'hit' ? skill.hitFrame : ref.frame
   const toggleContact = () => {
     if (onContact && ref.at === 'hit') return set({ at: 'frame', frame: skill.hitFrame, when: 'always' })
-    if (!onContact && cut === skill.hitFrame) return set({ at: 'hit', when: 'hit' })
-    set({ when: onContact ? 'always' : 'hit' })
+    if (!onContact && cut === skill.hitFrame) return set(edit.atHit(ref))
+    set(onContact ? { when: 'always' } : { when: 'hit', delayMs: undefined })
   }
   const tip = motion && weaponTip(motion.partRig, motion.sheet.frameCount - 1, item, motion.hand)
   return <div className="ss-pop-column">
@@ -58,11 +58,11 @@ export function EffectPop({ skill, index, plays, effects, motion, item, change, 
       {effect && word('원본 보기', () => { close(); onOpen(ref.effect) })}
       {word('빼기', () => { close(); change((now) => ({ ...now, effects: without(now.effects, index) })) })}
     </div>
-    {ref.at !== 'start' && <span className="cs-pop-text">{onContact && ref.at === 'hit'
-      ? '맞거나 막힐 때마다 재생' : `${cut + 1}번 컷에서 시작${onContact ? ' · 맞거나 막혔을 때만' : ''}`}</span>}
+    {(ref.at !== 'start' || !!ref.delayMs) && <span className="cs-pop-text">{onContact && ref.at === 'hit'
+      ? '맞거나 막힐 때마다 재생' : `${ref.at === 'start' ? 1 : cut + 1}번 컷에서 시작${onContact ? ' · 맞거나 막혔을 때만' : ''}`}{ref.delayMs ? ` · ${ref.delayMs}ms 늦춤` : ''}</span>}
     {effect?.style !== 'trail' && <div className="ss-pop-row" role="group" aria-label="붙는 곳"><span className="cs-pop-text">붙는 곳</span>
       {(Object.keys(ATTACH_LABEL) as EffectAttach[]).filter((attach) => attach === ref.attach || !effect || allowedAttach(effect.style).includes(attach)).map((attach) =>
-        <span key={attach}>{word(ATTACH_LABEL[attach], () => set({ attach }), attach === ref.attach)}</span>)}
+        <span key={attach}>{word(ATTACH_LABEL[attach], () => set(attach === 'contact' ? edit.atHit({ ...ref, attach }) : { attach }), attach === ref.attach)}</span>)}
       {ref.attach === 'weapon' && item && tip && <span>{item.displayName ?? item.name}</span>}</div>}
     {ref.attach === 'weapon' && !tip && <span className="cs-pop-text">{item ? (item.displayName ?? item.name) + '의 이 동작에는' : '이 동작에는'} 무기 끝 자료가 없어 공격자 자리에 붙습니다</span>}
     {!effect && <span className="cs-pop-text">이펙트 파일 없음</span>}
@@ -149,7 +149,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
         if (!effect || skill.effects.length >= 16) return
         const trail = effect.style === 'trail'
         const made: SkillEffect = { effect: effect.id, at: trail ? 'start' : 'hit', frame: skill.hitFrame, when: trail ? 'always' : 'hit', attach: defaultAttach(effect.style), offsetX: 0, offsetY: 0, scale: 1, flip: false }
-        change((now) => ({ ...now, effects: [...now.effects, what.at === null ? made : edit.moveCue(made, what.at, durations, hitAt, now.hitFrame)] }))
+        change((now) => ({ ...now, effects: [...now.effects, what.at === null ? made : edit.moveEffect(made, what.at, durations, hitAt, now.hitFrame)] }))
       }} />
       return <SoundList gameId={context.gameId} sounds={sounds} onPick={(sound) => {
         close()

@@ -66,6 +66,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   const hurtboxes = reacting ? reacting.hurtboxes : current.hurtboxes
   const base = baseAt(tl, t)
   const active = activeWindows(current.windows, t)
+  const effectAge = (w: PlayWindow) => w.ref.delayMs ? t - w.t0 : base - w.startBase
   const castEnd = tl.durations.reduce((total, ms) => total + ms, 0)
   const pointAt = (attach: EffectAttach, time: number): { x: number; y: number } => {
     if (attach === 'weapon') {
@@ -95,7 +96,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   // E1 층 재생 (playDraw.ts): 층마다 붙는 곳·뒤/앞·사건. 시간은 호출(w) 기준 ms, 맞음 사건은 실제 접촉일 때만.
   const layered = (c: CanvasRenderingContext2D, w: PlayWindow, pass: 'behind' | 'front'): void => {
     const offset = { x: w.ref.offsetX, y: w.ref.offsetY }
-    drawEffect(c, w.effect, base - w.startBase, anchors(w), { seed: sd * 1009 + w.index, scale: w.ref.scale, flip: false,
+    drawEffect(c, w.effect, effectAge(w), anchors(w), { seed: sd * 1009 + w.index, scale: w.ref.scale, flip: false,
       targetColors: current.sparks, sheets: current.bitmaps, pass, untilEnd: w.endBase - w.startBase,
       castEnd: castEnd - w.startBase, palettes: current.palettes,
       // 호출 기준 사건: 0ms 호출이면 시전, 맞는 순간에는 접촉이면 맞음·아니면 빗나감. 호출보다 앞선 사건은 넘기지 않는다.
@@ -106,7 +107,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
         // 빈 바닥(접촉 없음)에서는 v2 층의 피격자·닿은 점이 없다.
         if (!tl.contact && w.effect.version === 2 && (attach === 'target' || attach === 'contact')) return null
         const sampleBase = w.startBase + time
-        const sampleTime = sampleBase >= tl.hitBase ? sampleBase + tl.hitstop : sampleBase
+        const sampleTime = w.ref.delayMs ? w.t0 + time : sampleBase >= tl.hitBase ? sampleBase + tl.hitstop : sampleBase
         const p = pointAt(attach, attach === 'weapon' ? sampleTime : w.t0 + time)
         return { x: p.x + offset.x, y: p.y + offset.y }
       },
@@ -124,7 +125,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
       for (const w of active) {
         if (w.effect.version !== 1 || w.effect.style !== 'trail') continue
         const p = w.effect.params
-        const age = base - w.startBase
+        const age = effectAge(w)
         const fade = age > p.lifeMs * 0.7 ? 1 - (age - p.lifeMs * 0.7) / (p.lifeMs * 0.3) : 1
         const ax = attackerX(lay, sc, base, tl.hitBase)
         for (let k = 1; k <= p.count; k++) {

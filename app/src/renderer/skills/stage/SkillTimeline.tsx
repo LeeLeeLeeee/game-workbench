@@ -12,7 +12,7 @@ import { STATUS_END_MS, STATUS_LIMITS, STATUS_STOP_LIMIT, statusRamp, type Skill
 import type { Art } from '../../assets/character/characterArt'
 import { arrowKeys, drag, StageNumber } from '../../assets/character/pointer'
 import type { WeaponCuts } from './weaponCuts'
-import { nextCastMs, stateAt, testShot, type Fight } from './skillFight'
+import { dragEffect, nextCastMs, stateAt, testShot, type Fight } from './skillFight'
 import { EffectCuts } from './EffectCuts'
 import { pullStop, type Span } from './skillGif'
 import { setStaging, type TimelinePick } from './skillPops'
@@ -224,6 +224,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   // ── Marks ──
   const events = skill.motionEvents ?? [], hitClock = fight.hitAt
   const refAt = ({ at, frame }: { at: string; frame: number }): number => at === 'start' ? 0 : at === 'hit' ? touch : starts[Math.min(frame, cuts - 1)]
+  const effectAt = (ref: SkillFile['effects'][number]) => refAt(ref) + (ref.delayMs ?? 0)
   const misses = fight.outcome === 'miss'
   const take = <T,>(list: readonly T[] | undefined, index: number): T[] => (list ?? []).filter((_, at) => at !== index)
   const soundName = (id: string): string => plays.sounds?.find((entry) => entry.id === id)?.sound?.name ?? id
@@ -239,8 +240,8 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
     return found ? setPiece(now, index, () => ({ trigger: found.trigger })) : cue.move(now, ms(dx))
   }, { click, done: () => setHanging(null) })
   const cues: Cue[] = [
-    ...skill.effects.map((ref, index): Cue => ({ what: { kind: 'effect', index }, label: effects.get(ref.effect)?.name ?? `없는 이펙트 ${ref.effect}`, at: refAt(ref), length: null, color: COLOR.cue, off: misses && effectNeedsContact(skill, ref),
-      move: (now, by) => ({ ...now, effects: now.effects.map((one, at) => at === index ? edit.moveCue(one, refAt(one) + by, durations, hitClock, now.hitFrame) : one) }), drop: (now) => ({ ...now, effects: take(now.effects, index) }) })),
+    ...skill.effects.map((ref, index): Cue => ({ what: { kind: 'effect', index }, label: effects.get(ref.effect)?.name ?? `없는 이펙트 ${ref.effect}`, at: effectAt(ref), length: null, color: COLOR.cue, off: misses && effectNeedsContact(skill, ref),
+      move: (now, by) => ({ ...now, effects: now.effects.map((one, at) => at === index ? dragEffect(now, one, effectAt(one) + by, durations, fight, effects.get(one.effect)) : one) }), drop: (now) => ({ ...now, effects: take(now.effects, index) }) })),
     ...(skill.sounds ?? []).map((ref, index): Cue => ({ what: { kind: 'sound-ref', index }, label: `♪ ${soundName(ref.sound)}`, at: refAt(ref), length: null, color: COLOR.sound, off: misses && (ref.when === 'hit' || ref.at === 'hit'),
       move: (now, by) => ({ ...now, sounds: now.sounds?.map((one, at) => at === index ? edit.moveCue(one, refAt(one) + by, durations, hitClock, now.hitFrame) : one) }), drop: (now) => ({ ...now, sounds: take(now.sounds, index) }) })),
     ...events.map((event: MotionEvent, index): Cue => ({ what: { kind: 'event', index }, label: `◆ ${eventWord(event)}`, at: starts[Math.min(event.frame, cuts - 1)], length: null, color: COLOR.event, off: false,
@@ -381,7 +382,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
       {WINDOWS.slice(1).map(windowLane)}
       {touchLane}{skippedLane}{statusLane()}{shakeLane}{cueLanes}
       {skill.effects.map((ref, index) => <EffectCuts key={index} effect={effects.get(ref.effect)} sheets={sheets} skill={skill} index={index} fight={fight}
-        left={X(refAt(ref))} scale={scale} cuts={cuts} locked={locked} change={change} />)}
+        left={X(effectAt(ref))} scale={scale} cuts={cuts} locked={locked} change={change} />)}
       {guideLane()}
       {testLine}
       {range && <><i className="st-range" style={{ left: X(range.span.from), width: X(range.span.to) - X(range.span.from) }} />{rangeEnd('from', '시작')}{rangeEnd('to', '끝')}</>}

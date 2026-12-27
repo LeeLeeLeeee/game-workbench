@@ -42,7 +42,7 @@ function LayerCuts({ image, layer, multiple, skill, fight, index, left, scale, c
   const { sheet, trigger } = layer, { frameWidth: w, frameHeight: h } = sheet
   const suggestion = useMemo(() => multiple ? null : suggested(image, sheet), [image, sheet, multiple])
   const ref = skill.effects[index], peak = ref.peak?.layer === layer.id ? ref.peak.frame : suggestion
-  const { hit, picked, delay, when, match } = effectPeak(skill, ref, fight, layer, peak, cuts)
+  const { hit, picked, delay, match, move } = effectPeak(skill, ref, fight, layer, peak, cuts)
   const delta = match?.delta ?? 0
   const label = !picked ? '정점 컷을 고르세요' : !hit ? '맞지 않음' : !match ? '나오지 않음' :
     delta === 0 ? '맞는 때와 같음 · 0ms' : `${Math.abs(delta)}ms ${delta > 0 ? '늦음' : '빠름'}`
@@ -56,9 +56,9 @@ function LayerCuts({ image, layer, multiple, skill, fight, index, left, scale, c
         <canvas width={w} height={h} ref={node => { node?.getContext('2d')?.drawImage(image, frame * w, 0, w, h, 0, 0, w, h) }} />
       </button>)}
       <span>{picked && (ref.peak ? '정점이 ' : '추천 정점이 ')}{label}</span>
-      {match && delta !== 0 && <button type="button" disabled={locked || match.frame === null || trigger !== 'inherit'}
-        title={trigger !== 'inherit' ? '레이어의 시작 조건으로 정해집니다' : match.frame === null ? '더 가까운 시작 컷이 없습니다' : `동작 ${match.frame + 1}번 컷에서 시작`}
-        onClick={() => patch({ at: 'frame', frame: match.frame!, when })}>정점에 맞추기</button>}
+      {match && delta !== 0 && <button type="button" disabled={locked || !move}
+        title={trigger !== 'inherit' ? '레이어의 시작 조건으로 정해집니다' : match.frame === null ? '더 가까운 시작 컷이 없습니다' : ref.at === 'hit' ? '맞는 순간에 시작' : `동작 ${match.frame + 1}번 컷에서 ${match.delayMs}ms 뒤 시작`}
+        onClick={() => move && peak !== null && patch({ ...move, peak: { layer: layer.id, frame: peak } })}>정점에 맞추기</button>}
     </div>
   </div>
 }
