@@ -1,14 +1,18 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { DISPLAY_EDGE } from '../../shared/display'
 import type { EditableMap } from '../../shared/maker/map'
+import { wallFormat } from '../../shared/maker/wall'
 import { supportsRoomPictures, supportsRoomValues } from '../gym/playAddon'
 import { sha256 } from '../infra/jsonStore'
 import { readMapCompatibility } from '../maker/mapCompatibility'
+import { registeredDirectory } from './registeredDirectory'
 import { registrationBytes } from './registrationOutput'
 
 const magic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 export const pictureLoaderOldMessage = '게임의 Godot 애드온이 방 그림을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
-export const valuesLoaderOldMessage = '게임의 Godot 애드온이 이 방에 정한 값(빈 곳의 색, 방 그림, 문, 바뀌는 소품, 차례로 나오는 적, 덮치기, 대화)을 읽을 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
+export const valuesLoaderOldMessage = '게임의 Godot 애드온이 이 방에 정한 값(빈 곳의 색, 방 그림, 문, 바뀌는 소품, 차례로 나오는 적, 덮치기, 대화, 높은 단의 옆면)을 읽을 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 export const roomPictureLoader = 'addons/workbench_play/map.gd'
 
 export function readRoomPicture(bytes: Buffer | null | undefined, path: string) {
@@ -50,12 +54,20 @@ const usesRoomValues = (map: Pick<EditableMap, 'backdrop' | 'pictures' | 'exits'
   map.exits.some(({ tall, opens }) => tall && opens) || map.props.some(({ change }) => change) || map.actors.some(({ spawn, talk }) => spawn || talk) || map.backdrop !== undefined || !!map.pictures?.some(({ lit, repeat, crop, prop, parallax = 1 }) =>
     lit !== undefined || repeat || crop || prop || parallax > 1)
 
+/** Whether the sides of raised floors use a box wall. map.json lists only the sets placed as walls. */
+function boxFaces(game: string, name: string): boolean {
+  try {
+    return wallFormat(JSON.parse(readFileSync(join(registeredDirectory(game, name), 'wall.json'), 'utf8'))) === 'quarter-box'
+  } catch { return false } // A missing or unreadable set is refused on its own.
+}
+
 /** A game with its own room loader decides for itself what it draws. */
 export function roomValuesProblem(game: string, map: EditableMap): string | undefined {
   const dim = map.pictures?.some(picture => picture.brightness !== undefined)
   const lunge = map.actors.some(actor => actor.lunge)
-  if ((!lunge && !dim && !usesRoomValues(map)) || readMapCompatibility(game).ownRoomLoader) return undefined
-  return supportsRoomValues(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '', lunge ? 3 : dim ? 2 : 1) ? undefined : valuesLoaderOldMessage
+  const faces = map.version === 3 && (!map.heightFaces || boxFaces(game, map.heightFaces))
+  if ((!faces && !lunge && !dim && !usesRoomValues(map)) || readMapCompatibility(game).ownRoomLoader) return undefined
+  return supportsRoomValues(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '', faces ? 4 : lunge ? 3 : dim ? 2 : 1) ? undefined : valuesLoaderOldMessage
 }
 
 export function roomPictureAddonOutdated(game: string, version: number): boolean {

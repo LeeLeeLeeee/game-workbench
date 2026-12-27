@@ -263,6 +263,9 @@ func _try_lunge(enemy: Dictionary, cells: float, distance: float) -> bool:
 	if not _lunge_open(enemy, play):
 		return false
 	play.combat.dashDistance = distance
+	if room.view == "quarter":
+		# Raised floors draw at 0 and would hide the warning.
+		play.z_index = 0 if room.height_at(enemy.node.position) > 0 or room.height_at(player.node.position) > 0 else -1
 	_strike(enemy, play)
 	return true
 

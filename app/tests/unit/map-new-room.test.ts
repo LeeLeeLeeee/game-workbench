@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { copyRoom, createBlankRoom, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { copyRoom, createBlankRoom, installedFilmRoom, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
+import { withMapHeight } from '../../src/shared/maker/roomHeight'
 import { tileImage, tilesetFiles, tilesetRoom } from '../fixtures/aixel-tiles'
 import { copyRoomExample, floor, lava, legacyRoom, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
@@ -33,6 +34,22 @@ it.each(['side', 'top-down', 'quarter'] as const)('makes the first %s room of a 
   expect(opened.placement.exits).toEqual([{ id: 'exit_1', cell: [29, view === 'side' ? 14 : 8], ...(view === 'side' && { tall: true }) }])
   expect(publishRoom(game, room, opened.revision, undefined, undefined, scripts)).toMatchObject({ ok: true })
   expect(existsSync(join(game, 'generated/rooms', room, 'published.tscn'))).toBe(true)
+})
+
+it('keeps the ground of raised floors in the picture sent to a film', () => {
+  writeJsonAtomic(join(game, 'workbench-map.json'), { version: 1, maps: [2, 3] })
+  const room = made(createBlankRoom(game, { view: 'quarter', tileSize: 16, size: [8, 8] }, null))
+  const { revision, placement } = openRoom(game, room)
+  const heights = Array.from({ length: 8 }, (_, y) => y > 1 && y < 5 ? '00222200' : '00000000')
+  const raised = withMapHeight(placement, { heightStep: 8, heights, stairs: [], heightFaces: '' }) as typeof placement
+  const saved = saveRoom(game, room, randomUUID(), revision, raised, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, room, saved.revision, undefined, undefined, scripts)).toMatchObject({ ok: true })
+  const { ground, frame } = installedFilmRoom(game, room)
+  const stored = PNG.sync.read(readFileSync(join(registeredRoomPath(game, room), 'map-ground.png')))
+  expect(Buffer.from(ground.data).equals(stored.data)).toBe(true)
+  // The flat floor is moved up, not left in place.
+  expect(Buffer.from(frame.ground.data).equals(stored.data)).toBe(false)
 })
 
 it('names blank rooms one after another', () => {

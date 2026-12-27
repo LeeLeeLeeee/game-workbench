@@ -8,6 +8,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { createSkill } from '../../src/main/assets/playAssets'
 import { createBlankRoom, openRoom, saveRoom, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { roomCellFoot } from '../../src/shared/maker/room'
+import { withMapHeight } from '../../src/shared/maker/roomHeight'
 import { STANDIN_ENEMY, STANDIN_HERO } from '../../src/shared/maker/standin'
 import { newSkill } from '../../src/shared/playAssets'
 import { requirePrereqs } from '../fixtures/test-prereqs'
@@ -42,10 +43,12 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
     [STANDIN_HERO]: { nearMiss: { enabled: true, cells: 0.5 } },
     hero: { keys: { Z: skill('hero') } }, foe: { attacks: [{ to: 2, skill: skill('foe') }] } } }))
   const y = view === 'side' ? 11 : 7
-  const room = (hero: string, enemy: string, lunge = false, walls: [number, number][] = []) => {
+  const room = (hero: string, enemy: string, lunge = false, walls: [number, number][] = [], raised = false) => {
     const made = createBlankRoom(game, { view, tileSize: 16, size: [30, 14] }, 'right')
     if (!made.ok) throw new Error(made.message)
-    const { revision, placement } = openRoom(game, made.room)
+    const opened = openRoom(game, made.room), { revision } = opened
+    const heights = Array.from({ length: 14 }, (_, row) => row > 4 && row < 10 ? '000111111111'.padEnd(30, '0') : '0'.repeat(30))
+    const placement = raised ? withMapHeight(opened.placement, { heightStep: 8, heights, stairs: [], heightFaces: '' }) as typeof opened.placement : opened.placement
     // The app offers a stand-in only while the game has no character, but one already placed stays.
     placement.actors = [{ asset: hero, at: roomCellFoot(placement, [6, y]), scale: 1, tag: 'player', order: 0 },
       { asset: enemy, at: roomCellFoot(placement, [8, y]), scale: 1, tag: 'enemy', order: 1 }]
@@ -60,6 +63,8 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
   }
   const scenes = [room('hero', STANDIN_ENEMY), room(STANDIN_HERO, 'foe'), room(STANDIN_HERO, STANDIN_ENEMY)]
   const lunges = [room(STANDIN_HERO, STANDIN_ENEMY, true), room(STANDIN_HERO, 'foe', true)]
+  // Raised floors draw at 0, over a warning at -1.
+  if (view === 'quarter') lunges.push(room(STANDIN_HERO, STANDIN_ENEMY, true, [], true))
   // A wall between them: only a room seen from above has a way round it.
   const walled = room(STANDIN_HERO, STANDIN_ENEMY, true, Array.from({ length: view === 'side' ? 2 : 5 }, (_, i) => [7, view === 'side' ? y - i : y - 2 + i]))
   writeFileSync(join(game, 'test.gd'), `extends SceneTree
@@ -99,6 +104,7 @@ func run() -> void:
 			var aim: Vector2 = scene.player.position
 			var hp: int = scene.life.hp
 			var warning = play._warn.duplicate(true)
+			var seen: bool = play.z_index == (0 if scene.room.view == "side" or scene.room.height_at(start) > 0 else -1)
 			# Step just clear of the strip. The hero's head still overlaps it from above.
 			if dodge: scene.player.position += Vector2(-19, 0) if scene.room.view == "side" else Vector2(0, 15)
 			for i in 14: await physics_frame
@@ -111,7 +117,7 @@ func run() -> void:
 			var resting: Vector2 = foe.node.position
 			for i in 16: await physics_frame
 			print("DASH:", JSON.stringify([fixed, landed, resting == foe.node.position, scene.fight.enemy_casts == 1,
-				scene.life.hp == hp - (0 if dodge else 1), not dodge or near, scene.fight.hint.is_empty()]))
+				scene.life.hp == hp - (0 if dodge else 1), not dodge or near, scene.fight.hint.is_empty(), seen]))
 			scene.free()
 			await process_frame
 	var walled = load("res://${walled}").instantiate()
@@ -129,7 +135,7 @@ func run() -> void:
   const result = spawnSync(GODOT, ['--headless', '--fixed-fps', '60', '--path', game, '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 60_000 })
   expect(result.stderr).not.toMatch(/SCRIPT ERROR|asset\.json/)
   expect(result.stdout.split('\n').filter(line => line.startsWith('DASH:')).map(line => JSON.parse(line.slice(5))))
-    .toEqual(Array(4).fill([true, true, true, true, true, true, true]))
+    .toEqual(Array(lunges.length * 2).fill(Array(8).fill(true)))
   expect(result.stdout).toContain(`WALLED:${JSON.stringify(view === 'side' ? [false, 0] : [true, 1])}`)
   // [enemies left, doors still closed, the hero was hurt]
   expect(result.stdout.split('\n').filter((line) => line.startsWith('ROOM:')).map((line) => JSON.parse(line.slice(5)))).toEqual([

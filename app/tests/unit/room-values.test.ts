@@ -8,6 +8,7 @@ import { readMapOutput, readMapPictures, roomActorNames, roomItemNames, writeMap
 import { roomPropNames } from '../../src/main/maker/roomMaterialRevisions'
 import { roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { roomLit } from '../../src/shared/maker/roomLight'
+import { wall } from '../fixtures/quarter-box-wall.json'
 
 const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
 const room = (extra: object = {}): MapOutput | null => {
@@ -113,6 +114,13 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     expect(roomValuesProblem(game, lunge)).toBe(valuesLoaderOldMessage)
     loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 3\n')
     expect(roomValuesProblem(game, lunge)).toBeUndefined()
+    mkdirSync(join(game, 'assets/characters/crate'), { recursive: true })
+    writeFileSync(join(game, 'assets/characters/crate/wall.json'), JSON.stringify(wall))
+    const raised = (heightFaces: string) => ({ ...map({}), view: 'quarter', version: 3, heightFaces }) as unknown as EditableMap // Only what is asked.
+    for (const faces of ['', 'crate']) expect(roomValuesProblem(game, raised(faces)), faces).toBe(valuesLoaderOldMessage)
+    expect(roomValuesProblem(game, raised('stone'))).toBeUndefined()
+    loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 4\n')
+    for (const faces of ['', 'crate']) expect(roomValuesProblem(game, raised(faces)), faces).toBeUndefined()
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

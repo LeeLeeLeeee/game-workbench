@@ -837,8 +837,12 @@ export function changedRoomWalls(game: string, name: string, revision?: RoomSnap
 }
 
 /** The room's ground in the game folder; a broken file says which one it is and the two ways out. */
-function readInstalledGround(game: string, file: string): PNG {
-  try { return PNG.sync.read(readFileSync(file)) } catch {
+function readInstalledGround(game: string, file: string): RoomImage {
+  try {
+    const { width, height, data } = PNG.sync.read(readFileSync(file))
+    // A copy: slice() of the PNG's Buffer shares its memory, and drawing raised floors would clear this ground.
+    return { width, height, data: new Uint8Array(data) }
+  } catch {
     throw new Error(`게임 폴더의 바닥 그림(${relative(game, file)})이 깨져 방을 열 수 없습니다. 이 파일을 예전 것으로 되돌리거나 지운 뒤 다시 해 보세요. 지우면 방에서 마지막으로 넣은 그림으로 되살릴 수 있습니다.`)
   }
 }
