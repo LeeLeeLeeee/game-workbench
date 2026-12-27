@@ -301,6 +301,24 @@ test('소품을 무대와 놓은 것에서 함께 골라 뒤집고 옮기고 뺀
   expect(saved().items).toHaveLength(1)
 })
 
+test('함께 고른 것이 있을 때 방을 줄여 일부가 지워지면 고르기를 푼다', async () => {
+  await setup(undefined, 'props')
+  await tool('놓기').click()
+  // The last clock and the gear stay picked by their places in the lists.
+  await page.keyboard.down('Shift')
+  await page.mouse.click(...await at(15, 7))
+  await page.mouse.click(...await at(4, 11))
+  await page.keyboard.up('Shift')
+  await expect(together().first()).toContainText('소품 1개 · 아이템 1개')
+  const edge = room().getByRole('button', { name: /^방 왼쪽 끝 · / }).or(room().getByLabel(/^방 왼쪽 끝 · /)).first()
+  for (let i = 0; i < 5; i++) await edge.press('ArrowRight')
+  const cut = room().getByRole('button', { name: '지우고 줄이기' })
+  if (await cut.isVisible()) await cut.click()
+  await expect.poll(() => saved().items?.length ?? 0).toBe(0)
+  await expect(together()).toHaveCount(0)
+  await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+})
+
 test('Shift로 태엽 여럿을 골라 한 번에 장식으로 놓고, 하나씩도 바꾼다', async () => {
   await setup()
   await page.keyboard.down('Shift')

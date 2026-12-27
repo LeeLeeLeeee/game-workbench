@@ -992,6 +992,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
       remember()
       setItem(null)
+      setGroup([])
       setSelectedCell(null)
       setHoverItem(null)
       setExitIndex(null)
@@ -2739,12 +2740,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setSelectedCell(cell)
     setCellScope('cell')
   }
+  /** The arrows point along the board as it is turned. */
+  function turnedStep(dx: number, dy: number): Point {
+    const [x, y] = quarterMapCell([dx, dy], map.size, r), [x0, y0] = quarterMapCell([0, 0], map.size, r)
+    return [x - x0, y - y0]
+  }
+
   function nudge(dx: number, dy: number) {
     if (!item || locked) return
     const current = latest.current
     const from = itemCell(current, item)
     if (!from) return
-    const cell: Point = [from[0] + dx, from[1] + dy]
+    const [x, y] = turnedStep(dx, dy)
+    const cell: Point = [from[0] + x, from[1] + y]
     if (cell[0] < 0 || cell[1] < 0 || cell[0] >= current.size[0] || cell[1] >= current.size[1]) return
     updatePlacement(moved(current, item, roomCellFoot(current, cell), cell, true, footprints))
   }
@@ -3607,7 +3615,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             })()}
             {groupAnchor && !moving && !edgePull && !marquee && <RoomPopup key="group" box={groupAnchor} bounds={stageView} label="함께 고른 것" onKeyDown={shortcuts}>
               <RoomItemGroupFields map={map} room={initial} group={group} disabled={locked} change={updatePlacement} remove={removeGroup}
-                nudge={(dx, dy) => updatePlacement(shiftGroup(map, group, [dx, dy]))} />
+                nudge={(dx, dy) => updatePlacement(shiftGroup(map, group, turnedStep(dx, dy)))} />
             </RoomPopup>}
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
