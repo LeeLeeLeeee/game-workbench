@@ -9,6 +9,8 @@ extends "side_fight.gd"
 ## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
 ## the hero is when it is let go and flies the way the hero faced at the cast.
 const SHOT_AIM := 100000.0
+## How near a wall a dash comes (combat.gd).
+const LUNGE_RADIUS := 6.0
 const NO_ATTACK := "주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다"
 
 ## Which way the hero faces, in room pixels: the last way it moved.
@@ -179,6 +181,20 @@ func cells_between(a: Vector2, b: Vector2) -> float:
 	if room.view == "quarter":
 		return (room._cell_point(a) - room._cell_point(b)).length()
 	return a.distance_to(b) / room.tile_size
+
+## The dash slides along walls (workbench_play.gd move_body). It has to end where its box still meets the hero.
+func _lunge_open(enemy: Dictionary, play: Node2D) -> bool:
+	var at: Vector2 = enemy.node.global_position
+	var target: Vector2 = player.node.global_position
+	# This close to a wall it cannot start: it walks on.
+	var steps := 0 if play.blocked(at.x, at.y, LUNGE_RADIUS) else ceili(at.distance_to(target) / 2.0)
+	var step := (target - at) / maxi(1, steps)
+	for i in steps:
+		if not play.blocked(at.x + step.x, at.y, LUNGE_RADIUS):
+			at.x += step.x
+		if not play.blocked(at.x, at.y + step.y, LUNGE_RADIUS):
+			at.y += step.y
+	return at.distance_to(target) <= maxf(LUNGE_RADIUS * 1.5, room.tile_size / 2.0)
 
 func _think_top(enemy: Dictionary, delta: float) -> void:
 	if _busy(enemy) or _clock < enemy.rest_until:

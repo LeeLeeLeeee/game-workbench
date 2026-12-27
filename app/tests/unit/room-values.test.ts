@@ -109,6 +109,10 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     expect(roomValuesProblem(game, dim)).toBe(valuesLoaderOldMessage)
     loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 2\n')
     expect(roomValuesProblem(game, dim)).toBeUndefined()
+    const lunge = map({ actors: [{ ...spot, tag: 'enemy', lunge: { warnMs: 500, cells: 4 } }] })
+    expect(roomValuesProblem(game, lunge)).toBe(valuesLoaderOldMessage)
+    loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 3\n')
+    expect(roomValuesProblem(game, lunge)).toBeUndefined()
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
