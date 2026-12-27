@@ -1,3 +1,7 @@
+import { bakeEffect } from '../../src/main/assets/effectBake'
+import { newEffectLayer } from '../../src/shared/playAssets'
+import { roomCellFoot } from '../../src/shared/maker/room'
+import type { CameraView } from '../../src/shared/maker/kinds'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -63,13 +67,32 @@ async function drag(from: [number, number], to: [number, number]): Promise<void>
 }
 const shot = (file: string) => page.screenshot({ path: test.info().outputPath(file) })
 
-test.beforeEach(async () => {
+function arrivalAssets(): void {
+  asset('box', {
+    'box.png': picture(16, 20, [[180, 140, 60]]),
+    'prop.json': JSON.stringify({ footprint: [1, 1], tileSize: 16, anchor: [8, 20], states: { flipped: { file: 'states/flipped.png' } } }),
+    'asset.json': JSON.stringify({ version: 1, kind: 'prop', displayName: '도시락', motions: { box: { frameWidth: 16, frameHeight: 20, frameCount: 1 } } })
+  })
+  const box = join(game, 'assets/characters/box/states')
+  mkdirSync(box)
+  writeFileSync(join(box, 'flipped.png'), picture(16, 20, [[30, 200, 180]]))
+  const burst = join(game, 'assets/effects/burst')
+  mkdirSync(join(burst, 'layers'), { recursive: true })
+  writeFileSync(join(burst, 'layers/star.png'), picture(16, 16, CUTS))
+  const layer = newEffectLayer('star', { style: 'sheet', sheet: { file: 'layers/star.png', frameWidth: 16, frameHeight: 16,
+    frameCount: 3, durations: [300, 300, 300], loop: false, anchor: { x: 8, y: 8 } } })
+  writeFileSync(join(burst, 'effect.json'), JSON.stringify({ version: 2, id: 'burst', name: '별', layers: [{ ...layer, lasts: 'once' }] }))
+  expect(bakeEffect(game, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
+}
+
+async function setup(arrival?: CameraView) {
+  const view = arrival ?? 'side'
   root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
   game = join(root, 'game')
   mkdirSync(join(game, '.workbench'), { recursive: true })
   mkdirSync(join(game, 'art/make'), { recursive: true })
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
-  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 16 }))
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 16 }))
   writeFileSync(join(game, 'project.godot'), 'config_version=5\n')
   asset('gear', { 'gear.png': picture(16, 16, [[250, 250, 250]]), 'gear.animation.png': picture(16, 16, CUTS),
     'item.json': JSON.stringify({ size: 16, grip: null, animation: { sheet: 'gear.animation.png', frameCount: 3, durations: [100, 100, 100], loop: true } }),
@@ -79,11 +102,15 @@ test.beforeEach(async () => {
   mkdirSync(join(game, 'assets/sounds/sound-1'), { recursive: true })
   writeFileSync(join(game, 'assets/sounds/sound-1/source.wav'), wave(300))
   writeFileSync(join(game, 'assets/sounds/sound-1/sound.json'), JSON.stringify({ version: 1, id: 'sound-1', name: '종소리', file: 'source.wav', loop: true }))
-  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [30, 14] }, 'right')
+  const made = createBlankRoom(game, { view, tileSize: 16, size: [30, 14] }, 'right')
   if (!made.ok) throw new Error(made.message)
   name = made.room
+  if (arrival) arrivalAssets()
   const { revision, placement } = openRoom(game, name)
-  const result = saveRoom(game, name, randomUUID(), revision, { ...placement, nextOrder: 20,
+  const result = saveRoom(game, name, randomUUID(), revision, arrival ? {
+    ...placement, exits: [{ id: 'out', cell: [22, 11], end: true }], props: [{ name: 'box', x: 18, y: 11, order: 2 }],
+    actors: [{ asset: '@hero', tag: 'player', at: roomCellFoot(placement, [10, 11]), order: 1, scale: 1 }]
+  } : { ...placement, nextOrder: 20,
     items: [3, 5, 7, 9, 11].map((x, order) => ({ asset: 'gear', at: [x * 16 + 8, 12 * 16], order })),
     // Without an order, as rooms made before it was written.
     props: [{ name: 'wall_clock', x: 25, y: 11 }, { name: 'tower_clock', x: 22, y: 11 }] }, false)
@@ -105,7 +132,7 @@ test.beforeEach(async () => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${name}"]`).click()
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
-})
+}
 test.afterEach(async () => {
   await app?.close()
   app = null
@@ -113,6 +140,7 @@ test.afterEach(async () => {
 })
 
 test('방에서 태엽을 누르고 도착할 곳을 끌고 시계탑을 눌러 목표를 만들고, 연출을 미리 본다', async () => {
+  await setup()
   expect(saved().goal).toBeUndefined()
   await tool('목표').click()
   // The room stays where it is while the goal fills in.
@@ -163,6 +191,7 @@ test('방에서 태엽을 누르고 도착할 곳을 끌고 시계탑을 눌러 
 })
 
 test('키보드로도 모을 아이템과 도착할 곳을 정한다', async () => {
+  await setup()
   await tool('목표').click()
   const board = room().getByLabel('방 칸 편집')
   const step = async (key: string, times: number) => { for (let i = 0; i < times; i++) await board.press(key) }
@@ -183,6 +212,7 @@ test('키보드로도 모을 아이템과 도착할 곳을 정한다', async () 
 })
 
 test('Shift로 태엽 여럿을 골라 한 번에 장식으로 놓고, 하나씩도 바꾼다', async () => {
+  await setup()
   await page.keyboard.down('Shift')
   await page.mouse.click(...await at(3, 11))
   await page.mouse.click(...await at(5, 11))
@@ -216,4 +246,62 @@ test('Shift로 태엽 여럿을 골라 한 번에 장식으로 놓고, 하나씩
   await button('되돌리기').click()
   await button('되돌리기').click()
   await expect.poll(() => saved().items).toEqual(before)
+})
+
+for (const view of ['side', 'top-down', 'quarter'] as const) test(view + ' · 모을 것 없이 도시락에 도착한다', async () => {
+  await setup(view)
+  await tool('목표').click()
+  await button(/^목표 추가/).click()
+  await button('모을 것 없음').click()
+  const board = (await room().getByLabel('방 칸 편집').boundingBox())!
+  const cell = (x: number, y: number): [number, number] => {
+    const [left, top] = roomCellFoot(saved(), [x, y])
+    return [board.x + left, board.y + top - (view === 'side' ? 8 : 0)]
+  }
+  await page.mouse.move(...cell(16, 10))
+  await page.mouse.down()
+  await page.mouse.move(...cell(18, 11), { steps: 6 })
+  await page.mouse.up()
+  await button(/도시락.*그림/).click()
+  await goalDock().getByRole('button', { name: '별', exact: true }).click()
+  await goalDock().getByRole('button', { name: '종소리' }).click()
+  await goalDock().getByRole('checkbox', { name: '소품 안으로 사라지기' }).check()
+  await expect.poll(() => saved().goal).toEqual({ item: null, count: 0, area: [16, 10, 3, 2], prop: 2, state: 'flipped', effect: 'burst', sound: 'sound-1', hide: true })
+  const heard = await starts()
+  await button('성공 연출 미리 보기').click()
+  await expect(room().locator('.room-arrive-hero')).toHaveCount(1)
+  await expect(room().locator('.room-arrive-effect .room-layered-prop')).toHaveCount(1)
+  await shot(view + '-arrive.png')
+  await expect.poll(starts).toBeGreaterThan(heard)
+  await expect(button('성공 연출 미리 보기')).toBeVisible()
+  await expect(room().locator('.room-arrive-hero')).toHaveCount(0)
+})
+
+test('게임이 끝나는 출입구에도 도착 연출을 붙였다가 뺀다', async () => {
+  await setup('quarter')
+  await expect(room().getByText('출입구 표시 없음', { exact: true })).toBeVisible()
+  await shot('exit-plain.png')
+  await button('출입구 표시 고르기').click()
+  const floor = room().getByRole('group', { name: '바닥 이펙트' })
+  await floor.getByRole('button', { name: '별' }).click()
+  await expect.poll(() => saved().exits[0].markerEffect).toBe('burst')
+  await expect(button('출입구 표시 고르기')).toHaveCount(0)
+  await expect(room().locator('.room-layered-prop')).toHaveCount(1)
+  await shot('exit-star.png')
+  const dock = room().locator('details.room-arrive-exit')
+  await dock.locator('summary').click()
+  const hide = dock.getByRole('checkbox', { name: '주인공 사라지기' })
+  await hide.check()
+  await expect.poll(() => saved().exits[0]?.arrival).toEqual({ hide: true })
+  await dock.getByRole('button', { name: '성공 연출 미리 보기' }).click()
+  await expect(room().locator('.room-arrive-hero')).toHaveCount(1)
+  await shot('exit-arrive.png')
+  await hide.uncheck()
+  await floor.getByRole('button', { name: '없음' }).click()
+  await expect.poll(() => saved().exits[0]).toEqual({ id: 'out', cell: [22, 11], end: true })
+  await expect(button('출입구 표시 고르기')).toBeVisible()
+  await room().getByRole('group', { name: '닫힌 문틀' }).getByRole('button', { name: '도시락' }).click()
+  await expect.poll(() => saved().exits[0].frame).toBe('box')
+  await expect(button('출입구 표시 고르기')).toHaveCount(0)
+  await shot('exit-picture.png')
 })

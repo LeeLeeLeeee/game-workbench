@@ -339,7 +339,9 @@ export function roomResources(game: string, settings: MapSettings,
       const states = (readPropStates(meta) ?? []).filter((state) => {
         try {
           const picture = png(from, propStateFile(state))
-          return picture.width === width && picture.height === height
+          if (picture.width !== width || picture.height !== height) return false
+          if (includePropLayers) (props[name].stateImages ??= {})[state] = pixels(picture)
+          return true
         } catch { return false }
       })
       if (states.length) props[name].states = states
@@ -478,6 +480,11 @@ export function roomResources(game: string, settings: MapSettings,
   materialRevisions.wallSets = walls.wallRevisions
   const effects: NonNullable<RoomSnapshot['effects']> = Object.create(null)
   const usedEffects = new Set(map.effects?.map(({ asset }) => asset))
+  if (map.goal?.effect) usedEffects.add(map.goal.effect)
+  for (const exit of map.exits ?? []) {
+    if (exit.markerEffect) usedEffects.add(exit.markerEffect)
+    if (exit.arrival?.effect) usedEffects.add(exit.arrival.effect)
+  }
   for (const { effect, dir, id, baked } of includePropLayers || usedEffects.size ? listEffects(game) : []) {
     if (!effect || !baked || (!includePropLayers && !usedEffects.has(id))) continue
     try {

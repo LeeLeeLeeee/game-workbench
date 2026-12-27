@@ -1,13 +1,14 @@
 extends Node
 ## The end of the game: a door (map.json exits[].end) or one placed enemy (actors[].end) calls win(), or the hero reaches
-## the room's goal (map.json goal): its feet in `area` with `count` of `item` picked up in this run. The goal's prop then moves
-## and its sound is heard, once and together, while the game stands still; the screen comes up after both. The screen
+## the room's goal with enough items if it asks for any. During arrival the room stands still until the picture,
+## effect and sound finish. A linked door then takes the hero to the next room. Otherwise the screen
 ## goes dark with one large line and 「처음부터 다시」, and the game stands still. The line is workbench-screen.json end.text.
 ## A game with its own end screen listens to ended, hides `screen` and calls start_over(). Its nodes need
 ## PROCESS_MODE_ALWAYS, as the tree is paused.
 
 const PixelScreen = preload("pixel_screen.gd")
 const UiLook = preload("ui_look.gd")
+const RoomEffects = preload("room_effects.gd")
 const SoundBox = preload("sound_box.gd")
 const DEFAULT_TEXT := "끝까지 왔습니다"
 const AGAIN := "처음부터 다시"
@@ -46,6 +47,8 @@ var _goal_name := ""
 var _goal_short := false # The hero is there without enough.
 var _motion: Node
 var _sound: AudioStreamPlayer
+var _effect: Tween
+var _continue: Callable
 
 func setup(host: Node2D, layout: Dictionary) -> void:
 	_host = host
@@ -64,15 +67,19 @@ func set_goal(value: Variant) -> void:
 	if not value is Dictionary or not value.has_all(["item", "count", "area"]):
 		return
 	goal = value
-	var file := str(_host.objects.registered_item(goal.item).get("file", ""))
-	var registered: Variant = _host.room._read(file.get_base_dir().path_join("asset.json")).get("displayName")
-	_goal_name = registered if registered is String and not registered.strip_edges().is_empty() else "모을 것"
-	if goal.has("prop"):
-		_motion = _host.objects.prop_animation(int(goal.prop))
+	if goal.item != null:
+		var file := str(_host.objects.registered_item(goal.item).get("file", ""))
+		var registered: Variant = _host.room._read(file.get_base_dir().path_join("asset.json")).get("displayName")
+		_goal_name = registered if registered is String and not registered.strip_edges().is_empty() else "모을 것"
+	_prepare(goal)
+
+func _prepare(spec: Dictionary) -> void:
+	if spec.has("prop") and not spec.has("state"):
+		_motion = _host.objects.prop_animation(int(spec.prop))
 		if _motion == null:
 			problems.append("성공 연출의 소품 동작을 읽지 못해 빼고 진행합니다")
-	if goal.has("sound"):
-		var heard: Dictionary = SoundBox.of(_host.get_viewport()).next(str(goal.sound))
+	if spec.has("sound"):
+		var heard: Dictionary = SoundBox.of(_host.get_viewport()).next(str(spec.sound))
 		if heard.is_empty() or heard.stream == null:
 			problems.append("성공 연출의 소리를 읽지 못해 빼고 진행합니다")
 		else:
@@ -94,6 +101,7 @@ static func once(stream: AudioStream) -> AudioStream:
 
 ## The goal's lines under the info lines (room_objects.gd).
 func goal_lines() -> Array[String]:
+	if goal.item == null: return []
 	var have := mini(_host.links.item_count(goal.item), int(goal.count))
 	var lines: Array[String] = ["%s %d/%d" % [_goal_name, have, int(goal.count)]]
 	if _goal_short:
@@ -107,7 +115,7 @@ func _physics_process(_delta: float) -> void:
 	var feet: Vector2 = _host.player.position - Vector2(0, 0.5 if _host.room.view == "side" else 0.0)
 	var cell: Vector2i = _host.room.cell_at(feet)
 	var inside := Rect2i(int(goal.area[0]), int(goal.area[1]), int(goal.area[2]), int(goal.area[3])).has_point(cell)
-	var enough: bool = _host.links.item_count(goal.item) >= int(goal.count)
+	var enough: bool = goal.item == null or _host.links.item_count(goal.item) >= int(goal.count)
 	if _goal_short != (inside and not enough):
 		_goal_short = not _goal_short
 		_host.objects._show()
@@ -116,13 +124,48 @@ func _physics_process(_delta: float) -> void:
 	# Wait for landing above a floor or shelf. A goal in open air can still be reached by jumping.
 	if _host.side_body != null and not _host.side_body.on_floor and _host.room.pass_at(cell + Vector2i.DOWN) in ["block", "platform"]:
 		return
-	_reach_goal()
+	var center := Vector2i(int(goal.area[0]) + floori(float(goal.area[2]) / 2), int(goal.area[1]) + floori(float(goal.area[3]) / 2))
+	_arrive(goal, center)
 
-func _reach_goal() -> void:
-	won = true
+## Called only for a usable exit, after its destination has been checked.
+func leave(exit: Dictionary, follow := Callable()) -> void:
+	if won or showing or _host.life.down: return
+	if _motion != null:
+		_motion.free()
+		_motion = null
+	if _sound != null:
+		_sound.queue_free()
+		_sound = null
+	_prepare(exit.arrival)
+	_continue = follow
+	_arrive(exit.arrival, Vector2i(exit.cell[0], exit.cell[1]))
+
+func _arrive(spec: Dictionary, cell: Vector2i) -> void:
+	won = not _continue.is_valid()
 	showing = true
 	get_tree().paused = true
 	_host.life._show_picture(true) # Not in the middle of a blink.
+	var room: Node2D = _host.room
+	var spot: Vector2 = room.cell_center(cell)
+	spot.y -= room.height_at(spot)
+	var at := room.to_global(spot)
+	var prop: Sprite2D = _host.objects._prop(int(spec.get("prop", -1)))
+	if prop != null:
+		if spec.has("state"):
+			room.show_prop_state(int(str(prop.name).trim_prefix("Prop")), spec.state)
+			_wait = 0.45
+		at = prop.to_global(prop.get_rect().get_center())
+	if spec.get("hide", false):
+		var hero: Node2D = _host.player
+		var enter := create_tween().set_parallel()
+		enter.tween_property(hero, "global_position", at, 0.25)
+		enter.tween_property(hero, "scale", Vector2(0.01, 0.01), 0.25)
+		enter.chain().tween_callback(hero.hide)
+		_wait = 0.45
+	if spec.has("effect"):
+		_effect = RoomEffects.once(room, spec.effect, at)
+		if _effect != null:
+			_effect.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	if _motion != null:
 		_motion.process_mode = Node.PROCESS_MODE_ALWAYS
 		_motion.sprite.texture = _motion.cuts[0]
@@ -136,7 +179,7 @@ func is_heard() -> bool:
 	return showing and _sound != null
 
 func _still_showing() -> bool:
-	return (_motion != null and _motion.is_processing()) or (_sound != null and _sound.playing)
+	return _wait > 0.0 or (_effect != null and _effect.is_running()) or (_motion != null and _motion.is_processing()) or (_sound != null and _sound.playing)
 
 ## The game is won; the screen comes up after `seconds`. Not once the hero fell, unless both fell in the same step.
 func win(seconds := 0.0) -> void:
@@ -160,15 +203,17 @@ func _notification(what: int) -> void:
 		_motion.free() # The goal was not reached.
 
 func _process(delta: float) -> void:
-	if not won:
+	if showing:
+		_wait -= delta
+		if _still_showing(): return
+		showing = false
+		if _continue.is_valid():
+			get_tree().paused = false
+			_continue.call()
+			return
+	elif not won or (not shown and get_tree().paused):
 		return
 	if not shown:
-		if showing:
-			if _still_showing():
-				return
-			showing = false
-		elif get_tree().paused:
-			return
 		_wait -= delta
 		if _wait <= 0.0:
 			shown = true

@@ -158,10 +158,15 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", "")), "key": not key_id.is_empty()})
 	_taken = _links.picked_count()
 	_total = _pickups.size() + _taken
-	if not data.get("effects", []).is_empty():
+	var room_effects: Array = data.get("effects", []).duplicate()
+	for door: Dictionary in data.get("exits", []):
+		if not door.has("markerEffect"): continue
+		var at: Vector2 = room.cell_center(Vector2i(door.cell[0], door.cell[1]))
+		room_effects.append({"asset": door.markerEffect, "at": [at.x, at.y], "when": "always", "repeat": true, "front": false, "order": -1})
+	if not room_effects.is_empty():
 		effects = RoomEffects.new()
 		add_child(effects)
-		effects.setup(room, data.effects, host.get("player"))
+		effects.setup(room, room_effects, host.get("player"))
 	_read_changing(data.get("props", []))
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
@@ -610,7 +615,7 @@ func _take(pickup: Dictionary) -> void:
 ## How many of the goal's item are still to be picked up, 0 without a goal.
 func _goal_missing() -> int:
 	var goal := _goal()
-	return 0 if goal.is_empty() else int(goal.count) - _links.item_count(goal.item)
+	return 0 if goal.is_empty() or goal.item == null else int(goal.count) - _links.item_count(goal.item)
 
 ## One sound for a step, after it: with the last one the goal may have been reached, and then only its own sound is heard.
 func _hear_pickup() -> void:
@@ -739,7 +744,7 @@ func _show() -> void:
 	if not goal.is_empty():
 		lines.append_array(_host.ending.goal_lines())
 	# With nothing else to pick up it would be the goal's count again.
-	if _total > 0 and (goal.is_empty() or _taken != _links.item_count(goal.item)
+	if _total > 0 and (goal.is_empty() or goal.item == null or _taken != _links.item_count(goal.item)
 			or _pickups.any(func(pickup: Dictionary) -> bool: return pickup.key or pickup.asset != goal.item)):
 		lines.append("주운 것 %d/%d" % [_taken, _total])
 	if not _notice.is_empty():

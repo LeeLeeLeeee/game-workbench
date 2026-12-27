@@ -1,3 +1,5 @@
+import { bakeEffect } from '../../src/main/assets/effectBake'
+import { newEffectLayer } from '../../src/shared/playAssets'
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,8 +38,14 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
       png(`assets/${name}/${name}.png`, 20, 30)
       write(`assets/${name}/prop.json`, JSON.stringify({ anchor: [10, 30], footprint: [1, 1], ...more }))
     }
-    prop('clock', { animation: animation('clock', false, [100, 200, 300]) })
+    prop('clock', { states: { open: { file: 'states/open.png' } }, animation: animation('clock', false, [100, 200, 300]) })
     png('assets/clock/clock.animation.png', 60, 30)
+    png('assets/clock/states/open.png', 20, 30)
+    png('assets/effects/burst/layers/star.png', 32, 16)
+    const layer = newEffectLayer('star', { style: 'sheet', sheet: { file: 'layers/star.png', frameWidth: 16, frameHeight: 16,
+      frameCount: 2, durations: [400, 400], loop: false, anchor: { x: 8, y: 8 } } })
+    write('assets/effects/burst/effect.json', JSON.stringify({ version: 2, id: 'burst', name: '별', layers: [{ ...layer, lasts: 'once' }] }))
+    expect(bakeEffect(root, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
     prop('repeats', { animation: animation('repeats', true, [100, 100]) })
     png('assets/repeats/repeats.animation.png', 40, 30)
     // A prop drawn in layers moves all the time by them.
@@ -73,7 +81,11 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
     }
     const area = [19, 2, 5, 2]
     const goal = { item: 'gear', count: 1, area }
+    const arrival = { prop: 7, state: 'open', hide: true, sound: 'tick', effect: 'burst' }
     const rooms: Record<string, object> = {
+      arrive: { ...base, goal: { item: null, count: 0, area, ...arrival } },
+      depart: { ...base, exits: [{ id: 'out', cell: [20, 3], link: { room: 'next', exit: 'gate' }, markerEffect: 'burst', arrival }] },
+      next: { ...base, actors: [], exits: [{ id: 'gate', cell: [4, 3] }] },
       a: { ...base, items: [...gears, gear('gear3', 102), gear('key', 103, { role: 'key' }), { asset: 'coin', at: spots.coin, order: 104 },
         gear('decor', 105, { pickup: false, still: true }), { asset: 'flame', at: spots.flame, order: 106, pickup: false }],
       goal: { item: 'gear', count: 3, area, prop: 7, sound: 'tick' } },
@@ -102,6 +114,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
 
 it.each(['side', 'top-down', 'quarter'] as const)('ends a %s room once enough is gathered and the hero stands there', (view) => {
   const result = play(view)
+  expect(result).toMatchObject({ arrival: [[], true, true, true, true, false, true, false, true], marker: [true, true, true], depart: [true, true, true, false, true] })
   if (view === 'side') expect(result).toMatchObject({ in_air: false, landed: 64 })
   expect(result).toMatchObject({
     start: ['태엽 0/3\n주운 것 0/5', -1, [], false],

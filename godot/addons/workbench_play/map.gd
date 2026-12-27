@@ -34,7 +34,7 @@ const ROOM_VALUES_API := 1
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 # The room's goal and items laid out as decoration (room_end.gd, room_objects.gd).
-const ROOM_GOAL_API := 1
+const ROOM_GOAL_API := 2
 const ROOM_EFFECTS_API := 1
 # The room's ambience, pickupSound and goal.collectedSound are heard (room_music.gd, room_objects.gd).
 const ROOM_SOUND_API := 1
@@ -601,10 +601,22 @@ func prop_cells(prop: Dictionary) -> Array[Vector2i]:
 func change_prop(index: int) -> void:
 	var prop: Dictionary = _map_data.props[index]
 	var change: Dictionary = prop.change
+	show_prop_state(index, change.to)
+	var pass_name: Variant = change.get("pass", "walk" if change.to == "broken" else null)
+	if pass_name == null:
+		return
+	_map_data = _map_data.duplicate()
+	_map_data.props = _map_data.props.duplicate()
+	_map_data.props[index] = prop.merged({"pass": pass_name}, true)
+	_pass_again(prop_cells(prop))
+
+## Arrival is visual only. Leave the switch, loot, passage and saved state alone.
+func show_prop_state(index: int, state: String) -> void:
+	var prop: Dictionary = _map_data.props[index]
 	var sprite: Sprite2D = _placed_props[index].sprite
 	var folder := _asset_root.path_join(str(prop.name))
-	if _read(folder.path_join("prop.json")).get("states", {}).has(change.to):
-		var picture := _texture(folder.path_join("states/%s.png" % change.to))
+	if _read(folder.path_join("prop.json")).get("states", {}).has(state):
+		var picture := _texture(folder.path_join("states/%s.png" % state))
 		if picture != null:
 			sprite.texture = picture
 			var shade := sprite.get_node_or_null("FootShadow") as Sprite2D
@@ -613,13 +625,6 @@ func change_prop(index: int) -> void:
 				shade.visible = not pictures.is_empty()
 				if shade.visible:
 					_put_foot_shadow(sprite, shade, pictures, _placed_props[index].spot)
-	var pass_name: Variant = change.get("pass", "walk" if change.to == "broken" else null)
-	if pass_name == null:
-		return
-	_map_data = _map_data.duplicate()
-	_map_data.props = _map_data.props.duplicate()
-	_map_data.props[index] = prop.merged({"pass": pass_name}, true)
-	_pass_again(prop_cells(prop))
 
 ## Works the passage of these cells out again as the map maker did (tools/map/map_geometry.py pass_rows), and with it
 ## the collision, the ledges and the cliffs.

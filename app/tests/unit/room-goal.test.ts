@@ -24,6 +24,11 @@ const pictures = {
 
 describe('what map.json may hold', () => {
   it.each<[string, unknown, boolean]>([
+    ['reach only', { ...goal, item: null, count: 0, prop: 0, state: 'flipped', hide: true, effect: 'star' }, true],
+    ['no item but a count', { ...goal, item: null }, false],
+    ['nothing to collect but a sound', { ...goal, item: null, count: 0, collectedSound: { sound: 'ok', volume: 80 } }, false],
+    ['state without a prop', { ...goal, state: 'open' }, false],
+    ['unsafe effect', { ...goal, effect: '../x' }, false],
     ['the least', goal, true], ['a prop and a sound', { ...goal, prop: 0, sound: 'sound-2' }, true],
     ['a sound for the last one', { ...goal, collectedSound: { sound: 'all-in', volume: 0 } }, true],
     ['a sound for the last one without a volume', { ...goal, collectedSound: { sound: 'all-in' } }, false],
@@ -40,6 +45,10 @@ describe('what map.json may hold', () => {
     const read = (extra: object) => readMapOutput({ ...room(), pass, ground: { file: 'map-ground.png', size: [320, 192] }, ...extra },
       { size: [20, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' })
     expect(read({})).not.toBeNull()
+    const exit = { id: 'out', cell: [11, 9], end: true, markerEffect: 'glow', arrival: { effect: 'star', hide: true } }
+    expect(read({ exits: [exit] })).toMatchObject({ exits: [exit] })
+    expect(read({ exits: [{ ...exit, markerEffect: '../x' }] })).toBeNull()
+    expect(read({ exits: [{ ...exit, arrival: { hide: 'true' } }] })).toBeNull()
     expect(read({ goal, items: [{ ...gear(40, 0), pickup: false, still: true }] })).toMatchObject({ goal, items: [{ pickup: false, still: true }] })
     expect(read({ goal: { ...goal, count: 0 } })).toBeNull()
     expect(read({ items: [{ ...gear(40, 0), pickup: true }] })).toBeNull()
@@ -49,6 +58,7 @@ describe('what map.json may hold', () => {
   it('leaves a room without a goal as it was', () => {
     expect(roomSceneLayout(room())).not.toContain('goal')
     expect(roomSceneLayout(room({ goal }))).toContain('"goal"')
+    expect([...roomItemNames({ goal: { ...goal, item: null, count: 0 } })]).toEqual([])
     expect([...roomItemNames({ goal })]).toEqual(['gear'])
   })
 })
