@@ -2716,6 +2716,9 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 		if faces.has("box"):
 			corner.blit_rect(corner, Rect2i(1, 0, 1, tile_size), Vector2i.ZERO)
 			corner.blit_rect(corner, Rect2i(tile_size - 2, 0, 1, tile_size), Vector2i(tile_size - 1, 0))
+			# The bright left face includes the middle column. Start the right face one pixel later.
+			var mid := tile_size / 2
+			corner.blit_rect(corner, Rect2i(mid + 1, 0, 1, tile_size), Vector2i(mid, 0))
 	var rims := _height_rims(data)
 	for y in size.y:
 		for x in size.x:

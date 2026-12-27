@@ -71,7 +71,9 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
             continue
           }
           const f = surface.span[0] + u * (surface.span[1] - surface.span[0])
-          const sx = Math.min(t - 1 - inset, Math.max(inset, Math.floor(surface.kind === 'south' ? f * t / 2 : t - f * t / 2)))
+          // In a box corner the bright left face includes column t/2.
+          const column = Math.floor(surface.kind === 'south' ? f * t / 2 : t - f * t / 2)
+          const sx = box && column === t / 2 ? column + 1 : Math.min(t - 1 - inset, Math.max(inset, column))
           const sy = (box ? Math.floor(t / 4) : 0) + Math.floor(t / 4 + f * t / 4 + p[1] - (ay + u * (by - ay)) + map.heightStep + surface.low)
           if (!corner) image.data.set(dark, i)
           else if (sy >= 0 && sy < corner.height) {

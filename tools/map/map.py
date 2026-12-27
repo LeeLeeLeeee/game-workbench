@@ -700,7 +700,7 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
         stats = top_wall_pieces(walls, top_room(walls, exits), sets)
         pieces = stats["pieces"]
     if boxes:
-        box_stats = top_wall_pieces(walls, top_room(walls, exits), boxes)
+        box_stats = top_wall_pieces(walls, top_room(walls, exits), boxes, quarter=True)
         stats.update({key: box_stats[key] for key in ("unfit", "unclosed")})
         pieces = [[box_stats["pieces"][y][x] if wall in boxes else pieces[y][x] for x, wall in enumerate(row)]
                   for y, row in enumerate(walls)]
@@ -1374,6 +1374,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                     corner = wall_set["atlas"].crop((8 * w, w // 4, 9 * w, w // 4 + h))
                     corner.paste(corner.crop((1, 0, 2, h)), (0, 0))
                     corner.paste(corner.crop((w - 2, 0, w - 1, h)), (w - 1, 0))
+                    # The bright left face includes the middle column. Start the right face one pixel later.
+                    mid = w // 2
+                    corner.paste(corner.crop((mid + 1, 0, mid + 2, h)), (mid, 0))
                 else:
                     x, y = wall_set["regions"][wall_set["masks"][65]]
                     corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))

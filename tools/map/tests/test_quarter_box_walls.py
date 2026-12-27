@@ -138,6 +138,17 @@ def test_stage_05_matches_quarter_box_table(map_dir, tmp_path, case):
         assert read(map_dir / "map.json") == output
 
 
+def test_05_continues_straight_quarter_box_partitions_at_both_ends(map_dir, tmp_path):
+    register_walls(tmp_path)
+    rectangle(map_dir)
+    walls = [(NAME, 2, 1, 2, 5), (NAME, 4, 5, 6, 5)]
+    assert map_tool.run(map_dir, no_props=True, walls=walls) == 0
+    for file in ("05-map/placement.json", "map.json"):
+        pieces = read(map_dir / file)["wallPieces"]
+        assert [row[2] for row in pieces[1:6]] == [2] * 5
+        assert pieces[5][4:7] == [0] * 3
+
+
 def test_door_at_front_wall_join_uses_high_and_falls_back_within_its_set():
     rows = next(case["rows"] for case in FIXTURE["cases"] if case["name"] == "diagonal")
     walls = [[NAME if cell == "#" else None for cell in row] for row in rows]

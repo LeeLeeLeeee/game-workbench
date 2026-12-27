@@ -143,7 +143,22 @@ def box_choice(mask):
     return BOX["diagonal"][str(bit)], False
 
 
-def top_wall_pieces(walls, room, sets):
+def partition_end(room, cell, name):
+    """A free end continues the straight quarter wall, not a corner or a door."""
+    blocked = [side for side in SIDES if neighbor(cell, side) not in room.open]
+    if len(blocked) != 1:
+        return None
+    other = neighbor(cell, blocked[0])
+    if room.walls.get(other) != name:
+        return None
+    horizontal = blocked[0] in (E, W)
+    sides = (N, S) if horizontal else (E, W)
+    if all(neighbor(other, side) in room.open for side in sides):
+        return "top" if horizontal else "left"
+    return None
+
+
+def top_wall_pieces(walls, room, sets, *, quarter=False):
     result = {"pieces": [[-1] * len(row) for row in walls], "substituted": 0, "unfit": [], "unclosed": []}
     for cell, name in room.walls.items():
         x, y = cell
@@ -155,6 +170,8 @@ def top_wall_pieces(walls, room, sets):
             role, fit = box_choice(floor)
             if role is None:
                 continue
+            if quarter and (not fit or not closed):
+                role = partition_end(room, cell, name) or role
             result["pieces"][y][x] = FRONT["pieces"].index(role)
             if not closed:
                 result["unclosed"].append([x, y])

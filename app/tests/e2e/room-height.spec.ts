@@ -235,7 +235,9 @@ async function captureRaised(cell: [number, number], preview: string[] = [], { l
         version: 3, view: 'quarter', shape: 'box', tileSize: 32, variants: { count: 1, pick: 'cell-sum' }
       }))
       const atlas = new PNG({ width: 384, height: 128 })
-      for (let y = 16; y < 40; y++) for (let x = 1; x < 31; x++) atlas.data.set(FACE, 4 * (y * atlas.width + 8 * 32 + x))
+      for (let y = 16; y < 40; y++) for (let x = 1; x < 31; x++) {
+        atlas.data.set(x === 16 ? [210, 170, 140, 255] : FACE, 4 * (y * atlas.width + 8 * 32 + x))
+      }
       writeFileSync(join(faces, 'walls.png'), PNG.sync.write(atlas))
     } else if (!temporary) {
       mkdirSync(faces, { recursive: true })
@@ -306,6 +308,7 @@ for (const box of [true, false]) test(`a ${box ? 'box wall' : 'temporary solid'}
   const front = await captureRaised([3, 4], ['silhouettes = false'], options)
   const color = box ? FACE : [38, 38, 38, 255]
   expect(at(behind, 140, 46)).toEqual(color)
+  expect(at(behind, 128, 50)).toEqual(color) // right face begins beyond the bright middle column
   expect(at(behind, 112, 46)).toEqual(color) // outermost column, next to the transparent gutter
   expect(at(behind, 140, 36)).toEqual(HERO)
   expect(at(front, 116, 50)).toEqual(HERO)

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, unprojectHeight, unreachableWalkCells } from '../../src/shared/maker/heightGeometry'
+import { roomHeightImages } from '../../src/shared/maker/heightImage'
 import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
 import type { Point } from '../../src/shared/maker/projection'
 import { emptyRoom, roomFrame, roomPreview, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
@@ -121,6 +122,23 @@ describe('shared height fixtures', () => {
       expect(grid.canMove(a, b), from.join()).toBe(open)
       expect(grid.canMove(b, a), to.join()).toBe(open)
     }
+  })
+
+  it('keeps the bright middle column of a box corner off the right face of a raised tile', () => {
+    const t = map.tileSize, ground = roomImage(...map.ground.size)
+    const corner = roomImage(t, 2 * t)
+    for (let y = 0; y < corner.height; y++) for (let x = 0; x < t; x++) {
+      corner.data.set([x, 0, 0, 255], (y * t + x) * 4)
+    }
+    const set = { height: 48, lowHeight: 4, box: { variants: [] }, high: { 8: corner }, low: {}, masks: {}, fallback: 0 }
+    const { sprites } = roomHeightImages(ground, map, { [map.heightFaces]: set })
+    const columns = new Set<number>()
+    for (const { image } of sprites) {
+      for (let i = 0; i < image.data.length; i += 4) columns.add(image.data[i])
+    }
+    expect(columns.has(t / 2 - 1)).toBe(true)
+    expect(columns.has(t / 2 + 1)).toBe(true)
+    expect(columns.has(t / 2)).toBe(false)
   })
 
   it.each([['map.json', map32], ['map-18.json', map18]] as const)('matches Python preview pixels for %s', (file, fixture) => {
