@@ -2,10 +2,15 @@ extends "ground_ink.gd"
 ## Static floor guide. Redraw only when the room changes, independently of the player's thread.
 
 var ink: Color
-var thickness: int
+var thickness: int:
+	set(value):
+		thickness = value
+		_strokes.clear()
 ## The cells to stand on, and per cell and neighbour whether the way is open: asked many times for one drawing.
 var _stands: Dictionary[Vector2i, bool] = {}
 var _ways: Dictionary[Vector4i, bool] = {}
+## The strokes on raised floors by their run's two cells: a door changes few of them.
+var _strokes: Dictionary[Vector4i, Stroke] = {}
 
 func setup(room: MapLoader, style: Dictionary) -> void:
 	ground = room
@@ -117,6 +122,10 @@ func runs(d: Vector2i, tips := {}, stepped := {}) -> Array:
 		used[at] = true
 	return result
 
+func _exit_tree() -> void:
+	_strokes.clear()
+	super()
+
 func _draw() -> void:
 	super()
 	read_room()
@@ -124,15 +133,19 @@ func _draw() -> void:
 	var directions := [Vector2i.RIGHT] if ground.view == "side" else [Vector2i.ONE, Vector2i(-1, 1), Vector2i.RIGHT, Vector2i.DOWN]
 	var tips := {}
 	var stepped := {}
+	var strokes: Dictionary[Vector4i, Stroke] = {}
 	for d in directions:
 		for run in runs(d, tips, stepped):
 			var a := ground.cell_center(run[0])
 			var b := ground.cell_center(run[1])
 			if _raised():
-				_floor_line(a, b, thickness, true).paint(ink)
+				var key := Vector4i(run[0].x, run[0].y, run[1].x, run[1].y)
+				strokes[key] = _strokes[key] if _strokes.has(key) else _floor_line(a, b, thickness, true)
+				strokes[key].paint(ink)
 				continue
 			var axis := a.direction_to(b)
 			for t in range(2, ceili(a.distance_to(b)), 8):
 				var start := a + axis * t
 				var end := start.move_toward(b, 4.0)
 				RenderingServer.canvas_item_add_line(get_canvas_item(), start.round() + offset, end.round() + offset, ink, thickness)
+	_strokes = strokes
