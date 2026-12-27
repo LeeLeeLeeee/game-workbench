@@ -247,3 +247,27 @@ it('W171 H4: a fallen enemy leaves its items once, where the hero can get to the
     chances: [0, expect.closeTo(300, -2), 1000]
   })
 })
+
+it('W281: a blocked fire revives beside it, with safe starts, entrances and hazard returns', () => {
+  for (const view of ['side', 'top-down', 'quarter', 'raised']) {
+    const quarter = view === 'quarter' || view === 'raised'
+    const foot = (x: number) => quarter ? [(x + 2) * 16, (x + 9) * 8] : [16 * x + 8, view === 'side' ? 144 : 136]
+    const pass = Array<string>(10).fill('.'.repeat(20))
+    pass[8] = '.!#.....#...........'
+    if (view === 'side') pass[9] = '#'.repeat(20)
+    const name = 'fire-' + view
+    room(name, {
+      view: quarter ? 'quarter' : view, pass, rest: foot(8), exits: [{ id: 'gate', cell: [0, 8] }],
+      actors: [{ asset: 'hero', at: foot(2), tag: 'player', scale: 1, order: 0 }],
+      ...(quarter && { tileSize: 32, ground: { file: 'map-ground.png', size: [480, 240] } }),
+      ...(view === 'raised' && { version: 3, heights: Array<string>(10).fill('00000000111111111111'), stairs: [], heightStep: 8, heightFaces: 'none' })
+    })
+    if (quarter) png(name + '/map-ground.png', 480, 240)
+  }
+  const result = run('fire')
+  for (const view of ['side', 'top-down', 'quarter', 'raised']) {
+    expect.soft(result[view], view).toEqual({
+      start: true, gate: true, back: true, cell: [9, 8], level: view === 'raised' ? 8 : 0, intact: true, previous: true
+    })
+  }
+})

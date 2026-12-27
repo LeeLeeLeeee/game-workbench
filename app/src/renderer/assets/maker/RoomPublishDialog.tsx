@@ -10,9 +10,10 @@ import { roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
 import type { RoomPublish } from './useRoomPublish'
 
 /** What goes into the game and what changes there, asked before 게임에 넣기. */
-export function RoomPublishDialog({ game, gameId, name, title, room, map, disabled, needsPassCheck, footingWarning, heightProblem, hasCodeHandoff, compatibilityLine }: {
+export function RoomPublishDialog({ game, gameId, name, title, room, map, disabled, needsPassCheck, footingWarning, fireWarning, heightProblem, hasCodeHandoff, compatibilityLine }: {
   game: RoomPublish; gameId: string; name: string; title: string; room: RoomSnapshot; map: RoomPlacement
   disabled: boolean; needsPassCheck: boolean; footingWarning: string
+  fireWarning: React.ReactNode
   /** Why the game cannot read this room's heights. */
   heightProblem: string | undefined
   hasCodeHandoff: boolean; compatibilityLine: string | undefined
@@ -72,6 +73,7 @@ export function RoomPublishDialog({ game, gameId, name, title, room, map, disabl
           <dd>확인 전</dd></>}
       </dl>
       {registered && room.ownCode && map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!room.resizeHistoryProblem} /> : null}
+      {fireWarning}
       {footingWarning && <p className="caption room-publish-warning" id={passId}>{footingWarning}</p>}
       {hasCodeHandoff && <div className="room-publish-handoff" id={compatibilityId}>
         {compatibilityLine && <p className="caption">{compatibilityLine}</p>}

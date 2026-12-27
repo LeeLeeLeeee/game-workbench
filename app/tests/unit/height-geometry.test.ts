@@ -28,10 +28,11 @@ describe('shared height fixtures', () => {
     { cell: [0, 3] as Point, inner: [1, 3] as Point, blocked: undefined },
     { cell: [3, 0] as Point, inner: [3, 1] as Point, blocked: undefined },
     { cell: [0, 3] as Point, inner: [0, 4] as Point, blocked: [1, 3] },
-  ])('uses the arrival cell $inner from exit $cell even when another neighbor is level', ({ cell, inner, blocked }) => {
+    { cell: [0, 3] as Point, inner: [0, 4] as Point, blocked: [1, 3], hazard: true },
+  ])('uses the arrival cell $inner from exit $cell even when another neighbor is level', ({ cell, inner, blocked, hazard }) => {
     const size: Point = [8, 8]
     const pass = Array.from({ length: 8 }, (_, y) =>
-      Array.from({ length: 8 }, (_, x) => blocked?.[0] === x && blocked[1] === y ? '#' : '.').join(''))
+      Array.from({ length: 8 }, (_, x) => blocked?.[0] === x && blocked[1] === y ? (hazard ? '!' : '#') : '.').join(''))
     const heights = Array.from({ length: 8 }, (_, y) =>
       Array.from({ length: 8 }, (_, x) => inner[0] === x && inner[1] === y ? '1' : '0').join(''))
     const room = { ...map, size, pass, heights, stairs: [], exits: [{ id: 'gate', cell }] }

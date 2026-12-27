@@ -1,5 +1,5 @@
 import { goalPropIndex } from '../../../shared/maker/roomGoal'
-import { mapTerrainName, writeMapOutput } from '../../../shared/maker/map'
+import { mapCellAt, mapTerrainName, writeMapOutput } from '../../../shared/maker/map'
 import { heightGrid, roomCellReach, type roomExitHeightBlocks } from '../../../shared/maker/heightGeometry'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
@@ -20,6 +20,29 @@ export function roomReach(map: RoomPlacement, passage: Passage) {
   const message = !sources.length ? '주인공 시작과 출입구 없음'
     : warning || `${start}에서 모든 칸에 갈 수 있음`
   return { cells, warning, message, start }
+}
+
+/** A fire can be painted over after it was placed. Side rooms measure at the soles, above the floor. */
+export function blockedCampfire(map: RoomPlacement, reach: ReturnType<typeof roomReach>) {
+  if (!map.rest) return null
+  const [px, py] = map.rest
+  const side = map.view === 'side'
+  const cell = mapCellAt(map, px, py - (side ? 0.001 : 0))
+  if (!cell) return null
+  const [x, y] = cell
+  const open = (u: number, v: number) => map.pass[v]?.[u] === '.' &&
+    !map.exits.some(exit => exit.opens && exit.cell[0] === u && exit.cell[1] === v) &&
+    (!side || ['#', '='].includes(map.pass[v + 1]?.[u] ?? ''))
+  // A side character spans half a cell. An off-centre fire can put a shoulder in a wall.
+  const clear = !side || [px / map.tileSize - 0.25, px / map.tileSize + 0.25 - 0.0001]
+    .every(u => ['.', '='].includes(map.pass[y]?.[Math.floor(u)] ?? ''))
+  if (clear && open(x, y)) return null
+  const near = [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, 1], [1, 1], [-1, -1], [1, -1]]
+    .map(([dx, dy]): Point => [x + dx, y + dy])
+    .find(([u, v]) => open(u, v) && !reach?.cells.some(([a, b]) => a === u && b === v))
+  const gap = side && !['#', '='].includes(map.pass[y + 1]?.[x] ?? '')
+  const reason = map.pass[y][x] === '!' ? '위험' : gap && map.pass[y][x] === '.' ? '발밑 확인' : '막힘'
+  return { cell, near, reason }
 }
 
 export function blockedGoal(map: RoomPlacement, reach: ReturnType<typeof roomReach>, footprints: Readonly<Record<string, Point>>) {
