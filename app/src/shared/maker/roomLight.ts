@@ -234,7 +234,7 @@ export function cropRoomPicture(image: RoomImage, crop: MapPicture['crop']): Roo
 }
 
 /** Average the covered source pixels in premultiplied RGBA, including the fractional outer edge. */
-function previewPicture(source: RoomImage, resolution: number, box: { x: number; y: number; width: number; height: number }, repeat = false): RoomImage {
+export function previewPicture(source: RoomImage, resolution: number, box: { x: number; y: number; width: number; height: number }, repeat = false): RoomImage {
   const image = roomImage(box.width, box.height)
   for (let y = 0; y < box.height; y++) {
     const top = (box.y + y) * resolution, bottom = Math.min(source.height, top + resolution)
