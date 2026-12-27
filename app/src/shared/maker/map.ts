@@ -210,7 +210,7 @@ export interface MapV2 extends MapLayout {
    * `talk`, not for the hero, enemies and bosses: what this character says.
    * `end`, only for an enemy or a boss: the game is won when this one falls.
    */
-  actors: { noFootShadow?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
+  actors: { noFootShadow?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; lunge?: { warnMs: number; cells: number }; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
   /** `pickup` false: a decoration, walked past and not counted. `still`: its picture without its own cuts. */
   effects?: RoomEffect[]
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
@@ -535,6 +535,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
     (a.noFootShadow === undefined || a.noFootShadow === true) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
+    (a.lunge === undefined || (isRecord(a.lunge) && integer(a.lunge.warnMs) && a.lunge.warnMs >= 100 && a.lunge.warnMs <= 3000 &&
+      integer(a.lunge.cells) && a.lunge.cells >= 1 && a.lunge.cells <= 12)) &&
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&
     (a.talk === undefined || (canTalk(a.tag) && talk(a.talk))) && (a.end === undefined || a.end === true)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false

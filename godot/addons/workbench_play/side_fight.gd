@@ -3,6 +3,7 @@ extends Node2D
 ## room_preview.gd makes one after placing the characters and calls start(). The combat itself is workbench_play.gd,
 ## one node per attacker skill, as README.md 「공격 시작과 피격 처리」 shows.
 
+const RoomPlay = preload("workbench_play.gd")
 const PLAY := "res://addons/workbench_play/workbench_play.gd"
 const Assets = preload("assets.gd")
 const SideBody = preload("side_body.gd")
@@ -204,6 +205,10 @@ func _take_up() -> void:
 
 ## An enemy's skills: the usual ones unless the person set its attacks, and every one a list of theirs names.
 func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Array[Dictionary]:
+	if enemy.mark.has("lunge"):
+		enemy.usual = []
+		enemy.settings = enemy.settings.merged({"touch": false}, true)
+		return _lunge_attack(enemy)
 	var settings: Dictionary = enemy.settings
 	var attacks: Array[Dictionary] = []
 	if not settings.has("attacks"):
@@ -222,6 +227,42 @@ func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Arra
 	for attack in attacks:
 		attack.play.combat.erase("aim") # The mouse is the player's: an enemy aims at the hero as before.
 	return attacks
+
+## A room-local dash uses the same cast, warning, hit and near-miss checks as a character skill.
+func _lunge_attack(enemy: Dictionary) -> Array[Dictionary]:
+	var side: bool = room.view == "side"
+	var half := minf(room.tile_size * 0.4, enemy.anchor_width * enemy.mark.get("scale", 1.0) * 0.5)
+	var height: float = enemy.height if side else half * 2
+	var box := {"x": -half, "y": -height if side else -half, "width": half * 2, "height": height}
+	var dash_ms := 160
+	var skill := {"id": "@lunge", "version": 2, "motion": "lunge", "damage": 1, "cooldownMs": 0, "activeStart": 0, "activeEnd": 0,
+		"hitboxes": [{"id": "body", "from": 0, "to": 0, "group": 1, "box": box}],
+		"staging": {"hitstop": 0, "knockback": 0, "flash": 0, "shake": 0, "shakeMs": 0, "screenFlash": 0},
+		"combat": {"delivery": {"kind": "dash"}, "warn": {"fromMs": -int(enemy.mark.lunge.warnMs), "toMs": 0},
+			"dashMs": dash_ms, "dashDistance": 0, "recoveryMs": 550, "knockMs": 0, "knockEase": "out",
+			"knockDirection": "away", "reaction": "hit", "stunMs": 0, "hitstopTarget": "both", "flashStrength": 0}}
+	var play := RoomPlay.new()
+	add_child(play)
+	if side:
+		play.terrain_mask = 0
+	else:
+		play.z_index = -1
+	var options := _play_options(enemy, "side" if side else "top")
+	options.erase("attackPose")
+	options.erase("attackBoxY")
+	if not play.configure_data(enemy.node, skill, {"motions": {"lunge": {"durations": [dash_ms]}}}, options):
+		play.queue_free()
+		return []
+	_hold_status(play, enemy)
+	return [{"id": skill.id, "play": play, "thrown": false}]
+
+func _try_lunge(enemy: Dictionary, cells: float, distance: float) -> bool:
+	if not enemy.mark.has("lunge") or cells > enemy.mark.lunge.cells or enemy.plays.is_empty():
+		return false
+	var play: Node2D = enemy.plays[0].play
+	play.combat.dashDistance = distance
+	_strike(enemy, play)
+	return true
 
 ## What the attacks a person set do now: "" when none are set, so the enemy thinks as usual, "away" when the hero is out
 ## of its notice, "near" when it has to come nearer, "strike" when it struck.
@@ -322,8 +363,8 @@ func _fighters(data: Dictionary, actors: Array) -> Array:
 		_contact_only = true
 		var assets: Dictionary = data.get("actorAssets", {})
 		actors = actors.filter(func(actor: Dictionary) -> bool:
-			return actor.mark.get("tag") == "player" or assets.get(actor.mark.asset, {}).has("standin"))
-		if not actors.any(func(actor: Dictionary) -> bool: return assets.get(actor.mark.asset, {}).has("standin")):
+			return actor.mark.get("tag") == "player" or actor.mark.has("lunge") or assets.get(actor.mark.asset, {}).has("standin"))
+		if not actors.any(func(actor: Dictionary) -> bool: return actor.mark.has("lunge") or assets.get(actor.mark.asset, {}).has("standin")):
 			problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
 			return []
 	return actors.map(func(actor: Dictionary) -> Dictionary: return _fighter(actor, data))
@@ -374,7 +415,7 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.roused_until = 0.0
 	enemy.pictures_node = _enemy_motion(enemy)
 	enemy.plays = []
-	enemy.fly = enemy.settings.get("fly", false)
+	enemy.fly = enemy.settings.get("fly", false) and not enemy.mark.has("lunge")
 	# Enemies stand on the floor and fall like the hero; _walk moves them left and right.
 	enemy.body = SideBody.new()
 	enemy.body.player_input = false
@@ -969,8 +1010,10 @@ func _think(enemy: Dictionary, delta: float) -> void:
 	var distance := absf(to.x)
 	var tile: float = room.tile_size
 	var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
-	if enemy.has("standin"):
+	if enemy.has("standin") or enemy.mark.has("lunge"):
 		_face(enemy, toward < 0)
+		if absf(to.y) <= SAME_HEIGHT_TILES * tile and _try_lunge(enemy, distance / tile, distance):
+			return
 		_walk(enemy, toward * minf(distance, enemy.stats.speed * delta))
 		return
 	var same_height := absf(to.y) <= SAME_HEIGHT_TILES * tile

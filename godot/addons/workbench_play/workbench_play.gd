@@ -95,13 +95,14 @@ func _item_damage(path: Variant) -> Dictionary:
 	return {"add":add,"multiply":multiply}
 
 func configure(attacker: Node2D, skill_path: String, character_asset: String, options := {}) -> bool:
-	var data := Assets.read(skill_path)
+	return configure_data(attacker, Assets.read(skill_path), Assets.read(character_asset), options, skill_path)
+
+func configure_data(attacker: Node2D, data: Dictionary, actor: Dictionary, options: Dictionary, skill_path := "") -> bool:
 	var definition: Dictionary = data.get("combat", {})
 	var method: Dictionary = definition.get("delivery", {})
 	if data.get("version") != 2 or not method.get("kind", "") in ["melee", "dash", "projectile", "area"]:
 		push_error("Workbench Play에는 공격 방식이 지정된 v2 skill.json이 필요합니다.")
 		return false
-	var actor := Assets.read(character_asset)
 	var motion := Assets.motion(actor, data.get("motion", ""), options.get("fps", 10.0))
 	var active_start := int(data.get("activeStart", -1))
 	var active_end := int(data.get("activeEnd", -1))
