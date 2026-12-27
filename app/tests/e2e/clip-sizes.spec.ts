@@ -250,5 +250,6 @@ test('aixel import: the screen fits the window; the role words stay on one line'
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${w} 창 가로 넘침`).toBeLessThanOrEqual(0)
     expect(await outside(page, '.ai-screen button'), `${w}`).toEqual([])
     expect(await wrapped(page, '.ai-roles'), `${w}`).toEqual([])
+    expect(await page.locator('.ai-roles').evaluateAll((rows) => rows.filter((row) => row.scrollWidth > row.clientWidth).length), `${w} 역할 버튼 넘침`).toBe(0)
   }
 })

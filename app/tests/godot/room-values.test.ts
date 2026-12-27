@@ -194,14 +194,14 @@ it('W159 J3: talks beside a character while the game stands still, and the press
   room('talk-side', { view: 'side', ...extra })
   room('talk-top-down', { view: 'top-down', pass: Array<string>(10).fill('.'.repeat(20)), ...extra })
   const plain = run('talk')
-  // W209: only a pixel font hides the lines that would reach under the box.
+  // W247: the control hints are hidden during a talk with any font, and come back after it.
   installFont(root, join(__dirname, '../../resources/fonts'), 'neodgm')
   write('workbench-screen.json', JSON.stringify({ version: 1, font: { id: 'neodgm' } }))
   const dots = run('talk')
   rmSync(join(root, 'workbench-screen.json'))
-  for (const [seen, during] of [[plain, 1], [dots, 0]] as const) for (const view of ['side', 'top-down']) {
-    expect.soft(seen[view], `${view} ${during}`).toEqual({
-      hints: [during, 1],
+  for (const [font, seen] of [['plain', plain], ['dots', dots]] as const) for (const view of ['side', 'top-down']) {
+    expect.soft(seen[view], `${view} ${font}`).toEqual({
+      hints: [0, 1],
       far: { line: '', swung: true }, first: '안녕하세요.', stopped: true, stood: true, clear: true, face: true, pages: true, last: '조심하세요.',
       held: { line: '', paused: true }, after: { paused: false, chest: false, swung: false }, again: '안녕하세요.', left: false
     })
