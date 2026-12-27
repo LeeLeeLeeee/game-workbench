@@ -24,7 +24,11 @@ export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'pr
     return () => { live = false }
   }, [gameId, shown])
   return [
-    ...backgrounds.map(({ assetId, name, sheet }) => ({ key: assetId, name, from: { background: assetId }, sheet })),
+    ...backgrounds.map(({ assetId, name, sheet, exportVersion }) => {
+      const placed = map.pictures?.find(row => row.background?.assetId === assetId)?.background
+      const newer = placed && exportVersion && placed.exportVersion < exportVersion
+      return { key: assetId, name: newer ? name + ' · 새 판으로 바꾸기' : name, from: { background: assetId }, sheet }
+    }),
     ...Object.entries(room.props).filter(([, prop]) => prop.folder && prop.layers).sort(([a], [b]) => a.localeCompare(b))
       .map(([name, prop]) => ({ key: `prop:${name}`, name: prop.displayName || name, from: { prop: name }, prop: name })),
     { key: 'concept', name: '디자인 그림 전체', from: 'concept' },

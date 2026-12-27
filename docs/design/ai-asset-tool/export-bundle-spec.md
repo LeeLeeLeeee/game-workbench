@@ -268,7 +268,7 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 
 ## v2 배경 (W157, W159)
 
-`kind`는 `background`입니다. 묶음에는 두 파일을 넣습니다.
+`kind`는 `background`입니다. 묶음에는 다음 두 파일이 필요합니다.
 
 | 파일 | 내용 |
 | --- | --- |
@@ -276,6 +276,8 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 | `background.png` | 확정한 그림을 원래 크기로 합친 RGBA 한 장. 한 변은 1–4096px입니다. |
 
 `export.json.motions`와 리그 요약은 비우고, `profile`은 다른 종류처럼 적거나 `null`로 둡니다. Workbench는 두 파일의 SHA-256, 종류와 버전, PNG 크기를 확인합니다.
+
+겹을 나눈 배경은 `asset.json`에 `layers`를 뒤에서 앞으로 적습니다. 각 항목은 겹 식별자 `id`, 이름 `name`, 파일 `file`(`layer-<id>.png`), 파일의 `sha256`, 빠르기 `speed`를 갖습니다. 옆으로 이어지는 겹에는 `"repeat": "x"`를, 주인공 앞에 올 마지막 겹에는 `"front": true`를 더합니다. 모든 겹은 `background.png`와 크기가 같습니다. 옛 앱이 읽는 `background.png`에는 뒤 겹만 합칩니다. `export.json.files`에는 위 두 파일의 해시만 적습니다. 겹을 읽는 앱은 `asset.json`을 확인한 뒤 각 겹의 해시도 검사합니다.
 
 배경은 게임 에셋으로 설치하지 않습니다. 방에 놓을 때 확인한 PNG를 그 방의 `pictures/`에 그대로 복사하고, 옆으로 이을지, 어디를 잘라 쓸지는 방의 `map.json`에 적습니다. 그래서 「aixel에서 가져오기」 목록과 새 묶음 수에는 배경이 나오지 않습니다. aixel에서 배경을 다시 보내도 이미 방에 놓은 그림은 바뀌지 않습니다.
 

@@ -12,8 +12,9 @@ const startRoomNotice = '게임 시작 방으로 정함 · Godot ▶와 내보�
  * The room's saved versions, trying it in Godot, putting it into the game and the game's start room.
  * `adoptRoom` takes the room as it was put in into the editor; `mustAsk` says whether something needs reading before 게임에 넣기.
  */
-export function useRoomPublish({ gameId, name, initial, map, pictureSources, addon, save, settled, setNotice, setHeightNotice, mustAsk, adoptRoom, reopenFailed, onReload }: {
+export function useRoomPublish({ historyPictures, gameId, name, initial, map, pictureSources, addon, save, settled, setNotice, setHeightNotice, mustAsk, adoptRoom, reopenFailed, onReload }: {
   gameId: string; name: string; initial: RoomSnapshot; map: RoomPlacement
+  historyPictures: () => string[]
   pictureSources: Readonly<Record<string, RoomPictureImage>>
   addon: ReturnType<typeof usePlayAddon>[0]
   save: RefObject<RoomSaveQueue>
@@ -199,7 +200,7 @@ export function useRoomPublish({ gameId, name, initial, map, pictureSources, add
     setPublishing(true)
     setNotice('')
     try {
-      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval, afterAddonUpdate, version)
+      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval, afterAddonUpdate, version, historyPictures())
       if (!result.ok) {
         if (result.revision) save.current.revision = result.revision
         setRegistrationReview(result)

@@ -402,9 +402,20 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     else if (terrain[y][x] === placement.terrain[y][x]) details.set(key, entry)
     recovered.add(id)
   }
-  const pictures = new Map((current.pictures ?? []).map((picture) => [picture.id, picture]))
-  const draftPictures = new Map((placement.pictures ?? []).map((picture) => [picture.id, picture]))
-  const basePictures = new Map((base.pictures ?? []).map((picture) => [picture.id, picture]))
+  function pictureGroups(room: RoomPlacement) {
+    const groups = new Map<string, MapPicture[]>()
+    for (const picture of room.pictures ?? []) {
+      const key = picture.background ? 'background:' + picture.background.assetId : picture.id
+      const rows = groups.get(key) ?? []
+      rows.push(picture)
+      groups.set(key, rows)
+    }
+    return groups
+  }
+  const pictures = pictureGroups(current)
+  const currentOrder = [...pictures.keys()]
+  const draftPictures = pictureGroups(placement)
+  const basePictures = pictureGroups(base)
   const describePicture = (picture: MapPicture | undefined) => picture
     ? `${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}${picture.lit === undefined ? '' : picture.lit ? ' · 빛 받기' : ' · 빛 안 받기'}${picture.repeat ? ' · 옆으로 이어 그리기' : ''}${picture.crop ? ` · 자르기 (${picture.crop.join(', ')})` : ''}${picture.prop ? ` · 흐르는 그림 ${picture.prop}` : ''}`
     : '그림 없음'
@@ -413,10 +424,31 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     const mine = draftPictures.get(id)
     const saved = pictures.get(id)
     if (equal(before, mine) || equal(saved, mine)) continue
-    if (!apply({ kind: 'placement', id: `picture:${id}`, name: `방 그림 · ${id}`, saved: describePicture(saved), mine: describePicture(mine) },
+    if (!apply({ kind: 'placement', id: `picture:${id}`, name: `방 그림 · ${id}`, saved: saved?.map(describePicture).join(' / ') ?? '그림 없음',
+      mine: mine?.map(describePicture).join(' / ') ?? '그림 없음' },
       !equal(before, saved))) continue
     if (mine) pictures.set(id, mine)
     else pictures.delete(id)
+  }
+
+  // Apply a deliberate reorder of surviving groups, otherwise keep the order on disk.
+  const savedOrder = currentOrder.filter(id => pictures.has(id))
+  const draftOrder = [...draftPictures.keys()].filter(id => pictures.has(id))
+  const shared = (id: string) => basePictures.has(id) && savedOrder.includes(id) && draftPictures.has(id)
+  const moved = draftOrder.filter(shared)
+  const reordered = !equal(moved, [...basePictures.keys()].filter(shared))
+  let cursor = 0
+  const pictureOrder = savedOrder.map(id => reordered && shared(id) ? moved[cursor++] : id)
+  // A new background starts behind even concurrently added pictures when its anchor disappeared.
+  let nextIndex = pictureOrder.length
+  for (const id of [...draftOrder].reverse()) {
+    const at = pictureOrder.indexOf(id)
+    if (at >= 0) {
+      nextIndex = at
+      continue
+    }
+    if (id.startsWith('background:') && !draftOrder.slice(0, draftOrder.indexOf(id)).some(key => savedOrder.includes(key))) nextIndex = 0
+    pictureOrder.splice(nextIndex, 0, id)
   }
 
   const wallSets = new Map(reapply(base.wallSets, placement.wallSets, current.wallSets, ({ name }) => name)
@@ -435,7 +467,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   }
   if (doodle) next.doodleApplied = { ...doodle, pass: [...doodlePass.values()], exits: [...doodleExits.values()] }
   else delete next.doodleApplied
-  if (pictures.size) next.pictures = [...pictures.values()]
+  if (pictures.size) next.pictures = pictureOrder.flatMap(id => pictures.get(id) ?? [])
   else delete next.pictures
   if (brightness !== level(current)) {
     if (brightness === 100) delete next.brightness

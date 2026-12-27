@@ -28,7 +28,7 @@ import { newRoomsProblem } from '../../shared/openRequest'
 import { listedGame } from '../openRequest'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, publishedRoomScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, changedRoomWalls, copyRoom, createBlankRoom, createRoom, findAixelRooms, importRoomPicture, incomingExitIds, keepRoomDraft, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, changedRoomWalls, cleanRoomLayers, copyRoom, createBlankRoom, createRoom, findAixelRooms, importRoomPicture, incomingExitIds, keepRoomDraft, mapRoomPicture, roomKeyItems, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 import { gameScreen } from './projectScreen'
 
 async function legacyPaintReader() {
@@ -122,8 +122,8 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomImportPicture', async (gameId, room, from) => {
     if (from === 'design') return importRoomPicture(getGame(gameId).path, room, null)
     if (from === 'concept') return importRoomPicture(getGame(gameId).path, room, 'concept')
-    if (from && 'prop' in from) return importRoomPicture(getGame(gameId).path, room, from)
-    if (from) return importRoomBackground(getGame(gameId), room, from.background)
+    if (from && ('prop' in from || 'sky' in from)) return importRoomPicture(getGame(gameId).path, room, from)
+    if (from) return importRoomBackground(getGame(gameId), room, from.background, from)
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const options = { title: '방에 놓을 그림(PNG) 고르기', filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile' as const] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -131,7 +131,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
   })
   handle('makerRoomBackgrounds', (gameId) => readBackgrounds(getGame(gameId))
-    .map(({ source, name, folder }) => ({ assetId: source.assetId, name, path: join(folder, 'background.png') })))
+    .map(({ source, name, folder }) => ({ assetId: source.assetId, exportVersion: source.exportVersion, name, path: join(folder, 'background.png') })))
   handle('makerRoomLinkedIds', async (gameId, room): Promise<InvokeResult<'makerRoomLinkedIds'>> => {
     try {
       return { ok: true, ids: await incomingExitIds(getGame(gameId).path, room) }
@@ -213,7 +213,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     return { ok: true as const, state: roomStartState(game, room, inGame) }
   })
   handle('makerRoomAcknowledgeResize', (gameId, room, id) => acknowledgeRoomResize(getGame(gameId).path, room, id))
-  handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate, version): Promise<RoomPublishResult> => {
+  handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate, version, history): Promise<RoomPublishResult> => {
     const game = getGame(gameId)
     if (version !== undefined) {
       let stale: string | undefined
@@ -234,6 +234,15 @@ export function registerRoomIpc(ctx: MainContext): void {
       // The room is in the game already: an unreadable version index only leaves 「게임에 든 판」 unwritten.
       try { recordRoomInGame(getGame(gameId).path, room, version) } catch { recorded = false }
       if (recorded && 'room' in result && result.room.versions) result.room.versions = { ...result.room.versions, inGame: version }
+    }
+    if (history) {
+      try {
+        cleanRoomLayers(game.path, room, history, files => dialog.showMessageBoxSync({
+          type: 'question', buttons: ['그대로 두기', '지우기'], defaultId: 0, cancelId: 0,
+          message: `이 방에서 쓰지 않는 배경 겹 ${files.length}장을 지울까요?`,
+          detail: '작업 폴더에 복사한 그림만 지웁니다.\n' + files.slice(0, 5).join('\n')
+        }) === 1)
+      } catch (error) { console.warn('쓰지 않는 배경 겹을 정리하지 못했습니다.', error) }
     }
     settleRoomPlaces(getGame(gameId).path)
     if ('room' in result) {

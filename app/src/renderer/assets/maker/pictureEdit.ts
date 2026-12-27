@@ -1,5 +1,6 @@
-import { MAX_RESOLUTION } from '../../../shared/display'
+import { MAX_RESOLUTION, pictureAt } from '../../../shared/display'
 import { MAX_FRONT_PARALLAX, type MapPicture } from '../../../shared/maker/map'
+import type { RoomPictureImage, RoomPlacement } from '../../../shared/maker/room'
 import type { Point } from '../../../shared/maker/projection'
 
 export type PictureEdge = 'left' | 'right' | 'top' | 'bottom'
@@ -53,7 +54,7 @@ export const pictureSpeedLimit = (layer: MapPicture['layer']): number => layer =
 /** How many cells the picture passes while the screen moves one, in steps of 0.05. */
 export function pictureSpeed(picture: MapPicture, speed: number): MapPicture {
   const { parallax: _, ...rest } = picture
-  const next = Math.round(clamp(speed, 0, pictureSpeedLimit(picture.layer)) * 20) / 20
+  const next = Math.round(clamp(speed, picture.background && picture.layer === 'front' ? 1 : 0, pictureSpeedLimit(picture.layer)) * 20) / 20
   return next === 1 ? rest : { ...rest, parallax: next }
 }
 
@@ -71,4 +72,104 @@ export function dropPicture(point: Point, size: Point, room: Point): Point {
     if (Math.abs(at) <= near) return 0
     return Math.abs(at - end) <= near ? Math.round(end) : at
   }) as Point
+}
+
+export function changeRoomPicture(pictures: MapPicture[], next: MapPicture, single: boolean): MapPicture[] {
+  const before = pictures.find(row => row.id === next.id)
+  return pictures.map(row => {
+    if (row.id === next.id) return next
+    if (single || !before?.background || row.background?.assetId !== before.background.assetId) return row
+    return { ...row, at: [row.at[0] + next.at[0] - before.at[0], row.at[1] + next.at[1] - before.at[1]] }
+  })
+}
+
+export function placeBackground(pictures: MapPicture[], incoming: MapPicture[], heights: Record<string, number>): MapPicture[] {
+  const assetId = incoming[0].background!.assetId
+  const others = pictures.filter(row => row.background?.assetId !== assetId)
+  const limit = Math.min(3, ...others.filter(row => row.layer === 'back').map(row => row.order))
+  const previous = new Map(pictures.filter(row => row.background?.assetId === assetId).map(row => [row.background!.layer, row]))
+  const layers = incoming.map(row => {
+    const old = previous.get(row.background!.layer)
+    const placed = { ...row, order: Math.min(limit, row.order) }
+    if (!old) return placed
+    const delta = row === incoming[0] ? heights[old.id] - heights[row.id] : 0
+    return pictureSpeed({ ...placed, at: [old.at[0], old.at[1] + delta] }, old.parallax ?? 1)
+  })
+  return [...layers, ...others]
+}
+
+export function bottomCamera(room: number, screen: number) {
+  return Math.round(room >= screen ? room - screen : (room - screen) / 2)
+}
+
+/** Compare painted rows with the body above each ledge while that body is in view. */
+export function backgroundWarnings(room: RoomPlacement, sources: Record<string, RoomPictureImage>, screen: Point, body: number) {
+  const hidden: string[] = []
+  const covered: { id: string; feet: Point[]; lower: number | null }[] = []
+  const tile = room.tileSize
+  const maxY = bottomCamera(room.size[1] * tile, screen[1])
+  const maxX = bottomCamera(room.size[0] * tile, screen[0])
+  for (const row of room.pictures ?? []) {
+    if (!row.background || row.repeat && row.layer !== 'front') continue
+    const image = sources[row.id]?.image
+    if (!image) continue
+    const [sx, sy, width, height] = row.crop ?? [0, 0, image.width, image.height]
+    const speed = row.parallax ?? 1
+    const scale = row.resolution ?? 1
+    const origin = { x: row.at[0], y: row.at[1] }
+    const start = Math.min(0, maxX) * speed - origin.x
+    const stop = maxX * speed + screen[0] - origin.x
+    const painted = (y: number, x: number) => image.data[((y + sy) * image.width + x + sx) * 4 + 3]
+    function hits(y: number, from: number, to: number) {
+      const first = Math.floor(from * scale)
+      const last = Math.ceil(to * scale)
+      const left = row.repeat ? first : Math.max(first, 0)
+      const right = row.repeat ? Math.min(last, first + width) : Math.min(last, width)
+      for (let i = left; i < right; i++) {
+        if (painted(y, row.repeat ? (i % width + width) % width : i)) return true
+      }
+      return false
+    }
+    if (!row.repeat && !Array.from({ length: height }, (_, y) => y).some(y => hits(y, start, stop))) {
+      hidden.push(row.background.layer)
+      continue
+    }
+    if (row.layer !== 'front') continue
+    const feet: Point[] = []
+    // For each visible body, project its swept rectangle back into the source PNG.
+    function overlaps(offset: number) {
+      let lower = 0
+      for (let y = 1; y < room.pass.length; y++) {
+        const foot = y * tile
+        const low = Math.max(Math.min(0, maxY), foot - screen[1])
+        const high = Math.min(maxY, foot - body)
+        if (low > high) continue
+        const top = pictureAt(origin, { x: 0, y: high }, row).y + offset
+        const bottom = pictureAt(origin, { x: 0, y: low }, row).y + offset
+        const first = Math.max(0, Math.floor((foot - body - bottom) * scale))
+        const last = Math.min(height, Math.ceil((foot - top) * scale))
+        if (first >= last) continue
+        for (let x = 0; x < room.pass[y].length; x++) {
+          if (!'#='.includes(room.pass[y][x]) || room.pass[y - 1][x] !== '.') continue
+          const left = x * tile
+          const a = Math.max(Math.min(0, maxX), left + tile - screen[0])
+          const b = Math.min(maxX, left)
+          if (a > b) continue
+          const from = left - pictureAt(origin, { x: a, y: 0 }, row).x
+          const to = left + tile - pictureAt(origin, { x: b, y: 0 }, row).x
+          for (let line = first; line < last; line++) {
+            if (!hits(line, from, to)) continue
+            if (offset) return 1
+            feet.push([left, foot])
+            lower = Math.max(lower, Math.ceil(foot - top - line / scale))
+            break
+          }
+        }
+      }
+      return lower
+    }
+    const lower = overlaps(0)
+    if (lower) covered.push({ id: row.id, feet, lower: overlaps(lower) ? null : lower })
+  }
+  return { hidden, covered }
 }

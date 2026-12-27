@@ -1308,13 +1308,115 @@ function isPixelDrawing(data: Uint8Array): boolean {
 }
 
 /** `source`: a PNG path (one drawn dot by dot is placed at 1× too), an aixel background's bytes (`pixel`: drawn at the game's own size, so placed at 1× in any room), a prop with flowing layers, the whole design ('concept'), or null for the design cut to the room. */
-export function importRoomPicture(game: string, name: string, source: string | null | { bytes: Buffer; pixel?: true } | { prop: string }): RoomPictureImport {
+interface BackgroundCopy {
+  assetId: string; exportVersion: number; screenHeight: number; roomHeight?: number; skySpeed?: number
+  layers: { id: string; bytes: Buffer; speed: number; front: boolean; repeat: boolean }[]
+}
+
+function copyLog(game: string, files: RoomFiles) {
+  const path = registrationPath(game, `.workbench/room-backgrounds/${files.name}.json`).path
+  const copies = readJsonOptional(path) ?? {}
+  if (!isRecord(copies)) throw new Error('배경 복사 기록을 읽을 수 없습니다.')
+  return { path, copies }
+}
+
+/** Only copies made here, never installed assets. Recheck references and bytes after the dialog. */
+export function cleanRoomLayers(game: string, name: string, history: string[], confirm: (files: string[]) => boolean) {
+  const files = roomFiles(game, name)
+  const { path, copies } = copyLog(game, files)
+  const ids = Object.keys(copies).filter(id => /^bg-[a-f0-9]{32}$/.test(id) && !history.includes(id))
+  if (!ids.length) return
+  function unused(candidates: string[]) {
+    const remaining = new Set(candidates)
+    function visit(folder: string) {
+      for (const entry of readdirSync(folder, { withFileTypes: true })) {
+        if (!remaining.size) return
+        const file = join(folder, entry.name)
+        if (entry.isDirectory()) {
+          if (file !== dirname(path)) visit(file)
+          continue
+        }
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue
+        for (const id of readFileSync(file, 'utf8').match(/bg-[a-f0-9]{32}/g) ?? []) remaining.delete(id)
+      }
+    }
+    for (const root of ['art/make', '.workbench', dirname(files.registered)]) {
+      const directory = registrationPath(game, root)
+      if (directory.stat) visit(directory.path)
+    }
+    return [...remaining].filter(id => typeof copies[id] === 'string' &&
+      registrationHash(game, files.sourcePicture(mapPictureFile(id))) === copies[id])
+  }
+  const stale = unused(ids)
+  if (!stale.length || !confirm(stale.map(mapPictureFile))) return
+  for (const id of unused(stale)) {
+    rmSync(registrationPath(game, files.sourcePicture(mapPictureFile(id))).path)
+    delete copies[id]
+  }
+  writeJsonAtomic(path, copies)
+}
+
+function copyLayers(game: string, files: RoomFiles, placement: RoomPlacement, source: BackgroundCopy, pixel?: true): RoomPictureImport {
+  const { assetId, exportVersion, screenHeight } = source
+  const log = copyLog(game, files)
+  const gap = (source.roomHeight ?? mapCanvas(placement)[1]) - screenHeight
+  const camera = gap >= 0 ? gap : Math.round(gap / 2)
+  const layers = source.layers.map(({ id: layer, bytes, front, repeat, speed }, index) => {
+    if (!index) speed = source.skySpeed ?? speed
+    const shift = Math.round(speed * camera)
+    const png = PNG.sync.read(bytes)
+    const extra = index ? 0 : Math.max(0, shift + screenHeight - png.height)
+    if (!Number.isSafeInteger(extra) || extra > 8192) throw new Error('하늘 높이를 확인하세요.')
+    if (extra) {
+      const tall = new PNG({ width: png.width, height: png.height + extra })
+      const stride = png.width * 4
+      for (let y = 0; y < extra; y++) png.data.copy(tall.data, y * stride, 0, stride)
+      png.data.copy(tall.data, extra * stride)
+      bytes = PNG.sync.write(tall)
+    }
+    const image = readRoomPicture(bytes, layer)
+    const id = 'bg-' + sha256(assetId + '/' + layer + '/' + image.hash).slice(0, 32)
+    const file = mapPictureFile(id)
+    const path = files.sourcePicture(file)
+    const target = registrationPath(game, path)
+    if (target.stat && !registrationBytes(game, path)?.equals(bytes)) throw new Error('방에 복사한 겹이 바뀌었습니다.')
+    if (!target.stat) {
+      mkdirSync(dirname(target.path), { recursive: true })
+      writeFileSync(target.path, bytes, { flag: 'wx' })
+      log.copies[id] = image.hash
+      writeJsonAtomic(log.path, log.copies)
+    }
+    const picture: MapPicture = {
+      id, file, background: { assetId, exportVersion, layer }, at: [0, shift + screenHeight - image.image.height],
+      layer: front ? 'front' : 'back', order: front ? 0 : index, lit: true,
+      ...(speed !== 1 && { parallax: speed }), ...(repeat && { repeat: 'x' }), ...(!pixel && { display: 'smooth' })
+    }
+    return { image, picture }
+  })
+  return { ok: true, ...layers[0], layers, addonOutdated: roomPictureAddonOutdated(game, placement.version) }
+}
+
+export function importRoomPicture(game: string, name: string, source: string | null | { bytes: Buffer; pixel?: true; depth?: BackgroundCopy } | { prop: string } | Extract<import('../../shared/maker/room').RoomPictureFrom, { sky: string }>): RoomPictureImport {
   try {
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const data = readRoomData(files)
       requireSupportedRoom(data)
       const placement = checkPlacement(data.work, roomSettings(game, name, data.work), legacyExitCells)
+      if (source && typeof source === 'object' && 'sky' in source) {
+        if (!/^bg-[a-f0-9]{32}$/.test(source.sky)) throw new Error('하늘 그림을 확인하세요.')
+        const bytes = registrationBytes(game, files.sourcePicture(mapPictureFile(source.sky)))
+        if (!bytes) throw new Error('하늘 그림이 없습니다.')
+        const { assetId, exportVersion, layer } = source.origin
+        const height = PNG.sync.read(bytes).height
+        return copyLayers(game, files, placement, {
+          assetId, exportVersion, screenHeight: height, roomHeight: height + source.extra,
+          layers: [{ id: layer, bytes, speed: 1, repeat: true, front: false }]
+        })
+      }
+      if (placement.view === 'side' && source && typeof source === 'object' && 'depth' in source && source.depth) {
+        return copyLayers(game, files, placement, source.depth, source.pixel)
+      }
       if (source === null && placement.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID)) {
         throw new Error('이 방에 디자인 배경이 있습니다.')
       }

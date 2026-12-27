@@ -124,6 +124,27 @@ function parseBodySize(raw: unknown): AixelBodySize | null {
   return { measure: raw.measure, times: raw.times }
 }
 
+function readBackgroundLayers(folder: string, value: unknown, width: number, height: number) {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length < 2 || value.length > 5) throw new Error('배경 겹 수를 확인하세요.')
+  const ids = new Set<string>()
+  return (value as unknown[]).map((row, order) => {
+    if (!isRecord(row)) throw new Error('배경 겹 정보를 확인하세요.')
+    const { id, file, name, front, repeat, speed } = row
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9_-]{0,47}$/.test(id) || ids.has(id) ||
+        file !== `layer-${id}.png` || typeof file !== 'string' || !nonempty(name) ||
+        (repeat !== undefined && repeat !== 'x') || (front !== undefined && typeof front !== 'boolean') ||
+        (front ? order === 0 || order !== value.length - 1 : order >= 4) ||
+        typeof speed !== 'number' || !(speed >= (front ? 1 : 0) && speed <= (front ? 2.5 : 1))) throw new Error('배경 겹의 이름, 순서와 빠르기를 확인하세요.')
+    ids.add(id)
+    const bytes = registrationBytes(folder, file)
+    if (!bytes || sha256(bytes) !== row.sha256) throw new Error(`${file}의 SHA-256이 묶음과 다릅니다.`)
+    const { image } = readRoomPicture(bytes, file)
+    if (image.width !== width || image.height !== height) throw new Error('배경과 겹 크기가 다릅니다.')
+    return { id, name, bytes, speed, repeat: repeat === 'x', front: front === true }
+  })
+}
+
 function readBasicBundle(folder: string, manifest = registrationJson(folder, 'export.json')) {
   if (!isRecord(manifest) || !aixelBundleVersion(manifest.version)) {
     throw new Error('export.json의 묶음 형식은 v1, v2, v3이나 v4여야 합니다.')
@@ -205,7 +226,8 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
       const inputs = new Map([['background.png', picture]])
       const hashes = kindHashes(inputs)
       const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes }))
-      return { ...common, kind, picture, ...(raw.pixel === true && { pixel: true as const }), width, height, inputs, hash, hashes }
+      const layers = readBackgroundLayers(folder, raw.layers, width, height)
+      return { ...common, kind, picture, ...(layers && { layers }), ...(raw.pixel === true && { pixel: true as const }), width, height, inputs, hash, hashes }
     }
     if (kind === 'ui') {
       if (manifest.madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')

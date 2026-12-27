@@ -41,7 +41,7 @@ import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
-import { dropPicture } from './pictureEdit'
+import { backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainOrder } from './RoomTerrainOrder'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
@@ -467,6 +467,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const motionClock = useEffectClock()
   const [paintingGround, setPaintingGround] = useState(false)
   const [pictureCamera, setPictureCamera] = useState<Point>(roomOrigin)
+  const [walking, setWalking] = useState(false)
+  const [singleLayer, setSingleLayer] = useState(false)
   const [pictureMove, setPictureMove] = useState<MapPicture | null>(null)
   const [pictureSpeeding, setPictureSpeeding] = useState(false)
   const [pictureCard, setPictureCard] = useState<RoomPictureCard | null>(null)
@@ -475,8 +477,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const pictureDrag = useRef<{ id: string; pointer: number; client: Point; at: Point; previous: string | null } | null>(null)
   const selectedPicture = map.pictures?.find(({ id }) => id === activePicture)
   const shownPicture = pictureMove?.id === activePicture ? pictureMove : selectedPicture
-  const stagePictures = useMemo(() => roomPictureOrder(map.pictures ?? [])
-    .map((picture) => pictureMove?.id === picture.id ? pictureMove : picture), [map.pictures, pictureMove])
+  const stagePictures = useMemo(() => roomPictureOrder(pictureMove
+    ? changeRoomPicture(map.pictures ?? [], pictureMove, singleLayer)
+    : map.pictures ?? []), [map.pictures, pictureMove, singleLayer])
   const pictureCards = useRoomPictureCards(gameId, initial, map, tool === 'picture')
   const [choosePlayer, setChoosePlayer] = useState(false)
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
@@ -654,7 +657,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     pointer: number; point: Point | null; screen: Point; placement: RoomPlacement; padTop: number
     wallSkipped: string[]; directionCell: Point | null; heightNotice: string
   } | null>(null)
-  const game = useRoomPublish({ gameId, name, initial, map, pictureSources, addon: addon[0], save, settled, setNotice, setHeightNotice, onReload, adoptRoom,
+  const game = useRoomPublish({
+    historyPictures: () => [...history.current.undo, ...history.current.redo].flatMap(({ placement }) =>
+      placement.pictures?.map(row => row.id) ?? []),
+    gameId, name, initial, map, pictureSources, addon: addon[0], save, settled, setNotice, setHeightNotice, onReload, adoptRoom,
     mustAsk: () => hasCodeHandoff || materialChanges.length > 0 || !!footingWarning, reopenFailed: stop })
   const { versions, newestVersion, currentVersion, changesSinceVersion, versionPictures, saveVersion, markTried,
     scene, sceneFresh, sceneOpening, sceneOpenError, makingScene, tryInGodot, playStops, setPlayStops,
@@ -823,7 +829,52 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     edit(resolveRoomWalls(next, initial.wallSets, current))
   }
 
+  // Keep the bottom edge and any hand adjustment. Extra sky is copied from the room, even if aixel has since sent another edition.
+  function fitBackground(next: RoomPlacement, apply: (value: RoomPlacement) => void) {
+    const before = latest.current
+    if (!next.pictures?.some(row => row.background)) return apply(next)
+    const oldY = bottomCamera(mapCanvas(before)[1], initial.viewport[1])
+    const newY = bottomCamera(mapCanvas(next)[1], initial.viewport[1])
+    const skies = new Set<string>()
+    const additions: { row: MapPicture; extra: number }[] = []
+    const pictures = next.pictures.map((row): MapPicture => {
+      const old = before.pictures?.find(p => p.id === row.id)
+      if (!row.background || !old) return row
+      const shift = Math.round((row.parallax ?? 1) * newY) - Math.round((old.parallax ?? 1) * oldY)
+      const at: Point = [row.at[0], old.at[1] + shift]
+      const sky = !skies.has(row.background.assetId)
+      skies.add(row.background.assetId)
+      const fitted = { ...row, at }
+      if (sky && newY >= 0 && at[1] > 0 && !row.crop && !row.resolution) additions.push({ row: fitted, extra: at[1] })
+      return fitted
+    })
+    if (!additions.length) return apply({ ...next, pictures })
+    setPictureImporting(true)
+    void Promise.all(additions.map(async ({ row, extra }) => {
+      const result = await window.wb.makerRoomImportPicture(gameId, name, { sky: row.id, extra, origin: row.background! })
+      if (!result?.ok) throw new Error(result?.message ?? '하늘을 늘리지 못했습니다.')
+      const oldId = row.id
+      row.id = result.picture.id
+      row.file = result.picture.file
+      row.at = [row.at[0], row.at[1] - extra]
+      return { oldId, result }
+    })).then(changes => {
+      if (before !== latest.current) throw new Error('하늘을 늘리는 동안 방이 바뀌었습니다. 변경을 다시 시도하세요.')
+      setPictureSources(current => ({ ...current, ...Object.fromEntries(changes.map(({ result }) => [result.picture.id, result.image])) }))
+      apply({ ...next, pictures })
+      setActivePicture(id => changes.find(change => change.oldId === id)?.result.picture.id ?? id)
+    }).catch(error => setNotice(errorText(error))).finally(() => setPictureImporting(false))
+  }
+
   function changeRoomSize(placement: RoomPlacement, propsKept: number) {
+    if (placement.pictures?.some(row => row.background)) {
+      fitBackground(placement, fitted => { if (applySize(fitted, propsKept)) setEdgePull(null) })
+      return true
+    }
+    return applySize(placement, propsKept)
+  }
+
+  function applySize(placement: RoomPlacement, propsKept: number) {
     const before = latest.current
     const changed = edit(placement, false, () => {
       if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
@@ -989,12 +1040,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function changePicture(picture: MapPicture) {
     const current = latest.current
-    updatePlacement({ ...current, pictures: current.pictures?.map((entry) => entry.id === picture.id ? picture : entry) })
+    const next = { ...current, pictures: changeRoomPicture(current.pictures ?? [], picture, singleLayer) }
+    if (picture.background && picture.parallax !== current.pictures?.find(row => row.id === picture.id)?.parallax) {
+      fitBackground(next, updatePlacement)
+      return
+    }
+    updatePlacement(next)
   }
 
   function removePicture() {
     const { pictures, ...room } = latest.current
-    const remaining = pictures?.filter(({ id }) => id !== activePicture) ?? []
+    const asset = singleLayer ? undefined : selectedPicture?.background?.assetId
+    const remaining = pictures?.filter(row => asset ? row.background?.assetId !== asset : row.id !== activePicture) ?? []
     updatePlacement(remaining.length ? { ...room, pictures: remaining } : room)
     setActivePicture(null)
   }
@@ -1003,13 +1060,30 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setPictureError('')
     setPictureImporting(true)
     try {
-      const result = await window.wb.makerRoomImportPicture(gameId, name, from)
+      const sky = typeof from === 'object' && 'background' in from
+        ? latest.current.pictures?.find(row => row.background?.assetId === from.background) : undefined
+      const source = typeof from === 'object' && 'background' in from ? {
+        ...from, screenHeight: initial.viewport[1], roomHeight: height,
+        skySpeed: sky ? sky.parallax ?? 1 : undefined
+      } : from
+      const result = await window.wb.makerRoomImportPicture(gameId, name, source)
       if (!result) return
       if (!result.ok) {
         setPictureError(result.message)
         return
       }
       const current = latest.current
+      if (result.layers) {
+        const added = result.layers
+        const images = { ...pictureSources, ...Object.fromEntries(added.map(row => [row.picture.id, row.image])) }
+        const heights = Object.fromEntries(Object.entries(images).map(([id, source]) => [id, source.image.height]))
+        setPictureSources(images)
+        updatePlacement({ ...current, pictures: placeBackground(current.pictures ?? [], added.map(row => row.picture), heights) })
+        setSingleLayer(false)
+        setActivePicture(result.picture.id)
+        setCameraPreview(false)
+        return
+      }
       setPictureSources((sources) => ({ ...sources, [result.picture.id]: result.image }))
       const box = roomPictureRect(result.picture, result.image.image, roomOrigin)
       const picture = dropped ? { ...result.picture, at: dropPicture(dropped, [box.width, box.height], [width, height]) } : result.picture
@@ -1874,7 +1948,33 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const drafts = [...new Set([...(failure?.draft ? [failure.draft] : []), ...initial.drafts])]
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
-  const zoom = zoomChoice === 'fit' ? fittingZoom([width, height], Math.max(above, tallestWall), stageSize) : zoomChoice
+  useEffect(() => {
+    if (!walking) return
+    if (tool !== 'picture' || !cameraPreview) {
+      setWalking(false)
+      return
+    }
+    const start = performance.now()
+    const dx = width - initial.viewport[0], dy = height - initial.viewport[1]
+    let frame = requestAnimationFrame(walk)
+    function walk(now: number) {
+      const progress = Math.min(1, Math.max(0, (now - start) / 5000))
+      setPictureCamera([Math.round(dx < 0 ? dx / 2 : dx * progress), Math.round(dy < 0 ? dy / 2 : dy)])
+      if (progress === 1) return setWalking(false)
+      frame = requestAnimationFrame(walk)
+    }
+    return () => cancelAnimationFrame(frame)
+  }, [walking, tool, cameraPreview, width, height, initial.viewport])
+  const grouped = map.pictures?.find(row => row.background && row.background.assetId === selectedPicture?.background?.assetId) ??
+    map.pictures?.find(row => row.background)
+  const showDepth = tool === 'picture' && !!grouped
+  const bodyHeight = initial.characterReferenceHeight ?? map.tileSize * 2
+  const warnings = useMemo(() => showDepth
+    ? backgroundWarnings(map, pictureSources, initial.viewport, bodyHeight)
+    : { hidden: [], covered: [] }, [showDepth, map, pictureSources, initial.viewport, bodyHeight])
+  const zoom = cameraPreview && showDepth && zoomChoice === 'fit'
+    ? fittingZoom(initial.viewport, 0, stageSize)
+    : zoomChoice === 'fit' ? fittingZoom([width, height], Math.max(above, tallestWall), stageSize) : zoomChoice
   const chooseZoom = (choice: ZoomChoice) => {
     setZoomChoice(choice)
     localStorage.setItem(zoomKey, String(choice))
@@ -2446,8 +2546,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   // A room another room's door leads to gets its hero from there; only a try of this room alone needs a start.
   const entered = !!initial.linksHere?.length
   // 「콘셉트 배경」 for the design background, 「그림 1」 by order for imported ones, never the file id.
-  const pictureName = (id: string): string => id === DESIGN_BACKGROUND_ID ? '콘셉트 배경'
+  const pictureName = (id: string): string => {
+    const group = map.pictures?.find(row => row.id === id)?.background
+    if (group && singleLayer) return group.layer
+    if (group) return pictureCards.find(card => card.key === group.assetId)?.name.split(' · ')[0] ?? '겹 배경'
+    return id === DESIGN_BACKGROUND_ID ? '콘셉트 배경'
     : `그림 ${(map.pictures ?? []).filter((entry) => entry.id !== DESIGN_BACKGROUND_ID).findIndex((entry) => entry.id === id) + 1}`
+  }
   // What a room still needs after its layout is confirmed (a top-down room's missing player start has its own line).
   const placeFirst = [map.actors.length === 0 && !noPlayer && !entered && '주인공 없음', map.exits.length === 0 && '출입구 없음']
     .filter((line): line is string => !!line)
@@ -2853,6 +2958,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </aside>}
       <div className="room-stage-column">
         <div className="room-stage-shell">
+          {showDepth && grouped?.background && <div className="room-depth-actions">
+            <strong>{pictureName(grouped.id)} · 겹 {map.pictures?.filter(row => row.background?.assetId === grouped.background?.assetId).length}장</strong>
+            <Button aria-pressed={walking} onClick={() => { setCameraPreview(true); setWalking(!walking) }}>{walking ? '멈추기' : '걸어 보기'}</Button>
+            <Button aria-pressed={singleLayer} onClick={() => { setSingleLayer(!singleLayer); setCameraPreview(false) }}>겹 하나씩</Button>
+            {selectedPicture?.background && !singleLayer && <Button disabled={locked} onClick={removePicture}>배경 지우기</Button>}
+            {warnings.hidden.length > 0 && <span>{warnings.hidden.join(', ')} · 이 방에서는 안 보임</span>}
+            {warnings.covered.some(c => c.lower === null)
+              ? <span>내리면 다른 부분이 가려집니다. 겹 하나씩에서 옮기세요.</span>
+              : warnings.covered.length > 0 && <Button disabled={locked} onClick={() => updatePlacement({
+              ...map, pictures: map.pictures?.map(row => {
+                const cover = warnings.covered.find(c => c.id === row.id)
+                return cover?.lower ? { ...row, at: [row.at[0], row.at[1] + cover.lower] } : row
+              })
+            })}>주인공 가림 · 아래로 내리기</Button>}
+          </div>}
           <div className="room-stage" ref={stageRef} onPointerDown={(event) => {
             // The dark margin around the room is empty in every tool.
             if (event.target instanceof HTMLElement && event.target.matches('.room-stage, .room-stage-pad') && event.button < 2) startPanning(event)
@@ -2892,11 +3012,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 const far = event.shiftKey ? map.tileSize : 1
                 setPictureCamera(([x, y]) => [x + step[0] * far, y + step[1] * far])
               }}
-              style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom, background: initial.clearColor }}>
+              style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom, background: initial.clearColor,
+                ...(showDepth && { margin: 'auto', marginTop: Math.max(0, (stageSize[1] - initial.viewport[1] * zoom) / 2) }) }}>
               {roomArt(pictureCamera, cameraMargin, roomOrigin, cameraSpan)}
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
               <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom, background: initial.clearColor }}>
                 {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop], stageSpan)}
+                {warnings.covered.flatMap(({ id, feet }) => feet.map(([x, y]) => <span key={id + x + ':' + y}
+                  className="room-depth-cover" style={{ left: x * zoom, top: (y - bodyHeight) * zoom, width: map.tileSize * zoom, height: bodyHeight * zoom }} />))}
                 {(turnable || strokeTurn !== null) && <span className="room-dimensions"><span role="status" aria-label="방향">{roomTurnLabel(r, turn,
                   strokeTurn !== null || turnTool ? null : tool === 'picture' ? '방 그림' : tool === 'height' ? '높이' : '낙서')}</span></span>}
                 {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
@@ -3190,7 +3313,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   : ''}</p>
               </div>}
             </RoomPopup>}
-            {tool === 'picture' && selectedPicture && shownPicture && pictureSources[selectedPicture.id]?.image && !cameraPreview && !inspectingDoodle && (() => {
+            {tool === 'picture' && selectedPicture && (!selectedPicture.background || singleLayer) && shownPicture && pictureSources[selectedPicture.id]?.image && !cameraPreview && !inspectingDoodle && (() => {
               const source = pictureSources[selectedPicture.id]
               const box = roomPictureRect(shownPicture, source.image, roomOrigin)
               return <RoomPictureControls key={selectedPicture.id} picture={selectedPicture} shown={shownPicture} source={source} name={pictureName(selectedPicture.id)}
@@ -3402,7 +3525,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             onStart={() => setGoalDraft({})} onChange={changeGoal} onRemove={removeGoal} />
         </div>}
         {tool === 'picture' && <div className="room-dock" onKeyDown={shortcuts}>
-          <RoomPictureDock cards={pictureCards} room={initial} pictures={map.pictures ?? []} sources={pictureSources} name={pictureName} active={activePicture}
+          <RoomPictureDock cards={pictureCards} room={initial} pictures={(map.pictures ?? []).filter((row, index, all) =>
+            singleLayer || !row.background || all.findIndex(other => other.background?.assetId === row.background?.assetId) === index
+          )} sources={pictureSources} name={pictureName} active={activePicture}
             disabled={locked} busy={pictureImporting} problem={pictureError} onPick={(id) => { setCameraPreview(false); setActivePicture(id) }}
             onAdd={(from) => void addPicture(from)} onDragCard={setPictureCard}>
             {!!map.pictures?.length && <Button aria-pressed={cameraPreview}

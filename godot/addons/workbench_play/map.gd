@@ -1913,6 +1913,9 @@ func _build_pictures(folder: String, pictures: Variant) -> void:
 		if flow != null and width > 0:
 			width = flow.width
 		var sprite: Node2D = flow if flow != null else _still_picture(_display_texture(texture, display.smooth), width > 0)
+		# Horizontal repeats must not blend the last row into the top of a transparent layer.
+		if width > 0 and display.smooth and entry.has("background") and sprite is Sprite2D:
+			sprite.region_filter_clip_enabled = true
 		sprite.name = entry.id
 		sprite.scale = Vector2.ONE / display.resolution
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if display.smooth else CanvasItem.TEXTURE_FILTER_NEAREST
@@ -2809,10 +2812,12 @@ class PictureLayer extends Node2D:
 
 	func update_positions() -> void:
 		var camera := camera_top_left()
+		var whole := camera.round()
 		for entry in _entries:
-			var spot := picture_at(entry.at, entry.parallax, camera, entry.smooth)
+			var view := camera if entry.smooth else whole
+			var spot := picture_at(entry.at, entry.parallax, view, entry.smooth)
 			if entry.width > 0.0:
-				spot.x += _cover(entry.sprite, entry.width, camera.x, spot.x)
+				spot.x += _cover(entry.sprite, entry.width, view.x, spot.x)
 			entry.sprite.position = spot
 
 	## Enough copies to fill the screen from its left edge; answers how far the first one moves.
