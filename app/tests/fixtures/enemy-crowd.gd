@@ -82,10 +82,43 @@ func _run() -> void:
 		near = minf(near, _apart(room, one.node.position, target))
 	_check(near < 26, "the first stands before the hero: %.1f px" % near)
 	print("CROWD closest %.1f near %.1f casts %d" % [closest, near, fight.enemy_casts])
+	var quarter: bool = room.view == "quarter"
 	scene.free()
+	if quarter:
+		scene = _open("crowd")
+		await _queue(scene)
+		scene.free()
 
 	for failure in failures:
 		print("FAILED " + failure)
 	if failures.is_empty():
 		print("ENEMY_CROWD_OK")
 	quit()
+
+# Two small enemies queue behind a boss. The last straddles the edge of two diamonds.
+func _queue(scene: Node2D) -> void:
+	var fight = scene.fight
+	var room = scene.room
+	room.tile_size = 16
+	fight.enemies.resize(3)
+	scene.player.position = room.cell_center(Vector2i(4, 5))
+	var cells := [Vector2i(7, 5), Vector2i(8, 5), Vector2i(9, 6)]
+	for i in cells.size():
+		var e: Dictionary = fight.enemies[i]
+		e.node.position = room.cell_center(cells[i])
+		e.mark.scale = 2.0 if i == 0 else 0.5
+		e.settings = {"attacks": [{"to": 2, "skill": "bite"}]}
+		e.roused_until = 1000.0
+	await _frames(scene, 300)
+	var last: Node2D = fight.enemies[2].node
+	var spot := last.position
+	_check(spot.distance_to(room.cell_center(cells[2])) > 5.0, "the last enemy walked up before waiting")
+	var moved := 0
+	for i in 120:
+		await _frames(scene, 1)
+		if spot != last.position:
+			moved += 1
+	_check(moved == 0, "last enemy keeps still in line: %d moving frames" % moved)
+	scene.player.position = room.cell_center(Vector2i(4, 9))
+	await _frames(scene, 30)
+	_check(spot.distance_to(last.position) > 2.0, "last enemy follows when the hero moves")
