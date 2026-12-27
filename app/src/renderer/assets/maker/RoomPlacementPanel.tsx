@@ -343,7 +343,7 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
     </>
   }
   return <>
-    {lunge && attack}
+    {(lunge || actor?.tag === 'enemy' || actor?.tag === 'boss') && attack}
     <div className="room-popup-row">
       <strong className="room-picked-name">{roomAssetName(room, { kind: item.kind, name })}</strong>
       {pickup && <Button aria-pressed={pickup.role === 'key'} disabled={disabled} onClick={() => {
