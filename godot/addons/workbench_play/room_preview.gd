@@ -477,6 +477,11 @@ func _ready() -> void:
 			player_top = (CharacterShadow.image_of(player_picture).get_used_rect().position.y + player_picture.offset.y) * player_picture.scale.y
 			player_room_feet = actor.room_feet
 			player_settings = character_settings.get(mark.asset, {})
+	var stitch: Dictionary = player_settings.get("footpath", {}).get("stitch", {})
+	if stitch.get("enabled", false):
+		var guide := preload("stitch.gd").new()
+		room.add_child(guide)
+		guide.setup(room, stitch)
 	if player_settings.get("footpath", {}).get("enabled", false):
 		footpath = Footpath.new()
 		room.add_child(footpath)

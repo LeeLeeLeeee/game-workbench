@@ -940,6 +940,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const problem = save.problem || notice || skillsProblem
   const vars: Vars = { '--tall': `${art ? art.tall * zoom : 0}px`, '--otall': `${otherArt ? otherArt.tall * zoom : 0}px`, '--cell': `${cell * zoom}px`, '--w': `${size.width}px`,
     '--half': `${standHalf}px`, '--fit-row': `${fit === null ? 0 : FIT_ROW}px` }
+  const stitch = hero && settings.footpath?.stitch?.enabled
   const leavesPath = hero && settings.footpath?.enabled
   const dodges = hero && settings.nearMiss?.enabled === true
   const touches = !hero && side && settings.touch === true
@@ -1003,7 +1004,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {follows && character.trail && (!trailing || parts.length > 0) && <div className="cs-notice" role="status">
       <span>{[!trailing && `이 무대는 기본 동작을 보여 줍니다. 게임에서는 ${PARTS_SAID[character.trail.kind]} 그림으로 ${character.trail.kind === 'walk' ? '발을 디디며 걷고, 몸통만' : '지나온 길을 따라가고, 머리만'} 맞습니다.`, parts.length > 0 && handsTurn(character.trail.kind, roomView)].filter(Boolean).join(' ')}</span>
       {!trailing && <Button onClick={openTrail}>이동 미리보기 열기</Button>}</div>}
-    {(parts.length > 0 || cuts.any || touches || dodges || leavesPath || follows) && <PlayAddonUpdate gameId={gameId} features={[...follows ? [roomView !== 'top-down' ? 'trailViews' as const : character.trail?.kind === 'walk' ? 'walk' as const : 'trail' as const] : [], ...parts.length > 0 ? ['bossHands' as const] : [], ...leavesPath ? ['footpath' as const] : [], ...dodges ? ['nearMiss' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
+    {(parts.length > 0 || cuts.any || touches || dodges || leavesPath || stitch || follows) && <PlayAddonUpdate gameId={gameId} features={[...follows ? [roomView !== 'top-down' ? 'trailViews' as const : character.trail?.kind === 'walk' ? 'walk' as const : 'trail' as const] : [], ...parts.length > 0 ? ['bossHands' as const] : [], ...stitch ? ['stitch' as const] : leavesPath ? ['footpath' as const] : [], ...dodges ? ['nearMiss' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
     <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} data-near={near || undefined} data-jumping={trying || undefined} data-trailing={!!trailing || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {

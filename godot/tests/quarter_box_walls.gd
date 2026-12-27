@@ -410,6 +410,18 @@ func check_review_rooms() -> void:
 		data.wallPieces[2][2] = -1
 		data["pass"][2] = "....."
 		check(room.open_data("res://", data, options), "Open stair without foreground wall")
+		var guide := preload("res://addons/workbench_play/stitch.gd").new()
+		room.add_child(guide)
+		guide.setup(room, {"color": "#00ffff", "width": 2})
+		var dotted := await save(viewport, "raised-guide")
+		for cell in [Vector2i(1, 1), Vector2i(1, 0)]:
+			var midpoint := room.cell_center(cell)
+			var near := Rect2i(Vector2i(midpoint + room.position - Vector2(0, room.height_at(midpoint))) - Vector2i(6, 6), Vector2i(12, 12))
+			var found := false
+			for y in range(near.position.y, near.end.y):
+				for x in range(near.position.x, near.end.x):
+					found = found or dotted.get_pixel(x, y) == Color.CYAN
+			check(found, "Guide on raised floor and stair")
 		var thread := preload("res://addons/workbench_play/footpath.gd").new()
 		thread.ground = room
 		room.add_child(thread)

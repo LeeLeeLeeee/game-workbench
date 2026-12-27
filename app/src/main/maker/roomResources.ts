@@ -423,6 +423,7 @@ export function roomResources(game: string, settings: MapSettings,
           sheet: { frameWidth, frameHeight, frameCount, sheetWidth, sheetHeight: frameHeight, image: 'data:image/png;base64,' + bytes.toString('base64') } }]
       })
       actors[name] = {
+        ...(settingsOf[name]?.footpath?.stitch?.enabled && { stitch: settingsOf[name].footpath.stitch }),
         ...(settingsOf[name]?.shadow && { shadow: true }),
         ...(settingsOf[name]?.fly || meta.bakedShadow === true ? { skipShadow: true } : {}),
         ...(portrait && { portrait, expressions }),

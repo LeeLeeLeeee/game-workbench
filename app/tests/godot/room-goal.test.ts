@@ -85,7 +85,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
     const goal = { item: 'gear', count: 1, area }
     const arrival = { prop: 7, state: 'open', hide: true, sound: 'tick', effect: 'burst' }
     const rooms: Record<string, object> = {
-      thread: { ...base, exits: [{ id: "gate", cell: [12, 3], opens: "key" }], items: [...gears, gear('key', 103, { role: 'key' })], goal: { ...goal, showMs: 500 } },
+      thread: { ...base, pass: base.pass.map((row, y) => y === 3 ? row : '#'.repeat(columns)), exits: [{ id: "gate", cell: [12, 3], opens: "key" }], items: [...gears, gear('key', 103, { role: 'key' })], goal: { ...goal, showMs: 500 } },
       timed: { ...base, props: [{ name: 'lunch', x: 23, y: 3, order: 7 }],
         goal: { item: null, count: 0, area, prop: 7, hide: true, hideMs: 200 } },
       long_hide: { ...base, goal: { item: null, count: 0, area, prop: 7, hide: true, hideMs: 600 } },
@@ -122,7 +122,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
 it.each(['side', 'top-down', 'quarter'] as const)('ends a %s room once enough is gathered and the hero stands there', (view) => {
   const result = play(view)
   expect(result.path).toEqual({ stamp: true, stopped: true, points: 5, rewind: true, turn: true, bend: true, again: true, outside: true, jump: true, short: true, gone: true })
-  expect(result.thread).toEqual([1, 0, 1, 1, 0, 1, 0, true, false, true])
+  expect(result.thread).toEqual([2, 1, 0, 1, 1, 0, 1, 0, true, false, true, 1])
   expect(result.timing).toEqual([[0, true], [1, true], [2, false], [3, false]])
   expect(result.long_hide).toEqual([true, false])
   if (view === 'quarter') expect(result).toMatchObject({ closed: '주운 것 0/3', margin: '주운 것 0/3' })

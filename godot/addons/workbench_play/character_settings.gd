@@ -207,13 +207,22 @@ static func _parts(raw: Variant) -> Variant:
 		result.append(part)
 	return result
 
-static func _footpath(value: Variant) -> Dictionary:
+static func _path_style(value: Variant) -> Dictionary:
 	if not value is Dictionary or not value.get("enabled") is bool or not _whole(value.get("width"), 1, 12):
 		return {}
 	var color: Variant = value.get("color")
 	if not color is String or color.length() != 7 or not color.begins_with("#") or not Color.html_is_valid(color):
 		return {}
-	var path := {"enabled": value.enabled, "width": int(value.width), "color": color}
+	return {"enabled": value.enabled, "width": int(value.width), "color": color}
+
+static func _footpath(value: Variant) -> Dictionary:
+	var path := _path_style(value)
+	if path.is_empty():
+		return {}
+	if value.has("stitch"):
+		path.stitch = _path_style(value.stitch)
+		if path.stitch.is_empty():
+			return {}
 	if value.has("effect") and not _skill_id(value.effect):
 		return {}
 	if value.has("effect"):

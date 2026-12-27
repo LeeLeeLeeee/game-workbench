@@ -3,7 +3,7 @@ import type { EffectEntry } from '../../../shared/contracts/assets'
 import { effectLayers } from '../../../shared/playAssets'
 import { effectImageSources, effectSheetKey } from '../../gym/playDraw'
 import { useOwnedBitmaps } from '../../gym/stageAssets'
-import type { Footpath } from '../../../shared/characterSettings'
+import type { Footpath, PathStyle } from '../../../shared/characterSettings'
 import { Button } from '../../ui'
 import type { StageLayout } from './stagePicture'
 
@@ -44,10 +44,21 @@ function PathColor({ value, change }: { value: string; change: (color: string) =
   return <input ref={input} type="color" value={draft ?? value} onChange={event => setDraft(event.target.value)} />
 }
 
+function LineControls({ value, set, prefix = '' }: { value: PathStyle; set: (edit: Partial<PathStyle>) => void; prefix?: string }) {
+  return <>
+    <label>{prefix}색 <PathColor value={value.color} change={color => set({ color })} /></label>
+    <label>{prefix}굵기 <select value={value.width} onChange={e => set({ width: Number(e.target.value) })}>
+      {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}px</option>)}
+    </select></label>
+  </>
+}
+
 export function FootpathPanel({ value = defaults, effects, change, close }: {
   effects: readonly EffectEntry[]
   value?: Footpath; change: (next: Footpath) => void; close: () => void
 }) {
+  const stitch = value.stitch ?? { enabled: false, width: 2, color: '#8192b7' }
+  const setStitch = (edit: Partial<PathStyle>) => set({ stitch: { ...stitch, ...edit } })
   const options = effects.filter(stampSheet)
   const set = (edit: Partial<Footpath>) => change({ ...value, ...edit })
   return <div className="cs-keys cs-path" role="group" aria-label="지나온 길 설정"
@@ -59,10 +70,7 @@ export function FootpathPanel({ value = defaults, effects, change, close }: {
     </div>
     {value.enabled && <>
       <div>
-        <label>색 <PathColor value={value.color} change={color => set({ color })} /></label>
-        <label>굵기 <select value={value.width} onChange={e => set({ width: Number(e.target.value) })}>
-          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}px</option>)}
-        </select></label>
+        <LineControls value={value} set={set} />
         <label>남는 시간 <select value={value.short ? 'short' : 'room'} onChange={e => set({ short: e.target.value === 'short' })}>
           <option value="short" disabled={value.blocks}>잠깐 · 2초</option><option value="room">방을 나갈 때까지</option>
         </select></label>
@@ -81,6 +89,10 @@ export function FootpathPanel({ value = defaults, effects, change, close }: {
       {value.short && <small>선을 막으려면 남는 시간을 「방을 나갈 때까지」로 바꾸세요.</small>}
       {value.blocks && <small>되짚으면 선이 감기고 주운 것이 돌아옵니다. 잠깐만 남기려면 선 막기를 끄세요.</small>}
     </>}
+    <div>
+      <label><input type="checkbox" checked={stitch.enabled} onChange={e => setStitch({ enabled: e.target.checked })} />다닐 칸 점선</label>
+      {stitch.enabled && <LineControls value={stitch} prefix="점선 " set={setStitch} />}
+    </div>
   </div>
 }
 
@@ -88,6 +100,12 @@ export type Step = { x: number; time: number; start: boolean; distance: number }
 
 export function drawFootpath(ctx: CanvasRenderingContext2D, steps: Step[], path: Footpath | undefined,
   { floor, zoom }: StageLayout, x: number, air: boolean, now: number, cell: number, stamp: ReturnType<typeof usePathStamp>) {
+  if (path?.stitch?.enabled) {
+    const { color, width } = path.stitch
+    ctx.fillStyle = color
+    for (let i = 2; i * zoom < ctx.canvas.width; i += 8)
+      ctx.fillRect(i * zoom, floor - Math.floor(width / 2) * zoom, 4 * zoom, width * zoom)
+  }
   if (!path?.enabled || now < (steps.at(-1)?.time ?? 0)) steps.length = 0
   if (!path?.enabled) return
   if (path.short) while (steps.length && steps[0].time < now - 2000) steps.shift()

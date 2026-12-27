@@ -225,10 +225,12 @@ func _run() -> void:
 func _thread() -> Array:
 	var file := FileAccess.open("res://workbench-characters.json", FileAccess.WRITE)
 	var path := {"enabled": true, "color": "#ffe184", "width": 3, "blocks": true, "knots": true, "effect": "burst"}
+	path.stitch = {"enabled": true, "color": "#8192b7", "width": 2}
 	file.store_string(JSON.stringify({"version": 1, "characters": {"hero": {"footpath": path}}}))
 	file.close()
 	var scene := await _open("thread")
-	var counts := []
+	var guide = scene.room.get_children().filter(func(node): return node.has_method("runs")).front()
+	var counts := [guide.runs(Vector2i.RIGHT).size()] # Two runs until the key opens the door.
 	for action: String in ["gear1", "return", "spend"]:
 		var spot := "gear1" if action == "gear1" else "key"
 		var at := Vector2(_spots[spot][0], _spots[spot][1])
@@ -251,6 +253,7 @@ func _thread() -> Array:
 	counts.append(scene.ending.shown)
 	await create_timer(0.6).timeout
 	counts.append(scene.ending.shown)
+	counts.append(guide.runs(Vector2i.RIGHT).size())
 	return counts
 
 func _steps() -> Dictionary:

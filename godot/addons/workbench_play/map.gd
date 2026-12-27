@@ -49,6 +49,9 @@ const TRAIL_API := 1
 const WALK_API := 1
 # Both kinds of movement work in quarter and side rooms as well.
 const TRAIL_VIEWS_API := 1
+const STITCH_API := 1
+
+signal passage_changed
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -685,6 +688,7 @@ func _pass_again(cells: Array[Vector2i]) -> void:
 		_build_height_edges()
 	_blocked_exits = closed
 	_flow_goal = Vector2i(-1, -1)
+	passage_changed.emit()
 
 func _set_collision(layer: TileMapLayer, cell: Vector2i) -> void:
 	var value := pass_at(cell)
@@ -866,8 +870,14 @@ func set_exit_open(id: String, is_open: bool) -> void:
 func set_exit_blocked(id: String, blocked: bool) -> void:
 	if not _exits.has(id):
 		return
+	var changed := false
 	for cell in _exit_cells(id):
+		if blocked == _blocked_exits.has(cell):
+			continue
 		_block_cell(cell, blocked)
+		changed = true
+	if changed:
+		passage_changed.emit()
 
 ## What a closed exit blocks: its cell, and with "tall" in a side room the cells over it up to the first blocked
 ## one or another exit, so nobody jumps or flies over the door.
@@ -886,8 +896,6 @@ func _exit_cells(id: String) -> Array[Vector2i]:
 	return cells
 
 func _block_cell(cell: Vector2i, blocked: bool) -> void:
-	if blocked == _blocked_exits.has(cell):
-		return
 	_flow_goal = Vector2i(-1, -1) # next_step's ways change with the gate.
 	if not blocked:
 		var previous: StaticBody2D = _blocked_exits[cell]

@@ -39,6 +39,7 @@ const featureAddons = {
   roomSound: { missing: (state: PlayAddonState) => !state.roomSound, subject: '환경음과 아이템 소리', particle: '를' },
   roomEffects: { missing: (state: PlayAddonState) => !state.roomEffects, subject: '방 이펙트', particle: '를' },
   goalTime: { missing: (state: PlayAddonState) => !state.goalTime, subject: '다 이룬 모습 보여 주기', particle: '를' },
+  stitch: { missing: (state: PlayAddonState) => !state.stitch, subject: '다닐 칸 점선', particle: '을' },
   footpath: { missing: (state: PlayAddonState) => !state.footpath, subject: '지나온 길에 선 남기기', particle: '를' },
   roomArrival: { missing: (state: PlayAddonState) => !state.roomArrival, subject: '도착 연출', particle: '을' },
   roomGoal: { missing: (state: PlayAddonState) => !state.roomGoal, subject: '방 목표와 아이템별 설정', particle: '을' },

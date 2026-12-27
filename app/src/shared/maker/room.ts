@@ -1,4 +1,4 @@
-import type { CharacterPart } from '../characterSettings'
+import type { CharacterPart, PathStyle } from '../characterSettings'
 import { boxWallVariant } from './boxWalls'
 import { quarterBoxAtlas } from './quarterBoxWalls'
 import type { RoomPropLayer } from './propLayers'
@@ -42,6 +42,7 @@ export interface RoomPropImage { skipShadow?: boolean; image: RoomImage; footpri
 /** layers: an item's own cuts as one layer (item.json `animation`). */
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[]; standin?: import('./standin').StandinRect[] }
 export interface RoomActorImage extends RoomItemImage {
+  stitch?: PathStyle
   shadow?: boolean; skipShadow?: boolean
   file: string
   role?: AssetManifest['role']

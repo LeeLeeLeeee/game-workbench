@@ -124,6 +124,13 @@ test('지나온 길은 걸어서 확인하고, 잠깐만 남길 때는 선 막�
   await expect.poll(() => saved('hunter')?.footpath?.color).toBe('#304050')
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => saved('hunter')?.footpath?.color).toBe('#ffe184')
+  const stitch = panel.getByLabel('다닐 칸 점선')
+  await expect(stitch).not.toBeChecked()
+  await stitch.check()
+  await expect.poll(() => saved('hunter')?.footpath?.stitch).toEqual({ enabled: true, width: 2, color: '#8192b7' })
+  await panel.getByLabel('점선 굵기').selectOption('4')
+  await panel.getByRole('button', { name: '켜짐' }).click()
+  await expect.poll(() => saved('hunter')?.footpath).toMatchObject({ enabled: false, width: 3, stitch: { enabled: true, width: 4 } })
 })
 
 test('아슬아슬하게 피하기는 처음에 꺼져 있고, 선을 끌거나 숫자를 바꿔도 실제 간격은 그대로다', async () => {

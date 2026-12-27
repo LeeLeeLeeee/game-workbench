@@ -14,7 +14,8 @@ const boss: CharacterSettings = {
   phases: [{ belowPercent: 50, attacks: [{ skill: 'rage', to: 6 }] }, { belowPercent: 20, attacks: [] }]
 }
 const wrong: [string, unknown][] = [
-  ...[{ blocks: true, knots: false, effect: 'print' }, { effect: '../print' }, { enabled: false, short: true }, { short: true, blocks: true }, { color: 'abc' }, { knots: 1 }, { width: 13 }]
+  ...[{ stitch: { enabled: true, color: '#8192b7', width: 2 } }, { stitch: { enabled: true, color: '#8192b7', width: 0 } },
+    { stitch: 1 }, { blocks: true, knots: false, effect: 'print' }, { effect: '../print' }, { enabled: false, short: true }, { short: true, blocks: true }, { color: 'abc' }, { knots: 1 }, { width: 13 }]
     .map((more): [string, unknown] => ['footpath', { enabled: true, color: '#ffe184', width: 3, ...more }]),
   ['nearMiss', { enabled: true, cells: 0.5, effect: 'spark', sound: 'ping' }], ['nearMiss', { enabled: false, cells: 0.01 }],
   ['nearMiss', { enabled: true, cells: 0 }], ['nearMiss', { enabled: 1, cells: 1 }], ['nearMiss', { enabled: true, cells: 1, effect: '../x' }],

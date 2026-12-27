@@ -30,7 +30,8 @@ export interface TrailSettings {
   walkBox?: [number, number, number, number]
 }
 
-export interface Footpath { enabled: boolean; color: string; width: number; short?: boolean; blocks?: boolean; knots?: boolean; effect?: string }
+export interface PathStyle { enabled: boolean; color: string; width: number }
+export interface Footpath extends PathStyle { stitch?: PathStyle; short?: boolean; blocks?: boolean; knots?: boolean; effect?: string }
 
 export interface NearMiss { enabled: boolean; cells: number; effect?: string; sound?: string }
 
@@ -97,6 +98,12 @@ const skillId = (value: unknown): value is string => typeof value === 'string' &
 export const TRAIL_BODIES = { min: 3, max: 15 } as const
 export const MAX_WALK_STRIDE = 256
 export const MAX_TRAIL_BOX = 512
+
+function pathStyle(raw: unknown): PathStyle | undefined {
+  if (isRecord(raw) && typeof raw.enabled === 'boolean' && typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color)
+    && typeof raw.width === 'number' && Number.isInteger(raw.width) && raw.width >= 1 && raw.width <= 12)
+    return { enabled: raw.enabled, width: raw.width, color: raw.color }
+}
 
 function readNearMiss(raw: unknown): NearMiss | null {
   if (!isRecord(raw) || typeof raw.enabled !== 'boolean' || typeof raw.cells !== 'number' || !(raw.cells >= 0.01 && raw.cells <= 2)) return null
@@ -238,11 +245,12 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   const jump = raw.jump === undefined ? undefined : readJump(raw.jump, problems)
   if (jump) result.jump = jump
   const path = raw.footpath
-  if (isRecord(path) && typeof path.enabled === 'boolean' && typeof path.color === 'string' && /^#[0-9a-f]{6}$/i.test(path.color)
-    && typeof path.width === 'number' && Number.isInteger(path.width) && path.width >= 1 && path.width <= 12
+  const style = pathStyle(path), stitch = isRecord(path) && pathStyle(path.stitch)
+  if (isRecord(path) && style && (path.stitch === undefined || stitch)
     && !(path.short && path.blocks) && (path.effect === undefined || skillId(path.effect))
     && ['short', 'blocks', 'knots'].every(key => path[key] === undefined || typeof path[key] === 'boolean')) {
-    result.footpath = { enabled: path.enabled, width: path.width, color: path.color }
+    result.footpath = style
+    if (stitch) result.footpath.stitch = stitch
     if (skillId(path.effect)) result.footpath.effect = path.effect
     for (const key of ['short', 'blocks', 'knots'] as const) if (typeof path[key] === 'boolean') result.footpath[key] = path[key]
   } else if (path !== undefined) problems.push('footpath: 색과 굵기(1~12px), 선 설정을 확인하세요')

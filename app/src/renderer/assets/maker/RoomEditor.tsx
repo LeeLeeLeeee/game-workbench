@@ -14,6 +14,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder } from '../../../shared/maker/terrainOrder'
+import { stitchGround } from '../../../shared/maker/roomStitch'
 import { paintRoomTerrain, pinPropOrders, mirroredRoomImage, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
 import type { RoomPlanRect } from '../../../shared/maker/roomPlan'
@@ -2171,8 +2172,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const floorSprites = holdFloor ? sprites : displayed
   const floorGround = useMemo(() => tileDetail.preview ? renderRoomGround(stageSettings, floorMap, setData, undefined, initial.materials).image : background,
     [tileDetail.preview, floorMap, stageSettings, setData, initial.materials, background])
-  const floor = useMemo(() => roomFloorFrame(floorGround, roomRenderPlacement(floorMap, initial.heightFaceColors),
-    initial.wallSets, unreachable, hatchOpacity), [floorGround, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
+  const playerAsset = floorMap.actors.find(actor => actor.tag === 'player')?.asset ?? registeredPlayer
+  const stitch = playerAsset ? initial.actors[playerAsset]?.stitch : undefined
+  const openExit = preview?.picture === 'openFrame' ? preview.id : undefined
+  const guided = useMemo(() => stitchGround(floorGround, floorMap, stitch, openExit), [floorGround, floorMap, stitch, openExit])
+  const floor = useMemo(() => roomFloorFrame(guided, roomRenderPlacement(floorMap, initial.heightFaceColors),
+    initial.wallSets, unreachable, hatchOpacity), [guided, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
   // The room's light reaches the empty space from the first time its brightness is set.

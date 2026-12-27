@@ -1,8 +1,7 @@
-extends Node2D
+extends "ground_ink.gd"
 ## Only the player's own steps consult the thread. Room passability and enemy movement stay unchanged.
 
 const BakedEffects = preload("baked_effects.gd")
-const MapLoader = preload("map.gd")
 const REWIND_RATE := 2.5
 const LIFETIME := 2.0
 
@@ -17,8 +16,6 @@ var body := 20.0
 var thickness := 3
 var ink := Color("#ffe184")
 
-var ground: MapLoader
-var _overlays: Dictionary[Vector2i, RID] = {}
 var _stamp: Texture2D
 var _spacing := 0
 var _expired := 0.0
@@ -195,37 +192,12 @@ func tie(pickup: Dictionary) -> void:
 	knots.append({"time": _time, "pickup": pickup, "at": points.back(), "distance": distance, "texture": sprite.texture if sprite else null})
 	queue_redraw()
 
-## A raised tile is sorted with actors and props. Put its strokes directly
-## above that tile, in room coordinates, so the next cliff can still cover them.
-func _canvas(at: Vector2) -> RID:
-	if ground == null:
-		return get_canvas_item()
-	var cell := ground.cell_at(at)
-	if not ground._pieces_by_cell.has(cell):
-		return get_canvas_item()
-	if not _overlays.has(cell):
-		var piece: Node2D = ground._pieces_by_cell[cell].back()
-		var canvas := RenderingServer.canvas_item_create()
-		RenderingServer.canvas_item_set_parent(canvas, piece.get_canvas_item())
-		RenderingServer.canvas_item_set_transform(canvas, Transform2D(0.0, -piece.position))
-		_overlays[cell] = canvas
-	return _overlays[cell]
-
-func _exit_tree() -> void:
-	for canvas: RID in _overlays.values():
-		RenderingServer.free_rid(canvas)
-	_overlays.clear()
-
-func _project(at: Vector2) -> Vector2:
-	return (at - Vector2(0, ground.height_at(at))).round() if ground != null else at.round()
-
 func _picture(texture: Texture2D, at: Vector2, scale: float) -> void:
 	var size := (texture.get_size() * scale).round().max(Vector2.ONE)
 	texture.draw_rect(_canvas(at), Rect2((_project(at) - size * 0.5).round(), size), false)
 
 func _draw() -> void:
-	for canvas: RID in _overlays.values():
-		RenderingServer.canvas_item_clear(canvas)
+	super()
 	if points.size() < 2:
 		return
 	var offset := Vector2.ONE * (0.5 if thickness % 2 else 0.0)
