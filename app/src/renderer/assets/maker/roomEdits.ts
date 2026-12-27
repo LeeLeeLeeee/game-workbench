@@ -1,11 +1,11 @@
-import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, type MapPass, type RoomEffect } from '../../../shared/maker/map'
+import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, mapTileHeight, type MapPass, type RoomEffect } from '../../../shared/maker/map'
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { pinPropOrders, roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { heightFaceStep, heightLevel, mapHeight, withMapHeight } from '../../../shared/maker/roomHeight'
 import type { QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
-import { unturnPropFoot, unturnRoomPixel } from '../../../shared/maker/roomTurn'
+import { turnRoomPixel, unturnPropFoot, unturnRoomPixel } from '../../../shared/maker/roomTurn'
 import { newPropChange } from '../../../shared/maker/prop'
 import type { StageBox } from '../../ui/StageOverlay'
 import { roomPictureRect } from './RoomPictures'
@@ -196,13 +196,74 @@ export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell:
   return { selected, next: moved(next, selected, at, cell, snap, footprints) }
 }
 
+/** A distance on the saved room as the board turned by `r` shows it, or back, by `turn`. */
+function turnedBy(map: RoomPlacement, at: Point, r: QuarterTurn, turn: typeof turnRoomPixel): Point {
+  if (!r) return at
+  const [x, y] = turn(map, at, r), [x0, y0] = turn(map, [0, 0], r)
+  return [x - x0, y - y0]
+}
+
+/** A prop's offset kept within its cell: the cell under its foot is the one it blocks. */
+function settledProp(map: RoomPlacement, prop: RoomPlacement['props'][number], offset: Point, r: QuarterTurn): RoomPlacement['props'][number] {
+  const [px, py] = turnedBy(map, offset, r, unturnRoomPixel)
+  const u = px / map.tileSize, v = py / mapTileHeight(map)
+  const cells: Point = map.view === 'quarter' ? [Math.round(u + v), Math.round(v - u)] : [Math.round(u), Math.round(v)]
+  const [x0, y0] = roomCellFoot(map, [0, 0]), [x1, y1] = roomCellFoot(map, cells)
+  const [cx, cy] = turnedBy(map, [x1 - x0, y1 - y0], r, turnRoomPixel)
+  return { ...prop, x: prop.x + cells[0], y: prop.y + cells[1], offset: [Math.round(offset[0] - cx), Math.round(offset[1] - cy)] }
+}
+
+// Translate in saved room coordinates; the offset is in pixels of the board turned by `r`, as a prop's own offset is.
+// Nothing moves when one of the group would leave the room.
+export function shiftGroup(map: RoomPlacement, group: RoomItem[], [dx, dy]: Point, [ox, oy]: Point = [0, 0], r: QuarterTurn = 0): RoomPlacement {
+  if (!dx && !dy && !ox && !oy) return map
+  const [x0, y0] = roomCellFoot(map, [0, 0])
+  const [x1, y1] = roomCellFoot(map, [dx, dy])
+  const [ix, iy] = turnedBy(map, [ox, oy], r, unturnRoomPixel)
+  const props = map.props.slice(), items = map.items?.slice()
+  for (const { kind, index } of group) {
+    if (kind === 'item' && items) {
+      const item = items[index]
+      const at: Point = [Math.round(item.at[0] + x1 - x0 + ix), Math.round(item.at[1] + y1 - y0 + iy)]
+      if (!mapCellAt(map, at[0], at[1] - (map.view === 'side' ? 0.5 : 0))) return map
+      items[index] = { ...item, at }
+      continue
+    }
+    if (kind !== 'prop') return map
+    const prop = props[index]
+    const shifted = { ...prop, x: prop.x + dx, y: prop.y + dy }
+    const next = ox || oy ? settledProp(map, shifted, [(prop.offset?.[0] ?? 0) + ox, (prop.offset?.[1] ?? 0) + oy], r) : shifted
+    if (next.x < 0 || next.y < 0 || next.x >= map.size[0] || next.y >= map.size[1]) return map
+    props[index] = next
+  }
+  return { ...map, props, items }
+}
+
+type DragView = {
+  r: QuarterTurn; raised: boolean; snap: boolean; footprints: Footprints; stageHit: (at: Point) => { cell: Point; ground: Point } | null
+}
+
+// Resolve snapping, height and rotation once, then translate the rest by the same distance.
+export function dragged(current: RoomPlacement, at: Point, drag: { item: RoomItem; offset: Point; group?: RoomItem[] }, view: DragView): RoomPlacement {
+  const anchor = draggedOne(current, at, drag, view)
+  if (!drag.group || anchor === current) return anchor
+  const from = itemCell(current, drag.item), to = itemCell(anchor, drag.item)
+  if (!from || !to) return current
+  const offset = (map: RoomPlacement, cell: Point): Point => {
+    if (drag.item.kind === 'prop') return map.props[drag.item.index].offset ?? [0, 0]
+    const [x, y] = roomCellFoot(map, cell)
+    const point = map.items![drag.item.index].at
+    return turnedBy(map, [point[0] - x, point[1] - y], view.r, turnRoomPixel)
+  }
+  const [x, y] = offset(current, from), [u, v] = offset(anchor, to)
+  return shiftGroup(current, drag.group, [to[0] - from[0], to[1] - from[1]], [u - x, v - y], view.r)
+}
+
 /**
  * The room with a dragged thing at the pointer. `r`: the board's turn. `raised`: the board shows heights.
  * `stageHit`: the cell and its ground under a point of the board.
  */
-export function dragged(current: RoomPlacement, at: Point, drag: { item: RoomItem; offset: Point }, { r, raised, snap, footprints, stageHit }: {
-  r: QuarterTurn; raised: boolean; snap: boolean; footprints: Footprints; stageHit: (at: Point) => { cell: Point; ground: Point } | null
-}): RoomPlacement {
+function draggedOne(current: RoomPlacement, at: Point, drag: { item: RoomItem; offset: Point }, { r, raised, snap, footprints, stageHit }: DragView): RoomPlacement {
   const [dx, dy] = drag.offset
   const foot: Point = [at[0] + dx, at[1] + dy]
   let shift: Point = [0, 0]
