@@ -1773,7 +1773,7 @@ export function installedFilmRoom(game: string, name: string) {
   const ground: RoomImage = { ...readInstalledGround(game, files.inGame('map-ground.png')), floor: map.ground.floor }
   const placement = { ...room.placement, actors: [] }
   const motion = map.ground.motion
-  return { ...drawRoomPreview(room, placement, ground, room.heightFaceColors), ground, placement,
+  return { ...drawRoomPreview(room, placement, ground, room.heightFaceColors), ground, placement, props: room.props,
     title: roomLinkTitle(game, files), edition: room.versions?.inGame ?? 0, pictures: room.pictures, outside: room.outsideFloor,
     water: motion && { motion, image: readInstalledGround(game, files.inGame(MAP_GROUND_MOTION)) } }
 }

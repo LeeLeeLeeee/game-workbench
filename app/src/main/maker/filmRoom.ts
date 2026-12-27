@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { firstAxis, type FilmLayer, type FilmPreview } from '../../shared/maker/filmRoom'
 import { roomPictureOrder } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
+import { roomFootShadow } from '../../shared/maker/roomFootShadow'
 import { roomImage, type RoomImage } from '../../shared/maker/roomGround'
 import { cropRoomPicture, lightRoomImage, lightRoomPicture, lightRoomSprite, previewPicture, roomBackdrop, roomLights, roomLit, roomOutsideFloor } from '../../shared/maker/roomLight'
 import { installedFilmRoom } from './roomEditor'
@@ -14,7 +15,7 @@ const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).dige
 
 export function filmRoom(game: { id: string; path: string; name: string; displayName?: string }, name: string,
   send?: { first: Point; revision: string }): FilmPreview {
-  const { title, edition, placement: map, frame, geometry, image, ground, pictures, outside, water } = installedFilmRoom(game.path, name)
+  const { title, edition, placement: map, props, frame, geometry, image, ground, pictures, outside, water } = installedFilmRoom(game.path, name)
   const { origin: [ox, oy], size: [width, height] } = geometry
   const layers: FilmLayer[] = []
   const notes: string[] = []
@@ -65,6 +66,8 @@ export function filmRoom(game: { id: string; path: string; name: string; display
   }
   for (const s of frame.sprites) {
     const plane = s.layer > 0 ? 'front' : s.layer < 0 || map.view === 'side' ? 'back' : s.sortY + oy
+    const shadow = roomFootShadow(map, { actors: {}, props }, s, frame.ground)
+    if (shadow) add(lightRoomSprite(shadow.image, shadow.x, shadow.y, shadow.width, shadow.height, [], 100), shadow.x, shadow.y, plane)
     add(lightRoomSprite(s.prop.image, s.x, s.y, s.width, s.height, lights, brightness), s.x, s.y, plane)
   }
   placePictures('front')
