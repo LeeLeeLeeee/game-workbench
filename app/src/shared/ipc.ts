@@ -11,6 +11,7 @@ export type InvokeMethod = Exclude<keyof WorkbenchApi, keyof EventsApi>
 /** ipcMain.handle / ipcRenderer.invoke channel per WorkbenchApi method. Arguments are passed through in order. */
 export const IPC = {
   getState: 'wb:get-state',
+  attentionCount: 'wb:attention-count',
   addGame: 'wb:add-game',
   makePlannedGame: 'wb:make-planned-game',
   renameGame: 'wb:rename-game',

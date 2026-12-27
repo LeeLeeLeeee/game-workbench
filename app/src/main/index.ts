@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, screen, type MessageBoxOptions, type MessageBoxSyncOptions } from 'electron'
 import { dirname, join } from 'node:path'
+import { createTodoReader } from './maker/todoReader'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
 import { assetOverview, productionProgress } from './assets/overview'
@@ -198,7 +199,7 @@ app.whenReady().then(() => {
   registerMakerIpc(agents, ctx)
   registerRoomIpc(ctx)
   registerPlannedIpc()
-  registerAgentIpc(agents)
+  registerAgentIpc(agents, createTodoReader(agents))
   registerAixelIpc(ctx)
   startWorkbenchMcp(ctx)
   const win = mainWindow ?? createWindow()

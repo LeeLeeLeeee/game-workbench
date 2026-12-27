@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { BrowserWindow, Notification } from 'electron'
 import { AGENT_IDS, AUTO_RUN_LIMIT, agentPathOf, agentTargetKey, modelChoiceOf, type AgentEnqueueResult, type AgentId, type AgentLaunchResult, type AgentModelsView, type AgentRunLog, type AgentRunView, type AgentSettings, type AgentSettingsView, type AgentStartResult, type AgentTarget, type AutoRun, type DecisionMark, type QueuePosition } from '../../shared/agents'
-import type { TodoView } from '../../shared/todo'
+import type { TodoItem, TodoView } from '../../shared/todo'
 import type { ActionResult } from '../../shared/types'
 import type { AssetOverview } from '../../shared/overview'
 import { EVENTS } from '../../shared/ipc'
@@ -28,8 +28,6 @@ export interface AgentOrchestrator {
   waiting(target: AgentTarget): 'starting' | 'queued' | null
   /** One-based place in this game and in the whole 대기 line, or null when the target is not waiting for a free agent. */
   queuedOf(target: AgentTarget): QueuePosition | null
-  /** The 할 일 badge's number (내가 확인할 것) for one game: the game list shows the same count. */
-  reviewCount(gameId: string): number
   activeTargets(gameId: string): AgentTarget[]
   /** Adds eligible starts to the shared 대기 line, in the given order. */
   enqueue(gameId: string, targets: AgentTarget[]): AgentEnqueueResult
@@ -40,7 +38,7 @@ export interface AgentOrchestrator {
   /** 확정하면 자동으로 이어서 실행 after a decision or a saved request. */
   continueAfterDecision(target: AgentTarget, priority?: boolean): Promise<AutoRun>
   logOf(target: AgentTarget): AgentRunLog | null
-  todoOf(gameId: string): TodoView
+  todoOf(gameId: string, collected?: Partial<Record<AgentTarget['kind'], TodoItem[]>>): TodoView
   assetOverviewOf(gameId: string): AssetOverview
   settingsView(): Promise<AgentSettingsView>
   saveSettings(settings: AgentSettings): Promise<AgentSettingsView>
@@ -328,8 +326,8 @@ export function createAgentOrchestrator(deps: {
   }
 
   /** 할 일 of one game, as its tab lists it. */
-  const todoOf = (gameId: string): TodoView =>
-    todoList(gameId, getGame(gameId).path, repoDir, runOf, undefined, agentSettings().autoContinue, queuedOf, (target) => waiting(target) === 'starting')
+  const todoOf: AgentOrchestrator['todoOf'] = (gameId, collected) =>
+    todoList(gameId, getGame(gameId).path, repoDir, runOf, undefined, agentSettings().autoContinue, queuedOf, (target) => waiting(target) === 'starting', collected)
 
   function manualMakeRun(target: AgentTarget): 'first' | QueuedMakeDecision | null | undefined {
     try {
@@ -431,7 +429,6 @@ export function createAgentOrchestrator(deps: {
     waiting,
     queuedOf,
     enqueue,
-    reviewCount: (gameId) => todoOf(gameId).items.filter((item) => item.group === 'review').length,
     activeTargets: (gameId) => {
       const targets = [...runner.running().map(({ target }) => target), ...[...starting.values()].map(({ target }) => target), ...queue.map(({ target }) => target)]
       return [...new Map(targets.filter((target) => target.gameId === gameId).map((target) => [agentTargetKey(target), target])).values()]

@@ -21,6 +21,7 @@ import { PlannedGameDialog } from './start/PlannedGameDialog'
 import { PlannedRoomsDialog } from './start/PlannedRoomsDialog'
 import { StartScreen } from './start/StartScreen'
 import { TodoContext } from './todo/TodoContext'
+import { watchTodo } from './todo/watchTodo'
 import { TodoTab, useTodo } from './todo/TodoTab'
 import { CleanupTab } from './cleanup/CleanupTab'
 import { AssetRemovalProvider } from './assets/removal/AssetRemoval'
@@ -90,6 +91,7 @@ export function App() {
   const [addProblem, setAddProblem] = useState<string | null>(null)
   const hintId = useId()
   const stateRead = useRef(0)
+  const [attention, setAttention] = useState<Record<string, number>>({})
   const newAssetLeaveGuard: NewAssetLeaveGuard = useRef(null)
 
   const leaveNewAsset = useCallback((action: () => void): void => {
@@ -211,7 +213,15 @@ export function App() {
     setExportRoute(null)
     setSettingsOpen(false)
   }, [game?.pathExists])
-  const { todo, refresh: refreshTodo } = useTodo(game?.pathExists ? game.id : null, tab === 'todo')
+  useEffect(() => {
+    setAttention({})
+    const readers = state?.games.filter((project) => project.pathExists && project.id !== openGameId)
+      .map(({ id }) => watchTodo(() => window.wb.attentionCount(id), (count) => {
+        setAttention((current) => ({ ...current, [id]: count ?? 0 }))
+      }))
+    return () => readers?.forEach((reader) => reader.stop())
+  }, [state, openGameId])
+  const { todo, reviewCount, refresh: refreshTodo } = useTodo(game?.pathExists ? game.id : null, tab === 'todo')
 
   const go = (nextGameId: string, nextTab: TabId): void => {
     // A menu opens at its start (the asset or skill library), as the asset tab always did.
@@ -371,7 +381,7 @@ export function App() {
   const firstQueued = queued.find((position) => position.game === 1)
   const otherRunning = games.reduce((count, project) => count + (project.id === game?.id ? 0 : project.runningAgentCount), 0)
   const onlyOtherRunning = running === 0 && otherRunning > 0
-  const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
+  const counts = game ? { ...attention, [game.id]: reviewCount } : attention
   const openGuide = useCallback((topic: GuideTopic) => setGuideOpen({ topic }), [])
   const shownRoute = launchRoute ?? assetsRoute.route
   /** A top menu, or 방 (the asset tab's room list); the guide's 「… 열기」 buttons open them the same way. */
@@ -437,7 +447,7 @@ export function App() {
             <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onOpen={refresh} onChange={(id) => leaveNewAsset(() => go(id, tab))}
               options={[...games.map((project) => ({
                 value: project.id, label: project.name,
-                detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined,
+                detail: counts[project.id] > 0 ? `확인할 것 ${counts[project.id]}` : undefined,
                 listDetail: project.pathExists ? undefined : '폴더 없음'
               })), { value: 'manage-game', label: '게임 관리…', action: () => leaveNewAsset(() => setManaging(true)) },
               { value: '', label: '게임 추가…', action: () => leaveNewAsset(() => void addGame()) }]} />

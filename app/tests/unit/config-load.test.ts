@@ -80,7 +80,7 @@ async function register() {
   const config = await import('../../src/main/config')
   const { createContext } = await import('../../src/main/context')
   const gamesChanged = vi.fn()
-  config.registerConfigIpc(createContext(() => null), { reviewCount: () => 0, activeTargets: () => [], waiting: () => null }, gamesChanged,
+  config.registerConfigIpc(createContext(() => null), { activeTargets: () => [], waiting: () => null }, gamesChanged,
     async () => { throw new Error('No game is added in this test.') })
   const invoke = <M extends InvokeMethod>(method: M, ...args: InvokeArgs<M>) => {
     const listener = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === IPC[method])?.[1]
