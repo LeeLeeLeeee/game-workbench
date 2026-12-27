@@ -98,6 +98,10 @@ export function placeBackground(pictures: MapPicture[], incoming: MapPicture[], 
   return [...layers, ...others]
 }
 
+export function roomFitsScreen({ size, tileSize }: Pick<RoomPlacement, 'size' | 'tileSize'>, screen: Point) {
+  return size[0] <= Math.ceil(screen[0] / tileSize) && size[1] <= Math.ceil(screen[1] / tileSize)
+}
+
 export function bottomCamera(room: number, screen: number) {
   return Math.round(room >= screen ? room - screen : (room - screen) / 2)
 }

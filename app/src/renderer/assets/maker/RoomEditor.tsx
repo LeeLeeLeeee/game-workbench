@@ -41,7 +41,7 @@ import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
-import { backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground } from './pictureEdit'
+import { backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground, roomFitsScreen } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainOrder } from './RoomTerrainOrder'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
@@ -864,6 +864,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       apply({ ...next, pictures })
       setActivePicture(id => changes.find(change => change.oldId === id)?.result.picture.id ?? id)
     }).catch(error => setNotice(errorText(error))).finally(() => setPictureImporting(false))
+  }
+
+  function openRoomResize() {
+    setMoreOpen(false)
+    setHeightNotice('')
+    setResizingRoom(true)
   }
 
   function changeRoomSize(placement: RoomPlacement, propsKept: number) {
@@ -1948,9 +1954,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const drafts = [...new Set([...(failure?.draft ? [failure.draft] : []), ...initial.drafts])]
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
+  const singleScreen = roomFitsScreen(map, initial.viewport)
   useEffect(() => {
     if (!walking) return
     if (tool !== 'picture' || !cameraPreview) {
+      setWalking(false)
+      return
+    }
+    if (singleScreen) {
+      setPictureCamera([bottomCamera(width, initial.viewport[0]), bottomCamera(height, initial.viewport[1])])
       setWalking(false)
       return
     }
@@ -1964,7 +1976,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       frame = requestAnimationFrame(walk)
     }
     return () => cancelAnimationFrame(frame)
-  }, [walking, tool, cameraPreview, width, height, initial.viewport])
+  }, [walking, tool, cameraPreview, singleScreen, width, height, initial.viewport])
   const grouped = map.pictures?.find(row => row.background && row.background.assetId === selectedPicture?.background?.assetId) ??
     map.pictures?.find(row => row.background)
   const showDepth = tool === 'picture' && !!grouped
@@ -2763,7 +2775,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {moreOpen && <>
           <div className="room-more-shade" onClick={() => setMoreOpen(false)} />
           <div className="room-more-panel" id={moreId} role="group" aria-label="그 밖의 일">
-            <Button disabled={locked || saving} onClick={() => { setMoreOpen(false); setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>
+            <Button disabled={locked || saving} onClick={openRoomResize}>방 크기 바꾸기</Button>
             <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="room-reason">{reloadHint}</p>
             {tabs && <div onClick={() => setMoreOpen(false)}>{tabs}</div>}
@@ -2967,6 +2979,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <Button aria-pressed={walking} onClick={() => { setCameraPreview(true); setWalking(!walking) }}>{walking ? '멈추기' : '걸어 보기'}</Button>
             <Button aria-pressed={singleLayer} onClick={() => { setSingleLayer(!singleLayer); setCameraPreview(false) }}>겹 하나씩</Button>
             {selectedPicture?.background && !singleLayer && <Button disabled={locked} onClick={removePicture}>배경 지우기</Button>}
+            {singleScreen && <>
+              <span role="status">방이 한 화면 크기라 배경이 움직이지 않음</span>
+              <Button disabled={locked || saving} onClick={openRoomResize}>방 크기 바꾸기</Button>
+            </>}
             {warnings.hidden.length > 0 && <span>{warnings.hidden.map(layerName).join(', ')} · 이 방에서는 안 보임</span>}
             {warnings.covered.some(c => c.lower === null)
               ? <span>내리면 다른 부분이 가려집니다. 겹 하나씩에서 옮기세요.</span>

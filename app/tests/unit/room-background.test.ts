@@ -8,7 +8,7 @@ import { cleanRoomLayers, createBlankRoom, importRoomPicture, openRoom } from '.
 import { pictureAt } from '../../src/shared/display'
 import { mapPictureFile, type MapPicture } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
-import { backgroundWarnings, placeBackground } from '../../src/renderer/assets/maker/pictureEdit'
+import { backgroundWarnings, placeBackground, roomFitsScreen } from '../../src/renderer/assets/maker/pictureEdit'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
 
@@ -35,6 +35,14 @@ function copy(assetId: string, skySpeed: number, ...ids: string[]) {
   if (!result.ok || !result.layers) throw new Error('copy')
   return result.layers
 }
+
+it('한 화면에 필요한 칸 수를 올림하고 가로나 세로가 한 칸만 더 커도 구분한다', () => {
+  const fits = (width: number, height: number) =>
+    roomFitsScreen({ size: [width, height], tileSize: 16 }, [480, 270])
+  expect(fits(30, 17)).toBe(true)
+  expect(fits(31, 17)).toBe(false)
+  expect(fits(30, 18)).toBe(false)
+})
 
 it('새 하늘의 밑면을 유지하고 빠르기 1도 보존한다', () => {
   for (const speed of [0.1, 1]) {
