@@ -73,7 +73,7 @@ const step = (id: string, way: 'undo' | 'redo') => expect(stepPlayerChange(game,
 
 it('changes the hero of the other rooms with its values and skills, and takes all of it back at once', () => {
   const [cut, roll] = [skill('베기', 'old', '공격'), skill('구르기', 'old', '구르기')]
-  settings({ old: { hp: 12, speed: 100, keys: { Z: cut, X: cut, Shift: roll } } })
+  settings({ old: { hp: 12, speed: 100, nearMiss: { enabled: true, cells: 0.5 }, keys: { Z: cut, X: cut, Shift: roll } } })
   const before = { stood: stood(), skills: skills(), settings: characterSettingsOf(game) }
 
   const result = change()
@@ -82,7 +82,7 @@ it('changes the hero of the other rooms with its values and skills, and takes al
   expect(stood()).toEqual([['old/player/1'], ['old/enemy/1', 'new/player/2'], ['friend/player/1']])
   const after = characterSettingsOf(game)
   expect(after.old).toEqual(before.settings.old)
-  expect(after.new).toMatchObject({ hp: 12, speed: 100 })
+  expect(after.new).toMatchObject({ hp: 12, speed: 100, nearMiss: { enabled: true, cells: 0.5 } })
   const copy = after.new.keys?.Z
   expect(after.new.keys).toEqual({ Z: copy, X: copy })
   expect(listPlayAssets(game).skills.find(({ id }) => id === copy)?.skill).toMatchObject({ character: 'new', name: '베기', motion: '공격' })

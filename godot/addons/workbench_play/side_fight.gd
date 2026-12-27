@@ -554,7 +554,7 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 func _play_options(fighter: Dictionary, view: String) -> Dictionary:
 	var options := {"view": view, "sprite": fighter.sprite, "projectilePosition": _shot_position}
 	if _near != null and not is_same(fighter, player):
-		options.nearMiss = _near.attack
+		options.nearMiss = _near.attack.bind(fighter.id)
 	var pictures := _character_motion(fighter)
 	if pictures != null:
 		options.attackPose = func(motion: String, way: Vector2) -> Dictionary:
@@ -887,8 +887,10 @@ func _stop_at_walls() -> void:
 func _near_pass() -> void:
 	var hero := _standing_boxes(player)
 	for enemy: Dictionary in _with_parts():
-		_near.body(enemy.id, _standing_boxes(enemy), hero)
-	if not _near.finish(): return
+		# Only a body that hurts can be dodged: from above that is a stand-in's (top_fight.gd).
+		if enemy.settings.get("touch", false) and (room.view == "side" or enemy.has("standin")):
+			_near.body(enemy.id, _standing_boxes(enemy), hero)
+	if not _near.finish(_life() == null or _life().open()): return
 	var cue: Dictionary = player.settings.nearMiss
 	var at: Vector2 = player.node.global_position
 	if cue.has("sound"):
@@ -1371,12 +1373,11 @@ func _standing_boxes(fighter: Dictionary) -> Array:
 		var own := [Directions.idle_name(motions), "기준그림"].filter(func(name: String) -> bool:
 			return motions.get(name, {}).get("hurtboxes") is Array)
 		fighter.registered = not own.is_empty()
-		var fallback: Dictionary = load(PLAY).DEFAULT_HURTBOX if room.view == "side" else {"x": -8, "y": -8, "width": 16, "height": 16}
-		fighter.standing = [fallback] if own.is_empty() else motions[own[0]].hurtboxes.filter(
+		fighter.standing = [load(PLAY).DEFAULT_HURTBOX] if own.is_empty() else motions[own[0]].hurtboxes.filter(
 			func(hurt: Dictionary) -> bool: return hurt.from == 0).map(func(hurt: Dictionary) -> Dictionary: return hurt.box)
 	var way := -1.0 if _facing_left(fighter) else 1.0
 	return fighter.standing.map(func(box: Dictionary) -> Rect2:
-		var y: float = box.y + (_hurt_box_y(box, fighter) if fighter.registered and room.view == "side" else 0.0)
+		var y: float = box.y + (_hurt_box_y(box, fighter) if fighter.registered else 0.0)
 		return Rect2(fighter.node.global_position + Vector2(minf(box.x * way, (box.x + box.width) * way), y), Vector2(box.width, box.height)))
 
 func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
@@ -1426,6 +1427,8 @@ func _down() -> bool:
 ## Out of the enemy group at once (exits count it), then its falling picture if it has one, a short fade and gone.
 func _defeat(enemy: Dictionary) -> void:
 	enemies.erase(enemy)
+	if _near != null:
+		_near.forget(enemy.id)
 	enemy.node.remove_from_group(GROUP)
 	var links: Variant = _host.get("links") if is_instance_valid(_host) else null
 	if links is Object and is_instance_valid(links):

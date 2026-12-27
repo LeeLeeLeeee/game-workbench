@@ -37,5 +37,23 @@ func _init() -> void:
 	assert(not near.finish())
 	near.attack(5, melee, hurt, true, 1)
 	assert(not near.finish() and not near.finish())
+
+	# A swing, a hand and the body of one enemy go by one after another: one pass.
+	near.attack(1, melee, hurt, false, 1, "enemy-0-hand-0")
+	near.body("enemy-0", [Rect2(0, 24, 10, 10)], own)
+	assert(not near.finish())
+	near.body("enemy-0", [Rect2(0, 24, 10, 10)], own)
+	assert(near.finish())
+	assert(not near.finish())
+	# Felled beside the hero, with a swing under way.
+	near.attack(2, melee, hurt, false, 1, "enemy-1")
+	near.body("enemy-1", [Rect2(0, 24, 10, 10)], own)
+	assert(not near.finish())
+	near.forget("enemy-1")
+	assert(not near.finish())
+	# Near only in the safe time after a hit.
+	near.body("enemy-2", [Rect2(0, 24, 10, 10)], own)
+	assert(not near.finish(false))
+	assert(not near.finish())
 	print("near-miss OK")
 	quit()

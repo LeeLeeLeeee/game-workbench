@@ -2,6 +2,7 @@ extends RefCounted
 ## A pass is complete only after every box of the same body, swing or shot has left the margin.
 ## Combat samples in milliseconds, bodies once per physics tick. A contact cancels the whole pass.
 var margin: float
+## By "<whose>/<what>", so a body, its hands and its attacks that go by together count once.
 var _inside := {}
 var _last := {}
 var _contact := false
@@ -18,7 +19,7 @@ func body(id: String, boxes: Array, hero: Array) -> void:
 	for box: Rect2 in boxes:
 		for own: Rect2 in hero:
 			var delta := (box.position - own.end).max(own.position - box.end).max(Vector2.ZERO)
-			_sample(id, delta.length(), box.intersects(own))
+			_sample(id.get_slice("-hand-", 0) + "/" + id, delta.length(), box.intersects(own))
 
 ## Shortest Euclidean distance, including a rotated melee box or a circular projectile.
 static func _to_edges(p: Vector2, corners: Array) -> float:
@@ -40,14 +41,26 @@ static func gap(attack: Dictionary, hurt: Dictionary) -> float:
 		best = minf(best, minf(_to_edges(a[i], b), _to_edges(b[i], a)))
 	return best
 
-func attack(id: int, shape: Dictionary, hurt: Dictionary, contact: bool, source: int) -> void:
-	_sample("%d/%d" % [source, id], 0.0 if contact else gap(shape, hurt), contact)
+func attack(id: int, shape: Dictionary, hurt: Dictionary, contact: bool, source: int, whose := "") -> void:
+	_sample("%s/%d/%d" % [whose.get_slice("-hand-", 0), source, id], 0.0 if contact else gap(shape, hurt), contact)
 
-func finish() -> bool:
+## One that was felled did not go by.
+func forget(whose: String) -> void:
+	for ids: Dictionary in [_last, _inside]:
+		for id: String in ids.keys():
+			if id.get_slice("/", 0) == whose:
+				ids.erase(id)
+
+## open: a hit would hurt the hero now. What comes near in the safe time after a hit was not dodged.
+func finish(open := true) -> bool:
+	_contact = _contact or not open
 	var passed := false
 	for id: String in _last:
 		if not _last[id] and not _inside.has(id):
 			passed = true
+			for other: String in _inside:
+				if other.get_slice("/", 0) == id.get_slice("/", 0):
+					_inside[other] = true
 	if _contact:
 		for id: String in _inside:
 			_inside[id] = true
