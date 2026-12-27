@@ -1,7 +1,10 @@
 /* The skill stage and its timeline. --go (how far the attacker has moved, px) and --at (the cast's clock, ms) follow the picture. */
 .ss-root { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--midnight); color: var(--white); font-size: 13px; }
 .ss-root button { color: inherit; font: inherit; }
-.ss-stage { flex: 1 1 0; min-height: 220px; }
+.ss-preview { display: flex; flex: 1 1 0; min-height: 220px; }
+.ss-stage { flex: 1 1 0; min-width: 0; }
+.ss-effect-settings { position: relative; width: min(330px, 32%); }
+.ss-effect-settings .cs-pop { position: static; max-height: 100%; margin: 0 6px; box-shadow: none; }
 .ss-stage[data-aim='mouse'] .cs-canvas { cursor: crosshair; }
 .ss-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .ss-layer :is(button, input) { pointer-events: auto; touch-action: none; }
@@ -220,3 +223,11 @@
 .ss-place { width: 76px; height: 58px; object-fit: contain; image-rendering: pixelated; }
 .ss-pop-line { flex: 1 0 100%; }
 .st-other .combat-under { display: grid; gap: 6px; }
+
+.st-peaks { height: 36px; color: #ffb35c; }
+.st-peaks > div { position: absolute; top: 2px; display: flex; align-items: center; white-space: nowrap; font-size: 12px; }
+.st-peaks button[aria-pressed] { height: 31px; padding: 0; border: 1px solid #51402b; background: #231d19; }
+.st-peaks button[aria-pressed=true] { border: 2px solid #ffb35c; background: #624019; }
+.st-peaks canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.st-peaks div span { padding: 0 10px; }
+.st-peaks div button:last-child { padding: 4px 8px; border: 1px solid currentColor; border-radius: 5px; }

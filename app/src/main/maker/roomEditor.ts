@@ -501,7 +501,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
-    tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
+    tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, effects: resources.effects, wallSets: resources.wallSets,
     pictures: withVersionPictures(game, files, placement, pictures, savedVersions.latest),
     ...(placement.pictures?.length ? { pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), clearColor: gameClearColor(game), unlinked, tilesetReviews: resources.tilesetReviews,
@@ -546,7 +546,7 @@ export function sameWorkingRoomPictures(game: string, name: string, map: RoomPla
 function inGameIsDraft(inGame: unknown, made: unknown): boolean {
   const empty = (value: unknown) => value === undefined || (Array.isArray(value) && value.length === 0)
   return isRecord(inGame) && (inGame.version === 2 || inGame.version === 3) && isDeepStrictEqual(inGame, made) &&
-    empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items) && inGame.goal === undefined
+    empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items) && empty(inGame.effects) && inGame.goal === undefined
 }
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
@@ -558,6 +558,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.terrainOrder, b.terrainOrder) &&
     isDeepStrictEqual(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
     (b.version !== 3 || heights.every((key) => isDeepStrictEqual(a[key], b[key]))) &&
+    isDeepStrictEqual(a.effects ?? [], b.effects ?? []) &&
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
     isDeepStrictEqual(a.goal, b.goal) && isDeepStrictEqual(a.rest, b.rest) && isDeepStrictEqual(a.music, b.music) &&
     isDeepStrictEqual(a.ambience, b.ambience) && isDeepStrictEqual(a.pickupSound, b.pickupSound) &&
@@ -1524,7 +1525,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
       ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game, selected.version),
-        props: selectedResources.props, unusableProps: selectedResources.unusableProps, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
+        props: selectedResources.props, unusableProps: selectedResources.unusableProps, actors: selectedResources.actors, items: selectedResources.items, effects: selectedResources.effects, wallSets: selectedResources.wallSets,
         warnings: selectedResources.warnings, notices: selectedResources.notices, wallRevision: selectedResources.wallRevision, wallSetProblems: selectedResources.wallSetProblems,
         originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
           ? room.originalGround : null,
@@ -1606,7 +1607,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game, validated.version),
-    actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, notices: resources.notices, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems,
+    actors: resources.actors, items: resources.items, effects: resources.effects, wallSets: resources.wallSets, warnings: resources.warnings, notices: resources.notices, wallRevision: resources.wallRevision, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
@@ -1752,7 +1753,7 @@ function writePng(file: string, image: RoomImage): void {
 }
 
 function drawRoomPreview(room: RoomSnapshot, map: RoomPlacement, ground: RoomImage, faceColors: RoomSnapshot['heightFaceColors']) {
-  const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, ground.floor), room.items)
+  const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, ground.floor), room.items, room.effects)
   const frame = roomFrame(ground, roomRenderPlacement(map, faceColors), sprites, room.wallSets)
   return roomLitPreview(frame.ground, ground, map, frame.sprites, room.pictures, room.outsideFloor)
 }

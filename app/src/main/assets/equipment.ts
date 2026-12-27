@@ -56,7 +56,7 @@ export function weaponItem(game: string, name: string): WeaponItem | null {
     if (!isRecord(manifest) || manifest.version !== 1 || manifest.kind !== 'item') return null
     const item = registrationJson(game, dir + '/item.json')
     if (!isRecord(item) || !Number.isSafeInteger(item.size) || typeof item.size !== 'number' ||
-        item.size <= 0 || !isWeaponPoseSet(item.poseSet, item.size)) return null
+        item.size <= 0 || !isWeaponPoseSet(item.poseSet, item.size, true)) return null
     const sheetPath = dir + '/' + item.poseSet.sheet
     const sheet = readImage(registrationBytes(game, sheetPath), sheetPath)
     if (sheet.width !== item.size * 4 || sheet.height !== item.size) return null

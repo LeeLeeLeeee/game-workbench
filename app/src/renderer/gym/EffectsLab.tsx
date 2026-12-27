@@ -572,7 +572,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       show={{ scene, seed, profile: shownProfile, play, seekKey: `${actor?.name}|${aMotion?.name}|${hitFrame}|${loadNonce}|${reactionMotion?.name}|${showDeath}`, showHitbox: skill !== null }}
       sound={{ on: soundOn, onSound: sound.play }}
       extras={{ slot, alternate, onWrap: switchSlot, onSwap: switchSlot,
-        over: (context) => <LabHandles stage={context} playhead={playhead} attack={aMotion} names={{ attacker: aTitle, target: tTitle }} kept={{ profile, refs: keptRefs }} shown={shownProfile} other={other}
+        over: (context) => <LabHandles stage={context} playhead={playhead} attack={aMotion} item={heldItem} names={{ attacker: aTitle, target: tTitle }} kept={{ profile, refs: keptRefs }} shown={shownProfile} other={other}
           free={!skill && !trialEffects.length} edit={edit} onActor={press} onEffect={(index, node) => press({ effect: index }, node)} />,
         renderTimeline: ({ tl, profile: played, cursorRef, windows, sounds, phase, onSeek, onFrame }) => <TimelineView playhead={playhead} tl={tl} profile={played} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
           sound={{ on: soundOn, windows: sounds, attachedOn: false }} nav={{ onSeek, onFrame }}

@@ -9,6 +9,7 @@ GROUND = {"tileset": "ground", "terrain": "ground", "at": [1, 1]}
 KEPT = {
     "terrainDetailEdits": {"hidden": [{**GROUND, "place": "inside"}], "pinned": [{**GROUND, "piece": "stone"}]},
     "actors": [{"asset": "hero", "at": [20, 40], "scale": 1, "tag": "player", "order": 1}], "feet": {"hero": [8, 30]},
+    "effects": [{"asset": "rain", "at": [40, 40], "order": 3, "front": False, "when": "near", "radius": 32, "repeat": True}],
     "items": [{"asset": "key", "at": [40, 40], "order": 2, "pickup": False, "still": True}],
     "goal": {"item": "key", "count": 3, "area": [1, 1, 2, 2], "prop": 4, "sound": "tick", "collectedSound": {"sound": "all-in", "volume": 70}}, "exits": [{"id": "west", "cell": [0, 5]}],
     "rest": [30, 40], "passEdits": [{"x": 2, "y": 2, "pass": "block"}], "seed": 7, "music": {"sound": "song", "volume": 40},

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import type { HitPartName } from '../../shared/characterStage'
 import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { type AttackBox, type SkillFile } from '../../shared/playAssets'
+import { hitFramePatch } from '../../shared/skillStage'
 import type { MotionView, WeaponItem } from '../../shared/types'
 import { useSheetBitmap } from '../assets/sprite'
 import { formatGameScale } from '../assets/assetScale'
@@ -390,7 +391,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
       <span className="sk-meta">{frame + 1}번 판정</span>
       <button type="button" className="sk-mini" disabled={Boolean(locked) || isActive(skill, frame)} onClick={() => toggle(true)}>켜기</button>
       <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || skill.activeStart === skill.activeEnd} onClick={() => toggle(false)}>끄기</button>
-      <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || frame === skill.hitFrame} onClick={() => set({ hitFrame: frame })}>맞는 컷으로</button>
+      <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || frame === skill.hitFrame} onClick={() => set(hitFramePatch(skill, frame))}>맞는 컷으로</button>
     </div>
     <p className="sk-range-line" role="status">{state.note || diff}</p>
   </div>

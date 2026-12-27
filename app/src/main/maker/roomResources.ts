@@ -22,6 +22,10 @@ import { readInstalledDoorCell, withdrawnDoorCells } from '../assets/aixelDoorSe
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { hasMotionPicture, isGroundY, readAssetInfo } from '../assets/layout'
+import { latestEffectBake } from '../assets/effectBake'
+import { listEffects } from '../assets/playAssets'
+import { effectLayers } from '../../shared/playAssets'
+import { stillPropLayers } from '../../shared/maker/propLayers'
 import { readPropLayers } from '../assets/propLayers'
 import { itemAnimationFits } from '../assets/aixelKindBundle'
 import { isItemAnimation } from '../../shared/maker/itemAnimation'
@@ -146,7 +150,7 @@ function resourceFiles(game: string) {
 }
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls' | 'goal'>>, unusedTilesets: readonly string[], includePropLayers = false) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'effects' | 'exits' | 'walls' | 'goal'>>, unusedTilesets: readonly string[], includePropLayers = false) {
   const store = createMakeStore(game)
   const candidates = registeredNames(game)
   const names = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name), ...candidates])
@@ -452,7 +456,44 @@ export function roomResources(game: string, settings: MapSettings,
   }
   const walls = readRoomWalls(game, settings, undefined, candidates, usedWallNames(map.walls), warnings)
   materialRevisions.wallSets = walls.wallRevisions
-  return { tiles, materials, props, unusableProps, actors, items, ...walls, materialRevisions, inferred, tilesetReviews, warnings, notices }
+  const effects: NonNullable<RoomSnapshot['effects']> = Object.create(null)
+  const usedEffects = new Set(map.effects?.map(({ asset }) => asset))
+  for (const { effect, dir, id, baked } of includePropLayers || usedEffects.size ? listEffects(game) : []) {
+    if (!effect || !baked || (!includePropLayers && !usedEffects.has(id))) continue
+    try {
+      const base = join(game, dir)
+      const record = latestEffectBake(base)
+      if (!record || record.effectId !== id) continue
+      let cycle = 0
+      const layers = [...effectLayers(effect)].sort((a, b) => a.order - b.order).flatMap(layer => {
+        const cells = record.layers.find(entry => entry.id === layer.id)
+        if (!cells) return []
+        const { cellWidth, cellHeight, durations, columns, anchor, resolution = 1 } = cells
+        const sheet = pixels(PNG.sync.read(readFileSync(join(base, cells.png))))
+        if (columns * cellWidth > sheet.width || Math.ceil(durations.length / columns) * cellHeight > sheet.height ||
+          !durations.length || durations.some(ms => !(ms > 0))) throw new Error('잘못된 컷')
+        cycle = Math.max(cycle, layer.delayMs + durations.reduce((a, b) => a + b, 0))
+        // Pick a visible cut for the palette and for grabbing a fading effect.
+        const coverage = durations.map(() => 0)
+        for (let y = 0; y < sheet.height; y++) for (let x = 0; x < sheet.width; x++) {
+          const i = Math.floor(y / cellHeight) * columns + Math.floor(x / cellWidth)
+          if (i < coverage.length) coverage[i] += sheet.data[(y * sheet.width + x) * 4 + 3]
+        }
+        return [{ sheet, cellWidth, cellHeight, durations, columns, blend: cells.blend ?? 'normal' as const,
+          x: Math.round(layer.offsetX - anchor.x / resolution), y: Math.round(layer.offsetY - anchor.y / resolution),
+          effect: { delay: layer.delayMs, cycle, resolution, still: coverage.indexOf(Math.max(...coverage)) } }]
+      })
+      if (!layers.length) continue
+      const left = Math.min(...layers.map(l => l.x)), top = Math.min(...layers.map(l => l.y))
+      for (const layer of layers) { layer.x -= left; layer.y -= top; layer.effect.cycle = cycle }
+      const width = Math.max(...layers.map(l => l.x + Math.ceil(l.cellWidth / l.effect.resolution)))
+      const height = Math.max(...layers.map(l => l.y + Math.ceil(l.cellHeight / l.effect.resolution)))
+      if (width * height > 4096 * 4096) continue
+      effects[id] = { image: stillPropLayers(layers, width, height), anchor: [-left, -top], displayName: effect.name, layers }
+    } catch { /* A broken bake must not prevent opening the room. */ }
+  }
+  for (const id of usedEffects) if (!effects[id]) warnings.push(`${id} 이펙트의 구운 그림을 읽을 수 없습니다.`)
+  return { tiles, materials, props, unusableProps, actors, items, effects, ...walls, materialRevisions, inferred, tilesetReviews, warnings, notices }
 }
 
 export function readRoomWalls(game: string, settings: MapSettings, known?: RoomSnapshot['wallRevision'],

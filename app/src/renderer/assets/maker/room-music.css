@@ -21,3 +21,4 @@
 .room-stage[data-sound-over] { outline: 3px dashed var(--room-accent); outline-offset: -4px; }
 /* Four kinds in the height that held three. */
 .room-palette-tabs:has(> :nth-child(4)) button { height: 21px; }
+.room-palette-tabs:has(> :nth-child(5)) button { height: 17px; }

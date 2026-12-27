@@ -4,7 +4,7 @@ import type { RoomPlacement } from '../../../shared/maker/room'
 const groups = [
   { label: '그림', layers: [
     ['ground', '지형 바닥'], ['outside', '방 밖 바닥'], ['back', '방 그림 뒤'], ['wall', '벽'],
-    ['prop', '소품'], ['actor', '캐릭터·아이템'], ['exit', '출입구'], ['height', '높은 바닥·계단'], ['front', '방 그림 앞']
+    ['prop', '소품'], ['actor', '캐릭터·아이템·이펙트'], ['exit', '출입구'], ['height', '높은 바닥·계단'], ['front', '방 그림 앞']
   ] },
   { label: '조명', layers: [['light', '조명 미리보기']] },
   { label: '안내선', layers: [

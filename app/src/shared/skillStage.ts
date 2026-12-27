@@ -76,6 +76,14 @@ export function newWindow(skill: SkillFile, key: WindowKey, cuts: readonly numbe
 
 // ── When it hits ──
 
+// 「맞았을 때만」을 끄면 맞는 컷에 '늘'로 놓인다. 다른 컷에 놓은 것은 옮기지 않는다.
+export function hitFramePatch(skill: SkillFile, hitFrame: number): Pick<SkillFile, 'hitFrame'> & Partial<Pick<SkillFile, 'effects'>> {
+  if (hitFrame === skill.hitFrame) return { hitFrame }
+  const effects = skill.effects.map(ref => ref.at === 'frame' && ref.when === 'always' && ref.frame === skill.hitFrame
+    ? { ...ref, frame: hitFrame } : ref)
+  return { hitFrame, effects }
+}
+
 const heldIn = (frame: number, from: number, to: number): number => clamp(frame, from, to)
 
 /** The active cuts follow the boxes. A dash may start before its first box. */
@@ -83,7 +91,7 @@ function withBoxes(skill: SkillFile, boxes: AttackBox[]): SkillFile {
   if (!boxes.length) return { ...skill, hitboxes: [] }
   const first = Math.min(...boxes.map(({ from }) => from)), activeEnd = Math.max(...boxes.map(({ to }) => to))
   const activeStart = deliveryOf(skill)?.kind === 'dash' ? Math.min(skill.activeStart, first) : first
-  return { ...skill, hitboxes: boxes, hitbox: boxes[0].box, activeStart, activeEnd, hitFrame: heldIn(skill.hitFrame, activeStart, activeEnd) }
+  return { ...skill, hitboxes: boxes, hitbox: boxes[0].box, activeStart, activeEnd, ...hitFramePatch(skill, heldIn(skill.hitFrame, activeStart, activeEnd)) }
 }
 
 export const setBox = (skill: SkillFile, id: string, box: CombatBox): SkillFile => {
@@ -131,7 +139,7 @@ export function setStart(skill: SkillFile, frame: number, cuts: number): SkillFi
   const boxes = attackBoxes(skill)
   const activeStart = clamp(frame, 0, Math.min(cuts - 1, ...boxes.map(({ from }) => from)))
   const activeEnd = Math.max(activeStart, skill.activeEnd)
-  return { ...skill, activeStart, activeEnd, hitFrame: heldIn(skill.hitFrame, activeStart, activeEnd) }
+  return { ...skill, activeStart, activeEnd, ...hitFramePatch(skill, heldIn(skill.hitFrame, activeStart, activeEnd)) }
 }
 
 // ── Shots ──
@@ -220,3 +228,21 @@ export const withNewBox = (skill: SkillFile, box: CombatBox): SkillFile => skill
 /** The same from a painted box in sheet px: the middle of the cut stands on the feet, and the picture is drawn `scale` times. */
 export const paintedReach = (box: { x1: number; y0: number; y1: number }, frameWidth: number, feet: number, scale: number): PaintedReach =>
   ({ front: (box.x1 - frameWidth / 2) * scale, top: (box.y0 - feet) * scale, bottom: (box.y1 - feet) * scale })
+
+export function suggestPeak(counts: number[]): number | null {
+  const most = Math.max(...counts)
+  return most && counts.filter(count => count >= most * 0.9).length === 1 ? counts.indexOf(most) : null
+}
+
+/** Real event times include hitstop. Only move to a cut that improves the match. */
+export function peakMatch(starts: (number | undefined)[], start: number, hit: number, delay: number) {
+  const target = hit - delay, delta = Math.round(start - target)
+  let frame: number | null = null, best = Math.abs(delta)
+  if (target < (starts.find(time => time !== undefined) ?? Infinity)) return { delta, frame }
+  starts.forEach((time, index) => {
+    if (time === undefined || Math.abs(Math.round(time - target)) >= best) return
+    best = Math.abs(Math.round(time - target))
+    frame = index
+  })
+  return { delta, frame }
+}

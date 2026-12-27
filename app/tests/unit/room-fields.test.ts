@@ -2,10 +2,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { setRoomEffect } from '../../src/renderer/assets/maker/roomEdits'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { createBlankRoom, openRoom, sameRegisteredRoom } from '../../src/main/maker/roomEditor'
 import { readMapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { emptyRoom, sameRoomPlacementIgnoringTerrainLabels, type RoomPlacement } from '../../src/shared/maker/room'
+import { roomFrame, roomSceneLayout, roomSprites } from '../../src/shared/maker/room'
+import { resizeRoom } from '../../src/shared/maker/roomResize'
+import { turnedRoom, turnRoomPixel } from '../../src/shared/maker/roomTurn'
+import { roomChangeSummary } from '../../src/shared/maker/roomVersions'
+import { propLayerFrame } from '../../src/shared/maker/propLayers'
 import { gameRoom, ROOM_FIELDS, type RoomField } from '../../src/shared/maker/roomFields'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
@@ -39,6 +45,7 @@ beforeAll(() => {
     tilesets: [{ name: 'grass', upper: 'sand', lower: ground.id }],
     walls: put(flat.walls, 'brick'), wallPieces: put(flat.wallPieces, 3), wallSets: [{ name: 'brick', height: 32, lowHeight: 8 }], lowFrontWalls: true,
     props: [{ name: 'barrel', x: at[0], y: at[1], order: 0 }], actors: [{ asset: 'hero', at: [200, 100], scale: 1, tag: 'player', order: 0 }],
+    effects: [{ asset: 'rain', at: [100, 50], order: 0, front: false, when: 'always', repeat: true }],
     feet: { hero: [8, 30] }, items: [{ asset: 'key', at: [200, 100], order: 0, pickup: false, still: true }],
     goal: { item: 'key', count: 3, area: [14, 8, 3, 2], prop: 0, sound: 'tick', collectedSound: { sound: 'all-in', volume: 70 } }, exits: [...flat.exits, { id: 'east', cell: [19, 9] }],
     pictures: [{ id: 'sky', file: 'pictures/sky.png', at: [0, 0], layer: 'back', order: 0 }], rest: [240, 150], music: { sound: 'sound-2', volume: 40 },
@@ -102,7 +109,90 @@ it('makes a smaller room of one that has everything, which opens and has nothing
   const full = change(flat, ...fields.filter((field) => !UNMERGED[field]))
   const made = emptyRoom(full, [8, 8])
   expect(readMapOutput(JSON.parse(JSON.stringify(made)), { ...settings, size: [8, 8] })).not.toBeNull()
-  for (const field of ['props', 'actors', 'items', 'exits', 'pictures', 'rest', 'goal', 'terrainDetailEdits', 'passEdits'] as const) {
+  for (const field of ['props', 'actors', 'items', 'effects', 'exits', 'pictures', 'rest', 'goal', 'terrainDetailEdits', 'passEdits'] as const) {
     expect(made[field] ?? [], field).toEqual([])
   }
+})
+
+it('keeps an old room unchanged, rejects bad zones and reports an effect conflict', () => {
+  const before = change(flat, 'effects')
+  expect(gameRoom(flat)).not.toHaveProperty('effects')
+  expect(roomSceneLayout(flat)).toBe(roomSceneLayout({ ...flat, effects: [] }))
+  expect(roomSceneLayout(flat)).not.toBe(roomSceneLayout(before))
+  const effect = before.effects![0]
+  const a = { ...before, effects: [{ ...effect, when: 'near' as const, radius: 32 }] }
+  const b = { ...before, effects: [{ ...effect, repeat: false }] }
+  expect(readMapOutput(JSON.parse(JSON.stringify(a)), settings)).not.toBeNull()
+  expect(readMapOutput({ ...a, effects: [{ ...a.effects[0], radius: 0 }] }, settings)).toBeNull()
+  expect(mergeRoomDraft(before, a, b, [], () => undefined).conflicts).toHaveLength(1)
+  expect(roomChangeSummary(a, b)).toContain('이펙트 1')
+})
+
+it.each([false, true])('merges an effect into an unnumbered switch room (moved box: %s)', moved => {
+  const box = { name: 'box', x: 1, y: 2 }
+  const lever = { name: 'lever', x: 2, y: 3 }
+  const effect = { ...change(flat, 'effects').effects![0], order: 9 }
+  const base: RoomPlacement = { ...flat, props: [box, lever], nextOrder: 10, effects: [effect],
+    exits: [{ id: 'east', cell: [19, 9], opens: 'switch', switch: 1 }] }
+  const draft = setRoomEffect(base, 0, { ...effect, when: 'prop', prop: 1 })
+  const current = { ...base, seed: 7, props: [{ ...box, x: moved ? 4 : box.x }, lever] }
+  const { next, conflicts } = mergeRoomDraft(base, current, draft, [], () => undefined)
+  expect(conflicts).toEqual([])
+  expect(next.props).toEqual(current.props.map((p, order) => ({ ...p, order })))
+  expect(next.props.find(p => p.order === next.exits[0].switch)?.name).toBe('lever')
+  expect(next.effects).toMatchObject([{ when: 'prop', prop: next.exits[0].switch }])
+  expect(box).not.toHaveProperty('order')
+})
+
+it('keeps effect links when another prop is deleted or a draft prop is renumbered', () => {
+  const effect = { ...change(flat, 'effects').effects![0], when: 'prop' as const, prop: 1 }
+  const lever = { name: 'lever', x: 2, y: 3 }
+  const box = { name: 'box', x: 1, y: 2 }
+  const linked = setRoomEffect({ ...flat, props: [box, lever], effects: [effect] }, 0, effect)
+  expect(linked.props[1].order).toBe(1)
+  const missing = { ...linked, props: linked.props.slice(0, 1) }
+  expect(readMapOutput(JSON.parse(JSON.stringify(missing)), settings)).not.toBeNull()
+  const base = { ...flat, props: [], nextOrder: 3 }
+  const mine = { ...base, props: [{ ...lever, order: 3 }], effects: [{ ...effect, prop: 3, order: 4 }], nextOrder: 5 }
+  const current = { ...base, props: [{ ...box, order: 3 }], nextOrder: 4 }
+  const { next } = mergeRoomDraft(base, current, mine, [], () => undefined)
+  expect(next.effects![0]).toMatchObject({ when: 'prop', prop: 4 })
+  expect(next.props[1]).toMatchObject({ name: 'lever', order: 4 })
+  const both = mergeRoomDraft(base, { ...current, effects: mine.effects }, mine, [], () => undefined)
+  expect(both.next.effects).toMatchObject([{ prop: 3 }, { prop: 5 }])
+})
+
+it('moves a zone with its effect when resizing and turning, and reports a cut', () => {
+  const at: [number, number] = [96, 4]
+  const e = { ...change(flat, 'effects').effects![0], at, when: 'near' as const, radius: 48 }
+  const room = { ...flat, effects: [e] }
+  expect(turnedRoom(room, 1, {}, {}).effects).toEqual([{ ...e, at: turnRoomPixel(room, at, 1) }])
+  const grow = resizeRoom(room, [22, 12], { mode: 'side', side: 'left' }, {}, {})
+  expect(grow.placement.effects).toEqual([{ ...e, at: [112, 12] }])
+  const shrink = resizeRoom(room, [18, 12], { mode: 'side', side: 'left' }, {}, {})
+  expect(shrink.removed.get('이펙트')).toHaveLength(1)
+  expect(shrink.placement.effects).toEqual([])
+})
+
+it('draws a floor effect above a raised tile and under the actor on it', () => {
+  const at: [number, number] = [128, 20]
+  const map: RoomPlacement = { ...high, actors: [{ asset: 'hero', at, tag: 'player', order: 0, scale: 1 }],
+    effects: [{ asset: 'rain', at, order: 1, front: false, when: 'always', repeat: true }] }
+  const pixel = { image: { width: 1, height: 1, data: new Uint8Array(4) }, anchor: [0, 1] as [number, number] }
+  const sprites = roomSprites(map, {}, { hero: { ...pixel, file: 'hero.png', visibleBounds: null } }, undefined, [], {}, { rain: pixel })
+  const ground = { width: 256, height: 128, data: new Uint8Array(256 * 128 * 4) }
+  const frame = roomFrame(ground, map, sprites, {})
+  const here = frame.sprites.filter(s => s.x <= 128 && s.x + s.width > 128 && s.y <= 11 && s.y + s.height > 11)
+  expect(here.map(s => s.kind)).toEqual(['height', 'effect', 'actor'])
+})
+
+it('draws both versions at their own anchors and restarts delayed layers together', () => {
+  const room = change(flat, 'effects')
+  const rain = { image: { width: 1, height: 1, data: new Uint8Array(4) }, anchor: [0, 1] as [number, number] }
+  const draw = (map: RoomPlacement) => roomSprites(map, {}, {}, undefined, [], {}, { rain })
+  expect(draw(flat)).toHaveLength(0)
+  expect(draw(room)[0]).toMatchObject({ kind: 'effect', x: 100, y: 49, layer: -2 })
+  const timing = { delay: 40, cycle: 200, resolution: 1, still: 0 }
+  expect([0, 40, 99, 100, 140, 240].map(ms => propLayerFrame([60, 100], ms, false, timing))).toEqual([-1, 0, 0, 1, -1, 0])
+  expect(propLayerFrame([60, 100], 240, true, timing)).toBe(-1)
 })

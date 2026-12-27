@@ -122,7 +122,7 @@ export function FightView({ gameId, fight, now, recorded, target, map, prop, pla
     }
     // Beside the weapon, away from where it points, so that a small one stays in sight.
     const pose = hand && now.item?.poseSet.poses[hand.pose], grip = cut && hand ? cut.place(hand.at) : null
-    const tip = pose ? [(pose.tip[0] - pose.grip[0]) * cut!.way, pose.tip[1] - pose.grip[1]] : [cut?.way ?? 1, 0], far = Math.hypot(tip[0], tip[1]) || 1
+    const tip = pose?.tip ? [(pose.tip[0] - pose.grip[0]) * cut!.way, pose.tip[1] - pose.grip[1]] : [cut?.way ?? 1, 0], far = Math.hypot(tip[0], tip[1]) || 1
     const away = { x: -tip[0] / far * GRIP_AWAY, y: -tip[1] / far * GRIP_AWAY }
     const foot = reach?.shape ? shapeBounds(reach.shape).bottom : reach?.end.y ?? 0
     return <>

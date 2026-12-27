@@ -189,12 +189,16 @@ export function hasSavedSkill(game: string): boolean {
   return ids(game, 'skills').some((id) => readSkill(game, id).skill !== null)
 }
 
-/** One broken file is listed with its problem; it never empties the list or gets rewritten. */
-export function listPlayAssets(game: string): PlayAssetList {
-  const effects = ids(game, 'effects').map((id) => {
+export function listEffects(game: string) {
+  return ids(game, 'effects').map((id) => {
     const entry = readEffect(game, id)
     return { ...entry, baked: hasCurrentEffectBake(game, entry) }
   })
+}
+
+/** One broken file is listed with its problem; it never empties the list or gets rewritten. */
+export function listPlayAssets(game: string): PlayAssetList {
+  const effects = listEffects(game)
   const names = new Map<string, string[]>()
   for (const [name, entry] of Object.entries(readSkillNames(game).table.skills)) {
     const list = names.get(entry.skill)

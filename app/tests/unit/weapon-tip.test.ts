@@ -24,3 +24,18 @@ it('lets weapon replace inherited and explicit attacker layers only', () => {
   expect(weapon.effectAttach('contact', 'weapon')).toBe('contact')
   expect(weapon.effectAttach('attacker', 'contact')).toBe('attacker')
 })
+
+it('uses the equipped hand, even outside the frame, and never falls back to a hidden weapon', () => {
+  const pose = { cell: 2, grip: [16, 27], tip: [37, 19], angle: 20 } satisfies weapon.WeaponPoseCell
+  const poseSet: weapon.WeaponPoseSet = { version: 1, sheet: 'key.poses.png', madeFor: 'hero',
+    poses: { held: pose, raised: pose, swing_a: pose, swing_b: pose } }
+  const right: weapon.HandFrame = { at: [48, 17], layer: 'front', pose: 'swing_a' }
+  const hand: weapon.MotionHand = { version: 1, source: 'marked', edited: ['left'], frames: [null, right, null],
+    hands: { left: [null, { ...right, at: [23, 20] }, null] } }
+  expect(weapon.weaponTip(rig, 2, { poseSet }, hand)).toEqual([69, 9])
+  expect(weapon.weaponTip(rig, 1, { poseSet, hold: { hand: 'left' } }, hand)).toEqual([44, 12])
+  expect(weapon.weaponTipPosition(rig, 1, { x: 0, y: 0, width: 64, scale: 1, flip: true }, { poseSet }, hand)).toEqual({ x: -5.5, y: 9.5 })
+  expect(weapon.weaponTip(rig, 2, { poseSet })).toBeNull()
+  delete (pose as weapon.WeaponPoseCell).tip
+  expect(weapon.weaponTip(rig, 2, { poseSet }, hand)).toBeNull()
+})

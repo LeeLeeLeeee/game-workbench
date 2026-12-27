@@ -38,6 +38,15 @@ describe('the bands of the timeline', () => {
   })
 })
 
+it('moves only effects on the hit cut in the same edit as the hit or box', () => {
+  const effect: SkillFile['effects'][number] = { effect: 'star', at: 'frame', frame: 2, when: 'always', attach: 'weapon', offsetX: 0, offsetY: 0, scale: 1, flip: false }
+  const skill = { ...strike(), effects: [effect, { ...effect, frame: 0 }] }
+  const moved = stage.setBoxCuts(skill, skill.hitboxes![0].id, 3, 3, 4)
+  expect([moved.hitFrame, ...moved.effects.map(e => e.frame)]).toEqual([3, 3, 0])
+  expect(stage.hitFramePatch(skill, 1).effects?.map(e => e.frame)).toEqual([1, 0])
+  expect(skill.effects.map(e => e.frame)).toEqual([2, 0])
+})
+
 describe('the boxes', () => {
   it('makes the active cuts follow the boxes and keeps every other box', () => {
     const two = stage.addBox(strike(), { x: 40, y: -20, width: 10, height: 10 }, 3)

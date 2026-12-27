@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { attackBoxes, castLead, castLength, deliveryOf, shotsOf } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, type CombatBox } from '../../../shared/play/types'
-import type { EffectFile, SkillFile } from '../../../shared/playAssets'
+import { effectNeedsContact, type EffectFile, type SkillFile } from '../../../shared/playAssets'
 import { isSkillGuidePath, skillPathRange, type SkillPathLink } from '../../../shared/paths'
 import type { PlayAssetList } from '../../../shared/types'
 import { eventBase, eventWord, FEEDBACK_LABEL, fires, pieceLength, RESULT_LABEL, TRIGGER_LABEL, triggerText, type Feedback, type FeedbackTrigger, type MotionEvent } from '../../../shared/skillFeedback'
@@ -12,6 +12,7 @@ import { STATUS_END_MS, STATUS_LIMITS, STATUS_STOP_LIMIT, statusRamp, type Skill
 import type { Art } from '../../assets/character/characterArt'
 import { arrowKeys, drag, StageNumber } from '../../assets/character/pointer'
 import { stateAt, testShot, type Fight } from './skillFight'
+import { EffectCuts } from './EffectCuts'
 import { pullStop, type Span } from './skillGif'
 import { setStaging, type TimelinePick } from './skillPops'
 import type { Pressed, Pull } from './SkillStage'
@@ -45,10 +46,11 @@ interface Cue {
   drop: (from: SkillFile) => SkillFile
 }
 
-export function SkillTimeline({ skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guides, guide, onGuideStart, tabs, go, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status, range }: {
+export function SkillTimeline({ sheets, skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guides, guide, onGuideStart, tabs, go, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status, range }: {
   /** As shown now, also while something is dragged; `saved` keeps the scale still meanwhile. */
   skill: SkillFile; saved: SkillFile; locked: boolean
   durations: number[]; attack: Art | null; fight: Fight; lead: number; enemy: boolean
+  sheets: ReadonlyMap<string, ImageBitmap>
   plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>
   guides: boolean; guide?: SkillPathLink; onGuideStart: ((frame: number) => void) | null; tabs: readonly UnderTab[]; go: (time: number) => void
   change: (next: (now: SkillFile) => SkillFile) => void; pull: Pull
@@ -234,7 +236,7 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
     return found ? setPiece(now, index, () => ({ trigger: found.trigger })) : cue.move(now, ms(dx))
   }, { click, done: () => setHanging(null) })
   const cues: Cue[] = [
-    ...skill.effects.map((ref, index): Cue => ({ what: { kind: 'effect', index }, label: effects.get(ref.effect)?.name ?? `없는 이펙트 ${ref.effect}`, at: refAt(ref), length: null, color: COLOR.cue, off: misses && (ref.when === 'hit' || ref.at === 'hit'),
+    ...skill.effects.map((ref, index): Cue => ({ what: { kind: 'effect', index }, label: effects.get(ref.effect)?.name ?? `없는 이펙트 ${ref.effect}`, at: refAt(ref), length: null, color: COLOR.cue, off: misses && effectNeedsContact(skill, ref),
       move: (now, by) => ({ ...now, effects: now.effects.map((one, at) => at === index ? edit.moveCue(one, refAt(one) + by, durations, hitClock, now.hitFrame) : one) }), drop: (now) => ({ ...now, effects: take(now.effects, index) }) })),
     ...(skill.sounds ?? []).map((ref, index): Cue => ({ what: { kind: 'sound-ref', index }, label: `♪ ${soundName(ref.sound)}`, at: refAt(ref), length: null, color: COLOR.sound, off: misses && (ref.when === 'hit' || ref.at === 'hit'),
       move: (now, by) => ({ ...now, sounds: now.sounds?.map((one, at) => at === index ? edit.moveCue(one, refAt(one) + by, durations, hitClock, now.hitFrame) : one) }), drop: (now) => ({ ...now, sounds: take(now.sounds, index) }) })),
@@ -367,6 +369,8 @@ export function SkillTimeline({ skill, saved, locked, durations, attack, fight, 
       {delivery?.kind === 'area' && goLane('area', '바닥', delivery.lifetimeMs)}
       {WINDOWS.slice(1).map(windowLane)}
       {touchLane}{skippedLane}{statusLane()}{shakeLane}{cueLanes}
+      {skill.effects.map((ref, index) => <EffectCuts key={index} effect={effects.get(ref.effect)} sheets={sheets} skill={skill} index={index} fight={fight}
+        left={X(refAt(ref))} scale={scale} cuts={cuts} locked={locked} change={change} />)}
       {guideLane()}
       {testLine}
       {range && <><i className="st-range" style={{ left: X(range.span.from), width: X(range.span.to) - X(range.span.from) }} />{rangeEnd('from', '시작')}{rangeEnd('to', '끝')}</>}

@@ -33,6 +33,7 @@ const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 # The room's goal and items laid out as decoration (room_end.gd, room_objects.gd).
 const ROOM_GOAL_API := 1
+const ROOM_EFFECTS_API := 1
 # The room's ambience, pickupSound and goal.collectedSound are heard (room_music.gd, room_objects.gd).
 const ROOM_SOUND_API := 1
 const QUARTER_FLOOR_API := 1

@@ -15,7 +15,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-export type RoomRemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '모닥불' | '목표' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+export type RoomRemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '이펙트' | '방 그림' | '모닥불' | '목표' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -143,7 +143,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
   const pulled = side && pulledGround(room, side, side === 'left' || side === 'right' ? horizontal.added : vertical.added)
   const edgeMove = (cell: Point): Point => pulled?.onEdge(cell) ? pulled.toEdge(cell) : move(cell)
   const inside = ([x, y]: Point) => x >= 0 && y >= 0 && x < room.size[0] && y < room.size[1]
-  function pixels([x, y]: Point, kind: '캐릭터' | '아이템' | '방 그림' | '모닥불', name?: string, id = name): Point | null {
+  function pixels([x, y]: Point, kind: '캐릭터' | '아이템' | '이펙트' | '방 그림' | '모닥불', name?: string, id = name): Point | null {
     const t = room.tileSize
     const quarter = room.view === 'quarter'
     const u = quarter ? (x + 2 * y - room.size[1] * t / 2) / t : x / t
@@ -275,6 +275,10 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     actors: room.actors.flatMap((actor) => {
       const at = pixels(actor.at, '캐릭터', actor.tag || actor.asset, actor.asset)
       return at ? [{ ...actor, at }] : []
+    }),
+    effects: room.effects?.flatMap((effect) => {
+      const at = pixels(effect.at, '이펙트', effect.asset)
+      return at ? [{ ...effect, at }] : []
     }),
     items: room.items?.flatMap((item) => {
       const at = pixels(item.at, '아이템', item.asset)

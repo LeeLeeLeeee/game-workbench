@@ -194,6 +194,14 @@
   border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); box-shadow: 0 6px 20px rgb(0 0 0 / 0.45); font-size: 12px; pointer-events: auto;
 }
 .room-popup:focus { outline: none; }
+.room-effect-zone {
+  position: absolute; box-sizing: border-box; border: 2px dashed var(--room-accent);
+  background: color-mix(in srgb, var(--room-accent) 20%, transparent); pointer-events: none;
+}
+.room-effect-zone button {
+  position: absolute; top: 50%; transform: translate(-50%, -50%); width: 14px; height: 14px; padding: 0;
+  border-radius: 50%; border: 2px solid var(--charcoal); background: var(--room-accent); cursor: ew-resize; pointer-events: auto; touch-action: none;
+}
 .room-popup-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .room-popup .room-picked-name { max-width: 180px; padding: 0 4px; font-size: 13px; }
 .room-popup .room-picked-body { width: 330px; padding: 4px; }

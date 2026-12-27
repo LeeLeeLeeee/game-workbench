@@ -5,7 +5,7 @@ import { place } from '../../shared/arenaGeometry'
 import { castLead } from '../../shared/play/combatPrimitives'
 import { effectMirrored } from '../../shared/effectPixels'
 import type { CombatView } from '../../shared/combat'
-import { EFFECT_EVENTS, type EffectLayer, type SkillEffect, type SkillFile } from '../../shared/playAssets'
+import { EFFECT_EVENTS, effectNeedsContact, type EffectLayer, type SkillEffect, type SkillFile } from '../../shared/playAssets'
 import type { MotionEvent } from '../../shared/play/types'
 import { eventWord, motionWord, pieceAsEffectRef, pieceText } from '../../shared/skillFeedback'
 import { effectAttach } from '../../shared/weapon'
@@ -123,10 +123,10 @@ function replayEffectPosition(event: CombatEvent, ref: SkillEffect, weaponAt?: W
 }
 
 export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: CombatEvent[], frames: CombatEvent[], weaponAt?: WeaponAt) {
-  const hits = events.filter((event) => event.kind === 'hit')
+  const hits = events.filter((event) => event.kind === 'hit' || event.kind === 'block')
   // After a wait the motion's own first cut is the start, not the key.
   const starts = castLead(skill) ? frames.filter((event) => event.animFrame === 0) : events.filter((event) => event.kind === 'cast')
-  const triggers = ref.at === 'hit' && !(skill.version === 1 && ref.when === 'always') ? hits :
+  const triggers = ref.at === 'hit' && effectNeedsContact(skill, ref) ? hits :
     ref.at === 'start' ? starts :
     (ref.at === 'hit' ? skill.hitFrame : ref.frame) === 0 ? starts :
     frames.filter((event) => event.animFrame === (ref.at === 'hit' ? skill.hitFrame : ref.frame))
@@ -149,7 +149,7 @@ export function attachedEffectEvents(skill: SkillFile, events: CombatEvent[], fr
     // The effect's own name: an aixel effect's id is a generated string (aixel-2ohf…) nobody recognises.
     const effect = effects.find(({ id }) => id === ref.effect)?.name || ref.effect
     return combatEffectEvents(skill, ref, events, frames).map(({ event }) => ({ ...event, seq: ++seq, kind: 'feedback' as const,
-      motionId: undefined, feedback: undefined, damage: undefined, label: `이펙트 ${effect}`, hpBefore: null, hpAfter: null, effectCue: { effect, at } }))
+      motionId: undefined, feedback: undefined, damage: undefined, label: `이펙트 ${effect}`, hpBefore: null, hpAfter: null, effectCue: { effect, at: event.kind === 'block' ? eventName.block : at } }))
   }).sort((a, b) => a.timeMs - b.timeMs)
 }
 

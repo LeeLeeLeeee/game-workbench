@@ -390,6 +390,11 @@ export function readSkillEffect(value: unknown, index: number, out: string[]): S
     attach: r.oneOf('attach', ATTACH_MODES), offsetX: r.int('offsetX', -128, 128), offsetY: r.int('offsetY', -128, 128),
     scale: r.num('scale', 0.25, 4), flip: r.bool('flip', true)
   }
+  if (isRecord(value) && value.peak !== undefined) {
+    const peak = new Reader(r.record('peak'), 'peak.')
+    item.peak = { layer: peak.id('layer'), frame: peak.int('frame', 0, 63) }
+    out.push(...peak.problems)
+  }
   out.push(...r.problems)
   return item
 }
@@ -655,6 +660,10 @@ export function preserveSkillSounds(skill: SkillFile, previous: SkillFile): Skil
   return { ...skill, sounds: structuredClone(previous.sounds) }
 }
 
+// A v2 hit is an actual contact even if a previous editor saved "always". V1 used the hit cut.
+export const effectNeedsContact = (skill: SkillFile, ref: SkillEffect): boolean =>
+  ref.when === 'hit' || (skill.version === 2 && ref.at === 'hit')
+
 /**
  * When each referenced effect plays. Effects run on animation time, so they hold during the hit-stop; a hit-only
  * effect does not play on a miss; a missing effect is skipped (callers report it).
@@ -665,7 +674,7 @@ export function playWindows(skill: SkillFile, effects: ReadonlyMap<string, Effec
   const out: PlayWindow[] = []
   skill.effects.forEach((ref, index) => {
     const effect = effects.get(ref.effect)
-    if (!effect || (ref.when === 'hit' && !contact)) return
+    if (!effect || (effectNeedsContact(skill, ref) && !contact)) return
     const startBase = start(ref)
     const endBase = effectLayers(effect).reduce((end, layer) => {
       const trigger = layer.trigger

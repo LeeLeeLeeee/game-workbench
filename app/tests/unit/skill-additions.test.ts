@@ -46,8 +46,11 @@ describe('values added to a skill', () => {
   it('reaches the skill an AI saves', () => {
     const { id: _id, ...raw } = file(make('projectile'))
     Object.assign(raw.combat, additions)
+    const peak = { layer: 'star', frame: 3 }
+    raw.effects = [{ effect: 'spark', at: 'hit', when: 'hit', attach: 'weapon', peak }]
     const saved = TOOL_ARGS.save_skill.parse({ gameId: 'game', skill: raw })
     expect(saved.skill.combat).toMatchObject(additions)
+    expect(saved.skill.effects[0].peak).toEqual(peak)
   })
 })
 

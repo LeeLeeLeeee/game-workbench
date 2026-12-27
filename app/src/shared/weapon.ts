@@ -13,7 +13,17 @@ export const WEAPON_POSE_ANGLES: Readonly<Record<WeaponPose, number>> = {
 export type WeaponPoint = [number, number]
 
 /** The most recent tip in this motion, with no carry-over from another cast. */
-export function weaponTip(rig: MotionPartRig | undefined, frame: number): WeaponPoint | null {
+export function weaponTip(rig: MotionPartRig | undefined, frame: number, item?: Equipped | null, hand?: MotionHand): WeaponPoint | null {
+  if (item) {
+    for (let i = frame; i >= 0; i--) {
+      const point = itemHandFrame(hand, i, item.hold)
+      if (!point) continue
+      const { grip, tip } = item.poseSet.poses[point.pose]
+      if (!tip) return null
+      return [point.at[0] + tip[0] - grip[0], point.at[1] + tip[1] - grip[1]]
+    }
+    return null
+  }
   if (!rig?.weapon) return null
   const { partId, tipId } = rig.weapon
   for (let index = Math.min(frame, rig.frames.length - 1); index >= 0; index--) {
@@ -25,8 +35,8 @@ export function weaponTip(rig: MotionPartRig | undefined, frame: number): Weapon
 
 /** Pixel center in the same world-space rectangle as the drawn character. */
 export function weaponTipPosition(rig: MotionPartRig | undefined, frame: number,
-  sprite: { x: number; y: number; width: number; scale: number; flip: boolean }): { x: number; y: number } | null {
-  const point = weaponTip(rig, frame)
+  sprite: { x: number; y: number; width: number; scale: number; flip: boolean }, item?: Equipped | null, hand?: MotionHand): { x: number; y: number } | null {
+  const point = weaponTip(rig, frame, item, hand)
   if (!point) return null
   return { x: sprite.x + (sprite.flip ? sprite.width - point[0] - 0.5 : point[0] + 0.5) * sprite.scale,
     y: sprite.y + (point[1] + 0.5) * sprite.scale }
@@ -39,9 +49,11 @@ export function effectAttach(layer: EffectAttach | undefined, selected: EffectAt
 export interface WeaponPoseCell {
   cell: number
   grip: WeaponPoint
-  tip: WeaponPoint
+  tip?: WeaponPoint
   angle: number
 }
+
+type Equipped = { poseSet: WeaponPoseSet; hold?: ItemHold }
 
 export interface WeaponPoseSet {
   version: 1
@@ -143,7 +155,7 @@ function pixelPoint(value: unknown, width?: number, height?: number): value is W
     (width === undefined || x < width) && (height === undefined || y < height)
 }
 
-export function isWeaponPoseSet(value: unknown, size: number): value is WeaponPoseSet {
+export function isWeaponPoseSet(value: unknown, size: number, legacy = false): value is WeaponPoseSet {
   if (!isRecord(value) || value.version !== 1 ||
       typeof value.sheet !== 'string' || !/^[^/\\:\x00]+\.poses\.png$/i.test(value.sheet) ||
       typeof value.madeFor !== 'string' || !value.madeFor.trim() || !isRecord(value.poses)) return false
@@ -151,7 +163,7 @@ export function isWeaponPoseSet(value: unknown, size: number): value is WeaponPo
   return WEAPON_POSES.every((pose, cell) => {
     const entry = poses[pose]
     return isRecord(entry) && entry.cell === cell && entry.angle === WEAPON_POSE_ANGLES[pose] &&
-      pixelPoint(entry.grip, size, size) && pixelPoint(entry.tip, size, size)
+      pixelPoint(entry.grip, size, size) && (legacy && entry.tip === undefined || pixelPoint(entry.tip, size, size))
   })
 }
 

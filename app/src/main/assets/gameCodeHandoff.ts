@@ -47,6 +47,7 @@ function roomLines(name: string, path: string, map: MapOutput, draft: boolean): 
     )
     if (map.actors.some(({ override }) => override)) lines.push('  배치의 override는 그 한 명에게만 쓰는 값입니다. 캐릭터 값보다 먼저 쓰세요.')
     if (map.items?.length) lines.push(`  아이템 배치 ${JSON.stringify(map.items)}`)
+    if (map.effects?.length) lines.push(`  이펙트 배치 ${JSON.stringify(map.effects)}`)
     if (map.exits.length) lines.push(`  출입구 ${JSON.stringify(map.exits)}`)
   }
   return lines

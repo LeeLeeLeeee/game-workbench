@@ -183,6 +183,9 @@ export const roomItemNames = ({ items = [], exits = [], props = [], goal }: Part
   new Set([...items.map(({ asset }) => asset), ...goal ? [goal.item] : [], ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
     ...props.flatMap(({ change }) => change?.drop ? [change.drop.asset] : [])])
 
+export type RoomEffect = { asset: string; at: Point; order: number; front: boolean; repeat: boolean } &
+  ({ when: 'always' } | { when: 'near'; radius: number } | { when: 'prop'; prop: number })
+
 export interface MapV2 extends MapLayout {
   version: 2
   tilesets: { name: string; upper: string; lower: string | null }[]
@@ -203,6 +206,7 @@ export interface MapV2 extends MapLayout {
    */
   actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; spawn?: MapSpawn; talk?: MapTalk; end?: true }[]
   /** `pickup` false: a decoration, walked past and not counted. `still`: its picture without its own cuts. */
+  effects?: RoomEffect[]
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
   goal?: RoomGoal
   feet: Record<string, Point>
@@ -511,6 +515,11 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&
     (a.talk === undefined || (canTalk(a.tag) && talk(a.talk))) && (a.end === undefined || a.end === true)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
+  if (v.effects !== undefined && (!Array.isArray(v.effects) ||
+    !v.effects.every((e: unknown) => isRecord(e) && typeof e.asset === 'string' && PLAY_ID.test(e.asset) &&
+      point(e.at) && order(e.order) && typeof e.front === 'boolean' && typeof e.repeat === 'boolean' &&
+      (e.when === 'always' || (e.when === 'near' && integer(e.radius) && e.radius > 0) ||
+        (e.when === 'prop' && order(e.prop)))))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
     !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order) &&
       (item.role === undefined || item.role === 'key') && (item.pickup === undefined || item.pickup === false) &&

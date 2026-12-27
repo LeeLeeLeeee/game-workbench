@@ -73,7 +73,7 @@ func _read_bake(id: String) -> Dictionary:
 func layers_of(id: String) -> Array:
 	var layers := _read_bake(id).values()
 	if layers.is_empty() and not id.is_empty():
-		push_warning("상태의 이펙트를 읽을 수 없어 몸 색만 바꿉니다: " + id)
+		push_warning("이펙트의 구운 그림을 읽을 수 없습니다: " + id)
 	var places := range(layers.size())
 	places.sort_custom(func(a: int, b: int) -> bool:
 		var orders := [int(layers[a].layer.get("order", 0)), int(layers[b].layer.get("order", 0))]

@@ -1099,6 +1099,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["ground"]["floor"] = floor
             if "items" in layout:
                 output["items"] = items
+            if "effects" in layout:
+                output["effects"] = layout["effects"]
             if "goal" in layout:
                 output["goal"] = layout["goal"]
             picture_outputs, pictures = [], []

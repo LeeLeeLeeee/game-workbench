@@ -1,5 +1,5 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import type { CharacterRow, CharacterView, MotionView } from '../../shared/types'
+import type { CharacterRow, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import type { PlayWindow, SkillEffect } from '../../shared/playAssets'
 import { EFFECT_OFFSET } from '../../shared/skillStage'
 import { weaponTipPosition } from '../../shared/weapon'
@@ -30,8 +30,8 @@ export function LabCounts({ profile, change }: { profile: EffectProfile; change:
 }
 
 /** Who stands on the stage is pressed to be changed; the knockback, the ring and the attached effects are pulled. */
-export function LabHandles({ stage, playhead, attack, names, kept, shown, other, free, edit, onActor, onEffect }: {
-  stage: StageOverContext; playhead: Playhead; attack: MotionView | null; names: { attacker: string; target: string }
+export function LabHandles({ stage, playhead, attack, item, names, kept, shown, other, free, edit, onActor, onEffect }: {
+  stage: StageOverContext; playhead: Playhead; attack: MotionView | null; item: WeaponItem | null; names: { attacker: string; target: string }
   /** As kept, which a pull starts from; `refs` is null when a skill's own effects play. */
   kept: { profile: EffectProfile; refs: SkillEffect[] | null }; shown: EffectProfile; other: EffectProfile
   /** The lab's own ring plays. */
@@ -69,14 +69,14 @@ export function LabHandles({ stage, playhead, attack, names, kept, shown, other,
     </svg>
     {hit && knob('knock', '밀림', foot + shown.knockback * way, floor, 'knockback', (dx) => kept.profile.knockback + dx * way, { knockback: 0 })}
     {ring && knob('ring', '충격파 고리', contact.x, contact.y - shown.ringSize, 'ringSize', (_dx, dy) => kept.profile.ringSize - dy, { ring: false })}
-    {kept.refs && windows.map((window) => <EffectSpot key={window.index} window={window} at={anchorOf(window, input, attack)} scale={scale} refs={kept.refs ?? []} pull={pull} change={edit.change} onEffect={onEffect} />)}
+    {kept.refs && windows.map((window) => <EffectSpot key={window.index} window={window} at={anchorOf(window, input, attack, item)} scale={scale} refs={kept.refs ?? []} pull={pull} change={edit.change} onEffect={onEffect} />)}
   </div>
 }
 
 /** Where an effect hangs when it starts, as the stage paints it. */
-function anchorOf({ ref, t0 }: PlayWindow, input: SceneInput, attack: MotionView | null): { x: number; y: number } {
+function anchorOf({ ref, t0 }: PlayWindow, input: SceneInput, attack: MotionView | null, item: WeaponItem | null): { x: number; y: number } {
   const { layout } = input, at = sceneAt(input, t0), own = { x: at.attacker.x + layout.attacker.width / 2, y: layout.floor }
-  if (ref.attach === 'weapon' && attack) return weaponTipPosition(attack.partRig, frameAt(input.tl, t0), { x: at.attacker.x, y: layout.attacker.y, width: attack.sheet.frameWidth, scale: layout.attacker.width / attack.sheet.frameWidth, flip: layout.attacker.flip }) ?? own
+  if (ref.attach === 'weapon' && attack) return weaponTipPosition(attack.partRig, frameAt(input.tl, t0), { x: at.attacker.x, y: layout.attacker.y, width: attack.sheet.frameWidth, scale: layout.attacker.width / attack.sheet.frameWidth, flip: layout.attacker.flip }, item, attack.hand) ?? own
   if (ref.attach === 'target') return { x: at.target.x + layout.target.width / 2, y: layout.floor }
   if (ref.attach === 'contact') return layout.contact
   return ref.attach === 'ground' ? { x: layout.contact.x, y: layout.floor } : own

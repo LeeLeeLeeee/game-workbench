@@ -74,7 +74,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
       return weaponTipPosition(current.attacker.partRig, frameAt(tl, sample), {
         x: at.attacker.x, y: lay.attacker.y, width: current.attacker.frameWidth,
         scale: current.attacker.scale ?? 1, flip: lay.attacker.flip
-      }) ?? { x: at.attacker.x + lay.attacker.width / 2, y: lay.floor }
+      }, current.attacker.held, current.attacker.held?.hand) ?? { x: at.attacker.x + lay.attacker.width / 2, y: lay.floor }
     }
     const at = sceneAt(current.input, time)
     if (attach === 'ground' && current.play?.skill.anchors?.ground?.length) {

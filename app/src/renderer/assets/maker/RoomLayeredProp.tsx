@@ -24,8 +24,8 @@ function atlas(image: RoomImage): HTMLCanvasElement {
 
 function layerGeometry(layer: RoomPropLayer, scaleX: number, scaleY: number) {
   const x = Math.round(layer.x * scaleX), y = Math.round(layer.y * scaleY)
-  const width = Math.max(1, Math.round((layer.x + layer.cellWidth) * scaleX) - x)
-  const height = Math.max(1, Math.round((layer.y + layer.cellHeight) * scaleY) - y)
+  const width = Math.max(1, Math.round((layer.x + layer.cellWidth / (layer.effect?.resolution ?? 1)) * scaleX) - x)
+  const height = Math.max(1, Math.round((layer.y + layer.cellHeight / (layer.effect?.resolution ?? 1)) * scaleY) - y)
   return { x, y, width, height }
 }
 
@@ -84,13 +84,17 @@ export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHe
     const cuts = geometry.map((layer) =>
       layer.blend === 'normal' && lighting > 0 && (brightness !== 100 || lights.length > 0)
         ? document.createElement('canvas') : null)
+    // A placed one-shot stays selectable as a still after its preview ends.
+    const start = geometry.some(layer => layer.once && layer.effect) ? clock.time() : 0
     const draw = () => {
-      const elapsed = clock.time()
-      const next = geometry.map(({ ends, once }) => propLayerFrame(ends, elapsed, once))
+      const elapsed = clock.time() - start
+      const next = geometry.map(({ ends, once, effect }) => once && effect && elapsed >= effect.cycle
+        ? effect.still : propLayerFrame(ends, elapsed, once, effect))
       if (next.every((frame, i) => frame === frames[i])) return
       context.clearRect(0, 0, width, height)
       geometry.forEach((layer, i) => {
         const frame = next[i]
+        if (frame < 0) { frames[i] = frame; return }
         const sx = frame % layer.columns * layer.cellWidth
         const sy = Math.floor(frame / layer.columns) * layer.cellHeight
         const dx = layer.x - left, dy = layer.y - top

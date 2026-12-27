@@ -3,7 +3,7 @@ import { readTerrainDetailEdits, type DetailSite, type PinnedDetail } from '../.
 import { duplicateExitCells, mapCellKey, type MapPicture, type MapProp } from '../../shared/maker/map'
 import { roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { Point } from '../../shared/maker/projection'
-import { roomNextOrder, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice } from '../../shared/maker/room'
+import { pinPropOrders, roomNextOrder, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice } from '../../shared/maker/room'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import type { RoomMusic } from '../../shared/motionSounds'
 
@@ -58,6 +58,12 @@ function matchRoomProps(base: MapProp[], current: MapProp[]): Map<number, number
 /** Compose the edits from both windows without writing the work or draft. */
 export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: RoomPlacement, recoveredIDs: string[],
   decision: (id: string) => RoomRecoveryChoice['use'] | undefined, chosenID?: string) {
+  // Linking in one window pins the old prop indices. Compare all three rooms with those same identities.
+  if ([base, current, placement].some(room => room.effects?.some(e => e.when === 'prop'))) {
+    base = pinPropOrders(base)
+    current = pinPropOrders(current)
+    placement = pinPropOrders(placement)
+  }
   const recovered = new Set(recoveredIDs)
   const conflicts: RoomConflict[] = []
   let chosen = false
@@ -238,6 +244,32 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     if (!equal(items.get(item.order), item)) {
       added.push({ originalOrder: item.order, save: (order) => items.set(order, { ...item, order }) })
     }
+    recovered.add(id)
+  }
+  const effects = new Map((current.effects ?? []).map(effect => [effect.order, effect]))
+  const draftEffects = new Map((placement.effects ?? []).map(effect => [effect.order, effect]))
+  const mineEffects = new Set<number>()
+  for (const before of base.effects ?? []) {
+    const mine = draftEffects.get(before.order)
+    draftEffects.delete(before.order)
+    mergeItem(`effect:${before.order}`, '이펙트', before, effects.get(before.order), mine,
+      e => [e.asset, e.at.join(', '), e.when === 'near' ? `반경 ${e.radius}px` : e.when === 'prop' ? `소품 ${e.prop}` : '늘',
+        e.repeat ? '반복' : '한 번', e.front ? '앞' : '뒤'].join(' · '), value => {
+        if (!value) { effects.delete(before.order); return }
+        if (!effects.has(before.order)) { draftEffects.set(before.order, value); return }
+        effects.set(before.order, value)
+        mineEffects.add(before.order)
+      })
+  }
+  for (const effect of draftEffects.values()) {
+    const id = `new-effect:${effect.order}`
+    if (recovered.has(id)) continue
+    // Two identical links may point at different props added with the same order.
+    const newLink = effect.when === 'prop' && added.some(item => item.originalOrder === effect.prop)
+    if (newLink || !equal(effects.get(effect.order), effect)) added.push({ originalOrder: effect.order, save: order => {
+      effects.set(order, { ...effect, order })
+      mineEffects.add(order)
+    } })
     recovered.add(id)
   }
   for (const item of added.sort((a, b) => a.originalOrder - b.originalOrder)) item.save(order++)
@@ -465,6 +497,11 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     walls, wallPieces, wallSets: [...wallSets.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
+  if (effects.size) next.effects = [...effects.values()].map(effect => {
+    if (effect.when !== 'prop' || !mineEffects.has(effect.order)) return effect
+    return { ...effect, prop: newPropOrders.get(effect.prop) ?? effect.prop }
+  })
+  else delete next.effects
   if (doodle) next.doodleApplied = { ...doodle, pass: [...doodlePass.values()], exits: [...doodleExits.values()] }
   else delete next.doodleApplied
   if (pictures.size) next.pictures = pictureOrder.flatMap(id => pictures.get(id) ?? [])

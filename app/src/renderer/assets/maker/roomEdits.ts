@@ -1,8 +1,8 @@
-import { mapCellAt, mapCanvas, mapCellKey, type MapPass } from '../../../shared/maker/map'
+import { mapCellAt, mapCanvas, mapCellKey, type MapPass, type RoomEffect } from '../../../shared/maker/map'
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { pinPropOrders, roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { heightLevel, mapHeight, withMapHeight } from '../../../shared/maker/roomHeight'
 import type { QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { unturnPropFoot, unturnRoomPixel } from '../../../shared/maker/roomTurn'
@@ -15,6 +15,12 @@ import type { RoomAsset } from './RoomThumb'
 
 type Footprints = Readonly<Record<string, Point>>
 type RoomAssets = Pick<RoomSnapshot, 'props' | 'actors'>
+
+export function setRoomEffect(map: RoomPlacement, index: number, next: RoomEffect): RoomPlacement {
+  // Pin implicit orders when linking, before resizing or deleting can shift the indices.
+  if (next.when === 'prop') map = pinPropOrders(map)
+  return { ...map, effects: map.effects?.map((e, i) => i === index ? next : e) }
+}
 
 export const cellLabel = (cell: Point) => `(${cell.join(', ')})`
 
@@ -130,11 +136,12 @@ export function moved(current: RoomPlacement, selected: RoomItem, at: Point, cel
     if (actor.at[0] === nextAt[0] && actor.at[1] === nextAt[1]) return current
     return { ...current, actors: current.actors.map((entry, i) => i === selected.index ? { ...entry, at: nextAt } : entry) }
   }
-  if (selected.kind === 'item') {
-    const entry = current.items?.[selected.index]
+  if (selected.kind === 'item' || selected.kind === 'effect') {
+    const entry = (selected.kind === 'item' ? current.items : current.effects)?.[selected.index]
     if (!entry || (snap && !cell)) return current
     const nextAt = snap && cell ? roomCellFoot(current, cell) : pixel
     if (entry.at[0] === nextAt[0] && entry.at[1] === nextAt[1]) return current
+    if (selected.kind === 'effect') return { ...current, effects: current.effects?.map((e, i) => i === selected.index ? { ...e, at: nextAt } : e) }
     return { ...current, items: current.items?.map((item, i) => i === selected.index ? { ...item, at: nextAt } : item) }
   }
   const prop = current.props[selected.index]
@@ -155,6 +162,14 @@ export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell:
   const order = roomNextOrder(current)
   // Only a prop placed from now on opens or breaks by itself; those already in rooms stay as they were.
   const change = asset.kind === 'prop' ? newPropChange(assets.props[asset.name]?.states) : undefined
+  if (asset.kind === 'effect') {
+    const effects = current.effects ?? []
+    const selected = { kind: asset.kind, index: effects.length }
+    const next: RoomPlacement = { ...current, effects: [...effects, {
+      asset: asset.name, at: roomCellFoot(current, cell), order, when: 'always', repeat: true, front: false
+    }] }
+    return { selected, next: moved(next, selected, at, cell, snap, footprints) }
+  }
   if (asset.kind === 'item') {
     const items = current.items ?? []
     const selected = { kind: asset.kind, index: items.length }
@@ -221,7 +236,7 @@ export function itemCell(current: RoomPlacement, entry: RoomItem): Point | null 
     const prop = current.props[entry.index]
     return prop ? [prop.x, prop.y] : null
   }
-  const at = (entry.kind === 'actor' ? current.actors : current.items)?.[entry.index]?.at
+  const at = (entry.kind === 'actor' ? current.actors : entry.kind === 'effect' ? current.effects : current.items)?.[entry.index]?.at
   return at ? mapCellAt(current, at[0], at[1] - (current.view === 'side' ? 0.5 : 0)) : null
 }
 

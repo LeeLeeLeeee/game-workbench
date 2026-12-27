@@ -28,14 +28,15 @@ function writeAsset(name: string, info: { kind: 'character' | 'prop' | 'item'; r
   writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, ...info }))
 }
 
-it('includes registered roles, character gameScale, placed items and the scale rule for code AI', () => {
+it('includes registered roles, character gameScale, placed items, effects and the scale rule for code AI', () => {
   writeAsset('knight', { kind: 'character', role: 'enemy', gameScale: 1.5 })
   writeAsset('boulder', { kind: 'prop', role: 'prop', gameScale: 3 })
   writeAsset('potion', { kind: 'item', role: 'item', gameScale: 2 })
   const file = join(registeredRoomPath(game.path, legacyRoom), 'map.json')
   const original = JSON.parse(readFileSync(file, 'utf8')) as MapOutput
   const item = { asset: 'potion', at: [44, 56], order: 2 }
-  writeFileSync(file, JSON.stringify({ ...writeMapOutput(original, {}), items: [item] }))
+  const effect = { asset: 'rain', at: [44, 56], order: 3, front: false, repeat: true, when: 'always' }
+  writeFileSync(file, JSON.stringify({ ...writeMapOutput(original, {}), items: [item], effects: [effect] }))
 
   const lines = gameCodeHandoff(game).split('\n')
   const assetLine = (name: string) => lines.find(line => line.startsWith(`- ${name} ·`))
@@ -44,6 +45,7 @@ it('includes registered roles, character gameScale, placed items and the scale r
   expect(assetLine('potion')).toContain('· 아이템 · res://assets/characters/potion')
   expect(lines.filter(line => line.startsWith('- ') && line.includes('(gameScale)'))).toEqual([assetLine('knight')])
   expect(lines).toContain(`  아이템 배치 ${JSON.stringify([item])}`)
+  expect(lines).toContain(`  이펙트 배치 ${JSON.stringify([effect])}`)
   expect(lines.filter((line) => line.includes('links.item_count(이름)') && line.includes('links.item_received(이름, 수)'))).toHaveLength(1)
   expect(lines).toContain('방에 배치된 캐릭터는 배치의 scale을 그대로 최종 배율로 쓰고, 소환이나 스폰으로 새로 만드는 캐릭터는 gameScale을 쓰세요.')
 })

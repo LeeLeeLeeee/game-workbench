@@ -16,6 +16,7 @@
   "actors": "game",
   "feet": "game",
   "items": "game",
+  "effects": "game",
   "goal": "game",
   "exits": "game",
   "pictures": "game",

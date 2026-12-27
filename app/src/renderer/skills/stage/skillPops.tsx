@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { damageForGroup } from '../../../shared/arenaCombat'
 import { attackBoxes } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, type CombatSettings } from '../../../shared/play/types'
-import { allowedAttach, ATTACH_LABEL, defaultAttach, effectLayers, type EffectAttach, type EffectFile, type SkillEffect, type SkillFile, type SkillSound, type SkillStaging } from '../../../shared/playAssets'
+import { allowedAttach, ATTACH_LABEL, defaultAttach, effectLayers, effectNeedsContact, type EffectAttach, type EffectFile, type SkillEffect, type SkillFile, type SkillSound, type SkillStaging } from '../../../shared/playAssets'
 import { FEEDBACK_KINDS, FEEDBACK_LABEL, newFeedback, nextPieceId, replacedDefaults, RESULT_LABEL, type FeedbackKind, type FeedbackTrigger, type PreviewResult } from '../../../shared/skillFeedback'
 import * as edit from '../../../shared/skillStage'
 import type { FrameIntent, MotionView, PlayAssetList } from '../../../shared/types'
+import type { WeaponItem } from '../../../shared/types'
 import { weaponTip } from '../../../shared/weapon'
 import { StageNumber } from '../../assets/character/pointer'
 import { useSoundAudio } from '../../assets/sound/useSoundAudio'
@@ -26,8 +27,8 @@ export const setStaging = (skill: SkillFile, patch: Partial<SkillStaging>): Skil
 const without = <T,>(list: readonly T[], index: number): T[] => list.filter((_, at) => at !== index)
 const word = (text: ReactNode, run: () => void, on?: boolean, disabled?: boolean): ReactNode => <button type="button" aria-pressed={on} disabled={disabled} onClick={run}>{text}</button>
 
-export function EffectPop({ skill, index, plays, effects, motion, change, close, onOpen }: {
-  skill: SkillFile; index: number; plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; motion: MotionView | null; change: Change; close: () => void; onOpen: (id: string) => void
+export function EffectPop({ skill, index, plays, effects, motion, item, change, close, onOpen }: {
+  skill: SkillFile; index: number; plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; item?: WeaponItem | null; motion: MotionView | null; change: Change; close: () => void; onOpen: (id: string) => void
 }) {
   const [picking, setPicking] = useState(false)
   const ref = skill.effects[index], effect = ref && effects.get(ref.effect)
@@ -35,14 +36,21 @@ export function EffectPop({ skill, index, plays, effects, motion, change, close,
   const set = (patch: Partial<SkillEffect>): void => change((now) => ({ ...now, effects: now.effects.map((one, at) => at === index ? { ...one, ...patch } : one) }))
   if (picking) return <PicturePop title="이펙트 바꾸기" plays={plays} none={false} value={ref.effect} onPick={(id) => {
     const next = id && effects.get(id)
-    if (next) set({ effect: next.id, attach: allowedAttach(next.style).includes(ref.attach) ? ref.attach : defaultAttach(next.style) })
+    if (next) set({ effect: next.id, peak: undefined, attach: allowedAttach(next.style).includes(ref.attach) ? ref.attach : defaultAttach(next.style) })
     setPicking(false)
   }} />
-  const tip = motion?.partRig && weaponTip(motion.partRig, motion.partRig.frames.length - 1)
+  const onContact = effectNeedsContact(skill, ref)
+  const cut = ref.at === 'hit' ? skill.hitFrame : ref.frame
+  const toggleContact = () => {
+    if (onContact && ref.at === 'hit') return set({ at: 'frame', frame: skill.hitFrame, when: 'always' })
+    if (!onContact && cut === skill.hitFrame) return set({ at: 'hit', when: 'hit' })
+    set({ when: onContact ? 'always' : 'hit' })
+  }
+  const tip = motion && weaponTip(motion.partRig, motion.sheet.frameCount - 1, item, motion.hand)
   return <div className="ss-pop-column">
     <div className="ss-pop-row">
       {word('바꾸기', () => setPicking(true))}
-      {ref.at !== 'start' && word('맞았을 때만', () => set({ when: ref.when === 'hit' ? 'always' : 'hit' }), ref.when === 'hit')}
+      {ref.at !== 'start' && word('맞았을 때만', toggleContact, onContact, ref.at === 'frame' && ref.frame < skill.hitFrame && !onContact)}
       {effect && effectLayers(effect).some(({ style }) => style === 'sheet') && word('왼쪽을 볼 때 뒤집기', () => set({ flip: !ref.flip }), ref.flip)}
       {(ref.offsetX !== 0 || ref.offsetY !== 0) && word('제자리로', () => set({ offsetX: 0, offsetY: 0 }))}
       <StageNumber text={`크기 ${ref.scale}배`} value={ref.scale} label="이펙트 크기" onValue={(scale) => set({ scale: Math.max(0.25, Math.min(4, scale)) })} />
@@ -50,10 +58,13 @@ export function EffectPop({ skill, index, plays, effects, motion, change, close,
       {effect && word('원본 보기', () => { close(); onOpen(ref.effect) })}
       {word('빼기', () => { close(); change((now) => ({ ...now, effects: without(now.effects, index) })) })}
     </div>
+    {ref.at !== 'start' && <span className="cs-pop-text">{onContact && ref.at === 'hit'
+      ? '맞거나 막힐 때마다 재생' : `${cut + 1}번 컷에서 시작${onContact ? ' · 맞거나 막혔을 때만' : ''}`}</span>}
     {effect?.style !== 'trail' && <div className="ss-pop-row" role="group" aria-label="붙는 곳"><span className="cs-pop-text">붙는 곳</span>
       {(Object.keys(ATTACH_LABEL) as EffectAttach[]).filter((attach) => attach === ref.attach || !effect || allowedAttach(effect.style).includes(attach)).map((attach) =>
-        <span key={attach}>{word(ATTACH_LABEL[attach], () => set({ attach }), attach === ref.attach)}</span>)}</div>}
-    {ref.attach === 'weapon' && !tip && <span className="cs-pop-text">이 동작에는 무기 끝 자료가 없어 공격자 자리에 붙습니다</span>}
+        <span key={attach}>{word(ATTACH_LABEL[attach], () => set({ attach }), attach === ref.attach)}</span>)}
+      {ref.attach === 'weapon' && item && tip && <span>{item.displayName ?? item.name}</span>}</div>}
+    {ref.attach === 'weapon' && !tip && <span className="cs-pop-text">{item ? (item.displayName ?? item.name) + '의 이 동작에는' : '이 동작에는'} 무기 끝 자료가 없어 공격자 자리에 붙습니다</span>}
     {!effect && <span className="cs-pop-text">이펙트 파일 없음</span>}
   </div>
 }
@@ -88,7 +99,7 @@ export interface PopContext {
   onPick: (pick: TimelinePick | null) => void
   /** What each cut does, as written with the motion. */
   notes: readonly FrameIntent[] | undefined
-  motion: MotionView | null
+  item?: WeaponItem | null; motion: MotionView | null
   onNewEvent: (frame: number) => void; onGround: (frame: number) => void
   onOpenEffect: (id: string) => void; onOpenSound?: (id: string) => void
 }
@@ -114,7 +125,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
       {drop((now) => setStaging(now, { shake: 0 }))}</>
     case 'cut': return <>
       {notes?.[what.frame] && <span className="cs-pop-text">{notes[what.frame].intent}{notes[what.frame].next && ` · 다음: ${notes[what.frame].next}`}</span>}
-      {what.frame >= skill.activeStart && what.frame <= skill.activeEnd && word('맞는 컷으로', () => { close(); change((now) => ({ ...now, hitFrame: what.frame })) }, skill.hitFrame === what.frame)}
+      {what.frame >= skill.activeStart && what.frame <= skill.activeEnd && word('맞는 컷으로', () => { close(); change((now) => ({ ...now, ...edit.hitFramePatch(now, what.frame) })) }, skill.hitFrame === what.frame)}
       {word('동작 사건 더하기', () => { close(); context.onNewEvent(what.frame) })}
       {word('바닥점', () => { close(); context.onGround(what.frame) })}</>
     case 'hit': {
@@ -152,7 +163,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
         {drop((now) => ({ ...now, sounds: without(now.sounds ?? [], what.index) }))}</div>
         <SoundList gameId={context.gameId} sounds={sounds} value={ref.sound} onPick={(sound) => set({ sound })} /></div>
     }
-    case 'piece': return <PiecePop skill={skill} index={what.index} change={change} close={close} plays={plays} effects={effects} motion={context.motion}
+    case 'piece': return <PiecePop skill={skill} index={what.index} change={change} close={close} plays={plays} effects={effects} motion={context.motion} item={context.item}
       sounds={<SoundList gameId={context.gameId} sounds={sounds} value={soundOf(pieces[what.index])} onPick={(sound) => change((now) => editPiece(now, what.index, { sound }))} />} onPick={onPick} />
     case 'event': return <EventPop skill={skill} index={what.index} change={change} close={close} unavailable={unavailable} addPiece={addPiece} />
     case 'set': return <PictureSetPop skill={skill} plays={plays} effects={effects} onPut={(next) => { close(); change(() => next) }} />

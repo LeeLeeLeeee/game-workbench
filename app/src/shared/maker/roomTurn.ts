@@ -111,6 +111,7 @@ export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSe
     actors: room.actors.map((actor) => ({ ...actor, at: rounded(turnRoomPixel(room, actor.at, r)) })),
     ...(room.rest && { rest: rounded(turnRoomPixel(room, room.rest, r)) }),
     ...(room.items && { items: room.items.map((item) => ({ ...item, at: rounded(turnRoomPixel(room, item.at, r)) })) }),
+    ...(room.effects && { effects: room.effects.map((effect) => ({ ...effect, at: rounded(turnRoomPixel(room, effect.at, r)) })) }),
     ...(room.goal && { goal: { ...room.goal, area: turnedArea(room.goal.area, cell) } }),
     props: room.props.map((prop) => {
       const [cols, rows] = Object.hasOwn(props, prop.name) ? props[prop.name].footprint : [1, 1]

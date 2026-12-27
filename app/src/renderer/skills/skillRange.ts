@@ -1,5 +1,6 @@
 import type { CombatBox } from '../../shared/combat'
 import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
+import { hitFramePatch } from '../../shared/skillStage'
 import { TOP_HURTBOX } from '../../shared/play/types'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { attackBoxes, skillEffectReferences, type AnchorKey, type AttackBox, type SkillFile } from '../../shared/playAssets'
@@ -121,7 +122,7 @@ export function splitBox(boxes: readonly AttackBox[], id: string, frame: number)
 }
 
 /** Turning a frame's judgement on or off: only at the ends, so the active span stays one run. Null when not allowed. */
-export function toggleActive(skill: SkillFile, frame: number, on: boolean): Pick<SkillFile, 'activeStart' | 'activeEnd' | 'hitFrame'> | null {
+export function toggleActive(skill: SkillFile, frame: number, on: boolean): Pick<SkillFile, 'activeStart' | 'activeEnd'> & ReturnType<typeof hitFramePatch> | null {
   let { activeStart: start, activeEnd: end } = skill
   if (on) {
     if (frame === start - 1) start = frame
@@ -133,7 +134,7 @@ export function toggleActive(skill: SkillFile, frame: number, on: boolean): Pick
     else if (frame === end) end--
     else return null
   }
-  return { activeStart: start, activeEnd: end, hitFrame: Math.min(end, Math.max(start, skill.hitFrame)) }
+  return { activeStart: start, activeEnd: end, ...hitFramePatch(skill, Math.min(end, Math.max(start, skill.hitFrame))) }
 }
 
 /** Boxes reaching outside the active span: the v2 parser rejects them, so saving waits until they are fixed. */

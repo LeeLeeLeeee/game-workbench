@@ -216,7 +216,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     const picture = trail(at)
     if (!picture) return null
     return weaponTipPosition(picture.actor.partRig, picture.frame, { x: picture.x, y: picture.y,
-      width: picture.actor.frameWidth, scale: picture.scale, flip: picture.flip })
+      width: picture.actor.frameWidth, scale: picture.scale, flip: picture.flip }, picture.actor.held, picture.actor.held?.hand)
   }
   const weaponAt = (event: CombatEvent) => {
     const end = weaponEndAt(event)
@@ -225,7 +225,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     if (!attack || !point || event.animFrame === null) return null
     const body = bodyFrame(attack, scale.attacker, game)
     return weaponTipPosition(attack.partRig, event.animFrame, { x: Math.round(point.x) - body.left,
-      y: Math.round(point.y) - body.top, width: attack.sheet.frameWidth, scale: body.scale, flip: event.direction.x < 0 })
+      y: Math.round(point.y) - body.top, width: attack.sheet.frameWidth, scale: body.scale, flip: event.direction.x < 0 }, weapon, attack.hand)
   }
   const layerSample = (at: number, targetId: string | null, shotId?: number) => {
     const pose = poseAt(at)

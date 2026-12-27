@@ -37,6 +37,11 @@ func setup(sprite: Node2D, character_path: String, item_path: String, mouth: Spr
 	_target = sprite
 	if not (sprite is Sprite2D or sprite is AnimatedSprite2D):
 		return
+	# A game can attach this node anywhere. Remember which sprite it follows.
+	var holders: Array = sprite.get_meta(&"workbench_held", [])
+	holders = holders.filter(func(node): return is_instance_valid(node) and node != self)
+	holders.append(self)
+	sprite.set_meta(&"workbench_held", holders)
 	_character = Assets.read(character_path) if FileAccess.file_exists(character_path) else {}
 	_weapon = Sprite2D.new()
 	_weapon.centered = false
@@ -226,6 +231,18 @@ func _process(_delta: float) -> void:
 ## swing counts, as its hand turns the weapon from how it is held; that hand's place is one on another picture.
 func _bite(animation: String, frame: int) -> void:
 	var motion: Variant = _character.get("motions", {}).get(motions.get(animation, animation))
+	var bite := _bite_pose(motion, frame)
+	if bite.is_empty():
+		return
+	var pose: Dictionary = bite.pose
+	_weapon.region_rect = Rect2(int(pose.cell) * _size, 0, _size, _size)
+	_weapon.offset = -Vector2(pose.grip[0] + 0.5, pose.grip[1] + 0.5)
+	_weapon.position = _jaw
+	_weapon.rotation = bite.angle
+	_weapon.show_behind_parent = true
+	_weapon.show()
+
+func _bite_pose(motion: Variant, frame: int) -> Dictionary:
 	var hand: Variant = motion.get("hand") if motion is Dictionary else null
 	var frames: Variant = hand.get("frames") if hand is Dictionary else null
 	var point: Variant = frames[frame] if frames is Array and frame < frames.size() else null
@@ -234,19 +251,14 @@ func _bite(animation: String, frame: int) -> void:
 	for one: Variant in [held, pose]:
 		if not one is Dictionary or not _pixel(one.get("grip"), Vector2(_size, _size)) or not _pixel(one.get("tip"), Vector2(_size, _size)) \
 				or not _integer(one.get("cell")) or one.cell < 0 or one.cell >= 4:
-			return
+			return {}
 	if _jaw == Vector2.INF:
 		var image := _mouth.texture.get_image()
 		if image.is_compressed():
 			image.decompress()
 		var painted := Rect2(image.get_used_rect())
 		_jaw = Vector2(painted.end.x - BITE, painted.get_center().y) - Vector2(image.get_size()) / 2.0
-	_weapon.region_rect = Rect2(int(pose.cell) * _size, 0, _size, _size)
-	_weapon.offset = -Vector2(pose.grip[0] + 0.5, pose.grip[1] + 0.5)
-	_weapon.position = _jaw
-	_weapon.rotation = -Vector2(held.tip[0] - held.grip[0], held.tip[1] - held.grip[1]).angle()
-	_weapon.show_behind_parent = true
-	_weapon.show()
+	return {"pose": pose, "angle": -Vector2(held.tip[0] - held.grip[0], held.tip[1] - held.grip[1]).angle()}
 
 func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bool) -> void:
 	var entries: Variant = _character.get("motions")
@@ -266,43 +278,13 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 			pair = {}
 	elif _original_frames == null or _target.sprite_frames.get_frame_count(animation) != motion.get("frameCount"):
 		pair = {}
-	var hand: Variant = motion.get("hand")
-	if not hand is Dictionary or hand.get("version") != 1:
+	var grip_data := _grip(motion, frame, rect.size)
+	if grip_data.is_empty():
 		return
-	var frames: Variant = hand.get("frames")
-	if not frames is Array or frame >= frames.size():
-		return
-	var point: Variant = frames[frame]
-	var side: Variant = _hold.get("hand")
-	var hands: Variant = hand.get("hands")
-	var sided: bool = side in ["left", "right"] and hands is Dictionary
-	# "edited" names the hands set in the game; without it a marked hand is one for every weapon.
-	var edited: Variant = hand.get("edited")
-	var manual: bool = hand.get("source") == "marked" and (not edited is Array or (side if sided else "any") in edited)
-	if sided and (not manual or edited is Array):
-		var track: Variant = hands.get(side)
-		var chosen: Variant = track[frame] if track is Array and frame < track.size() else null
-		var side_unknown: Variant = hand.get("sideUnknown")
-		var fallback: bool = (not manual and side_unknown is Array and side_unknown.size() == frames.size()
-			and side_unknown[frame] is bool and side_unknown[frame])
-		if chosen != null or not fallback:
-			point = chosen
-	if not point is Dictionary:
-		return
-	var pose: Variant = _poses.get(point.get("pose"))
-	if not pose is Dictionary:
-		return
-	var at: Variant = point.get("at")
-	var grip: Variant = pose.get("grip")
-	var cell: Variant = pose.get("cell")
-	var layer: Variant = point.get("layer")
-	if not _pixel(at, rect.size) or not _pixel(grip, Vector2(_size, _size)):
-		return
-	if not _integer(cell) or cell < 0 or cell >= 4 or layer not in ["front", "back"]:
-		return
-	var preferred_layer: Variant = _hold.get("layer")
-	if not manual and preferred_layer in ["front", "back"]:
-		layer = preferred_layer
+	var at: Array = grip_data.at
+	var grip: Array = grip_data.pose.grip
+	var cell: int = int(grip_data.pose.cell)
+	var layer: String = grip_data.layer
 	var x: float = at[0] - grip[0]
 	var y: float = at[1] - grip[1]
 	if flip_h:
@@ -332,3 +314,66 @@ func _pixel(value: Variant, bounds: Vector2) -> bool:
 
 func _integer(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(value) and floor(value) == value
+
+
+func _grip(motion: Dictionary, frame: int, size: Vector2) -> Dictionary:
+	var hand: Variant = motion.get("hand")
+	if not hand is Dictionary or hand.get("version") != 1:
+		return {}
+	var frames: Variant = hand.get("frames")
+	if not frames is Array or frame >= frames.size():
+		return {}
+	var point: Variant = frames[frame]
+	var side: Variant = _hold.get("hand")
+	var hands: Variant = hand.get("hands")
+	var sided: bool = side in ["left", "right"] and hands is Dictionary
+	# "edited" names the hands set in the game; without it a marked hand is one for every weapon.
+	var edited: Variant = hand.get("edited")
+	var manual: bool = hand.get("source") == "marked" and (not edited is Array or (side if sided else "any") in edited)
+	if sided and (not manual or edited is Array):
+		var track: Variant = hands.get(side)
+		var chosen: Variant = track[frame] if track is Array and frame < track.size() else null
+		var side_unknown: Variant = hand.get("sideUnknown")
+		var fallback: bool = (not manual and side_unknown is Array and side_unknown.size() == frames.size()
+			and side_unknown[frame] is bool and side_unknown[frame])
+		if chosen != null or not fallback:
+			point = chosen
+	if not point is Dictionary:
+		return {}
+	var pose: Variant = _poses.get(point.get("pose"))
+	if not pose is Dictionary:
+		return {}
+	var at: Variant = point.get("at")
+	var grip: Variant = pose.get("grip")
+	var cell: Variant = pose.get("cell")
+	var layer: Variant = point.get("layer")
+	if not _pixel(at, size) or not _pixel(grip, Vector2(_size, _size)):
+		return {}
+	if not _integer(cell) or cell < 0 or cell >= 4 or layer not in ["front", "back"]:
+		return {}
+	var preferred_layer: Variant = _hold.get("layer")
+	if not manual and preferred_layer in ["front", "back"]:
+		layer = preferred_layer
+	return {"at": at, "pose": pose, "layer": layer}
+
+func equipped() -> bool:
+	return is_instance_valid(_weapon) and _weapon.texture != null
+
+# Sample the requested attack, even before this tick's sprite has been drawn.
+func tip(motion: Dictionary, frame: int, size: Vector2):
+	if _mouth != null:
+		var bite := _bite_pose(motion, frame)
+		if bite.is_empty():
+			return null
+		var pose: Dictionary = bite.pose
+		var delta := Vector2(pose.tip[0] - pose.grip[0], pose.tip[1] - pose.grip[1])
+		return _mouth.to_global(_jaw + delta.rotated(bite.angle))
+	for i in range(frame, -1, -1):
+		var data := _grip(motion, i, size)
+		if data.is_empty():
+			continue
+		var pose: Dictionary = data.pose
+		if not _pixel(pose.get("tip"), Vector2(_size, _size)):
+			return null
+		return [data.at[0] + pose.tip[0] - pose.grip[0], data.at[1] + pose.tip[1] - pose.grip[1]]
+	return null

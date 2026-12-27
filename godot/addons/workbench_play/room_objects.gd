@@ -14,6 +14,8 @@ extends Node
 ## Whatever the hero gets is heard (map.json "pickupSound": {sound, volume}); the one that fills the goal's count sounds as
 ## goal.collectedSound instead. What was picked up before the room was opened again is not heard.
 
+const RoomEffects = preload("room_effects.gd")
+var effects: RoomEffects
 const MapLoader = preload("map.gd")
 const RoomLinks = preload("room_links.gd")
 const Weapons = preload("weapons.gd")
@@ -155,6 +157,10 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", "")), "key": not key_id.is_empty()})
 	_taken = _links.picked_count()
 	_total = _pickups.size() + _taken
+	if not data.get("effects", []).is_empty():
+		effects = RoomEffects.new()
+		add_child(effects)
+		effects.setup(room, data.effects, host.get("player"))
 	_read_changing(data.get("props", []))
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
@@ -223,6 +229,7 @@ func _read_changing(props: Array) -> void:
 		_changing.append(entry)
 		if entry.done:
 			_room.change_prop(index)
+			if effects: effects.prop_changed(int(prop.get("order", index)), true)
 		elif _is_hit(change):
 			_add_thing(entry, placed)
 
@@ -254,6 +261,7 @@ func _change(entry: Dictionary) -> void:
 	entry.done = true
 	_links.remember_changed(entry.id)
 	_room.change_prop(entry.index)
+	if effects: effects.prop_changed(int(entry.prop.get("order", entry.index)), false)
 	_light_up(entry.sprite)
 	for id: String in entry.exits:
 		if _links.open_exit(id):

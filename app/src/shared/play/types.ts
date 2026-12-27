@@ -189,6 +189,7 @@ export type LayerEffectDefinition = EffectHeader & { version: 2; layers: EffectL
 export type EffectFile = (EffectHeader & { version: 1 } & EffectBody) | (LayerEffectDefinition & EffectBody)
 
 export interface SkillEffect {
+  peak?: { layer: string; frame: number }
   effect: string
   at: EffectAt
   /** 0-based attacker frame when `at` is `frame`. */

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ATTACH_LABEL, type EffectAttach, type EffectFile, type SkillFile } from '../../../shared/playAssets'
 import { EVENT_NAME_MAX, eventWord, FEEDBACK_KINDS, FEEDBACK_LABEL, nextPieceId, triggerText, withEventName, type Feedback, type FeedbackKind, type FeedbackTrigger, type MotionEvent } from '../../../shared/skillFeedback'
 import type { MotionView, PlayAssetList } from '../../../shared/types'
+import type { WeaponItem } from '../../../shared/types'
 import { weaponTip } from '../../../shared/weapon'
 import { StageNumber } from '../../assets/character/pointer'
 import { EVENT_ID } from '../SkillTrack'
@@ -19,8 +20,8 @@ const TRIGGERS = ['cast', 'hit', 'block', 'kill', 'miss'] as const
 const LONGEST = { hitstop: 1000, shake: 2000, flash: 2000 }
 
 /** One piece hung on a moment. When it plays and how long are pulled on the timeline; here are its exact numbers and the rest. */
-export function PiecePop({ skill, index, change, close, plays, effects, motion, sounds, onPick }: {
-  skill: SkillFile; index: number; change: Change; close: () => void; plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; motion: MotionView | null
+export function PiecePop({ skill, index, change, close, plays, effects, motion, item, sounds, onPick }: {
+  skill: SkillFile; index: number; change: Change; close: () => void; plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; item?: WeaponItem | null; motion: MotionView | null
   sounds: ReactNode; onPick: (pick: { kind: 'piece'; index: number }) => void
 }) {
   const [picking, setPicking] = useState(false)
@@ -29,7 +30,7 @@ export function PiecePop({ skill, index, change, close, plays, effects, motion, 
   const set = (patch: object): void => change((now) => editPiece(now, index, patch))
   if (picking && piece.kind === 'effect') return <PicturePop title="이펙트 바꾸기" plays={plays} none={false} value={piece.effect} onPick={(effect) => { if (effect) set({ effect }); setPicking(false) }} />
   const effect = piece.kind === 'effect' ? effects.get(piece.effect) : undefined
-  const tip = motion?.partRig && weaponTip(motion.partRig, motion.partRig.frames.length - 1)
+  const tip = motion && weaponTip(motion.partRig, motion.sheet.frameCount - 1, item, motion.hand)
   const sides = <T extends string>(label: string, value: T, options: readonly (readonly [T, string])[]): ReactNode => <span className="ss-pop-row" role="group" aria-label={label}>
     {options.map(([target, text]) => <span key={target}>{word(text, () => set({ target }), value === target)}</span>)}</span>
   const hung = (trigger: FeedbackTrigger): boolean => trigger.kind === piece.trigger.kind && (trigger.kind !== 'motion' || piece.trigger.kind !== 'motion' || trigger.id === piece.trigger.id)
@@ -53,7 +54,7 @@ export function PiecePop({ skill, index, change, close, plays, effects, motion, 
     {piece.kind === 'effect' && <div className="ss-pop-row" role="group" aria-label="붙는 곳"><span className="cs-pop-text">붙는 곳</span>
       {(Object.keys(ATTACH_LABEL) as EffectAttach[]).map((attach) =>
         <span key={attach}>{word(ATTACH_LABEL[attach], () => set({ attach }), attach === piece.attach)}</span>)}</div>}
-    {piece.kind === 'effect' && piece.attach === 'weapon' && !tip && <span className="cs-pop-text">이 동작에는 무기 끝 자료가 없어 공격자 자리에 붙습니다</span>}
+    {piece.kind === 'effect' && piece.attach === 'weapon' && !tip && <span className="cs-pop-text">{item ? (item.displayName ?? item.name) + '의 이 동작에는' : '이 동작에는'} 무기 끝 자료가 없어 공격자 자리에 붙습니다</span>}
     {piece.kind === 'effect' && !effect && <span className="cs-pop-text">이펙트 파일 없음</span>}
     {piece.kind === 'sound' && sounds}
     {onlyHit && <span className="cs-pop-text">앱에서는 맞는 순간 맞은 쪽 {FEEDBACK_LABEL[piece.kind]}만 보입니다</span>}

@@ -2,8 +2,8 @@ import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { RoomItem, RoomSnapshot } from '../../../shared/maker/room'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
-export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'actors'>, { kind, name }: RoomAsset): string {
-  return (kind === 'prop' ? room.props[name] : kind === 'item' ? room.items?.[name] : room.actors[name])?.displayName || name
+export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'effects' | 'actors'>, { kind, name }: RoomAsset): string {
+  return (kind === 'prop' ? room.props[name] : kind === 'item' ? room.items?.[name] : kind === 'effect' ? room.effects?.[name] : room.actors[name])?.displayName || name
 }
 
 /** A registered picture drawn whole inside a fixed square, in whole pixels where it fits. */

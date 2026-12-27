@@ -63,7 +63,7 @@ export interface RoomLayer { picture: import('./map').MapPicture; image: RoomPic
 export type RoomPictureImport = { ok: true; layers?: RoomLayer[]; picture: import('./map').MapPicture; image: RoomPictureImage; addonOutdated: boolean } |
   { ok: false; message: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
-export type RoomItem = { kind: 'prop' | 'actor' | 'item'; index: number }
+export type RoomItem = { kind: 'prop' | 'actor' | 'item' | 'effect'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
 export interface RoomMaterialChange { kind: 'tileset' | 'wall' | 'material' | 'prop'; name: string; displayName?: string; needsCheck?: true }
 
@@ -215,6 +215,7 @@ export interface RoomSnapshot {
   unusableProps?: Record<string, { displayName?: string; why: string; image: RoomImage }>
   actors: Record<string, RoomActorImage>
   items?: Record<string, RoomItemImage>
+  effects?: Record<string, RoomItemImage>
   wallSets: RoomWallSets
   /** Those of the room as it is, and those only its newest saved version has. */
   pictures?: Record<string, RoomPictureImage>
@@ -287,6 +288,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   const details = readTerrainDetailEdits(map.terrainDetailEdits, map.size)
   if (details) layout.push({ terrainDetailEdits: details })
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })
+  if (map.effects?.length) layout.push({ effects: map.effects })
   if (map.items?.length) layout.push({ items: map.items })
   if (map.goal) layout.push({ goal: map.goal })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
@@ -315,7 +317,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, goal, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
@@ -368,10 +370,17 @@ export function roomActorFoot(map: RoomPlacement, asset: string, fallback: Point
   return Object.hasOwn(map.feet, asset) ? map.feet[asset] : fallback
 }
 
+/** Old rooms identify a switch by its prop's index until the first edit pins the orders. */
+export function pinPropOrders(map: RoomPlacement): RoomPlacement {
+  if (!map.props.some(p => p.order === undefined)) return map
+  return { ...map, props: map.props.map((p, i) => p.order === undefined ? { ...p, order: i } : p) }
+}
+
 export function roomNextOrder(map: RoomPlacement): number {
   return Math.max(map.nextOrder ?? 0,
     1 + Math.max(-1, ...map.props.map((prop, index) => prop.order ?? index),
-      ...map.actors.map(({ order }) => order), ...(map.items ?? []).map(({ order }) => order)))
+      ...map.actors.map(({ order }) => order), ...(map.items ?? []).map(({ order }) => order),
+      ...(map.effects ?? []).map(e => e.when === 'prop' ? Math.max(e.order, e.prop) : e.order)))
 }
 
 /** Keep deleted placements' orders reserved across saves and undo. */
@@ -528,7 +537,8 @@ const HERO_ORDER = Number.MAX_SAFE_INTEGER
 
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
-  preview?: RoomExitPreview, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
+  preview?: RoomExitPreview, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {},
+  effects: RoomSnapshot['effects'] = {}) {
   const side = map.view === 'side'
   const height = map.version === 3 ? heightGrid(map) : null
   const placed = [...walls, ...map.props.flatMap((entry, index) => {
@@ -558,6 +568,16 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
       placed.push({ ...sprite(mirrored ? { image: mirroredRoomImage(hand.image) } : hand, at, mirrored ? [hand.image.width - grip[0], grip[1]] : grip,
         entry.scale, entry.order, 0, 'actor', index, height?.at(at)), sortY: Math.max(body.sortY, at[1]) + 0.01 * (i + 1) })
     })
+  })
+  map.effects?.forEach(({ asset, at, order, front, repeat }, index) => {
+    if (!Object.hasOwn(effects, asset)) return
+    const own = effects[asset]
+    const effect = repeat ? own : { ...own, layers: own.layers?.map(layer => ({ ...layer, once: true as const })) }
+    const rise = height?.at(at) ?? 0
+    // At equal depth, a raised floor effect sits between the tile (-1) and the first actor (0).
+    const raisedFloor = !front && rise > 0
+    const layer = front ? (side ? 1 : 0) : raisedFloor ? 0 : -2
+    placed.push(sprite(effect, at, own.anchor, 1, raisedFloor ? -0.5 : order, layer, 'effect', index, rise))
   })
   map.items?.forEach(({ asset, at, order, still }, index) => {
     const own = Object.hasOwn(items, asset) ? items[asset] : undefined

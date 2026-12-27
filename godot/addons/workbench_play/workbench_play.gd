@@ -7,6 +7,7 @@ signal effect_requested(effect: String, position: Vector2, event: Dictionary)
 signal sound_played(sound: String)
 
 const Core = preload("combat.gd")
+const Held = preload("held.gd")
 const Directions = preload("directions.gd")
 const Assets = preload("assets.gd")
 const BakedEffects = preload("baked_effects.gd")
@@ -509,6 +510,19 @@ func _request_effect(id: String, attach: String, offset: Vector2, event: Diction
 	if not has_bake: _log_effect(id, "구운 이펙트 없음 · " + id)
 	effect_requested.emit(id, position, event)
 
+func _held_weapon() -> Held:
+	var equipped: Held
+	var count := 0
+	for node in _sprite.get_meta(&"workbench_held", []):
+		if not is_instance_valid(node) or not node is Held or node._target != _sprite or not node.equipped():
+			continue
+		if node._weapon.is_visible_in_tree():
+			return node
+		equipped = node
+		count += 1
+	# A single weapon can still be waiting for this tick's picture.
+	return equipped if count == 1 else null
+
 func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
 	if report and not is_instance_valid(_sprite):
 		_log_effect("weapon:sprite", "무기 끝을 따라갈 스프라이트가 없어 공격자 자리에 붙입니다.")
@@ -554,7 +568,14 @@ func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
 		rect = Rect2(sprite.offset - size * 0.5 if sprite.centered else sprite.offset, size)
 		flip_h = sprite.flip_h
 		flip_v = sprite.flip_v
-	var tip = _weapon_tip(entry, current.animFrame, rect.size, frame_count)
+	var held := _held_weapon()
+	var equipped := held != null
+	var tip = held.tip(entry, current.animFrame, rect.size) if equipped else _weapon_tip(entry, current.animFrame, rect.size, frame_count)
+	if tip is Vector2: # A weapon in a moving mouth already has a world transform.
+		current.weaponPoint = tip
+		return tip
+	if equipped and tip == null and report:
+		_log_effect("weapon:tip", "든 무기의 끝이나 손 자리가 없어 공격자 자리에 붙입니다.")
 	if tip == null:
 		current.weaponPoint = fallback
 		return fallback

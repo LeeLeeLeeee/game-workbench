@@ -6,8 +6,14 @@ import { arenaScripts, playAddonDir, playRuntimeScripts, previewScripts } from '
 const addon = playAddonDir(resolve('..'))
 
 it.each([['arena', arenaScripts], ['room', previewScripts], ['play', playRuntimeScripts]])('lists every script its %s scripts load', (_, scripts) => {
-  const loaded = scripts.flatMap((file) => [...readFileSync(join(addon, file), 'utf8').matchAll(/\b(?:pre)?load\("([\w/]+\.gd)"\)/g)].map(([, name]) => name))
-  expect(scripts.filter((file) => !existsSync(join(addon, file)))).toEqual([])
-  expect(loaded.length).toBeGreaterThan(0)
-  expect([...new Set(loaded)].filter((file) => !scripts.includes(file))).toEqual([])
+  let count = 0
+  for (const file of scripts) {
+    const path = join(addon, file)
+    expect(existsSync(path), file).toBe(true)
+    for (const [, dependency] of readFileSync(path, 'utf8').matchAll(/\b(?:pre)?load\(\s*["']([\w/-]+\.gd)["']\s*\)/g)) {
+      expect(scripts, file).toContain(dependency)
+      count++
+    }
+  }
+  expect(count).toBeGreaterThan(0)
 })

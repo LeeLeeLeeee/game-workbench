@@ -98,6 +98,12 @@ function readRecord(baked: string, hash: string): EffectBakeRecord | null {
   throw new Error(`이전 굽기 기록이나 파일이 빠져 있습니다. 기존 파일을 보존했습니다: ${hash}`)
 }
 
+export function latestEffectBake(dir: string) {
+  const baked = join(dir, 'baked')
+  const hash = latestHash(baked)
+  return hash ? readRecord(baked, hash) : null
+}
+
 export function effectBakeStatus(game: string, input: EffectBakeInput): EffectBakeStatus {
   const source = bakeSource(game, input)
   if (!directory(source.baked)) return { latest: null, matches: false }

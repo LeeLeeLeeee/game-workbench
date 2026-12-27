@@ -37,6 +37,7 @@ const featureAddons = {
   groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' },
   portraits: { missing: (state: PlayAddonState) => !state.portraits, subject: '대화 초상과 표정', particle: '을' },
   roomSound: { missing: (state: PlayAddonState) => !state.roomSound, subject: '환경음과 아이템 소리', particle: '를' },
+  roomEffects: { missing: (state: PlayAddonState) => !state.roomEffects, subject: '방 이펙트', particle: '를' },
   roomGoal: { missing: (state: PlayAddonState) => !state.roomGoal, subject: '방 목표와 아이템별 설정', particle: '을' },
   quarterFloor: { missing: (state: PlayAddonState) => !state.quarterFloor, subject: '쿼터뷰 바닥 두께', particle: '를' },
   bossHands: { missing: (state: PlayAddonState) => !state.bossHands, subject: '손이 붙은 보스', particle: '를' },

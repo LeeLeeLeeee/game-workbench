@@ -153,6 +153,7 @@ export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind
     { kind: '캐릭터', count: entryChanges(before.actors, after.actors) },
     { kind: '소품', count: entryChanges(before.props, after.props) },
     { kind: '아이템', count: entryChanges(before.items ?? [], after.items ?? []) },
+    { kind: '이펙트', count: entryChanges(before.effects ?? [], after.effects ?? []) },
     { kind: '목표', count: JSON.stringify(sorted(before.goal)) === JSON.stringify(sorted(after.goal)) ? 0 : 1 },
     { kind: '출입구', count: entryChanges(before.exits, after.exits) },
     { kind: '방 그림', count: entryChanges(before.pictures ?? [], after.pictures ?? []) },

@@ -248,7 +248,7 @@ export function SkillStage(props: SkillStageProps) {
   }
   /** How far the attacker has gone when the guide line starts. */
   const guideShift = ({ startFrame }: SkillPathLink): number => stateAt(fight.states, timeOfClock(fight, edit.cutStarts(durations)[startFrame] ?? 0)).x - origin
-  const end = useMemo(() => lane && cast ? effectsEnd(cast) : fight.length, [lane, cast, fight])
+  const end = useMemo(() => cast ? effectsEnd(cast) : fight.length, [cast, fight])
   const paint = useRef<(dt: number) => void>(() => undefined)
   paint.current = (dt) => {
     const ctx = canvas.current?.getContext('2d'), node = root.current
@@ -610,7 +610,7 @@ export function SkillStage(props: SkillStageProps) {
   /** Following the pointer everywhere would turn the handles away from it, so the stage aims only when pressed. */
   const aimAt = ({ clientX, clientY }: { clientX: number; clientY: number }): void =>
     setPointer({ x: round((clientX - stageLeft() - home) / zoom), y: round((clientY - stageTop() - floor) / zoom + (side ? 0 : now.combat?.shotHeight ?? 0)) })
-  const popContext: PopContext = { skill: now, change, close, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, motion: attack?.motion ?? null, gameId,
+  const popContext: PopContext = { skill: now, change, close, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, item, motion: attack?.motion ?? null, gameId,
     onPick: (what) => { if (what) setOpen((was) => was && { ...was, what }); else close() }, onNewEvent: setNewEvent,
     onGround: (frame) => { seek(edit.cutStarts(durations)[frame]); setMode({ kind: 'ground', frame }) },
     onOpenEffect: props.onOpenEffect, onOpenSound: props.onOpenSound }
@@ -689,7 +689,7 @@ export function SkillStage(props: SkillStageProps) {
       }} />
       case 'sound': return <div className="ss-pop-column">{sound.controls}</div>
       case 'guide': { const tool = props.guideTool; return tool && <GuidePick tool={tool} onPick={(ref) => { tool.choose(ref); close(); editGuide(tool.link?.startFrame ?? 0) }} /> }
-      case 'effect': return <EffectPop skill={now} index={what.index} plays={plays} effects={effects} motion={attack?.motion ?? null} change={change} close={close} onOpen={props.onOpenEffect} />
+      case 'effect': return <EffectPop skill={now} index={what.index} plays={plays} effects={effects} motion={attack?.motion ?? null} item={item} change={change} close={close} onOpen={props.onOpenEffect} />
       default: return <TimelinePop what={what} context={popContext} />
     }
   }
@@ -733,6 +733,7 @@ export function SkillStage(props: SkillStageProps) {
   }, [now, side, rules, fight, durations, view, stands, result, enemy, pointer, scene])
   const said = fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}${scene && fight.events.some(({ kind }) => kind === 'wall') ? ' · 벽이나 소품에 막힘' : ''}`
   return <section ref={root} className="ss-root cs-screen" aria-label="무대" data-stage="skill">
+    <div className="ss-preview">
     <div ref={stage} className="ss-stage cs-stage" data-aim={lane ? undefined : now.combat?.aim}
       onPointerDown={(event) => {
         if (event.target !== canvas.current) return
@@ -788,7 +789,9 @@ export function SkillStage(props: SkillStageProps) {
       {(props.statuses.problem ?? lostStatus) && !mode && <p className="ss-pill" role="status">{props.statuses.problem ?? lostStatus}</p>}
       {mode?.kind === 'layers' && status && otherArt && targetIdle && !locked && <StatusLayers look={status} target={otherArt} idle={targetIdle} flip={!props.facesLeft} playing={playing} change={changeStatus} pull={pullStatus} onClose={() => setMode(null)} />}
     </div>
-    <SkillTimeline skill={now} saved={skill} locked={locked !== null} durations={durations} attack={attack} fight={fight} lead={lead} enemy={enemy} plays={plays} effects={effects}
+    {pop && open?.what.kind === 'effect' && <aside className="ss-effect-settings"><Pop pop={pop} onClose={close} /></aside>}
+    </div>
+    <SkillTimeline sheets={images} skill={now} saved={skill} locked={locked !== null} durations={durations} attack={attack} fight={fight} lead={lead} enemy={enemy} plays={plays} effects={effects}
       guides={props.guideTool !== undefined} guide={props.guide} onGuideStart={mode?.kind === 'guide' ? (startFrame) => { const tool = props.guideTool; if (!tool?.link) return; tool.set({ ...tool.link, startFrame }); seek(edit.cutStarts(durations)[startFrame]) } : null} tabs={props.tabs} go={go}
       change={change} pull={pull} press={press} seek={seek} picked={open?.what ?? null} box={many ? box : null} onBox={setBox}
       test={now.combat?.safe || now.combat?.guard ? { at: test, set: setTestAt } : null} onNewEvent={setNewEvent}
@@ -810,7 +813,7 @@ export function SkillStage(props: SkillStageProps) {
       </>} />
     {newEvent !== null && <NewEvent skill={skill} frame={newEvent} anchor={root.current?.querySelector(`.st-cut[data-frame="${newEvent}"]`) ?? null}
       onClose={() => setNewEvent(null)} onAdd={(motionEvents) => { change((from) => ({ ...from, motionEvents })); setNewEvent(null) }} />}
-    {pop && <Pop pop={pop} onClose={close} />}
+    {pop && open?.what.kind !== 'effect' && <Pop pop={pop} onClose={close} />}
   </section>
 }
 

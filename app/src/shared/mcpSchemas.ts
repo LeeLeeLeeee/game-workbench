@@ -98,6 +98,7 @@ const effectDef = z.union([z.object({ ...layeredEffectFields, id: assetId('이�
 
 const effectRef = z.object({
   effect: assetId('참조할 이펙트'),
+  peak: z.object({ layer: assetId('정점 레이어'), frame: frame0('정점 컷') }).optional(),
   at: z.enum(['start', 'frame', 'hit']).describe('start=동작 시작, frame=frame 프레임 시작, hit=맞는 순간'),
   frame: frame0('at=frame일 때의 프레임').default(0),
   when: z.enum(['always', 'hit']).describe('always=빗나가도 재생, hit=맞았을 때만(맞는 순간 이후에만 둘 수 있음)'),

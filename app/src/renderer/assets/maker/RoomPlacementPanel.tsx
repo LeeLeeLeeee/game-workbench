@@ -1,5 +1,6 @@
 import { isFighter } from './RoomFighterControls'
 import { StageValue } from './RoomStageParts'
+import { setRoomEffect } from './roomEdits'
 import { RoomPicks, type RoomPick } from './RoomPicks'
 import { RoomTalk } from './RoomTalk'
 import { RoomSpawnLine } from './RoomSpawnLine'
@@ -21,7 +22,7 @@ import type { CameraView } from '../../../shared/maker/kinds'
 export const roomAssetDrag = 'application/x-workbench-room-asset'
 
 const passes: Record<MapPass, string> = { walk: '다닐 수 있음', block: '막힘', platform: '발판', hazard: '위험' }
-const kindNames = { actor: '캐릭터', prop: '소품', item: '아이템' } as const
+const kindNames = { actor: '캐릭터', prop: '소품', item: '아이템', effect: '이펙트' } as const
 
 /** 「키 52px · 기준의 1.18배」 for a character at a scale, or nothing when its drawn height is unknown. */
 export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterReferenceHeight'>, asset: string, scale: number): { height: number; label: string } | null {
@@ -35,8 +36,8 @@ export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterRe
 
 /** 「놓을 것」: what the game has registered, one kind at a time. */
 export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, sound, onSelect, onDragEnd }: {
-  room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight' | 'unusableProps'>
-  map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
+  room: Pick<RoomSnapshot, 'props' | 'items' | 'effects' | 'actors' | 'characterReferenceHeight' | 'unusableProps'>
+  map: Pick<RoomPlacement, 'props' | 'actors' | 'items' | 'effects'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
   /** 「소리」 is for the whole room, so it has a list of its own. */
   sound?: { count: number; list: ReactNode; onShown: (shown: boolean) => void }
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
@@ -50,20 +51,21 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
   const names = {
     actor: Object.keys(room.actors).filter(name => room.actors[name].role !== 'portrait').sort(),
     prop: Object.keys(room.props).filter((name) => room.props[name].folder).sort(),
+    effect: Object.keys(room.effects ?? {}).sort(),
     item: Object.keys(room.items ?? {}).sort()
   }
   const placed = (name: string) => kind === 'prop' ? map.props.filter((entry) => entry.name === name).length
-    : (kind === 'actor' ? map.actors : map.items ?? []).filter((entry) => entry.asset === name).length
+    : (kind === 'actor' ? map.actors : (kind === 'effect' ? map.effects : map.items) ?? []).filter((entry) => entry.asset === name).length
   return <section className="room-palette" aria-label="놓을 것">
     <div className="room-seg room-palette-tabs" role="group" aria-label="놓을 것의 종류">
-      {(['actor', 'prop', 'item'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id && !soundShown}
+      {(['actor', 'prop', 'item', 'effect'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id && !soundShown}
         onClick={() => { setShown(id); showSound(false) }}>{kindNames[id]} {names[id].length}</button>)}
       {sound && <button type="button" aria-pressed={soundShown} onClick={() => showSound(true)}>소리 {sound.count}</button>}
     </div>
     {soundShown && sound ? sound.list : <div className="room-palette-list">
       {names[kind].length === 0 && <p className="room-tool-hint">가져온 {kindNames[kind]} 없음</p>}
       {names[kind].map((name) => {
-        const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : room.items?.[name])?.image
+        const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : kind === 'effect' ? room.effects?.[name] : room.items?.[name])?.image
         const count = placed(name)
         const actor = kind === 'actor' ? room.actors[name] : undefined
         const newlyImported = count > 0 && newlyImportedActor(actor, savedAt, acknowledged?.[name])
@@ -173,6 +175,35 @@ const steps = {
   flat: [['←', '왼쪽 칸으로', -1, 0], ['↑', '위 칸으로', 0, -1], ['↓', '아래 칸으로', 0, 1], ['→', '오른쪽 칸으로', 1, 0]]
 } as const
 
+export function EffectZone({ x, y, view, radius, zoom, disabled, change }: {
+  x: number; y: number; view: CameraView; radius: number; zoom: number; disabled: boolean; change: (radius: number) => void
+}) {
+  const drag = useRef<{ start: number; sign: number } | null>(null)
+  const [preview, setPreview] = useState<number | null>(null)
+  const width = (preview ?? radius) * zoom * 2
+  const height = view === 'side' ? 8 : view === 'quarter' ? width / 2 : width
+  return <div className="room-effect-zone" style={{ left: x - width / 2, top: y - height / 2, width, height, borderRadius: view === 'side' ? 2 : '50%' }}>
+    {[-1, 1].map(sign => <button type="button" key={sign} aria-label={sign < 0 ? '구역 왼쪽 끝' : '구역 오른쪽 끝'} disabled={disabled}
+      style={{ left: sign < 0 ? 0 : '100%' }}
+      onPointerDown={event => {
+        event.stopPropagation()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { start: event.clientX, sign }
+      }}
+      onPointerMove={event => {
+        if (!drag.current) return
+        setPreview(Math.max(1, Math.round(radius + (event.clientX - drag.current.start) * drag.current.sign / zoom)))
+      }}
+      onPointerUp={() => { if (preview !== null && preview !== radius) change(preview) }}
+      onLostPointerCapture={() => { drag.current = null; setPreview(null) }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.stopPropagation()
+        change(Math.max(1, radius + sign * (event.key === 'ArrowRight' ? 1 : -1)))
+      }} />)}
+  </div>
+}
+
 export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
   frame: ReturnType<typeof import('../../../shared/maker/room').roomFrame>; title: string; gameId: string
@@ -206,6 +237,42 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
   const [everyRoom, setEveryRoom] = useState(true)
   const players = actor?.tag === 'player'
     ? Object.keys(room.actors).filter((asset) => asset === actor.asset || room.actors[asset].role === 'player') : []
+  const effect = item.kind === 'effect' ? map.effects?.[item.index] : undefined
+  if (effect) {
+    const set = (next: typeof effect) => change(setRoomEffect(map, item.index, next))
+    const choices = map.props.flatMap((p, i) => p.change ? [{
+      value: String(p.order ?? i), label: `${roomAssetName(room, { kind: 'prop', name: p.name })} · 칸 (${p.x}, ${p.y})`
+    }] : [])
+    const { asset, at, order, repeat, front } = effect
+    const common = { asset, at, order, repeat, front }
+    return <div className="room-popup-row">
+      <strong className="room-picked-name">{roomAssetName(room, { kind: 'effect', name: asset })}</strong>
+      <span className="room-seg" role="group" aria-label="언제">
+        <button type="button" disabled={disabled} aria-pressed={effect.when === 'always'} onClick={() => set({ ...common, when: 'always' })}>늘</button>
+        <button type="button" disabled={disabled} aria-pressed={effect.when === 'near'} onClick={() => effect.when !== 'near' && set({ ...common, when: 'near', radius: map.tileSize * 2 })}>가까이 오면</button>
+        <button type="button" disabled={disabled || !choices.length} aria-pressed={effect.when === 'prop'}
+          title={choices.length ? undefined : '바뀌는 소품을 먼저 놓으세요'}
+          onClick={() => effect.when !== 'prop' && set({ ...common, when: 'prop', prop: Number(choices[0].value) })}>소품이 바뀌면</button>
+      </span>
+      {effect.when === 'prop' && <>
+        {!choices.some(p => p.value === String(effect.prop)) && <strong role="status">소품 없음</strong>}
+        <RoomPicks label="바뀌는 소품" value={String(effect.prop)} disabled={disabled} picks={choices}
+          onPick={value => set({ ...effect, prop: Number(value) })} />
+      </>}
+      {effect.when === 'near' && <StageValue label="구역 반경" value={effect.radius} text={`반경 ${effect.radius}px`} disabled={disabled}
+        onChange={radius => set({ ...effect, radius: Math.max(1, Math.round(radius)) })} />}
+      <span className="room-seg" role="group" aria-label="재생">
+        {[true, false].map(loop => <button type="button" key={String(loop)} disabled={disabled}
+          aria-pressed={loop === repeat} onClick={() => set({ ...effect, repeat: loop })}>{loop ? '반복' : '한 번'}</button>)}
+      </span>
+      <span className="room-seg" role="group" aria-label="자리">
+        {(map.view === 'side' ? ['캐릭터 뒤', '캐릭터 앞'] : ['바닥', '깊이대로']).map((label, i) => <button type="button" key={label}
+          disabled={disabled} aria-pressed={!!i === front} onClick={() => set({ ...effect, front: !!i })}>{label}</button>)}
+      </span>
+      <Button disabled={disabled} onClick={duplicate}>하나 더</Button>
+      <Button disabled={disabled} onClick={remove}>빼기</Button>
+    </div>
+  }
   if (!prop && !actor && !pickup) return null
   const name = prop?.name ?? actor?.asset ?? pickup?.asset ?? ''
   const states = prop && room.props[prop.name]?.states
