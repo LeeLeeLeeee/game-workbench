@@ -121,7 +121,7 @@ export function importSoundFiles(game: string, files: readonly DroppedSound[]): 
   }
 }
 
-export function addSoundFiles(game: string, id: string, source: readonly string[] | readonly DroppedSound[] | null): SoundImport {
+export function addSoundFiles(game: string, id: string, source: readonly string[] | readonly DroppedSound[] | null, replace?: string): SoundImport {
   if (source === null) return canceled
   const written: string[] = []
   try {
@@ -129,7 +129,8 @@ export function addSoundFiles(game: string, id: string, source: readonly string[
     if (!sound) throw new Error(problem ?? '소리 파일이 없습니다')
     const sources = checked(source.flatMap((entry: string | DroppedSound) => typeof entry === 'string' ? readSources([entry]) : [entry]))
     const before = soundSources(sound)
-    if (!sources.length || before.length + sources.length > MAX_SOUND_FILES) throw new Error(`소리 하나에 파일을 ${MAX_SOUND_FILES}개까지 넣을 수 있습니다.`)
+    if (replace !== undefined && (sources.length !== 1 || !before.includes(replace))) throw new Error('바꿀 소리 파일을 다시 골라 주세요.')
+    if (!sources.length || (replace === undefined && before.length + sources.length > MAX_SOUND_FILES)) throw new Error(`소리 하나에 파일을 ${MAX_SOUND_FILES}개까지 넣을 수 있습니다.`)
     const dir = directory(game, id)
     // Files taken out stay in the folder, so their numbers are not used again.
     const numbers = readdirSync(dir).map((name) => Number(/^source-(\d+)\./.exec(name)?.[1] ?? 1))
@@ -140,7 +141,10 @@ export function addSoundFiles(game: string, id: string, source: readonly string[
       writeFileSync(file, data, { flag: 'wx' })
       written.push(file)
     }
-    writeJsonAtomic(join(dir, 'sound.json'), withSources(sound, [...before, ...names], sound.pitch ?? (before.length === 1 ? DEFAULT_PITCH : 0)))
+    const after = replace === undefined
+      ? withSources(sound, [...before, ...names], sound.pitch ?? (before.length === 1 ? DEFAULT_PITCH : 0))
+      : withSources(sound, before.map((file) => file === replace ? names[0] : file))
+    writeJsonAtomic(join(dir, 'sound.json'), after)
     return { ok: true, id, godotImportRequired: true }
   } catch (error) {
     for (const file of written) rmSync(file, { force: true })

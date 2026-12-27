@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -212,4 +212,40 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await expect.poll(starts).toBe(before + 2)
   await menu('에셋').click()
   await expect.poll(stops).toBe(stopped + 2)
+})
+
+test('앞 무음만 잘라 새 WAV로 쓰고 한 번에 되돌린다', async () => {
+  const late = join(root, '집게.wav'), original = wave()
+  const start = 44 + 1760 * 2 // 220 ms at 8 kHz
+  original.fill(0, 44, start)
+  original.writeInt16LE(-26000, start)
+  original.writeInt16LE(26000, start + 2)
+  writeFileSync(late, original)
+  await pick(late)
+  const parent = join(game, 'assets/sounds')
+  const dir = join(parent, readdirSync(parent).find((id) => read<SoundFile>(join(parent, id, 'sound.json')).name === '집게')!)
+  const sound = () => read<SoundFile>(join(dir, 'sound.json'))
+  const trim = detail().getByRole('button', { name: '앞 무음 자르기' })
+  await expect(detail()).toContainText('220 ms')
+  const before = sound()
+  expect(before.file).toBe('source.wav')
+  await trim.click()
+  await expect(detail()).toContainText('1.78초')
+  await expect(detail()).toContainText('WAV · 8,000 Hz · 1채널')
+  await expect(trim).toHaveCount(0)
+  expect(sound()).toEqual({ ...before, version: 2, file: 'source-2.wav' })
+  expect(readFileSync(join(dir, 'source.wav')).equals(original)).toBe(true)
+  expect(readFileSync(join(dir, 'source-2.wav')).subarray(44).equals(original.subarray(start))).toBe(true)
+  await detail().getByRole('button', { name: '되돌리기' }).click()
+  await expect(detail()).toContainText('220 ms')
+  expect(sound()).toEqual(before)
+  await detail().getByRole('button', { name: '다시 하기' }).click()
+  await expect(detail()).toContainText('1.78초')
+  expect(sound().file).toBe('source-2.wav')
+  await detail().getByRole('button', { name: '에셋', exact: true }).click()
+  const silent = join(root, '무음.wav')
+  writeFileSync(silent, wave().fill(0, 44))
+  await pick(silent)
+  await expect(detail()).toContainText('2000 ms')
+  await expect(trim).toHaveCount(0)
 })

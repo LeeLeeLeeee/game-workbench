@@ -4,7 +4,7 @@ import { errorText, isEditableTarget } from '../../input'
 import { Badge, Button, Card, Icon, Keycap, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useAssetRemoval } from '../removal/AssetRemoval'
 import { SoundFiles } from './SoundFiles'
-import { soundEdit, type SoundStep } from './soundEdit'
+import { soundEdit, trimmedWave, type SoundStep } from './soundEdit'
 import { soundWarnings } from './SoundParts'
 import { useSoundAudio } from './useSoundAudio'
 import { controlTarget, decisionKeyIgnored } from '../../ui/decisionKeys'
@@ -47,7 +47,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
   /** Inside a floating panel (스킬의 붙인 소리 › 소리 보기, 2026-11-17): no 화면 머리; the panel's bar names the sound. */
   embedded?: boolean
 }) {
-  const audio = useSoundAudio(gameId, [id])
+  const audio = useSoundAudio(gameId, [id], 'original')
   const removal = useAssetRemoval()
   const item = audio.items.get(id)
   const sound = item?.detail?.sound ?? null
@@ -108,6 +108,16 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
     if (audio.play(id, 100, 1, loop, file)) setPlayingSince(performance.now())
   }
   const stop = (): void => { audio.stop(); setPlayingSince(null) }
+  const trim = async (): Promise<void> => {
+    if (!sound || !analysis || !takes[file]) return
+    stop()
+    setSaving(true)
+    setNotice('')
+    try {
+      const wav = trimmedWave(takes[file].buffer, analysis.leadingMs)
+      await edit.add(sound, [wav], soundSources(sound)[file])
+    } catch (error) { setNotice(errorText(error)) } finally { setSaving(false) }
+  }
   const buffer = item?.buffer ?? null
   useEffect(() => { setPlayingSince(null) }, [buffer, reloading])
   const since = reloading ? null : playingSince
@@ -149,13 +159,18 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
       </Card>
     </section>
   }
+  const trimmed = steps.past.some((step) => step.trimmed && sound && soundSources(sound).includes(step.trimmed))
   return soundSheet({ title: sound?.name ?? '소리', meta: `소리 · ${format}${analysis ? ` · ${duration.toFixed(2)}초` : ''}`, onBack,
     onRemove: removal && onBack ? () => removal({ type: 'sound', id }, onBack) : undefined,
     state: { word: !analysis ? (item?.problem ?? '분석 중') : warnings[0] ?? '문제 없음', more: warnings.slice(1) },
-    changed: sound !== null && (name !== sound.name || loop !== sound.loop), notice, godotImportRequired, openEditor: () => void openEditor(),
+    changed: sound !== null && (name !== sound.name || loop !== sound.loop), notice, godotImportRequired: godotImportRequired || trimmed, openEditor: () => void openEditor(),
     save: { disabled: saving || !sound || !name.trim() || (name === sound.name && loop === sound.loop), run: () => void save() },
+    trim: analysis && !analysis.silent && Math.round(analysis.leadingMs) > 0 && <>
+      <Button disabled={saving || reloading} onClick={() => void trim()}>앞 무음 자르기</Button>
+      <p className="secondary">원본은 남기고 자른 WAV를 씁니다.</p>
+    </>,
     wave, facts, steps: { undo: steps.past.length ? undo : undefined, redo: steps.future.length ? redo : undefined },
-    files: sound && takes.length > 0 ? <SoundFiles id={id} audio={audio} picked={takes.length > 1 ? file : undefined} onHear={(next) => { setPlayingSince(null); if (next !== null) setChosen(next) }}
+    files: sound && takes.length > 0 ? <SoundFiles id={id} audio={audio} disabled={saving || reloading} picked={takes.length > 1 ? file : undefined} onHear={(next) => { setPlayingSince(null); if (next !== null) setChosen(next) }}
       onPitch={(pitch) => void edit.pitch(sound, pitch)} onAdd={(files) => void edit.add(sound, files)} onRemove={(index) => void edit.remove(sound, index)} onWrong={() => setNotice('WAV나 OGG 파일만 넣을 수 있습니다')}>{wave}</SoundFiles> : null,
     play: { canPlay: Boolean(item?.buffer) && !reloading, playing: since !== null, isPlaying: () => audio.isPlaying(), position, duration, loop, onPlay: play, onStop: stop, onLoop: (on) => { stop(); setLoop(on) } },
     name: sound ? { value: name, onChange: setName } : null, problem: item?.problem ?? null })
@@ -165,11 +180,11 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
  * 소리 한 장 (Sound-Sheet.dc.html): the same 화면 머리 as the other registered assets with 저장 as its 주 버튼, the
  * waveform on the stage, play in the 읽는 줄, and the file's numbers and its name in the side panel. No 목록 칸: one file.
  */
-function soundSheet({ title, meta, onBack, onRemove, state, changed, notice, godotImportRequired, openEditor, save, wave, facts, files, steps, play, name, problem }: {
+function soundSheet({ title, meta, onBack, onRemove, state, changed, notice, godotImportRequired, openEditor, save, wave, facts, trim, files, steps, play, name, problem }: {
   title: string; meta: string; onBack?: () => void; onRemove?: () => void
   state: { word: string; more: string[] }; changed: boolean; notice: string; godotImportRequired: boolean; openEditor: () => void
   save: { disabled: boolean; run: () => void }
-  wave: ReactNode; facts: string[][]; files: ReactNode
+  wave: ReactNode; facts: string[][]; trim: ReactNode; files: ReactNode
   /** The files and their pitch, back and forth; the name and 반복 are kept with 저장. */
   steps: { undo?: () => void; redo?: () => void }
   play: { canPlay: boolean; playing: boolean; isPlaying: () => boolean; position: number; duration: number; loop: boolean; onPlay: () => void; onStop: () => void; onLoop: (on: boolean) => void }
@@ -184,6 +199,7 @@ function soundSheet({ title, meta, onBack, onRemove, state, changed, notice, god
     <section aria-label="소리 파일" className="review-section">
       <div className="as-section-head"><h2 className="side-panel-title">소리 파일</h2></div>
       {facts.map(([term, value]) => <p key={term} className="review-row as-fact"><b>{term}</b><span>{value}</span></p>)}
+      {trim}
     </section>
     {name && <label className="as-field sound-name">이름<input className="input" aria-label="소리 이름" maxLength={40} value={name.value} onChange={(event) => name.onChange(event.target.value)} /></label>}
   </div>

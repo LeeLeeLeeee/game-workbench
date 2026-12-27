@@ -40,6 +40,9 @@ it('checks the wall role beside a platform even before the draft piece indices a
   expect(roomHeightProblem({ ...map, lowFrontWalls: false }, {}, wallSets)).toMatch(/\(6, 5\).*\(5, 5\)/)
   const behind = { ...map, heights: map.heights.map((_, y) => y === 3 ? '10000000' : '00000000') }
   expect(roomHeightProblem(behind, {}, wallSets)).toMatch(/\(1, 3\).*\(0, 3\)/)
+  const partition = walls.map((row, y) => row.map((_, x) => x === 4 && y >= 3 && y <= 5 ? 'stone_box' : null))
+  const besideEnd = { ...map, walls: partition, heights: map.heights.map((_, y) => y === 3 ? '00010000' : '00000000') }
+  expect(roomHeightProblem(besideEnd, {}, wallSets)).toMatch(/\(4, 3\).*\(3, 3\)/)
   const transition = { ...map, heights: map.heights.map((_, y) => y === 0 ? '00000010' : '00000000') }
   expect(roomHeightProblem(transition, {}, wallSets)).toMatch(/\(6, 1\).*\(6, 0\)/)
 })

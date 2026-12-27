@@ -1,6 +1,6 @@
 .room-dock:has(> .room-goal) { overflow: auto; }
 .room-goal { display: flex; align-items: stretch; gap: 0; min-width: 0; font-size: 12px; }
-.room-goal-part { flex: 1 1 0; display: grid; align-content: start; gap: 4px; min-width: 118px; padding: 0 9px; border-left: 1px solid var(--iron); }
+.room-goal-part { flex: 1 1 0; display: grid; align-content: start; gap: 4px; min-width: 100px; padding: 0 5px; word-break: keep-all; border-left: 1px solid var(--iron); }
 .room-goal-part:first-child { flex-grow: 1.7; min-width: 225px; padding-left: 0; border-left: 0; }
 .room-goal-end { flex-grow: 1.9; min-width: 180px; }
 .room-goal-part h3 { margin: 0; color: var(--white); font-size: 12px; font-weight: 600; }

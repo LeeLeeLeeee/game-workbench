@@ -170,7 +170,7 @@ export interface AssetsApi {
   importSound(gameId: string): Promise<SoundImport>
   importSoundFiles(gameId: string, files: DroppedSound[]): Promise<SoundImport>
   /** `files` null: asks for them. */
-  addSoundFiles(gameId: string, id: string, files: DroppedSound[] | null): Promise<SoundImport>
+  addSoundFiles(gameId: string, id: string, files: DroppedSound[] | null, replace?: string): Promise<SoundImport>
   getSound(gameId: string, id: string): Promise<SoundDetail>
   /** Also takes files out (withSources). They stay in the folder, so saving the sound as it was puts them back. */
   saveSound(gameId: string, sound: SoundFile): Promise<PlaySaveResult>
