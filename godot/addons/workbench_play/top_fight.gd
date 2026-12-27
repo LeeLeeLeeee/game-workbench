@@ -11,6 +11,8 @@ extends "side_fight.gd"
 const SHOT_AIM := 100000.0
 ## How near a wall a dash comes (combat.gd).
 const LUNGE_RADIUS := 6.0
+## Wait for two full trips across the same edge before holding a place in line.
+const QUEUE_TURNS := 4
 const NO_ATTACK := "주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다"
 
 ## Which way the hero faces, in room pixels: the last way it moved.
@@ -278,8 +280,32 @@ func _give_way(enemy: Dictionary, push: Vector2) -> void:
 		var cell: Vector2i = room.cell_at(at + way)
 		if room.hazard_at(cell) or room._level(cell) != room._level(room.cell_at(at)):
 			continue
-		if _walk_to(enemy, at + way, way.length()):
-			return
+		if not _walk_to(enemy, at + way, way.length()):
+			continue
+		if room.view == "quarter" and at != enemy.before:
+			_settle_queue(enemy)
+		return
+
+## A walker pushed back across a diamond edge can keep choosing alternating paths while
+## waiting in line. Hold only a subpixel return trip, and only while the same step repeats.
+func _settle_queue(enemy: Dictionary) -> void:
+	var start: Vector2 = enemy.before
+	var end: Vector2 = enemy.node.position
+	if start.distance_squared_to(end) >= 1.0 or room.cell_at(start) == room.cell_at(end):
+		return
+	var previous: Dictionary = enemy.get("queue_crossing", {})
+	var hero: Vector2 = player.node.position
+	var repeats: bool = not previous.is_empty() and previous.hero == hero and _clock - previous.time < 0.2
+	if repeats and previous.turns >= QUEUE_TURNS and start == previous.start and end == previous.end:
+		previous.time = _clock
+		enemy.node.position = start
+		return
+	var back: bool = repeats and previous.turns < QUEUE_TURNS and start.distance_squared_to(previous.end) < 1.0 \
+		and room.cell_at(end) == room.cell_at(previous.start)
+	var turns: int = previous.turns + 1 if back else 0
+	enemy.queue_crossing = {"start": start, "end": end, "hero": hero, "time": _clock, "turns": turns}
+	if turns >= QUEUE_TURNS:
+		enemy.node.position = start
 
 ## Moves the enemy up to `length` px straight toward `goal`; false (and no move) where the room is closed, the same test
 ## room_preview.gd walks the hero with.

@@ -17,7 +17,7 @@ import { newSkill, TEMPLATES } from '../../src/shared/playAssets'
 import { EVENTS, IPC } from '../../src/shared/ipc'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { motionTilesetFiles, publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
-import { createRoom, openRoom, publishRoom, recordRoomInGame, saveRoomVersion } from '../../src/main/maker/roomEditor'
+import { createBlankRoom, createRoom, openRoom, publishRoom, recordRoomInGame, saveRoomVersion } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { chooseTilesetVariant, diamondPixel } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
@@ -2972,6 +2972,113 @@ test('offers the left-facing character handoff in both room panels with map supp
   await copy(publishDialog()).click()
   await expect.poll(clipboardText).toContain('map.gd의 facings(tag)')
   await expect.poll(clipboardText).toContain('"facing":"left"')
+})
+
+for (const scale of ['맞춤', '0.5배', '1배', '2배']) {
+  test(`높이 붓은 두 줄을 칠하고 되돌려도 바닥을 고정한다 · ${scale}`, async () => {
+    const format: MapSettings = { ...wallSettings, size: [32, 24] }
+    const made = createBlankRoom(game, format, null, '눈꽃전망대')
+    if (!made.ok) throw new Error(made.message)
+    await page.reload()
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 928))
+    await card('make', made.room).click()
+    await room().getByRole('group', { name: '방 배율' }).getByRole('button', { name: scale, exact: true }).click()
+    await room().locator('.room-stage').evaluate(el => {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+      el.scrollTop = (el.scrollHeight - el.clientHeight) / 2
+    })
+    const before = await appBoard().boundingBox()
+    await roomButton('높이').click()
+    const box = await appBoard().boundingBox()
+    if (!box) throw new Error('Missing board')
+    if (scale !== '맞춤') expect(box).toEqual(before)
+    const zoom = box.width / mapCanvas(format)[0]
+    const point = (x: number, y: number): Point => {
+      const [cx, cy] = roomCellFoot(format, [x, y])
+      return [box.x + cx * zoom, box.y + cy * zoom]
+    }
+    // Aim both strokes using only the original board, as someone painting adjacent rows would.
+    for (const x of [12, 13]) {
+      await page.mouse.move(...point(x, 8))
+      await page.mouse.down()
+      expect(await appBoard().boundingBox()).toEqual(box)
+      await page.mouse.move(...point(x, 12), { steps: 4 })
+      await page.mouse.up()
+      expect(await appBoard().boundingBox()).toEqual(box)
+    }
+    const saved = () => mapHeight(readPlacement(game, made.room))?.heights
+    const expected = Array.from({ length: 24 }, (_, y) => '0'.repeat(12) + (y >= 8 && y <= 12 ? '11' : '00') + '0'.repeat(18))
+    await expect.poll(saved).toEqual(expected)
+    await roomButton('되돌리기').click()
+    await roomButton('되돌리기').click()
+    await expect.poll(saved).toBeUndefined()
+    await roomButton('지형').click()
+    expect(await appBoard().boundingBox()).toEqual(box)
+    await roomButton('높이').click()
+    expect(await appBoard().boundingBox()).toEqual(box)
+
+    if (scale !== '맞춤') return
+    const [x, y] = point(12, 8)
+    await page.mouse.click(x, y)
+    await roomButton('0층 · 높이 지우기').click()
+    await page.mouse.click(x, y - 16 * zoom)
+    await expect.poll(saved).toBeUndefined()
+    expect(await appBoard().boundingBox()).toEqual(box)
+
+    await roomButton('1층').click()
+    await page.mouse.click(x, y)
+    await expect.poll(() => saved()?.[8][12]).toBe('1')
+    await page.mouse.move(...point(13, 8))
+    await page.mouse.down()
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 820))
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(820)
+    await page.mouse.move(...point(13, 12), { steps: 4 })
+    expect(await appBoard().boundingBox()).toEqual(box)
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await page.mouse.up()
+    await expect.poll(saved).toBeUndefined()
+    await expect.poll(async () => (await appBoard().boundingBox())?.width).toBeLessThan(box.width)
+  })
+}
+
+test('맨 위 캐릭터 밑을 세 층 올려도 바닥을 고정한다', async () => {
+  copyWallRoom(appDir, game, true)
+  const made = createBlankRoom(game, wallSettings, null)
+  if (!made.ok) throw new Error(made.message)
+  await page.reload()
+  await card('make', made.room).click()
+  await roomButton('놓기').click()
+  await pickAsset('wall_actor')
+  await wallClick([0, 0])
+  await expect.poll(() => readPlacement(game, made.room).actors[0]?.at).toEqual(roomCellFoot(wallSettings, [0, 0]))
+  const before = await appBoard().boundingBox()
+  await roomButton('높이').click()
+  await roomButton('3층').click()
+  await wallClick([0, 0])
+  await expect.poll(() => mapHeight(readPlacement(game, made.room))?.heights[0][0]).toBe('3')
+  expect(await appBoard().boundingBox()).toEqual(before)
+})
+
+test('2배에서 쿼터뷰 방을 열면 바닥이 다 보이고, 맨 윗줄에 캐릭터를 놓아도 바닥을 고정한다', async () => {
+  copyWallRoom(appDir, game, true)
+  const format: MapSettings = { ...wallSettings, tileSize: 16, size: [32, 32] }
+  const made = createBlankRoom(game, format, null)
+  if (!made.ok) throw new Error(made.message)
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '2'))
+  await page.reload()
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 928))
+  await card('make', made.room).click()
+  await roomButton('놓기').click()
+  await pickAsset('wall_actor')
+  const before = await appBoard().boundingBox()
+  const stage = await room().locator('.room-stage').boundingBox()
+  if (!before || !stage) throw new Error('Missing board')
+  expect(before.height).toBe(512)
+  expect(before.y + before.height).toBeLessThanOrEqual(stage.y + stage.height)
+  const [x, y] = roomCellFoot(format, [0, 0])
+  await page.mouse.click(before.x + x * 2, before.y + y * 2)
+  await expect.poll(() => readPlacement(game, made.room).actors.length).toBe(1)
+  expect(await appBoard().boundingBox()).toEqual(before)
 })
 
 test('바닥 전체 채우기는 벽과 높이를 두고 한 번에 되돌린다', async () => {

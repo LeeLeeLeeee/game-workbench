@@ -470,7 +470,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [cameraPreview, setCameraPreview] = useState(false)
   const [showMotion, setShowMotion] = useState(true)
   const motionClock = useEffectClock()
-  const [paintingGround, setPaintingGround] = useState(false)
+  // Keep the scrollport and its fitted zoom still through a stroke, even if the window resizes.
+  const [heldStage, setHeldStage] = useState<Point | null>(null)
+  const paintingGround = !!heldStage && (tool === 'terrain' || tool === 'height')
   const [pictureCamera, setPictureCamera] = useState<Point>(roomOrigin)
   const [walking, setWalking] = useState(false)
   const [singleLayer, setSingleLayer] = useState(false)
@@ -628,6 +630,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const saved = Number(localStorage.getItem(zoomKey))
     return zoomLevels.includes(saved) ? saved : 'fit'
   })
+  const [keepHeightSpace, setKeepHeightSpace] = useState(tool === 'height' || map.version === 3)
   const [stageSize, setStageSize] = useState<Point>([0, 0])
   const [acknowledgingResize, setAcknowledgingResize] = useState(false)
   const [creatingRoom, setCreatingRoom] = useState(false)
@@ -1143,6 +1146,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (event.button !== 0 || locked || pictureDrag.current) return
     event.currentTarget.focus({ preventScroll: true })
     setActivePicture(picture.id)
+    setHeldStage(stageSize)
     pictureDrag.current = {
       id: picture.id, pointer: event.pointerId, client: [event.clientX, event.clientY], at: picture.at, previous: activePicture
     }
@@ -1166,6 +1170,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       return
     }
     pictureDrag.current = null
+    setHeldStage(null)
     setPictureMove(null)
     if (at[0] === drag.at[0] && at[1] === drag.at[1]) return
     const picture = latest.current.pictures?.find(({ id }) => id === drag.id)
@@ -1552,7 +1557,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!cell) return
     event.currentTarget.setPointerCapture(event.pointerId)
     if (tool === 'wall') setWallSkipped([])
-    if (tool === 'terrain' || tool === 'height') setPaintingGround(true)
+    setHeldStage(stageSize)
     stroke.current = { pointer: event.pointerId, point: cell, screen: at, placement: latest.current,
       padTop, wallSkipped, directionCell, heightNotice }
     if (r) setStrokeTurn(r)
@@ -1673,7 +1678,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (ownsStroke) {
       stroke.current = null
       setStrokeTurn(null)
-      setPaintingGround(false)
+      setHeldStage(null)
       const { placement } = active
       if (placement !== latest.current && !(tool === 'terrain' ? editGround(placement) : edit(placement, false, remember))) setMap(latest.current)
       return
@@ -1709,8 +1714,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     pictureDrag.current = null
     draggingItem.current = null
     setTarget(null)
+    setHeldStage(null)
     if (active) {
-      setPaintingGround(false)
       setMap(latest.current)
       setWallSkipped(active.wallSkipped)
       setDirectionCell(active.directionCell)
@@ -1741,6 +1746,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setHeightNotice('')
     setDirectionCell(null)
     setTool(next)
+    if (next === 'height') setKeepHeightSpace(true)
     if (next !== 'picture') setCameraPreview(false)
     if (next === 'exit' && next !== tool) setExitMode(exitIndex === null ? 'new' : 'select')
     setAsset(null)
@@ -2033,9 +2039,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const warnings = useMemo(() => showDepth
     ? backgroundWarnings(map, pictureSources, initial.viewport, bodyHeight)
     : { hidden: [], covered: [] }, [showDepth, map, pictureSources, initial.viewport, bodyHeight])
+  // Reserve the full brush range before the first raised cell. At a fixed zoom even switching tools must keep the origin.
+  const reserve = map.view === 'quarter' && (keepHeightSpace || zoomChoice !== 'fit')
+  // Erasing the last level can switch from the saved step to a different wall set's step.
+  const brushStep = useMemo(() => Math.max(map.tileSize / 2, initial.placement.version === 3 ? initial.placement.heightStep : 0,
+    ...Object.values(initial.wallSets).map(set => heightFacesWhy(set, map.tileSize) ? 0 : heightFaceStep(set, map.tileSize))),
+  [map.tileSize, initial.placement, initial.wallSets])
+  const rise = reserve ? brushStep * heightRules.maxLevel : above
   const zoom = cameraPreview && showDepth && zoomChoice === 'fit'
     ? fittingZoom(initial.viewport, 0, stageSize)
-    : zoomChoice === 'fit' ? fittingZoom([width, height], Math.max(above, tallestWall), stageSize) : zoomChoice
+    : zoomChoice === 'fit' ? fittingZoom([width, height], Math.max(rise, tallestWall), stageSize) : zoomChoice
   const chooseZoom = (choice: ZoomChoice) => {
     setZoomChoice(choice)
     localStorage.setItem(zoomKey, String(choice))
@@ -2172,9 +2185,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [stageImages, litImages, lighting])
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
+  // Allow for the topmost sprite at full height, regardless of the level under its feet now.
+  const spriteTop = Math.min(0, ...sprites.map(({ kind, y, at, screenAt }) =>
+    reserve && kind !== 'wall' ? y + (at[1] - screenAt[1]) - rise : y))
+  const guideHeight = reserve ? initial.characterReferenceHeight : referenceHeight
   // The pad around the board shows the outside floor too, as Godot does around the room (STAGE_PAD of CSS padding, more above).
   const padTop = stroke.current?.padTop ??
-    Math.ceil(Math.max(STAGE_PAD / zoom, above, tallestWall, referenceHeight ?? 0, -Math.min(0, ...sprites.map((sprite) => sprite.y))))
+    Math.ceil(Math.max(STAGE_PAD / zoom, rise, tallestWall, guideHeight ?? 0, -spriteTop))
   const padSide = Math.ceil(STAGE_PAD / zoom)
   const margin = useMemo(() => map.view === 'quarter'
     ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
@@ -2227,6 +2244,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const [seen, room] = [stage.getBoundingClientRect(), board.getBoundingClientRect()]
     stage.scrollLeft += room.left - seen.left - (stage.clientWidth - room.width) / 2
   }, [zoomChoice, zoom, cameraPreview, picturePadTop, picturePadLeft])
+  // At a fixed zoom the pad above a quarter room also changes with what stands at its top: the floor stays where it was seen.
+  const floorZoom = useRef<number | null>(null)
+  const keepFloor = useEffectEvent(() => {
+    const stage = stageRef.current, board = boardRef.current
+    const sameZoom = floorZoom.current === zoom
+    floorZoom.current = zoom
+    if (zoomChoice === 'fit' || map.view !== 'quarter' || !stage || !board) return
+    if (sameZoom) stage.scrollTop += board.getBoundingClientRect().top - stage.getBoundingClientRect().top - stageView.y
+    // Just opened or zoomed: a room that fits is shown whole, not the pad above it.
+    else if (stage.scrollHeight - stage.clientHeight <= picturePadTop - STAGE_PAD) stage.scrollTop = stage.scrollHeight
+  })
+  useLayoutEffect(() => { keepFloor() }, [picturePadTop, zoom])
 
   const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
   const syncPlacementHover = useEffectEvent(refreshPlacementHover)
@@ -3163,7 +3192,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               })
             })}>주인공 가림 · 아래로 내리기</Button>}
           </div>}
-          <div className="room-stage" ref={stageRef} onPointerDown={(event) => {
+          <div className="room-stage" style={heldStage ? { flex: 'none', width: heldStage[0], height: heldStage[1] } : undefined}
+            ref={stageRef} onPointerDown={(event) => {
             // The dark margin around the room is empty in every tool.
             if (event.target instanceof HTMLElement && event.target.matches('.room-stage, .room-stage-pad') && event.button < 2) startPanning(event)
           }} onDragOver={(event) => {
