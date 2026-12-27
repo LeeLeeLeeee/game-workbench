@@ -416,7 +416,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   }
   let rest = current.rest
   mergeItem('rest', '모닥불', base.rest, current.rest, placement.rest, (at) => at.join(', '), (value) => { rest = value })
-  const describeSound = ({ sound, volume }: RoomMusic) => `${sound} · 음량 ${volume}`
+  const describeSound = ({ sound, volume, rising }: RoomMusic) => `${sound} · 음량 ${volume}${rising ? ' · 주울수록 음 높이기' : ''}`
   let music = current.music
   mergeItem('music', '음악', base.music, current.music, placement.music, describeSound, (value) => { music = value })
   let ambience = current.ambience

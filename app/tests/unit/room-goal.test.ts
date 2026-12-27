@@ -130,6 +130,10 @@ describe('the sounds of the room', () => {
     expect(both(undefined).conflicts).toEqual([{ kind: 'placement', id: 'ambience', name: '환경음', saved: 'rain · 음량 90', mine: '빠짐' }])
     expect(both('saved').next.ambience).toEqual(louder)
     expect(both('mine').next).not.toHaveProperty('ambience')
+
+    const pickupSound = { sound: 'coin', volume: 60 }
+    expect(mergeRoomDraft(base, { ...base, pickupSound: { ...pickupSound, rising: true } }, { ...base, pickupSound }, [], () => undefined).conflicts)
+      .toEqual([{ kind: 'placement', id: 'pickupSound', name: '줍는 소리', saved: 'coin · 음량 60 · 주울수록 음 높이기', mine: 'coin · 음량 60' }])
   })
 })
 

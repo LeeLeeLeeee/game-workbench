@@ -28,7 +28,7 @@ var _times: Array[float] = []
 var margin := 8.0
 var _block_sound := ""
 var _rewind_sound := ""
-var _blocked := false
+var _hit_at := Vector2.INF # Where it was last blocked.
 var _rewound := false
 var _reel: AudioStreamPlayer
 var _held := Vector2.ZERO
@@ -98,7 +98,7 @@ func walk(at: Vector2, next: Vector2, winding_back := false) -> Vector2:
 		_append(at)
 	var step := next - at
 	if winding_back:
-		_blocked = false
+		_hit_at = Vector2.INF
 		_rewound = true
 		if next.is_equal_approx(points[-2]):
 			points.pop_back()
@@ -111,11 +111,13 @@ func walk(at: Vector2, next: Vector2, winding_back := false) -> Vector2:
 		queue_redraw()
 		return next
 	if blocks and _crosses(next):
-		if not _blocked and not _block_sound.is_empty():
+		# Pressing on, a shorter step can still creep into what is left of the last pixel. That is not another hit.
+		if at.distance_to(_hit_at) > 1.0 and not _block_sound.is_empty():
 			_play(_block_sound, false)
-		_blocked = true
+		_hit_at = at
 		return at
-	_blocked = false
+	if next.distance_to(_hit_at) > 1.0:
+		_hit_at = Vector2.INF
 	distance += step.length()
 	# Keep both ends of stairs, so a straight walk can change slope on screen.
 	var edge := ground != null and ground.cell_at(at) != ground.cell_at(next)

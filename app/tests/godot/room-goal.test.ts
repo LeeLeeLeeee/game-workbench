@@ -124,7 +124,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
 it.each(['side', 'top-down', 'quarter'] as const)('ends a %s room once enough is gathered and the hero stands there', (view) => {
   const result = play(view)
   expect(result.path).toEqual({ stamp: true, stopped: true, points: 5, rewind: true, turn: true, bend: true, again: true, outside: true, jump: true, short: true, gone: true })
-  expect(result.tones).toMatchObject({ hits: [1, 2], reel: [true, true, true, true], steps: [0, 2, 0, 2, 4, 5, 7, 9, 11, 12, 12] })
+  expect(result.tones).toMatchObject({ hits: [1, 2, 2], reel: [true, true, true, true], steps: [0, 2, 0, 2, 4, 5, 7, 9, 11, 12, 12] })
   expect(result.thread).toEqual([2, 1, 0, 1, 1, 0, 1, 0, true, false, true, 1])
   expect(result.timing).toEqual([[0, true], [1, true], [2, false], [3, false]])
   expect(result.long_hide).toEqual([true, false])

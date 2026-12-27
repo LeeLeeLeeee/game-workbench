@@ -239,6 +239,14 @@ it.each([
   kept(`저장하지 않은 편집의 ${how}`)
 })
 
+it.each(['blockSound', 'rewindSound'])('keeps a sound the hero\'s path uses as its %s', (field) => {
+  put('assets/sounds/step/sound.json', { version: 1, id: 'step', name: '발소리', file: 'source.wav', loop: false })
+  put('workbench-characters.json', { version: 1, characters: { hero: { footpath: { enabled: true, color: '#ffe184', width: 3, blocks: true, [field]: 'step' } } } })
+  const sound: RemovalTarget = { type: 'sound', id: 'step' }
+  expect(seen(removalPlan(game, sound))).toEqual([{ title: 'hero', how: ['캐릭터 설정'], view: 'asset' }])
+  expect(removeAsset(game, sound, false)).toMatchObject({ ok: false })
+})
+
 it('finds code that looks an asset up by the name people gave it', () => {
   const { name } = item()
   const { title } = removalPlan(game, asset(name))

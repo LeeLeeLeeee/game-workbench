@@ -316,6 +316,10 @@ func _tones() -> Dictionary:
 	for i in 4:
 		at = path.walk(at, at + Vector2.DOWN)
 	counts.append(hits.size())
+	# Shorter steps, as of a hero that speeds up, creep closer: still the same hit.
+	for length: float in [0.4, 0.7, 0.2, 1.0, 0.1, 0.6]:
+		at = path.walk(at, at + Vector2.DOWN * length)
+	counts.append(hits.size())
 	await _frames(24) # Let the two one-shot players finish before exiting.
 	return {"hits": counts, "reel": reel, "steps": steps}
 
