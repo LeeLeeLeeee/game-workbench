@@ -130,7 +130,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   const [width, setWidth] = useState(0)
   const viewport = useSyncExternalStore((fn) => { window.addEventListener('resize', fn); return () => window.removeEventListener('resize', fn) }, () => window.innerHeight)
   const drag = useRef<Drag | null>(null)
-  const aImage = useSheetBitmap(attacker?.sheet.image ?? null)
+  const aImage = useSheetBitmap(attacker?.sheet.image ?? null, attacker?.weaponless)
   const weapon = useHeldWeapon(gameId, attacker?.hand ? item : null)
   const tImage = useImage(target.motion?.sheet.image ?? null)
   const way = wayOf(skill)

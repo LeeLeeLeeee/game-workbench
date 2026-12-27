@@ -49,6 +49,7 @@ func setup(sprite: Node2D, character_path: String, item_path: String, mouth: Spr
 		sprite.add_child(_weapon)
 		_hand = Sprite2D.new()
 		_hand.centered = false
+		_hand.use_parent_material = true
 		_hand.region_enabled = true
 		_hand.region_filter_clip_enabled = true
 		_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -128,7 +129,14 @@ func _pair(animation: String) -> Dictionary:
 	if not extra is Dictionary or key.get_file() != key:
 		return {}
 	var path := _folder.path_join(key + ".png")
-	if not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != extra.get("sheetSha256"):
+	var hash: Variant = extra.get("sheetSha256")
+	if not hash is String or hash.length() != 64 or not hash.is_valid_hex_number(false):
+		return {}
+	# An exported pack keeps the imported texture but omits the source PNG.
+	var original := FileAccess.file_exists(path)
+	if original and FileAccess.get_sha256(path) != hash:
+		return {}
+	if not original and not ResourceLoader.exists(path, "Texture2D"):
 		return {}
 	for field in ["frameWidth", "frameHeight", "frameCount"]:
 		if not _integer(entry.get(field)) or entry[field] <= 0:
@@ -174,8 +182,17 @@ func _set_frames(sprite: AnimatedSprite2D, frames: SpriteFrames) -> void:
 	var animation := sprite.animation
 	var frame := sprite.frame
 	var progress := sprite.frame_progress
+	# Replacing SpriteFrames calls stop(). Read the custom speed even during a zero speed_scale freeze.
+	var playing := sprite.is_playing()
+	var scale := sprite.speed_scale
+	sprite.speed_scale = 1.0
+	var speed := sprite.get_playing_speed()
+	sprite.speed_scale = scale
 	sprite.sprite_frames = frames
-	sprite.animation = animation
+	if playing:
+		sprite.play(animation, speed)
+	else:
+		sprite.animation = animation
 	sprite.set_frame_and_progress(frame, progress)
 
 func _process(_delta: float) -> void:

@@ -15,7 +15,7 @@ export function dataUrlToBlob(url: string): Blob {
 // Keep the three bitmaps together. Never paint the original while waiting for the other two.
 const replacement = new WeakMap<CanvasImageSource, { body: ImageBitmap; hand: ImageBitmap }>()
 
-export async function decodeSheet(src: string, extra?: WeaponlessSheets) {
+export async function decodeSheet(src: string, extra?: Pick<WeaponlessSheets, 'body' | 'hand'>) {
   const decode = (url: string) => createImageBitmap(dataUrlToBlob(url), { colorSpaceConversion: 'none' })
   const bitmap = await decode(src)
   if (!extra) return bitmap
@@ -39,18 +39,20 @@ export function drawEquipped(bitmap: CanvasImageSource, equipped: boolean, layer
  * file's raw RGB (the same values the main process checked). null until decoded.
  */
 export function useSheetBitmap(src: string | null, extra?: WeaponlessSheets): ImageBitmap | null {
-  const [loaded, setLoaded] = useState<{ src: string; extra?: WeaponlessSheets; bitmap: ImageBitmap } | null>(null)
+  const [loaded, setLoaded] = useState<{ src: string; bitmap: ImageBitmap } | null>(null)
+  const body = extra?.body, hand = extra?.hand
   useEffect(() => {
     if (!src) return
     let alive = true
-    void decodeSheet(src, extra).then((bitmap) => {
-      if (alive) setLoaded({ src, extra, bitmap })
+    void decodeSheet(src, body && hand ? { body, hand } : undefined).then((bitmap) => {
+      if (alive) setLoaded({ src, bitmap })
     })
     return () => {
       alive = false
     }
-  }, [src, extra])
-  return loaded?.src === src && loaded.extra === extra ? loaded.bitmap : null
+  }, [src, body, hand])
+  // Keep a complete frame on screen while new fills for the same sheet decode.
+  return loaded?.src === src ? loaded.bitmap : null
 }
 
 /** Largest scale that fits one frame in a `box`-px square; whole numbers when enlarging. */

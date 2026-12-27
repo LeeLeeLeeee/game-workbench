@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ const godot = requirePrereqs('godot').godot ?? ''
 it('plays marked, sided and legacy grips on Sprite2D and AnimatedSprite2D', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-held-'))
   const run = (...args: string[]) => {
-    const result = spawnSync(godot, ['--headless', '--path', game, ...args], { encoding: 'utf8', timeout: 20000 })
+    const result = spawnSync(godot, ['--headless', ...args], { cwd: args.includes('--main-pack') ? tmpdir() : game, encoding: 'utf8', timeout: 20000 })
     const log = result.stdout + result.stderr
     expect(result.status, log).toBe(0)
     expect(log).not.toMatch(/(?:SCRIPT )?ERROR/)
@@ -31,7 +32,11 @@ it('plays marked, sided and legacy grips on Sprite2D and AnimatedSprite2D', () =
     // Only the left hand was set in the game: 3,3 behind the body, though this weapon asks to be in front of it.
     const left = { ...rig, source: 'marked', sideUnknown: [false, true], edited: ['left'],
       hands: { ...rig.hands, left: [{ at: [3, 3], pose: 'swing_a', layer: 'back' }, null] } }
+    const png = PNG.sync.write(new PNG({ width: 16, height: 8 }))
+    const pair = { body: png.toString('base64'), hand: png.toString('base64'), sheetSha256: createHash('sha256').update(png).digest('hex') }
+    writeFileSync(join(game, 'walk.png'), png)
     writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: {
+      walk: { frameWidth: 8, frameHeight: 8, frameCount: 2, hand: rig, weaponless: pair },
       attack: { hand }, rig: { hand: rig }, rightOnly: { hand: rightOnly }, unknown: { hand: unknown }, legacy: { hand: legacy }, left: { hand: left }
     } }))
     for (const [name, size, grip] of [['pick', 16, [4, 5]], ['sword', 32, [5, 7]]] as const) {
@@ -156,9 +161,41 @@ func _run() -> void:
 	print("held cases passed")
 	quit()
 `)
+    writeFileSync(join(game, 'export_presets.cfg'), '[preset.0]\nname="test"\nplatform="macOS"\nexport_filter="all_resources"\ninclude_filter="*.json"\nexclude_filter=""\n[preset.0.options]\napplication/bundle_identifier="com.example.test"\n')
+    writeFileSync(join(game, 'equip.gd'), `extends SceneTree
+const Held = preload("res://addons/workbench_play/held.gd")
+
+func _initialize() -> void:
+	var sprite := AnimatedSprite2D.new()
+	root.add_child(sprite)
+	var frames := SpriteFrames.new()
+	frames.add_animation("walk")
+	frames.set_animation_loop("walk", false)
+	for i in 2:
+		frames.add_frame("walk", load("res://walk.png"))
+	sprite.sprite_frames = frames
+	sprite.speed_scale = 0.5
+	sprite.play("walk", -1.5)
+	sprite.set_frame_and_progress(1, 0.25)
+	var held := Held.new()
+	sprite.add_child(held)
+	held.setup(sprite, "res://asset.json", "")
+	assert(not FileAccess.file_exists("res://walk.png"))
+	for path in ["res://pick/item.json", "res://sword/item.json", ""]:
+		held.set_item(path)
+		assert((sprite.sprite_frames == frames) == path.is_empty())
+		assert(sprite.animation == "walk" and sprite.frame == 1 and sprite.frame_progress == 0.25)
+		assert(sprite.is_playing() and sprite.get_playing_speed() == -0.75)
+		assert(not sprite.sprite_frames.get_animation_loop("walk"))
+	print("packed equip passed")
+	quit()
+`)
     run('--editor', '--import')
     const log = run('--script', 'res://check.gd')
     expect(log).toContain('held cases passed')
+    const pack = join(game, 'game.pck')
+    run('--export-pack', 'test', pack)
+    expect(run('--main-pack', pack, '--quit-after', '3', '--script', 'res://equip.gd')).toContain('packed equip passed')
     expect(log.match(/무기 자세가 없습니다/g)).toHaveLength(4)
   } finally {
     rmSync(game, { recursive: true, force: true })
