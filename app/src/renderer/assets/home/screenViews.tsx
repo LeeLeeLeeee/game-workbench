@@ -10,15 +10,21 @@ export type Box = { left: number; top: number; width: number; height: number }
 export const hudUnits = (screen: Point, pixel: boolean): number => pixel ? 1 : Math.max(1, Math.floor(Math.min(screen[0] / 480, screen[1] / 270)))
 const TALK_WORDS = '여기에 인물이 하는 말이 나옵니다. 글자를 누르면 크기를 고를 수 있습니다.'
 
-export function talkPlace(look: ScreenLook, screen: Point, pixel: boolean) {
+export function talkPlace(look: ScreenLook, screen: Point, pixel: boolean,
+  talk?: { words: string; space: number; side?: number; fixed?: number }) {
   const units = hudUnits(screen, pixel)
-  const padding = (look.used('talk') ? Math.max(8, look.edge('talk') + 3) : 8) * units
+  const padding = (!talk?.fixed && look.used('talk') ? Math.max(8, look.edge('talk') + 3) : 8) * units
   const px = look.px('talk', 12) * units
   const width = Math.min(screen[0] - 12 * units, 440 * units)
-  const lines = look.wrapped(TALK_WORDS, px, width - padding * 3)
-  const row = look.height(px) + 4 * units
-  const height = Math.ceil((lines.length * row + padding * 2) / units) * units
-  return { units, padding, px, row, lines, box: { left: Math.round((screen[0] - width) / 2), top: 6 * units, width, height } satisfies Box }
+  const side = (talk?.side ?? 0) * units
+  const room = width - padding * 3 - (side ? side + padding : 0)
+  const lines = (talk?.words ?? TALK_WORDS).split('\n').flatMap(line => look.wrapped(line, px, room))
+  const row = (look.font ? look.height(px) : Math.ceil(look.ascent(px)) + Math.ceil(look.descent(px))) + 4 * units
+  const fixed = (talk?.fixed ?? 0) * units
+  const space = fixed || (talk?.space ?? screen[1]) - 12 * units
+  const limit = Math.max(1, Math.min(4, Math.floor((space - padding * 2) / row)))
+  const height = fixed || Math.ceil((Math.max(side, Math.min(lines.length, limit) * row) + padding * 2) / units) * units
+  return { units, padding, px, row, lines, limit, box: { left: Math.round((screen[0] - width) / 2), top: 6 * units, width, height } satisfies Box }
 }
 
 export function TalkScreen({ look, screen, pixel, selected, onText }: { look: ScreenLook; screen: Point; pixel: boolean; selected: boolean; onText: () => void }) {
