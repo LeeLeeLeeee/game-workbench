@@ -214,6 +214,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** `version`: the saved version that goes in. The working room must still be that version; it is then marked as the one in the game. */
   makerRoomPublish(gameId: string, room: string, revision: string, approval?: RoomPublishApproval, afterAddonUpdate?: boolean, version?: number, history?: string[]): Promise<RoomPublishResult>
   /** 「판으로 저장」: keeps the working room as the next numbered version. */
+  makerRoomFilm(gameId: string, room: string, send?: { first: [number, number]; revision: string }): Promise<import('../maker/filmRoom').FilmPreview>
   makerRoomVersionSave(gameId: string, room: string, revision: string): Promise<RoomVersionSave>
   gameScreenLayout(gameId: string): Promise<GameScreen>
   gameScreenSave(gameId: string, layout: GameScreen): Promise<void>

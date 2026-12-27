@@ -1749,7 +1749,22 @@ function writePng(file: string, image: RoomImage): void {
 function drawRoomPreview(room: RoomSnapshot, map: RoomPlacement, ground: RoomImage, faceColors: RoomSnapshot['heightFaceColors']) {
   const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, ground.floor), room.items, room.effects)
   const frame = roomFrame(ground, roomRenderPlacement(map, faceColors), sprites, room.wallSets)
-  return roomLitPreview(frame.ground, ground, map, frame.sprites, room.pictures, room.outsideFloor)
+  return { ...roomLitPreview(frame.ground, ground, map, frame.sprites, room.pictures, room.outsideFloor), frame }
+}
+
+export function installedFilmRoom(game: string, name: string) {
+  const files = roomFiles(game, name)
+  const { inGame } = readRoomData(files)
+  const map = readRoomMapOutput(inGame, roomSettings(game, name, inGame), legacyExitCells)
+  if (!map || map.version === 1) throw new Error('방을 게임에 넣은 다음 보내 주세요.')
+  const room = inspectRoomLayout(game, name, 'installed')
+  if (room.warnings.length) throw new Error(room.warnings.join(' '))
+  const ground: RoomImage = { ...readInstalledGround(game, files.inGame('map-ground.png')), floor: map.ground.floor }
+  const placement = { ...room.placement, actors: [] }
+  const motion = map.ground.motion
+  return { ...drawRoomPreview(room, placement, ground, room.heightFaceColors), ground, placement, props: room.props,
+    title: roomLinkTitle(game, files), edition: room.versions?.inGame ?? 0, pictures: room.pictures, outside: room.outsideFloor,
+    water: motion && { motion, image: readInstalledGround(game, files.inGame(MAP_GROUND_MOTION)) } }
 }
 
 interface EmptyRoomPicture { png: Buffer; origin: Point }

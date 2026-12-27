@@ -390,6 +390,22 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-depth-actions span { color: #ffb083; }
 .room-depth-cover { position: absolute; z-index: 8; pointer-events: none; background: #ff302960; border-bottom: 2px solid #ff3029; }
 
+.room-film { width: min(1020px, 95vw); padding: 26px; color: var(--fog); background: var(--charcoal); border: 1px solid var(--iron); border-radius: 12px; font-size: 13px; line-height: 1.65; }
+.room-film::backdrop { background: #000b; }
+.room-film header, .room-film footer { display: flex; align-items: center; gap: 10px; }
+.room-film header strong { font-size: 19px; color: var(--white); }
+.room-film header span:last-child { margin-left: auto; }
+.room-film footer { padding-top: 18px; border-top: 1px solid var(--iron); }
+.room-film footer span { margin-right: auto; }
+.room-film p { color: #ffb664; }
+.room-film-grid { display: grid; grid-template-columns: minmax(0, 640px) minmax(225px, 1fr); gap: 24px; margin: 20px 0; }
+.room-film-grid b { display: flex; justify-content: space-between; color: var(--white); font-size: 14px; }
+.room-film-grid b span { color: var(--fog); font-weight: normal; }
+.room-film-grid canvas, .room-film-map { display: block; width: 100%; margin: 9px auto; background: #131315; image-rendering: pixelated; border-radius: 4px; }
+.room-film-map { position: relative; overflow: hidden; touch-action: none; cursor: crosshair; background-size: 100% 100%; }
+.room-film-map i { position: absolute; box-sizing: border-box; cursor: grab; border: 2px solid #ffb664; box-shadow: 0 0 0 800px #0008; }
+.room-film-grid hr { margin: 16px 0; border: 0; border-top: 1px solid var(--iron); }
+
 /* Over the stage, so that it never moves the room when it comes and goes. */
 .room-ledge-note {
   position: absolute; z-index: 8; left: 12px; bottom: 16px; max-width: calc(100% - 240px); pointer-events: none;
