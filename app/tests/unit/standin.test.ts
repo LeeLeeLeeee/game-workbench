@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { readGameMap } from '../../src/main/maker/gameMap'
 import { createBlankRoom, openRoom, saveRoom, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { gameFindings } from '../../src/shared/gameCheck'
 import { roomCellFoot } from '../../src/shared/maker/room'
-import { STANDIN_HERO, STANDIN_ENEMY } from '../../src/shared/maker/standin'
+import { replaceStandinItem } from '../../src/shared/maker/roomGoal'
+import { mapCellPosition, mapTileHeight } from '../../src/shared/maker/map'
+import { renderRoomGround } from '../../src/shared/maker/roomGround'
+import { STANDIN_HERO, STANDIN_ENEMY, STANDIN_ITEM } from '../../src/shared/maker/standin'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.'), getPath: () => tmpdir() }, dialog: {}, shell: {}, BrowserWindow: {}, ipcMain: {} }))
 
@@ -34,6 +38,12 @@ it.each(['side', 'top-down', 'quarter'] as const)('offers shapes in a new %s gam
     { asset: STANDIN_HERO, at: roomCellFoot(placement, [9, y]), scale: 1, tag: 'player', order: 0 },
     { asset: STANDIN_ENEMY, at: roomCellFoot(placement, [16, y]), scale: 1.25, tag: 'enemy', order: 1, override: { speed: 55 }, lunge: { warnMs: 650, cells: 3 } }
   ]
+  expect(placement.items ?? []).toEqual([])
+  expect(room.items?.[STANDIN_ITEM]?.standin).toBeDefined()
+  placement.items = [{ asset: STANDIN_ITEM, at: roomCellFoot(placement, [11, y]), order: 2 },
+    { asset: STANDIN_ITEM, at: roomCellFoot(placement, [14, y]), role: 'key', order: 3 }]
+  placement.goal = { item: STANDIN_ITEM, count: 1, area: [22, y, 1, 1] }
+  placement.passEdits.push({ x: 2, y, pass: 'block' }, { x: 3, y, pass: 'hazard' })
   const saved = saveRoom(game, made.room, randomUUID(), room.revision, placement, false)
   if (!saved.ok) throw new Error(saved.message)
   const next = openRoom(game, made.room)
@@ -43,5 +53,30 @@ it.each(['side', 'top-down', 'quarter'] as const)('offers shapes in a new %s gam
   if (!tried.ok) throw new Error(tried.message)
   const data = JSON.parse(readFileSync(join(game, tried.scene.path, '../map.json'), 'utf8'))
   for (const { asset } of placement.actors) expect(data.actorAssets[asset].standin).toEqual(room.actors[asset].standin)
+  expect(data.itemAssets[STANDIN_ITEM].standin).toEqual(room.items?.[STANDIN_ITEM]?.standin)
   expect(readdirSync(join(game, 'assets/characters'))).toEqual([])
+  const ground = PNG.sync.read(readFileSync(join(game, tried.scene.path, '../map-ground.png')))
+  const pixel = (x: number, image = ground.data) => {
+    const [left, top] = mapCellPosition(room.settings, x, y)
+    return image.readUInt32BE(((top + mapTileHeight(room.settings) / 2) * ground.width + left + 8) * 4)
+  }
+  expect(new Set([pixel(2), pixel(3), pixel(4)]).size).toBe(3)
+  const drawn = renderRoomGround(room.settings, placement, []).image
+  expect(ground.data.equals(drawn.data)).toBe(true)
+  const walled = structuredClone(placement)
+  walled.walls[y][2] = 'wall'
+  expect(pixel(2, Buffer.from(renderRoomGround(room.settings, walled, []).image.data))).toBe(pixel(4))
+
+  const folder = join(game, 'assets/characters/star')
+  mkdirSync(folder)
+  writeFileSync(join(folder, 'item.json'), '{}')
+  writeFileSync(join(folder, 'star.png'), PNG.sync.write(new PNG({ width: 8, height: 8 })))
+  const imported = openRoom(game, made.room)
+  expect(Object.keys(imported.items ?? {}).sort()).toEqual([STANDIN_ITEM, 'star'])
+  expect(imported.placement.items).toEqual(placement.items)
+  const replaced = replaceStandinItem(imported.placement, 'star')
+  expect(replaced.items).toEqual(placement.items.map(item => ({ ...item, asset: 'star' })))
+  expect(replaced.goal).toEqual({ ...placement.goal, item: 'star' })
+  expect(saveRoom(game, made.room, randomUUID(), imported.revision, replaced, false).ok).toBe(true)
+  expect(openRoom(game, made.room).items?.[STANDIN_ITEM]).toBeUndefined()
 })

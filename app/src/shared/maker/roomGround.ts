@@ -13,7 +13,7 @@ export interface RoomImage { width: number; height: number; data: Uint8Array; fl
 export type RegisteredRoomGround = RoomImage & {
   hiddenTerrains: string[]
   designBackground?: boolean
-  side?: Pick<MapV2, 'size' | 'terrain' | 'terrains'>
+  side?: Pick<MapV2, 'size' | 'terrain' | 'terrains'> & PassDrawing
 }
 export interface RoomTileFrame { tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
 
@@ -44,7 +44,18 @@ export function roomImage(width: number, height: number): RoomImage {
   return { width, height, data: new Uint8Array(width * height * 4) }
 }
 
-type GroundPlacement = Pick<RoomPlacement, 'terrain' | 'terrains' | 'resizeChanges' | 'tilesets' | 'pictures'>
+type PassDrawing = Partial<Pick<MapV2, 'passEdits' | 'walls' | 'exits'>>
+
+function paintedPass(map: PassDrawing, cols: number) {
+  const marks = new Map<number, string>()
+  for (const { x, y, pass } of map.passEdits ?? []) {
+    if ((pass === 'block' || pass === 'hazard') && !map.walls?.[y][x]) marks.set(y * cols + x, pass)
+  }
+  for (const { cell: [x, y] } of map.exits ?? []) marks.delete(y * cols + x)
+  return marks
+}
+
+type GroundPlacement = PassDrawing & Pick<RoomPlacement, 'terrain' | 'terrains' | 'resizeChanges' | 'tilesets' | 'pictures'>
 
 export function hasDesignBackground(pictures: MapV2['pictures']): boolean {
   return pictures?.some(({ id, layer }) => id === DESIGN_BACKGROUND_ID && layer === 'back') ?? false
@@ -57,7 +68,9 @@ function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: 
   if (originalSize.some((length, axis) => length !== side.size[axis])) return null
   const oldStyles = new Map(side.terrains.map(({ id, color, draw }) => [id, draw === false ? null : color]))
   const styles = new Map(map.terrains.map(({ id, color, draw }) => [id, draw === false ? null : color]))
-  if (!steps.length && map.terrain.every((row, y) => row.every((id, x) =>
+  const oldMarks = paintedPass(side, side.size[0])
+  const marks = paintedPass(map, settings.size[0])
+  if (!steps.length && !oldMarks.size && !marks.size && map.terrain.every((row, y) => row.every((id, x) =>
     id === side.terrain[y][x] && oldStyles.get(id) === styles.get(id)))) return source
   const t = settings.tileSize
   const base = fallback ?? renderRoomGround(settings, map, []).image
@@ -68,6 +81,7 @@ function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: 
       .find((at) => at && id === side.terrain[at[1]]?.[at[0]])
     if (!from) return
     const [sx, sy] = from
+    if (oldMarks.has(sy * side.size[0] + sx) || marks.has(y * settings.size[0] + x)) return
     for (let line = 0; line < t; line++) {
       const start = ((sy * t + line) * source.width + sx * t) * 4
       const dest = ((y * t + line) * image.width + x * t) * 4
@@ -164,7 +178,7 @@ export function terrainOrder(a: string, b: string): number {
   return offset - b.length
 }
 
-type GroundMap = RoomDetailMap & Partial<Pick<MapV3, 'pictures' | 'terrainOrder'>>
+type GroundMap = RoomDetailMap & PassDrawing & Partial<Pick<MapV3, 'pictures' | 'terrainOrder'>>
 
 export function quarterFloor(settings: Pick<MapSettings, 'view' | 'floorThickness'>, map: Pick<MapV2, 'terrain' | 'terrains' | 'terrainOrder'>,
   sets: readonly RoomTiles[]): QuarterFloor | undefined {
@@ -311,12 +325,14 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   const mask = Uint8Array.from({ length: w * h }, (_, i) =>
     Number(settings.view !== 'quarter' || diamondPixel(i % w, Math.floor(i / w), w, h)))
   const designBack = hasDesignBackground(map.pictures)
-  for (const t of designBack ? [] : map.terrains) {
+  function solid(rgb: number) {
     const block = roomImage(w, h)
-    const rgb = parseInt(t.color.slice(1), 16)
     mask.forEach((inside, i) => { if (inside) block.data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], i * 4) })
-    blocks.set(t.id, block)
+    return block
   }
+  for (const t of designBack ? [] : map.terrains) blocks.set(t.id, solid(parseInt(t.color.slice(1), 16)))
+  const marks = paintedPass(map, settings.size[0])
+  const colors = new Map([['block', solid(0x334560)], ['hazard', solid(0xe96950)]])
   type MaterialTexture = { name: string; source: RoomImage; tiles: Map<number, RoomImage> }
   const direct = new Map<string, MaterialTexture>()
   for (const { id, material } of map.terrains) {
@@ -587,15 +603,16 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       const [left, top] = localPosition(x, y)
       if (options?.bounds && !overlaps(left, top)) continue
       footprint(left, top, (i) => { field[i] = 255 })
-      if (hidden.has(id)) continue
+      const material = pure.get(id)
+      const mark = block && !material && marks.get(y * cols + x)
+      if (hidden.has(id) && !mark) continue
       if (sharedEdges) clear(left, top)
       const texture = direct.get(id)
       if (texture) {
         compositeRoomImage(image, materialTile(texture, left + originX, top + originY), left, top, undefined, pick(-2), owner(id))
         continue
       }
-      const material = pure.get(id)
-      let tile = block, bitmask = -2
+      let tile = mark ? colors.get(mark) : block, bitmask = -2
       if (material && !blocked.has(y * cols + x)) {
         const { set, side } = material
         const frame = frameAt(set)
