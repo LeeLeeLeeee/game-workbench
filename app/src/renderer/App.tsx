@@ -309,7 +309,7 @@ export function App() {
       : place.view === 'import' ? { view: 'aixel-import', focus: place.assetId, returnTo: { view: 'check' }, fromLabel: '게임 검사에서 열었습니다', backLabel: '게임 검사로 돌아가기' }
         : place.view === 'sound' ? { view: 'sound', id: place.id }
           : place.view === 'room' && !place.registered ? { view: 'make', char: place.name, fromCheck: true }
-            : { view: 'registered', name: place.name, fromCheck: true, location: place.view === 'asset' && place.motion !== undefined ? { name: place.name, motion: place.motion, frame: place.frame ?? 0, side: 'checks' } : null }
+            : { view: 'registered', name: place.name, fromCheck: true, location: place.view === 'asset' && place.motion !== undefined ? { name: place.name, motion: place.motion, frame: place.frame ?? 0, side: 'checks', gamePalette: place.gamePalette } : null }
     setAssetsRoute((r) => ({ key: r.key + 1, route }))
     setTab('assets')
   }

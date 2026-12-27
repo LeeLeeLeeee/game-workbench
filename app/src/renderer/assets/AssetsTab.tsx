@@ -45,7 +45,7 @@ function playerControl(target: EventTarget | null): boolean {
 }
 
 /** `side`: the 검사·장비 tab beside the picture (kept over 「aixel에서 가져오기」). */
-export interface AssetLocation { name: string; motion: string; frame: number; side?: 'checks' | 'equipment' }
+export interface AssetLocation { name: string; motion: string; frame: number; gamePalette?: true; side?: 'checks' | 'equipment' }
 export type RequestMotion = (character: string, motionName: string) => void
 
 interface AssetsTabProps {
@@ -631,7 +631,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} /></>
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : staticFileLabel(kind, motion.name)} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
-    <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
+    <PaletteCard compareGame={initialLocation?.name === character.name && initialLocation.gamePalette} character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
     {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request. */}

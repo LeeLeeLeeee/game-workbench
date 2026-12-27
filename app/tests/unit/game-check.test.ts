@@ -12,6 +12,17 @@ const facts = (more: Partial<CheckFacts> = {}): CheckFacts => ({ overview: null,
 const off = (...colors: string[]): CheckedAsset['motions'] => [{ name: 'tiles', bad: [], off: colors, frame: 0, model: false }]
 
 describe('게임 검사', () => {
+  it('opens the matching palette and motion for each warning', () => {
+    const key = asset('key', { motions: [
+      { ...off()[0], name: 'icon', productionOff: ['#ffffff'], frame: 2 },
+      { ...off('#123456')[0], name: 'held', productionOff: [] }
+    ] })
+    const found = gameFindings(facts({ assets: [key] }))
+    expect(found).toHaveLength(2)
+    expect(found).toContainEqual(expect.objectContaining({ says: expect.stringContaining('게임 팔레트'), open: { view: 'asset', name: 'key', motion: 'held', frame: 0, gamePalette: true } }))
+    expect(found).toContainEqual(expect.objectContaining({ says: expect.stringContaining('제작 팔레트'), open: { view: 'asset', name: 'key', motion: 'icon', frame: 2 } }))
+  })
+
   it('finds nothing in a game whose checks all pass', () => {
     const linked = map([room('a', [door('right', [{ room: 'b', exit: 'left' }])], true), room('b', [door('left', [{ room: 'a', exit: 'right' }]), door('out')])], 'a')
     expect(gameFindings(facts({ map: linked, assets: [asset('hero')] }))).toEqual([])
