@@ -2386,9 +2386,12 @@ function installedSideScene(game: string, name: string): string {
   return resolveInside(game, join('generated/rooms', name, 'published.tscn'))
 }
 
+// The inspector can break the value over several lines, so read up to the closing quote.
+const sceneMapJson = /^map_json = ("(?:[^"\\]|\\[\s\S])*")/m
+
 function publishedRoomRoot(source: string): string {
   const root = source.match(/^\[node [^\r\n]*\](?:\r?\n(?!\[)[^\r\n]*)*/m)?.[0]
-  if (!root || !/^map_json = .+$/m.test(root) || !/^map_folder = .+$/m.test(root)) {
+  if (!root || !sceneMapJson.test(root) || !/^map_folder = .+$/m.test(root)) {
     throw new Error('published.tscn의 방 설정을 찾을 수 없어 기존 장면을 보존했습니다.')
   }
   return root
@@ -2400,12 +2403,14 @@ function matchesInstalledScene(game: string, files: RoomFiles, raw: Record<strin
     // Old rooms from before exit scenes had neither a scene nor a runtime record.
     if (!existsSync(scene)) return !existsSync(runtimePathRecord(game, files.name))
     const source = publishedRoomRoot(readFileSync(scene, 'utf8'))
-    const embedded = source.match(/^map_json = (.+)$/m)?.[1]
+    const embedded = source.match(sceneMapJson)?.[1]
     if (!embedded || source.match(/^map_folder = (.+)$/m)?.[1] !== JSON.stringify(`res://${files.registered}`)) return false
     const data: unknown = JSON.parse(JSON.parse(embedded))
-    if (!isRecord(data) || data.roomId !== files.name) return false
+    // Scenes from before room links have no roomId.
+    if (!isRecord(data) || (data.roomId !== undefined && data.roomId !== files.name)) return false
     const { roomId, actorAssets, itemAssets, assetRoot, ...map } = data
-    return isDeepStrictEqual(map, readMapOutput(raw, roomMapSettings(settings, raw)))
+    const own = roomMapSettings(settings, raw)
+    return isDeepStrictEqual(readMapOutput(map, own), readMapOutput(raw, own))
   } catch { return false }
 }
 
@@ -2430,7 +2435,7 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   if (existing !== undefined) {
     const root = publishedRoomRoot(existing)
     const updated = root.replace(/^map_folder = .+$/m, () => `map_folder = ${folder}`)
-      .replace(/^map_json = .+$/m, () => `map_json = ${json}`)
+      .replace(sceneMapJson, () => `map_json = ${json}`)
     return writeGeneratedFile(scene, existing.replace(root, () => updated))
   }
   writeGeneratedFile(scene, `[gd_scene load_steps=2 format=3]

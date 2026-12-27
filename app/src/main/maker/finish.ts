@@ -28,7 +28,7 @@ export function registerFinishedMake(game: string, char: string, approval?: stri
   if (!registered.ok || recordOnly || readSpec(game, char)?.kind !== 'map') return registered
   const problem = writeRegisteredRoomScene(game, char, playAddonDir(dirname(app.getAppPath())))
   if (!problem) return registered
-  const notice = `게임에 넣었지만 출입구로 들어갈 장면을 만들지 못했습니다. ${problem}`
+  const notice = `게임에 넣었지만 출입구로 들어갈 장면을 만들지 못했습니다. 방 편집에서 다시 넣으세요. ${problem}`
   return { ...registered, notice: [registered.notice, notice].filter(Boolean).join(' ') }
 }
 
