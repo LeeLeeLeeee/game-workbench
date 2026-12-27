@@ -254,3 +254,66 @@ it('review 10: the wall status line counts W96 walls that meet a wall of another
   const low = room.walls.map((row, y) => row.map((key, x) => x === 3 && y === 0 ? `${BOX_WALL_SET}:low` : key))
   expect(roomWallStatus({ ...room, walls: low }, sets).mixed).toEqual([[2, 0], [4, 0]])
 })
+
+it('sorts against all four blocked edges and corners without moving the picture', () => {
+  type Pair = [number, number]
+  const hero = { image: roomImage(32, 48), anchor: [16, 48] as Pair, file: 'hero.png', visibleBounds: null }
+  for (const footprint of [[1, 1], [2, 2], [3, 1], [1, 3]] as Pair[]) {
+    const [w, h] = footprint
+    const room = quarterRoom([8, 8])
+    room.props = [{ x: 2, y: 2, name: 'well', offset: [1, 3], order: 1 }]
+    for (let y = 2; y < 2 + h; y++) room.pass[y] = '..' + '#'.repeat(w) + '.'.repeat(6 - w)
+    const props = { well: { ...hero, footprint } }
+    const [x, y] = roomPropFoot(room, [2, 2], footprint)
+    const project = (u: number, v: number): Pair => [(8 + u - v) * T / 2, (4 + u + v) * T / 4]
+    const check = (u: number, v: number, front: boolean) => {
+      const at = project(u, v)
+      room.actors = [{ asset: 'hero', at, order: 0, scale: 1, tag: '' }]
+      const list = roomSprites(room, props, { hero })
+      expect(list[0].kind, [w, h, u, v].join(',')).toBe(front ? 'prop' : 'actor')
+      expect(list.find(s => s.kind === 'prop')?.at).toEqual([x + 1, y + 3])
+    }
+    check(0, 0, false)
+    check(0, h, true)
+    check(w, 0, true)
+    check(w, h, true)
+    for (const t of [0.01, 0.1, 0.5, 0.9, 0.99]) {
+      check(t * w, 0, false)
+      check(0, t * h, false)
+      check(t * w, h, true)
+      check(w, t * h, true)
+    }
+    const effect = { asset: 'spark', repeat: true, when: 'always' as const }
+    room.effects = [{ ...effect, at: project(w, h), front: false, order: 2 }, { ...effect, at: project(0, 0), front: true, order: 3 }]
+    expect(roomSprites(room, props, { hero }, undefined, [], {}, { spark: hero }).map(s => s.kind))
+      .toEqual(['effect', 'effect', 'prop', 'actor'])
+  }
+})
+
+it('keeps a 3×1 in front of the rear wall and walkable neighbour while two feet cross in screen Y', () => {
+  type Pair = [number, number]
+  const room = quarterRoom([8, 8])
+  const pic = { image: roomImage(64, 48), anchor: [32, 48] as Pair, file: 'a.png', visibleBounds: null }
+  const props = { long: { ...pic, footprint: [3, 1] as Pair }, short: { ...pic, footprint: [1, 1] as Pair } }
+  room.props = [{ name: 'long', x: 2, y: 3 }, { name: 'short', x: 3, y: 2, pass: 'walk' }]
+  room.pass[3] = '..###...'
+  room.walls[2][4] = BOX_WALL_SET
+  room.wallPieces[2][4] = 0
+  const walls = roomWallSprites(room, sets)
+  const draw = () => roomSprites(room, props, { hero: pic }, undefined, walls)
+  const still = draw()
+  expect(still.map(s => s.index)).toEqual([1, 20, 0])
+  const project = (u: number, v: number): Pair => [(8 + u - v) * T / 2, (u + v) * T / 4]
+  room.actors = [[2.2, 4.05], [4.5, 2.95]].map(([u, v], i) => ({ asset: 'hero', at: project(u, v), order: 5 + i, scale: 1, tag: '' }))
+  const list = draw()
+  expect(list.filter(s => s.kind !== 'actor')).toEqual(still)
+  expect(list.filter(s => s.kind === 'actor' || s.order === 0).map(s => s.kind + s.index)).toEqual(['actor1', 'prop0', 'actor0'])
+  // Both feet need the same correction. Placement order must not break their Y order.
+  room.actors[1] = { ...room.actors[1], at: project(2.5, 4.25), order: 4 }
+  expect(draw().filter(s => s.kind === 'actor').map(s => s.index)).toEqual([0, 1])
+  Object.assign(room, { version: 3, heightStep: 16, heights: Array(8).fill('11111111'), heightFaces: 'cliff', stairs: [], wallShades: [] })
+  room.props = [{ name: 'short', x: 2, y: 2 }]
+  props.short.footprint = [2, 2]
+  room.actors = [room.actors[0]]
+  expect(roomSprites(room, props, { hero: pic }).map(s => s.kind)).toEqual(['prop', 'actor'])
+})

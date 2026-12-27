@@ -108,6 +108,8 @@ var _collision_layer := 1
 var _ledges: Array[Rect2] = []
 ## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)}.
 var _placed_props: Dictionary = {}
+var _depth_grid := {}
+var _sort_items := {}
 ## What change_prop works the passage out from again: the open map, its rows before tall props, and the ledge thickness.
 var _map_data: Dictionary = {}
 var _saved_rows: Array = []
@@ -158,6 +160,7 @@ func _init() -> void:
 ## Remove an actor from tracking when it leaves the room.
 func _forget(node: Node) -> void:
 	_actors.erase(node)
+	_release_canvas(node, true)
 	# The picture goes back where the game had it, after this removal (the parent may be busy now).
 	if _lifted.has(node):
 		_unwrap.call_deferred(_lifted[node])
@@ -249,6 +252,9 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version >= 2 else []
 	_placed_props.clear()
+	_depth_grid.clear()
+	for actor in _sort_items.keys():
+		_release_canvas(actor)
 	_map_data = data
 	_saved_rows = _pass.duplicate()
 	_platform_thickness = platform_thickness
@@ -306,23 +312,32 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		prop["order"] = prop.get("order", i)
 		props.append(prop)
 	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.order < b.order or (a.order == b.order and a._index < b._index))
+	var boxes: Array[DepthBox] = []
 	for prop in props:
 		var sprite := Sprite2D.new()
 		sprite.name = "Prop%d" % prop._index
 		var meta := _set_prop(sprite, prop.name)
 		var footprint := _point(meta.get("footprint", [1, 1]))
-		sprite.position = _prop_foot(Vector2i(int(prop.x), int(prop.y)), footprint) + _point(prop.get("offset", [0, 0]))
+		var cell := Vector2i(int(prop.x), int(prop.y))
+		sprite.position = _prop_foot(cell, footprint) + _point(prop.get("offset", [0, 0]))
 		sprite.scale = Vector2.ONE * float(prop.get("scale", 1))
 		if prop.get("facing") == "left":
 			# 「보는 쪽: 왼쪽」: mirrored about the anchor; layers and light follow the scale.
 			sprite.scale.x = -sprite.scale.x
-		_placed_props[prop._index] = {"sprite": sprite, "spot": sprite.position, "offset": sprite.offset}
-		_raise(sprite, _level(Vector2i(int(prop.x), int(prop.y))) * _height_step)
+		var placed := {"sprite": sprite, "spot": sprite.position, "offset": sprite.offset}
+		_placed_props[prop._index] = placed
+		var height := _level(cell) * _height_step
+		if view == "quarter":
+			boxes.append(_depth_box(placed, cell, Vector2i(footprint), height))
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if _lit and sprite.texture != null:
-			_add_light(sprite, meta.get("light"))
+			var light := _add_light(sprite, meta.get("light"))
+			if light != null:
+				light.position.y -= height
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
+	if not boxes.is_empty():
+		_order_depth(boxes)
 	for exit: Dictionary in data.get("exits", []):
 		var sprite := Sprite2D.new()
 		sprite.name = exit.id
@@ -830,6 +845,10 @@ func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null, _legacy_b
 			return
 
 func _process(_delta: float) -> void:
+	if not _depth_grid.is_empty():
+		for actor in _actors:
+			if not _lifted.has(actor):
+				_sort_canvas(actor)
 	_drop_unlifted()
 	for actor in _lifted.keys():
 		_lift(actor)
@@ -1565,7 +1584,7 @@ func _place_quarter_box_wall(box: Dictionary, cell: Vector2i, piece: int, low: b
 	var sprite := _quarter_box_sprite(box.walls, cell, top_left, region, 0)
 	_wall_top = minf(_wall_top, top_left.y)
 	_wall_pieces.append({"sort_y": sprite.position.y, "texture": box.walls, "rect": Rect2(top_left, extent),
-		"region": region, "wall": sprite})
+		"region": region, "wall": sprite, "cell": cell})
 	has_quarter_box_walls = true
 
 func _build_walls(data: Dictionary) -> void:
@@ -1650,11 +1669,11 @@ func _build_walls(data: Dictionary) -> void:
 					wall.texture = foot
 					_add_room_node(wall)
 					_wall_pieces.append({"sort_y": wall.position.y, "texture": foot, "rect": Rect2(top_left, foot.get_size()),
-						"region": Rect2(Vector2.ZERO, foot.get_size())})
+						"cell": cell, "wall": wall, "region": Rect2(Vector2.ZERO, foot.get_size())})
 					continue
 				layer.set_cell(cell, source.id, atlas_cell)
 				_wall_pieces.append({"sort_y": cell_center(cell).y, "texture": source.texture, "rect": Rect2(top_left, size),
-					"region": Rect2(Vector2(atlas_cell) * size, size)})
+					"cell": cell, "layer": layer, "region": Rect2(Vector2(atlas_cell) * size, size)})
 
 
 func _pad_wall_atlas(texture: Texture2D, region_height: int) -> Texture2D:
@@ -2218,29 +2237,169 @@ func _lift(actor: Node2D) -> void:
 	if not is_instance_valid(lift) or not is_instance_valid(entry.raise) or lift.get_parent() == null:
 		return
 	var height := height_at(actor.position)
-	var sort := height * HEIGHT_SORT_RATIO
+	var sort := _actor_sort(actor) - actor.position.y
 	# Room pixels in the lift's parent; the root may be scaled or turned. Lift itself is not.
 	var to_parent: Transform2D = global_transform.affine_inverse() * lift.get_parent().global_transform
 	var to_local := to_parent.affine_inverse()
 	lift.position = to_local.basis_xform(Vector2(0, sort))
 	entry.raise.position = to_local.basis_xform(Vector2(0, -(height + sort)))
 
-## The y the room sorts an actor by: its ground y, plus half the floor height for a lifted actor.
-func _actor_sort(actor: Node2D) -> float:
-	return actor.position.y + (height_at(actor.position) * HEIGHT_SORT_RATIO if _lifted.has(actor) else 0.0)
+# Keep in sync with quarterDepth in room.ts. Each fixed object is sorted
+# once, independently of who is walking past it or whether it blocks passage.
+const DEPTH_GAP := 1.0 / 16.0
 
-## A prop on a raised floor: its node moves to the sort position (ground y + height × HEIGHT_SORT_RATIO) and its
-## picture is drawn the full height above the ground foot (design.md 7-6).
-func _raise(sprite: Sprite2D, height: float) -> void:
-	if height <= 0.0:
+class DepthBox:
+	var rect: Rect2i
+	var left: float
+	var right: float
+	var center: Vector2
+	var slope: float
+	var depth: float
+	var height: float
+	var source: Dictionary
+	var incoming := 0
+	var following := PackedInt32Array()
+
+func _depth_box(source: Dictionary, cell: Vector2i, span: Vector2i, height: float) -> DepthBox:
+	var box := DepthBox.new()
+	box.source = source
+	box.rect = Rect2i(cell, span)
+	var last := cell_center(cell + span - Vector2i.ONE)
+	box.center = (cell_center(cell) + last) / 2.0
+	var half_width := (span.x + span.y) * tile_size / 4.0
+	box.left = box.center.x - half_width
+	box.right = box.center.x + half_width
+	box.slope = (span.x - span.y) / (2.0 * (span.x + span.y))
+	box.height = height
+	box.depth = source.sort_y if source.has("cell") else source.spot.y + height * HEIGHT_SORT_RATIO
+	if height > 0:
+		# The top band of the foremost supporting tile goes below its occupant.
+		box.depth = maxf(box.depth, last.y + (height - _height_step) * HEIGHT_SORT_RATIO + DEPTH_GAP)
+	return box
+
+func _order_depth(boxes: Array[DepthBox]) -> void:
+	for piece in _wall_pieces:
+		boxes.append(_depth_box(piece, piece.cell, Vector2i.ONE, 0))
+	boxes.sort_custom(func(a: DepthBox, b: DepthBox): return a.left < b.left)
+	# Opposite X/Y precedence means disjoint projected columns. Leave those
+	# pairs to Y unless a chain of unambiguous edges forces a different order.
+	for i in boxes.size():
+		var a := boxes[i]
+		for j in range(i + 1, boxes.size()):
+			var b := boxes[j]
+			if b.left > a.right:
+				break
+			if a.rect.end.x == b.rect.position.x and b.rect.end.y == a.rect.position.y:
+				continue
+			if a.rect.end.x <= b.rect.position.x or a.rect.end.y <= b.rect.position.y:
+				a.following.append(j)
+				b.incoming += 1
+			elif b.rect.end.x <= a.rect.position.x or b.rect.end.y <= a.rect.position.y:
+				b.following.append(i)
+				a.incoming += 1
+	var ready := boxes.filter(func(box: DepthBox): return box.incoming == 0)
+	while not ready.is_empty():
+		var box: DepthBox = ready.pop_back()
+		for index in box.following:
+			var next := boxes[index]
+			next.depth = maxf(next.depth, box.depth + DEPTH_GAP)
+			next.incoming -= 1
+			if next.incoming == 0:
+				ready.append(next)
+	var reach := _height_step * HEIGHT_MAX_LEVEL * HEIGHT_SORT_RATIO
+	for box in boxes:
+		var source := box.source
+		if box.incoming: # Unresolved cycle: keep the original Y.
+			box.depth = source.sort_y if source.has("cell") else source.spot.y + box.height * HEIGHT_SORT_RATIO
+		if not source.has("cell"):
+			_place_at_depth(source, box.height, box.depth)
+		elif box.depth != source.sort_y:
+			# Only a displaced atlas tile needs its own sort origin.
+			if not source.has("wall"):
+				source.layer.erase_cell(source.cell)
+				source.wall = _quarter_box_sprite(source.texture, source.cell, source.rect.position, source.region, 0)
+			source.wall.offset.y += source.sort_y - box.depth
+			source.wall.position.y = box.depth
+			source.sort_y = box.depth
+		# Bound any correction by the largest distance from a side tip to
+		# its sort origin. More distant origins cannot constrain this foot.
+		var tip := absf(box.slope) * (box.right - box.left) / 2.0
+		reach = maxf(reach, absf(box.depth - box.center.y) + tip)
+	for box in boxes:
+		for row in range(floori((box.depth - reach - DEPTH_GAP) / tile_size), floori((box.depth + reach + DEPTH_GAP) / tile_size) + 1):
+			for column in range(floori(box.left * 2 / tile_size) - 1, floori(box.right * 2 / tile_size) + 2):
+				var key := Vector2i(column, row)
+				if not _depth_grid.has(key):
+					_depth_grid[key] = []
+				_depth_grid[key].append(box)
+
+# The segment between the side tips divides the front and rear edges.
+func _actor_sort(actor: Node2D) -> float:
+	var foot := actor.position
+	var depth := foot.y + (height_at(foot) * HEIGHT_SORT_RATIO if _lifted.has(actor) else 0.0)
+	if _depth_grid.is_empty() or actor.z_index != 0:
+		return depth
+	var low := -INF
+	var high := INF
+	var key := Vector2i(floori(foot.x * 2 / tile_size), floori(foot.y / tile_size))
+	for box: DepthBox in _depth_grid.get(key, []):
+		var beyond := maxf(box.left - foot.x, foot.x - box.right)
+		if beyond > tile_size / 2.0 or foot == box.center:
+			continue
+		var column := clampf(foot.x, box.left, box.right)
+		var line := box.center.y + (column - box.center.x) * box.slope
+		if beyond > 0 and absf(foot.y - line) < beyond / 2.0 - 0.000001:
+			continue
+		if foot.y >= line:
+			low = maxf(low, box.depth + DEPTH_GAP / 2)
+		else:
+			high = minf(high, box.depth - DEPTH_GAP / 2)
+	# Preserve the order of two feet pressed against the same boundary.
+	var bound := maxf(low, minf(high, depth))
+	var delta := depth - bound
+	return bound + DEPTH_GAP / 2 * delta / (tile_size + absf(delta))
+
+# A root sprite has no separate picture to lift. Group its entire canvas
+# branch at the sort Y and cancel that translation before drawing the actor.
+# Its scene parent, foot, physics and all child transforms stay unchanged.
+func _sort_canvas(actor: Node2D) -> void:
+	var depth := _actor_sort(actor)
+	if depth == actor.position.y:
+		_release_canvas(actor)
 		return
-	var sort := height * HEIGHT_SORT_RATIO
-	sprite.position.y += sort
-	var shift := (height + sort) / sprite.scale.y
-	sprite.offset.y -= shift
+	if not _sort_items.has(actor):
+		var pivot := RenderingServer.canvas_item_create()
+		var undo := RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(pivot, get_canvas_item())
+		RenderingServer.canvas_item_set_parent(undo, pivot)
+		RenderingServer.canvas_item_set_parent(actor.get_canvas_item(), undo)
+		_sort_items[actor] = [pivot, undo]
+	var items: Array = _sort_items[actor]
+	RenderingServer.canvas_item_set_draw_index(items[0], actor.get_index())
+	RenderingServer.canvas_item_set_transform(items[0], Transform2D(0, Vector2(0, depth)))
+	RenderingServer.canvas_item_set_transform(items[1], Transform2D(0, Vector2(0, -depth)))
+
+func _release_canvas(actor: Node, leaving := false) -> void:
+	if not _sort_items.has(actor):
+		return
+	if not leaving:
+		RenderingServer.canvas_item_set_parent(actor.get_canvas_item(), get_canvas_item())
+	var items: Array = _sort_items[actor]
+	RenderingServer.free_rid(items[1])
+	RenderingServer.free_rid(items[0])
+	_sort_items.erase(actor)
+
+# Move only the sort origin. Recompute from the original anchor to avoid drift.
+func _place_at_depth(placed: Dictionary, height: float, depth: float) -> void:
+	var sprite: Sprite2D = placed.sprite
+	if height <= 0.0 and sprite.position.y == depth:
+		return
+	sprite.position.y = depth
+	var shift: float = (height + depth - placed.spot.y) / sprite.scale.y
+	sprite.offset.y = placed.offset.y - shift
 	var raise := sprite.get_node_or_null("Raise") as Node2D
 	if raise != null:
-		raise.position.y -= shift
+		raise.position.y = -shift
 
 ## Raised floors and stairs as one y-sorted piece per cell (design.md 7-4, 7-6).
 func _game_palette() -> PackedColorArray:

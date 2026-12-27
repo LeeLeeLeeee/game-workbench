@@ -535,13 +535,74 @@ export function roomWallAddonMissing(installed: ReturnType<typeof wallAddonNeeds
 /** In a side room the hero is drawn over the enemies, or a big one would hide them (room_preview.gd, map_geometry.py). */
 const HERO_ORDER = Number.MAX_SAFE_INTEGER
 
+/** Fixed footprints first. A pair separated on both axes in opposite directions
+ * has no common projected column. Leave its order to Y unless a chain forces it.
+ * Keep in sync with map.gd's _order_depth. */
+function quarterDepth(map: RoomPlacement, props: RoomSnapshot['props'], placed: ReturnType<typeof sprite>[]) {
+  const unit = map.tileSize / 4, gap = 1 / 16
+  const fixed = placed.filter(s => s.kind === 'prop' || s.kind === 'wall').map(s => {
+    const prop = s.kind === 'prop' ? map.props[s.index] : null
+    const x = prop?.x ?? s.index % map.size[0], y = prop?.y ?? Math.floor(s.index / map.size[0])
+    const [w, h] = prop ? props[prop.name].footprint : [1, 1]
+    const left = (x - y - h + map.size[1]) * unit * 2, right = left + (w + h) * unit * 2
+    const cy = (x + y + (w + h) / 2) * unit
+    const lift = s.sortY - s.at[1]
+    // The top band of the foremost supporting tile must precede its occupant.
+    const floor = lift > 0 && map.version === 3 ? (x + y + w + h - 1) * unit + lift - map.heightStep / 2 + gap : -Infinity
+    const depth = Math.max(floor, s.sortY)
+    return { x, y, w, h, left, right, cy, depth, s, incoming: 0, next: [] as number[] }
+  }).sort((a, b) => a.left - b.left)
+  for (let i = 0; i < fixed.length; i++) {
+    const a = fixed[i]
+    for (let j = i + 1; j < fixed.length && fixed[j].left <= a.right; j++) {
+      const b = fixed[j]
+      if (a.x + a.w === b.x && b.y + b.h === a.y) continue
+      if (a.x + a.w <= b.x || a.y + a.h <= b.y) { a.next.push(j); b.incoming++ }
+      else if (b.x + b.w <= a.x || b.y + b.h <= a.y) { b.next.push(i); a.incoming++ }
+    }
+  }
+  const ready = fixed.filter(a => !a.incoming)
+  for (const a of ready) {
+    a.s.sortY = a.depth
+    for (const index of a.next) {
+      const b = fixed[index]
+      b.depth = Math.max(b.depth, a.depth + gap)
+      if (--b.incoming === 0) ready.push(b)
+    }
+  }
+  // Cycles keep the original Y. Feet never participate in the fixed graph.
+  for (const foot of placed) {
+    if (foot.layer || !['actor', 'item', 'effect'].includes(foot.kind)) continue
+    const [x, y] = foot.at
+    let low = -Infinity, high = Infinity
+    for (const b of fixed) {
+      // Include the overhang of a one-cell sprite. Past either tip, the
+      // strip between the extended edges is beside the object, not behind it.
+      const beyond = Math.max(b.left - x, x - b.right)
+      if (beyond > unit * 2) continue
+      if (y === b.cy && x === (b.left + b.right) / 2) continue
+      const column = Math.max(b.left, Math.min(b.right, x))
+      const line = b.cy + (column - (b.left + b.right) / 2) * (b.w - b.h) / (2 * (b.w + b.h))
+      if (beyond > 0 && Math.abs(y - line) < beyond / 2 - 1e-6) continue
+      if (y >= line) low = Math.max(low, b.s.sortY + gap / 2)
+      else high = Math.min(high, b.s.sortY - gap / 2)
+    }
+    // Preserve the order of two feet pressed against the same boundary.
+    const bound = Math.max(low, Math.min(high, foot.sortY))
+    const delta = foot.sortY - bound
+    foot.sortY = bound + gap / 2 * delta / (map.tileSize + Math.abs(delta))
+  }
+}
+
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   preview?: RoomExitPreview, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {},
   effects: RoomSnapshot['effects'] = {}) {
   const side = map.view === 'side'
   const height = map.version === 3 ? heightGrid(map) : null
-  const placed = [...walls, ...map.props.flatMap((entry, index) => {
+  const orderDepth = map.view === 'quarter' && map.version >= 2 && map.props.length > 0
+  const fixedWalls = orderDepth ? walls.map(wall => ({ ...wall })) : walls
+  const placed = [...fixedWalls, ...map.props.flatMap((entry, index) => {
     const placedProp = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
     if (!placedProp) return []
     const prop = entry.facing === 'left' ? mirroredProp(placedProp) : placedProp
@@ -599,6 +660,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const floorFrame = exit.frame && Object.hasOwn(props, exit.frame) && props[exit.frame].exitLayer === 'floor'
     placed.push({ ...sprite(prop, frameAt, prop.anchor, 1, Infinity, floorFrame || side ? -1 : 0, 'exit', index), sortY: at[1] })
   })
+  if (orderDepth) quarterDepth(map, props, placed)
   return placed.sort((a, b) => a.layer - b.layer || (side ? 0 : a.sortY - b.sortY) || a.order - b.order)
 }
 

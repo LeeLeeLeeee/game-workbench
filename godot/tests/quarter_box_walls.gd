@@ -257,6 +257,8 @@ func check_review_rooms() -> void:
 	viewport.add_child(room)
 	var options := {"asset_root": "res://review-assets", "outside_floor": false}
 	var data := review_map()
+	# Same depth as the wall, with the original patch of green over the silhouette.
+	data.props = [{"name": "fore_prop", "x": 3, "y": 1, "offset": [-16, -8]}]
 	check(room.open_data("res://", data, options), "Equal-Y review room opens")
 	var actor := Sprite2D.new()
 	actor.texture = ImageTexture.create_from_image(Image.load_from_file("res://review-actor.png"))
@@ -285,6 +287,44 @@ func check_review_rooms() -> void:
 			and enabled.get_pixelv(prop_pixel) == Color8(16, 198, 62), "Same-Y foreground prop keeps its colour")
 		var wall_pixel := Vector2i(actor.position + room.position) + Vector2i(3, -10)
 		check(enabled.get_pixelv(wall_pixel) != disabled.get_pixelv(wall_pixel), "Same-Y wall draws silhouette away from the prop")
+	data.props = review_map().props
+	data["pass"][1] = "..#.."
+	check(room.open_data("res://", data, options), "Blocked prop beside a wall")
+	prop = room.get_node("Prop0")
+	var center := room.cell_center(Vector2i(2, 1))
+	check(prop.position + prop.offset == center + Vector2(0, 8) - Vector2(20, 24), "Prop stays anchored at bottom")
+	for point in [Vector2.UP * 8, Vector2.DOWN * 8, Vector2.LEFT * 16, Vector2.RIGHT * 16,
+			Vector2(-8, -4), Vector2(8, -4), Vector2(-8, 4), Vector2(8, 4)]:
+		actor.position = center + point
+		await process_frame
+		check((room._actor_sort(actor) > prop.position.y) == (point.y >= 0), "Blocked prop edge or tip %s" % point)
+	data["pass"][1] = ".###."
+	data.props = [{"name": "long_prop", "x": 1, "y": 1}]
+	check(room.open_data("res://", data, options), "Long prop opens")
+	prop = room.get_node("Prop0")
+	for point in [Vector2(68, 26), Vector2(124, 38), Vector2(68, 26)]:
+		actor.position = point
+		await process_frame
+		check((room._actor_sort(actor) > prop.position.y) == (point.x < 96), "Long prop edge %s" % point)
+		check(prop.position + prop.offset == Vector2(64, 24), "Sort changes keep long picture still")
+	var rear := add_actor(room, Vector2i.ZERO)
+	rear.position = Vector2(124, 38)
+	var fixed := prop.position
+	for point in [Vector2(68, 26), Vector2(96, 48), Vector2(68, 26)]:
+		actor.position = point
+		room._process(0)
+		check(room._actor_sort(actor) > fixed.y and room._actor_sort(rear) < fixed.y and prop.position == fixed,
+			"Two people stay on opposite sides of a stationary long prop")
+		check(actor.position == point and rear.position == Vector2(124, 38), "Actor feet stay put")
+	rear.free()
+	var against := review_map()
+	against.props = [{"name": "long_prop", "x": 0, "y": 3}, {"name": "fore_prop", "x": 1, "y": 2, "pass": "walk"}]
+	against["pass"][3] = "###.."
+	check(room.open_data("res://", against, options), "Long prop against a wall and walkable prop")
+	prop = room.get_node("Prop0")
+	check(prop.position.y > room._wall_pieces[0].sort_y and prop.position.y > room.get_node("Prop1").position.y,
+		"The 3×1 starts at row 3, in front of both neighbours on row 2")
+	data["pass"][1] = "....."
 	actor.queue_free()
 
 	data.merge({"version": 3, "heightStep": 16, "heightFaces": "cliff",
@@ -292,6 +332,14 @@ func check_review_rooms() -> void:
 		"stairs": [{"cell": [1, 1], "up": "N"}],
 		"wallShades": [{"at": [1, 0], "set": "stone_box", "piece": 0},
 			{"at": [1, 1], "set": "stone_box", "piece": 1}, {"at": [3, 3], "set": "stone_box", "piece": 2}]}, true)
+	var raised := data.duplicate(true)
+	raised["pass"][0] = ".#..."
+	raised.props = [{"name": "lamp_prop", "x": 1, "y": 0}]
+	check(room.open_data("res://", raised, options), "Prop on a raised tile")
+	prop = room.get_node("Prop0")
+	check(prop.position.y > room.get_node("Height1_0").position.y, "The tile cannot cover its prop")
+	check(room._lights.size() == 1 and room._lights[0].position == prop.position + prop.offset + Vector2(5, 3),
+		"The light stays attached to the raised picture")
 	check(room.open_data("res://", data, options) and room.problems.is_empty(), "Raised shade review room opens")
 	check(shade_sprites(room).is_empty(), "Legacy shade entries have no sprites")
 	# Opening a map with old shadow fields must produce the same raised floor pixels.

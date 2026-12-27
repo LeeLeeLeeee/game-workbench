@@ -141,6 +141,10 @@ try {
   png('review-actor.png', 24, 36, () => [180, 180, 180, 255])
   json(`${review}/fore_prop/prop.json`, { anchor: [20, 24], footprint: [1, 1] })
   png(`${review}/fore_prop/fore_prop.png`, 14, 10, () => [16, 198, 62, 255])
+  json(`${review}/lamp_prop/prop.json`, { anchor: [20, 24], footprint: [1, 1], light: { at: [5, 3], radius: 8, color: '#ffffff' } })
+  png(`${review}/lamp_prop/lamp_prop.png`, 14, 10, () => [16, 198, 62, 255])
+  json(`${review}/long_prop/prop.json`, { anchor: [32, 24], footprint: [3, 1] })
+  png(`${review}/long_prop/long_prop.png`, 64, 24, () => [16, 198, 62, 255])
   json(`${review}/cliff/wall.json`, { low: { height: 16, file: 'low.png' }, pieces: [{ mask: 65, atlas: [0, 0] }] })
   png(`${review}/cliff/low.png`, 32, 32, () => [70, 73, 89, 255])
   // Leave room to pan at both zoom levels.
