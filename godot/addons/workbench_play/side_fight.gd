@@ -28,6 +28,7 @@ const PLAYER_HP := 999999 # combat.gd never sees the hero die: player_life.gd (r
 const PATROL_TILES := 2.0 # How far an enemy walks from its spot either way.
 const SAME_HEIGHT_TILES := 1.5 # How far above or below still counts as the same floor.
 const APART_TILES := 0.75 # Enemies nearer to each other than this make room.
+const MAX_APART_TILES := 1.5 # A wide picture must still let the next enemy follow through a corridor.
 const APART_SPEED := 160.0 # px/s at which one standing right on another gives way; less the farther apart they are.
 const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
 const ROUSED := 8.0 # s a hit keeps an enemy after a hero out of its sight: half a 640 px screen at the usual speed.
@@ -1258,11 +1259,21 @@ func _clear_shot(enemy: Dictionary, play: Node2D) -> bool:
 func _shot_way(to_hero: Vector2) -> Vector2:
 	return Vector2(to_hero.x, 0.0)
 
+## The resting picture keeps the gap steady through attacks and changes of direction.
+func _apart_width(enemy: Dictionary) -> float:
+	var minimum: float = APART_TILES * room.tile_size
+	if room.view == "side":
+		return minimum
+	var width := _painted_bounds(enemy).size.x * float(enemy.mark.get("scale", 1.0))
+	return clampf(width, minimum, MAX_APART_TILES * room.tile_size)
+
 ## Of two enemies too near each other, the one farther from the hero gives way, so the first keeps its place and the
 ## others line up behind it. One in a swing or held by a hit stays. Every push is found before anyone moves: else both
 ## of two at the same distance would count themselves as the first.
 func _keep_apart(delta: float) -> void:
-	var limit: float = APART_TILES * room.tile_size
+	if enemies.size() < 2:
+		return
+	var widths := enemies.map(_apart_width)
 	var from_hero: Array = enemies.map(func(enemy: Dictionary) -> Vector2: return _flat(enemy.node.position - player.node.position))
 	var pushes: Array[Vector2] = []
 	for i in enemies.size():
@@ -1270,6 +1281,7 @@ func _keep_apart(delta: float) -> void:
 		for j in enemies.size():
 			var away: Vector2 = from_hero[i] - from_hero[j]
 			var gap := away.length()
+			var limit: float = (widths[i] + widths[j]) * 0.5
 			if i == j or gap >= limit or not _same_floor(enemies[i], enemies[j]):
 				continue
 			var behind: float = from_hero[i].length() - from_hero[j].length()
@@ -1758,11 +1770,17 @@ func _body_height(enemy: Dictionary) -> float:
 	var hurt := _hurt_height(enemy) if room.view == "side" else 0.0
 	return hurt if hurt > 0.0 else painted
 
-func _painted_height(enemy: Dictionary) -> float:
+func _painted_bounds(enemy: Dictionary) -> Rect2i:
+	if enemy.has("painted_bounds"):
+		return enemy.painted_bounds
 	var image: Image = enemy.base.texture.get_image() if enemy.has("base") else null
 	if image == null or image.is_empty() or image.is_compressed() and image.decompress() != OK:
-		return enemy.height
-	var used := image.get_region(Rect2i(enemy.base.rect)).get_used_rect()
+		return Rect2i()
+	enemy.painted_bounds = image.get_region(Rect2i(enemy.base.rect)).get_used_rect()
+	return enemy.painted_bounds
+
+func _painted_height(enemy: Dictionary) -> float:
+	var used := _painted_bounds(enemy)
 	return (enemy.anchor.y - used.position.y) * float(enemy.mark.get("scale", 1.0)) if used.has_area() else enemy.height
 
 ## The top of the boxes the standing enemy can be hit in, 0 without any. They are saved at the character's own game scale.

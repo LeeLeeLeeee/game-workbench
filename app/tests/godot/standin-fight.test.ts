@@ -69,7 +69,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
   const lunges = [room(STANDIN_HERO, STANDIN_ENEMY, true), room(STANDIN_HERO, 'foe', true)]
   // Raised floors draw at 0, over a warning at -1.
   if (view === 'quarter') lunges.push(room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'raised'))
-  const pair = view === 'side' ? '' : room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'pair')
+  const pair = view === 'side' ? '' : room(STANDIN_HERO, 'foe', true, [], 'pair')
   const cliff = view === 'quarter' ? room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'cliff') : ''
   const stairs = view === 'quarter' ? room(STANDIN_HERO, STANDIN_ENEMY, true, [], 'stairs') : ''
   // A wall between them: only a room seen from above has a way round it.
@@ -145,7 +145,7 @@ func run() -> void:
 				if one.node.position.distance_to(scene.player.position) < 1 and two.node.position.distance_to(scene.player.position) < 1:
 					landed = true
 			var gap = fight._flat(one.node.position - two.node.position).length()
-			print("PAIR:", JSON.stringify([fixed, landed, gap > 10, fight.enemy_casts]))
+			print("PAIR:", JSON.stringify([fixed, landed, gap > 18, fight.enemy_casts]))
 		else:
 			if trial[1]:
 				one.node.position = scene.player.position
