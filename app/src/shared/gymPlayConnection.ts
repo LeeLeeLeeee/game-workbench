@@ -25,6 +25,7 @@ export interface PlayAddonState {
   wallApis: ReturnType<typeof wallAddonNeeds>
   /** side_fight.gd hurts the hero that touches an enemy set to it. */
   touch: boolean
+  nearMiss: boolean
   trail: boolean
   walk: boolean
   trailViews: boolean

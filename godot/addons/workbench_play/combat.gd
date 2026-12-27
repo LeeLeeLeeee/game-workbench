@@ -1,5 +1,6 @@
 extends RefCounted
 # The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
+const NEAR_MISS_API := 1 # Tests near misses against the player hurt shape.
 ## A cast's first shot has the cast's own number; the others are this much apart, so no two share one.
 const SHOT_IDS := 1000000
 const Status = preload("status.gd")
