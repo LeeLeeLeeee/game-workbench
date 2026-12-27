@@ -59,8 +59,11 @@ var _changing := false
 func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> void:
 	if InputMap.has_action(&"interact") and not InputMap.action_get_events(&"interact").is_empty():
 		door_action = &"interact"
-		var binding := InputMap.action_get_events(door_action)[0]
-		_door_key = binding.as_text_physical_keycode() if binding is InputEventKey and binding.physical_keycode else binding.as_text()
+		var bindings := InputMap.action_get_events(door_action)
+		var keys := bindings.filter(func(event: InputEvent) -> bool: return event is InputEventKey)
+		var binding: InputEvent = bindings[0] if keys.is_empty() else keys[0]
+		# A pad button's text goes on with every maker's name for it.
+		_door_key = binding.as_text_physical_keycode() if binding is InputEventKey and binding.physical_keycode else binding.as_text().get_slice(" (", 0)
 	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
 	if arrival.get("path") == path:
 		_key_run = arrival.get(KEY_RUN, _key_run)
@@ -370,7 +373,10 @@ func _nearby_key_door(at: Vector2) -> String:
 			nearest = id
 	return nearest
 
-## The same use press goes to a nearby key door first, even when the player is out of keys.
+func has_key() -> bool:
+	return _key_run.count > 0
+
+## Opens a nearby key door, or says it needs a key when the player is out of them.
 func try_key_door() -> bool:
 	var mover := _player()
 	if _hero_down() or not is_instance_valid(mover):

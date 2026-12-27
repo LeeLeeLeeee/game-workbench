@@ -537,15 +537,18 @@ func _physics_process(delta: float) -> void:
 	_show_up_mark()
 
 func _use(player: Node2D, at: Vector2, used: bool, door_used: bool) -> void:
-	if not (used or door_used) or _links == null:
+	if _links == null:
 		return
-	var closed := _links.closed_count()
-	if door_used and _links.try_key_door():
-		if _links.closed_count() < closed:
-			used_at = Engine.get_physics_frames()
+	if door_used and _links.has_key() and _links.try_key_door():
+		used_at = Engine.get_physics_frames()
 		return
-	if not used:
-		return
+	if used:
+		_use_object(player, at)
+	# Out of keys: a chest or switch beside the door goes first, as it can hold the key.
+	if door_used and used_at != Engine.get_physics_frames():
+		_links.try_key_door()
+
+func _use_object(player: Node2D, at: Vector2) -> void:
 	var rect := _player_rect(player)
 	var reach := float(_room.tile_size) / 2.0
 	for entry: Dictionary in _switches.duplicate():

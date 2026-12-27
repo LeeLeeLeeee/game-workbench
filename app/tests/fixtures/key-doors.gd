@@ -66,6 +66,9 @@ func _run() -> void:
 	await _press(true, KEY_UP)
 	await _go(Vector2(72, 45))
 	await _press(true)
+	assert(_room().pass_at(Vector2i(5, 3)) == "walk", "Out of keys, the switch beside the door goes first")
+	await _press(false)
+	await _press(true)
 	var notice := current_scene.get("links").get("_key_notice") as Label
 	assert(notice != null, "Z needs to reach the key door while Up is held")
 	assert(notice.text == "열쇠 필요" and notice.position.y < _room().exit_spot("gate").y)
@@ -82,7 +85,6 @@ func _run() -> void:
 	camera.position = camera_start
 	camera.force_update_scroll()
 	assert(_room().pass_at(Vector2i(5, 2)) == "block")
-	assert(_room().pass_at(Vector2i(5, 3)) == "block")
 	await _press(false, KEY_UP)
 	await _press(false)
 	await _go(Vector2(24, 24))
@@ -94,7 +96,6 @@ func _run() -> void:
 	_key(KEY_Z, true)
 	await _frames()
 	assert(_keys() == 1 and _room().pass_at(Vector2i(5, 2)) == "walk" and _shade("gate") == 255)
-	assert(_room().pass_at(Vector2i(5, 3)) == "block")
 	await _press(false, KEY_UP)
 	await _go(Vector2(40, 24))
 	assert(_keys() == 1 and _room().pass_at(Vector2i(2, 0)) == "block")
@@ -162,6 +163,33 @@ func _run() -> void:
 	print("KEY_DOORS_OK")
 	quit()
 
+## Out of keys, the chest holding the key opens before the door says it needs one.
+func _chest_beside_door() -> void:
+	change_scene_to_file("res://generated/rooms/chest/published.tscn")
+	await scene_changed
+	await _frames()
+	await _go(_room().cell_center(Vector2i(4, 2)))
+	await _press(true)
+	await _press(false)
+	assert(current_scene.get("objects")._changing[0].done, "The chest beside the door opens")
+	assert(_shade("gate") == 0 and current_scene.get("links").get("_key_notice") == null)
+	var pad := InputEventJoypadButton.new()
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_E
+	InputMap.add_action(&"interact")
+	InputMap.action_add_event(&"interact", pad)
+	InputMap.action_add_event(&"interact", key)
+	change_scene_to_file("res://generated/rooms/chest/published.tscn")
+	await scene_changed
+	await _frames()
+	current_scene.get("links").take_key("red")
+	await _go(_room().cell_center(Vector2i(4, 2)))
+	assert(current_scene.get("exit_label").text == "E로 열기 · 「gate」 문", "A key is named before a pad button")
+	await _press(true, KEY_E)
+	await _press(false, KEY_E)
+	assert(_keys() == 0 and _shade("gate") == 255, "With a key the door goes first")
+	InputMap.erase_action(&"interact")
+
 func _approach() -> void:
 	change_scene_to_file("res://generated/rooms/approach-side/published.tscn")
 	await scene_changed
@@ -178,6 +206,7 @@ func _approach() -> void:
 	await _press(true)
 	await _press(false)
 	assert(_keys() == 0 and _shade("gate") == 255, "Open from the right")
+	await _chest_beside_door()
 	var event := InputEventKey.new()
 	event.physical_keycode = KEY_X
 	InputMap.add_action(&"interact")
