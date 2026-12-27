@@ -162,16 +162,54 @@ function RoomItemUse({ map, room, indexes, disabled, change }: {
   </>
 }
 
-/** Several items picked together with Shift. */
-export function RoomItemGroupFields({ map, room, indexes, disabled, change, remove }: {
-  map: RoomPlacement; room: RoomSnapshot; indexes: readonly number[]; disabled: boolean; change: (next: RoomPlacement) => void; remove: () => void
+function RoomNudge({ view, disabled, nudge }: {
+  view: CameraView; disabled: boolean; nudge: (dx: number, dy: number) => void
 }) {
-  const names = [...new Set(indexes.flatMap((index) => map.items?.[index]?.asset ?? []))]
-  return <div className="room-popup-row">
-    <strong className="room-picked-name">{names.length === 1 ? roomAssetName(room, { kind: 'item', name: names[0] }) : '아이템'} {indexes.length}개</strong>
-    <RoomItemUse map={map} room={room} indexes={indexes} disabled={disabled} change={change} />
-    <Button disabled={disabled} onClick={remove}>모두 빼기</Button>
-  </div>
+  return <span className="room-nudge" role="group" aria-label="한 칸 옮기기">
+    {steps[view === 'quarter' ? 'quarter' : 'flat'].map(([arrow, label, dx, dy]) =>
+      <button key={label} type="button" aria-label={label} title={label} disabled={disabled} onClick={() => nudge(dx, dy)}>{arrow}</button>)}
+  </span>
+}
+
+export function RoomItemGroupFields({ map, room, group, disabled, change, remove, nudge }: {
+  map: RoomPlacement; room: RoomSnapshot; group: RoomItem[]; disabled: boolean; change: (next: RoomPlacement) => void
+  remove: () => void; nudge: (dx: number, dy: number) => void
+}) {
+  const indexes = group.flatMap(({ kind, index }) => kind === 'item' ? [index] : [])
+  const props = new Set(group.flatMap(({ kind, index }) => kind === 'prop' ? [index] : []))
+  const names = new Set(group.map(({ kind, index }) => kind === 'prop' ? map.props[index].name : map.items![index].asset))
+  const kind = props.size ? 'prop' : 'item'
+  const label = props.size && indexes.length ? `소품 ${props.size}개 · 아이템 ${indexes.length}개`
+    : `${names.size === 1 ? roomAssetName(room, { kind, name: [...names][0] }) : props.size ? '소품' : '아이템'} ${group.length}개`
+  const setProps = (patch: Pick<RoomPlacement['props'][number], 'noFootShadow' | 'facing'>) =>
+    change({ ...map, props: map.props.map((p, i) => props.has(i) ? { ...p, ...patch } : p) })
+  const selected = [...props].map(i => map.props[i])
+  const left = selected.filter(p => p.facing === 'left').length
+  const shadows = selected.filter(p => !p.noFootShadow).length
+  return <>
+    <div className="room-popup-row">
+      <strong className="room-picked-name">{label}</strong>
+      <RoomNudge view={map.view} disabled={disabled} nudge={nudge} />
+      <Button disabled={disabled} onClick={remove}>모두 빼기</Button>
+    </div>
+    {!props.size && <div className="room-popup-row">
+      <RoomItemUse map={map} room={room} indexes={indexes} disabled={disabled} change={change} />
+    </div>}
+    {!indexes.length && <div className="room-popup-row">
+      <span>보는 쪽{left > 0 && left < props.size && ' 섞임'}</span>
+      <span className="room-seg" role="group" aria-label="보는 쪽">
+        <button type="button" disabled={disabled} aria-pressed={left === props.size} onClick={() => setProps({ facing: 'left' })}>왼쪽</button>
+        <button type="button" disabled={disabled} aria-pressed={!left} onClick={() => setProps({ facing: undefined })}>오른쪽</button>
+      </span>
+      {map.footShadows && <>
+        <span>발밑 그림자{shadows > 0 && shadows < props.size && ' 섞임'}</span>
+        <span className="room-seg" role="group" aria-label="발밑 그림자">
+          <button type="button" disabled={disabled} aria-pressed={shadows === props.size} onClick={() => setProps({ noFootShadow: undefined })}>켬</button>
+          <button type="button" disabled={disabled} aria-pressed={!shadows} onClick={() => setProps({ noFootShadow: true })}>끔</button>
+        </span>
+      </>}
+    </div>}
+  </>
 }
 
 /** One step along the room's own axes: in a quarter view the arrows follow the diamond's edges. */
@@ -397,10 +435,7 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
         <dt>어디</dt>
         <dd className="room-picked-where">
           <strong>{cell ? `칸 (${cell.join(', ')})` : '방 밖'}</strong>
-          <span className="room-nudge" role="group" aria-label="한 칸 옮기기">
-            {steps[map.view === 'quarter' ? 'quarter' : 'flat'].map(([arrow, label, dx, dy]) =>
-              <button key={label} type="button" aria-label={label} title={label} disabled={disabled || !cell} onClick={() => nudge(dx, dy)}>{arrow}</button>)}
-          </span>
+          <RoomNudge view={map.view} disabled={disabled || !cell} nudge={nudge} />
         </dd>
         {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px · 세로 {offCentre[1]}px</dd></>}
         {actor && <>

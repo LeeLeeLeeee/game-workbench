@@ -57,7 +57,7 @@ import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
 import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
-import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
+import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
 import { ArrivalFields, ArrivalHero, effectPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
@@ -102,6 +102,7 @@ const noLights: readonly RoomLight[] = []
 type CellScope = 'cell' | 'terrain'
 type RoomTool = 'terrain' | 'pass' | 'place' | 'exit' | 'wall' | 'height' | 'picture' | 'goal'
 const roomOrigin: Point = [0, 0]
+const pickKey = ({ kind, index }: { kind: string; index: number }) => `${kind}:${index}`
 const sameItem = (a: RoomItem | null, b: RoomItem | null) => a?.kind === b?.kind && a?.index === b?.index
 
 function placementBox(sprite: ReturnType<typeof roomSprites>[number], layers?: ReadonlyMap<number, StageBox>): StageBox {
@@ -622,8 +623,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [wallSkipped, setWallSkipped] = useState<string[]>([])
   const [item, setItem] = useState<RoomItem | null>(null)
   const [hoverItem, setHoverItem] = useState<RoomItem | null>(null)
-  /** Two or more placed items picked together with Shift; `item` is empty then. */
-  const [group, setGroup] = useState<number[]>([])
+  /** Two or more props or items picked together with Shift; `item` is empty then. */
+  const [group, setGroup] = useState<RoomItem[]>([])
+  const groupKeys = useMemo(() => new Set(group.map(pickKey)), [group])
   /** A box pulled with Shift over the items to pick, in board pixels. */
   const [marquee, setMarquee] = useState<{ pointer: number; from: Point; to: Point } | null>(null)
   /** What is chosen of a goal that cannot be saved yet: it needs an item and a place. */
@@ -699,7 +701,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : addon[0] !== null && !addon[0][feature === 'pictures' ? 'roomPictures' : feature]
   const needsPropLayerAddon = missingLoaderFeature('propLayers') && map.props.some(prop => initial.props[prop.name]?.animated)
   const draggingItem = useRef<{
-    pointer: number; item: RoomItem; start: Point; offset: Point; previousItem: RoomItem | null; previousCell: Point | null
+    pointer: number; item: RoomItem; group?: RoomItem[]; start: Point; offset: Point; previousItem: RoomItem | null; previousCell: Point | null
   } | null>(null)
   const stagePointer = useRef<{ clientX: number; clientY: number; canvas: HTMLCanvasElement } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
@@ -1630,10 +1632,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       }
       if (!hit) startPanning(event, () => selectAt(null, cell ?? null))
       else {
-        selectAt(hit, cell ?? null)
+        const together = groupKeys.has(pickKey(hit))
+        if (!together) selectAt(hit, cell ?? null)
         const sprite = sprites.find((entry) => entry.kind === hit.kind && entry.index === hit.index)!
         draggingItem.current = {
-          pointer: event.pointerId, item: hit, start: at,
+          pointer: event.pointerId, item: hit, group: together ? group : undefined, start: at,
           offset: [sprite.screenAt[0] - at[0], sprite.screenAt[1] - at[1]], previousItem: item, previousCell: selectedCell
         }
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -1808,7 +1811,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setTarget(null)
       const at = mapPoint(event)
       const movedEnough = Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) * zoom >= 3
-      const pickup = movedEnough && drag.item.kind === 'item' ? latest.current.items?.[drag.item.index] : undefined
+      if (!movedEnough && drag.group) selectAt(drag.item, null)
+      const pickup = movedEnough && !drag.group && drag.item.kind === 'item' ? latest.current.items?.[drag.item.index] : undefined
       const holder = pickup ? holderAt(at) : null
       if (pickup && holder !== null && putInHolder(holder, pickup, drag.item.index)) return
       const comer = movedEnough && drag.item.kind === 'actor' ? latest.current.actors[drag.item.index] : undefined
@@ -1872,30 +1876,31 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (next === 'pass' && !passToggled.current) setLayers((current) =>
       current.pass.visible ? current : { ...current, pass: { ...current.pass, visible: true } })
   }
-  /** Shift adds an item to those picked, or takes it out. */
+  const picked = group.length ? group : item?.kind === 'item' || item?.kind === 'prop' ? [item] : []
   function togglePicked(hit: RoomItem) {
-    if (hit.kind !== 'item') {
-      setNotice('함께 고르기는 아이템만 됩니다')
+    if (hit.kind !== 'item' && hit.kind !== 'prop') {
+      setNotice('소품과 아이템만 함께 고를 수 있습니다')
       return
     }
-    const picked = group.length ? group : item?.kind === 'item' ? [item.index] : []
-    pickItems(picked.includes(hit.index) ? picked.filter((index) => index !== hit.index) : [...picked, hit.index])
+    const rest = picked.filter(entry => !sameItem(entry, hit))
+    pickItems(rest.length < picked.length ? rest : [...picked, hit])
   }
-  function pickItems(indexes: number[]) {
+  function pickItems(entries: RoomItem[]) {
     setSelectedCell(null)
-    setItem(indexes.length === 1 ? { kind: 'item', index: indexes[0] } : null)
-    setGroup(indexes.length > 1 ? indexes : [])
+    setItem(entries.length === 1 ? entries[0] : null)
+    setGroup(entries.length > 1 ? entries : [])
   }
   function pickInBox(from: Point, to: Point) {
     const [left, top, right, bottom] = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1])]
-    if (!layerOpacity('item')) return
     const touched = sprites.flatMap(({ kind, index, x, y, width, height }) =>
-      kind === 'item' && x < right && x + width > left && y < bottom && y + height > top ? [index] : [])
-    const picked = group.length ? group : item?.kind === 'item' ? [item.index] : []
-    if (touched.length) pickItems([...new Set([...picked, ...touched])])
+      (kind === 'item' || kind === 'prop') && layerOpacity(kind) && x < right && x + width > left && y < bottom && y + height > top
+        ? [{ kind, index }] : [])
+    if (touched.length) pickItems([...new Map([...picked, ...touched].map(entry => [pickKey(entry), entry])).values()])
   }
   function removeGroup() {
-    if (updatePlacement({ ...map, items: map.items?.filter((_, index) => !group.includes(index)) })) {
+    const next = group.some(entry => entry.kind === 'prop') ? pinPropOrders(map) : map
+    if (updatePlacement({ ...next, props: next.props.filter((_, index) => !groupKeys.has(`prop:${index}`)),
+      items: map.items?.filter((_, index) => !groupKeys.has(`item:${index}`)) })) {
       setGroup([])
       setHoverItem(null)
     }
@@ -2229,7 +2234,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const transient = useMemo(() => tileDetail.preview || withDoor || (ghost?.next ?? (drag && moving && target ? dragged(map, target, drag, dragView) : map)),
     [tileDetail.preview, withDoor, ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
-  const heldOver = target && (asset?.kind === 'item' || draggedItem?.kind === 'item') ? holderAt(target) : null
+  const heldOver = target && (asset?.kind === 'item' || (!drag?.group && draggedItem?.kind === 'item')) ? holderAt(target) : null
   const comer = asset?.kind === 'actor' ? asset.name : draggedItem?.kind === 'actor' ? map.actors[draggedItem.index]?.asset : undefined
   const joining = target && comer ? spawnAt(target, comer, draggedItem?.index) : null
   const draggedProp = draggedItem?.kind === 'prop' ? transient.props[draggedItem.index] : undefined
@@ -2397,13 +2402,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return stageBox(x, y, width, height)
   }
   const itemBox = pickedSprite && placementStageBox(pickedSprite)
-  const groupBoxes = new Map(canInspectPlacement && group.length && layerOpacity('item') > 0
-    ? sprites.flatMap((sprite) => sprite.kind === 'item' && group.includes(sprite.index) ? [[sprite.index, placementStageBox(sprite)] as const] : []) : [])
+  const groupBoxes = canInspectPlacement && group.length ? displayed.flatMap(sprite =>
+    (sprite.kind === 'item' || sprite.kind === 'prop') && groupKeys.has(pickKey(sprite)) && layerOpacity(sprite.kind)
+      ? [placementStageBox(sprite)] : []) : []
   const groupAnchor = ((boxes: StageBox[]): StageBox | null => {
     if (!boxes.length) return null
     const x = Math.min(...boxes.map((box) => box.x)), y = Math.min(...boxes.map((box) => box.y))
     return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
-  })([...groupBoxes.values()])
+  })(groupBoxes)
   const hoverBox = hoverSprite && layerOpacity(hoverSprite.kind) > 0 && placementStageBox(hoverSprite)
   const hitPadding = useMemo(() => {
     const boxes = sprites.map((sprite) => placementBox(sprite, layeredBounds))
@@ -2672,6 +2678,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [itemDetail, setItemDetail] = useState(false)
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
   const terrainShortName = hoverTerrain !== null && hoverTerrain >= 0 && map.terrains[hoverTerrain].label !== undefined ? terrainName : terrainName.split(':')[0]
+  const sameName = picked[0]?.kind === 'prop' ? map.props[picked[0].index]?.name : undefined
+  const matchingProps = stagePanel === 'placed' && sameName && picked.every(p => p.kind === 'prop' && map.props[p.index]?.name === sameName)
+    ? map.props.flatMap((p, index) => p.name === sameName ? [{ kind: 'prop' as const, index }] : []) : []
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
   const gameDifference = registered && !published ? initial.legacyGameDifference : undefined
   const placementKind = asset?.kind ?? item?.kind
@@ -3489,10 +3498,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {...stageBox(pickedSprite.screenAt[0], pickedSprite.screenAt[1], 0, 0)} zoom={zoom} view={map.view} radius={selectedEffect.radius}
               disabled={locked} change={radius => updatePlacement({ ...map, effects: map.effects?.map((e, i) => i === item.index ? { ...selectedEffect, radius } : e) })} />}
             {canInspectPlacement && item && itemBox && visibleBox(itemBox) && <StageMark box={itemBox} selected />}
-            {canInspectPlacement && group.map((index) => {
-              const box = groupBoxes.get(index)
-              return box && visibleBox(box) && <StageMark key={`group:${index}`} box={box} selected />
-            })}
+            {groupBoxes.map((box, index) => visibleBox(box) && <StageMark key={`group:${index}`} box={box} selected />)}
             {tool === 'goal' && marksShown && !goalShow.showing && sprites.map((sprite) => {
               const counted = sprite.kind === 'item' && !!goal?.item && map.items?.[sprite.index]?.asset === goal.item && canGather(map.items[sprite.index])
               const moves = sprite.kind === 'prop' && sprite.index === goalProp
@@ -3599,8 +3605,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 </div>
               </RoomPopup>
             })()}
-            {groupAnchor && !edgePull && !marquee && <RoomPopup key="group" box={groupAnchor} bounds={stageView} label="함께 고른 것" onKeyDown={shortcuts}>
-              <RoomItemGroupFields map={map} room={initial} indexes={group} disabled={locked} change={updatePlacement} remove={removeGroup} />
+            {groupAnchor && !moving && !edgePull && !marquee && <RoomPopup key="group" box={groupAnchor} bounds={stageView} label="함께 고른 것" onKeyDown={shortcuts}>
+              <RoomItemGroupFields map={map} room={initial} group={group} disabled={locked} change={updatePlacement} remove={removeGroup}
+                nudge={(dx, dy) => updatePlacement(shiftGroup(map, group, [dx, dy]))} />
             </RoomPopup>}
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
@@ -3804,7 +3811,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }} />}
           <div className="room-corner">
             {stagePanel === 'placed' && <section className="room-card room-placed" aria-label="방에 놓은 것">
-          <h2>방에 놓은 것</h2>
+          <div className="room-picked-where">
+            <h2>방에 놓은 것</h2>
+            {canInspectPlacement && matchingProps.length > picked.length
+              ? <Button disabled={locked} onClick={() => pickItems(matchingProps)}>같은 소품 모두 고르기 · {matchingProps.length}개</Button>
+              : <span className="room-tool-hint">Shift로 여럿 고르기</span>}
+          </div>
           <div className="room-props" tabIndex={-1} onKeyDown={shortcuts}>
             {!hasAnyPlacement && <p>놓은 것 없음</p>}
             {allItems.map((entry) => {
@@ -3817,7 +3829,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const isKey = entry.kind === 'item' && map.items?.[entry.index]?.role === 'key'
               const isDecor = entry.kind === 'item' && map.items?.[entry.index]?.pickup === false
               const role = actor && actor.tag ? `${roomActorTagName(actor.tag)}${actorEndsGame(actor) ? ' · 게임 끝' : ''}` : light ? propLightSummary(light, map.tileSize) : isKey ? '열쇠' : isDecor ? '장식' : ''
-              return <button type="button" key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && (item?.kind === entry.kind && item.index === entry.index || entry.kind === 'item' && group.includes(entry.index))}
+              return <button type="button" key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && (item?.kind === entry.kind && item.index === entry.index || groupKeys.has(pickKey(entry)))}
                 aria-label={[name, role, position].filter(Boolean).join(' · ')} disabled={locked}
                 data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
                 onPointerEnter={() => { if (canInspectPlacement) setHoverItem(entry) }}

@@ -89,7 +89,7 @@ function arrivalAssets(): void {
   expect(bakeEffect(game, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
 }
 
-async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge' | 'full') {
+async function setup(arrival?: CameraView, variant?: 'props' | 'blocked' | 'edge' | 'full') {
   const view = arrival ?? 'side'
   root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
   game = join(root, 'game')
@@ -113,7 +113,7 @@ async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge' | 'full'
   const made = createBlankRoom(game, { view, tileSize: 16, size: [30, 14] }, 'right')
   if (!made.ok) throw new Error(made.message)
   name = made.room
-  if (arrival) arrivalAssets()
+  if (arrival || variant === 'props') arrivalAssets()
   const { revision, placement } = openRoom(game, name)
   const result = saveRoom(game, name, randomUUID(), revision, arrival ? writeMapOutput({
     ...placement, exits: [{ id: 'out', cell: [variant === 'edge' ? 0 : 22, 11], end: true }], props: [{ name: 'box', x: 18, y: 11, order: 2 }],
@@ -125,7 +125,14 @@ async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge' | 'full'
     }),
     ...(variant === 'blocked' && { goal: { item: null, count: 0, prop: 2, state: 'flipped', area: [18, 11, 1, 1] as [number, number, number, number] } }),
     actors: [{ asset: '@hero', tag: 'player', at: roomCellFoot(placement, [10, 11]), order: 1, scale: 1 }]
-  }, { box: [1, 1] }) : { ...placement, nextOrder: 20,
+  }, { box: [1, 1] }) : variant === 'props' ? { ...placement, footShadows: true,
+    props: [{ name: 'wall_clock', x: 6, y: 7 }, { name: 'wall_clock', x: 15, y: 7, facing: 'left', noFootShadow: true },
+      { name: 'wall_clock', x: 23, y: 7 }, { name: 'tower_clock', x: 25, y: 11 }],
+    items: [{ asset: 'gear', at: roomCellFoot(placement, [4, 11]), order: 4 }],
+    exits: [{ ...placement.exits[0], opens: 'switch', switch: 0, arrival: { prop: 2 } }],
+    effects: [{ asset: 'burst', at: roomCellFoot(placement, [3, 4]), when: 'prop', prop: 0, order: 5, front: false, repeat: false }],
+    goal: { item: null, count: 0, area: [24, 10, 3, 2], prop: 3 }
+  } : { ...placement, nextOrder: 20,
     items: [3, 5, 7, 9, 11].map((x, order) => ({ asset: 'gear', at: [x * 16 + 8, 12 * 16], order })),
     // Without an order, as rooms made before it was written.
     props: [{ name: 'wall_clock', x: 25, y: 11 }, { name: 'tower_clock', x: 22, y: 11 }] }, false)
@@ -238,6 +245,60 @@ test('키보드로도 모을 아이템과 도착할 곳을 정한다', async () 
   await step('ArrowUp', 1)
   await board.press('Enter')
   await expect.poll(() => saved().goal).toEqual({ item: 'gear', count: 5, area: [15, 10, 3, 2] })
+})
+
+test('소품을 무대와 놓은 것에서 함께 골라 뒤집고 옮기고 뺀다', async () => {
+  await setup(undefined, 'props')
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+  await tool('놓기').click()
+  await page.keyboard.down('Shift')
+  await page.mouse.click(...await at(6, 7))
+  await page.mouse.click(...await at(15, 7))
+  await page.keyboard.up('Shift')
+  await shot('props.png')
+  const panel = together().first()
+  await expect(panel).toContainText('벽시계 2개')
+  await expect(panel).toContainText('보는 쪽 섞임')
+  await expect(panel).toContainText('발밑 그림자 섞임')
+  const list = room().getByRole('region', { name: '방에 놓은 것' })
+  await button(/^놓은 것/).click()
+  const clocks = list.getByRole('button', { name: /^벽시계/ })
+  await clocks.first().click()
+  await clocks.nth(1).click({ modifiers: ['Shift'] })
+  await expect(panel).toContainText('벽시계 2개')
+  await shot('list.png')
+  await list.getByRole('button', { name: /같은 소품/ }).click()
+  await expect(panel).toContainText('벽시계 3개')
+  await panel.getByRole('button', { name: '끔', exact: true }).click()
+  await expect.poll(() => saved().props.map(p => !!p.noFootShadow)).toEqual([true, true, true, false])
+  await panel.getByRole('button', { name: '왼쪽', exact: true }).click()
+  await expect.poll(() => saved().props.map(p => p.facing)).toEqual(['left', 'left', 'left', undefined])
+  await shot('all.png')
+  await drag([6, 7], [7, 8])
+  const positions = () => saved().props.map(p => [p.x, p.y])
+  await expect.poll(positions).toEqual([[7, 8], [16, 8], [24, 8], [25, 11]])
+  await button('되돌리기').click()
+  await expect.poll(positions).toEqual([[6, 7], [15, 7], [23, 7], [25, 11]])
+
+  await clocks.first().click()
+  await list.getByRole('button', { name: /^태엽/ }).click({ modifiers: ['Shift'] })
+  await expect(panel).toContainText('소품 1개 · 아이템 1개')
+  await expect(panel).not.toContainText(/발밑 그림자|보는 쪽|장식으로 놓기/)
+  await shot('mixed.png')
+  await panel.getByRole('button', { name: '오른쪽 칸으로' }).click()
+  await expect.poll(() => saved().props[0].x).toBe(7)
+  expect(saved().items?.[0].at).toEqual(roomCellFoot(saved(), [5, 11]))
+  await panel.getByRole('button', { name: '모두 빼기' }).click()
+  await expect.poll(() => saved().props.map(p => p.order)).toEqual([1, 2, 3])
+  expect(saved().items ?? []).toHaveLength(0)
+  // A missing switch remains missing. The next clock must never inherit its links.
+  expect(saved().exits[0]).toMatchObject({ switch: 0, arrival: { prop: 2 } })
+  expect(saved().effects).toMatchObject([{ when: 'prop', prop: 0 }])
+  expect(saved().goal?.prop).toBe(3)
+  await shot('removed.png')
+  await button('되돌리기').click()
+  await expect.poll(positions).toEqual([[7, 7], [15, 7], [23, 7], [25, 11]])
+  expect(saved().items).toHaveLength(1)
 })
 
 test('Shift로 태엽 여럿을 골라 한 번에 장식으로 놓고, 하나씩도 바꾼다', async () => {
