@@ -163,6 +163,21 @@ func _run() -> void:
 	var plain := await _open("plain")
 	result.plain = [_line(plain)]
 	_name_items(plain)
+	if plain.room.view == "quarter":
+		plain.room._block_cell(Vector2i(7, 3), true)
+		await _to(plain, "near")
+		result.closed = _line(plain)
+		var first: Sprite2D = plain.objects._pickups[0].sprite
+		var icon := first.texture
+		var empty := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+		empty.set_pixel(11, 11, Color.WHITE)
+		first.texture = ImageTexture.create_from_image(empty)
+		plain.room._block_cell(Vector2i(7, 3), false)
+		await _frames(4)
+		result.margin = _line(plain)
+		first.texture = icon
+	await _to(plain, "near")
+	result.near = _line(plain)
 	await _to(plain, "gear1")
 	paused = true
 	await create_timer(0.25).timeout

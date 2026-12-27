@@ -64,7 +64,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
 
     const [columns, rows, tile] = [24, 6, 16]
     const at = (x: number): [number, number] => view === 'quarter' ? [(x - 3 + rows) * 8, (x + 3 + 1) * 4] : [x * tile + 8, view === 'side' ? 64 : 56]
-    const spots = { away: at(2), decor: at(4), flame: at(5), gear1: at(7), gear2: at(9), key: at(11), coin: at(13), gear3: at(15), inside: at(20), clock: at(22) }
+    const spots = { away: at(2), decor: at(4), flame: at(5), near: at(6), gear1: at(7), gear2: at(9), key: at(11), coin: at(13), gear3: at(15), inside: at(20), clock: at(22) }
     write('spots.json', JSON.stringify(spots))
     const ground = view === 'quarter' ? [(columns + rows) * 8, (columns + rows) * 4] : [columns * tile, rows * tile]
     png('assets/ground.png', ground[0], ground[1])
@@ -114,6 +114,8 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
 
 it.each(['side', 'top-down', 'quarter'] as const)('ends a %s room once enough is gathered and the hero stands there', (view) => {
   const result = play(view)
+  if (view === 'quarter') expect(result).toMatchObject({ closed: '주운 것 0/3', margin: '주운 것 0/3' })
+  expect(result.near).toBe(view === 'quarter' ? '주운 것 1/3' : '주운 것 0/3')
   expect(result).toMatchObject({ arrival: [[], true, true, true, true, false, true, false, true], marker: [true, true, true], depart: [true, true, true, false, true] })
   if (view === 'side') expect(result).toMatchObject({ in_air: false, landed: 64 })
   expect(result).toMatchObject({
