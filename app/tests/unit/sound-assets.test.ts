@@ -96,3 +96,18 @@ it('never scans sounds as a character when characterDir is assets', async () => 
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets' }))
   expect((await listCharacters(game)).characters).toEqual([])
 })
+it('replaces the selected take even at the file limit and keeps the original for undo', () => {
+  const ogg = source('ogg'), wav = source('wav')
+  const made = importSound(game, Array(12).fill(ogg)); if (!made.ok) throw new Error(made.message)
+  const { sound, dir } = getSound(game, made.id)
+  if (!sound) throw new Error('sound')
+  const second = 'source-2.ogg'
+  expect(addSoundFiles(game, made.id, [wav], 'source-99.ogg').ok).toBe(false)
+  expect(addSoundFiles(game, made.id, [wav, wav], second).ok).toBe(false)
+  expect(getSound(game, made.id).sound).toEqual(sound)
+  expect(addSoundFiles(game, made.id, [wav], second).ok).toBe(true)
+  expect(getSound(game, made.id).sound).toEqual({ ...sound, more: ['source-13.wav', ...sound.more!.slice(1)] })
+  expect(readFileSync(join(game, dir, second))).toEqual(readFileSync(ogg))
+  expect(saveSound(game, sound).ok).toBe(true)
+  expect(getSound(game, made.id).sound).toEqual(sound)
+})

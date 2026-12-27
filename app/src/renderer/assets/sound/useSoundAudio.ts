@@ -36,7 +36,7 @@ export class SoundAudio {
   unlock(): void {
     try { void this.audio().resume().catch(() => undefined) } catch { /* Decode reports unsupported audio too. */ }
   }
-  async load(ids: readonly string[], read: (id: string) => Promise<SoundDetail>): Promise<void> {
+  async load(ids: readonly string[], read: (id: string) => Promise<SoundDetail>, decodeRate: 'original' | 'playback' = 'playback'): Promise<void> {
     const generation = ++this.generation
     this.stop()
     this.loading = ids.length > 0
@@ -51,7 +51,11 @@ export class SoundAudio {
         const takes = await Promise.all(detail.audios.map(async (url) => {
           const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))
           const rate = soundRate(bytes) // Decoding takes the bytes away.
-          const buffer = await this.audio().decodeAudioData(bytes.buffer)
+          // The sound editor cuts at an original sample boundary, independent of the speaker rate.
+          const playback = this.audio()
+          const decoder = decodeRate === 'original' && rate && rate !== playback.sampleRate && rate >= 3000 && rate <= 384000
+            ? new OfflineAudioContext(1, 1, rate) : playback
+          const buffer = await decoder.decodeAudioData(bytes.buffer)
           const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
           return { buffer, analysis: analyzePcm(channels, buffer.sampleRate), rate }
         }))
@@ -146,15 +150,15 @@ export class SoundAudio {
 }
 
 /** Shared by the sound detail and skill previews; a game change closes the previous context. */
-export function useSoundAudio(gameId: string, ids: readonly string[]): SoundAudio {
+export function useSoundAudio(gameId: string, ids: readonly string[], decodeRate: 'original' | 'playback' = 'playback'): SoundAudio {
   const [, redraw] = useState(0)
   const audio = useMemo(() => new SoundAudio(() => redraw((value) => value + 1)), [gameId])
   const key = [...new Set(ids)].sort().join(',')
   useEffect(() => { audio.activate(); return () => audio.dispose() }, [audio])
   useEffect(() => {
-    const load = (): void => { void audio.load(key ? key.split(',') : [], (id) => window.wb.getSound(gameId, id)) }
+    const load = (): void => { void audio.load(key ? key.split(',') : [], (id) => window.wb.getSound(gameId, id), decodeRate) }
     load()
     return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'assets') load() })
-  }, [audio, gameId, key])
+  }, [audio, gameId, key, decodeRate])
   return audio
 }
