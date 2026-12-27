@@ -2,6 +2,7 @@
 // hands this to the agent orchestrator, so todo.ts and agents/ read no asset folders themselves.
 import { resolve } from 'node:path'
 import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow, RoomOverview } from '../../shared/overview'
+import { isStandin } from '../../shared/maker/standin'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/maker/roomChecks'
 import type { TodoView } from '../../shared/todo'
 import { partRigLabel } from '../../shared/assetsStatus'
@@ -54,7 +55,14 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
         const version = versions.inGame
         if (version !== undefined) inGame = { version, check: checks.checks.find((entry) => entry.version === version) ?? null }
       } catch { /* A damaged record leaves the room visible without a recorded check. */ }
-      const shown = { setup, check, ...(inGame ? { inGame } : {}), ...(latest !== undefined ? { latest } : {}) }
+      const tried = startRoom?.room === name ? startRoom.version : undefined
+      const standin = [found.characterDir !== null && `${found.characterDir}/${name}/map.json`, tried !== undefined && `generated/rooms/${name}/${tried}/map.json`].some((file) => {
+        try {
+          const map = file && readJsonOptional(resolveInside(game, file))
+          return isRecord(map) && Array.isArray(map.actors) && map.actors.some((actor) => isRecord(actor) && isStandin(actor.asset))
+        } catch { return false } // A room that cannot be read is told about elsewhere.
+      })
+      const shown = { setup, check, ...(inGame ? { inGame } : {}), ...(latest !== undefined ? { latest } : {}), ...(standin ? { standin: true as const } : {}) }
       if (startRoom?.room !== name) return shown
       return { ...shown, start: startRoom.version === undefined ? {} : { tried: startRoom.version } }
     }

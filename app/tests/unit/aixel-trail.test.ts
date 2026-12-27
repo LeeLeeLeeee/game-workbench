@@ -62,7 +62,7 @@ const sendModel = (exportVersion: number) => send(exportVersion, { trail: null, 
 const keepTrail = { 'removed-trail': { kind: 'removed-trail', pick: 'keep' } } as const
 const trailChoices = (plan: AixelImportPlan) => plan.choices.filter(choice => choice.kind !== 'removed-motion').map(choice => choice.id)
 
-it('installs the three pictures and the points as they were sent, and leaves the game settings alone', () => {
+it('installs the three pictures and the points as they were sent, and adds only the first controls', () => {
   expect(saveGameMake(productionSettings(game), 'top-down', 16, 2)).toEqual({ ok: true })
   send(1)
   const plan = planAixelImport(bundle, game)
@@ -71,7 +71,7 @@ it('installs the three pictures and the points as they were sent, and leaves the
   expect(trailInGame()).toEqual(snake)
   expect(json(inGame('asset.json')).version).toBe(1)
   for (const part of parts) expect(readFileSync(inGame(`trail-${part}.png`))).toEqual(readFileSync(join(bundle, `trail-${part}.png`)))
-  expect(existsSync(join(game, 'workbench-characters.json'))).toBe(false)
+  expect(json(join(game, settingsFile)).characters).toEqual({ [dir.split('/').at(-1)!]: { earlyAttack: true } })
   expect(readAssetLayout(join(game, dir))).toMatchObject({ trail: snake, issue: null })
   expect(planAixelImport(bundle, game).status).toBe('same')
 })

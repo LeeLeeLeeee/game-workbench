@@ -1,3 +1,4 @@
+import { isStandin, standinName } from './maker/standin'
 // 게임 검사: what the app's own checks already say about a game, gathered as findings. It has no rules of its own: each
 // finding repeats a check of an asset, the map, the rooms, the aixel notices or 게임에서 빼기.
 import { aixelBundleLabel, type AixelNotices } from './aixelImport'
@@ -114,6 +115,9 @@ function roomFindings({ map, overview, rooms }: CheckFacts): CheckFinding[] {
   const room = (name: string): CheckPlace => ({ view: 'room', name, registered: registered.has(name) })
   const reached = map ? reachedRooms(map) : null
   for (const { name, title, layout, problem } of map?.rooms ?? []) {
+    const temporary = layout && [...new Set([...layout.heroes.map(({ asset }) => asset), ...layout.characters.map(({ name }) => name)].filter(isStandin))]
+    if (temporary?.length) found.push({ id: `standin:${name}`, mark: temporary.join(), group: 'old', title: `${title} · 임시 캐릭터`,
+      says: `방에서 ${temporary.map(standinName).join(', ')}을 골라 실제 캐릭터로 바꾸세요.`, picture: { kind: 'room', room: name }, open: room(name) })
     if (problem) found.push({ id: `room-read:${name}`, mark: problem, group: 'broken', title, says: problem, picture: { kind: 'room', room: name }, open: room(name) })
     for (const door of layout?.doors ?? []) {
       const why = door.links.flatMap((link) => doorProblem(map!, link) ?? [])

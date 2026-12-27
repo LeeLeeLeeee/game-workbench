@@ -31,6 +31,8 @@ export interface RoomOverview {
   latest?: number
   /** The game starts in this room (its main scene); `tried` when that is an older 「Godot에서 해 보기」 scene of it. */
   start?: { tried?: number }
+  /** The room in the game still has a stand-in character (standin.ts). */
+  standin?: true
 }
 
 export interface MakeOverviewRow {
@@ -92,6 +94,8 @@ export interface ExportRooms {
   start: { name: string; title: string; tried?: number } | null
   count: number
   behind: { name: string; title: string; inGame: number; latest: number }[]
+  /** Rooms that go out with a stand-in character. */
+  standins: { name: string; title: string }[]
 }
 
 export function exportRoomChoices(overview: Pick<AssetOverview, 'makes' | 'registered'>) {
@@ -107,6 +111,7 @@ export function exportRooms(overview: Pick<AssetOverview, 'makes' | 'registered'
   return {
     start: start ? { name: start.name, title: start.title, ...(start.room?.start?.tried !== undefined ? { tried: start.room.start.tried } : {}) } : null,
     count: rooms.length,
+    standins: rooms.flatMap(({ name, title, room }) => room?.standin ? [{ name, title }] : []),
     behind: rooms.flatMap(({ name, title, room }) => room?.inGame && room.latest !== undefined && room.latest > room.inGame.version
       ? [{ name, title, inGame: room.inGame.version, latest: room.latest }] : [])
   }

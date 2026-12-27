@@ -168,7 +168,8 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 
 func add_target(id: String, actor: Node2D, character_asset: String, hp: int, options := {}) -> bool:
 	if not _core or id.is_empty() or _targets.has(id) or actor == _attacker: return false
-	var asset := Assets.read(character_asset)
+	# A shape without files (a stand-in character) brings its own.
+	var asset: Dictionary = options.asset if options.get("asset") is Dictionary else Assets.read(character_asset)
 	if asset.is_empty():
 		push_error("맞는 범위를 읽을 캐릭터 asset.json이 없습니다: " + character_asset)
 		return false

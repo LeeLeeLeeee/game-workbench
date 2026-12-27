@@ -60,6 +60,7 @@ var enemies: Array[Dictionary] = []
 var _enemy_count := 0
 var _skills := {}
 var _used := {}
+var _contact_only := false
 ## Defeated enemies whose falling picture still plays.
 var _fallen: Array[Dictionary] = []
 ## Defeated enemies whose status still comes apart.
@@ -311,17 +312,28 @@ static func used_skills() -> Dictionary:
 				used[entry.skill] = true
 	return used
 
-## Actors carry their placed picture and its anchor, in placing order.
+## A new game can try contact damage before it has the skill add-on.
+func _fighters(data: Dictionary, actors: Array) -> Array:
+	if ResourceLoader.exists(PLAY):
+		_skills = read_skills()
+		_used = used_skills()
+	else:
+		_contact_only = true
+		var assets: Dictionary = data.get("actorAssets", {})
+		actors = actors.filter(func(actor: Dictionary) -> bool:
+			return actor.mark.get("tag") == "player" or assets.get(actor.mark.asset, {}).has("standin"))
+		if not actors.any(func(actor: Dictionary) -> bool: return assets.get(actor.mark.asset, {}).has("standin")):
+			problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
+			return []
+	return actors.map(func(actor: Dictionary) -> Dictionary: return _fighter(actor, data))
+
 func start(host: Node, data: Dictionary, actors: Array) -> void:
 	room = host.room
 	_host = host
 	process_priority = -2 # _stop_at_walls comes before side_body.gd walks the hero on from there.
-	if not ResourceLoader.exists(PLAY):
-		problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
+	var fighters := _fighters(data, actors)
+	if not problem.is_empty():
 		return
-	_skills = read_skills()
-	_used = used_skills()
-	var fighters := actors.map(func(actor: Dictionary) -> Dictionary: return _fighter(actor, data))
 	var hero: Variant = host.get("player")
 	for fighter: Dictionary in fighters:
 		var tag: String = fighter.mark.get("tag", "")
@@ -340,7 +352,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 
 ## An enemy that comes in later (room_spawns.gd). Without the fight add-on it only stands there, as the others do.
 func add_enemy(actor: Dictionary, data: Dictionary) -> void:
-	if not problem.is_empty():
+	if not problem.is_empty() or _contact_only:
 		return
 	var enemy := _fighter(actor, data)
 	enemies.append(enemy)
@@ -367,7 +379,9 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.body.player_input = false
 	add_child(enemy.body)
 	enemy.body.setup(room, enemy.node)
-	enemy.node.add_to_group(GROUP)
+	# Nothing in this game can fell a stand-in then, so a door for a cleared room does not wait for it.
+	if not enemy.has("standin") or not player_plays.is_empty():
+		enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, _target_options(enemy))
 	if enemy.snake != null:
@@ -412,6 +426,10 @@ func _target_options(fighter: Dictionary) -> Dictionary:
 	var options := {"status": fighter.status, "tremorSprite": fighter.sprite}
 	if fighter.snake != null:
 		options.hurtboxes = [{"id": "head", "box": _trail_box(fighter)}]
+	if fighter.has("standin"):
+		var width: float = fighter.anchor_width * float(fighter.mark.get("scale", 1.0))
+		options.asset = {"motions": {}}
+		options.hurtboxes = [{"id": "body", "box": {"x": -width * 0.5, "y": -fighter.height, "width": width, "height": fighter.height}}]
 	if room.view == "side":
 		options.hurtBoxY = _hurt_box_y.bind(fighter)
 	if is_same(fighter, player):
@@ -489,6 +507,10 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y, "snake": actor.get("snake"),
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
 		"settings": _settings_for(mark.asset), "asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
+	if asset.has("standin"):
+		fighter.standin = true
+		if mark.get("tag") == "enemy":
+			fighter.settings = {"touch": true, "attacks": []}
 	if mark.get("tag") == "boss":
 		var room_settings := CharacterSettings.read(mark.get("override"))
 		if room_settings.has("phases"):
@@ -942,6 +964,10 @@ func _think(enemy: Dictionary, delta: float) -> void:
 	var distance := absf(to.x)
 	var tile: float = room.tile_size
 	var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
+	if enemy.has("standin"):
+		_face(enemy, toward < 0)
+		_walk(enemy, toward * minf(distance, enemy.stats.speed * delta))
+		return
 	var same_height := absf(to.y) <= SAME_HEIGHT_TILES * tile
 	_in_mind(enemy, distance / tile)
 	var way := _set_attack(enemy, distance / tile) if same_height else ""
@@ -1316,11 +1342,12 @@ func add_thing(id: String, node: Node2D, file: String, box: Rect2, hp: int, hit:
 
 ## An enemy with `touch` set hurts the hero while their bodies overlap; player_life.gd keeps the hero safe for a moment
 ## after each. A skill's 「안 맞음」 goes through it.
-func _touch_hero() -> void:
+func _touch_hero(standins_only := false) -> void:
 	var life := _life()
 	if life == null or not life.open() or player_plays.any(func(play: Node2D) -> bool: return _part_left(play, "safe") > 0.0):
 		return
-	var touching := _with_parts().filter(func(enemy: Dictionary) -> bool: return enemy.settings.get("touch", false))
+	var touching := _with_parts().filter(func(enemy: Dictionary) -> bool:
+		return (not standins_only or enemy.has("standin")) and enemy.settings.get("touch", false))
 	if touching.is_empty():
 		return
 	var body := _standing_boxes(player)
@@ -1333,6 +1360,9 @@ func _touch_hero() -> void:
 
 ## Where the skills hit this one while it stands, in the room: the boxes of its standing motion's first cut.
 func _standing_boxes(fighter: Dictionary) -> Array:
+	if fighter.has("standin") or _contact_only:
+		var size := Vector2(fighter.anchor_width * float(fighter.mark.get("scale", 1.0)), fighter.height)
+		return [Rect2(fighter.node.global_position - Vector2(size.x * 0.5, size.y), size)]
 	if fighter.snake != null and not fighter.has("standing"):
 		fighter.registered = false
 		fighter.standing = [_trail_box(fighter)]
@@ -1682,7 +1712,7 @@ func _draw() -> void:
 	_draw_shots()
 	var hud := _screen_hud()
 	for enemy in enemies:
-		if not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
+		if (enemy.has("standin") and player_plays.is_empty()) or not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
 			continue
 		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8, _bar_height(enemy))
 		draw_rect(Rect2(top, Vector2(16, 2)), Color(0, 0, 0, 0.6))
