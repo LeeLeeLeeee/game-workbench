@@ -12,7 +12,7 @@ it('offers the weapon tip and says when the attack has no tip data', () => {
     offsetX: 0, offsetY: 0, scale: 1, flip: false }
   const skill = trialSkill([ref], 'knight', 'attack', 4, 0, newSkill('a', 'a', 'knight', 'attack', 4, 0).staging)
   const props = { skill, index: 0, plays: { effects: [], skills: [] }, effects: new Map(), change: () => {}, close: () => {}, onOpen: () => {} }
-  const withTip = renderToStaticMarkup(createElement(EffectPop, { ...props, motion: { partRig: fixture.partRig } as MotionView }))
+  const withTip = renderToStaticMarkup(createElement(EffectPop, { ...props, motion: { partRig: fixture.partRig, sheet: { frameCount: fixture.durations.length } } as MotionView }))
   expect(withTip).toContain('aria-pressed="true">무기 끝</button>')
   expect(withTip).not.toContain('무기 끝 자료가 없어')
   const withoutTip = renderToStaticMarkup(createElement(EffectPop, { ...props, motion: null }))

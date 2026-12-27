@@ -20,11 +20,12 @@ it('shared/maker/*.ts import only sibling files, pure shared contracts and workf
   expect(characterImports.filter((s) => s !== './validators' && s !== './jump')).toEqual([])
   expect(specifiersOf(join(DIR, '..', 'jump.ts')).filter((s) => s !== './validators' && s !== './jumpDefaults.json')).toEqual([])
   expect(specifiersOf(join(DIR, '..', 'motionSounds.ts')).filter((s) => s !== './validators')).toEqual([])
+  expect(specifiersOf(join(DIR, '..', 'display.ts')).filter((s) => s !== './validators')).toEqual([])
   const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'))
   expect(files.length).toBeGreaterThan(0)
   for (const f of files) {
     for (const s of specifiersOf(join(DIR, f))) {
-      if (s === '../validators' || s === '../weapon' || s === '../characterSettings' || s === '../motionSounds' || s === '../rules/workflowRules.json') continue
+      if (s === '../validators' || s === '../display' || s === '../weapon' || s === '../characterSettings' || s === '../motionSounds' || s === '../rules/workflowRules.json') continue
       if (s === '../contracts/assets') {
         expect(readFileSync(join(DIR, f), 'utf8')).toMatch(/^import type \{[^}]+\} from '\.\.\/contracts\/assets'$/m)
         continue
