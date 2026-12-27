@@ -21,7 +21,7 @@ const FALL_CELLS: float = Jump.DEFAULTS.fallCells
 @export var rise_seconds := 0.4
 ## The box that collides, in cells: width and height. Under one cell, so the body fits the one-cell door openings
 ## rooms draw in their pass grid, though the picture is taller.
-@export var box_cells := Vector2(0.5, 0.9)
+@export var box_cells := MapLoader.SIDE_BOX
 
 var room: MapLoader
 var body: Node2D
@@ -152,7 +152,7 @@ func step(delta: float, direction: int, jump: bool, held := true) -> void:
 		step_px = 0.0
 	_move_y((fell + velocity.y) / 2.0 * delta if _jump.exact and not walks else velocity.y * delta)
 	if body.position.y - box_cells.y * cell > room.size.y * cell or _touches_hazard(body.position):
-		body.position = start
+		body.position = room.safe_spot(start, room.spot("player"))
 		velocity = Vector2.ZERO
 		_jump.forget()
 	var moving := direction != 0 or strides and velocity.x != 0.0

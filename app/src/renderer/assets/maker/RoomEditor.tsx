@@ -55,7 +55,7 @@ import { useRoomPublish } from './useRoomPublish'
 import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
-import { blockedExits, blockedGoal, passLabels, roomReach, sideFooting } from './roomReach'
+import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting } from './roomReach'
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
@@ -537,6 +537,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
   const reachability = useMemo(() => roomReach(map, passage), [map, passage])
+  const fire = useMemo(() => blockedCampfire(map, reachability), [map, reachability])
   const heightBlockedEntrances = useMemo(() => roomExitHeightBlocks(map), [map])
   const goalBlock = useMemo(() => blockedGoal(map, reachability, footprints), [map, reachability, footprints])
   const blockedEntrances = useMemo(() => blockedExits(map, passage, heightBlockedEntrances), [map, passage, heightBlockedEntrances])
@@ -677,7 +678,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     historyPictures: () => [...history.current.undo, ...history.current.redo].flatMap(({ placement }) =>
       placement.pictures?.map(row => row.id) ?? []),
     gameId, name, initial, map, pictureSources, addon: addon[0], save, settled, setNotice, setHeightNotice, onReload, adoptRoom,
-    mustAsk: () => hasCodeHandoff || materialChanges.length > 0 || !!footingWarning, reopenFailed: stop })
+    mustAsk: () => hasCodeHandoff || materialChanges.length > 0 || !!footingWarning || !!fire, reopenFailed: stop })
   const { versions, newestVersion, currentVersion, changesSinceVersion, versionPictures, saveVersion, markTried,
     scene, sceneFresh, sceneOpening, sceneOpenError, makingScene, tryInGodot, playStops, setPlayStops,
     published, justPublished, registered, publishing, askPublish, askPublishNow, publish, registrationReview, registrationBackups,
@@ -2787,7 +2788,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
   const unmarked = useMemo(() => unmarkedExits(map, initial), [map, initial])
-  const nothingToCheck = !goalBlock && !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
+  const fireWarning = fire && <div className="room-blocked-entry">
+    <span className="room-chip" data-warn>모닥불 {cellLabel(fire.cell)} {fire.reason}</span>
+    <Button type="button" disabled={locked} onClick={() => {
+      game.publishDialog.current?.close()
+      if (!fire.near) return showProblemCell(fire.cell, 'pass')
+      updatePlacement({ ...map, rest: roomCellFoot(map, fire.near) })
+    }}>{fire.near ? `${cellLabel(fire.near)}로 옮기기` : '통행 고치기'}</Button>
+  </div>
+  const nothingToCheck = !fire && !goalBlock && !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
       acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
@@ -2796,6 +2805,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   </>
   // Over the room rather than in the line under it, where more than one would not fit.
   const checks = (!nothingToCheck || hasCodeHandoff) && <section className="room-checks" aria-label="확인할 것">
+    {fireWarning}
     {unmarked.length > 0 && <div className="room-blocked-entry">
       <span className="room-chip" data-warn>출입구 표시 없음</span>
       <span>{exitNames[unmarked[0]]}{unmarked.length > 1 && ' 외 ' + (unmarked.length - 1) + '곳'} · 파란 칸은 편집기에서만 보여요</span>
@@ -3015,7 +3025,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </div>}
     <RoomPublishDialog game={game} gameId={gameId} name={name} title={title ?? name} room={initial} map={map}
       disabled={locked || saving || acknowledgingResize || !!publishBlocked} needsPassCheck={needsPassCheck} footingWarning={footingWarning}
-      heightProblem={heightRegistrationProblem} hasCodeHandoff={hasCodeHandoff} compatibilityLine={compatibilityLine} />
+      fireWarning={fireWarning} heightProblem={heightRegistrationProblem} hasCodeHandoff={hasCodeHandoff} compatibilityLine={compatibilityLine} />
     {playStops && <PlayStops gameId={gameId} play={playStops} onClose={() => setPlayStops(null)}
       onSkip={() => void tryInGodot(playStops.stopped.map(({ room }) => room))}
       onOpen={(room) => {
@@ -3296,6 +3306,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 })}
                 {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={stageMap} cell={viewCell(cell)} zoom={zoom}
                   className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
+                {fire && <CellOutline map={stageMap} cell={viewCell(fire.cell)} zoom={zoom} className="room-cell exit-conflict" />}
                 {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={stageMap} cell={viewCell(first.cell)}
                   zoom={zoom} className="room-cell exit-conflict" />)}
                 {cells.map((cell) => <CellOutline key={cell.join(',')} map={stageMap} cell={viewCell(cell)} zoom={zoom} className="room-cell" />)}

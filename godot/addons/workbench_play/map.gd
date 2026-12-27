@@ -4,6 +4,7 @@ extends Node2D
 const ASSETS := "res://assets/characters/"
 ## "!" is a hazard cell: ground everyone walks on like ".", which hazard_at() names; play sends the player back.
 const PASS_VALUES := {46: "walk", 35: "block", 61: "platform", 33: "walk"}
+const SIDE_BOX := Vector2(0.5, 0.9)
 const PASS_MARKS := {"walk": ".", "block": "#", "platform": "=", "hazard": "!"}
 
 # Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
@@ -698,25 +699,77 @@ func hazard_at(cell: Vector2i) -> bool:
 		return false
 	return _pass[cell.y].unicode_at(cell.x) == 33
 
-## Where touching a hazard puts the player back: at itself unless it stands in a hazard cell, else
-## fallback (the room's player start) when that is safe, else the nearest walkable cell without a hazard (in side rooms
-## one with floor under it). Feet on a cell's top edge count as the cell above, as exits do.
-func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
-	if not hazard_at(cell_at(at - Vector2(0, 0.001))):
+func _safe_cell(cell: Vector2i) -> bool:
+	return pass_at(cell) == "walk" and not hazard_at(cell)
+
+func _standing_cell(cell: Vector2i) -> bool:
+	if not _safe_cell(cell):
+		return false
+	if view != "side":
+		return true
+	var below := cell + Vector2i.DOWN
+	return below.y < size.y and pass_at(below) in ["block", "platform"]
+
+## From above, movement tests the point itself. In side rooms keep the whole SideBody box clear.
+func _clear_at(at: Vector2) -> bool:
+	if view != "side":
+		return _safe_cell(cell_at(at))
+	var half := SIDE_BOX.x * tile_size / 2.0
+	var first := cell_at(at - Vector2(half, SIDE_BOX.y * tile_size))
+	var last := cell_at(at + Vector2(half - 0.0001, -0.0001))
+	for y in range(maxi(0, first.y), last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var cell := Vector2i(x, y)
+			if pass_at(cell) == "block" or hazard_at(cell):
+				return false
+	return last.y >= 0
+
+func _feet(cell: Vector2i) -> Vector2:
+	return cell_center(cell) + (Vector2(0, tile_size / 2.0) if view == "side" else Vector2.ZERO)
+
+## Keep an intact fire's exact coordinates. Otherwise prefer the side the player came from.
+## No safe neighbour means the previous checkpoint must stay in force.
+func campfire_spot(at: Vector2, player: Vector2) -> Vector2:
+	var cell := cell_at(at - Vector2(0, 0.001 if view == "side" else 0.0))
+	if _clear_at(at) and _standing_cell(cell):
 		return at
-	var start := cell_at(fallback - Vector2(0, 0.001))
-	if pass_at(start) == "walk" and not hazard_at(start):
+	var best := Vector2.INF
+	for y in range(cell.y - 1, cell.y + 2):
+		for x in range(cell.x - 1, cell.x + 2):
+			var near := Vector2i(x, y)
+			if not _standing_cell(near):
+				continue
+			var feet := _feet(near)
+			if not _levels.is_empty() and not can_move(player, feet):
+				continue
+			if feet.distance_squared_to(player) < best.distance_squared_to(player):
+				best = feet
+	return best
+
+## Check again after doors close, including on arrival and on the way back from a hazard.
+func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
+	if _clear_at(at):
+		return at
+	if _clear_at(fallback):
 		return fallback
+	var own := cell_at(at - Vector2(0, 0.001))
+	if view == "side" and _standing_cell(own): # Only a shoulder is in a wall: as far aside as the body needs.
+		var feet := _feet(own)
+		var slack := (1.0 - SIDE_BOX.x) * tile_size / 2.0
+		return Vector2(clampf(at.x, feet.x - slack, feet.x + slack), feet.y)
 	var best := at
-	var nearest := INF
+	# On a closed door a tie goes to the side toward the middle of the room.
+	var door := _blocked_exits.has(own)
+	var nearest := Vector2(INF, INF)
 	for y in size.y:
 		for x in size.x:
 			var cell := Vector2i(x, y)
-			if pass_at(cell) != "walk" or hazard_at(cell) or (view == "side" and pass_at(cell + Vector2i(0, 1)) == "walk"):
+			if not _standing_cell(cell):
 				continue
-			var spot := cell_center(cell) + (Vector2(0, tile_size / 2.0) if view == "side" else Vector2.ZERO)
-			if spot.distance_squared_to(at) < nearest:
-				nearest = spot.distance_squared_to(at)
+			var spot := _feet(cell)
+			var away := Vector2(spot.distance_squared_to(at), cell_distance_squared(cell_center(size / 2), cell) if door else 0.0)
+			if away < nearest:
+				nearest = away
 				best = spot
 	return best
 

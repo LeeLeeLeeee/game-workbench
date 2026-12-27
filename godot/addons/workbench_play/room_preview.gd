@@ -625,7 +625,12 @@ func _ready() -> void:
 		room_links.setup(self, room, data.get("exits", []), exit_label)
 	objects.attach(info_label)
 	if player != null:
+		if room_links != null:
+			room_links.open_cleared() # With no enemy left, its doors are open before a place is judged.
 		walk_start = room.safe_spot(player.position, room.spot("player"))
+		player.position = walk_start
+		if side_body != null:
+			side_body.start = walk_start
 	_process(0.0)
 	if game_content != null:
 		game_canvas.add_child(game_content.instantiate())
@@ -695,7 +700,7 @@ func _process(delta: float) -> void:
 	character_motion.report_state("idle" if moved == Vector2.ZERO else "move", moved)
 	character_motion.walked(moved.length())
 	if room.hazard_at(room.cell_at(player.position)):
-		player.position = walk_start
+		player.position = room.safe_spot(walk_start, room.spot("player"))
 	if links == null:
 		exit_label.text = room.exit_at(player.position)
 		if _hud_rows != null:

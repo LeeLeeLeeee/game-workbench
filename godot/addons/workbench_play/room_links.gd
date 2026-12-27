@@ -347,9 +347,6 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	# In a door several cells wide the landing cell is a door too.
 	_arrival_exits = [arrival.get("exit", ""), _exit_at(mover)].filter(func(id: String) -> bool: return not id.is_empty())
 	_arrival_cell = _foot_cell(mover)
-	var side_body: Node = host.get("side_body") if "side_body" in host else null
-	if side_body != null:
-		side_body.set("start", mover.position)
 
 ## Opens a closed exit now. Returns false when it was not closed.
 func open_exit(id: String) -> bool:
@@ -504,7 +501,7 @@ func _inside(id: String) -> Vector2:
 		var nearer_y := mini(cell.y, _room.size.y - 1 - cell.y) < mini(cell.x, _room.size.x - 1 - cell.x)
 		steps = vertical + steps if nearer_y else steps + vertical
 	for step: Vector2i in steps:
-		if _room.pass_at(cell + step) == "walk":
+		if _room.pass_at(cell + step) == "walk" and not _room.hazard_at(cell + step):
 			return spot + Vector2(step.x * _room.tile_size, 0) if _room.view == "side" else _room.cell_center(cell + step)
 	return spot
 
@@ -524,10 +521,13 @@ func _before(id: String, inside: Vector2) -> Vector2:
 func _pass_campfire(at: Vector2) -> void:
 	if _rest_mark == null or _rest_mark.lit:
 		return
-	var up := Vector2(0, 0.001)
+	var up := Vector2(0, 0.001 if _room.view == "side" else 0.0)
 	if _room.cell_distance_squared(at - up, _room.cell_at(_rest_mark.position - up)) > REST_RADIUS_TILES * REST_RADIUS_TILES:
 		return
-	_run.rest = {"room": _room_id, "at": _rest, "path": _host.scene_file_path}
+	var feet := _room.campfire_spot(_rest_mark.position, at)
+	if not feet.is_finite():
+		return
+	_run.rest = {"room": _room_id, "at": [feet.x, feet.y], "path": _host.scene_file_path}
 	_rest_mark.lit = true
 	_rest_mark.queue_redraw()
 	_rest_notice_left = OPEN_NOTICE_SECONDS
@@ -536,6 +536,20 @@ func _show_exit_text(text: String) -> void:
 	_label.text = text
 	if _label.get_parent() is VBoxContainer:
 		_label.visible = not text.is_empty()
+
+## Opens the doors that wait for the enemies once none is left. Returns how many are left.
+func open_cleared() -> int:
+	var enemies := get_tree().get_node_count_in_group(ENEMY)
+	if "spawns" in _host:
+		enemies += _host.spawns.left()
+	if enemies > 0:
+		_had_enemies = true
+	else:
+		for id: String in _closed.keys():
+			if _closed[id] == "enemy-clear" and open_exit(id) and _had_enemies:
+				_open_notice_left = OPEN_NOTICE_SECONDS
+		_had_enemies = false
+	return enemies
 
 func _process(delta: float) -> void:
 	if _hero_down():
@@ -549,16 +563,7 @@ func _process(delta: float) -> void:
 		return
 	_fit_key_notice()
 	_open_notice_left = maxf(0.0, _open_notice_left - delta)
-	var enemies := get_tree().get_node_count_in_group(ENEMY)
-	if "spawns" in _host:
-		enemies += _host.spawns.left()
-	if enemies > 0:
-		_had_enemies = true
-	else:
-		for id: String in _closed.keys():
-			if _closed[id] == "enemy-clear" and open_exit(id) and _had_enemies:
-				_open_notice_left = OPEN_NOTICE_SECONDS
-		_had_enemies = false
+	var enemies := open_cleared()
 	var mover := _player()
 	if not is_instance_valid(mover):
 		return

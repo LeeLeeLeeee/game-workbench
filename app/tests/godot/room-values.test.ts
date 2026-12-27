@@ -247,3 +247,40 @@ it('W171 H4: a fallen enemy leaves its items once, where the hero can get to the
     chances: [0, expect.closeTo(300, -2), 1000]
   })
 })
+
+it('W281: a blocked fire revives beside it, with safe starts, entrances and hazard returns', () => {
+  for (const view of ['side', 'top-down', 'quarter', 'raised']) {
+    const quarter = view === 'quarter' || view === 'raised'
+    const foot = (x: number) => quarter ? [(x + 2) * 16, (x + 9) * 8] : [16 * x + 8, view === 'side' ? 144 : 136]
+    const pass = Array<string>(10).fill('.'.repeat(20))
+    pass[8] = '.!#.....#...........'
+    if (view === 'side') pass[9] = '#'.repeat(20)
+    const name = 'fire-' + view
+    room(name, {
+      view: quarter ? 'quarter' : view, pass, rest: foot(8), exits: [{ id: 'gate', cell: [0, 8] }],
+      actors: [{ asset: 'hero', at: foot(2), tag: 'player', scale: 1, order: 0 }],
+      ...(quarter && { tileSize: 32, ground: { file: 'map-ground.png', size: [480, 240] } }),
+      ...(view === 'raised' && { version: 3, heights: Array<string>(10).fill('00000000111111111111'), stairs: [], heightStep: 8, heightFaces: 'none' })
+    })
+    if (quarter) png(name + '/map-ground.png', 480, 240)
+  }
+  const result = run('fire')
+  for (const view of ['side', 'top-down', 'quarter', 'raised']) {
+    expect.soft(result[view], view).toEqual({
+      start: true, gate: true, back: true, cell: [9, 8], level: view === 'raised' ? 8 : 0, intact: true, previous: true
+    })
+  }
+})
+
+it('W281: a start that has to move goes into the room, no farther than it needs, and an emptied room keeps the door', () => {
+  const pass = [...Array<string>(9).fill('.#' + '.'.repeat(18)), '#'.repeat(20)]
+  pass[8] = '.'.repeat(20)
+  const hero = (at: number[]) => ({ asset: 'hero', at, tag: 'player', scale: 1, order: 0 })
+  const foe = { asset: 'hero', at: [280, 144], tag: 'enemy', scale: 1, order: 1 }
+  const gate = { id: 'gate', cell: [1, 8], opens: 'enemy-clear' }
+  room('place-side-door', { pass, exits: [gate], actors: [hero([24, 144]), foe] })
+  room('place-top-door', { pass, view: 'top-down', exits: [gate], actors: [hero([24, 136]), foe] })
+  room('place-side-edge', { pass: [...pass.slice(0, 8), '.#' + '.'.repeat(18), pass[9]], actors: [hero([35, 144])] })
+  room('place-cleared', { exits: [{ ...gate, id: 'outer', cell: [0, 8] }, gate], actors: [hero([200, 144])] })
+  expect(run('place')).toEqual({ 'side-door': [40, 144], 'top-door': [40, 136], 'side-edge': [36, 144], cleared: [8, 144] })
+})

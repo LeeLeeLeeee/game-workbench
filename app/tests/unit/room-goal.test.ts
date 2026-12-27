@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { unmarkedExits } from '../../src/renderer/assets/maker/roomEdits'
-import { blockedGoal, roomReach } from '../../src/renderer/assets/maker/roomReach'
+import { blockedCampfire, blockedGoal, roomReach } from '../../src/renderer/assets/maker/roomReach'
 import { pullRoom } from '../../src/renderer/assets/maker/RoomEdgePull'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { writeMapOutput, isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
@@ -286,4 +286,22 @@ describe('arriving at a door', () => {
     const walls = room().walls.map((row, y) => row.map((_, x) => y === 9 && (x === 14 || x === 16) ? 'stone' : null))
     expect(check({ walls })).toEqual([])
   })
+})
+
+it('checks a campfire after painting, skipping traps, doors and unreachable neighbours', () => {
+  const map = room({ view: 'top-down', rest: [40, 24], pass: ['##.##', '#.#.#', '##!##'],
+    exits: [{ id: 'gate', cell: [2, 0], opens: 'key' }], actors: [{ asset: 'hero', at: [56, 24], tag: 'player', order: 0, scale: 1 }] })
+  expect(blockedCampfire(map, roomReach(map, null))).toEqual({ cell: [2, 1], near: [3, 1], reason: '막힘' })
+  expect(blockedCampfire({ ...map, rest: [40, 40] }, null)?.reason).toBe('위험')
+  expect(blockedCampfire({ ...map, rest: [56, 24] }, null)).toBeNull()
+})
+
+it('counts the side fire above its floor and never suggests a gap', () => {
+  const map = room({ rest: [40, 32], pass: ['.....', '..#..', '..#=.'] })
+  expect(blockedCampfire(map, null)?.near).toEqual([3, 1])
+  expect(blockedCampfire({ ...map, rest: [56, 32] }, null)).toBeNull()
+  expect(blockedCampfire({ ...map, rest: [49, 32] }, null)?.reason).toBe('막힘')
+  const door = room({ rest: [50, 32], pass: ['.....', '.....', '#####'], exits: [{ id: 'gate', cell: [2, 1], opens: 'key' }] })
+  expect(blockedCampfire(door, null)?.near).toEqual([3, 1])
+  expect(blockedCampfire({ ...map, pass: ['#####', '#####', '#####'] }, null)?.near).toBeUndefined()
 })

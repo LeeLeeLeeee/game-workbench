@@ -320,3 +320,53 @@ func _fell() -> Dictionary:
 	result.chances = [0, 30, 100].map(func(chance: int) -> int:
 		return range(1000).filter(func(_i: int) -> bool: return not scene.objects.rolled([{"item": "coin", "chance": chance}]).is_empty()).size())
 	return result
+
+func _safe_here() -> bool:
+	var cell: Vector2i = scene.links._foot_cell(scene.player)
+	return scene.room.pass_at(cell) == "walk" and not scene.room.hazard_at(cell)
+
+func _place() -> Dictionary:
+	var result := {}
+	for name: String in ["side-door", "top-door", "side-edge", "cleared"]:
+		if name == "cleared":
+			set_meta(&"workbench_room_arrival", {"path": "res://place-cleared/room.tscn", "exit": "outer"})
+		await _open("place-" + name)
+		result[name] = [scene.player.position.x, scene.player.position.y]
+	return result
+
+func _fire() -> Dictionary:
+	var result := {}
+	for view: String in ["side", "top-down", "quarter", "raised"]:
+		var name := "fire-" + view
+		await _open(name)
+		var seen := {"start": _safe_here()}
+		set_meta(&"workbench_room_arrival", {"path": scene.scene_file_path, "exit": "gate"})
+		await _open(name)
+		seen.gate = _safe_here()
+		var gate: Vector2 = scene.player.position
+		var floor_offset := Vector2(0, 8) if view == "side" else Vector2.ZERO
+		scene.player.position = scene.room.cell_center(Vector2i(1, 8)) + floor_offset
+		await _frames(3)
+		seen.back = _safe_here() and scene.player.position == gate
+		# This test teleport crosses a wall. Do not treat it as a combat dash.
+		if view == "side":
+			scene.fight.player.erase("mark_at")
+		scene.player.position = scene.room.cell_center(Vector2i(9, 8)) + floor_offset
+		await _frames(2)
+		set_meta(&"workbench_room_arrival", scene.links.rest_arrival())
+		await _open(name)
+		var cell: Vector2i = scene.links._foot_cell(scene.player)
+		seen.cell = [cell.x, cell.y]
+		seen.level = scene.room.height_at(scene.player.position)
+		var original: Vector2 = scene.player.position + Vector2(2, 0)
+		seen.intact = scene.room.campfire_spot(original, scene.player.position) == original
+		# The next fire is boxed in. Lighting it must not replace a previous safe checkpoint.
+		scene.links._run.rest = {"room": "earlier", "at": [40, 40]}
+		scene.links._rest_mark.lit = false
+		for y in range(7, 10):
+			for x in range(7, 10):
+				scene.room._block_cell(Vector2i(x, y), true)
+		scene.links._pass_campfire(scene.links._rest_mark.position)
+		seen.previous = scene.links._run.rest.room == "earlier"
+		result[view] = seen
+	return result

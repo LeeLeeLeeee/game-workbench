@@ -112,7 +112,7 @@ export function roomExitHeightBlocks(map: MapOutput) {
     const vertical: Point[] = [[x, y + inwardY], [x, y - inwardY]]
     const nearerY = Math.min(y, height - 1 - y) < Math.min(x, width - 1 - x)
     const inner = (nearerY ? [...vertical, ...horizontal] : [...horizontal, ...vertical])
-      .find(point => walkable(map, point))
+      .find(([u, v]) => map.pass[v]?.[u] === '.')
     if (!inner || edge(cell, inner)) return []
     const message = `출입구 칸 (${cell.join(', ')})과 안쪽 칸 (${inner.join(', ')})의 높이가 이어지지 않습니다. ${exitHeightRepair}`
     return [{ id, index, cell, inner, message }]
