@@ -463,9 +463,19 @@ def reconnect(grid, labels, ids, box):
         # Skip the whole crossing, including the approach on either bank.
         def crossing(x, y):
             other = grid[y][x]
-            around = [0 <= i < cols and 0 <= j < rows and grid[j][i] == other
-                      and (i, j) not in patch for i, j in adjacent(x, y)]
-            return uses[x, y] > 1 or (other != base and sum(around) == 2 and around[0] == around[1])
+            if uses[x, y] > 1 or other == base:
+                return uses[x, y] > 1
+            # Neighbours that only meet through this cell would be cut apart, also at a corner.
+            ring = {(i, j) for j in range(max(y - 1, 0), min(y + 2, rows)) for i in range(max(x - 1, 0), min(x + 2, cols))
+                    if grid[j][i] == other and (i, j) not in patch} - {(x, y)}
+            sides = ring.intersection(adjacent(x, y))
+            queue = [sides.pop()] if sides else []
+            while queue:
+                near = ring.intersection(adjacent(*queue.pop()))
+                ring -= near
+                sides -= near
+                queue.extend(near)
+            return bool(sides)
         if any(crossing(*pos) for pos in patch):
             continue
         for x, y in sorted(patch):
@@ -486,7 +496,8 @@ def material_pixels(source, foreground, references):
     return np.where(foreground, closest[inverse].reshape(foreground.shape), -1).astype(np.int16)
 
 
-def retain_regions(grid, near):
+def retain_regions(grid, near, others):
+    # Shade along a wall can match water; a region beside unmatched cells is part of that object.
     keep = set()
     while near:
         origin, terrain = near.popitem()
@@ -498,7 +509,8 @@ def retain_regions(grid, near):
                 del near[cell]
                 region.add(cell)
                 queue.append(cell)
-        if len(region) >= 4:
+        beside = sum(not others.isdisjoint(adjacent(*cell)) for cell in region)
+        if len(region) >= 4 and beside * 2 < len(region):
             keep.update(region)
             for x, y in region:
                 grid[y][x] = terrain
@@ -567,7 +579,7 @@ def classify_materials(source, s, box, tiles, fallback, restored=None):
                 continue
             fallback[row][col] = ids[best]
     counts = Counter(cell for row in fallback for cell in row if cell in ids)
-    kept = retain_regions(fallback, near)
+    kept = retain_regions(fallback, near, {tuple(c) for c in decorations} - near.keys())
     fill_decorations(fallback, [c for c in decorations if tuple(c) not in kept],
                      max(reversed(ids), key=lambda k: counts[k]))
     if restored is not None:

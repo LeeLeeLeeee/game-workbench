@@ -94,3 +94,29 @@ def test_clip_old_layout_and_warn_if_no_edge():
     grid, ambiguous = side_ground(image, "rock", "air", layout, [], warnings)
     assert not ambiguous and sum(row.count("rock") for row in grid) == 213
     assert warnings
+
+
+def test_wall_shade_is_not_water():
+    tiles = {k: Image.new("RGBA", (16, 16), color) for k, color in
+             [("grass", "#588b81"), ("path", "#e6b380"), ("water", "#204479")]}
+    image = Image.new("RGBA", (240, 120), "#588b81")
+    image.paste("#8b93af", (24, 84, 216, 96))
+    image.paste("#455577", (24, 96, 216, 108))
+    grid, candidates = classify_materials(np.array(image), {"size": [20, 10]}, None, tiles, [[""]*20 for _ in range(10)])
+    assert grid == [["grass"]*20] * 10 and len(candidates) == 32
+
+
+def test_restoring_a_creek_does_not_cut_a_path_at_its_corner():
+    from map_geometry import reconnect
+    labels = np.zeros((80, 80), dtype=int)
+    labels[:40, 20:30] = labels[30:40, 20:] = 1
+    labels[30:40, :20] = labels[40:, 20:30] = labels[37:40, 20:23] = 2
+    grid = [["grass"]*8 for _ in range(8)]
+    for y in range(4):
+        grid[y][2] = "path"
+    grid[3] = ["creek"]*2 + ["path"]*6
+    for y in range(4, 8):
+        grid[y][2] = "creek"
+    before = [row[:] for row in grid]
+    assert not reconnect(grid, labels, ["grass", "path", "creek"], None)
+    assert grid == before
