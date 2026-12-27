@@ -1,6 +1,7 @@
 import { RoomFilm } from './RoomFilm'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { faintLedges } from '../../../shared/maker/roomLedges'
+import { RoomPaths } from './RoomPathOverlay'
 import { roomFootShadow } from '../../../shared/maker/roomFootShadow'
 import { Fragment, type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
@@ -576,6 +577,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [filmOpen, setFilmOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [grid, setGrid] = useState(true)
+  const [paths, setPaths] = useState(false)
   const [sizeView, setSizeView] = useState(false)
   const [nameTags, setNameTags] = useState(false)
   const [composition, setComposition] = useState<Composition>(() => {
@@ -1602,7 +1604,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function updatePointerHover(at: Point | null) {
     const point = at ? stageHit(at)?.cell ?? null : null
     setHover((current) => current?.[0] === point?.[0] && current?.[1] === point?.[1] ? current : point)
-    const hit = at && canInspectPlacement && !draggingItem.current ? placementAt(at) : null
+    const hit = at && (canInspectPlacement || paths) && !draggingItem.current ? placementAt(at, canInspectPlacement ? undefined : 'actor') : null
     setHoverItem((current) => sameItem(current, hit) ? current : hit)
     return point
   }
@@ -3053,6 +3055,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}
+          {toggle('길과 폭', paths, setPaths)}
           {toggle('크기 보기', sizeView, setSizeView)}
           {toggle('움직임 보기', showMotion, (next) => {
             // An item that plays once shows its cuts again.
@@ -3305,6 +3308,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     event.currentTarget.focus({ preventScroll: true })
                     dropAsset(mapPoint(event))
                   }} />
+                {paths && !showOriginal && <RoomPaths gameId={gameId} map={transient} stage={visual} viewCell={viewCell}
+                  actors={initial.actors} registered={registeredPlayer} zoom={zoom} above={above}
+                  enemy={[hoverItem, tool === 'place' ? item : null].find(entry =>
+                    entry?.kind === 'actor' && isFighter(transient.actors[entry.index]?.tag))?.index} />}
                 {(layers.viewport.visible || showComposition) && <span className="room-viewport" aria-hidden="true" style={{
                   left: (width - viewportWidth) * zoom / 2, top: (height - viewportHeight) * zoom / 2,
                   width: viewportWidth * zoom, height: viewportHeight * zoom

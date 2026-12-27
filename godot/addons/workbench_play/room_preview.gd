@@ -521,7 +521,7 @@ func _ready() -> void:
 		weapons.changed.connect(_show_weapon.bind(player_picture, player_file))
 	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \
 			or (weapons != null and weapons.all.values().any(func(weapon: Dictionary) -> bool: return weapon.has("magazine"))):
-		if life != null and screen_layout.has("health"):
+		if life != null and (screen_layout.has("health") or screen_layout.get("hidden", {}).has("health")):
 			life.hide_default_hearts()
 		screen_hud = ScreenHud.new()
 		screen_hud.name = "ScreenHud"
@@ -531,6 +531,7 @@ func _ready() -> void:
 	objects = RoomObjects.new()
 	objects.name = "RoomObjects"
 	add_child(objects)
+	objects.hide_counts = screen_layout.get("hidden", {}).has("collection")
 	objects.hero_picture = player_picture
 	objects.hero_top = player_top
 	objects.setup(self, room, data, placed, room_links)

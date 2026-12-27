@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { FIGHTER_DEFAULTS, SKILL_KEYS, type CharacterSettings } from '../../../shared/characterSettings'
 import { SMALL_FONT } from '../../../shared/gameFonts'
-import { DEFAULT_END_TEXT, SCREEN_PIECES, screenAnchor, screenPosition, withEndText, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
+import { AUTO_COUNTERS, DEFAULT_END_TEXT, SCREEN_PIECES, screenAnchor, screenPosition, withCounterHidden, withEndText, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
 import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
 import type { Point } from '../../../shared/maker/projection'
 import { fontTimes, MAX_FONT_TIMES, slotTakes, UI_SLOTS, uiSlots, type TextRole, type UiPart, type UiSet, type UiSlot, type UiUse } from '../../../shared/screenUi'
+import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { errorText } from '../../input'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
@@ -38,6 +39,7 @@ const DEFAULT_AMMO = { at: { right: 8, bottom: 8 } }
 const AMMO_WORDS = '4 / 24'
 
 function addPiece(layout: GameScreen, key: ScreenPiece, screen: Point): GameScreen {
+  if ((key === 'health' || key === 'ammo' || key === 'boss') && layout.hidden?.[key]) layout = withCounterHidden(layout, key, false)
   if (layout[key]) return layout
   switch (key) {
     case 'health': return { ...layout, health: { at: { left: 8, top: 8 }, style: 'hearts' } }
@@ -212,7 +214,12 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const writing = useRef(false)
   const screen = map?.screen ?? [480, 270]
   const room = map?.rooms.find(room => room.name === roomId)
-  const shown = live ?? layout
+  const current = live ?? layout
+  const shown = current?.hidden ? { ...current } : current
+  if (shown?.hidden) {
+    for (const key of AUTO_COUNTERS) if (key !== 'collection' && shown.hidden[key]) delete shown[key]
+  }
+  const danger = shown?.hidden?.health ? map?.rooms.filter(({ layout }) => layout?.hasEnemies || layout?.pass.some(row => row.includes('!'))) : undefined
   const look = new ScreenLook(shown && fontsReady ? shown : { ...shown, version: 1, font: undefined }, choices)
   const usedSets = Object.values(layout?.ui ?? {}).map(use => use.set)
   const uiSet = choices.sets.find(({ key }) => key === setKey) ?? choices.sets.find(set => usedSets.includes(setName(set))) ?? choices.sets[0]
@@ -370,7 +377,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
         return part ? withUi(made, slot, { set: name, part }) : made
       }, layout)
       if (!font) return next
-      const health = next.health ?? (set.parts.bar ? { at: { left: 8, top: 8 }, style: 'bar' as const, width: 80 } : undefined)
+      const health = next.health ?? (!next.hidden?.health && set.parts.bar ? { at: { left: 8, top: 8 }, style: 'bar' as const, width: 80 } : undefined)
       return { ...next, ...(health && { health }), font: { id: font } }
     }, set, font)
   }
@@ -609,8 +616,8 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     }
     if (key === 'health') {
       const style = shown?.health?.style ?? 'hearts'
-      const total = shown?.health ? maxHp : 3
-      const hp = Math.max(1, Math.round(total * (3 - Math.floor(tick / 4)) / 3))
+      const total = maxHp
+      const hp = !shown?.health ? total : Math.max(1, Math.round(total * (3 - Math.floor(tick / 4)) / 3))
       const used = look.used('health')
       if (style === 'bar' && used) return <span className="gs-hp-bar drawn"><UiPiece used={used} art={look.art} size={size} share={hp / total} />{url && icon}</span>
       if (style === 'bar') return <span className="gs-hp-bar" style={{ height: size[1] }}><b style={{ width: `${hp * 100 / total}%` }} />{url && icon}</span>
@@ -644,6 +651,10 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           <Button key={room.name} variant="segment" onClick={() => { setRoomId(room.name); setRoomPicker(false) }}>{room.title}</Button>)}</div>}
       </div>} primary={play.button} />
     {play.dialog}
+    {layout?.hidden && <PlayAddonUpdate gameId={gameId} feature="hiddenCounters" />}
+    {danger && danger.length > 0 && <p className="gs-problem" role="status">
+      「{danger[0].title}」{danger.length > 1 && ` 외 ${danger.length - 1}곳`}에 적이나 위험 칸이 있습니다. 체력을 숨겨도 피해를 입습니다.
+    </p>}
     {notice && <p className="gs-notice" role="status">{notice}</p>}
     {problem && <p className="gs-problem" role="alert">{problem}</p>}
     <div className="gs-stage" ref={stage}>
@@ -652,8 +663,8 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
         <div className="gs-pixels" style={{ width: screen[0], height: screen[1], transform: `scale(${scale})` }}>
           {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen, pixel)} />
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
-          {shown && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
-          {shown && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
+          {shown && !shown.hidden?.health && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
+          {shown && !shown.hidden?.ammo && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
           {shown && controls && <span className="gs-controls" style={{ top: controlsTop(look, screen, controls, pixel, maxHp), fontSize: pixel ? 11 : 16, ...look.text(controlsPx(look, screen, pixel), '#f4f3f2', hudUnits(screen, pixel)), whiteSpace: 'normal' }}>{look.shown(controls)}</span>}
           {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
           {shown && SCREEN_PIECES.map(key => {
@@ -714,6 +725,19 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!history.future.length} onClick={() => pressStep('future')} />
         </div>
       </div>
+      {layout && view === 'play' && <div className="gs-counters" role="group" aria-label="게임에 표시">
+        게임에 표시
+        {AUTO_COUNTERS.map(key => {
+          const label = key === 'collection' ? '모을 것' : LABELS[key]
+          const hidden = !!layout.hidden?.[key]
+          const state = hidden ? '숨김' : key !== 'collection' && layout[key] ? '배치함' : '기본'
+          return <label key={key}>
+            <input type="checkbox" checked={!hidden} disabled={saving} aria-label={`${label} ${hidden ? '보이기' : '숨기기'}`}
+              onChange={() => save(withCounterHidden(layout, key, !hidden))} />
+            {label} <span>{state}</span>
+          </label>
+        })}
+      </div>}
       {layout && <ScreenLookTray layout={layout} choices={choices} set={uiSet} disabled={saving} tooBig={tooBig} pointer={partPointer}
         onSet={setSetKey} onOpenSets={() => { reloadChoices().catch(error => setProblem(errorText(error))) }} onAll={dressAll} onPart={usePart} onFont={useFont} />}
       <div className="gs-foot">
@@ -744,7 +768,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           {(selected === 'health' || selected === 'boss' || selected === 'minimap') && plainButton(selected, '그림 빼기')}
           <Button variant="segment" disabled={saving} onClick={() => remove(selected)}>치우기</Button>
         </div>
-          : <p className="gs-hint">조각을 화면에 끌어 놓으세요. 체력과 돈, 탄약은 미리 보기 값입니다.</p>}
+          : <p className="gs-hint">조각을 화면에 끌어 놓으세요. 돈과 탄약은 미리 보기 값입니다.</p>}
       </div>
     </div>
   </section>

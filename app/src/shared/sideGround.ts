@@ -6,6 +6,7 @@ export interface SideGround { pass: readonly string[]; left: number; top: number
 
 /** The body that collides, in cells. */
 const BOX = { width: 0.5, height: 0.9 }
+export const sideHalfWidth = (tile: number) => BOX.width * tile / 2
 interface Feet { x: number; y: number }
 
 /** The room's sides are walls; above and below it is open air. */
@@ -15,7 +16,7 @@ function markAt({ pass }: SideGround, column: number, row: number): string {
 }
 
 function cellsAt(ground: SideGround, tile: number, x: number, fromRow: number, toRow: number, mark: string): boolean {
-  const half = BOX.width * tile / 2, last = Math.floor((x + half - 0.0001) / tile)
+  const half = sideHalfWidth(tile), last = Math.floor((x + half - 0.0001) / tile)
   for (let column = Math.floor((x - half) / tile); column <= last; column++) {
     for (let row = fromRow; row <= toRow; row++) if (markAt(ground, column, row) === mark) return true
   }

@@ -64,6 +64,7 @@ var _unswitched: Array[String] = []
 ## Props that change: {index, id, prop (map.json), change, sprite, done, exits: ids of the exits it opens}
 var _changing: Array[Dictionary] = []
 var _links: RoomLinks
+var hide_counts := false
 var _label: Label
 var _info: Label
 var _text_units := 1
@@ -797,9 +798,9 @@ func _show() -> void:
 	var lines: Array[String] = []
 	var goal := _goal()
 	if not goal.is_empty():
-		lines.append_array(_host.ending.goal_lines())
+		lines.append_array(_host.ending.goal_lines(not hide_counts))
 	# With nothing else to pick up it would be the goal's count again.
-	if _total > 0 and (goal.is_empty() or goal.item == null or _taken != _links.item_count(goal.item)
+	if not hide_counts and _total > 0 and (goal.is_empty() or goal.item == null or _taken != _links.item_count(goal.item)
 			or _pickups.any(func(pickup: Dictionary) -> bool: return pickup.key or pickup.asset != goal.item)):
 		lines.append("주운 것 %d/%d" % [_taken, _total])
 	if not _notice.is_empty():

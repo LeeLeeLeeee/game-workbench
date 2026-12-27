@@ -4,7 +4,7 @@ import { STANDIN_ENEMY, STANDIN_ITEM, standinName } from '../../shared/maker/sta
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { arrangeRooms, freePlace, separateRooms, type GameMap, type GameMapEdit, type GameMapEnd, type GameMapResult, type GameMapRoom } from '../../shared/maker/gameMap'
-import { actorEndsGame, endsGame, exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, roomItemNames, type MapExit, type RoomExitLink } from '../../shared/maker/map'
+import { actorEndsGame, canEndGame, endsGame, exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, roomItemNames, type MapExit, type RoomExitLink } from '../../shared/maker/map'
 import type { DoorReturns, DoorReturnsResult } from '../../shared/contracts/maker'
 import type { Point } from '../../shared/maker/projection'
 import { roomCellFoot, roomExitNames, roomNextOrder, snapSideRoomFoot, type RoomPlacement } from '../../shared/maker/room'
@@ -68,6 +68,7 @@ export function readGameMap(game: string, screen: Point): GameMap {
         })),
         heroes: [...layout.actors].filter(({ tag }) => tag === 'player').sort((a, b) => a.order - b.order).map(({ asset, at }) => ({ asset, at })),
         ...(layout.rest && { rest: layout.rest }),
+        ...(layout.actors.some(({ tag }) => canEndGame(tag)) && { hasEnemies: true as const }),
         characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))].map((asset) => ({ name: asset, title: titles.get(asset) ?? asset })),
         ...(layout.actors.some(actorEndsGame) && { ends: layout.actors.filter(actorEndsGame).map(({ asset, at }) => ({ title: titles.get(asset) ?? asset, at })) }),
         ...(roomItemNames(layout).has(STANDIN_ITEM) && { standinItem: true as const }),

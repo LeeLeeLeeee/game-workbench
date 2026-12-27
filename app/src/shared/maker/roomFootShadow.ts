@@ -23,6 +23,19 @@ function measure({ data, width, height }: RoomImage) {
   return { width: right - left + 1, height: end - top, end, soft, feet: last - first + 1 }
 }
 
+function measured(image: RoomImage) {
+  const body = measurements.get(image) ?? measure(image)
+  measurements.set(image, body)
+  return body
+}
+
+const actorRadius = (feet: number) => Math.max(4, Math.round(feet * 0.6))
+
+/** The same width even when shadows are hidden. */
+export function actorShadowWidth(image: RoomImage, scale: number) {
+  return Math.round(2 * actorRadius(measured(image).feet) * scale)
+}
+
 const ellipses = new Map<string, RoomImage>()
 function ellipse(rx: number, ry: number) {
   const key = rx + ',' + ry
@@ -49,8 +62,7 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
   if (actor && at !== map.actors[index].at) return null // A hand attached to this body.
   const source = person ?? prop
   if (!source || prop?.exitFrame) return null
-  const body = measurements.get(source.image) ?? measure(source.image)
-  measurements.set(source.image, body)
+  const body = measured(source.image)
   const tile = map.tileSize
   const [x, y] = screenAt
   let floor = y
@@ -68,7 +80,7 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     floor = row * tile
     if (row === map.size[1] || (prop && floor !== y)) return null
   }
-  const rx = Math.max(actor ? 4 : 2, Math.round(body.feet * 0.6))
+  const rx = actor ? actorRadius(body.feet) : Math.max(2, Math.round(body.feet * 0.6))
   const ry = Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))
   if (map.view === 'side' && map.footShadows) {
     const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))

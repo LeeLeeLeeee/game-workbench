@@ -81,7 +81,7 @@ func _draw() -> void:
 	_measure()
 	if is_instance_valid(life) and layout.has("health"):
 		_draw_health(layout.health)
-	if not _bosses.is_empty():
+	if not _bosses.is_empty() and not layout.get("hidden", {}).has("boss"):
 		_draw_boss(_bosses[0])
 	if layout.has("coin"):
 		_counter("coin", links.hud_coin_count(), Color("#f5c66d"))
@@ -237,7 +237,7 @@ func _counter(key: String, count: int, color: Color) -> void:
 	_text(row + Vector2(18, _baseline()) * _units, words)
 
 func _shows_ammo() -> bool:
-	return is_instance_valid(weapons) and weapons.counts_shots()
+	return not layout.get("hidden", {}).has("ammo") and is_instance_valid(weapons) and weapons.counts_shots()
 
 func _ammo_words() -> String:
 	return str(weapons.held.loaded) + (" / %d" % weapons.held.reserve if weapons.held.has("reserve") else "")
