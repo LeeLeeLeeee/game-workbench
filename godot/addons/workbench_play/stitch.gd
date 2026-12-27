@@ -3,6 +3,9 @@ extends "ground_ink.gd"
 
 var ink: Color
 var thickness: int
+## The cells to stand on, and per cell and neighbour whether the way is open: asked many times for one drawing.
+var _stands: Dictionary[Vector2i, bool] = {}
+var _ways: Dictionary[Vector4i, bool] = {}
 
 func setup(room: MapLoader, style: Dictionary) -> void:
 	ground = room
@@ -12,10 +15,28 @@ func setup(room: MapLoader, style: Dictionary) -> void:
 	ground.passage_changed.connect(queue_redraw)
 	queue_redraw()
 
+## Read the room again: its cells, ledges or doors may have changed.
+func read_room() -> void:
+	_stands.clear()
+	_ways.clear()
+	for y in ground.size.y:
+		for x in ground.size.x:
+			if ground._standing_cell(Vector2i(x, y)):
+				_stands[Vector2i(x, y)] = true
+
 func _connected(a: Vector2i, b: Vector2i) -> bool:
-	if not ground._standing_cell(b):
+	if not _stands.has(b):
 		return false
-	return ground._levels.is_empty() or ground.can_move(ground.cell_center(a), ground.cell_center(b))
+	var key := Vector4i(a.x, a.y, b.x, b.y)
+	if not _ways.has(key):
+		_ways[key] = _open(a, b)
+	return _ways[key]
+
+func _open(a: Vector2i, b: Vector2i) -> bool:
+	if not ground._levels.is_empty():
+		return ground.can_move(ground.cell_center(a), ground.cell_center(b))
+	# Cells that only touch at a corner are not a way: an actor passes there only when it is lined up to the pixel.
+	return a.x == b.x or a.y == b.y or _stands.has(Vector2i(a.x, b.y)) or _stands.has(Vector2i(b.x, a.y))
 
 ## Keep in sync with roomStitch.ts. End a run at an open plaza, but keep crossings.
 func _step(a: Vector2i, d: Vector2i) -> bool:
@@ -24,11 +45,12 @@ func _step(a: Vector2i, d: Vector2i) -> bool:
 	var side := Vector2i(-d.y, d.x)
 	for i in [0, 1, -1, 2]:
 		var cell: Vector2i = a + d * i
-		if not ground._standing_cell(cell) or not _connected(cell, cell + side) or not _connected(cell, cell - side):
+		if not _stands.has(cell) or not _connected(cell, cell + side) or not _connected(cell, cell - side):
 			return true
 	return false
 
-func runs(d: Vector2i, tips := {}) -> Array:
+## `stepped`: the straight steps a chosen diagonal stands for, by the sum of their two cells.
+func runs(d: Vector2i, tips := {}, stepped := {}) -> Array:
 	var diagonal := d.x != 0 and d.y != 0
 	var side := Vector2i(-d.y, d.x)
 	var result := []
@@ -36,7 +58,7 @@ func runs(d: Vector2i, tips := {}) -> Array:
 	for y in ground.size.y:
 		for x in ground.size.x:
 			var start := Vector2i(x, y)
-			if not ground._standing_cell(start) or _step(start, -d) or not _step(start, d):
+			if not _stands.has(start) or _step(start, -d) or not _step(start, d):
 				continue
 			var at := start
 			var narrow := 0
@@ -55,6 +77,15 @@ func runs(d: Vector2i, tips := {}) -> Array:
 				var b := at - d if tips.get(at) == at - d else at
 				if a != b:
 					result.append([a, b])
+			elif not diagonal:
+				# A lane that shifts aside has no narrow cell here, but no open floor beside the step either.
+				var a := start
+				while a != at:
+					var b := a + d
+					if not stepped.has(a + b) and not (_connected(a, a + side) and _connected(b, b + side)) \
+						and not (_connected(a, a - side) and _connected(b, b - side)):
+						result.append([a, b])
+					a = b
 			if not diagonal or not inside:
 				continue
 			# Staircase-shaped passages can yield two parallel diagonals. Prefer the
@@ -80,17 +111,21 @@ func runs(d: Vector2i, tips := {}) -> Array:
 			tips[tip + Vector2i(0, step.y)] = tip
 		while at != run.a:
 			used[at] = true
+			for part: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 1)]:
+				stepped[at * 2 - part * d] = true
 			at -= d
 		used[at] = true
 	return result
 
 func _draw() -> void:
 	super()
+	read_room()
 	var offset := Vector2.ONE * (0.5 if thickness % 2 else 0.0)
 	var directions := [Vector2i.RIGHT] if ground.view == "side" else [Vector2i.ONE, Vector2i(-1, 1), Vector2i.RIGHT, Vector2i.DOWN]
 	var tips := {}
+	var stepped := {}
 	for d in directions:
-		for run in runs(d, tips):
+		for run in runs(d, tips, stepped):
 			var a := ground.cell_center(run[0])
 			var b := ground.cell_center(run[1])
 			var axis := a.direction_to(b)

@@ -46,3 +46,18 @@ it('requires standing space from the side and takes the stair but never a cliff'
   map.stairs.push({ cell: [1, 1], up: 'N' })
   expect(stitchRuns(map)).toEqual([[[1, 0], [1, 2]]])
 })
+
+it('never joins cells that only touch at a corner, and keeps the step of a lane that shifts aside', () => {
+  expect(stitchRuns(room(['.###', '#.##', '##.#', '###.']))).toEqual([])
+  expect(stitchRuns(room(['...##', '##...']))).toEqual([[[0, 0], [2, 0]], [[2, 1], [4, 1]], [[2, 0], [2, 1]]])
+})
+
+it('shuts the cells over a tall door and stands on a closed one, as the game does', () => {
+  const map = room(['.....', '==.==', '.....', '#####'], 'side')
+  map.exits = [{ id: 'door', cell: [2, 2], opens: 'key', tall: true }]
+  expect(stitchRuns(map)).toEqual([[[0, 0], [1, 0]], [[3, 0], [4, 0]], [[0, 2], [1, 2]], [[3, 2], [4, 2]]])
+  const low = room(['.....', '##.##', '#####'], 'side')
+  low.exits = [{ id: 'hatch', cell: [2, 1], opens: 'key' }]
+  expect(stitchRuns(low)).toEqual([[[0, 0], [4, 0]]])
+  expect(stitchRuns(low, 'hatch')).toEqual([[[0, 0], [1, 0]], [[3, 0], [4, 0]]])
+})
