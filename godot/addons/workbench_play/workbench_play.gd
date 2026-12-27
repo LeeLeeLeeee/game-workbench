@@ -17,6 +17,7 @@ const StatusLook = preload("status_look.gd")
 const ScreenFeel = preload("screen_feel.gd")
 const SoundBox = preload("sound_box.gd")
 const PROJECTILE_PICTURE_API := 1
+const NEAR_MISS_API := 1 # Forwards the nearMiss callback to combat rules.
 const TARGET_BODY_API := 1 # add_target reads options.body.
 const STATUS_API := 2 # A skill can put a status on whom it hits (combat.status, status.gd). 2: made from an effect (status.effect).
 # baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.

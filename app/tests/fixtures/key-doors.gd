@@ -158,5 +158,57 @@ func _run() -> void:
 			assert(not frame.has_point(_room().get_global_transform_with_canvas() * gate))
 			assert(frame.intersects(sprite.get_global_transform_with_canvas() * sprite.get_rect()))
 			assert(view_notice.visible and _notice_on_screen(view_notice), "A partially visible door keeps the notice on screen")
+	await _approach()
 	print("KEY_DOORS_OK")
 	quit()
+
+func _approach() -> void:
+	change_scene_to_file("res://generated/rooms/approach-side/published.tscn")
+	await scene_changed
+	await _frames()
+	var links: Node = current_scene.get("links")
+	links.take_key("red")
+	await _go(Vector2(72, 48))
+	var hud: Label = current_scene.get("exit_label")
+	assert(hud.text == "Z로 열기 · 「gate」 문")
+	assert(links._nearby_key_door(Vector2(40, 48)) == "gate")
+	assert(links._nearby_key_door(Vector2(56, 48)) == "gate")
+	assert(links._nearby_key_door(Vector2(56, 32)) == "")
+	assert(links._nearby_key_door(Vector2(34, 48)) == "other")
+	await _press(true)
+	await _press(false)
+	assert(_keys() == 0 and _shade("gate") == 255, "Open from the right")
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_X
+	InputMap.add_action(&"interact")
+	InputMap.action_add_event(&"interact", event)
+	for view in ["top-down", "quarter"]:
+		change_scene_to_file("res://generated/rooms/approach-%s/published.tscn" % view)
+		await scene_changed
+		await _frames()
+		links = current_scene.get("links")
+		hud = current_scene.get("exit_label")
+		var room := _room()
+		var door := Vector2i(3, 2)
+		for step: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT]:
+			assert(links._nearby_key_door(room.cell_center(door + step)) == "gate")
+		assert(links._nearby_key_door(room.cell_center(Vector2i(4, 1))) == "")
+		assert(links._nearby_key_door(room.cell_center(Vector2i(5, 2))) == "")
+		room._pass[2] = "....#."
+		assert(links._nearby_key_door(room.cell_center(Vector2i(4, 2))) == "")
+		room._pass[2] = "......"
+		for row in 4:
+			room._levels.append(PackedByteArray([0, 0, 0, 0, 1, 0]))
+		assert(links._nearby_key_door(room.cell_center(Vector2i(4, 2))) == "")
+		links.take_key("red")
+		links.take_key("blue")
+		var between: Vector2 = room.cell_center(Vector2i(2, 2)).lerp(room.cell_center(Vector2i(1, 2)), 0.25)
+		await _go(between)
+		assert(hud.text == "X로 열기 · 「other」 문", hud.text)
+		await _press(true)
+		await _press(false)
+		assert(_keys() == 2, "A remapped key replaces Z")
+		await _press(true, KEY_X)
+		await _press(false, KEY_X)
+		assert(_keys() == 1 and _shade("gate") == 0 and _shade("other") == 255, "Only the nearest door")
+	InputMap.erase_action(&"interact")

@@ -44,6 +44,7 @@ const featureAddons = {
   trailViews: { missing: (state: PlayAddonState) => !state.trailViews, subject: '쿼터뷰와 옆뷰의 보행과 뱀 이동', particle: '을' },
   walk: { missing: (state: PlayAddonState) => !state.walk, subject: '절차적 보행', particle: '을' },
   trail: { missing: (state: PlayAddonState) => !state.trail, subject: '뱀의 경로 따라가기', particle: '를' },
+  nearMiss: { missing: (state: PlayAddonState) => !state.nearMiss, subject: '아슬아슬하게 피하기', particle: '를' },
   touch: { missing: (state: PlayAddonState) => !state.touch, subject: '닿으면 다치는 적', particle: '을' },
   shadowFreeRoom: { missing: (state: PlayAddonState) => !state.shadowFreeRoom, subject: '그림자 없는 방', particle: '을' },
   ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' },

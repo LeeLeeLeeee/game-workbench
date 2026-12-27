@@ -71,6 +71,7 @@ var _notice := ""
 var _notice_left := 0.0
 var _up_was_down := true
 var _z_was_down := true
+var _door_was_down := true
 var _weapons: Weapons
 var _up_mark: UpMark
 ## The weapon under the hero when ↑ was pressed, to swap when it is let go, and how long ago that was.
@@ -502,6 +503,11 @@ func _physics_process(delta: float) -> void:
 	var used := up or (z_down and not _z_was_down)
 	_up_was_down = up_down
 	_z_was_down = z_down
+	var door_used := used
+	if _links != null and _links.door_action != &"":
+		var held := Input.is_action_pressed(_links.door_action)
+		door_used = up or (held and not _door_was_down)
+		_door_was_down = held
 	if _notice_left > 0.0:
 		_notice_left -= delta
 		if _notice_left <= 0.0:
@@ -525,18 +531,20 @@ func _physics_process(delta: float) -> void:
 				continue
 		_take(pickup)
 	_read_swap(up, up_down, delta)
-	_use(player, at, used)
+	_use(player, at, used, door_used)
 	if up and used_at != Engine.get_physics_frames():
 		_start_swap()
 	_show_up_mark()
 
-func _use(player: Node2D, at: Vector2, used: bool) -> void:
-	if not used or _links == null:
+func _use(player: Node2D, at: Vector2, used: bool, door_used: bool) -> void:
+	if not (used or door_used) or _links == null:
 		return
 	var closed := _links.closed_count()
-	if _links.try_key_door():
+	if door_used and _links.try_key_door():
 		if _links.closed_count() < closed:
 			used_at = Engine.get_physics_frames()
+		return
+	if not used:
 		return
 	var rect := _player_rect(player)
 	var reach := float(_room.tile_size) / 2.0

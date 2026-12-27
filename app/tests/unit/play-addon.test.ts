@@ -76,6 +76,26 @@ it('M38: reads layer effect support from workbench_play.gd', () => {
   expect(readPlayAddon(game, source)).toMatchObject({ bossHands: false })
 })
 
+it('reports an old attack runtime even with new room scripts, and updates it in place', () => {
+  const combat = join(addon, 'combat.gd')
+  writeFileSync(combat, firstVersion('combat.gd'))
+  expect(readPlayAddon(game, source)).toMatchObject({ touch: true, nearMiss: false, old: ['combat.gd'] })
+  expect(update()).toMatchObject({ ok: true, state: { nearMiss: true, old: [] } })
+})
+
+it.each(['side_fight.gd', 'workbench_play.gd'])('needs the near miss callback in %s too', (file) => {
+  writeFileSync(join(addon, file), firstVersion(file))
+  expect(readPlayAddon(game, source)).toMatchObject({ nearMiss: false, old: [file] })
+})
+
+it('recognises the first near miss release without API markers', () => {
+  for (const file of ['side_fight.gd', 'workbench_play.gd', 'combat.gd']) {
+    const path = join(addon, file)
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/^const NEAR_MISS_API := .*\n/m, ''))
+  }
+  expect(readPlayAddon(game, source).nearMiss).toBe(true)
+})
+
 it('W216: reads hurting by touch from side_fight.gd', () => {
   expect(readPlayAddon(game, source)).toMatchObject({ touch: true })
   const fight = join(addon, 'side_fight.gd')

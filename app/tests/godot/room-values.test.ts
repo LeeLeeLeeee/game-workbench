@@ -208,6 +208,18 @@ it('W159 J3: talks beside a character while the game stands still, and the press
   }
 })
 
+it('keeps the dialogue box clear of a tall speaker beside a short hero', () => {
+  png('assets/tree.png', 16, 96)
+  room('tall-speaker', {
+    view: 'top-down',
+    actors: [{ asset: 'hero', at: [140, 100], tag: 'player', scale: 1, order: 1 },
+      { asset: 'tree', at: [160, 100], tag: 'npc', scale: 1, order: 2, talk: { lines: ['안녕하세요.'], face: 'hero' } }],
+    actorAssets: { hero: { file: 'res://assets/hero/기준그림.png', size: [16, 16], anchor: [8, 16] },
+      tree: { file: 'res://assets/tree.png', size: [16, 96], anchor: [8, 96] } }
+  })
+  expect(run('tall_talk')).toEqual({ line: '안녕하세요.', clear: true })
+})
+
 it('W171 H4: a fallen enemy leaves its items once, where the hero can get to them', () => {
   for (const name of ['bat', 'coin', 'pistol']) png(`assets/${name}/${name === 'bat' ? '기준그림' : name}.png`, 16, 16)
   for (const name of ['coin', 'pistol']) write(`assets/${name}/item.json`, '{ "version": 1 }')

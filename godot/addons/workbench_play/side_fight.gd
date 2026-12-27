@@ -15,6 +15,7 @@ const NearMiss = preload("near_miss.gd")
 var _near: NearMiss
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
+const NEAR_MISS_API := 1 # Reports near misses to the hero in all three views.
 const TOUCH_API := 1 # An enemy set to `touch` hurts the hero it touches in a side room.
 const GROUP := "workbench_enemy"
 const KINDS := ["melee", "dash", "projectile", "area"]
@@ -708,11 +709,13 @@ func _takes_picture(fighter: Dictionary, play: Node2D) -> bool:
 func _read_keys() -> void:
 	var objects: Variant = _host.get("objects")
 	var used: bool = objects is Object and is_instance_valid(objects) and objects.get("used_at") == Engine.get_physics_frames()
+	# A remapped door key can also be bound to a skill.
+	var used_action := used and InputMap.has_action(&"interact") and Input.is_action_just_pressed(&"interact")
 	var cast := false
 	var fresh := false
 	for key: String in player_keys:
 		var down := CharacterSettings.key_down(key)
-		if down and not _keys_down.get(key, false) and not cast and not (key == "Z" and used):
+		if down and not _keys_down.get(key, false) and not cast and not used_action and not (key == "Z" and used):
 			fresh = true
 			_early_key = ""
 			cast = _press(key, true)

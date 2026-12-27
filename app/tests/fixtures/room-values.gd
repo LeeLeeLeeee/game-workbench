@@ -251,6 +251,14 @@ func _talk() -> Dictionary:
 		result[view] = seen
 	return result
 
+func _tall_talk() -> Dictionary:
+	await _open("tall-speaker")
+	await _press(KEY_Z)
+	var speaker: Sprite2D = scene.talk._speakers[0].sprite
+	var rect := speaker.get_global_transform_with_canvas() * speaker.get_rect()
+	var box: Rect2 = scene.talk._box.get_rect()
+	return {"line": scene.talk.line, "clear": not box.intersects(rect)}
+
 func _left() -> Array:
 	return scene.objects._pickups.filter(func(entry: Dictionary) -> bool: return entry.has("left"))
 
