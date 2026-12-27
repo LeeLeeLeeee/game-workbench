@@ -119,11 +119,24 @@ func _append(point: Vector2) -> void:
 func _crosses(next: Vector2) -> bool:
 	var skip := body
 	var reach := (body + thickness) * 0.5
+	var at := points[-1]
+	var old := false
+	var hit := -1
 	for i in range(points.size() - 1, 0, -1):
 		var a := points[i]
 		var b := points[i - 1]
 		if not a.is_finite() or not b.is_finite():
-			skip = 0.0
+			old = true
+			continue
+		if old:
+			# A stroke cut off by a jump or a hazard can no longer be wound in. Someone put down on one has to be able
+			# to walk along it and off it; from outside it still blocks.
+			if Geometry2D.get_closest_point_to_segment(at, a, b).distance_squared_to(at) <= reach * reach:
+				return false
+			var near := Geometry2D.get_closest_point_to_segment(next, a, b)
+			if hit < 0 and near.distance_squared_to(next) <= reach * reach:
+				hit = i
+				_contact = near
 			continue
 		var length := a.distance_to(b)
 		if skip >= length:
@@ -136,15 +149,18 @@ func _crosses(next: Vector2) -> bool:
 		var nearest := Geometry2D.get_closest_point_to_segment(next, a, b)
 		if nearest.distance_squared_to(next) > reach * reach:
 			continue
-		# A restart on an old stroke must still allow walking away from it.
-		if nearest.distance_squared_to(next) > Geometry2D.get_closest_point_to_segment(points.back(), a, b).distance_squared_to(points.back()):
+		# Stepping away from it is never crossing it.
+		if nearest.distance_squared_to(next) > Geometry2D.get_closest_point_to_segment(at, a, b).distance_squared_to(at):
 			continue
 		_contact = nearest
-		_along = points[i].direction_to(b)
-		_flash = 0.28
-		queue_redraw()
-		return true
-	return false
+		hit = i
+		break
+	if hit < 0:
+		return false
+	_along = points[hit].direction_to(points[hit - 1])
+	_flash = 0.28
+	queue_redraw()
+	return true
 
 func shine(seconds: float) -> void:
 	var sweep := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -229,7 +245,14 @@ func _draw() -> void:
 			continue
 		if line.is_empty():
 			line.append(_project(a) + offset)
-		line.append(_project(b) + offset)
+		var to := _project(b) + offset
+		if to == line[-1]:
+			continue
+		if line.size() > 1 and (line[-1] - line[-2]).dot(to - line[-1]) < 0.0:
+			# Joined, a turn back would stick out in a long spike.
+			RenderingServer.canvas_item_add_polyline(canvas, line, PackedColorArray([ink]), thickness)
+			line = PackedVector2Array([line[-1]])
+		line.append(to)
 	if line.size() > 1:
 		RenderingServer.canvas_item_add_polyline(canvas, line, PackedColorArray([ink]), thickness)
 	if _light >= 0.0 or _stamp != null:

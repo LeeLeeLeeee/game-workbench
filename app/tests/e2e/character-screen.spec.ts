@@ -115,6 +115,15 @@ test('지나온 길은 걸어서 확인하고, 잠깐만 남길 때는 선 막�
     return false
   })).toBe(true)
   await page.keyboard.up('ArrowRight')
+  // One drag in the color window is one step back.
+  await panel.getByLabel('색').evaluate((node: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    for (const color of ['#102030', '#203040', '#304050']) { set?.call(node, color); node.dispatchEvent(new Event('input', { bubbles: true })) }
+    node.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect.poll(() => saved('hunter')?.footpath?.color).toBe('#304050')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => saved('hunter')?.footpath?.color).toBe('#ffe184')
 })
 
 test('아슬아슬하게 피하기는 처음에 꺼져 있고, 선을 끌거나 숫자를 바꿔도 실제 간격은 그대로다', async () => {

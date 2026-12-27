@@ -275,6 +275,23 @@ func _steps() -> Dictionary:
 		at = path.walk(at, at + Vector2(-1, -1).normalized())
 	result.bend = at.y < -22
 	path.free()
+	# Put back on the start by a hazard, the hero can walk along the cut-off stroke and around its bend, not into it from outside.
+	path = current_scene.footpath.get_script().new()
+	path.setup({"blocks": true}, 12.0, 16)
+	at = Vector2.ZERO
+	for way: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+		for i in 40:
+			at = path.walk(at, at + way)
+	at = Vector2.ZERO
+	for way: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+		for i in 40:
+			at = path.walk(at, at + way)
+	result.again = at == Vector2(40, 40)
+	at = Vector2(20, -30)
+	for i in 40:
+		at = path.walk(at, at + Vector2.DOWN)
+	result.outside = at.y > -9 and at.y < -7
+	path.free()
 	path = current_scene.footpath.get_script().new()
 	path.setup({"short": true}, 12.0, 16)
 	path.walk(Vector2.ZERO, Vector2.RIGHT)
