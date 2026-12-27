@@ -1,3 +1,4 @@
+import { filmRoom } from './filmRoom'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -152,6 +153,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     }
     event.returnValue = result
   })
+  handle('makerRoomFilm', (id, room, send) => filmRoom(getGame(id), room, send))
   handle('makerRoomVersionSave', (gameId, room, revision) => saveRoomVersion(getGame(gameId).path, room, revision))
   handle('makerRoomVersionTry', (gameId, room, revision) => {
     const game = getGame(gameId).path

@@ -137,6 +137,7 @@ export const IPC = {
   makerRoomDraft: 'wb:maker-room-draft',
   makerRoomAcknowledgeResize: 'wb:maker-room-acknowledge-resize',
   makerRoomPublish: 'wb:maker-room-publish',
+  makerRoomFilm: 'wb:maker-room-film',
   makerRoomVersionSave: 'wb:maker-room-version-save',
   makerRoomsPlay: 'wb:maker-rooms-play',
   gameScreenLayout: 'wb:game-screen-layout',

@@ -1,3 +1,4 @@
+import { RoomFilm } from './RoomFilm'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
@@ -565,6 +566,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [sunPull, setSunPull] = useState<number | null>(null)
   const [exitDrag, setExitDrag] = useState<{ index: number; cell: Point } | null>(null)
   const [exitPreview, setExitPreview] = useState<RoomExitPreview>()
+  const [filmOpen, setFilmOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [grid, setGrid] = useState(true)
   const [sizeView, setSizeView] = useState(false)
@@ -2801,6 +2803,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {moreOpen && <>
           <div className="room-more-shade" onClick={() => setMoreOpen(false)} />
           <div className="room-more-panel" id={moreId} role="group" aria-label="그 밖의 일">
+            <Button disabled={!registered || publishing} disabledReason={!registered ? '먼저 방을 게임에 넣어 주세요.' : undefined}
+              onClick={() => { setMoreOpen(false); setFilmOpen(true) }}>영상으로 보내기</Button>
             <Button disabled={locked || saving} onClick={openRoomResize}>방 크기 바꾸기</Button>
             <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="room-reason">{reloadHint}</p>
@@ -2811,6 +2815,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div></>} />
     {wallChange && <p className="room-message" role="status">{wallChange} <Button disabled={locked}
       onClick={() => void checkWalls(true)}>벽 세트 다시 읽기</Button></p>}
+    {filmOpen && <RoomFilm gameId={gameId} name={name} changed={!nothingToPublish} close={() => setFilmOpen(false)} />}
     {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
       propName={(name) => initial.props[name]?.displayName || name}
       onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
