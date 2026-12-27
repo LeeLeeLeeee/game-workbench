@@ -24,6 +24,7 @@ def markup(room, room_design):
 
 
 def test_room_does_not_archive_a_candidate_for_an_unsupported_markup_request(room, room_design, markup):
+    write(room_design.with_suffix(".json"), {"sideLayout": {"solid": [[0, 7, 7, 8]]}})
     status.finish(room, "01-design", "needs_review", candidates=[room_design.relative_to(room).as_posix()])
     before = room_design.read_bytes()
     state = (room / "status.json").read_bytes()

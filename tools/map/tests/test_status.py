@@ -42,3 +42,16 @@ def test_finish_missing_room_output_leaves_status_unchanged(room):
     with pytest.raises(FileNotFoundError, match="design-v1.png"):
         status.finish(room, "01-design", "needs_review", candidates=["01-design/design-v1.png"])
     assert state.read_bytes() == before
+
+
+def test_side_review_requires_ground_for_every_candidate(room, room_design):
+    candidate = room_design.relative_to(room).as_posix()
+    meta = room_design.with_suffix(".json")
+    for bad in (None, [], [[0, 7, 8, 8]], [[4, 3, 2, 3]]):
+        if bad is not None:
+            write(meta, {"sideLayout": {"solid": bad}})
+        with pytest.raises(status.Stop, match="sideLayout"):
+            status.finish(room, "01-design", "needs_review", candidates=[candidate])
+    write(meta, {"sideLayout": {"solid": [[0, 7, 7, 8]]}})
+    status.finish(room, "01-design", "needs_review", candidates=[candidate])
+    assert status.read_status(room)["steps"]["01-design"]["candidates"] == [candidate]

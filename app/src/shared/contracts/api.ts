@@ -286,11 +286,13 @@ export interface MakerApi extends RoomDoodleApi {
   /** confirmGate → decisions.json. */
   makerConfirm(gameId: string, char: string, step: StepId, reason?: string, terrainReview?: {
     revision: string; cells: import('../maker/map').MapFix['terrain']; designBackground?: boolean; settings?: import('../maker/map').TerrainReviewSettings
+    sideChoice?: 'first' | 'reverse'
     reclassification?: import('../maker/map').TerrainClassification
   }, metadata?: AssetRegistrationMetadata): Promise<MakerActionResult>
   makerRoomProjection(gameId: string, char: string): Promise<Point[]>
   makerRoomBoundary(gameId: string, char: string, file: string, sha256: string, box: [number, number, number, number], retry: boolean): Promise<MakerActionResult>
   makerMapTerrain(gameId: string, char: string, draft?: {
+    sideChoice?: 'first' | 'reverse'
     revision: string; cells: import('../maker/map').MapFix['terrain']; tileset: string; token?: string
     settings?: import('../maker/map').TerrainReviewSettings
   }): Promise<unknown>

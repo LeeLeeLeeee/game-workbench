@@ -155,6 +155,10 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
         if colour["state"] in ("done", "needs_review") and "terrainRecovery" in colour:
             return {"next": None, "attempt": None, "reasons": [], "stop": colour["terrainRecovery"]["message"], "handled": applied}
     nxt, stop = next_step(status)
+    if colour and colour["state"] == "needs_review" and nxt is None:
+        terrain = Path(d) / "02-pixel/terrain.json"
+        if terrain.is_file() and read_json(terrain).get("sideAmbiguous"):
+            stop = "두 그림에서 땅으로 쓸 쪽을 고른 뒤 지형을 확인하고 확정하세요."
     by_id = {x["id"]: x for x in decisions}
     reasons = [] if nxt is None else [by_id[i]["reason"] for i in status["steps"][nxt]["handled"]
                                       if i in by_id and by_id[i]["kind"] == "redo" and "markup" not in by_id[i]]
@@ -222,6 +226,23 @@ def start(d, step, now=None):
     save(d, status, now)
 
 
+def check_side_layout(path, size):
+    meta = path.with_suffix(".json")
+    try:
+        record = json.loads(meta.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        record = {}
+    layout = record.get("sideLayout") if isinstance(record, dict) else None
+    boxes = layout.get("solid") if isinstance(layout, dict) else None
+    width, height = size
+    if not isinstance(boxes, list) or not boxes:
+        raise Stop(f"{meta.name}에 그림의 땅과 발판 범위(sideLayout.solid)를 기록하세요.")
+    for box in boxes:
+        if (not isinstance(box, list) or len(box) != 4 or not all(type(i) is int for i in box)
+                or not 0 <= box[0] <= box[2] < width or not 0 <= box[1] <= box[3] < height):
+            raise Stop(f"{meta.name}의 sideLayout.solid를 {width}×{height}칸 안의 [왼쪽, 위, 오른쪽, 아래]로 적으세요.")
+
+
 def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, now=None, extra_inputs=(),
            cause=None, diagnosis=None, input_hashes=None):
     """Last write of a step: its files must already exist. cause and diagnosis (a .md in the folder) are for failed."""
@@ -238,6 +259,11 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
                if not (Path(d) / f).exists()]
     if missing:
         raise FileNotFoundError(f"write the step's files before its status: {missing}")
+    if step == "01-design" and state != "failed" and candidates:
+        settings = read_json(Path(d) / "spec.json")["map"]
+        if settings["view"] == "side":
+            for path in candidates:
+                check_side_layout(Path(d) / path, settings["size"])
     status = read_status(d)
     now = now or now_iso()
     rec = status["steps"][step]

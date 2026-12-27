@@ -957,6 +957,10 @@
 .mk-img-stage.mk-map-stage[data-clear='true'] { background: #7a7a7a; }
 .mk-map-stage [role="button"]:focus { outline: none; stroke: #fff; stroke-dasharray: 2 1; }
 .mk-map-swatch { flex-shrink: 0; width: 20px; height: 20px; border: 1px solid var(--pearl); border-radius: 4px; }
+.mk-side-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mk-side-choices button { color: inherit; background: transparent; padding: 8px; border: 1px solid currentColor; border-radius: 8px; cursor: pointer; }
+.mk-side-choices button:hover { border-color: #3aff91; }
+.mk-side-choices svg { display: block; width: 100%; max-height: 40vh; margin-bottom: 8px; }
 .mk-map-output > details { max-height: 100px; overflow-y: auto; }
 
 /* ── 디자인 후보's dry run, a failure's cause and diagnosis, 픽셀 그림 확정's comparison (2026-11-17) ── */

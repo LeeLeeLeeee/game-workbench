@@ -47,7 +47,19 @@ def backup_placement_file(d, attempt, source, content, reason):
     return str(backup.relative_to(d))
 
 
-def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=None, box=None, sets=()):
+def side_hints(d, design):
+    meta = (d / design).with_suffix(".json")
+    try:
+        record = json.loads(meta.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        record = {}
+    layout = record.get("sideLayout") if isinstance(record, dict) else None
+    ref = status.verified_room_doodle(d, status.read_json(d / "requests/manifest.json"))
+    drawing = status.read_json(ref.with_name("doodle.json"))["cells"] if ref else []
+    return layout if isinstance(layout, dict) else {}, drawing
+
+
+def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=None, box=None, sets=(), design=None):
     if terrains is None:
         from map import palette_terrains, resources
         terrains, sets, _, _ = resources(d, {**spec["map"], "props": []}, tile_hashes=tile_hashes)
@@ -57,14 +69,51 @@ def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=N
     if image.size != tuple(spec["map"]["size"]) or image.getextrema()[3] != (255, 255):
         raise ValueError("색상표는 타일 한 칸당 픽셀 하나이며 빈 칸 없이 채워야 합니다.")
     grid = classify(image, terrains)
+    extra = {}
+    if spec["map"]["view"] == "side" and source is not None and len(terrains) >= 2:
+        from map_geometry import side_ground
+        layout, drawing = side_hints(d, design) if design else ({}, [])
+        original = Image.fromarray(source).resize(image.size, Image.Resampling.BOX)
+        # With a palette alone, reserve the most common sky colour for open space.
+        sky = Counter(grid[0]).most_common(1)[0][0]
+        air = next((t["id"] for t in terrains if not t.get("draw", True)),
+                   sets[0]["lower"] if sets and sets[0]["lower"] else sky)
+        solids = [t for t in terrains if t["id"] != air and t.get("draw", True)]
+        if solids:
+            warnings = []
+            mask, ambiguous = side_ground(original, solids[0]["id"], air, layout, drawing, warnings)
+            if ambiguous and sets and all(t.get("draw", True) for t in terrains) and not drawing:
+                # Painted two-material backgrounds have an explicit sky swatch.
+                mask = grid
+            materials = classify(image, solids)
+            grid = [[air if cell == air else materials[y][x] for x, cell in enumerate(row)]
+                    for y, row in enumerate(mask)]
+            terrains = [{**t, "pass": "walk" if t["id"] == air else "block"} for t in terrains]
+            if warnings:
+                extra["sideWarning"] = warnings[0]
+            if ambiguous:
+                extra["sideAmbiguous"] = True
+                extra["sideAlternative"] = [[materials[y][x] if cell == air else air for x, cell in enumerate(row)]
+                                            for y, row in enumerate(mask)]
     if spec["map"]["view"] in ("top-down", "quarter") and source is not None and sets:
         tiles = {}
         for entry in sets:
             tiles.setdefault(entry["upper"], entry["tiles"][max(entry["tiles"])])
             if entry["lower"] is not None and not entry["lowerEmpty"]:
                 tiles.setdefault(entry["lower"], entry["lowerImage"])
-        grid = classify_materials(source, spec["map"], box, tiles, grid)
-    return {"version": 1, "terrains": terrains, "terrain": grid}
+        restored = []
+        grid, cells = classify_materials(source, spec["map"], box, tiles, grid, restored)
+        if restored:
+            extra["restored"] = restored
+        if cells:
+            groups = {}
+            for x, y in cells:
+                color = "#%02x%02x%02x" % image.getpixel((x, y))[:3]
+                groups.setdefault(color, []).append([x, y])
+            def contrast(color):
+                return min(sum((a - b) ** 2 for a, b in zip(rgb(color), rgb(t["color"]))) for t in terrains)
+            extra["decorations"] = {key: groups[key] for key in sorted(groups, key=contrast, reverse=True)}
+    return {"version": 1, "terrains": terrains, "terrain": grid, **extra}
 
 
 def cells_valid(s, cells, ids):
@@ -404,7 +453,20 @@ def review_settings(s, data, settings):
     return {"styles": sorted(styles, key=lambda entry: entry["id"]), "links": sorted(links, key=lambda entry: entry["name"])}
 
 
-def reclassified(d, spec, state, data, cells, name):
+def choose_side(data, choice):
+    if not data.get("sideAmbiguous"):
+        return data
+    result = {**data, "sideAmbiguous": False}
+    alternative = result.pop("sideAlternative", None)
+    if choice != "reverse":
+        return result
+    if alternative is None:  # 02 saved before multi-material choices
+        a, b = (t["id"] for t in data["terrains"][:2])
+        alternative = [[b if cell == a else a for cell in row] for row in data["terrain"]]
+    return {**result, "terrain": alternative}
+
+
+def reclassified(d, spec, state, data, cells, name, side_choice=None):
     from map import resources
     from map_geometry import valid_quarter_box
     from pixel import load_design
@@ -423,7 +485,16 @@ def reclassified(d, spec, state, data, cells, name):
         box = data.get("designBox", [])[:4]
         if not valid_quarter_box(box, source.shape[1], source.shape[0]):
             raise status.Stop("디자인의 마름모 영역을 다시 지정한 뒤 칸 색상표를 만드세요.")
-    new = classified(d, spec, terrains, source=source, box=box, sets=sets)
+    new = classified(d, spec, terrains, source=source, box=box, sets=sets, design=design[0]["file"])
+    new = choose_side(new, side_choice)
+    if data.get("sideAmbiguous") and side_choice in ("first", "reverse"):
+        # A different sky swatch must not move the boundary the user chose.
+        original = choose_side(data, side_choice)
+        sky = next((t["id"] for t in data["terrains"] if t.get("pass") == "walk" or not t.get("draw", True)),
+                   data["terrains"][1]["id"])
+        pair = sets[0]
+        new["terrain"] = [[pair["lower"] if cell == sky else pair["upper"] for cell in row]
+                          for row in original["terrain"]]
     saved, conflicts = colour_edits(d, spec, data["terrains"])
     edits, overwritten = merge_paint(saved, cells)
     entry = sets[0]
@@ -455,7 +526,7 @@ def classification_settings(s, data, link, previous):
     })
 
 
-def preview_classification(d, expected, cells, name, applied_token=None, settings=None):
+def preview_classification(d, expected, cells, name, applied_token=None, settings=None, side_choice=None):
     with locked(d, "map-decisions"):
         _, spec, _, state, _ = status.load(d)
         rec = review_step(spec, state)
@@ -463,7 +534,7 @@ def preview_classification(d, expected, cells, name, applied_token=None, setting
         if (expected != revision(d, rec, data) or status.changed_inputs(d, rec)
                 or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]})):
             raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
-        result, link, token, _ = reclassified(d, spec, state, data, cells, name)
+        result, link, token, _ = reclassified(d, spec, state, data, cells, name, side_choice)
         comparison = {"terrain": result["terrain"], "token": token, "kept": len(result["edits"])}
         if applied_token is None:
             return {**comparison, "terrains": used_terrains(result, (link["upper"], link["lower"]))}
@@ -539,6 +610,19 @@ def review(d):
             ids = {tile["id"] for tile in result["terrains"]}
             settings = {**settings, "styles": [style for style in settings["styles"] if style["id"] in ids]}
         result["settings"] = settings
+        if rec["state"] != "done" and not data.get("decision"):
+            edits = {(c["x"], c["y"]) for c in data.get("edits", [])}
+            if data.get("sideAmbiguous"):
+                result["sideAmbiguous"] = True
+                result["sideAlternative"] = painted(choose_side(data, "reverse"), data.get("edits", []))["terrain"]
+                result["edits"] = data.get("edits", [])
+            if data.get("sideWarning"):
+                result["sideWarning"] = data["sideWarning"]
+            if data.get("restored"):
+                result["restored"] = [c for c in data["restored"] if (c["x"], c["y"]) not in edits]
+            if data.get("decorations"):
+                result["decorations"] = {color: [p for p in cells if tuple(p) not in edits]
+                                         for color, cells in data["decorations"].items()}
         for key in ("designBackground", "designBox"):
             if key in data:
                 result[key] = data[key]
@@ -637,8 +721,10 @@ def apply_confirmation(d, spec, st, dec):
                 raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
             count = classification["overwritten"]
             return {**data, **classification, **choices, "decision": dec["id"]}, count
+        if "sideChoice" in change:
+            data = choose_side(data, change["sideChoice"])
         edits, overwritten = merge_paint(saved, cells)
-        if (path.exists() and edits == data.get("edits", [])
+        if ("sideChoice" not in change and path.exists() and edits == data.get("edits", [])
                 and all(data.get(k) == v for k, v in choices.items())
                 and not any(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)):
             return None, 0
@@ -659,7 +745,7 @@ def apply_confirmation(d, spec, st, dec):
     rec["message"] = " · ".join(filter(None, (message, overwrite_note(overwritten))))
 
 
-def confirm(d, expected, cells, design_background=None, settings=None, reclassification=None):
+def confirm(d, expected, cells, design_background=None, settings=None, reclassification=None, side_choice=None):
     """Called by the app. Journal both decisions before applying either of them."""
     if design_background is not None and type(design_background) is not bool:
         raise ValueError("디자인 배경 설정을 읽을 수 없습니다.")
@@ -700,7 +786,7 @@ def confirm(d, expected, cells, design_background=None, settings=None, reclassif
                 original_cells = reclassification["cells"]
                 if expected != current or not cells_valid(s, original_cells, {t["id"] for t in data["terrains"]}):
                     raise status.Stop("칸 색상표가 바뀌었습니다. 결과를 다시 비교하세요.")
-                classification, link, token, overwritten = reclassified(d, spec, st, data, original_cells, reclassification["tileset"])
+                classification, link, token, overwritten = reclassified(d, spec, st, data, original_cells, reclassification["tileset"], side_choice)
                 check_classification_token(reclassification["token"], token)
             edited = classification if classification is not None else data
             if not cells_valid(s, cells, {t["id"] for t in edited["terrains"]}):
@@ -731,6 +817,10 @@ def confirm(d, expected, cells, design_background=None, settings=None, reclassif
             id = f"d{first}"
             at = status.now_iso()
             change = {"revision": current, "cells": cells}
+            if data.get("sideAmbiguous") and not data.get("decision") and rec["state"] != "done":
+                if side_choice not in ("first", "reverse"):
+                    raise status.Stop("그림에서 땅으로 쓸 쪽을 고르세요.")
+                change["sideChoice"] = side_choice
             if design_background is not None:
                 change["designBackground"] = design_background
             if settings_change is not None:
@@ -779,10 +869,10 @@ def main():
             draft = json.load(sys.stdin)
             if args.action == "reclassify":
                 result = preview_classification(args.asset, draft["revision"], draft["cells"], draft["tileset"],
-                                                draft.get("token"), draft.get("settings"))
+                                                draft.get("token"), draft.get("settings"), draft.get("sideChoice"))
             else:
                 result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"),
-                                 draft.get("settings"), draft.get("reclassification"))
+                                 draft.get("settings"), draft.get("reclassification"), draft.get("sideChoice"))
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (status.Stop, ValueError, OSError, KeyError, TypeError) as e:
