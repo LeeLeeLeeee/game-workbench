@@ -188,12 +188,16 @@ func _set_frames(sprite: AnimatedSprite2D, frames: SpriteFrames) -> void:
 	sprite.speed_scale = 1.0
 	var speed := sprite.get_playing_speed()
 	sprite.speed_scale = scale
+	# The temporary reset to frame 0 must not trigger another hit on the restored frame.
+	var blocked := sprite.is_blocking_signals()
+	sprite.set_block_signals(true)
 	sprite.sprite_frames = frames
 	if playing:
 		sprite.play(animation, speed)
 	else:
 		sprite.animation = animation
 	sprite.set_frame_and_progress(frame, progress)
+	sprite.set_block_signals(blocked)
 
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_weapon) or _weapon.texture == null:

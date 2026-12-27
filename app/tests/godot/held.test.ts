@@ -181,12 +181,19 @@ func _initialize() -> void:
 	sprite.add_child(held)
 	held.setup(sprite, "res://asset.json", "")
 	assert(not FileAccess.file_exists("res://walk.png"))
+	var events := []
+	for event in ["frame_changed", "animation_changed", "animation_looped", "animation_finished", "sprite_frames_changed"]:
+		sprite.connect(event, func(): events.append(event))
 	for path in ["res://pick/item.json", "res://sword/item.json", ""]:
 		held.set_item(path)
 		assert((sprite.sprite_frames == frames) == path.is_empty())
 		assert(sprite.animation == "walk" and sprite.frame == 1 and sprite.frame_progress == 0.25)
 		assert(sprite.is_playing() and sprite.get_playing_speed() == -0.75)
 		assert(not sprite.sprite_frames.get_animation_loop("walk"))
+	assert(events.is_empty(), str(events))
+	await sprite.frame_changed
+	await process_frame
+	assert(sprite.frame == 0 and events == ["frame_changed"], str(events))
 	print("packed equip passed")
 	quit()
 `)
@@ -195,7 +202,7 @@ func _initialize() -> void:
     expect(log).toContain('held cases passed')
     const pack = join(game, 'game.pck')
     run('--export-pack', 'test', pack)
-    expect(run('--main-pack', pack, '--quit-after', '3', '--script', 'res://equip.gd')).toContain('packed equip passed')
+    expect(run('--main-pack', pack, '--fixed-fps', '60', '--quit-after', '15', '--script', 'res://equip.gd')).toContain('packed equip passed')
     expect(log.match(/무기 자세가 없습니다/g)).toHaveLength(4)
   } finally {
     rmSync(game, { recursive: true, force: true })
