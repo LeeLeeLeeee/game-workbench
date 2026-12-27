@@ -140,8 +140,78 @@ describe('4. the game list count', () => {
     maker('review_me', '01-design', 'needs_review', ago(3))
     const reviews = (h.handles.get('todoList')!('g') as { items: { group: string }[] }).items.filter((i) => i.group === 'review').length
     expect(reviews).toBeGreaterThan(0)
-    const state = await h.handles.get('getState')!() as { games: { id: string; attention: number }[] }
-    expect(state.games.find((g) => g.id === 'g')?.attention).toBe(reviews)
+    const state = await h.handles.get('getState')!() as { games: { id: string }[] }
+    expect(state.games.find((g) => g.id === 'g')).not.toHaveProperty('attention')
+    expect(await h.handles.get('attentionCount')!('g')).toBe(reviews)
+  })
+})
+
+describe('background todo reads', () => {
+  it('shares verified results and rechecks edits to either the game or its aixel library', async () => {
+    const { createTodoReader } = await import('../../src/main/maker/todoReader')
+    const library = join(h.dir, 'library')
+    mkdirSync(library)
+    m.config.setGameAixel('g', { aixelLibrary: library })
+    maker('background_review', '01-design', 'needs_review', ago(3))
+    const current = m.ipc.todoOf('g').items.filter((item) => item.target.kind === 'make')
+    expect(current.some((item) => item.group === 'review')).toBe(true)
+    const collect = vi.fn(async () => current)
+    const reader = createTodoReader(m.ipc, collect)
+    const [first, second] = await Promise.all([reader('g'), reader('g')])
+    expect(first).toEqual(second)
+    expect(await reader('g')).toEqual(first)
+    expect(collect).toHaveBeenCalledTimes(1)
+    collect.mockResolvedValue([])
+    writeFileSync(join(library, 'library.json'), '{}')
+    expect((await reader('g')).items).toEqual([])
+    expect(collect).toHaveBeenCalledTimes(2)
+    collect.mockResolvedValue(current)
+    writeFileSync(join(game, 'art', 'make', 'background_review', '_display.json'), '{}')
+    expect(await reader('g')).toEqual(first)
+    expect(collect).toHaveBeenCalledTimes(3)
+  })
+
+  it('updates a queued target even when game files have not changed', async () => {
+    const { createTodoReader } = await import('../../src/main/maker/todoReader')
+    maker('agent_review', '01-design', 'needs_review', ago(3))
+    const queuedOf = vi.fn<typeof m.ipc.queuedOf>(() => null)
+    const collect = vi.fn(async () => [])
+    const reader = createTodoReader({ ...m.ipc, queuedOf }, collect)
+    await reader('g')
+    queuedOf.mockReturnValue({ game: 1, total: 2 })
+    await reader('g')
+    expect(collect).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['start', 'exit'])('logs a worker %s failure and reads on the main thread', async (phase) => {
+    const { createTodoReader } = await import('../../src/main/maker/todoReader')
+    maker('worker_failure', '01-design', 'needs_review', ago(3))
+    const failure = new Error(phase)
+    const reader = createTodoReader(m.ipc, () => {
+      if (phase === 'start') throw failure
+      return Promise.reject(failure)
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await reader('g')).toEqual(m.ipc.todoOf('g'))
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('메인'), 'g', failure)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('discards an answer if a file changed while the worker was reading', async () => {
+    const { createTodoReader } = await import('../../src/main/maker/todoReader')
+    const current = m.ipc.todoOf('g').items.filter((item) => item.target.kind === 'make')
+    const collect = vi.fn(async () => current).mockImplementationOnce(async () => {
+      writeFileSync(join(game, 'changed.txt'), 'updated')
+      return []
+    })
+    const reader = createTodoReader(m.ipc, collect)
+    const [first, second] = await Promise.all([reader('g'), reader('g')])
+    expect(first.items).toHaveLength(current.length)
+    expect(second).toEqual(first)
+    expect(collect).toHaveBeenCalledTimes(2)
   })
 })
 

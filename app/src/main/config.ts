@@ -325,17 +325,7 @@ function gameName(gamePath: string, project: string): string {
   return name ? name[1].replace(/\\(.)/g, '$1') : basename(gamePath)
 }
 
-/** The game list's 확인 count is 할 일's own (`reviews`, agents/ipc reviewCount), so the two numbers never differ. */
-function attentionCount(game: GameEntry, reviews: (gameId: string) => number): number {
-  try {
-    return reviews(game.id)
-  } catch {
-    // Unreadable game files (e.g. a merge conflict in judgments.json) must not break the sidebar.
-    return 0
-  }
-}
-
-type GameAgents = Pick<AgentOrchestrator, 'reviewCount' | 'activeTargets' | 'waiting'>
+type GameAgents = Pick<AgentOrchestrator, 'activeTargets' | 'waiting'>
 
 async function gameView(game: GameEntry, agents: GameAgents): Promise<GameView> {
   const pathExists = directoryExists(game.path)
@@ -348,7 +338,6 @@ async function gameView(game: GameEntry, agents: GameAgents): Promise<GameView> 
     pathExists,
     genre: game.genre,
     screen: game.screen,
-    attention: pathExists ? attentionCount(game, agents.reviewCount) : 0,
     activeAgentTargets,
     runningAgentCount: activeAgentTargets.filter((target) => agents.waiting(target) === null).length,
     addonPresent: addon?.present ?? false,

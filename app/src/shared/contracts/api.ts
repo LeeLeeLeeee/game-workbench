@@ -50,6 +50,7 @@ import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSetti
 export interface ConfigApi {
   // App shell
   getState(): Promise<AppStateView>
+  attentionCount(gameId: string): Promise<number>
   /** Add an existing Godot project or create one in an empty folder. Null when cancelled. */
   addGame(): Promise<AddGameResult>
   /** 기획판의 요청을 사람이 확인한 뒤: makes the folder and the game in it. `heroRatio`: the hero's height picked for the plan's, in cells. */
