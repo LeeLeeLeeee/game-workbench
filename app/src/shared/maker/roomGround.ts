@@ -921,8 +921,12 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     }
   }
   // Continuous ground stays flat at the cell edge, where characters stand. Cover the bedding above each top drawing with its top color.
-  for (const { at: [col, row], bounds: [x, y], source, atlas, cover } of pieces) {
+  // A lone ledge is square, so there the color also fills the corners that the rounded bedding leaves open.
+  const bare = new Set(detail?.bare)
+  for (const piece of [...pieces, ...bare]) {
+    const { at: [col, row], bounds: [x, y], source, atlas, cover, surface } = piece
     if (!cover) continue
+    const cleared = bare.has(piece)
     const top = cropDetail(atlas, source)
     const rim = Math.ceil(w / 8) + 1
     for (let sx = 0; sx < top.width; sx++) {
@@ -932,9 +936,9 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       while (first < rim && !top.data[(first * top.width + sx) * 4 + 3]) first++
       if (first === rim) continue
       const color = (first * top.width + sx) * 4
-      for (let dy = Math.max(0, y - originY); dy < Math.min(height, y - originY + first); dy++) {
+      for (let dy = Math.max(0, y - originY); dy < Math.min(height, y - originY + (cleared ? rim - 1 : first)); dy++) {
         const start = (dy * width + dx) * 4
-        if (image.data[start + 3]) image.data.set(top.data.subarray(color, color + 4), start)
+        if (image.data[start + 3] || !surface && !cleared) image.data.set(top.data.subarray(color, color + 4), start)
       }
     }
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
 import type { PlacedDetail } from '../../../shared/maker/roomTerrainDetail'
+import type { HiddenDetail } from '../../../shared/maker/terrainDetail'
 import type { StageBounds, StageBox } from '../../ui/StageOverlay'
 import { Button } from '../../ui'
 import { RoomPopup } from './RoomStageParts'
@@ -10,12 +11,15 @@ const sameCell = (a: Point, b: Point) => a[0] === b[0] && a[1] === b[1]
 const samePiece = (a: PlacedDetail, b: PlacedDetail) =>
   a.id === b.id && a.terrain === b.terrain && a.tileset === b.tileset && a.pinned === b.pinned && sameCell(a.at, b.at)
 
-function editDetail(map: RoomPlacement, { id, tileset, terrain, place, at, pinned }: PlacedDetail, target?: Point): RoomPlacement {
+export function editDetail(map: RoomPlacement, { id, tileset, terrain, place, at, pinned, cover }: PlacedDetail, target?: Point): RoomPlacement {
   const edits = map.terrainDetailEdits
-  const hidden = [...edits?.hidden ?? []]
+  // Clearing a top drawing clears every cell it covered. Moving it lets the ground close behind it.
+  const cells = pinned ? [] : Array.from({ length: target ? 1 : cover ?? 1 }, (_, i): Point => [at[0] + i, at[1]])
+  const hidden: HiddenDetail[] = (edits?.hidden ?? []).filter(entry => entry.tileset !== tileset || entry.terrain !== terrain ||
+    entry.place !== place || !cells.some(cell => sameCell(cell, entry.at)))
   const fixed = (edits?.pinned ?? []).filter(entry =>
     !pinned || entry.piece !== id || entry.tileset !== tileset || entry.terrain !== terrain || !sameCell(entry.at, at))
-  if (!pinned) hidden.push({ tileset, terrain, place, at })
+  hidden.push(...cells.map(at => ({ tileset, terrain, place, at, ...(target && cover && { moved: true as const }) })))
   if (target) fixed.push({ tileset, terrain, piece: id, at: target })
   const { terrainDetailEdits: _old, ...rest } = map
   return { ...rest, ...((hidden.length || fixed.length) && {
