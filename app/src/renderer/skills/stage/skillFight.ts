@@ -3,9 +3,11 @@ import { createArena, deliveryOf, simulateArena, type ArenaRules, type ArenaScen
 import { activeHurtboxes, damageForGroup, singleCast } from '../../../shared/arenaCombat'
 import { attackBoxes, castLead, castLength, shotsOf } from '../../../shared/play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatBox, type CombatScene, type CombatView, type SkillFile } from '../../../shared/play/types'
-import { cutStarts, muzzleOf, setAim } from '../../../shared/skillStage'
+import { effectNeedsContact, type EffectLayer, type SheetSpec, type SkillEffect } from '../../../shared/playAssets'
+import { cutStarts, muzzleOf, peakMatch, setAim } from '../../../shared/skillStage'
 import type { PreviewResult } from '../../../shared/skillFeedback'
 import { STATUS_END_MS, type SkillStatus } from '../../../shared/status/status'
+import { combatEffectEvents } from '../../gym/combatPlayback'
 
 // One cast of the skill at one target on an open floor, run by the game's own rules from start to end. The stage draws
 // any moment of it, so the timeline can be dragged to any time.
@@ -30,6 +32,21 @@ export interface Fight {
   hitAt: number | null
   maxHp: number
   scene: ArenaScene
+}
+
+export function effectPeak(skill: SkillFile, ref: SkillEffect, fight: Fight, layer: EffectLayer & { sheet: SheetSpec }, peak: number | null, cuts: number) {
+  const { trigger } = layer
+  const times = cutStarts(layer.sheet.durations)
+  const fire = (item: SkillEffect) => combatEffectEvents(skill, item, fight.events, fight.frames)[0]?.event
+  const start = fire(ref), hit = fight.events.find(event => event.kind === 'hit' || event.kind === 'block')
+  const from = trigger === 'inherit' ? start : start && fight.events.find(event => event.castId === start.castId && event.seq >= start.seq &&
+    event.kind === trigger.kind && (trigger.kind !== 'motion' || trigger.id === event.motionId))
+  const delay = layer.delayMs + (from && start ? from.time - start.time : 0)
+  const picked = peak !== null && peak < layer.sheet.frameCount
+  const when: SkillEffect['when'] = effectNeedsContact(skill, ref) ? 'hit' : 'always'
+  const candidates = Array.from({ length: cuts }, (_, frame) => when === 'hit' && frame < skill.hitFrame ? undefined : fire({ ...ref, at: 'frame', frame, when })?.time)
+  const match = picked && hit && from && start ? peakMatch(candidates, start.time, hit.time, delay + times[peak]) : null
+  return { hit, picked, delay, when, match } as const
 }
 
 export function stateAt(states: readonly ArenaState[], time: number): ArenaState {
@@ -142,6 +159,12 @@ export function runFight({ skill: given, durations, view, rules, gap, result, en
     states = run(length)
   }
   return fightOf(states, length, maxHp, sceneOf(length))
+}
+
+/** Real time includes pauses that do not advance the timeline's motion clock. */
+export function nextCastMs(skill: SkillFile, fight: Fight): number {
+  const ready = fight.events.find(({ kind }) => kind === 'ready')
+  return Math.max(skill.cooldownMs, ready?.time ?? fight.states[fight.states.length - 1].readyAt)
 }
 
 /** What a shot that reaches the attacker at this moment of the cast does. */

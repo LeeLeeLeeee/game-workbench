@@ -62,9 +62,11 @@ export interface StageBody extends JumpState {
   facing: 1 | -1
   hp: number
   casts: StageCast[]
+  queued?: { skill: string; left: number }
   event: { kind: keyof StageFighter['lengths']; ms: number } | null
   moving: boolean
   flashMs: number
+  tremor?: { amount: 1 | 2; age: number; duration: number }
   safeMs: number
   restMs: number
   home: number
@@ -137,7 +139,7 @@ export function castSkill(world: StageWorld, body: StageBody, id: string, auto =
   return true
 }
 
-function hurt(target: StageBody, damage: number, hpAfter: number): void {
+function hurt(target: StageBody, damage: number, hpAfter: number, tremor?: StageBody['tremor']): void {
   if (target.fighter.tag === 'player') {
     if (target.safeMs > 0 || damage <= 0) return
     target.hp = Math.max(0, target.hp - damage)
@@ -145,6 +147,7 @@ function hurt(target: StageBody, damage: number, hpAfter: number): void {
   } else target.hp = hpAfter
   const kind = target.hp > 0 ? 'hit' : 'defeat'
   target.event = { kind, ms: 0 }
+  target.tremor = target.fighter.lengths[kind] ? undefined : tremor
   if (target.fighter.lengths[kind] === 0) target.flashMs = 300
   if (kind === 'defeat') target.casts = []
 }
@@ -174,7 +177,9 @@ function stepCasts(world: StageWorld, body: StageBody, target: StageBody): void 
     push(world, body, state.x)
     push(world, target, victim.x)
     for (const event of state.eventsV2?.slice(seen) ?? []) {
-      if (event.kind === 'hit') hurt(target, event.damage ?? 0, event.hpAfter ?? target.hp)
+      if (event.kind !== 'hit') continue
+      const amount = cast.skill.combat?.tremor
+      hurt(target, event.damage ?? 0, event.hpAfter ?? target.hp, amount && { amount, age: 0, duration: victim.stopUntil - event.time })
     }
     if (ready(cast) && !state.shots.length) body.casts = body.casts.filter((entry) => entry !== cast)
   }
@@ -241,6 +246,7 @@ function stepHero(world: StageWorld, input: StageInput): void {
   const { hero, width, ground, tile } = world
   hero.news = null
   if (hero.event?.kind === 'defeat') {
+    hero.queued = undefined
     hero.askedMs = Infinity
     if (hero.event.ms >= DOWN_MS) Object.assign(hero, { hp: hero.fighter.stats.hp, event: null, safeMs: SAFE_MS })
     return
@@ -248,7 +254,8 @@ function stepHero(world: StageWorld, input: StageInput): void {
   const { speed } = hero.fighter.stats, floored = hero.floored, before = hero.facing, from = hero.x
   if (input.dx) hero.facing = input.dx > 0 ? 1 : -1
   const wanted = Math.sign(input.dx) * speed
-  hero.vx = hero.fighter.strides && floored ? spedUp(hero.vx, wanted, speed, 1) : wanted
+  const stand = hero.casts.some((cast) => cast.skill.combat?.stand && swinging(cast))
+  hero.vx = stand ? 0 : hero.fighter.strides && floored ? spedUp(hero.vx, wanted, speed, 1) : wanted
   if (ground) moveAcross(ground, tile, hero, hero.vx / 1000)
   else if (hero.vx) hero.x = Math.max(EDGE, Math.min(width - EDGE, from + hero.vx / 1000))
   if (hero.x === from) hero.vx = 0
@@ -259,7 +266,11 @@ function stepHero(world: StageWorld, input: StageInput): void {
   if ((hero.event?.kind === 'settle' || hero.event?.kind === 'fell') && hero.moving) hero.event = null
   if (world.view === 'side') stepJump(world, input)
   const free = !held(world.enemy)
-  if (input.skill && free) castSkill(world, hero, input.skill)
+  const skill = input.skill ?? hero.queued?.skill
+  // A cast becomes ready in stepCasts, just after this check. Try it on the following step.
+  if (input.skill) hero.queued = hero.fighter.settings.earlyAttack ? { skill: input.skill, left: 100 } : undefined
+  if (skill && free && castSkill(world, hero, skill)) hero.queued = undefined
+  if (!input.skill && hero.queued && hero.queued.left-- === 0) hero.queued = undefined
   if (hero.fighter.settings.auto && world.awake && free) castSkill(world, hero, hero.fighter.settings.auto, true)
 }
 
@@ -345,6 +356,7 @@ function touchHero({ view, awake, hero, enemy }: StageWorld): void {
 }
 
 function stepClock(body: StageBody): void {
+  if (body.tremor && ++body.tremor.age >= body.tremor.duration) body.tremor = undefined
   body.flashMs = Math.max(0, body.flashMs - 1)
   body.safeMs = Math.max(0, body.safeMs - 1)
   if (!body.event) return

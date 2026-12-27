@@ -10,7 +10,7 @@ import { writeJsonAtomic } from '../infra/jsonStore'
 import { directoryExists } from '../infra/pathGuard'
 import { identityBelongsHere, readGameIdentity } from '../gameIdentity'
 import { isRecord, readSettings } from '../workbench'
-import { giveEasyJump } from '../characterSettings'
+import { giveFirstControls } from '../characterSettings'
 import { aixelAssetName, aixelBundleHeader, aixelEffectName, interruptedBundles, listedBundle, readAixelBundle, type AixelBundle } from './aixelBundle'
 import type { AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
@@ -268,7 +268,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
       }
       const result = persistCharacter(game, built.context, answers, values ?? null, checkpoint)
       // After the registration, not in it: two interrupted ones could not both take the shared file back.
-      if (result.status === 'installed' && built.context.camera === 'side') giveEasyJump(game, built.context.gameAsset)
+      if (result.status === 'installed') giveFirstControls(game, built.context.gameAsset, built.context.camera === 'side')
       return result
     })
   } catch (error) {

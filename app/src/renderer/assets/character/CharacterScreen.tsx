@@ -930,6 +930,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const touches = !hero && side && settings.touch === true
   const follows = !hero && roomView !== null && settings.trail?.enabled === true
   const bodyPress = (node: Element): void => openPop(node, title, <>
+    {hero && act('미리 누른 공격 키 받기 · 0.1초', () => save.commit((current) => rules.setFlag(current, 'earlyAttack', !current.earlyAttack)), settings.earlyAttack === true)}
     {act('발밑 그림자', () => save.commit((current) => rules.setFlag(current, 'shadow', !current.shadow)), settings.shadow === true)}
     {!hero && side && act('날기', () => save.commit((current) => rules.setFlag(current, 'fly', !current.fly)), settings.fly === true)}
     {!hero && side && act('닿으면 다치게 하기', () => save.commit((current) => rules.setFlag(current, 'touch', !current.touch)), settings.touch === true)}

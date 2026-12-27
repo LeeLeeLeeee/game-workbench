@@ -117,6 +117,8 @@ const combat = z.object({
     lifetimeMs: z.number().int().optional(), pierce: z.boolean().optional(), origin: z.string().optional(),
     bodyEffect: assetId('공격 물체 이펙트').optional(), endEffect: assetId('공격 물체가 사라질 때 이펙트').optional(), intervalMs: z.number().int().optional(), maxHits: z.number().int().optional()
   }).nullable().optional(),
+  stand: z.literal(true).optional(),
+  tremor: z.union([z.literal(1), z.literal(2)]).optional(),
   dashDistance: z.number().int().min(0).max(256).optional(), dashMs: z.number().int().min(1).max(2000).optional(), hitstopTarget: z.enum(['both', 'attacker', 'target']),
   stunMs: z.number().int().min(0).max(3000), recoveryMs: z.number().int().min(0).max(3000), knockMs: z.number().int().min(1).max(2000), knockEase: z.enum(['linear', 'out']),
   knockDirection: z.enum(['away', 'toward']), reaction: z.enum(['light', 'heavy', 'down']),

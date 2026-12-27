@@ -11,7 +11,8 @@ import { FOLD_WIDTH, foldClock, foldX, MOVE_WORDS, nextMove, setDot, setMs, stat
 import { STATUS_END_MS, STATUS_LIMITS, STATUS_STOP_LIMIT, statusRamp, type SkillStatus } from '../../../shared/status/status'
 import type { Art } from '../../assets/character/characterArt'
 import { arrowKeys, drag, StageNumber } from '../../assets/character/pointer'
-import { stateAt, testShot, type Fight } from './skillFight'
+import type { WeaponCuts } from './weaponCuts'
+import { nextCastMs, stateAt, testShot, type Fight } from './skillFight'
 import { EffectCuts } from './EffectCuts'
 import { pullStop, type Span } from './skillGif'
 import { setStaging, type TimelinePick } from './skillPops'
@@ -46,10 +47,10 @@ interface Cue {
   drop: (from: SkillFile) => SkillFile
 }
 
-export function SkillTimeline({ sheets, skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guides, guide, onGuideStart, tabs, go, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status, range }: {
+export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, attack, fight, lead, enemy, plays, effects, guides, guide, onGuideStart, tabs, go, change, pull, press, seek, picked, box, onBox, test, onNewEvent, newBox, bar, undo, status, range }: {
   /** As shown now, also while something is dragged; `saved` keeps the scale still meanwhile. */
   skill: SkillFile; saved: SkillFile; locked: boolean
-  durations: number[]; attack: Art | null; fight: Fight; lead: number; enemy: boolean
+  tips: WeaponCuts; durations: number[]; attack: Art | null; fight: Fight; lead: number; enemy: boolean
   sheets: ReadonlyMap<string, ImageBitmap>
   plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>
   guides: boolean; guide?: SkillPathLink; onGuideStart: ((frame: number) => void) | null; tabs: readonly UnderTab[]; go: (time: number) => void
@@ -92,7 +93,7 @@ export function SkillTimeline({ sheets, skill, saved, locked, durations, attack,
   const againOf = (of: SkillFile): number => Math.max(of.cooldownMs - castLead(of), endOf(of))
   const pinned = againOf(saved) > endOf(saved) + 1200
   const span = castLead(saved) + (pinned ? endOf(saved) + 400 : againOf(saved)) + 120
-  const scale = clamp((wide - NAMES - 40 - (status ? FOLD_WIDTH + RULES_WIDTH - 40 : 0)) / span, 0.2, 1.1), rest = castLead(saved)
+  const scale = clamp((wide - NAMES - 80 - (status ? FOLD_WIDTH + RULES_WIDTH - 40 : 0)) / span, 0.2, 1.1), rest = castLead(saved)
   const plainX = (clock: number): number => NAMES + (clock + rest) * scale, plainClock = (x: number): number => (x - NAMES) / scale - rest
   let fold: Fold | null = null
   const X = (clock: number): number => foldX(fold, clock, plainX)
@@ -104,7 +105,7 @@ export function SkillTimeline({ sheets, skill, saved, locked, durations, attack,
     const x = Math.max(againX, plainX(touch + Math.max(saved.staging.hitstop, saved.staging.shakeMs)) + 12), clock = plainClock(x)
     fold = { clock, x, scale: FOLD_WIDTH / Math.max(1, touch + STATUS_LIMITS.ms.max - clock) }
   }
-  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 110, fold ? fold.x + FOLD_WIDTH + RULES_WIDTH : 0, range ? X(range.stops[range.stops.length - 1]) + 24 : 0)
+  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 140, fold ? fold.x + FOLD_WIDTH + RULES_WIDTH : 0, range ? X(range.stops[range.stops.length - 1]) + 24 : 0)
   const toClock = (clientX: number): number => foldClock(fold, clientX - (tracks.current?.getBoundingClientRect().left ?? 0) + (tracks.current?.scrollLeft ?? 0), plainClock)
   const ms = (dx: number): number => dx / scale
 
@@ -184,6 +185,8 @@ export function SkillTimeline({ sheets, skill, saved, locked, durations, attack,
 
   const { staging } = skill
   const hitName = fight.outcome === 'block' ? '막으면' : '맞으면'
+  const ready = nextCastMs(skill, fight)
+  const againText = ready === skill.cooldownMs ? `${ready / 1000}초마다` : `${fight.outcome === 'miss' ? '빗나가면' : hitName} ${seconds(ready)}`
   const stopBy = (now: SkillFile, by: number): SkillFile => setStaging(now, { hitstop: clamp(Math.round(now.staging.hitstop + by), 0, 200) })
   const still = (now: SkillFile): SkillFile => now
   const hits = boxes.length > 0 || way === 'projectile' || way === 'area'
@@ -361,8 +364,16 @@ export function SkillTimeline({ sheets, skill, saved, locked, durations, attack,
         <div className="st-rest" style={{ left: X(motionStop), width: Math.max(2, combat.recoveryMs * scale) }}>{combat.recoveryMs * scale > 44 ? '회복' : ''}</div>
         <button type="button" className="st-grip st-tall" data-grip="recovery" aria-label={`회복 ${seconds(combat.recoveryMs)}`} style={{ left: X(endOf(skill)), color: '#8f8f8f' }} onPointerDown={(event) => pull(event, (now, dx) => recoverBy(now, ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => recoverBy(now, (dx || -dy) * 10)))} />
         <button type="button" className="st-again" data-grip="again" aria-label="다시 쓰기까지" style={{ left: againX }} onPointerDown={(event) => pull(event, (now, dx) => againBy(now, pinned ? dx * 20 : ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => againBy(now, (dx || -dy) * 50)))} />
-        <span className="st-again-text" style={{ left: againX }}><StageNumber text={`${skill.cooldownMs / 1000}초마다`} value={skill.cooldownMs / 1000} label="다시 쓰기까지 초" onValue={(value) => change((now) => ({ ...now, cooldownMs: clamp(Math.round(value * 1000), 0, 60000) }))} /></span>
+        <span className="st-again-text" style={{ left: againX }}><StageNumber text={againText} value={skill.cooldownMs / 1000} label="다시 쓰기까지 초" onValue={(value) => change((now) => ({ ...now, cooldownMs: clamp(Math.round(value * 1000), 0, 60000) }))} /></span>
       </div>
+      {tips && <div className="st-tip-row">
+        <span className="st-name">이동(px){tips.cuts.some(cut => cut?.body) && <><br />상대까지</>}</span>
+        {tips.cuts.map((cut, frame) => cut && <button type="button" key={frame} data-warn={!!tips.warn && frame === skill.hitFrame || undefined}
+          data-best={frame === tips.suggest || undefined} style={{ left: X(starts[frame]), width: Math.max(4, durations[frame] * scale - 2) }}
+          title={`${frame + 1}번 컷 · 움직인 거리 ${cut.travel}px${cut.body ? ` · 상대까지 ${cut.body.gap}px` : ''}`} onClick={() => seek(starts[frame])}>
+          <i style={{ height: Math.min(14, cut.travel / 2) }} />{cut.travel}{cut.body && <><br />{cut.body.gap}</>}
+        </button>)}
+      </div>}
       {windowLane(WINDOWS[0])}
       {way === 'dash' && goLane('dash', '돌진', combat.dashMs)}
       {boxLanes}{shotLane}

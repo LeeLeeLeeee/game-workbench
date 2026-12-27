@@ -1,8 +1,9 @@
+import { saveTiming } from './timing'
 import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
+import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type MotionTiming, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import type { CombatView } from '../../shared/play/types'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
@@ -433,7 +434,8 @@ export const listStatuses = (game: string): StatusesView => ({ ...readStatuses(g
 const statusUsers = (game: string, id: string): StatusesView['uses'][string] => usesOf(game)[id] ?? []
 
 /** `statuses`: the shared statuses that change with it, null for one taken out. Either everything is written or nothing. */
-export function saveSkill(game: string, skill: SkillFile, statuses: Readonly<Record<string, NamedStatus | null>> = {}): PlaySaveResult {
+export function saveSkill(game: string, skill: SkillFile, statuses: Readonly<Record<string, NamedStatus | null>> = {}, timing?: MotionTiming): PlaySaveResult {
+  if (timing) return saveTiming(game, skill, timing, listSkills(game), () => saveSkill(game, skill, statuses))
   let putBack = (): void => {}
   try {
     if (skill.version !== 2) return { ok: false, message: '공격 방식을 선택한 뒤 v2로 저장하세요.' }

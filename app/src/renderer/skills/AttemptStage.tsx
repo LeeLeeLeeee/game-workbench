@@ -41,14 +41,15 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
   const box = (b: PlayBundle['skill']['hitbox']): string => `x ${b.x} · y ${b.y} · ${b.width}×${b.height}px`
   if (!sameValue(before.skill.hitbox, after.skill.hitbox)) out.push(`공격 영역 ${box(before.skill.hitbox)}→${box(after.skill.hitbox)}`)
   const combatLabels: Record<Exclude<keyof typeof DEFAULT_COMBAT, 'delivery'>, string> = {
-    dashDistance: '돌진 거리 (px)', dashMs: '돌진 시간 (ms)', hitstopTarget: '정지 대상', stunMs: '피격 경직 (ms)',
+    stand: '치는 동안 서 있기', tremor: '맞은 쪽 떨림 (px)', dashDistance: '돌진 거리 (px)', dashMs: '돌진 시간 (ms)', hitstopTarget: '정지 대상', stunMs: '피격 경직 (ms)',
     recoveryMs: '공격 회복 (ms)', knockMs: '밀림 시간 (ms)', knockEase: '감속', knockDirection: '밀림 방향',
     reaction: '피격 종류', flashColor: '번쩍임 색', flashStrength: '번쩍임 강도 (%)'
   }
   const valueLabels: Record<string, string> = { both: '양쪽', attacker: '공격자', target: '피격자', linear: '일정 속도', out: '점점 느리게', away: '공격에서 멀어짐', toward: '공격 쪽으로', light: '가벼운 피격', heavy: '강한 피격', down: '넘어짐' }
+  const combatValue = (value: string | number | true | undefined): string => value === true ? '켬' : value === undefined ? '끔' : valueLabels[value] ?? String(value)
   for (const key of Object.keys(combatLabels) as (keyof typeof combatLabels)[]) {
     const a = (before.skill.combat ?? DEFAULT_COMBAT)[key], b = (after.skill.combat ?? DEFAULT_COMBAT)[key]
-    if (a !== b) out.push(`${combatLabels[key]} ${valueLabels[a] ?? a}→${valueLabels[b] ?? b}`)
+    if (a !== b) out.push(`${combatLabels[key]} ${combatValue(a)}→${combatValue(b)}`)
   }
   // In words, as 맵 전투 names it (2026-11-22: the list showed the JSON).
   const kinds: Record<Delivery['kind'], string> = { projectile: '날아가는 투사체', area: '조준 위치에 범위 공격', melee: '근접 공격', dash: '돌진 공격' }
@@ -117,7 +118,7 @@ function MomentToggle({ playhead, linked, onLinked }: { playhead: Playhead; link
   return <label className="fx-check"><input type="checkbox" checked={linked} onChange={(event) => onLinked(event.target.checked)} />지금 보는 프레임({playhead.frame + 1})에 붙이기</label>
 }
 
-export function useCharacters(gameId: string, names: string[]): Record<string, CharacterView | null> {
+export function useCharacters(gameId: string, names: string[], revision = 0): Record<string, CharacterView | null> {
   const key = names.join('|')
   const [views, setViews] = useState<Record<string, CharacterView | null>>({})
   useEffect(() => {
@@ -126,7 +127,7 @@ export function useCharacters(gameId: string, names: string[]): Record<string, C
       if (alive) setViews(Object.fromEntries(list))
     })
     return () => { alive = false }
-  }, [gameId, key])
+  }, [gameId, key, revision])
   return views
 }
 

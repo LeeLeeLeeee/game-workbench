@@ -24,12 +24,16 @@ const lerp = (a: ArenaPoint, b: ArenaPoint, t: number): ArenaPoint => ({ x: a.x 
 const edges = (corners: ArenaPoint[]): [ArenaPoint, ArenaPoint][] => corners.map((a, i) => [a, corners[(i + 1) % corners.length]])
 const EPSILON = 1e-8
 
+export function nearestInBox(point: ArenaPoint, corners: ArenaPoint[]): ArenaPoint {
+  const start = corners[0], x = sub(corners[1], start), y = sub(corners[3], start), d = sub(point, start)
+  const u = Math.max(0, Math.min(1, dot(d, x) / dot(x, x))), v = Math.max(0, Math.min(1, dot(d, y) / dot(y, y)))
+  return { x: start.x + u * x.x + v * y.x, y: start.y + u * x.y + v * y.y }
+}
+
 export function contactPoint(attack: ArenaShape, hurt: Extract<ArenaShape, { kind: 'rect' }>): ArenaPoint | null {
   const corners = hurt.corners
   if (attack.kind === 'circle') {
-    const start = corners[0], x = sub(corners[1], start), y = sub(corners[3], start), d = sub(attack, start)
-    const u = Math.max(0, Math.min(1, dot(d, x) / dot(x, x))), v = Math.max(0, Math.min(1, dot(d, y) / dot(y, y)))
-    const p = { x: start.x + u * x.x + v * y.x, y: start.y + u * x.y + v * y.y }
+    const p = nearestInBox(attack, corners)
     return (attack.x - p.x) ** 2 + (attack.y - p.y) ** 2 < attack.radius ** 2 - EPSILON ? p : null
   }
   // Rectangle edge normals give all separating axes, including the two axes in a side view.

@@ -13,6 +13,14 @@ import { withRegistrationLock } from './registrationTransaction'
 
 /** Changes one motion of a registered character's asset.json, keeping every other field. `edit` throws to refuse. */
 export function editMotion(game: string, character: string, motion: string, edit: (entry: unknown) => unknown): ActionResult {
+  return editMotions(game, character, (motions, _dir, write) => {
+    if (!Object.hasOwn(motions, motion)) throw new Error(`asset.json에 ${motion} 동작이 없습니다.`)
+    motions[motion] = edit(motions[motion])
+    write()
+  })
+}
+
+export function editMotions(game: string, character: string, edit: (motions: Record<string, unknown>, dir: string, write: () => void) => void): ActionResult {
   try {
     if (!readSettings(game).characterDir) throw new Error('게임 설정에 캐릭터 폴더가 없습니다.')
     const destination = registeredDirectoryForWrite(game, character)
@@ -27,11 +35,8 @@ export function editMotion(game: string, character: string, motion: string, edit
       if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
       const file = resolveInside(game, join(configured, 'asset.json'), { mustBeFile: true, label: 'asset.json' })
       const raw = readJsonOptional(file)
-      if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions) || !Object.hasOwn(raw.motions, motion)) {
-        throw new Error(`asset.json에 ${motion} 동작이 없습니다.`)
-      }
-      raw.motions[motion] = edit(raw.motions[motion])
-      writeJsonAtomic(file, raw)
+      if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions)) throw new Error('asset.json에 동작 목록이 없습니다.')
+      edit(raw.motions, destination, () => writeJsonAtomic(file, raw))
       return { ok: true }
     })
   } catch (error) {

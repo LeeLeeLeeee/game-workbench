@@ -9,9 +9,13 @@ import type { SkillFile } from './playAssets'
 export const FLASH_GAP_MS = 334
 export const SCREEN_FLASH_MS = 90
 
+/** Picture only, in whole game pixels. */
+export const tremorAt = (amount: 1 | 2 | undefined, age: number, duration: number): number =>
+  !amount || age < 0 || age >= duration ? 0 : Math.floor(age / 20) % 2 ? -amount : amount
+
 /** The skill has a shake or a flash for the game to play. */
 export const hasFeel = ({ staging, combat = DEFAULT_COMBAT, feedbacks = [] }: Pick<SkillFile, 'staging' | 'combat' | 'feedbacks'>): boolean =>
-  (staging.shake > 0 && staging.shakeMs > 0) || staging.screenFlash > 0 || (staging.flash > 0 && combat.flashStrength > 0) || feedbacks.some(({ kind }) => kind === 'shake' || kind === 'flash')
+  !!combat.tremor || (staging.shake > 0 && staging.shakeMs > 0) || staging.screenFlash > 0 || (staging.flash > 0 && combat.flashStrength > 0) || feedbacks.some(({ kind }) => kind === 'shake' || kind === 'flash')
 
 const touches = (event: CombatEvent): boolean => event.kind === 'hit' || event.kind === 'block'
 

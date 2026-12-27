@@ -3,7 +3,7 @@ import { arenaRules, hurtMiddle, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
 import { attackBoxes, castLead, castLength, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
 import { COMBAT_WIDTH, DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatBox, type CombatScene, type CombatView, type FrameBox } from '../../../shared/play/types'
-import type { EffectFile, SkillEffect, SkillFile } from '../../../shared/playAssets'
+import type { EffectFile, MotionTiming, SkillEffect, SkillFile } from '../../../shared/playAssets'
 import { attackBoxToFeet, drawnAtBodyHeight, findSkillMotion, hurtBoxToFeet } from '../../../shared/playAssets'
 import { idleMotion } from '../../../shared/motionUse'
 import { DEFAULT_TILE_SIZE } from '../../../shared/maker/kinds'
@@ -21,6 +21,7 @@ import { Button, Icon, Spinner } from '../../ui'
 import { MotionThumb, attackBoxOf, shotStartOf, useCharacterArt, type Art } from '../../assets/character/characterArt'
 import { Face } from '../../assets/character/CharacterScreen'
 import { arrowKeys, drag, Pop, StageNumber, type PopState } from '../../assets/character/pointer'
+import { WeightCompare } from './WeightCompare'
 import { drawGround } from '../../assets/character/stagePicture'
 import { useCharacterGame, useRoom } from '../../assets/character/useCharacterGame'
 import type { SoundAudio } from '../../assets/sound/useSoundAudio'
@@ -35,6 +36,7 @@ import { drawGuide } from './guideLine'
 import { GuideBar, GuideHandles, GuidePick, type GuideTool } from './GuideTools'
 import { PicturePop } from './PicturePop'
 import { EffectPop, TimelinePop, type PopContext, type TimelinePick } from './skillPops'
+import { weaponCuts } from './weaponCuts'
 import { drawFight, effectsEnd, effectSpots, statusArt, type Camera, type Cast } from './skillPicture'
 import { GifPanel } from './GifPanel'
 import { drawGif, endClock, gifCamera, onStops, rangeStops, spanTimes, type Extent, type Span } from './skillGif'
@@ -69,6 +71,7 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 type Vars = CSSProperties & Record<`--${string}`, string | number>
 
 export interface SkillStageProps {
+  onWeight?: (next: SkillFile, timing: MotionTiming) => void
   gameId: string; skill: SkillFile
   /** Null while the values may be changed, else why not. */
   locked: string | null
@@ -175,6 +178,8 @@ export function SkillStage(props: SkillStageProps) {
   const palettes = useMemo(() => ({ game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }), [attacker, target])
   const cast: Cast | null = useMemo(() => art && otherArt && attack && idle && targetIdle ? { skill: now, durations, view, fight, attack, idle, attacker: art, target: otherArt, targetIdle, reactions,
     weapon, effects, sheets: images, palettes } : null, [now, durations, view, fight, attack, idle, art, otherArt, targetIdle, reactions, weapon, effects, images, palettes])
+  const [comparing, setComparing] = useState(false)
+  const tips = useMemo(() => cast && !lane ? weaponCuts(cast) : null, [cast, lane])
   const spots = useMemo(() => cast ? effectSpots(cast) : [], [cast])
 
   // Undone while its layers are spread: back to the stage.
@@ -252,7 +257,7 @@ export function SkillStage(props: SkillStageProps) {
   const paint = useRef<(dt: number) => void>(() => undefined)
   paint.current = (dt) => {
     const ctx = canvas.current?.getContext('2d'), node = root.current
-    if (!ctx || !node || !cast || size.width === 0) return
+    if ((comparing && !locked) || !ctx || !node || !cast || size.width === 0) return
     let time = playhead.t
     if (held.current !== null) time = timeOfClock(fight, held.current)
     else if (playing && node.querySelector('.ss-still:hover, .ss-still:focus-visible, .cs-pop') === null) {
@@ -273,7 +278,7 @@ export function SkillStage(props: SkillStageProps) {
     else {
       drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
       if (lane && scene) drawLane(ctx, scene, lane.prop, { map: mapBitmap, prop: propBitmap }, camera)
-      drawFight(ctx, cast, playhead.t, camera, { testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
+      drawFight(ctx, cast, playhead.t, camera, { gap: !mode && !open ? tips?.warn : null, testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
     }
     if (props.guide && !gif) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, guideShift(props.guide))
     playhead.publish()
@@ -701,6 +706,8 @@ export function SkillStage(props: SkillStageProps) {
   // ── Keys ──
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined)
   keys.current = (event) => {
+    if (comparing && event.key === 'Escape') setComparing(false)
+    if (comparing && !locked) return
     if (isEditableTarget(event.target) || event.defaultPrevented) return
     if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') { event.preventDefault(); if (locked && !lane) return; if (event.shiftKey) undo.redo(); else undo.run(); return }
     // One stage takes a key: the one holding the focus, else the newest on screen (an effect panel over this one).
@@ -782,6 +789,10 @@ export function SkillStage(props: SkillStageProps) {
         {ground?.set && <Button variant="text" onClick={() => { change((from) => ({ ...from, anchors: { ...from.anchors, ground: (from.anchors?.ground ?? []).filter(({ frame }) => frame !== mode.frame) } })); setMode(null) }}>지우기</Button>}
         <Button onClick={() => setMode(null)}>다 됐어요</Button></div>}
       {mode?.kind === 'guide' && props.guideTool && <GuideBar tool={props.guideTool} onOther={(node) => press({ kind: 'guide' }, '참고 경로', node, false)} onClose={() => setMode(null)} />}
+      {tips?.warn && !mode && !open && <div className="ss-ask ss-tip-gap">
+        <span>{now.hitFrame + 1}번 컷 · {side ? '무기 끝' : '바닥점'}이 상대와 {tips.warn.gap}px 떨어짐</span>
+        {tips.suggest !== null && <Button onClick={() => seek(edit.cutStarts(durations)[tips.suggest!])}>{tips.suggest + 1}번 컷 보기</Button>}
+      </div>}
       {props.old && !mode && <div className="ss-ask ss-ask-top" role="status"><span>{props.old.text}</span>{props.old.move && <Button onClick={props.old.move}>새 형식으로 옮기기</Button>}</div>}
       {bodyBoxes.length > 0 && !mode && <div className="ss-ask"><span>때리는 상자가 몸 높이에 있음 · 이 게임은 발밑으로 판정</span>
         <Button onClick={() => change((from) => ({ ...from, hitboxes: attackBoxes(from).map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: attackBoxToFeet(entry.box) } : entry) }))}>발밑으로 옮기기</Button></div>}
@@ -791,7 +802,7 @@ export function SkillStage(props: SkillStageProps) {
     </div>
     {pop && open?.what.kind === 'effect' && <aside className="ss-effect-settings"><Pop pop={pop} onClose={close} /></aside>}
     </div>
-    <SkillTimeline sheets={images} skill={now} saved={skill} locked={locked !== null} durations={durations} attack={attack} fight={fight} lead={lead} enemy={enemy} plays={plays} effects={effects}
+    <SkillTimeline tips={tips} sheets={images} skill={now} saved={skill} locked={locked !== null} durations={durations} attack={attack} fight={fight} lead={lead} enemy={enemy} plays={plays} effects={effects}
       guides={props.guideTool !== undefined} guide={props.guide} onGuideStart={mode?.kind === 'guide' ? (startFrame) => { const tool = props.guideTool; if (!tool?.link) return; tool.set({ ...tool.link, startFrame }); seek(edit.cutStarts(durations)[startFrame]) } : null} tabs={props.tabs} go={go}
       change={change} pull={pull} press={press} seek={seek} picked={open?.what ?? null} box={many ? box : null} onBox={setBox}
       test={now.combat?.safe || now.combat?.guard ? { at: test, set: setTestAt } : null} onNewEvent={setNewEvent}
@@ -800,6 +811,7 @@ export function SkillStage(props: SkillStageProps) {
       bar={<>
         <button type="button" className="ss-play" aria-label={playing ? '멈추기' : '재생'} onClick={() => setPlaying(!playing)}>{playing ? '❚❚' : '▶'}</button>
         <button type="button" aria-pressed={slow} onClick={() => setSlow(!slow)}>느리게</button>
+        {!lane && !locked && <button type="button" title="가볍게 · 보통 · 묵직하게 비교" disabled={!cast || !props.onWeight} onClick={() => { close(); setMode(null); sound.attached.stop(); setComparing(true) }}>무게 비교</button>}
         {!lane && <span className="ss-group" role="group" aria-label="장면">{PREVIEW_RESULTS.map((one) => <button key={one} type="button" aria-pressed={fight.outcome === one} onClick={() => { props.onGap(null); props.onResult(one); playhead.t = 0 }}>{RESULT_LABEL[one]}</button>)}</span>}
         <button type="button" aria-pressed={sound.synth || sound.attachedOn} onClick={(event) => press({ kind: 'sound' }, '소리', event.currentTarget)}>소리</button>
         <span className="ss-said" role="status">{said}</span>
@@ -811,6 +823,9 @@ export function SkillStage(props: SkillStageProps) {
         <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!undo.can || locked !== null} onClick={undo.run} />
         <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!undo.canRedo || locked !== null} onClick={undo.redo} />
       </>} />
+    {comparing && cast && !locked && <WeightCompare gameId={gameId} cast={cast} tips={tips} plays={plays} room={room} cell={cell} targetLeft={props.facesLeft}
+      options={{ view, rules, gap: stands, result, enemy, pointer, status, stopLimited: target?.role === 'boss' || target?.role === 'player' }}
+      close={() => setComparing(false)} apply={(next, timing) => { setComparing(false); props.onGap(stands); props.onWeight?.(next, timing); playhead.t = 0 }} />}
     {newEvent !== null && <NewEvent skill={skill} frame={newEvent} anchor={root.current?.querySelector(`.st-cut[data-frame="${newEvent}"]`) ?? null}
       onClose={() => setNewEvent(null)} onAdd={(motionEvents) => { change((from) => ({ ...from, motionEvents })); setNewEvent(null) }} />}
     {pop && open?.what.kind !== 'effect' && <Pop pop={pop} onClose={close} />}

@@ -32,7 +32,7 @@ import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
 import type { AssetOverview } from '../overview'
-import type { RoomPlayerAttackStatus, SkillFile } from '../playAssets'
+import type { MotionTiming, RoomPlayerAttackStatus, SkillFile } from '../playAssets'
 import type { MotionNameRulesResult } from '../motionUse'
 import type { CombatView } from '../play/types'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
@@ -107,6 +107,7 @@ export interface AssetsApi {
   /** What one registered character plays with in the game (workbench-characters.json). */
   getCharacterGame(gameId: string, character: string): Promise<CharacterGame>
   /** The room to stand the character in, for the look of it; null when the game has none. */
+  characterIsEnemyInRoom(gameId: string, character: string): Promise<boolean>
   getCharacterRoom(gameId: string, character: string): Promise<CharacterRoom | null>
   /** Replaces one character's settings; a value left out goes back to what the game uses without it. */
   saveCharacterSettings(gameId: string, character: string, settings: CharacterSettings): Promise<ActionResult>
@@ -179,7 +180,7 @@ export interface AssetsApi {
   motionNameRules(): MotionNameRulesResult
   createRoomPlayerAttack(gameId: string, character: string, view: CombatView): Promise<PlaySaveResult>
   /** `statuses`: the shared statuses that change with it, null for one to take out. All of it is saved, or none. */
-  saveSkill(gameId: string, skill: SkillFile, statuses?: Record<string, NamedStatus | null>): Promise<PlaySaveResult>
+  saveSkill(gameId: string, skill: SkillFile, statuses?: Record<string, NamedStatus | null>, timing?: MotionTiming): Promise<PlaySaveResult>
   /** The statuses skills share (workbench-statuses.json), and which skills use each. */
   listStatuses(gameId: string): Promise<StatusesView>
   /** With checkOnly, return whether the skill can be deleted without changing files. */

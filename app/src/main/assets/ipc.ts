@@ -9,7 +9,7 @@ import { equipment, saveEquipment, weaponItems } from './equipment'
 import { effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { characterRoom } from '../characterRoom'
-import { readCharacterGame, saveCharacterSettings } from '../characterSettings'
+import { readCharacterGame, roomActors, saveCharacterSettings } from '../characterSettings'
 import { saveWeaponArms, weaponArms } from '../weapons'
 import { getGame } from '../config'
 import { generateSound } from './generateSound'
@@ -73,6 +73,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveItemCombat', (gameId, item, combat) => saveItemCombat(getGame(gameId).path, item, combat))
   handle('gameCodeHandoff', (gameId, room, draft) => gameCodeHandoff(getGame(gameId), room, draft))
   handle('getCharacterGame', (gameId, character) => readCharacterGame(getGame(gameId).path, character))
+  handle('characterIsEnemyInRoom', (gameId, character) => roomActors(getGame(gameId).path, ['enemy', 'boss']).has(character))
   handle('getCharacterRoom', (gameId, character) => characterRoom(getGame(gameId).path, character))
   handle('saveCharacterSettings', (gameId, character, settings) => saveCharacterSettings(getGame(gameId).path, character, settings))
   handle('weaponArms', (gameId) => weaponArms(getGame(gameId).path))
@@ -122,7 +123,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
   handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character, motionNameRules))
   handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view, motionNameRules))
-  handle('saveSkill', (gameId, skill, statuses) => saveSkill(getGame(gameId).path, skill, statuses))
+  handle('saveSkill', (gameId, skill, statuses, timing) => saveSkill(getGame(gameId).path, skill, statuses, timing))
   handle('listStatuses', (gameId) => listStatuses(getGame(gameId).path))
   handle('deleteSkill', (gameId, id, checkOnly) => deleteSkill(getGame(gameId).path, id, checkOnly))
   handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))

@@ -205,6 +205,7 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 			var motion := Assets.motion(asset, name, motion_fps.get(name, fps))
 			if not motion.is_empty(): target.reactions[kind] = motion
 	_targets[id] = {"node":actor,"data":target,"motion":idle,"sprite":actor if actor is Sprite2D or actor is AnimatedSprite2D else options.get("sprite")}
+	if options.has("tremorSprite"): _targets[id].tremorSprite = options.tremorSprite
 	if options.has("hurtBoxY"): _core.rules.hurtBoxY[id] = options.hurtBoxY
 	state.targets.append(target)
 	return true
@@ -365,10 +366,12 @@ func _step(input: Dictionary):
 	var casts: Array = state.casts.duplicate()
 	var last = casts.back() if not casts.is_empty() else null
 	var old_frame: int = last.animFrame if last else -1
+	var finishing: bool = last != null and last.clock == _marks.back() - 1
 	for entry in state.get("pendingFeedback", []):
 		if entry.at == state.time and casts.all(func(c): return c.id != entry.cast.id): casts.append(entry.cast)
 	var active_casts := casts.filter(func(cast): return not cast.done)
 	_core.step(input)
+	if finishing and last.clock >= _marks.back(): state.swingEnd = state.time - 1
 	var current = state.casts.back() if not state.casts.is_empty() else null
 	if current and not is_same(last, current): casts.append(current)
 	if _uses_weapon:
@@ -377,6 +380,8 @@ func _step(input: Dictionary):
 	state.events = []
 	_feel(events)
 	for event in events:
+		if event.kind == "ready":
+			state.lastReady = event.time
 		if event.contact and event.kind != "feedback":
 			_debug_contact = event
 			_debug_time = state.time + 180
@@ -415,7 +420,19 @@ func _feel(events: Array):
 		var piece: Dictionary = event.feedback if event.kind == "feedback" else {}
 		if not ScreenFeel.touches(event) and piece.get("kind") not in ["shake", "flash"]: continue
 		var sprite: Variant = _sprite if piece.get("target") == "attacker" else _targets[event.targetId].sprite if _targets.has(event.targetId) else null
-		_felt.append({"event":event,"sprite":sprite if sprite is Sprite2D or sprite is AnimatedSprite2D else null})
+		var entry := {"event":event,"sprite":sprite if sprite is Sprite2D or sprite is AnimatedSprite2D else null}
+		_felt.append(entry)
+		if event.kind != "hit" or not combat.has("tremor") or not _targets.has(event.targetId): continue
+		var link: Dictionary = _targets[event.targetId]
+		var victim: Dictionary = link.data
+		if victim.stopUntil > event.time and not victim.reactions.has(victim.get("reaction", "")):
+			entry.tremor = link.get("tremorSprite", entry.sprite)
+			entry.until = victim.stopUntil
+
+## The room may supply its own hit picture through character settings.
+func reaction_shown(id: String) -> void:
+	for entry in _felt:
+		if entry.event.targetId == id: entry.erase("tremor")
 
 func _tell_screen():
 	if _felt.is_empty() or not is_inside_tree(): return
@@ -429,7 +446,7 @@ func flashes(event: Dictionary) -> bool:
 ## The guide line's word for the key that turns shakes and flashes down, "" when this skill has none or the game uses it.
 func screen_hint() -> String:
 	var staging: Dictionary = skill.staging
-	var any: bool = (staging.get("shake", 0) > 0 and staging.get("shakeMs", 0) > 0) or staging.get("screenFlash", 0) > 0 \
+	var any: bool = combat.has("tremor") or (staging.get("shake", 0) > 0 and staging.get("shakeMs", 0) > 0) or staging.get("screenFlash", 0) > 0 \
 		or (staging.get("flash", 0) > 0 and combat.get("flashStrength", 0) > 0) \
 		or skill.get("feedbacks", []).any(func(piece: Dictionary) -> bool: return piece.kind in ["shake", "flash"])
 	return "F2 흔들림 줄이기" if any and plays_feel and ScreenFeel.has_key() else ""

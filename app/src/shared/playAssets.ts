@@ -866,6 +866,14 @@ export function defaultHitFrame(frameCount: number, intents?: FrameIntent[]): nu
 export type RoomAttackMotion = '쏘기' | '공격'
 export type RoomPlayerAttackStatus = { hasSkill: boolean; motion: RoomAttackMotion | null; missingFrames?: boolean }
 
+export interface MotionTiming {
+  source: string
+  before: Record<string, number[] | null>
+  durations: number[]
+  copy?: string
+  undo?: boolean
+}
+
 export function findSkillMotion<T extends { name: string; of?: string }>(motions: readonly T[] | undefined, name: string | undefined): T | undefined {
   if (!name) return undefined
   return motions?.find((motion) => motion.name === name) ?? motions?.find((motion) => motion.of === name)

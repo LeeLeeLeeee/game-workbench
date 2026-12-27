@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { runFight, standing } from '../../src/renderer/skills/stage/skillFight'
+import { alignPeaks, weighted, weights } from '../../src/renderer/skills/stage/weight'
+import { nextCastMs, runFight, standing } from '../../src/renderer/skills/stage/skillFight'
+import { tremorAt } from '../../src/shared/screenFeel'
 import { arenaRules } from '../../src/shared/arenaCombat'
 import { DEFAULT_SCENE } from '../../src/shared/combat'
-import { newSkill, parseSkill, withDelivery } from '../../src/shared/playAssets'
+import { newSkill, parseSkill, skillIssues, withDelivery, type EffectFile, type SkillEffect } from '../../src/shared/playAssets'
 import type { SkillFile } from '../../src/shared/play/types'
 import * as stage from '../../src/shared/skillStage'
 
@@ -134,11 +136,136 @@ it('changing the way and back keeps the additions', () => {
 })
 
 describe('the fight on the stage', () => {
+  it('moves only the picture during hitstop', () => {
+    const rules = arenaRules('side', DEFAULT_SCENE)
+    const skill = strike()
+    const fight = () => runFight({ skill: valid(skill), durations: CUTS, view: 'side', rules,
+      gap: standing(skill, 'hit', rules, false), result: 'hit', enemy: false, pointer: null })
+    const before = fight()
+    skill.combat!.tremor = 2
+    const after = fight()
+    expect(after.events).toEqual(before.events)
+    expect(after.states.map((s) => s.targets[0].x)).toEqual(before.states.map((s) => s.targets[0].x))
+    expect([-1, 0, 20, 40, 60, 70].map((ms) => tremorAt(2, ms, 70))).toEqual([0, 2, -2, 2, -2, 0])
+    expect(tremorAt(undefined, 0, 70)).toBe(0)
+  })
+  it('counts the attacker’s stop once, unless cooldown already lasts longer', () => {
+    const rules = arenaRules('side', DEFAULT_SCENE)
+    const skill = strike()
+    skill.staging.hitstop = 70
+    skill.combat!.recoveryMs = 180
+    const ready = (): number => nextCastMs(skill, runFight({ skill, durations: [300, 300, 300, 515], view: 'side', rules,
+      gap: standing(skill, 'hit', rules, false), result: 'hit', enemy: false, pointer: null }))
+    expect(ready()).toBe(1665)
+    skill.combat!.hitstopTarget = 'target'
+    expect(ready()).toBe(1595)
+    skill.cooldownMs = 3000
+    expect(ready()).toBe(3000)
+  })
   it.each(['side', 'top'] as const)('shows the picked result for every way to attack, seen from the %s', (view) => {
     const rules = arenaRules(view, DEFAULT_SCENE)
     const aimed = stage.setAim(stage.setMuzzle(thrown(), 14, -18), true)
     for (const skill of [newSkill('swing', '베기', 'hero', '베기', 4, 2, 'melee', view), thrown(), aimed, stage.setShots(aimed, { count: 3 }), newSkill('mud', '늪', 'hero', '늪', 4, 2, 'area')])
       for (const result of ['hit', 'block', 'kill', 'miss'] as const) for (const enemy of [false, true])
         expect(runFight({ skill, durations: CUTS, view, rules, gap: standing(skill, result, rules, enemy), result, enemy, pointer: null }).outcome, `${skill.id} ${result} ${enemy}`).toBe(result)
+  })
+})
+
+describe('무게 비교', () => {
+  const body = { point: { x: 27, y: 0 }, edge: { x: 34, y: 0 }, gap: 7 }
+  const tips = { cuts: Array.from({ length: 14 }, (_, frame) => ({ frame, travel: 27, body })), warn: body, suggest: 11 }
+  const tol = newSkill('s', '꽂기', '톨', '꽂기', 14, 6, 'melee')
+  const original = [...Array<number>(11).fill(50), 70, 110, 685]
+  const golem = [90, 110, 150, 60, 130, 120, 110, 110]
+  const lava = [100, 180, 60, 50, 150, 90, 120, 200]
+  const knight = [100, 100, 100, 100, 100, 100]
+  it.each([
+    ['기사', knight, 3, 'melee', false], ['거미', [90, 90, 160, 60, 220, 110, 90, 90], 4, 'melee', true],
+    ['골렘', golem, 3, 'melee', true], ['용암탄', lava, 2, 'projectile', true], ['용암 폭발', lava, 2, 'area', true],
+    ['기사 베기', knight, 3, 'melee', false], ['골렘 내려찍기', golem, 3, 'melee', true], ['톨', original, 6, 'melee', false]
+  ] as const)('%s의 무게 순서와 적을 피할 시간을 지킨다', (name, cuts, frame, kind, enemy) => {
+    const source = newSkill('s', name, 'actor', 'attack', cuts.length, frame, kind)
+    const rules = arenaRules('side', DEFAULT_SCENE)
+    const results = weights.map((weight, i) => {
+      const plan = weighted(source, cuts, name === '톨' ? tips : null, weight, enemy)
+      const hit = stage.cutStarts(plan.durations)[valid(plan.skill).hitFrame]
+      expect(hit).toBe(Math.max([220, 250, 410][i], enemy ? stage.cutStarts(cuts)[frame] : 0))
+      const fight = runFight({ ...plan, view: 'side', rules, gap: standing(plan.skill, 'hit', rules, enemy), result: 'hit', enemy, pointer: null })
+      const time = fight.events.find(event => event.kind === 'hit')?.time
+      expect(time).toBeDefined()
+      return { time, ready: nextCastMs(plan.skill, fight) }
+    })
+    for (const key of ['time', 'ready'] as const) {
+      const values = results.map(result => result[key])
+      expect(values).toEqual([...values].sort((a, b) => Number(a) - Number(b)))
+    }
+  })
+  it('톨의 12번 컷에 판정과 내디딤을 맞추고 원본을 보존한다', () => {
+    weights.forEach((weight, i) => {
+      const { skill, durations } = weighted(tol, original, tips, weight)
+      expect(valid(skill).hitboxes?.[0]).toMatchObject({ from: 11, to: 11 })
+      expect(skill.combat?.dashDistance).toBe([6, 12, 18][i])
+      expect(durations.slice(0, 11)).toEqual([
+        [20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20],
+        [20, 20, 20, 20, 20, 20, 50, 20, 20, 20, 20],
+        [30, 30, 30, 30, 30, 40, 140, 20, 20, 20, 20]
+      ][i])
+      expect(stage.cutStarts(durations)[11]).toBe([220, 250, 410][i])
+      expect(durations.reduce((sum, ms) => sum + ms, skill.staging.hitstop)).toBe([410, 580, 960][i])
+    })
+    expect(tol.hitFrame).toBe(6)
+    expect(tol.combat?.delivery?.kind).toBe('melee')
+  })
+  it('첫 컷부터 맞는 스킬은 앞에 시간을 넣지 않는다', () => {
+    const first = newSkill('s', '즉시', '톨', '꽂기', 14, 0, 'melee')
+    expect(weighted(first, original, tips, '묵직하게', true).skill.hitFrame).toBe(0)
+  })
+  it('표시한 컷보다 일찍 나가는 적의 투사체도 피할 시간이 줄지 않는다', () => {
+    const early = { ...newSkill('bow', '활', 'enemy', '활', 8, 7, 'projectile'), activeStart: 1 }
+    const plan = weighted(early, lava, null, '가볍게', true)
+    expect(plan.durations[0]).toBeGreaterThanOrEqual(lava[0])
+  })
+  it('안 맞음과 막기의 두 끝을 컷 안의 같은 자리로 옮긴다', () => {
+    const source = newSkill('s', '막기', 'hero', 'attack', 6, 4, 'melee')
+    const guarded = stage.setWindow(source, 'guard', { fromMs: 100, toMs: 400 })
+    const { skill, durations } = weighted(stage.setWindow(guarded, 'safe', { fromMs: 200, toMs: 350 }), knight, null, '보통')
+    expect(durations.slice(0, 4)).toEqual([190, 20, 20, 20])
+    expect(valid(skill).combat?.guard).toEqual({ fromMs: 190, toMs: 250 })
+    expect(skill.combat?.safe).toEqual({ fromMs: 210, toMs: 240 })
+  })
+  const effect: EffectFile = { version: 1, id: 'spark', name: '불꽃', description: '', style: 'sheet',
+    sheet: { file: 'sheet.png', frameWidth: 32, frameHeight: 32, frameCount: 2, anchor: { x: 16, y: 16 }, loop: false, durations: [150, 100] } }
+  const effects = new Map([[effect.id, effect]])
+  const ref: SkillEffect = { effect: effect.id, at: 'frame', frame: 8, when: 'hit', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1, flip: false }
+  it('명중 조건인 이펙트와 소리의 컷 차이를 지키고 끝을 넘지 않는다', () => {
+    const source: SkillFile = { ...tol, effects: [ref, { ...ref, frame: 12 }],
+      sounds: [{ sound: 'clang', at: 'frame', frame: 8, when: 'hit', volume: 70 }] }
+    for (const [suggest, moved] of [[11, 13], [3, 5]]) {
+      const { skill } = weighted(source, original, { ...tips, suggest }, '보통')
+      expect(skillIssues(valid(skill), 14, effects)).toEqual([])
+      expect(skill.effects.map(r => r.frame)).toEqual([moved, Math.min(13, moved + 4)])
+      expect(skill.sounds?.[0].frame).toBe(moved)
+    }
+  })
+  it('손으로 정한 150ms 정점은 새 컷 중 가장 가까운 곳에 놓고 남은 차이를 센다', () => {
+    const source: SkillFile = { ...tol, effects: [{ ...ref, when: 'always', frame: 3, peak: { layer: 'layer-1', frame: 1 } }] }
+    const rules = arenaRules('side', DEFAULT_SCENE)
+    weights.forEach((weight, i) => {
+      const plan = weighted(source, original, tips, weight)
+      const fight = runFight({ ...plan, view: 'side', rules, gap: 20, result: 'hit', enemy: false, pointer: null })
+      const { skill, peaks } = alignPeaks(plan.skill, effects, fight, 14)
+      expect(valid(skill).effects[0].frame).toBe([3, 5, 6][i])
+      expect(peaks[0].delta).toBe([-10, 0, -70][i])
+    })
+  })
+  it('이미 닿거나 끝을 모르면 내디디지 않고, 투사체와 여러 상자의 판정을 유지한다', () => {
+    const touch = { ...tips, cuts: tips.cuts.map(cut => ({ ...cut, body: { ...body, gap: 0 } })) }
+    expect(weighted(tol, original, touch, '보통').skill.combat?.delivery?.kind).toBe('melee')
+    expect(weighted(tol, original, null, '보통').skill.combat?.delivery?.kind).toBe('melee')
+    for (const source of [thrown(), stage.addBox(strike(), strike().hitbox, 3)]) {
+      const next = weighted(source, CUTS, null, '가볍게')
+      expect(valid(next.skill).hitboxes).toEqual(source.hitboxes)
+      expect(next.skill.combat?.delivery).toEqual(source.combat?.delivery)
+    }
   })
 })

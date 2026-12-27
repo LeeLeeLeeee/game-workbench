@@ -32,6 +32,7 @@ var jumped := false
 var facing := 1
 ## While it shoots at the mouse it keeps looking there (1 or -1) whichever way it walks; 0 looks where it walks.
 var held_facing := 0
+var stand_attack: Callable
 ## Where a fall out of the room puts the body back.
 var start := Vector2.ZERO
 ## The motion on show: "", 「대기」, 「뛰기」 or 「걷기」.
@@ -133,7 +134,9 @@ func step(delta: float, direction: int, jump: bool, held := true) -> void:
 		velocity.y = _jump.let_go(velocity.y, (_left_y - body.position.y) / cell, jump_cells, gravity, cell)
 	var strides := _strides()
 	var walks := on_floor
-	if strides and walks and rate > 0.0:
+	if stand_attack.is_valid() and stand_attack.call():
+		velocity.x = 0.0
+	elif strides and walks and rate > 0.0:
 		velocity.x = Stride.sped_up(Vector2(velocity.x, 0), Vector2(direction * speed * rate, 0), speed, delta).x
 	else:
 		velocity.x = direction * speed * rate

@@ -1,3 +1,4 @@
+import { tremorAt } from '../../../shared/screenFeel'
 import type { CharacterPart, CharacterRoomGround, CharacterState } from '../../../shared/characterSettings'
 import { COMBAT_FLOOR } from '../../../shared/play/types'
 import { frameAt } from '../../../shared/play/combatPrimitives'
@@ -174,7 +175,8 @@ export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: Ch
   const { frameWidth, frameHeight } = motion.sheet
   const scale = zoom * art.scale
   ctx.save()
-  ctx.translate(x, Math.round(floor + body.y * zoom))
+  const t = body.tremor
+  ctx.translate(x + (t ? tremorAt(t.amount, t.age, t.duration) * zoom : 0), Math.round(floor + body.y * zoom))
   ctx.scale(body.facing * scale, scale)
   ctx.globalAlpha = picture.alpha
   ctx.imageSmoothingEnabled = scale < 1

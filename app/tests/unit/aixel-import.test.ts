@@ -2294,10 +2294,11 @@ it('installs a character with a different source camera and flags a later destin
 it('W202: a new character of a side-view game starts with the easy jump, and no one else is given it', () => {
   const file = join(game, 'workbench-characters.json')
   const read = (): Json => JSON.parse(readFileSync(file, 'utf8')) as Json
-  const easy = { jump: { lateMs: 100, earlyMs: 100, lowCells: 1.5 } }
+  const easy = { earlyAttack: true, jump: { lateMs: 100, earlyMs: 100, lowCells: 1.5 } }
   expect(saveGameMake(productionSettings(game), 'top-down').ok).toBe(true)
   expect(importAixelBundle(bundle, game).status).toBe('installed')
-  expect(existsSync(file)).toBe(false)
+  expect(read().characters).toEqual({ [shortName]: { earlyAttack: true } })
+  rmSync(file)
 
   // Registered before the game was seen from the side: a new edition or a role leaves it as it is.
   expect(saveGameMake(productionSettings(game), 'side').ok).toBe(true)

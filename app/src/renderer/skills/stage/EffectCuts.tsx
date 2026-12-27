@@ -1,9 +1,8 @@
 import { useMemo } from 'react'
-import { effectLayers, effectNeedsContact, sheetLoops, type EffectFile, type EffectLayer, type SheetSpec, type SkillFile } from '../../../shared/playAssets'
-import { cutStarts, peakMatch, suggestPeak } from '../../../shared/skillStage'
-import { combatEffectEvents } from '../../gym/combatPlayback'
+import { effectLayers, sheetLoops, type EffectFile, type EffectLayer, type SheetSpec, type SkillFile } from '../../../shared/playAssets'
+import { suggestPeak } from '../../../shared/skillStage'
 import { effectSheetKey } from '../../gym/playDraw'
-import type { Fight } from './skillFight'
+import { effectPeak, type Fight } from './skillFight'
 
 interface Props {
   effect?: EffectFile; sheets: ReadonlyMap<string, ImageBitmap>; skill: SkillFile; index: number; fight: Fight
@@ -43,16 +42,7 @@ function LayerCuts({ image, layer, multiple, skill, fight, index, left, scale, c
   const { sheet, trigger } = layer, { frameWidth: w, frameHeight: h } = sheet
   const suggestion = useMemo(() => multiple ? null : suggested(image, sheet), [image, sheet, multiple])
   const ref = skill.effects[index], peak = ref.peak?.layer === layer.id ? ref.peak.frame : suggestion
-  const times = cutStarts(sheet.durations)
-  const fire = (item: typeof ref) => combatEffectEvents(skill, item, fight.events, fight.frames)[0]?.event
-  const start = fire(ref), hit = fight.events.find(event => event.kind === 'hit' || event.kind === 'block')
-  const from = trigger === 'inherit' ? start : start && fight.events.find(event => event.castId === start.castId && event.seq >= start.seq &&
-    event.kind === trigger.kind && (trigger.kind !== 'motion' || trigger.id === event.motionId))
-  const delay = layer.delayMs + (from && start ? from.time - start.time : 0)
-  const picked = peak !== null && peak < sheet.frameCount
-  const when = effectNeedsContact(skill, ref) ? 'hit' : 'always'
-  const candidates = Array.from({ length: cuts }, (_, frame) => when === 'hit' && frame < skill.hitFrame ? undefined : fire({ ...ref, at: 'frame', frame, when })?.time)
-  const match = picked && hit && from && start ? peakMatch(candidates, start.time, hit.time, delay + times[peak]) : null
+  const { hit, picked, delay, when, match } = effectPeak(skill, ref, fight, layer, peak, cuts)
   const delta = match?.delta ?? 0
   const label = !picked ? '정점 컷을 고르세요' : !hit ? '맞지 않음' : !match ? '나오지 않음' :
     delta === 0 ? '맞는 때와 같음 · 0ms' : `${Math.abs(delta)}ms ${delta > 0 ? '늦음' : '빠름'}`
