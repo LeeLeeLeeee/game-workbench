@@ -7,16 +7,39 @@ import type { RoomImage } from './roomGround'
 const shift = ([x, y]: Point, [dx, dy]: Point, i = 1): Point => [x + dx * i, y + dy * i]
 type Run = [Point, Point]
 
+/** The passage with its closed exits as map.gd blocks them (_exit_cells): a side room can stand on one, and a tall one shuts the cells over it. */
+function closedPass(map: EditableMap, openExit?: string): string[] {
+  const rows = map.pass.map(row => [...row])
+  const doors = new Set(map.exits.map(e => e.cell.join()))
+  for (const { id, opens, cell: [x, y], tall } of map.exits) {
+    if (!opens || id === openExit || rows[y]?.[x] === undefined) continue
+    rows[y][x] = '#'
+    if (map.view === 'side' && tall)
+      for (let above = y - 1; above >= 0 && map.pass[above][x] !== '#' && !doors.has([x, above].join()); above--) rows[above][x] = '#'
+  }
+  return rows.map(row => row.join(''))
+}
+
 // Same runs as stitch.gd. Start on safe ground, stop at closed gates, cliffs and open plazas.
 export function stitchRuns(map: EditableMap, openExit?: string): Run[] {
-  const closed = new Set(map.exits.filter(e => e.opens && e.id !== openExit).map(e => e.cell.join()))
-  const heights = map.version === 3 ? heightGrid(map) : null
+  const pass = closedPass(map, openExit)
+  const heights = map.version === 3 ? heightGrid({ ...map, pass }) : null
   const center = ([x, y]: Point) => projectHeight(map, [x + 0.5, y + 0.5])
-  const standing = ([x, y]: Point) => map.pass[y]?.[x] === '.' && (!closed.size || !closed.has([x, y].join()))
-    && (map.view !== 'side' || ['#', '='].includes(map.pass[y + 1]?.[x]))
-  const connected = (a: Point, b: Point) => standing(b) && (!heights || heights.canMove(center(a), center(b)))
+  const standing = ([x, y]: Point) => pass[y]?.[x] === '.' && (map.view !== 'side' || ['#', '='].includes(pass[y + 1]?.[x]))
+  // Cells that only touch at a corner are not a way: an actor passes there only when it is lined up to the pixel.
+  const open = (a: Point, b: Point) => standing(b) && (heights ? heights.canMove(center(a), center(b))
+    : a[0] === b[0] || a[1] === b[1] || standing([a[0], b[1]]) || standing([b[0], a[1]]))
+  // Every cell's ways to its eight neighbours, asked many times below. 0: not worked out yet.
+  const ways = new Uint8Array(map.size[0] * map.size[1] * 9)
+  const connected = (a: Point, b: Point) => {
+    const i = (a[1] * map.size[0] + a[0]) * 9 + (b[1] - a[1] + 1) * 3 + b[0] - a[0] + 1
+    ways[i] ||= open(a, b) ? 1 : 2
+    return ways[i] === 1
+  }
   const result: Run[] = []
   const tips = new Map<string, string>()
+  // Straight steps a chosen diagonal stands for, by the sum of their two cells.
+  const stepped = new Set<string>()
   const directions: Point[] = map.view === 'side' ? [[1, 0]] : [[1, 1], [-1, 1], [1, 0], [0, 1]]
   for (const d of directions) {
     const diagonal = d[0] !== 0 && d[1] !== 0
@@ -49,6 +72,13 @@ export function stitchRuns(map: EditableMap, openExit?: string): Run[] {
         const a = tips.get(start.join()) === cells[1].join() ? cells[1] : start
         const b = tips.get(at.join()) === cells[cells.length - 2].join() ? cells[cells.length - 2] : at
         if (a !== b) result.push([a, b])
+      } else if (!diagonal) {
+        // A lane that shifts aside has no narrow cell here, but no open floor beside the step either.
+        cells.slice(1).forEach((b, i) => {
+          const a = cells[i]
+          if (!stepped.has(shift(a, b).join()) && ![1, -1].some(s => connected(a, shift(a, side, s)) && connected(b, shift(b, side, s))))
+            result.push([a, b])
+        })
       }
       if (!diagonal || !inside) continue
       // Prefer turning at a corner or a fork over joining a straight lane halfway along it.
@@ -70,6 +100,8 @@ export function stitchRuns(map: EditableMap, openExit?: string): Run[] {
         tips.set(shift(tip, [0, d[1]], sign).join(), tip.join())
       }
       for (const cell of cells) used.add(cell.join())
+      for (const cell of cells.slice(1)) for (const [x, y] of [[1, 0], [0, 1], [1, 2], [2, 1]])
+        stepped.add([2 * cell[0] - x * d[0], 2 * cell[1] - y * d[1]].join())
     }
   }
   return result

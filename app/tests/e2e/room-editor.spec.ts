@@ -1601,8 +1601,16 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   writeFileSync(source, JSON.stringify({ ...JSON.parse(readFileSync(source, 'utf8')), displayName: '서고 첫 방' }))
   await restart()
   await openLegacy()
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+  const original = openRoom(game, legacyRoom).settings.description
   await copyRoom()
   const form = page.getByRole('form', { name: '이 방으로 새 방' })
+  const description = form.getByLabel('새 방 설명')
+  await expect(description).toHaveValue(original)
+  await expect(form.getByText(/게임 한 화면/)).toBeVisible()
+  await expect(form.getByText(/^문 · /)).toBeVisible()
+  await expect(form.getByText(/^목표 · /)).toBeVisible()
+  await description.fill('책을 골라 사는 가게')
   await expect(form.getByRole('checkbox', { name: '둘레 벽도 이어받기' })).not.toBeChecked()
   await expect(form.getByRole('button', { name: `가로와 세로 ${oldSettings.size.join('×')}칸` })).toBeVisible()
   await expect(form.getByText('비우면 원래 이름 뒤에 빈 번호')).toBeVisible()
@@ -1622,8 +1630,15 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await form.getByLabel('화면 이름').fill('서고 둘째 방')
   await typeNumber(form, '가로 칸 수', 8)
   await typeNumber(form, '세로 칸 수', 9)
+  await expect(form.getByText(`새 방 ${mapCanvas({ ...oldSettings, size: [8, 9] }).join('×')}px`)).toBeVisible()
+  expect(await form.evaluate(el => {
+    const dialog = el.closest('dialog')!
+    return dialog.scrollHeight <= dialog.clientHeight && dialog.scrollWidth <= dialog.clientWidth
+  })).toBe(true)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await openList()
+  expect(openRoom(game, blank).settings.description).toBe('책을 골라 사는 가게')
+  expect(openRoom(game, legacyRoom).settings.description).toBe(original)
   await expect(room().getByText('놓은 것 없음')).toBeVisible()
   await expect(publish()).toBeDisabled()
   await expect(room().getByText('통행 확인 전', { exact: true }).first()).toBeVisible()
