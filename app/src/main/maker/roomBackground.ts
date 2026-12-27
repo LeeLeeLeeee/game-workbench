@@ -32,13 +32,21 @@ export function identifyRoomBackgrounds(game: Pick<GameEntry, 'id' | 'aixelLibra
   if (!copies?.length) return
   const sent = readBackgrounds(game)
   for (const hash of new Set(copies.map(row => room.pictures![row.id].hash))) {
-    const matches = sent.filter(row => row.files['background.png'] === hash)
+    const matches = sent.filter(row => row.files['background.png'] === hash &&
+      (room.placement.view !== 'side' || !roomBackgroundLayers(row.folder).length))
+    // The library only retains the latest version. A later identical export may be another asset.
+    const sentAt = Date.parse(matches[0]?.exportedAt ?? '')
+    const images = copies.filter(row => room.pictures![row.id].hash === hash)
+    for (const row of images) {
+      const image = room.pictures![row.id]
+      if (matches.length > 1 || (image.copiedAt !== undefined && sentAt > Math.ceil(image.copiedAt))) image.chooseBackground = true
+    }
     if (matches.length !== 1) continue
     try {
       const bundle = readAixelBundle(matches[0].folder)
-      if (bundle.kind !== 'background' || bundle.layers || sha256(bundle.picture) !== hash) continue
-      for (const row of copies) {
-        if (room.pictures![row.id].hash === hash) row.singleBackground = singleSource(bundle)
+      if (bundle.kind !== 'background' || (bundle.layers && room.placement.view === 'side') || sha256(bundle.picture) !== hash) continue
+      for (const row of images) {
+        if (!room.pictures![row.id].chooseBackground) row.singleBackground = singleSource(bundle)
       }
     } catch {
       // A stale or incomplete export is not evidence of the picture's origin.

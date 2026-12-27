@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { sha256 } from '../../src/main/infra/jsonStore'
 import { readBackgrounds, readLibraryView, readNotices } from '../../src/main/aixel/library'
 import { planAixelImport } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { identifyRoomBackgrounds, importRoomBackground, roomBackgroundLayers } from '../../src/main/maker/roomBackground'
-import { createBlankRoom, importRoomPicture, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { roomChangeCount, sameRoomVersion } from '../../src/shared/maker/roomVersions'
+import { createBlankRoom, sameRegisteredRoom, importRoomPicture, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { mapCanvas } from '../../src/shared/maker/map'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { placementPath } from '../fixtures/rooms'
@@ -165,11 +167,41 @@ it('한 장 배경의 원본과 판을 보존하고, 기록이 없으면 유일�
     return snapshot.placement.pictures![0].singleBackground
   }
   expect(legacy()).toEqual(source)
+  const bare = structuredClone(saved.placement)
+  delete bare.pictures![0].singleBackground
+  expect(sameRoomVersion(bare, saved.placement)).toBe(true)
+  expect(roomChangeCount(bare, saved.placement)).toBe(0)
+  expect(sameRegisteredRoom({ ...bare }, saved.placement)).toBe(true)
   send(OTHER, 'mine')
   expect(legacy()).toBeUndefined()
+  const ambiguous = structuredClone(saved)
+  ambiguous.placement = bare
+  identifyRoomBackgrounds(entry(), ambiguous)
+  expect(ambiguous.pictures![placed.picture.id].chooseBackground).toBe(true)
+  send(MINE, 'mine', png(300, 150))
+  ambiguous.pictures![placed.picture.id].copiedAt = Date.now() - 60000
+  identifyRoomBackgrounds(entry(), ambiguous)
+  expect(bare.pictures![0].singleBackground).toBeUndefined()
   send(OTHER, 'mine', png(100, 100))
   writeFileSync(join(library, 'exports', MINE, 'background.png'), png(200, 100))
   expect(legacy()).toBeUndefined()
   identifyRoomBackgrounds(entry(), saved)
   expect(saved.placement.pictures?.[0].singleBackground).toEqual(source)
+})
+
+it.each(['top-down', 'quarter', 'side'] as const)('%s 방에서 한 장으로 놓은 겹 배경만 원본을 알아본다', view => {
+  const picture = png(64, 32)
+  const layers = ['sky', 'sea'].map(id => ({ id, name: id, file: `layer-${id}.png`, speed: 0.2, sha256: sha256(picture) }))
+  publishAixelBundle(join(library, 'exports', MINE), 'lib', { assetId: MINE, kind: 'background', name: '바다', profile: { gameId: 'mine', version: 1 } },
+    { 'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'background', layers })), 'background.png': picture })
+  for (const layer of layers) writeFileSync(join(library, 'exports', MINE, layer.file), picture)
+  expect(readAixelBundle(readBackgrounds(entry())[0].folder).kind).toBe('background')
+  const snapshot = openRoom(game, room)
+  const placed = importRoomPicture(game, room, { bytes: picture })
+  if (!placed.ok) throw new Error(placed.message)
+  snapshot.placement.view = view
+  snapshot.placement.pictures = [placed.picture]
+  snapshot.pictures = { [placed.picture.id]: placed.image }
+  identifyRoomBackgrounds(entry(), snapshot)
+  expect(placed.picture.singleBackground?.assetId).toBe(view === 'side' ? undefined : MINE)
 })

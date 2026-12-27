@@ -60,7 +60,7 @@ it('같은 배경 두 장 중 고른 자리의 그림만 바꾸며 새 크기에
   const next = { ...forest, id: 'new', file: 'pictures/new.png', singleBackground: { ...source, exportVersion: 2 } }
   const before = [other, old]
   expect(replaceSingleBackground(before, old.id, next, { width: 310, height: 220 })).toEqual([
-    other, { ...old, id: next.id, file: next.file, singleBackground: next.singleBackground }
+    other, { ...old, id: next.id, file: next.file, singleBackground: { ...next.singleBackground, slot: old.id } }
   ])
   expect(before[1].singleBackground?.exportVersion).toBe(1)
   expect(() => replaceSingleBackground(before, old.id, next, { width: 309, height: 220 })).toThrow('잘라')

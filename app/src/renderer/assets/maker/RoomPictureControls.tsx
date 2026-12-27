@@ -10,24 +10,41 @@ import { RoomThumb } from './RoomThumb'
 import { RoomPopup, StageGrip, StageValue } from './RoomStageParts'
 
 export const roomPictureDrag = 'application/x-workbench-room-picture'
-export type RoomPictureCard = { key: string; name: string; from: RoomPictureFrom; libraryId?: string; exportVersion?: number; layers?: RoomBackground['layers']; sheet?: SpriteSheet | null; prop?: string }
+export type RoomPictureCard = { key: string; name: string; from: RoomPictureFrom; hash?: string; libraryId?: string; exportVersion?: number; layers?: RoomBackground['layers']; sheet?: SpriteSheet | null; prop?: string }
 
 /** What can be put behind or in front of the room: the backgrounds aixel sent, the game's flowing props and the room's design. */
 export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'props'>, map: Pick<RoomPlacement, 'pictures'>, shown: boolean): RoomPictureCard[] {
   const [backgrounds, setBackgrounds] = useState<(RoomBackground & { sheet: SpriteSheet | null })[]>([])
   useEffect(() => {
     if (!shown) return
-    let live = true
-    void window.wb.makerRoomBackgrounds(gameId).then((list) => Promise.all(list.map(async (background) => ({
-      ...background, sheet: await window.wb.aixelImage(gameId, { path: background.path, frameWidth: 0, frameHeight: 0, frameCount: 1 })
-    })))).then((list) => { if (live) setBackgrounds(list) }, () => { if (live) setBackgrounds([]) })
-    return () => { live = false }
+    let live = true, loading = false
+    let previous = ''
+    async function refresh() {
+      if (loading) return
+      loading = true
+      try {
+        const list = await window.wb.makerRoomBackgrounds(gameId)
+        const signature = JSON.stringify(list)
+        if (!live || signature === previous) return
+        const cards = await Promise.all(list.map(async (background) => ({
+          ...background, sheet: await window.wb.aixelImage(gameId, { path: background.path, frameWidth: 0, frameHeight: 0, frameCount: 1 })
+        })))
+        if (live) setBackgrounds(cards)
+        previous = signature
+      } catch {
+        // Retry on the next refresh if an export was being written.
+      } finally { loading = false }
+    }
+    void refresh()
+    window.addEventListener('focus', refresh)
+    const timer = window.setInterval(refresh, 2500)
+    return () => { live = false; window.removeEventListener('focus', refresh); window.clearInterval(timer) }
   }, [gameId, shown])
   return [
-    ...backgrounds.map(({ libraryId, assetId, name, sheet, exportVersion, layers }) => {
+    ...backgrounds.map(({ hash, libraryId, assetId, name, sheet, exportVersion, layers }) => {
       const placed = map.pictures?.find(row => row.background?.assetId === assetId)?.background
       const newer = placed && exportVersion && placed.exportVersion < exportVersion
-      return { key: assetId, libraryId, exportVersion, name: newer ? name + ' · 새 판으로 바꾸기' : name, from: { background: assetId }, sheet, layers }
+      return { key: assetId, hash, libraryId, exportVersion, name: newer ? name + ' · 새 판으로 바꾸기' : name, from: { background: assetId }, sheet, layers }
     }),
     ...Object.entries(room.props).filter(([, prop]) => prop.folder && prop.layers).sort(([a], [b]) => a.localeCompare(b))
       .map(([name, prop]) => ({ key: `prop:${name}`, name: prop.displayName || name, from: { prop: name }, prop: name })),
@@ -37,26 +54,37 @@ export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'pr
 }
 
 export function RoomPictureDock({ cards, room, pictures, sources, name, active, disabled, busy, problem, onPick, onAdd, onDragCard, children }: {
-  cards: RoomPictureCard[]; room: Pick<RoomSnapshot, 'props'>
+  cards: RoomPictureCard[]; room: Pick<RoomSnapshot, 'props' | 'placement'>
   pictures: readonly MapPicture[]; sources: Record<string, RoomPictureImage>; name: (id: string) => string; active: string | null
   disabled: boolean; busy: boolean; problem: string
   onPick: (id: string) => void; onAdd: (from?: RoomPictureFrom, replaceId?: string) => void; onDragCard: (card: RoomPictureCard | null) => void
   children?: ReactNode
 }) {
+  const single = (card: RoomPictureCard) => room.placement.view !== 'side' || !card.layers?.length
+  const [choice, setChoice] = useState<{ id: string; key: string }>()
+  const candidates = (id: string) => sources[id]?.chooseBackground ? cards.filter(card =>
+    card.libraryId && single(card) && (card.hash === sources[id].hash || (card.exportVersion ?? 0) > 1)) : []
+  const options = active ? candidates(active) : []
   const newer = (source?: MapPicture['singleBackground']) => source && cards.find(card =>
-    card.key === source.assetId && card.libraryId === source.libraryId && !card.layers?.length &&
+    card.key === source.assetId && card.libraryId === source.libraryId && single(card) &&
     card.exportVersion && card.exportVersion > source.exportVersion)
-  const update = newer(pictures.find(row => row.id === active)?.singleBackground)
+  const update = newer(pictures.find(row => row.id === active)?.singleBackground) ??
+    options.find(card => choice?.id === active && choice.key === card.key)
   return <section className="room-palette" aria-label="놓을 방 그림">
     <div className="room-dock-side">
       <Button disabled={disabled || busy} onClick={() => onAdd()}>그림 가져오기</Button>
+      {active && options.length > 0 && <select aria-label="원본 배경 고르기" disabled={disabled || busy}
+        value={update?.key ?? ''} onChange={event => setChoice({ id: active, key: event.target.value })}>
+        <option value="">원본 배경 고르기</option>
+        {options.map(card => <option key={card.key} value={card.key}>{card.name} · {card.exportVersion}판</option>)}
+      </select>}
       {update && active && <Button disabled={disabled || busy} onClick={() => onAdd(update.from, active)}>새 판으로 바꾸기</Button>}
       {children}
     </div>
     <div className="room-palette-list">
       {cards.map((card) => {
         const { key, sheet, prop } = card
-        const another = !card.layers?.length && pictures.some(row => row.singleBackground?.assetId === key)
+        const another = single(card) && pictures.some(row => row.singleBackground?.assetId === key)
         const image = prop ? room.props[prop]?.image : undefined
         return <button key={key} type="button" className="room-palette-card" disabled={disabled || busy} draggable={!disabled && !busy}
           title="방에 끌어 놓기" onClick={() => onAdd(card.from)}
@@ -73,7 +101,7 @@ export function RoomPictureDock({ cards, room, pictures, sources, name, active, 
       {pictures.length > 0 && <span className="room-dock-line">놓은 그림</span>}
       {pictures.map(({ id, layer, singleBackground }) => <button key={id} type="button" className="room-palette-card" aria-label={name(id)} aria-pressed={id === active} onClick={() => onPick(id)}>
         {sources[id]?.image && <RoomThumb image={sources[id].image} size={48} />}
-        <span className="room-palette-text"><strong>{name(id)}</strong><span>{layer === 'back' ? '방 뒤' : '방 앞'}{newer(singleBackground) && ' · 새 판 있음'}</span></span>
+        <span className="room-palette-text"><strong>{name(id)}</strong><span>{layer === 'back' ? '방 뒤' : '방 앞'}{(newer(singleBackground) || candidates(id).length > 0) && ' · 새 판 있음'}</span></span>
       </button>)}
     </div>
     {problem && <p className="room-dock-problem" role="alert">{problem}</p>}

@@ -8,7 +8,7 @@ import { cleanRoomLayers, createBlankRoom, importRoomPicture, openRoom } from '.
 import { pictureAt } from '../../src/shared/display'
 import { mapPictureFile, type MapPicture } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
-import { backgroundWarnings, placeBackground, roomFitsScreen } from '../../src/renderer/assets/maker/pictureEdit'
+import { backgroundWarnings, replaceSingleBackground, placeBackground, roomFitsScreen } from '../../src/renderer/assets/maker/pictureEdit'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
 
@@ -101,3 +101,18 @@ it('한 번 묻고 복사본만 지우며 다른 방, 손수정, 되돌리기와
   expect([unused, other, edited, undo].map(row => existsSync(path(row)))).toEqual([false, true, true, true])
 })
 
+
+it('같은 자리를 옮기고 새 판으로 바꾼 두 창에서 고른 쪽 한 장과 다른 자리만 남긴다', () => {
+  const picture = (id: string, exportVersion: number): MapPicture => ({
+    id, file: mapPictureFile(id), layer: 'back', order: 0, at: [0, 0],
+    singleBackground: { libraryId: 'lib', assetId: 'sea', name: '바다', exportVersion }
+  })
+  const first = picture('one', 1), other = picture('other', 1)
+  const base = { ...room, pictures: [first, other] }
+  const saved = { ...room, pictures: [{ ...first, at: [10, 32] as [number, number] }, other] }
+  const size = { width: 640, height: 320 }
+  const second = replaceSingleBackground(base.pictures, first.id, picture('two', 2), size)
+  const draft = { ...room, pictures: replaceSingleBackground(second, 'two', picture('three', 3), size) }
+  expect(mergeRoomDraft(base, saved, draft, [], () => 'saved').next.pictures).toEqual(saved.pictures)
+  expect(mergeRoomDraft(base, saved, draft, [], () => 'mine').next.pictures).toEqual(draft.pictures)
+})

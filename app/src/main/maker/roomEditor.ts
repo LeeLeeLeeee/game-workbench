@@ -117,9 +117,10 @@ function roomPictures(game: string, map: RoomPlacement, locate: RoomFiles['sourc
   for (const picture of map.pictures ?? []) {
     const path = locate(picture.file)
     try {
-      const source = readRoomPicture(registrationBytes(game, path), path)
+      const source: RoomPictureImage = readRoomPicture(registrationBytes(game, path), path)
       const [x, y, w, h] = picture.crop ?? [0, 0, 0, 0]
       if (x + w > source.image.width || y + h > source.image.height) throw new Error(`방 그림의 잘라 쓸 자리가 그림 밖으로 나갑니다: ${path}`)
+      if (!picture.singleBackground && picture.id.startsWith('background')) source.copiedAt = registrationPath(game, path).stat?.mtimeMs
       pictures.push([picture.id, source])
     }
     catch (error) { warnings.push(errorMessage(error)) }
@@ -551,6 +552,7 @@ function inGameIsDraft(inGame: unknown, made: unknown): boolean {
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
 export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
+  const visible = ({ singleBackground: _, ...picture }: MapPicture) => picture
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces', 'heightFaceColors'] as const
@@ -562,7 +564,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
     isDeepStrictEqual(a.goal, b.goal) && isDeepStrictEqual(a.rest, b.rest) && isDeepStrictEqual(a.music, b.music) &&
     isDeepStrictEqual(a.ambience, b.ambience) && isDeepStrictEqual(a.pickupSound, b.pickupSound) &&
-    isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
+    isDeepStrictEqual(readMapPictures(a.pictures)?.map(visible), (b.pictures ?? []).map(visible)) &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
     isDeepStrictEqual(readTerrainDetailEdits(a.terrainDetailEdits, b.size), readTerrainDetailEdits(b.terrainDetailEdits, b.size)) &&
     (a.brightness ?? 100) === (b.brightness ?? 100) && a.backdrop === b.backdrop

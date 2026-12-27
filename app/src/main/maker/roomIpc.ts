@@ -134,7 +134,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
   })
   handle('makerRoomBackgrounds', (gameId) => readBackgrounds(getGame(gameId))
-    .map(({ source, name, folder }) => ({ libraryId: source.libraryId, assetId: source.assetId, exportVersion: source.exportVersion, name,
+    .map(({ source, name, folder, files }) => ({ hash: files['background.png'], libraryId: source.libraryId, assetId: source.assetId, exportVersion: source.exportVersion, name,
       path: join(folder, 'background.png'), layers: roomBackgroundLayers(folder) })))
   handle('makerRoomLinkedIds', async (gameId, room): Promise<InvokeResult<'makerRoomLinkedIds'>> => {
     try {
