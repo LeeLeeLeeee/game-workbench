@@ -413,3 +413,11 @@ test('W183: 게임을 끝내는 적을 차례로 나오는 적에 넣으면 끝�
   await expect.poll(() => saved().actors[0].end).toBe(true)
   await expect(note).toHaveCount(0)
 })
+
+test('W278: 양끝과 가운데에 한 줄로 그린 바닥을 모두 발판으로 저장한다', async () => {
+  await open()
+  await tool('지형')
+  await card('칠할 것', '막힘').click()
+  for (const x of [0, 16, 33]) await paint([x + 6, ground - 5], [x, ground - 5])
+  await expect.poll(() => saved().pass[ground - 5]).toBe('=======.........=======..........=======')
+})
