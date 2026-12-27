@@ -478,7 +478,14 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   }
   const motionNames = characterMotionsForPlay(game)
   const walks = !!findMotionFor(gameMotions, 'walk')
-  const role = bundle.portrait ? 'portrait' : bundle.goal === 'move' && walks ? 'player' : 'enemy'
+  const registered = prior ? null : registeredAssets(game)
+  const players = registered?.assets.filter(({ kind, name }) => {
+    if (kind !== 'character' || registered.characterDir === null) return false
+    const bytes = read(relative(game, resolve(game, registered.characterDir, name, 'asset.json')).split(sep).join('/'))
+    try { return bytes !== null && JSON.parse(bytes.toString('utf8'))?.role === 'player' } catch { return false }
+  }).length ?? 0
+  const suggestPlayer = (!prior && players === 0) || (bundle.goal === 'move' && walks)
+  const role = bundle.portrait ? 'portrait' : suggestPlayer ? 'player' : 'enemy'
   // The hero is a person of this game: whole steps keep the pixels even. Others keep their proportion to a person.
   const other = { gameScale: suggestedScale, ...(scaleWhy && suggestedScale !== 1 ? { why: scaleWhy } : {}) }
   let hero: typeof other = other
@@ -503,12 +510,6 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     const sheet = bodySheet(name)
     return sheet ? [[name, sheet] as const] : []
   })), long)
-  const registered = prior ? null : registeredAssets(game)
-  const players = registered?.assets.filter(({ kind, name }) => {
-    if (kind !== 'character' || registered.characterDir === null) return false
-    const bytes = read(relative(game, resolve(game, registered.characterDir, name, 'asset.json')).split(sep).join('/'))
-    try { return bytes !== null && JSON.parse(bytes.toString('utf8'))?.role === 'player' } catch { return false }
-  }).length ?? 0
   const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
     bundle.goal === 'stand' ? '서 있기만' : '모름'
   const notes = previous?.handEditFiles.length ? [migrationHandEditNote] : []
@@ -549,7 +550,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     ...(notes.length ? { notes } : {}),
     ...(!prior ? { ...(size.why && { scaleWhy: size.why }), roleScales: { player: hero, other } } : {}),
     ...(hurt ? { bodyBoxes: hurt, bodyView: camera === 'side' ? 'side' : 'top' } : {}),
-    ...(!prior ? { roleWhy: bundle.portrait ? 'aixel 얼굴 그림' : `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
+    ...(!prior ? { roleWhy: bundle.portrait ? 'aixel 얼굴 그림' : `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ' · 게임에 주인공 없음'}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: size.gameScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
