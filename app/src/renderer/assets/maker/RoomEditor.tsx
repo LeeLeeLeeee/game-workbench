@@ -1,5 +1,6 @@
 import { GameCodeHandoff } from '../GameCodeHandoff'
-import { type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { roomFootShadow } from '../../../shared/maker/roomFootShadow'
+import { Fragment, type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
@@ -2298,14 +2299,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       {frame.sprites.map(({ kind, index, x, y, prop, width, height }, i) => {
         const key = `${kind}:${index}`, at = shift(x, y), opacity = layerOpacity(kind)
-        if (goalShow.showing && kind === 'prop' && index === goalProp && prop.goalMotion) return <RoomLayeredProp key={`${key}:goal`} layers={[prop.goalMotion]}
+        const shadow = roomFootShadow(visual, initial, frame.sprites[i], floor.ground)
+        const picture = goalShow.showing && kind === 'prop' && index === goalProp && prop.goalMotion ? <RoomLayeredProp key={`${key}:goal`} layers={[prop.goalMotion]}
           fallback={spriteImages[i]} sourceWidth={prop.image.width} sourceHeight={prop.image.height} clock={goalShow.clock} playing x={x} y={y} at={at} zoom={zoom}
           opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
-        return (kind === 'prop' || kind === 'item' || kind === 'effect') && prop.layers
+        : (kind === 'prop' || kind === 'item' || kind === 'effect') && prop.layers
           ? <RoomLayeredProp key={key} index={kind === 'prop' ? index : undefined} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
               sourceHeight={prop.image.height} clock={motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
           : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
+        return shadow ? <Fragment key={key}>
+          <RoomBitmap image={shadow.image} at={shift(shadow.x, shadow.y)} size={[shadow.width, shadow.height]} zoom={zoom} opacity={opacity} />
+          {picture}
+        </Fragment> : picture
       })}
       {stageMap.rest && <RoomCampfire at={shift(stageMap.rest[0], stageMap.rest[1] - restRise)} tileSize={map.tileSize} zoom={zoom} />}
       {pictures('front')}
@@ -2895,6 +2901,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const { lowFrontWalls: _, ...rest } = current
             updatePlacement(reframeExits(next ? { ...rest, lowFrontWalls: true } : rest, current, registeredFrames, initial.wallSets))
           }, locked)}
+          {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}
           {toggle('크기 보기', sizeView, setSizeView)}

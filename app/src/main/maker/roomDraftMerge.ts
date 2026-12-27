@@ -419,6 +419,9 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   })
   let backdrop = current.backdrop
   mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })
+  let footShadows = current.footShadows
+  mergeItem('footShadows', '발밑 그림자', base.footShadows, footShadows, placement.footShadows,
+    (on) => on === undefined ? '캐릭터 설정' : on ? '켬' : '끔', (value) => { footShadows = value })
   let lowFrontWalls = !!current.lowFrontWalls
   mergeItem('lowFrontWalls', '앞벽', !!base.lowFrontWalls, lowFrontWalls, !!placement.lowFrontWalls,
     (low) => low ? '낮게' : '높게', (value) => { lowFrontWalls = !!value })
@@ -523,6 +526,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.pickupSound
   if (goal) next.goal = goal
   else delete next.goal
+  if (footShadows === undefined) delete next.footShadows
+  else next.footShadows = footShadows
   if (lowFrontWalls !== !!current.lowFrontWalls) {
     if (lowFrontWalls) next.lowFrontWalls = true
     else delete next.lowFrontWalls

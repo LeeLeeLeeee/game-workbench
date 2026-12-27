@@ -602,7 +602,7 @@ def check_wall_cover(s, added, props, walls, grid):
         raise HiddenProps(f"{', '.join(sorted(hidden))}: 벽이 소품의 절반 이상을 가립니다. 벽에서 떨어진 칸에 다시 놓으세요.")
 
 
-def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low_front, *, first_layout):
+def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low_front):
     previous = wall_grid(layout)
     walls = [row.copy() for row in previous]
     pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
@@ -657,8 +657,6 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
     exits = list(exits.values())
     stats = {"substituted": 0, "unclosed": [], "unfit": []}
     boxes = {name: wall for name, wall in sets.items() if not top and wall.get("shape") == "box"}
-    if boxes and first_layout:
-        layout["lowFrontWalls"] = True
     if boxes:
         for row in walls:
             for key in row:
@@ -961,6 +959,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             first_layout = previous is None and prior_result is None
             effective_terrains = base["terrains"] if base.get("classifiedTileset") else terrains
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
+            if first_layout:
+                layout["footShadows"] = True
             if not valid_terrain_order(layout):
                 raise ValueError("지형 순서에 방의 지형을 한 번씩 넣고 숨김 지형은 맨 아래로 옮겨 주세요.")
             if saved_terrains := saved_room_terrains(layout):
@@ -1124,9 +1124,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 original_layout = layout
             elif strokes or doors:
                 active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors, s["view"])
+            if first_layout and s["view"] == "quarter":
+                layout["lowFrontWalls"] = True
             structure, wall_sets, wall_stats = room_structure(
-                d, s, layout, active_strokes, active_doors, manual_doors & active_doors.keys(), height, prior_low_front,
-                first_layout=first_layout)
+                d, s, layout, active_strokes, active_doors, manual_doors & active_doors.keys(), height, prior_low_front)
             quarter_box = s["view"] == "quarter" and any(wall.get("shape") == "box" for wall in wall_sets.values())
             frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame", "lockedFrame") if entry.get(key)}
             supplied_frames = {door[key] for door in active_doors.values() for key in ("frame", "openFrame") if door.get(key)}
@@ -1214,6 +1215,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
             if picture_outputs:
                 output["pictures"] = layout["pictures"]
+            if "footShadows" in layout:
+                output["footShadows"] = layout["footShadows"]
             if "lowFrontWalls" in layout:
                 output["lowFrontWalls"] = layout["lowFrontWalls"]
             if "brightness" in layout:

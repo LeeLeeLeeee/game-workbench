@@ -8,8 +8,12 @@ const FLAT := 0.28
 
 var radius := Vector2(4, 2)
 var _room: Node2D
+var _clip := false
+var _surface: Texture2D
+var _last_foot := Vector2.INF
 
-func setup(room: Node2D, picture: Sprite2D) -> void:
+func setup(room: Node2D, picture: Sprite2D, clip := false) -> void:
+	_clip = clip and room.view == "side"
 	name = "Shadow"
 	show_behind_parent = true
 	_room = room
@@ -35,8 +39,18 @@ func _process(_delta: float) -> void:
 	var feet: Vector2 = get_parent().global_position
 	var floor_y := _floor_under(feet)
 	visible = floor_y != INF
-	if visible:
-		global_position = Vector2(feet.x, floor_y)
+	if not visible:
+		return
+	var foot := Vector2(feet.x, floor_y)
+	if not _clip:
+		global_position = foot
+		return
+	var moved := _last_foot != foot.round()
+	_last_foot = foot.round()
+	global_position = foot.round()
+	if moved or _surface == null:
+		_surface = _room.surface_shadow(global_position, radius * global_scale.abs())
+		queue_redraw()
 
 func _floor_under(feet: Vector2) -> float:
 	var tile: float = _room.tile_size
@@ -47,6 +61,11 @@ func _floor_under(feet: Vector2) -> float:
 
 ## Whole rows of pixels, as the pictures are.
 func _draw() -> void:
+	if _clip:
+		if _surface != null:
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE / global_scale)
+			draw_texture(_surface, Vector2(-_surface.get_width() * 0.5, 0))
+		return
 	for row in int(radius.y) * 2:
 		var half := roundf(radius.x * sqrt(1.0 - pow((row + 0.5) / radius.y - 1.0, 2.0)))
 		draw_rect(Rect2(-half, row - radius.y, half * 2.0, 1.0), COLOR)

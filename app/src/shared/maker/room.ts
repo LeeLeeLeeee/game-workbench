@@ -30,7 +30,7 @@ export type RoomPlacement = EditableMap & {
 }
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set, chosen by the wall an exit stands in. */
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
+export interface RoomPropImage { skipShadow?: boolean; image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
   /** Its own cuts, played once when the room's goal is met (prop.json `animation`). Otherwise it stands still. */
   goalMotion?: RoomPropLayer
   /** The looks it can change to in play whose pictures are there. */
@@ -41,6 +41,7 @@ export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Poi
 /** layers: an item's own cuts as one layer (item.json `animation`). */
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[] }
 export interface RoomActorImage extends RoomItemImage {
+  shadow?: boolean; skipShadow?: boolean
   file: string
   role?: AssetManifest['role']
   portrait?: PortraitInfo
@@ -284,6 +285,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.music) layout.push({ music: map.music })
   if (map.ambience) layout.push({ ambience: map.ambience })
   if (map.pickupSound) layout.push({ pickupSound: map.pickupSound })
+  if (map.footShadows !== undefined) layout.push({ footShadows: map.footShadows })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
   const details = readTerrainDetailEdits(map.terrainDetailEdits, map.size)
   if (details) layout.push({ terrainDetailEdits: details })
@@ -319,7 +321,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
   const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
-    ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
+    ...withoutMapHeight(map), footShadows: true, ...(source.view === 'quarter' && { lowFrontWalls: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
     preview: { size: mapCanvas({ ...source, size }), origin: [0, 0] }
   }, {})

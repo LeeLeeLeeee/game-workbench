@@ -1,0 +1,88 @@
+import type { RoomPlacement, RoomSnapshot, roomSprites } from './room'
+import { roomImage, type RoomImage } from './roomGround'
+
+// Match character_shadow.gd and map.gd. Measure each source picture once, even while dragging a group.
+const measurements = new WeakMap<RoomImage, ReturnType<typeof measure>>()
+function measure({ data, width, height }: RoomImage) {
+  let end = 0, top = height, left = width, right = -1, soft = false
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const alpha = data[(y * width + x) * 4 + 3]
+    if (!alpha) continue
+    soft = (end === y + 1 && soft) || alpha < 255
+    end = y + 1
+    top = Math.min(top, y)
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+  }
+  let first = width, last = -1
+  for (let y = end - Math.ceil((end - top) / 4); y < end; y++) for (let x = left; x <= right; x++) {
+    if (!data[(y * width + x) * 4 + 3]) continue
+    first = Math.min(first, x)
+    last = Math.max(last, x)
+  }
+  return { width: right - left + 1, height: end - top, end, soft, feet: last - first + 1 }
+}
+
+const ellipses = new Map<string, RoomImage>()
+function ellipse(rx: number, ry: number) {
+  const key = rx + ',' + ry
+  const cached = ellipses.get(key)
+  if (cached) return cached
+  const image = roomImage(2 * rx, 2 * ry)
+  for (let y = 0; y < 2 * ry; y++) {
+    const half = Math.round(rx * Math.sqrt(1 - ((y + 0.5) / ry - 1) ** 2))
+    for (let x = rx - half; x < rx + half; x++) image.data[(y * image.width + x) * 4 + 3] = 102
+  }
+  ellipses.set(key, image)
+  return image
+}
+
+export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'actors' | 'props'>,
+  { kind, index, at, screenAt, scale }: ReturnType<typeof roomSprites>[number], ground: RoomImage) {
+  if (kind !== 'actor' && kind !== 'prop') return null
+  const actor = kind === 'actor'
+  const mark = actor ? map.actors[index] : map.props[index]
+  if (mark.noFootShadow) return null
+  const person = actor ? room.actors[map.actors[index].asset] : undefined
+  const prop = actor ? undefined : room.props[map.props[index].name]
+  if (map.footShadows === undefined ? !person?.shadow : !map.footShadows || (person ?? prop)?.skipShadow) return null
+  if (actor && at !== map.actors[index].at) return null // A hand attached to this body.
+  const source = person ?? prop
+  if (!source || prop?.exitFrame) return null
+  const body = measurements.get(source.image) ?? measure(source.image)
+  measurements.set(source.image, body)
+  const tile = map.tileSize
+  const [x, y] = screenAt
+  let floor = y
+  if (prop) {
+    const flat = map.view === 'quarter' ? (prop.footprint[0] + prop.footprint[1]) * tile / 4 : tile / 2
+    if (map.view === 'top-down' && body.height <= prop.footprint[1] * tile && body.width >= prop.footprint[0] * tile - 2) return null
+    const gap = prop.anchor[1] - body.end
+    if (body.soft || body.height <= Math.max(flat, body.width / 2) || gap < 0 || gap > 2) return null
+    if (map.view !== 'side' && (map.props[index].offset?.[1] ?? 0) < 0) return null
+  }
+  if (map.view === 'side') {
+    let row = Math.max(0, Math.ceil(y / tile - 0.0001))
+    const col = Math.floor(x / tile)
+    while (row < map.size[1] && !['#', '='].includes(map.pass[row][col])) row++
+    floor = row * tile
+    if (row === map.size[1] || (prop && floor !== y)) return null
+  }
+  const rx = Math.max(actor ? 4 : 2, Math.round(body.feet * 0.6))
+  const ry = Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))
+  if (map.view === 'side' && map.footShadows) {
+    const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))
+    const left = Math.round(x) - w
+    const image = roomImage(2 * w, h)
+    const mask = ellipse(w, h)
+    for (let j = 0; j < h; j++) for (let i = 0; i < 2 * w; i++) {
+      const px = left + i, py = floor + j
+      if (!['#', '='].includes(map.pass[Math.floor(py / tile)]?.[Math.floor(px / tile)])) continue
+      if (ground.data[(py * ground.width + px) * 4 + 3] !== 255) continue
+      image.data[(j * 2 * w + i) * 4 + 3] = mask.data[((h + j) * 2 * w + i) * 4 + 3]
+    }
+    return { image, x: left, y: floor, width: 2 * w, height: h }
+  }
+  return { image: ellipse(rx, ry), x: Math.round(x - rx * scale), y: Math.round(floor - ry * scale),
+    width: Math.round(2 * rx * scale), height: Math.round(2 * ry * scale) }
+}

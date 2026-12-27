@@ -101,6 +101,7 @@ var tile_size := 32
 var view := ""
 var has_quarter_box_walls := false
 var _pass: Array = []
+var _shadow_floor: Image
 var _spawns: Array = []
 var _exits: Dictionary = {}
 var _blocked_exits: Dictionary = {}
@@ -274,6 +275,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	var floor_sprite := Sprite2D.new()
 	floor_sprite.name = "Ground"
 	floor_sprite.centered = false
+	_shadow_floor = null
 	floor_sprite.texture = ground
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
@@ -316,6 +318,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		props.append(prop)
 	props.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.order < b.order or (a.order == b.order and a._index < b._index))
 	var boxes: Array[DepthBox] = []
+	var shadows := {}
 	for prop in props:
 		var sprite := Sprite2D.new()
 		sprite.name = "Prop%d" % prop._index
@@ -327,6 +330,21 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		if prop.get("facing") == "left":
 			# 「보는 쪽: 왼쪽」: mirrored about the anchor; layers and light follow the scale.
 			sprite.scale.x = -sprite.scale.x
+		if data.get("footShadows", false) and not prop.get("noFootShadow", false) and _on_floor(sprite.position, prop):
+			if not shadows.has(prop.name):
+				shadows[prop.name] = _foot_shadow(meta, sprite)
+			if not shadows[prop.name].is_empty():
+				var shade := Sprite2D.new()
+				shade.name = "FootShadow"
+				sprite.texture = shadows[prop.name][0]
+				shade.texture = shadows[prop.name][1]
+				if view == "side":
+					shade.scale = Vector2.ONE / sprite.scale
+					shade.texture = surface_shadow(sprite.position, shade.texture.get_size() * sprite.scale.y / 2)
+					shade.centered = false
+					shade.offset.x = -shade.texture.get_width() * 0.5
+				shade.show_behind_parent = true
+				sprite.add_child(shade)
 		var placed := {"sprite": sprite, "spot": sprite.position, "offset": sprite.offset}
 		_placed_props[prop._index] = placed
 		var height := _level(cell) * _height_step
@@ -1777,6 +1795,73 @@ func _prop_foot(cell: Vector2i, footprint: Vector2) -> Vector2:
 		return Vector2(left + floori(width / 2.0), (cell.x + cell.y + footprint.x + footprint.y) * floori(tile_size / 2.0) / 2.0).round()
 	return Vector2(cell.x * tile_size + floori(footprint.x * tile_size / 2.0), (cell.y + footprint.y) * tile_size)
 
+func _on_floor(foot: Vector2, prop: Dictionary) -> bool:
+	if view != "side":
+		return prop.get("offset", [0, 0])[1] >= 0
+	var cell := cell_at(foot)
+	return Rect2i(Vector2i.ZERO, size).has_point(cell) and fmod(foot.y, tile_size) == 0 and pass_at(cell) in ["block", "platform"]
+
+# Only the lower half touches the ground. The painted edge can curve inside a solid cell.
+func surface_shadow(foot: Vector2, radius: Vector2) -> Texture2D:
+	if _shadow_floor == null:
+		_shadow_floor = $Ground.texture.get_image()
+		if _shadow_floor.is_compressed():
+			_shadow_floor.decompress()
+	var rx := maxi(1, roundi(radius.x))
+	var ry := maxi(1, roundi(radius.y))
+	var mask := Image.create(2 * rx, ry, false, Image.FORMAT_RGBA8)
+	for y in ry:
+		var half := roundi(rx * sqrt(1.0 - pow((y + 0.5) / ry, 2.0)))
+		for x in range(-half, half):
+			var at := Vector2i(foot.round()) + Vector2i(x, y)
+			if not Rect2i(Vector2i.ZERO, _shadow_floor.get_size()).has_point(at):
+				continue
+			if pass_at(at / tile_size) in ["block", "platform"] and _shadow_floor.get_pixelv(at).a == 1:
+				mask.set_pixel(x + rx, y, Color(0, 0, 0, 0.4))
+	return ImageTexture.create_from_image(mask)
+
+# One texture per prop kind in this room. The editor uses the same bottom quarter and integer rows.
+func _foot_shadow(meta: Dictionary, sprite: Sprite2D) -> Array[AtlasTexture]:
+	if meta.is_empty() or meta.has("exitFrame") or meta.get("shadow", false) or meta.get("bakedShadow", false) or meta.get("fly", false):
+		return []
+	var image := sprite.texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	var body := image.get_used_rect()
+	var footprint := _point(meta.get("footprint", [1, 1]))
+	var flat := (footprint.x + footprint.y) * tile_size / 4.0 if view == "quarter" else tile_size / 2.0
+	if view == "top-down" and body.size.y <= footprint.y * tile_size and body.size.x >= footprint.x * tile_size - 2:
+		return []
+	var gap := -sprite.offset.y - body.end.y
+	if body.size.y <= maxf(flat, body.size.x / 2.0) or gap < 0 or gap > 2:
+		return []
+	var feet := ceili(body.size.y / 4.0)
+	var bottom := body.end.y
+	var width := image.get_region(Rect2i(0, bottom - feet, image.get_width(), feet)).get_used_rect().size.x
+	for x in range(body.position.x, body.end.x):
+		var alpha := image.get_pixel(x, bottom - 1).a
+		if alpha > 0 and alpha < 1:
+			return []
+	var rx := maxi(2, roundi(width * 0.6))
+	var ry := maxi(1, roundi(rx * 0.25))
+	var shade := Image.create(rx * 2, ry * 2, false, Image.FORMAT_RGBA8)
+	for row in ry * 2:
+		var half := roundi(rx * sqrt(1.0 - pow((row + 0.5) / ry - 1.0, 2.0)))
+		shade.fill_rect(Rect2i(rx - half, row, half * 2, 1), Color(0, 0, 0, 0.4))
+	# Keep the two sprites in one draw batch. Separate regions, no shadow in the prop pixels.
+	image.convert(Image.FORMAT_RGBA8)
+	var atlas := Image.create(maxi(image.get_width(), shade.get_width()), image.get_height() + shade.get_height(), false, Image.FORMAT_RGBA8)
+	atlas.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i.ZERO)
+	atlas.blit_rect(shade, Rect2i(Vector2i.ZERO, shade.get_size()), Vector2i(0, image.get_height()))
+	var texture := ImageTexture.create_from_image(atlas)
+	var original := AtlasTexture.new()
+	original.atlas = texture
+	original.region = Rect2(Vector2.ZERO, image.get_size())
+	var shadow := AtlasTexture.new()
+	shadow.atlas = texture
+	shadow.region = Rect2(Vector2(0, image.get_height()), shade.get_size())
+	return [original, shadow]
+
 func _set_prop(sprite: Sprite2D, asset: String, picture_offset := Vector2.ZERO) -> Dictionary:
 	var old_raise := sprite.get_node_or_null("Raise")
 	if old_raise != null:
@@ -2335,6 +2420,24 @@ func _order_depth(boxes: Array[DepthBox]) -> void:
 		# its sort origin. More distant origins cannot constrain this foot.
 		var tip := absf(box.slope) * (box.right - box.left) / 2.0
 		reach = maxf(reach, absf(box.depth - box.center.y) + tip)
+	# Pixel snapping can turn a 1/16 px depth gap into a tie. Order the sprites once, at load.
+	# A tile still in its TileMapLayer has no individual child index.
+	var fixed: Array = []
+	for box in boxes:
+		var node: Node2D = box.source.get("sprite", box.source.get("wall"))
+		if node == null:
+			continue
+		# move_child only breaks ties between siblings. Keep the world transform.
+		if node.get_parent() != self:
+			node.reparent(self)
+		fixed.append([box.depth, node.get_index(), node])
+	var places := fixed.map(func(entry: Array): return entry[1])
+	places.sort()
+	fixed.sort_custom(func(a: Array, b: Array): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	for i in fixed.size():
+		var child: Node = fixed[i][2]
+		if child.get_index() != places[i]:
+			move_child(child, places[i])
 	for box in boxes:
 		for row in range(floori((box.depth - reach - DEPTH_GAP) / tile_size), floori((box.depth + reach + DEPTH_GAP) / tile_size) + 1):
 			for column in range(floori((box.left * 2 - ACTOR_SPAN) / tile_size), floori((box.right * 2 + ACTOR_SPAN) / tile_size) + 1):
@@ -2473,6 +2576,9 @@ func _place_at_depth(placed: Dictionary, height: float, depth: float) -> void:
 	var raise := sprite.get_node_or_null("Raise") as Node2D
 	if raise != null:
 		raise.position.y = -shift
+	var shadow := sprite.get_node_or_null("FootShadow") as Sprite2D
+	if shadow != null:
+		shadow.position.y = -shift
 
 ## Raised floors and stairs as one y-sorted piece per cell (design.md 7-4, 7-6).
 func _game_palette() -> PackedColorArray:
