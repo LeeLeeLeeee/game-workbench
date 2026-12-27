@@ -157,19 +157,20 @@ function doorAt(placement: RoomPlacement, end: GameMapEnd, reserved: string[]): 
   if ('exit' in end) return doorOf(placement, end.exit).id
   const [cols, rows] = placement.size
   const left = end.side === 'left'
-  const free = placement.exits.filter((exit) => !exitLinks(exit).length && !exit.end)
-  const here = free.find(({ cell }) => (cell[0] < cols / 2) === left) ?? free[0]
+  const onSide = (x: number) => (x < cols / 2) === left
+  const here = placement.exits.find((exit) => onSide(exit.cell[0]) && !exitLinks(exit).length && !exit.end)
   if (here) return here.id
   const open = openForDoor(placement)
   const columns = Array.from({ length: cols }, (_, index) => left ? index : cols - 1 - index)
   const lines = Array.from({ length: rows }, (_, index) => index)
     .sort((a, b) => placement.view === 'side' ? b - a : Math.abs(a - rows / 2) - Math.abs(b - rows / 2))
   for (const x of columns) {
+    if (!onSide(x)) break
     const y = lines.find((row) => open(x, row))
     if (y === undefined) continue
     return addDoor(placement, [x, y], reserved)
   }
-  throw new Error('이 방에는 문을 놓을 자리가 없습니다. 방을 열어 문을 놓으세요.')
+  throw new Error('이쪽에는 문을 놓을 자리가 없습니다. 원하는 문에 직접 잇거나 방을 열어 문을 놓으세요.')
 }
 
 /** Where feet dropped at `at` stand: the floor below in side rooms, the nearest open cell elsewhere. */
