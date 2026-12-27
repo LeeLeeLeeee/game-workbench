@@ -37,7 +37,7 @@ const kindLabel = (kind: ReadyAssetKind | null): string => ASSET_KINDS.find((k) 
 export interface ListMemory { query: string; filter: string; card: string | null }
 
 /** The overview, read again when made assets, registered assets or agent runs change (not on every activity line). */
-export function useAssetOverview(gameId: string): { overview: AssetOverview | null; error: string | null } {
+export function useAssetOverview(gameId: string, immediate = false): { overview: AssetOverview | null; error: string | null } {
   const [overview, setOverview] = useState<AssetOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -54,7 +54,8 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
       })
     }
     const load = (): void => { window.clearTimeout(timer); timer = window.setTimeout(fetch, 150) }
-    load()
+    if (immediate) fetch()
+    else load()
     const states = new Map<string, string>()
     const offs = [
       window.wb.onChanged((e) => { if ((e.gameId === gameId || e.gameId === null) && ['maker', 'assets', 'settings', 'games'].includes(e.scope)) load() }),
@@ -71,7 +72,7 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
       window.removeEventListener('focus', load)
       offs.forEach((off) => off())
     }
-  }, [gameId])
+  }, [gameId, immediate])
   return { overview, error }
 }
 

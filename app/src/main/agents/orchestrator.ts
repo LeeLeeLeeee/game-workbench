@@ -3,6 +3,7 @@ import { BrowserWindow, Notification } from 'electron'
 import { AGENT_IDS, AUTO_RUN_LIMIT, agentPathOf, agentTargetKey, modelChoiceOf, type AgentEnqueueResult, type AgentId, type AgentLaunchResult, type AgentModelsView, type AgentRunLog, type AgentRunView, type AgentSettings, type AgentSettingsView, type AgentStartResult, type AgentTarget, type AutoRun, type DecisionMark, type QueuePosition } from '../../shared/agents'
 import type { TodoItem, TodoView } from '../../shared/todo'
 import type { ActionResult } from '../../shared/types'
+import type { MakeEntry } from '../maker/agentTarget'
 import type { AssetOverview } from '../../shared/overview'
 import { EVENTS } from '../../shared/ipc'
 import { agentSettings, getGame, setAgentSettings } from '../config'
@@ -39,7 +40,7 @@ export interface AgentOrchestrator {
   continueAfterDecision(target: AgentTarget, priority?: boolean): Promise<AutoRun>
   logOf(target: AgentTarget): AgentRunLog | null
   todoOf(gameId: string, collected?: Partial<Record<AgentTarget['kind'], TodoItem[]>>): TodoView
-  assetOverviewOf(gameId: string): AssetOverview
+  assetOverviewOf(gameId: string, entries?: MakeEntry[]): AssetOverview
   settingsView(): Promise<AgentSettingsView>
   saveSettings(settings: AgentSettings): Promise<AgentSettingsView>
   models(): AgentModelsView
@@ -80,7 +81,7 @@ function decisionMark({ decisionId, decisionAt }: QueuedMakeDecision): DecisionM
 }
 
 /** 에셋 목록 of one game (assets/overview), handed in by main/index.ts. */
-export type AssetOverviewOf = (gameId: string, game: string, runOf: RunOf, now?: string, auto?: boolean, queued?: QueuedOf) => AssetOverview
+export type AssetOverviewOf = (gameId: string, game: string, runOf: RunOf, now?: string, auto?: boolean, queued?: QueuedOf, entries?: MakeEntry[]) => AssetOverview
 
 export function createAgentOrchestrator(deps: {
   ctx: Pick<MainContext, 'emit'>
@@ -473,7 +474,7 @@ export function createAgentOrchestrator(deps: {
     continueAfterDecision,
     logOf: (target) => runner.log(agentTargetKey(target)),
     todoOf,
-    assetOverviewOf: (gameId) => deps.assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf),
+    assetOverviewOf: (gameId, entries) => deps.assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf, entries),
     settingsView,
     saveSettings: (settings) => {
       setAgentSettings(settings)

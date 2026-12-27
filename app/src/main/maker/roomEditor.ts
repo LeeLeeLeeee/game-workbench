@@ -749,9 +749,9 @@ function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?:
 }
 
 /** Each room by name, true when it has no production request: the room list opens those in the registered room's editor. */
-function sideRoomNames(game: string, current: string): Map<string, boolean> {
+function sideRoomNames(game: string, current: string, assets = registeredAssets(game).assets): Map<string, boolean> {
   const store = createMakeStore(game)
-  const names = new Map(registeredAssets(game).assets.filter(({ kind }) => kind === 'map').map(({ name }) => [name, true]))
+  const names = new Map(assets.filter(({ kind }) => kind === 'map').map(({ name }) => [name, true]))
   for (const name of store.listChars()) {
     try { if (store.readSpec(name)?.kind === 'map') names.set(name, false) } catch { /* A broken request cannot be a destination. */ }
   }
@@ -761,25 +761,34 @@ function sideRoomNames(game: string, current: string): Map<string, boolean> {
 
 /** The room's saved map-preview.png, the game's before the maker's. */
 export function mapRoomPicture(game: string, name: string): string | undefined {
-  const files = roomFiles(game, name)
+  return roomPicture(roomFiles(game, name))
+}
+
+function roomPicture(files: RoomFiles) {
   return [files.inGame('map-preview.png'), files.inMaker('map-preview.png')].find(existsSync)
 }
 
+function pictureStamp(path: string) {
+  const { ino, size, mtimeNs, ctimeNs } = statSync(path, { bigint: true })
+  return [ino, size, mtimeNs, ctimeNs].join(':')
+}
+
 /** 게임 지도: the rooms of the game, whether each is in it, and its layout as last worked on. Writes nothing. */
-export function mapRooms(game: string) {
-  return [...sideRoomNames(game, '').keys()].map((name) => {
-    const title = (() => { try { return roomLinkTitle(game, roomFiles(game, name)) } catch { return name } })()
+export function mapRooms(game: string, assets = registeredAssets(game).assets) {
+  return [...sideRoomNames(game, '', assets).keys()].map((name) => {
+    let title = name
     try {
       const files = roomFiles(game, name)
+      try { title = roomLinkTitle(game, files) } catch { /* Keep the folder name. */ }
       const { work, made, inGame } = readRoomData(files)
       const raw = work ?? inGame ?? made
       const settings = roomSettings(game, name, raw)
       const map = raw === undefined ? null : readRoomMapOutput(raw, settings, legacyExitCells)
-      const file = mapRoomPicture(game, name)
+      const file = roomPicture(files)
       // The picture may reach past the room; the map.json saved with it says how far.
       const shown = file === files.inGame('map-preview.png') ? inGame : made
       const box = isRecord(shown) && isRecord(shown.preview) ? shown.preview as Partial<MapV2['preview']> : {}
-      const picture = file === undefined ? undefined : { stamp: `${statSync(file).mtimeMs}`, size: box.size ?? mapCanvas(map ?? settings),
+      const picture = file === undefined ? undefined : { stamp: pictureStamp(file), size: box.size ?? mapCanvas(map ?? settings),
         at: box.origin ? [-box.origin[0], -box.origin[1]] as Point : [0, 0] as Point }
       return { name, title, settings, inGame: inGame !== undefined, layout: map?.version === 1 ? null : map, picture,
         ...(raw !== undefined && !map && { problem: '방의 배치 파일을 읽을 수 없습니다.' }) }

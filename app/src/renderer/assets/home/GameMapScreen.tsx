@@ -159,7 +159,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
   onGameScreen: () => void
 }) {
   useScreenHelp(HELP)
-  const { overview, error: overviewError } = useAssetOverview(gameId)
+  const { overview, error: overviewError } = useAssetOverview(gameId, true)
   const [map, setMap] = useState<GameMap | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -192,7 +192,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
       (reason: unknown) => { if (request === read.current) setError(errorText(reason)) })
   }, [gameId])
   // The overview is read again on every change of the game, so the map follows it.
-  useEffect(load, [load, overview])
+  useEffect(() => { if (overview || overviewError) load() }, [load, overview, overviewError])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 6000)
