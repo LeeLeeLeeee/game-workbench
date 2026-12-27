@@ -3059,6 +3059,28 @@ test('맨 위 캐릭터 밑을 세 층 올려도 바닥을 고정한다', async 
   expect(await appBoard().boundingBox()).toEqual(before)
 })
 
+test('2배에서 쿼터뷰 방을 열면 바닥이 다 보이고, 맨 윗줄에 캐릭터를 놓아도 바닥을 고정한다', async () => {
+  copyWallRoom(appDir, game, true)
+  const format: MapSettings = { ...wallSettings, tileSize: 16, size: [32, 32] }
+  const made = createBlankRoom(game, format, null)
+  if (!made.ok) throw new Error(made.message)
+  await page.evaluate(() => localStorage.setItem('wb.room.zoom', '2'))
+  await page.reload()
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 928))
+  await card('make', made.room).click()
+  await roomButton('놓기').click()
+  await pickAsset('wall_actor')
+  const before = await appBoard().boundingBox()
+  const stage = await room().locator('.room-stage').boundingBox()
+  if (!before || !stage) throw new Error('Missing board')
+  expect(before.height).toBe(512)
+  expect(before.y + before.height).toBeLessThanOrEqual(stage.y + stage.height)
+  const [x, y] = roomCellFoot(format, [0, 0])
+  await page.mouse.click(before.x + x * 2, before.y + y * 2)
+  await expect.poll(() => readPlacement(game, made.room).actors.length).toBe(1)
+  expect(await appBoard().boundingBox()).toEqual(before)
+})
+
 test('바닥 전체 채우기는 벽과 높이를 두고 한 번에 되돌린다', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'whole_floor'

@@ -2244,6 +2244,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const [seen, room] = [stage.getBoundingClientRect(), board.getBoundingClientRect()]
     stage.scrollLeft += room.left - seen.left - (stage.clientWidth - room.width) / 2
   }, [zoomChoice, zoom, cameraPreview, picturePadTop, picturePadLeft])
+  // At a fixed zoom the pad above a quarter room also changes with what stands at its top: the floor stays where it was seen.
+  const floorZoom = useRef<number | null>(null)
+  const keepFloor = useEffectEvent(() => {
+    const stage = stageRef.current, board = boardRef.current
+    const sameZoom = floorZoom.current === zoom
+    floorZoom.current = zoom
+    if (zoomChoice === 'fit' || map.view !== 'quarter' || !stage || !board) return
+    if (sameZoom) stage.scrollTop += board.getBoundingClientRect().top - stage.getBoundingClientRect().top - stageView.y
+    // Just opened or zoomed: a room that fits is shown whole, not the pad above it.
+    else if (stage.scrollHeight - stage.clientHeight <= picturePadTop - STAGE_PAD) stage.scrollTop = stage.scrollHeight
+  })
+  useLayoutEffect(() => { keepFloor() }, [picturePadTop, zoom])
 
   const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
   const syncPlacementHover = useEffectEvent(refreshPlacementHover)
