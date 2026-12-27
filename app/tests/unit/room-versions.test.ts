@@ -46,7 +46,8 @@ function edit(change: (map: RoomPlacement) => void) {
 it('reads a legacy working layout for migration without upgrading its file', () => {
   const opened = newRoom()
   const file = placementPath(game, room)
-  const legacy = JSON.stringify({ ...opened.placement, version: 1 })
+  // Rooms of version 1 have no low front walls.
+  const legacy = JSON.stringify({ ...opened.placement, version: 1, lowFrontWalls: undefined })
   writeFileSync(file, legacy)
   expect(inspectRoomLayout(game, room, 'work').placement.version).toBe(2)
   expect(readFileSync(file, 'utf8')).toBe(legacy)

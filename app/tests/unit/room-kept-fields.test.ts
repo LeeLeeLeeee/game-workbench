@@ -45,7 +45,7 @@ it.each([true, false])('recovers the front wall height a draft set to low=%s', (
     const { lowFrontWalls: _, ...rest } = map
     return value ? { ...rest, lowFrontWalls: true } : rest
   }
-  if (!low) save(room, (map) => withLow(map, true))
+  save(room, (map) => withLow(map, !low))
   const base = openRoom(game, room).placement
   const draft = keepRoomDraft(game, room, randomUUID(), withLow(base, low), base)
   save(room, (map) => ({ ...map, seed: map.seed + 1 }))

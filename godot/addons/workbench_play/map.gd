@@ -57,6 +57,7 @@ const BACKDROP_Z := -6
 const OUTSIDE := &"workbench_outside_floor"
 const ACTOR := &"workbench_actor"
 const LIFT := &"workbench_lift"
+const FIXED := &"workbench_fixed" # A wall piece or prop that _order_depth put in its place.
 ## Set this meta to false on an actor to keep its hidden parts hidden.
 const SILHOUETTE := &"workbench_silhouette"
 const LIES := &"workbench_lies"
@@ -336,13 +337,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 			if not shadows[prop.name].is_empty():
 				var shade := Sprite2D.new()
 				shade.name = "FootShadow"
-				sprite.texture = shadows[prop.name][0]
-				shade.texture = shadows[prop.name][1]
-				if view == "side":
-					shade.scale = Vector2.ONE / sprite.scale
-					shade.texture = surface_shadow(sprite.position, shade.texture.get_size() * sprite.scale.y / 2)
-					shade.centered = false
-					shade.offset.x = -shade.texture.get_width() * 0.5
+				_put_foot_shadow(sprite, shade, shadows[prop.name], sprite.position)
 				shade.show_behind_parent = true
 				sprite.add_child(shade)
 		var placed := {"sprite": sprite, "spot": sprite.position, "offset": sprite.offset}
@@ -596,6 +591,12 @@ func change_prop(index: int) -> void:
 		var picture := _texture(folder.path_join("states/%s.png" % change.to))
 		if picture != null:
 			sprite.texture = picture
+			var shade := sprite.get_node_or_null("FootShadow") as Sprite2D
+			if shade != null:
+				var pictures := _foot_shadow(_read(folder.path_join("prop.json")), sprite)
+				shade.visible = not pictures.is_empty()
+				if shade.visible:
+					_put_foot_shadow(sprite, shade, pictures, _placed_props[index].spot)
 	var pass_name: Variant = change.get("pass", "walk" if change.to == "broken" else null)
 	if pass_name == null:
 		return
@@ -861,7 +862,8 @@ func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null, _legacy_b
 		return
 	actor.set_meta("map_order", order)
 	for sibling in get_children():
-		if int(sibling.get_meta("map_order", -1)) > order:
+		# Pixel snapping can tie an actor with the wall or prop it stands against. It is in front of it then.
+		if int(sibling.get_meta("map_order", -1)) > order and not sibling.has_meta(FIXED):
 			move_child(actor, sibling.get_index())
 			return
 
@@ -1820,6 +1822,16 @@ func surface_shadow(foot: Vector2, radius: Vector2) -> Texture2D:
 				mask.set_pixel(x + rx, y, Color(0, 0, 0, 0.4))
 	return ImageTexture.create_from_image(mask)
 
+func _put_foot_shadow(sprite: Sprite2D, shade: Sprite2D, pictures: Array[AtlasTexture], spot: Vector2) -> void:
+	sprite.texture = pictures[0]
+	shade.texture = pictures[1]
+	if view != "side":
+		return
+	shade.scale = Vector2.ONE / sprite.scale
+	shade.texture = surface_shadow(spot, shade.texture.get_size() * sprite.scale.y / 2)
+	shade.centered = false
+	shade.offset.x = -shade.texture.get_width() * 0.5
+
 # One texture per prop kind in this room. The editor uses the same bottom quarter and integer rows.
 func _foot_shadow(meta: Dictionary, sprite: Sprite2D) -> Array[AtlasTexture]:
 	if meta.is_empty() or meta.has("exitFrame") or meta.get("shadow", false) or meta.get("bakedShadow", false) or meta.get("fly", false):
@@ -2436,8 +2448,13 @@ func _order_depth(boxes: Array[DepthBox]) -> void:
 	fixed.sort_custom(func(a: Array, b: Array): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	for i in fixed.size():
 		var child: Node = fixed[i][2]
+		child.set_meta(FIXED, true)
 		if child.get_index() != places[i]:
 			move_child(child, places[i])
+	# Actors that stayed from the room before.
+	for child in get_children():
+		if child in _actors:
+			move_child(child, -1)
 	for box in boxes:
 		for row in range(floori((box.depth - reach - DEPTH_GAP) / tile_size), floori((box.depth + reach + DEPTH_GAP) / tile_size) + 1):
 			for column in range(floori((box.left * 2 - ACTOR_SPAN) / tile_size), floori((box.right * 2 + ACTOR_SPAN) / tile_size) + 1):
