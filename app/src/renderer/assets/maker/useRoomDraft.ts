@@ -21,17 +21,19 @@ export interface RoomSaveQueue {
   pending: EditTask[]; task: Promise<void> | null; running: boolean; blocked: SaveFailure | null; draft: string
 }
 
-function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back = false): string {
+function playerChangeNote({ rooms, skipped, lost, copied }: PlayerChange, back = false) {
   const named = (entries: { name: string; why: string }[]) => entries.map(({ name, why }) => `${name}(${why})`).join(', ')
-  return [rooms && `다른 방 ${rooms}개도 함께 ${back ? '되돌렸습니다' : '바꿨습니다'}.`,
+  const text = [rooms && `다른 방 ${rooms}개도 함께 ${back ? '되돌렸습니다' : '바꿨습니다'}.`,
     skipped.length && `${back ? '되돌리지' : '바꾸지'} 못한 방: ${named(skipped.map(({ title, why }) => ({ name: `「${title}」`, why })))}`,
     lost.length && `못 옮긴 스킬: ${named(lost)}`,
     copied.length && `옮긴 스킬: ${copied.join(', ')} · 새 주인공의 키에 맞췄습니다.`].filter(Boolean).join(' ')
+  return text ? { text, warning: skipped.length > 0 || lost.length > 0 } : null
 }
 
-function doorReturnsNote({ rooms, skipped }: DoorReturns, back = false): string {
-  return [rooms && `다른 방 ${rooms}개의 돌아오는 길도 ${back ? '되돌렸습니다' : '뗐습니다'}.`,
+function doorReturnsNote({ rooms, skipped }: DoorReturns, back = false) {
+  const text = [rooms && `다른 방 ${rooms}개의 돌아오는 길도 ${back ? '되돌렸습니다' : '뗐습니다'}.`,
     skipped.length && `돌아오는 길을 ${back ? '되돌리지' : '떼지'} 못한 방: ${skipped.map((title) => `「${title}」`).join(', ')}`].filter(Boolean).join(' ')
+  return text ? { text, warning: skipped.length > 0 } : null
 }
 
 const roomSaves = new Set<Promise<void>>()
@@ -95,7 +97,7 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
   const [linkWarning, setLinkWarning] = useState('')
   const [changingPlayer, setChangingPlayer] = useState(false)
   /** What changing the hero did outside this room. */
-  const [playerNote, setPlayerNote] = useState('')
+  const [playerNote, setPlayerNote] = useState<{ text: string; warning: boolean } | null>(null)
   /** The exit rename the next edit makes, sent with its save. */
   const nextRename = useRef<RoomExitRename | null>(null)
   const [recovering, setRecovering] = useState(false)
@@ -317,12 +319,12 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
   async function whileChangingRooms<T extends { ok: true }>(run: () => Promise<T | { ok: false; message: string }>): Promise<T | null> {
     cancelPointerEdit()
     setChangingPlayer(true)
-    setPlayerNote('')
+    setPlayerNote(null)
     try {
       const result = await run()
       if (result.ok) return result
-      setPlayerNote(result.message)
-    } catch (error) { setPlayerNote(errorText(error)) }
+      setPlayerNote({ text: result.message, warning: true })
+    } catch (error) { setPlayerNote({ text: errorText(error), warning: true }) }
     finally { setChangingPlayer(false) }
     return null
   }

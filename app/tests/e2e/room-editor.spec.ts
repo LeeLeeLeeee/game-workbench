@@ -922,7 +922,7 @@ test('a click on the hero offers every hero of the game, and one undo takes back
   await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['yard_keeper'])
   expect(heroes('other_room')).toEqual(['yard_keeper'])
   expect(settings()).toEqual({ knight: { hp: 12, speed: 100 }, yard_keeper: { hp: 12, speed: 100 } })
-  await expect(room().getByRole('region', { name: '알림', exact: true })).toContainText('다른 방 1개도 함께 바꿨습니다.')
+  await expect(room().getByRole('status').filter({ hasText: '다른 방 1개도 함께 바꿨습니다.' })).toBeVisible()
   await expect(choices.getByRole('button', { name: '새 기사' })).toHaveAttribute('aria-pressed', 'true')
 
   await roomButton('되돌리기').click()
