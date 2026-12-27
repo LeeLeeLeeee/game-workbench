@@ -2,7 +2,7 @@ import { ASSET_NAME, isRecord } from '../validators'
 import rules from './heightRules.json'
 import boxRules from './boxWallRules.json'
 import { topWallPieces } from './topWalls'
-import { readQuarterWallOutput, wallFormat } from './wall'
+import { readQuarterBoxWallOutput, readQuarterWallOutput, wallFormat } from './wall'
 import type { TopBoxWallSet } from './topWalls'
 import type { EditableMap, MapSettings, MapV3 } from './map'
 import type { Point } from './projection'
@@ -30,9 +30,9 @@ export function paletteHeightFaceColors(palette: readonly unknown[]): HeightFace
 export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; stairs?: unknown; heightFaces?: unknown; heightFaceColors?: unknown }, map: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): MapHeight | null {
   const { heightStep, heights, stairs, heightFaces } = value
   const [cols, rows] = map.size
-  // One level is the side-face set's low piece (checked against it in roomHeightIssue), at most one cell.
+  // One level fits a cell, with at least one pixel per stair tread.
   if (map.view !== 'quarter' || typeof heightStep !== 'number' || !Number.isInteger(heightStep) || heightStep < rules.treads || heightStep > map.tileSize ||
-      typeof heightFaces !== 'string' || !ASSET_NAME.test(heightFaces) || !Array.isArray(heights) || heights.length !== rows ||
+      typeof heightFaces !== 'string' || (heightFaces !== '' && !ASSET_NAME.test(heightFaces)) || !Array.isArray(heights) || heights.length !== rows ||
       !heights.every((row: unknown) => typeof row === 'string' && row.length === cols && [...row].every((level) => level >= '0' && level <= String(rules.maxLevel))) ||
       !Array.isArray(stairs) || stairs.length > cols * rows) return null
   const seen = new Set<string>()
@@ -71,19 +71,23 @@ type RoomHeightIssue = { message: string } & (
   { kind: 'height' } | { kind: 'wall'; cell: Point } | { kind: 'prop'; index: number } | { kind: 'exit'; id: string }
 )
 
-type HeightWallSet = { height: number; lowHeight: number; shape?: 'box'; box?: object }
+type HeightWallSet = { height: number; lowHeight: number; shape?: 'box'; box?: object; view?: 'top-down' }
 
-/**
- * Why a wall set cannot draw the sides of raised floors and stairs, or null. One level is the set's low
- * piece (`lowHeight`, from `wall.json`); a box set has no low corner piece to draw them with.
- */
+/** Box walls use the tall inside corner. A blank set uses solid paint at the same default height. */
+export function heightFaceStep(set: HeightWallSet | undefined, tileSize: number): number {
+  return !set || set.box || set.shape === 'box' ? tileSize / 2 : set.lowHeight
+}
+
 /**
  * The 가져오기 list's line for a wall set (`wall.json`): whether it can draw the sides of raised floors and
  * stairs in a quarter room, and one level's height; null for a set the height brush never uses (top-down).
  */
 export function wallHeightFacesLine(value: unknown): string | null {
   const format = wallFormat(value)
-  if (format === 'quarter-box') return '높이 옆면 못 씀 · 상자 안 벽'
+  if (format === 'quarter-box') {
+    const box = readQuarterBoxWallOutput(value)
+    return box ? `높이 옆면 가능 · 한 단 ${box.tileSize / 2}px` : '높이 옆면 못 씀 · wall.json 규격 아님'
+  }
   if (format !== 'quarter') return null
   // The same reader as the import (aixelTileBundle), so the list never offers a set the import refuses.
   const read = readQuarterWallOutput(value)
@@ -95,7 +99,8 @@ export function wallHeightFacesLine(value: unknown): string | null {
 
 export function heightFacesWhy(set: HeightWallSet | undefined, tileSize: number): string | null {
   if (!set) return '파일 없음'
-  if (set.box || set.shape === 'box') return '상자 안 벽 · 옆면으로 못 씀'
+  if (set.view === 'top-down') return '쿼터뷰 벽 세트 필요'
+  if (set.box || set.shape === 'box') return null
   // One px per stair tread at least, or a ground tread sits flat on the floor.
   if (Number.isInteger(set.lowHeight) && set.lowHeight < rules.treads) return `낮은 조각 ${set.lowHeight}px · ${rules.treads}px보다 낮아 계단 못 그림`
   if (!Number.isInteger(set.lowHeight) || set.lowHeight > tileSize) return `낮은 조각 ${set.lowHeight}px · 한 칸보다 높아 못 씀`
@@ -175,10 +180,11 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
       }
     }
   }
+  if (!checkFaces || !map.heightFaces) return
   const faces = Object.hasOwn(wallSets, map.heightFaces) ? wallSets[map.heightFaces] : undefined
   const facesWhy = faces ? heightFacesWhy(faces, map.tileSize) : null
-  if (checkFaces && facesWhy) return { kind: 'height', message: `${map.heightFaces} · ${facesWhy}` }
-  if (checkFaces && faces?.lowHeight !== map.heightStep) return { kind: 'height', message: `낮은 조각 높이가 ${map.heightStep}px인 벽 세트를 단과 계단의 옆면으로 고르세요.` }
+  if (facesWhy) return { kind: 'height', message: `${map.heightFaces} · ${facesWhy}` }
+  if (!faces || heightFaceStep(faces, map.tileSize) !== map.heightStep) return { kind: 'height', message: `한 단이 ${map.heightStep}px인 벽 세트를 단과 계단의 옆면으로 고르세요.` }
 }
 
 export function isLoweringHeight(before: EditableMap, next: EditableMap): boolean {

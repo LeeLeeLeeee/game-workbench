@@ -237,6 +237,12 @@ def test_05_accepts_platform_next_to_low_front_and_ignores_legacy_shades(map_dir
     assert map_tool.run(map_dir) == 0
     assert (map_dir / "map-preview.png").read_bytes() == first
 
+    for faces in (NAME, ""):
+        write(path, draft | {"heightFaces": faces})
+        decide(map_dir, "redo")
+        assert map_tool.run(map_dir) == 0
+        assert read(map_dir / "map.json")["heightFaces"] == faces
+
     for changes, coordinate in [
         ({"lowFrontWalls": False}, "(6, 5)"),
         ({"heights": ["00000000"] * 3 + ["10000000"] + ["00000000"] * 4, "stairs": []}, "(1, 3)"),

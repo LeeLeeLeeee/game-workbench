@@ -57,9 +57,9 @@ it('W99 g3: a level is the side-face set\'s low piece height, from one px per tr
   expect(readMapHeight({ ...height, heightStep: 33 }, settings)).toBeNull()
 })
 
-it('W99 g3: a box wall set cannot be the side faces; an ordinary quarter set can, at its own low height', () => {
-  expect(heightFacesWhy({ height: 48, lowHeight: 4, box: {} }, 32)).toBe('상자 안 벽 · 옆면으로 못 씀')
-  expect(heightFacesWhy({ height: 48, lowHeight: 4, shape: 'box' }, 32)).toBe('상자 안 벽 · 옆면으로 못 씀')
+it('uses the tall inner corner of a quarter box wall and the low piece of a classic wall', () => {
+  expect(heightFacesWhy({ height: 48, lowHeight: 4, box: {} }, 32)).toBeNull()
+  expect(heightFacesWhy({ height: 48, lowHeight: 4, shape: 'box' }, 32)).toBeNull()
   expect(heightFacesWhy({ height: 48, lowHeight: 8 }, 32)).toBeNull()
   expect(heightFacesWhy({ height: 48, lowHeight: 40 }, 32)).toBe('낮은 조각 40px · 한 칸보다 높아 못 씀')
   expect(heightFacesWhy(undefined, 32)).toBe('파일 없음')
@@ -69,8 +69,12 @@ it('W99 g3: a box wall set cannot be the side faces; an ordinary quarter set can
     heightStep: 8, heightFaces: 'root_wall'
   }
   expect(roomHeightProblem(map, {}, { root_wall: { height: 48, lowHeight: 8 } })).toBeUndefined()
-  expect(roomHeightProblem(map, {}, { root_wall: { height: 48, lowHeight: 4, shape: 'box' } })).toBe('root_wall · 상자 안 벽 · 옆면으로 못 씀')
-  expect(roomHeightProblem(map, {}, { root_wall: { height: 48, lowHeight: 16 } })).toBe('낮은 조각 높이가 8px인 벽 세트를 단과 계단의 옆면으로 고르세요.')
+  const box = { root_wall: { height: 48, lowHeight: 4, shape: 'box' as const } }
+  expect(roomHeightProblem(map, {}, box)).toContain('한 단이 8px')
+  expect(roomHeightProblem({ ...map, heightStep: 16 }, {}, box)).toBeUndefined()
+  expect(roomHeightProblem({ ...map, heightFaces: '' }, {}, {})).toBeUndefined()
+  expect(heightFacesWhy({ height: 48, lowHeight: 4, box: {}, view: 'top-down' }, 32)).toBe('쿼터뷰 벽 세트 필요')
+  expect(roomHeightProblem(map, {}, { root_wall: { height: 48, lowHeight: 16 } })).toBe('한 단이 8px인 벽 세트를 단과 계단의 옆면으로 고르세요.')
 })
 
 it('W99 g3: the import list says per wall set whether it can draw the height sides, and one level\'s height', async () => {
@@ -81,6 +85,6 @@ it('W99 g3: the import list says per wall set whether it can draw the height sid
   expect(wallHeightFacesLine(quarter)).toBe('높이 옆면 가능 · 한 단 8px')
   // W99 g3 review 3: a low piece the bundle contract (tileSize / 2) refuses is not usable, whatever its height.
   expect(wallHeightFacesLine({ ...quarter, low: { ...quarter.low, height: 4 } })).toBe('높이 옆면 못 씀 · wall.json 규격 아님')
-  expect(wallHeightFacesLine(wall)).toBe('높이 옆면 못 씀 · 상자 안 벽')
+  expect(wallHeightFacesLine(wall)).toBe('높이 옆면 가능 · 한 단 16px')
   expect(wallHeightFacesLine({ version: 2, view: 'top-down', tileSize: 16 })).toBeNull()
 })

@@ -2288,7 +2288,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
       ...(set.box ? [set.box.variants.map(imageKeys)] : [])]
   })
   const faceSet = map.version === 3 ? room.wallSets[map.heightFaces] : undefined
-  const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.low)]] : []
+  const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.box ? faceSet.high : faceSet.low)]] : []
   const props = [...roomPropNames(map)].map((name) => {
     const prop = room.props[name]
     return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light, ...(prop.exitLayer ? [prop.exitLayer] : [])]
@@ -2531,8 +2531,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
   pick: (shows: (scene: RoomScene) => boolean) => number | RoomScene): RoomScene {
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const map = gameRoom(room.placement)
-      const usedWalls = usedWallNames(map.walls)
-      if (map.version === 3) usedWalls.add(map.heightFaces)
+      const usedWalls = usedWallNames(map.walls, map.version === 3 ? map.heightFaces : undefined)
       const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)
       if (heightProblem) throw new Error(heightProblem)
       const missingWalls = [...usedWalls].filter((name) => !Object.hasOwn(room.wallSets, name))

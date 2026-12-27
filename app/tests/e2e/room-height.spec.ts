@@ -221,7 +221,7 @@ function png(width: number, height: number, color: number[]): Buffer {
  * An 8×8 room of 32px cells with one raised cell (3, 3) of `level` steps and a 12×24 hero standing at `cell` (its centre).
  * `masks` are the side-face wall set's pieces.
  */
-async function captureRaised(cell: [number, number], preview: string[] = [], { level = 1, masks = [68, 17, 20, 65, 64, 1], log = [] as string[] } = {}): Promise<PNG> {
+async function captureRaised(cell: [number, number], preview: string[] = [], { level = 1, box = false, temporary = false, masks = [68, 17, 20, 65, 64, 1], log = [] as string[] } = {}): Promise<PNG> {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-raised-'))
   try {
     writeFileSync(join(game, 'project.godot'), ['[application]', 'config/name="Raised"', '[display]', 'window/size/viewport_width=256',
@@ -229,14 +229,24 @@ async function captureRaised(cell: [number, number], preview: string[] = [], { l
     cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
     cpSync(join(app, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
     const faces = join(game, 'assets/characters/faces')
-    mkdirSync(faces, { recursive: true })
-    writeFileSync(join(faces, 'wall.json'), JSON.stringify({
-      version: 1, tileSize: 32, view: 'quarter', tileWidth: 32, tileHeight: 16, columns: 6,
-      high: { file: 'walls.png', height: 64 }, low: { file: 'walls-low.png', height: 16 },
-      pieces: masks.map((mask, index) => ({ index, role: 'piece', mask, atlas: [index, 0] })), fallback: 3
-    }))
-    writeFileSync(join(faces, 'walls.png'), png(192, 80, FACE))
-    writeFileSync(join(faces, 'walls-low.png'), png(192, 32, FACE))
+    if (box) {
+      mkdirSync(faces, { recursive: true })
+      writeFileSync(join(faces, 'wall.json'), JSON.stringify({
+        version: 3, view: 'quarter', shape: 'box', tileSize: 32, variants: { count: 1, pick: 'cell-sum' }
+      }))
+      const atlas = new PNG({ width: 384, height: 128 })
+      for (let y = 16; y < 40; y++) for (let x = 1; x < 31; x++) atlas.data.set(FACE, 4 * (y * atlas.width + 8 * 32 + x))
+      writeFileSync(join(faces, 'walls.png'), PNG.sync.write(atlas))
+    } else if (!temporary) {
+      mkdirSync(faces, { recursive: true })
+      writeFileSync(join(faces, 'wall.json'), JSON.stringify({
+        version: 1, tileSize: 32, view: 'quarter', tileWidth: 32, tileHeight: 16, columns: 6,
+        high: { file: 'walls.png', height: 64 }, low: { file: 'walls-low.png', height: 16 },
+        pieces: masks.map((mask, index) => ({ index, role: 'piece', mask, atlas: [index, 0] })), fallback: 3
+      }))
+      writeFileSync(join(faces, 'walls.png'), png(192, 80, FACE))
+      writeFileSync(join(faces, 'walls-low.png'), png(192, 32, FACE))
+    }
     writeFileSync(join(game, 'map-ground.png'), png(256, 128, GROUND))
     writeFileSync(join(game, 'hero.png'), png(12, 24, HERO))
     const center = [(cell[0] - cell[1] + 8) * 16, (cell[0] + cell[1] + 1) * 8]
@@ -247,7 +257,7 @@ async function captureRaised(cell: [number, number], preview: string[] = [], { l
       actors: [{ asset: 'hero', at: center, scale: 1, tag: 'npc', order: 0 }],
       actorAssets: { hero: { file: 'res://hero.png', size: [12, 24], anchor: [6, 24] } },
       heightStep: 16, heights: ['00000000', '00000000', '00000000', `000${level}0000`, '00000000', '00000000', '00000000', '00000000'],
-      stairs: [], heightFaces: 'faces'
+      stairs: [], heightFaces: temporary ? '' : 'faces'
     }))
     writeFileSync(join(game, 'room.tscn'), ['[gd_scene load_steps=2 format=3]',
       '[ext_resource type="Script" path="res://addons/workbench_play/room_preview.gd" id="1"]',
@@ -287,6 +297,19 @@ test('the raised cell hides the feet of a hero behind it and shows a silhouette 
   // In front: (3, 4), centre (112, 64), its body over the south face at (116, 50).
   const front = await captureRaised([3, 4], ['silhouettes = false'])
   expect(at(front, 116, 50)).toEqual(HERO)
+})
+
+for (const box of [true, false]) test(`a ${box ? 'box wall' : 'temporary solid'} side hides only a hero behind the platform`, async () => {
+  const log: string[] = []
+  const options = { box, temporary: !box, log }
+  const behind = await captureRaised([3, 2], ['silhouettes = false'], options)
+  const front = await captureRaised([3, 4], ['silhouettes = false'], options)
+  const color = box ? FACE : [38, 38, 38, 255]
+  expect(at(behind, 140, 46)).toEqual(color)
+  expect(at(behind, 112, 46)).toEqual(color) // outermost column, next to the transparent gutter
+  expect(at(behind, 140, 36)).toEqual(HERO)
+  expect(at(front, 116, 50)).toEqual(HERO)
+  expect(log.join('')).not.toMatch(/Missing or incompatible height faces/)
 })
 
 test('a 3-step cliff still leaves a hero right in front of it in front, as the 1-step cell does (review P2-1)', async () => {

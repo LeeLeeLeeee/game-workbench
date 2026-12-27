@@ -3,7 +3,7 @@ import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/ma
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { pinPropOrders, roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
-import { heightLevel, mapHeight, withMapHeight } from '../../../shared/maker/roomHeight'
+import { heightFaceStep, heightLevel, mapHeight, withMapHeight } from '../../../shared/maker/roomHeight'
 import type { QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { unturnPropFoot, unturnRoomPixel } from '../../../shared/maker/roomTurn'
 import { newPropChange } from '../../../shared/maker/prop'
@@ -96,7 +96,7 @@ export function paintHeight(current: RoomPlacement, cells: Point[], heightBrush:
   const stairs = new Map(prior?.stairs.map((stair) => [stair.cell.join(), stair]))
   // A room keeps its level; only a room's first raised cell takes it from the side-face set.
   const colors = prior ? prior.heightFaceColors : heightFaceColors
-  const height = { heightStep: prior?.heightStep ?? wallSets[faceName].lowHeight, heights,
+  const height = { heightStep: prior?.heightStep ?? heightFaceStep(wallSets[faceName], current.tileSize), heights,
     stairs: [...stairs.values()], heightFaces: faceName, ...(colors && { heightFaceColors: colors }) }
   let choiceCell: Point | null = null
   let changed = false

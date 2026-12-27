@@ -512,7 +512,6 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     }
     const { highHeight, lowHeight } = quarterBoxGeometry(s.tileSize)
     if (s.view !== 'quarter' || set.shape !== 'box' || set.height !== highHeight || set.lowHeight !== lowHeight) return false
-    if (v.version === 3 && v.heightFaces === set.name) return false
     quarterBoxes.add(set.name)
   }
   if (!grid(v.walls, (wall) => wall === null || (wallView(s.view) && typeof wall === 'string' && wallNames.has(wall))) ||

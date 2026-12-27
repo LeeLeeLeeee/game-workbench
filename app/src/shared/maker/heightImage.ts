@@ -35,7 +35,10 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
     }
   }
   const set = Object.hasOwn(wallSets, map.heightFaces) ? wallSets[map.heightFaces] : undefined
-  const corner = set?.lowHeight === map.heightStep ? set.low[set.masks[65]] : undefined
+  // High bank, inner-top-left (8) exposes both faces. Skip the transparent gutters at the sides.
+  const box = !!set?.box && map.heightStep * 2 === t
+  const corner = box ? set.high[8] : set?.lowHeight === map.heightStep ? set.low[set.masks[65]] : undefined
+  const inset = box ? 1 : 0
   const [dark, light] = (map.heightFaceColors ?? ['#262626', '#e6e6e6']).map((color) =>
     [1, 3, 5].map((offset) => parseInt(color.slice(offset, offset + 2), 16)).concat(255))
   const sprites = tiles.map(({ cell, surfaces, sortY }) => {
@@ -68,8 +71,8 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
             continue
           }
           const f = surface.span[0] + u * (surface.span[1] - surface.span[0])
-          const sx = Math.min(t - 1, Math.max(0, Math.floor(surface.kind === 'south' ? f * t / 2 : t - f * t / 2)))
-          const sy = Math.floor(t / 4 + f * t / 4 + p[1] - (ay + u * (by - ay)) + map.heightStep + surface.low)
+          const sx = Math.min(t - 1 - inset, Math.max(inset, Math.floor(surface.kind === 'south' ? f * t / 2 : t - f * t / 2)))
+          const sy = (box ? Math.floor(t / 4) : 0) + Math.floor(t / 4 + f * t / 4 + p[1] - (ay + u * (by - ay)) + map.heightStep + surface.low)
           if (!corner) image.data.set(dark, i)
           else if (sy >= 0 && sy < corner.height) {
             const j = (sy * corner.width + sx) * 4

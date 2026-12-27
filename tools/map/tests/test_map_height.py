@@ -71,9 +71,14 @@ def test_w99_g3_level_is_the_side_face_low_piece():
             read_height(settings, {**layout, "heightStep": step})
     room = {**settings, **layout, "heightStep": 8, "walls": [[None, None]], "props": [], "exits": []}
     check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 8}})
-    with pytest.raises(ValueError, match="상자 안 벽 · 옆면으로 못 씀"):
-        check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 8, "shape": "box"}})
-    with pytest.raises(ValueError, match="낮은 조각 높이가 8px"):
+    box = {"root_wall": {"height": 48, "lowHeight": 4, "shape": "box"}}
+    check_height({**room, "heightStep": 16}, {}, box)
+    temporary = {**room, "heightFaces": ""}
+    assert read_height(settings, temporary)["heightFaces"] == ""
+    check_height(temporary, {}, {})
+    with pytest.raises(ValueError, match="한 단이 8px"):
+        check_height(room, {}, box)
+    with pytest.raises(ValueError, match="한 단이 8px"):
         check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 16}})
 
 

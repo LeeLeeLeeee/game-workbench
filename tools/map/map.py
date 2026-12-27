@@ -655,15 +655,15 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low
                 if not top:
                     raise
                 raise ValueError(f"{name} 벽 세트를 읽을 수 없습니다. 시점과 한 칸 크기가 맞는 벽 세트를 aixel에서 만들고 게임에 등록하세요.") from exc
-        if height and height["heightFaces"] not in sets:
+        if height and height["heightFaces"] and height["heightFaces"] not in sets:
             name = height["heightFaces"]
             try:
                 sets[name] = read_wall(root, s, name)
             except (OSError, ValueError) as exc:
-                raise ValueError(f"{name}: 낮은 조각 높이가 {height['heightStep']}px인 벽 세트를 단의 옆면으로 고르세요.") from exc
+                raise ValueError(f"{name}: 한 단이 {height['heightStep']}px인 벽 세트를 단의 옆면으로 고르세요.") from exc
     exits = list(exits.values())
     stats = {"substituted": 0, "unclosed": [], "unfit": []}
-    boxes = {name: wall for name, wall in sets.items() if not top and wall.get("shape") == "box"}
+    boxes = {name: wall for name, wall in sets.items() if name in names and not top and wall.get("shape") == "box"}
     if boxes:
         for row in walls:
             for key in row:
@@ -1366,11 +1366,17 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             height_preview = {**output, "heightFaceColors": render_face_colors} if render_face_colors else output
             grid = HeightGrid(height_preview) if height else None
             corner = None
-            if grid:
+            if grid and output["heightFaces"]:
                 wall_set = wall_sets[output["heightFaces"]]
-                x, y = wall_set["regions"][wall_set["masks"][65]]
                 w, h = s["tileSize"], s["tileSize"] // 2 + grid.step
-                corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
+                if wall_set.get("shape") == "box":
+                    # High inner-top-left (8). Extend the nearest pixel over each transparent gutter.
+                    corner = wall_set["atlas"].crop((8 * w, w // 4, 9 * w, w // 4 + h))
+                    corner.paste(corner.crop((1, 0, 2, h)), (0, 0))
+                    corner.paste(corner.crop((w - 2, 0, w - 1, h)), (w - 1, 0))
+                else:
+                    x, y = wall_set["regions"][wall_set["masks"][65]]
+                    corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
             sprites = list(wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets,
                                         layout.get("lowFrontWalls") is True))
             if sprites and s["view"] == "quarter" and placements:

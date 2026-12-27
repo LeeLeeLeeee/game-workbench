@@ -137,7 +137,9 @@ it('keeps v1 pieces independent and accepts room height only for the new contrac
   }
   const raised = { ...room, version: 3, heightStep: 16, heights: ['000', '010', '000'], stairs: [], heightFaces: 'old' }
   expect(readMapOutput({ ...raised, wallShades: [{ set: "old" }] }, settings)).toEqual(raised)
-  expect(readMapOutput({ ...raised, heightFaces: BOX_WALL_SET }, settings)).toBeNull()
+  for (const heightFaces of [BOX_WALL_SET, '']) {
+    expect(readMapOutput({ ...raised, heightFaces }, settings)).toEqual({ ...raised, heightFaces })
+  }
   expect(readMapOutput({ ...room, wallSets: [...room.wallSets, { ...box, shape: undefined }] }, settings)).toBeNull()
   expect(roomSceneLayout({ ...room, lowFrontWalls: false })).toEqual(roomSceneLayout(room))
   expect(roomSceneLayout({ ...room, lowFrontWalls: true })).not.toEqual(roomSceneLayout(room))

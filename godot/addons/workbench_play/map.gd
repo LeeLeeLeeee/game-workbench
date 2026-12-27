@@ -2204,7 +2204,7 @@ func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 ## upward side and one at its own level on the other side.
 func _height_problem(data: Dictionary, dimensions: Vector2, width: int) -> Array:
 	var rows = data.get("heights")
-	# One level is the heightFaces set's low piece (checked when the faces are read), at most one cell and at
+	# One level is at most one cell and at
 	# least one px per tread (a lower ground tread sits at height 0 and its band -1 means every surface).
 	var step = data.get("heightStep")
 	if not (step is float or step is int) or float(step) != floorf(float(step)) or int(step) < HEIGHT_TREADS or int(step) > width:
@@ -2699,6 +2699,9 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 		if atlas.is_compressed():
 			atlas.decompress()
 		corner = atlas.get_region(Rect2i(Vector2i(faces.origin), Vector2i(tile_size, tile_size / 2 + _height_step)))
+		if faces.has("box"):
+			corner.blit_rect(corner, Rect2i(1, 0, 1, tile_size), Vector2i.ZERO)
+			corner.blit_rect(corner, Rect2i(tile_size - 2, 0, 1, tile_size), Vector2i(tile_size - 1, 0))
 	var rims := _height_rims(data)
 	for y in size.y:
 		for x in size.x:
@@ -2747,11 +2750,18 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 	if base != null:
 		ground.texture = ImageTexture.create_from_image(base)
 
-## The low wall piece used for raised-floor and stair sides: the front corner of heightFaces' low picture.
+## A box wall exposes both faces in the tall inner-top-left (8). Ordinary walls use low mask 65.
 func _height_faces(wall_set: String) -> Dictionary:
-	var meta := _read(_asset_root.path_join(wall_set).path_join("wall.json"))
+	if wall_set.is_empty():
+		return {}
+	var folder := _asset_root.path_join(wall_set)
+	var meta := _read(folder.path_join("wall.json"))
+	if meta.get("version") == 3 and meta.get("view") == "quarter" and meta.get("shape") == "box" and _height_step * 2 == tile_size:
+		var box := _quarter_box_atlas(folder, meta)
+		if not box.is_empty():
+			return {"texture": box.walls, "origin": Vector2i(8 * tile_size, tile_size / 4), "box": true}
 	var low: Dictionary = meta.get("low", {})
-	var texture := _texture(_asset_root.path_join(wall_set).path_join(low.get("file", ""))) if low.has("file") else null
+	var texture := _texture(folder.path_join(low.get("file", ""))) if low.has("file") else null
 	if texture == null or int(low.get("height", 0)) != _height_step:
 		push_warning("Missing or incompatible height faces: %s (needs a low picture %dpx high)" % [wall_set, _height_step])
 		problems.append("단과 계단의 옆면을 어두운 색으로 그립니다: 옆면 벽 세트 %s에 높이 %dpx인 낮은 조각이 없습니다" % [wall_set, _height_step])

@@ -167,8 +167,7 @@ def valid_v2(s, layout, ids, in_map):
         quarter = BOX["quarter"]
         heights = int(tile * quarter["highHeight"]), math.floor(tile * quarter["lowHeight"] + .5)
         if (wall["shape"] != "box" or name in wall_names
-                or (wall["height"], wall["lowHeight"]) != heights
-                or layout.get("heightFaces") == name):
+                or (wall["height"], wall["lowHeight"]) != heights):
             return False
         wall_names.add(name)
         quarter_boxes.add(name)

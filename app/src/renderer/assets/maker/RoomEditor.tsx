@@ -17,7 +17,7 @@ import { canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from 
 import type { RoomPlanRect } from '../../../shared/maker/roomPlan'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { bakeGroundMotion, hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
-import { heightFacesWhy, heightLevel, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
+import { heightFaceStep, heightFacesWhy, heightLevel, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, registeredExitFrameProps, resolveRoomWalls, roomWallMaterials, roomWallStatus, surroundRoom, withoutWallSet } from '../../../shared/maker/roomWalls'
@@ -526,9 +526,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const viewCell = useCallback((cell: Point): Point => r ? quarterViewCell(cell, map.size, r) : cell, [r, map.size])
   const [directionCell, setDirectionCell] = useState<Point | null>(null)
   const faceName = map.version === 3 ? map.heightFaces : heightFaces
-  const validFaces = !!faceName && !facesWhy(faceName)
-  /** The side-face set's low piece when it differs from the room's level; the person picks which to keep. */
-  const otherStep = map.version === 3 && validFaces && initial.wallSets[faceName].lowHeight !== map.heightStep ? initial.wallSets[faceName].lowHeight : null
+  const validFaces = !faceName || !facesWhy(faceName)
+  const faceStep = heightFaceStep(initial.wallSets[faceName], map.tileSize)
+  const otherStep = map.version === 3 && faceName && validFaces && faceStep !== map.heightStep ? faceStep : null
   const stageMap = useMemo(() => r ? turnView(map) : flatView && map.version === 3 ? withoutMapHeight(map) : map, [r, turnView, flatView, map])
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
@@ -2777,23 +2777,23 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 const current = latest.current
                 if (current.version === 3) updatePlacement({ ...current, heightFaces: name })
                 setHeightFaces(name)
-              }} picks={[...(!faceName ? [{ value: '', label: '쓸 수 있는 벽 세트 없음', disabled: true }] : []),
+              }} picks={[{ value: '', label: `임시 옆면 · 색 블록 · 한 단 ${map.version === 3 ? map.heightStep : map.tileSize / 2}px` },
                 ...(faceName && !Object.hasOwn(initial.wallSets, faceName) ? [{ value: faceName, label: `${faceName} · 파일 없음`, disabled: true }] : []),
                 ...wallNames.map((id) => {
                   const faces = initial.wallSets[id], why = facesWhy(id)
-                  return { value: id, label: `${faces.displayName || id} · ${why ?? `한 단 ${faces.lowHeight}px`}`, disabled: !!why }
+                  return { value: id, label: `${faces.displayName || id} · ${why ?? `한 단 ${heightFaceStep(faces, map.tileSize)}px`}`, disabled: !!why }
                 })]} />
             </div>
-            {!validFaces && <p className="room-tool-hint">옆면으로 쓸 벽 세트 없음 · 기존 높이 낮추기와 지우기만</p>}
+            {!validFaces && <p className="room-tool-hint">임시 옆면을 고르거나 쿼터뷰 벽 세트를 가져오세요.</p>}
             {map.version === 3 && otherStep !== null && <>
-              <p className="room-tool-hint">한 단 {map.heightStep}px · 옆면 「{initial.wallSets[faceName].displayName || faceName}」 낮은 조각 {otherStep}px · 다름</p>
+              <p className="room-tool-hint">한 단 {map.heightStep}px · 옆면 「{initial.wallSets[faceName].displayName || faceName}」 {initial.wallSets[faceName].box ? '한 단' : '낮은 조각'} {otherStep}px · 다름</p>
               <Button variant="text" disabled={locked} onClick={() => {
                 const current = latest.current
                 if (current.version === 3) updatePlacement({ ...current, heightStep: otherStep })
               }}>한 단 {otherStep}px로 바꾸기</Button>
             </>}
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
-            {!validFaces && onNewRoomAsset && <Button variant="text" disabled={locked}
+            {(!validFaces || !faceName) && onNewRoomAsset && <Button variant="text" disabled={locked}
               onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
             {Array.from({ length: heightRules.maxLevel + 1 }, (_, level) => <Button key={level}
               aria-pressed={heightBrush === level} disabled={locked || (!validFaces && map.version !== 3 && level > 0)}
