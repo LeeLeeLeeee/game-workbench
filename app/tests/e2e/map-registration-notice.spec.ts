@@ -367,6 +367,19 @@ roomTest('opens the passage review from Todo before publishing', async ({ room: 
   writeFileSync(placement, JSON.stringify({ ...map, terrainEdits: [], passCheck: 'needed' }))
   const registeredMap = join(registeredRoomPath(game, legacyRoom), 'map.json')
   const before = readFileSync(registeredMap)
+  const scene = join(game, 'generated/rooms', legacyRoom, 'published.tscn')
+  mkdirSync(join(game, 'generated/rooms', legacyRoom), { recursive: true })
+  const marker = '[node name="Custom" type="Marker2D" parent="."]\nposition = Vector2(11, 20)\n'
+  writeFileSync(scene, `[gd_scene format=3]
+
+[ext_resource type="Script" path="res://generated/workbench_room_runtime/room_preview.gd" id="1"]
+
+[node name="Room" type="Node2D"]
+script = ExtResource("1")
+map_folder = "res://old"
+map_json = "{}"
+
+${marker}`)
   const page = await start()
   const todo = page.getByRole('complementary', { name: '할 일 목록' })
   const stopped = todo.getByRole('region', { name: '멈춘 것', exact: true })
@@ -381,6 +394,9 @@ roomTest('opens the passage review from Todo before publishing', async ({ room: 
   await todo.getByRole('region', { name: '내가 확인할 것' }).getByRole('button', { name: /draft_cave_arena/ }).click()
   await page.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
   await expect.poll(() => readFileSync(registeredMap, 'utf8')).toBe(readFileSync(mapFile, 'utf8'))
+  await expect.poll(() => JSON.parse(JSON.parse(readFileSync(scene, 'utf8').match(/^map_json = (.+)$/m)![1])))
+    .toMatchObject({ roomId: legacyRoom, terrain: map.terrain, actors: map.actors })
+  expect(readFileSync(scene, 'utf8')).toContain(marker)
 })
 
 roomTest('finishes migration and publication from a v1 registration of a v2 room with older archives', async ({ room: { game, start } }) => {

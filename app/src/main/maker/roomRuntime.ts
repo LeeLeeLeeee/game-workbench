@@ -18,7 +18,7 @@ const runtimePaths = '.workbench/room-runtime-paths'
 const legacyScript = `path="res://${legacyInstalledRoomRuntime}/room_preview.gd"`
 const dedicatedScript = `path="res://${installedRoomRuntime}/room_preview.gd"`
 
-function runtimePathRecord(game: string, room: string): string {
+export function runtimePathRecord(game: string, room: string): string {
   return resolveInside(game, join(runtimePaths, room))
 }
 

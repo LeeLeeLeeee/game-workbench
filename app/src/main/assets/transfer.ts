@@ -334,7 +334,7 @@ export function setRegisteredAssetMetadata(game: string, name: string, metadata:
 type RegisterOptions = {
   approval?: string
   metadata?: AssetRegistrationMetadata
-  beforeWrite?: () => void
+  beforeWrite?: (state: MaterialRegistrationPreview['state']) => void
   checkpoint?: (point: RegistrationCheckpoint) => void
 }
 
@@ -426,7 +426,7 @@ function registerMakeOnce(gamePath: string, char: string, options?: RegisterOpti
       return withRegistrationLock(gamePath, view.dir, dir, () => {
         if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
         if (preview.state === 'reinstall') verifyReinstallationSearch(gamePath, char)
-        options?.beforeWrite?.()
+        options?.beforeWrite?.(preview.state)
         if (!transaction) {
           requireRegistrableMap()
           applyDefaultRegistrationSettings(gamePath, dir)
