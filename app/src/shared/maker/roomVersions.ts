@@ -143,6 +143,10 @@ export function roomLayerChange(before: LayerOrder, after: LayerOrder): string |
   return kept(before.terrainOrder) !== kept(after.terrainOrder) ? '층 순서 바뀜' : undefined
 }
 
+// A room without heights is all ground level, so raising a few cells counts only those.
+const levels = (map: RoomPlacement): string[][] => map.version === 3
+  ? map.heights.map((row) => [...row]) : map.terrain.map((row) => [...row].map(() => '0'))
+
 /** 판 뒤로 고친 곳을 종류별로: 놓은 것 하나, 칸 하나를 한 건으로, 방 설정이 바뀌었으면 한 건을 따로 셉니다. */
 export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind: string; count: number; text?: string }[] {
   if (sameRoomVersion(before, after)) return []
@@ -162,8 +166,7 @@ export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind
     { kind: '타일셋', count: entryChanges(before.tilesets, after.tilesets) },
     { kind: '지형 칸', count: gridChanges(before.terrain, after.terrain) },
     { kind: '벽 칸', count: gridChanges(before.walls, after.walls) },
-    { kind: '높이 칸', count: v3 ? gridChanges((before.version === 3 ? before.heights : []).map((row) => [...row]),
-      (after.version === 3 ? after.heights : []).map((row) => [...row])) : 0 },
+    { kind: '높이 칸', count: v3 ? gridChanges(levels(before), levels(after)) : 0 },
     { kind: '계단', count: v3 ? entryChanges(before.version === 3 ? before.stairs : [], after.version === 3 ? after.stairs : []) : 0 },
     { kind: '방 설정', count: ROOM_SETTINGS.some((key) => field(before, key) !== field(after, key)) ? 1 : 0 },
     { kind: '층', count: layers ? 1 : 0, text: layers }

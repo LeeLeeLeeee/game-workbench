@@ -481,3 +481,11 @@ it('W199: keeps each version\'s pictures, so a file written over under the same 
   writeFileSync(source, red)
   expect(openRoom(game, room).versions!.oldPictures).toBeUndefined()
 })
+
+it('counts only the raised cells when a flat room gets its first height', () => {
+  const flat = { ...newRoom().placement, view: 'quarter' as const }
+  const heights = flat.terrain.map((row, y) => [...row].map((_, x) => x < 3 && y < 2 ? '1' : '0').join(''))
+  const raised = { ...flat, version: 3, heightStep: 16, heights, stairs: [], heightFaces: '' } as unknown as RoomPlacement
+  expect(roomChangeSummary(flat, raised)).toContain('높이 칸 6')
+  expect(roomChangeSummary(raised, flat)).toContain('높이 칸 6')
+})
