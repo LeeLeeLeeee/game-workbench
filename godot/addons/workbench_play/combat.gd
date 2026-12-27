@@ -452,7 +452,9 @@ func step(input: Dictionary):
 		s.clock = current.clock
 		if is_same(current, last) and advance and d.kind == "dash" and current.clock > start and current.clock <= start+c.dashMs:
 			runtime.move_body(s, current.facing.x*c.dashDistance/c.dashMs, current.facing.y*c.dashDistance/c.dashMs, 6)
-	var victims := targets.map(func(t): return {"target":t,"shapes":hurt_shapes(t)})
+	# Only a cast that can touch someone now needs to know where everyone can be hit.
+	var touching := casts.any(func(cast): return not cast.done and cast.clock >= start)
+	var victims := targets.map(func(t): return {"target":t,"shapes":hurt_shapes(t)}) if touching else []
 	s.shots = []
 	s.attackShapes = []
 	for cast in casts:

@@ -53,6 +53,10 @@ var _attack_pose: Callable
 var _projectile_position: Callable
 var _motion := {}
 var _motion_ms := 0
+const QUIET_FOREVER := 1 << 30
+## Clock of the swing at which its hit begins, and every clock at which something changes, the end of its recovery last.
+var _hit_from := 0
+var _marks: Array[int] = []
 var _uses_weapon := false
 var _targets := {}
 var _assets := {}
@@ -132,6 +136,15 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	_projectile_position = options.get("projectilePosition", Callable())
 	_motion = motion
 	_motion_ms = durations.reduce(func(total, ms): return total + int(ms), 0)
+	_hit_from = durations.slice(0, active_start).reduce(func(total, ms): return total + int(ms), 0)
+	var hit_to: int = durations.slice(0, active_end + 1).reduce(func(total, ms): return total + int(ms), 0)
+	var shots := Core.shots_of(combat, delivery)
+	_marks = [0, _hit_from, hit_to, maxi(_motion_ms, _hit_from + (shots.count - 1) * shots.gapMs) + int(combat.recoveryMs)]
+	var edge := 0
+	for ms in durations:
+		edge += int(ms)
+		_marks.append(edge)
+	_marks.sort()
 	_uses_weapon = data.get("effects", []).any(func(ref): return ref.get("attach") == "weapon") \
 		or data.get("feedbacks", []).any(func(ref): return ref.get("attach") == "weapon")
 	_targets.clear()
@@ -251,13 +264,72 @@ func _physics_process(delta: float):
 	_budget += delta * 1000.0
 	var steps := int(_budget)
 	_budget -= steps
-	for i in steps:
+	while steps > 0:
+		var quiet := mini(_quiet_ms(), steps)
+		if quiet > 0:
+			_pass_quietly(quiet)
+			steps -= quiet
+			continue
 		_step({"aimX":_pending_aim.x,"aimY":_pending_aim.y,"dx":0,"dy":0,"fire":_pending_fire})
 		_pending_fire = false
+		steps -= 1
 	_tell_screen()
 	_sync_areas(state.get("attackShapes", []))
 	_show_warning()
 	_fade_ghosts()
+
+## How many of the next milliseconds only move the clocks on: until the swing's next cut, the start of its hit, the end of
+## its recovery or cooldown, or the end of a target's reaction. 0 while _step has something to do: a hit box out, a shot
+## in the air, a dash, a push, hitstop or a status.
+func _quiet_ms() -> int:
+	var now: int = state.time
+	if _pending_fire or draw_judgment or now == 0 or now <= state.stopUntil or state.get("statusBody", {}).has("status") \
+			or not state.get("pendingFeedback", []).is_empty() or state.casts.size() > 1: return 0
+	var left := QUIET_FOREVER
+	for t in state.targets:
+		if now <= t.stopUntil or not t.has("facing") or not t.get("statusShared", false) or t.statusBody.has("status"): return 0
+		if t.has("knock") and t.knock.age < combat.knockMs: return 0
+		if t.has("reaction") and t.hp > 0: left = mini(left, t.stunUntil - now)
+	if state.casts.is_empty(): return left
+	var cast: Dictionary = state.casts[0]
+	var clock: int = cast.clock
+	if not cast.done and clock >= _hit_from: return 0
+	if delivery.kind == "dash" and clock >= _hit_from and clock < _hit_from + combat.dashMs: return 0
+	if combat.has("trail") and clock < _motion_ms: return 0
+	if not cast.ready and clock >= _marks.back(): return mini(left, cast.time + int(skill.cooldownMs) - now)
+	for mark in _marks:
+		if mark > clock: return mini(left, mark - clock - 1)
+	return left
+
+func _pass_quietly(ms: int):
+	_sync_actor(_attacker, state)
+	for id in _targets.keys():
+		var link: Dictionary = _targets[id]
+		if is_instance_valid(link.node): _sync_actor(link.node, link.data)
+		else: remove_target(id)
+	for t in state.targets:
+		t.clock += ms
+		if t.has("reaction"): t.age += ms
+	state.aimX = _pending_aim.x
+	state.aimY = state.y if view == "side" and not (delivery.kind == "projectile" and combat.get("aim") == "mouse") else _pending_aim.y
+	state.shots = []
+	state.attackShapes = []
+	var cast = state.casts[0] if not state.casts.is_empty() else null
+	var runs: bool = cast and cast.clock < _marks.back()
+	if _baked.busy() or cast and _uses_weapon:
+		# What follows the weapon or plays on its own time still goes 1 ms at a time.
+		for i in ms:
+			if runs: cast.clock += 1
+			state.time += 1
+			if cast:
+				state.clock = cast.clock
+				if _uses_weapon: _weapon_anchor(cast, false)
+			_baked.step(self, _core, state.time - 1, [])
+	else:
+		if runs: cast.clock += ms
+		if cast: state.clock = cast.clock
+		state.time += ms
+	state.readyAt = maxi(cast.time + int(skill.cooldownMs), state.time - 1 + _marks.back() - cast.clock) if cast else state.time - 1
 
 ## The weapon now in the hand (its item.json, "" for none) changes what every hit does from here on.
 func hold_item(path: String) -> void:

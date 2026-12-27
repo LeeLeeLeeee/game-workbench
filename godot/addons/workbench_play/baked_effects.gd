@@ -178,6 +178,10 @@ static func add_material() -> CanvasItemMaterial:
 		_add_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	return _add_material
 
+## Whether an effect still plays or waits to start.
+func busy() -> bool:
+	return not _waiting.is_empty() or not _layers.is_empty()
+
 func step(owner: Node2D, core, now: int, events: Array) -> void:
 	for invocation in _waiting:
 		var trigger: Dictionary = invocation.data.layer.trigger
