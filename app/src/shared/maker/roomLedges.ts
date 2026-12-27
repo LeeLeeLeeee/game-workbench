@@ -20,7 +20,8 @@ export function faintLedges(map: Pick<RoomPlacement, 'pass' | 'tileSize' | 'back
   const faint: { x: number; y: number }[] = []
   if (!layers.length && !map.backdrop) return faint
   for (let r = 1; r < map.pass.length; r++) for (let c = 0; c < map.pass[r].length; c++) {
-    if (!solid(map.pass[r][c]) || solid(map.pass[r - 1][c])) continue
+    // Nobody stands under a hazard, as in snapSideRoomFoot.
+    if (!solid(map.pass[r][c]) || map.pass[r - 1][c] !== '.') continue
     const x = c * tile, y = r * tile, top = y - rows
     if (viewport && (x + tile <= camera[0] || x >= camera[0] + viewport[0] || y < camera[1] || y >= camera[1] + viewport[1])) continue
     const plain = roomBackdrop({ backdrop: map.backdrop }, x, top, tile, rows, [])
@@ -37,6 +38,8 @@ export function faintLedges(map: Pick<RoomPlacement, 'pass' | 'tileSize' | 'back
       const lit = lightRoomPicture(strip, { lit: picture.lit }, [left, start], lights, brightness)
       compositeRoomImage(back, mixRoomLight(strip, lit, lighting), left - x, start - top)
     }
+    // Water or a back wall drawn in the open cell hides the pictures.
+    compositeRoomImage(back, cropRoomPicture(ground, [x, top, tile, rows]), 0, 0)
     let above = 0, below = 0, count = 0
     for (let j = 0; j < rows; j++) for (let i = 0; i < tile; i++) {
       const a = (j * tile + i) * 4

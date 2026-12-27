@@ -3020,21 +3020,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </> : null}
       </aside>}
       <div className="room-stage-column">
-        {checkLedges && (ledges.length > 0 || showLedges) && <div className="room-ledge-note" title="윗면과 바로 위 배경을 네 줄씩 비교합니다. 밝기 차이가 20 미만인 칸을 표시합니다.">
-          <Button aria-pressed={showLedges} onClick={() => setShowLedges(!showLedges)}>
-            배경에 묻힌 윗면 {ledges.length}칸 · {showLedges ? '숨기기' : '보기'}
-          </Button>
-          {showLedges && <>
-            <span>해를 내리면 땅도 어두워집니다.{backLayer && ' 배경을 밝게 두려면 「빛 안 받기」를 켜세요.'}</span>
-            {backLayer && <Button onClick={() => {
-              chooseTool('picture')
-              setCameraPreview(false)
-              setSingleLayer(!!backLayer.background)
-              setActivePicture(backLayer.id)
-            }}>배경의 빛 받기 설정</Button>}
-          </>}
-        </div>}
         <div className="room-stage-shell">
+          {checkLedges && (ledges.length > 0 || showLedges) && <div className="room-ledge-note" title="윗면과 바로 위 배경을 네 줄씩 비교합니다. 밝기 차이가 20 미만인 칸을 표시합니다.">
+            <Button aria-pressed={showLedges} onClick={() => setShowLedges(!showLedges)}>
+              배경에 묻힌 윗면 {ledges.length}칸 · {showLedges ? '숨기기' : '보기'}
+            </Button>
+            {showLedges && <>
+              <span>해를 내리면 땅도 어두워집니다.{backLayer && ' 배경을 밝게 두려면 「빛 안 받기」를 켜세요.'}</span>
+              {backLayer && <Button onClick={() => {
+                chooseTool('picture')
+                setCameraPreview(false)
+                setSingleLayer(!!backLayer.background)
+                setActivePicture(backLayer.id)
+              }}>배경의 빛 받기 설정</Button>}
+            </>}
+          </div>}
           {showDepth && grouped?.background && <div className="room-depth-actions">
             <strong>{pictureName(grouped.id)} · 겹 {map.pictures?.filter(row => row.background?.assetId === grouped.background?.assetId).length}장</strong>
             <Button aria-pressed={walking} onClick={() => { setCameraPreview(true); setWalking(!walking) }}>{walking ? '멈추기' : '걸어 보기'}</Button>
