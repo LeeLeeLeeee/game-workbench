@@ -235,7 +235,12 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 		return {}
 	var texture_path: String = asset.file
 	var texture: Texture2D
-	if ResourceLoader.exists(texture_path, "Texture2D"):
+	if asset.has("standin"):
+		var shape := Image.create_empty(asset.size[0], asset.size[1], false, Image.FORMAT_RGBA8)
+		for rect: Array in asset.standin:
+			shape.fill_rect(Rect2i(rect[0], rect[1], rect[2], rect[3]), Color(rect[4]))
+		texture = ImageTexture.create_from_image(shape)
+	elif ResourceLoader.exists(texture_path, "Texture2D"):
 		texture = load(texture_path) as Texture2D
 	else:
 		var image := Image.load_from_file(texture_path)

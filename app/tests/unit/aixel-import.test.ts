@@ -53,6 +53,14 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
+function addExistingPlayer() {
+  writeSettings(game, { characterDir: 'assets/characters', palette: null })
+  const other = join(game, 'assets/characters/other')
+  mkdirSync(other, { recursive: true })
+  cpSync(join(bundle, png), join(other, png))
+  writeFileSync(join(other, 'asset.json'), JSON.stringify({ ...layout, role: 'player' }))
+}
+
 function writeManifest(changes: Partial<Record<keyof typeof fixture | 'rigConfiguration' | 'creationHeight' | 'targetProfile' | 'targetCamera' | 'sourceCamera' | 'bodySize' | 'goal' | 'shadow' | 'groundY', unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
@@ -122,6 +130,7 @@ it.each([
 ] as const)('suggests and saves the first scale for body %s', (body, gameScale) => {
   writeProfileBundle(57, body)
 
+  addExistingPlayer()
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale } })
   expect(apply(plan)).toMatchObject({ status: 'installed' })
@@ -168,6 +177,7 @@ function writeCreationRecord(referenceHeight: number, version = 1, folder = '') 
 it.each(['biped', 'quadruped', null] as const)('W138: keeps the drawn size of a %s when only the profile edition moved on', body => {
   expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
   writeProfileBundle(32, body, 7)
+  addExistingPlayer()
   expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: body === 'quadruped' ? 32 / 96 : 32 / 48 },
     scaleWhy: `만들 때 기준 키 기록 없음 · 그림 키 48px를 기준 키 32px${body === 'quadruped' ? '의 절반으로' : '로'} 맞춤` })
   writeCreationRecord(32)
@@ -180,6 +190,7 @@ it('W138: scales by the changed reference height, not the drawn height, and says
   expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
   writeProfileBundle(32, 'biped', 7)
   writeCreationRecord(64)
+  addExistingPlayer()
   expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 0.5 }, scaleWhy: '만들 때 기준 키 64px → 이 게임 32px' })
   // A record of another edition does not describe this bundle.
   writeCreationRecord(32, 2)
@@ -210,6 +221,7 @@ it.each([
 ] as const)('W75: suggests the scale that makes the measured side the bundle\'s multiple of the reference height (%o)', (bodySize, body, gameScale) => {
   writeProfileBundle(57, body)
   writeManifest({ rig: { ...fixture.rig, body }, profile: { gameId: 'size-reference', version: 1 }, bodySize })
+  addExistingPlayer()
   expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale } })
 })
 
@@ -272,6 +284,7 @@ it('W58: falls back to the frame height when the basis picture is blank', () => 
   writeProfileBundle(48, 'biped')
   writeFileSync(join(bundle, png), bytes)
   writeManifest({ rig: { ...fixture.rig, body: 'biped' }, profile: { gameId: 'size-reference', version: 1 }, files: { ...fixture.files, [png]: sha256(bytes) } })
+  addExistingPlayer()
   expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 48 / 64 } })
 })
 
@@ -401,7 +414,7 @@ it('installs into the configured directory and reads the exported rig and produc
     profile: { gameId: 'sprite-lab', version: 2 } })
   expect(importAixelBundle(bundle, game).dir).toBe(`game-assets/${shortName}`)
   expect(getCharacter(game, shortName)).toMatchObject({ ...rig, paletteSource: 'production', paletteSwatches: palette.colors })
-  expect(JSON.parse(readFileSync(join(game, 'game-assets', shortName, 'asset.json'), 'utf8'))).toMatchObject({ role: 'enemy', gameScale: 1 })
+  expect(JSON.parse(readFileSync(join(game, 'game-assets', shortName, 'asset.json'), 'utf8'))).toMatchObject({ role: 'player', gameScale: 1 })
 })
 
 it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game parts untouched', hasPartRig => {
@@ -718,23 +731,20 @@ function writeMotionEdition(edition: number, name: string, frames: number, frame
 
 it('suggests a role only on the first install and ignores the goal in the bundle digest', () => {
   const waiting = planAixelImport(bundle, game)
-  expect(waiting).toMatchObject({ suggested: { role: 'enemy' }, roleWhy: 'aixel 목표 모름' })
+  expect(waiting).toMatchObject({ suggested: { role: 'player' }, roleWhy: 'aixel 목표 모름 · 게임에 주인공 없음' })
   const digest = readAixelBundle(bundle).hash
   writeManifest({ goal: 'unknown' })
-  expect(planAixelImport(bundle, game).roleWhy).toBe('aixel 목표 모름')
+  expect(planAixelImport(bundle, game).roleWhy).toBe('aixel 목표 모름 · 게임에 주인공 없음')
   writeManifest({ goal: 'move' })
   expect(readAixelBundle(bundle).hash).toBe(digest)
-  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { role: 'enemy' }, roleWhy: 'aixel 목표 움직임까지 · 걷기 없음' })
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { role: 'player' }, roleWhy: 'aixel 목표 움직임까지 · 걷기 없음 · 게임에 주인공 없음' })
 
   writeMotionEdition(1, 'walk', 2)
   const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8'))
   writeManifest({ ...manifest, goal: 'stand' })
-  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { role: 'enemy' }, roleWhy: 'aixel 목표 서 있기만' })
-  writeSettings(game, { characterDir: 'assets/characters', palette: null })
-  const other = join(game, 'assets/characters/other')
-  mkdirSync(other, { recursive: true })
-  cpSync(join(bundle, png), join(other, png))
-  writeFileSync(join(other, 'asset.json'), JSON.stringify({ ...layout, role: 'player' }))
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { role: 'player' }, roleWhy: 'aixel 목표 서 있기만 · 게임에 주인공 없음' })
+  addExistingPlayer()
+  expect(planAixelImport(bundle, game).suggested?.role).toBe('enemy')
   writeManifest({ ...manifest, goal: 'move' })
   expect(planAixelImport(bundle, game)).toMatchObject({
     suggested: { role: 'player' }, roleWhy: 'aixel 목표 움직임까지 · 걷기 있음 · 게임에 주인공 1명 있음'
@@ -818,6 +828,7 @@ it.each([
   writeManifest({ shadow, ...(row === 'manifest' && { groundY: 17 }), profile: { gameId: 'size-reference', version: 1 },
     ...(baseY !== undefined && { version: 2, motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] } } }),
     files: { ...fixture.files, [png]: sha256(bytes), 'asset.json': sha256(asset) } })
+  addExistingPlayer()
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale: 57 / height } })
   expect(plan.bundleSummary.bodyHeight).toBe(height === 8 ? height : undefined)
@@ -2085,6 +2096,7 @@ it.each([
 })
 
 it.each(['side', 'top-down', 'quarter'] as const)('checks the receiver again on apply and keeps B edits on %s', view => {
+  addExistingPlayer()
   expect(saveGameMake(productionSettings(game), view, 20, 2)).toEqual({ ok: true })
   const library = join(root, 'library')
   const receiver = { id: 'B', aixelLibrary: library }
@@ -2157,6 +2169,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('checks the receiver again on 
 })
 
 it('keeps a 60px boss taller than a person when the receiving game uses 32px instead of 48px', () => {
+  addExistingPlayer()
   expect(saveGameMake(productionSettings(game), 'top-down', 16, 2)).toEqual({ ok: true })
   const library = join(root, 'library')
   bundle = join(library, 'exports-by-game', 'B', fixture.assetId)
@@ -2199,6 +2212,7 @@ it.each([[84, 48, 2, 1], [28, 42, 2, 3], [84, 20, 2, 1], [50, 48, 2, 2]])('W176:
   const plan = () => planAixelImport(bundle, game, { id: 'B', aixelLibrary: library })
   send('move')
   expect(plan()).toMatchObject({ suggested: { role: 'player', gameScale: scale }, scaleWhy: `그림 키 ${tall}px · 이 게임 기준 키 ${tile * ratio}px에 가장 가까운 ${scale}배` })
+  addExistingPlayer()
   // Not made as a hero, or without a goal: the size keeps its proportion to a person.
   for (const goal of ['stand', undefined]) {
     send(goal)

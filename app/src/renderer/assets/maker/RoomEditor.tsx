@@ -798,7 +798,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
   const frameSetCount = useMemo(() => new Set(Object.values(registeredFrames).map(({ exitSet }) => exitSet)).size, [registeredFrames])
   const registeredPlayer = useMemo(() => {
-    const players = Object.keys(initial.actors).filter((asset) => initial.actors[asset].role === 'player')
+    const players = Object.keys(initial.actors).filter((asset) => !initial.actors[asset].standin && initial.actors[asset].role === 'player')
     return players.length === 1 ? players[0] : undefined
   }, [initial.actors])
   const previousPlayers = registeredPlayer ? [...new Set(map.actors
@@ -1196,7 +1196,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function spawnAt(at: Point, asset: string, taken?: number): number | null {
     const { actors } = latest.current
     const tag = taken === undefined ? initial.actors[asset]?.role : actors[taken]?.tag
-    if (tag === 'player' || tag === 'spawn') return null
+    if (tag === 'player' || tag === 'spawn' || initial.actors[asset]?.standin) return null
     const hit = placementAt(at, 'actor')
     return hit && hit.index !== taken && actors[hit.index]?.tag === 'spawn' ? hit.index : null
   }
@@ -2546,6 +2546,28 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [item, pickedItemCell, map])
   const draggedCell = draggedProp ? [draggedProp.x, draggedProp.y] as Point
     : draggedActor || draggedPickup ? cellAt((draggedActor ?? draggedPickup)!.at) : null
+  const emptyPlatforms = useMemo(() => {
+    if (tool !== 'place' || map.view !== 'side' || showOriginal || comparing || cameraPreview) return noCells
+    const empty = new Set(map.terrains.filter(t => t.draw === false).map(t => t.id))
+    if (!empty.size) return noCells
+    const cells: Point[] = []
+    map.pass.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] === '=' && empty.has(map.terrain[y][x])) cells.push([x, y])
+      }
+    })
+    return cells
+  }, [tool, map.view, map.terrains, map.terrain, map.pass, showOriginal, comparing, cameraPreview])
+  const platformFloor = emptyPlatforms.length
+    ? map.terrains.find(t => t.id === terrain && t.draw !== false)
+      ?? map.terrains.find(t => t.draw !== false && (t.pass === 'block' || t.pass === 'platform'))
+    : undefined
+  function paintPlatforms() {
+    if (!platformFloor) return
+    const current = latest.current
+    const painted = paintRoomTerrain(current, emptyPlatforms, platformFloor.id)
+    edit(afterTerrainPaint(current, painted), false, remember)
+  }
   const stageOffer = (colorBlockFloor || !!layerOffer) && !showOriginal && !comparing
   const stageNote = moving && draggedItem
     ? `「${placementName(initial, transient, draggedItem)}」 끄는 중 · ${draggedCell ? `칸 ${cellLabel(draggedCell)}` : '방 밖'} · ${snap ? '칸 맞춤 켬' : '칸 맞춤 끔'}`
@@ -2569,7 +2591,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [marksShown, actorLayerVisible, nameTags, displayed, visual, stageView, zoom, initial])
   const pickedExit = tool === 'exit' ? exit : undefined
   const pickedActor = tool === 'place' && item?.kind === 'actor' ? visual.actors[item.index] : undefined
-  const fighterPlain = useFighterPlain(gameId, pickedActor && isFighter(pickedActor.tag) ? pickedActor.asset : undefined, pickedActor?.tag ?? '', map.tileSize)
+  const fighterPlain = useFighterPlain(gameId, pickedActor && !initial.actors[pickedActor.asset]?.standin && isFighter(pickedActor.tag) ? pickedActor.asset : undefined, pickedActor?.tag ?? '', map.tileSize)
   const pickAnchor = ((): StageBox | null => {
     if (moving || asset || comparing || inspectingDoodle || showOriginal || (tool === 'exit' && exitMode === 'move')) return null
     // A pick whose picture is not on the stage (a hidden layer, a place outside the room) keeps its bar at the top.
@@ -2622,12 +2644,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const playerStartAlert = noPlayer ? <div className="room-godot-line room-player-start">
     {!entered && <span className="room-chip">알림</span>}
     <span>{entered ? '다른 방에서 들어오는 방' : '주인공 시작 없음'} · 통행은 출입구에서 셈</span>
-    {map.actors.length === 0 ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
+    {map.actors.every(actor => initial.actors[actor.asset]?.standin) ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
       : choosePlayer ? <RoomPicks label="주인공 시작 캐릭터" value="" disabled={locked}
         picks={map.actors.map((actor, index) => {
           const cell = cellAt(actor.at)
           return { value: String(index), label: `${roomAssetName(initial, { kind: 'actor', name: actor.asset })}${cell ? ` · 칸 ${cellLabel(cell)}` : ''}` }
-        })} onPick={(value) => {
+        }).filter(({ value }) => !initial.actors[map.actors[Number(value)].asset]?.standin)} onPick={(value) => {
           const index = Number(value)
           const current = latest.current
           if (!current.actors[index] || current.actors.some(({ tag }) => tag === 'player')) return
@@ -3145,6 +3167,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   width: Math.abs(marquee.to[0] - marquee.from[0]) * zoom, height: Math.abs(marquee.to[1] - marquee.from[1]) * zoom }} />}
                 {pickedCell && <CellOutline cell={pickedCell.seen} map={stageMap} zoom={zoom} className="room-cell room-picked-cell" />}
                 <RoomOverlay map={stageMap} zoom={zoom} above={above} grid={grid && !showOriginal}
+                  platforms={passOpacity ? noCells : emptyPlatforms}
                   problemCells={passOpacity > 0 ? stageProblemCells : noCells} hitPadding={canInspectPlacement ? hitPadding : undefined}
                   passOpacity={passOpacity} heightLabels={tool === 'height' ? map : null}
                   heightTiles={heightTiles} closedEdges={r ? noEdges : closedEdges} tabIndex={0}
@@ -3439,9 +3462,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 }) })
               }} />} />
           })()}
-          {(stageNote || stageOffer || passOpacity > 0) && <div className="room-stage-notes">
-            {(stageNote || stageOffer) && <div className="room-stage-notes-left">
+          {(stageNote || stageOffer || platformFloor || passOpacity > 0) && <div className="room-stage-notes">
+            {(stageNote || stageOffer || platformFloor) && <div className="room-stage-notes-left">
               {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
+              {platformFloor && <div className="room-stage-offer">
+                <Button disabled={locked} onClick={paintPlatforms}>발판 {emptyPlatforms.length}칸에 「{terrainNameById(map, platformFloor.id)}」 칠하기</Button>
+              </div>}
               {/* Offered over the stage where the color blocks show, in a spot that does not move anything. */}
               {stageOffer && <div className="room-stage-offer">
                 <span role="status">{colorBlockFloor ? '바닥 전체 · 색 블록' : layerOffer}</span>
@@ -3907,9 +3933,10 @@ function RoomPassLabel({ pass }: { pass: keyof typeof passMarks }) {
   return <span className={pass === '=' ? 'room-platform-chip' : undefined}>{passMarks[pass]}</span>
 }
 
-function RoomOverlay({ map, zoom, above, grid, problemCells, hitPadding, passOpacity, heightLabels, heightTiles, closedEdges, ...handlers }: {
+function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPadding, passOpacity, heightLabels, heightTiles, closedEdges, ...handlers }: {
   /** Thin cell lines over the floor. */
   grid: boolean
+  platforms: readonly Point[]
   /** Cells nobody can reach: a yellow dashed outline, drawn while 통행 보기 is on. */
   problemCells: readonly Point[]
   map: RoomPlacement; zoom: number; above: number; passOpacity: number; heightLabels: RoomPlacement | null
@@ -3937,7 +3964,7 @@ function RoomOverlay({ map, zoom, above, grid, problemCells, hitPadding, passOpa
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, width, height + above)
-    if (!passOpacity && !heightLabels && !grid) return
+    if (!passOpacity && !heightLabels && !grid && !platforms.length) return
     ctx.save()
     ctx.translate(0, above)
     const h = mapTileHeight(map)
@@ -4016,6 +4043,13 @@ function RoomOverlay({ map, zoom, above, grid, problemCells, hitPadding, passOpa
       }
       if (surfaces.some(({ kind }) => kind === 'top')) labelCell(cell)
     }
+    if (platforms.length) {
+      const size = map.tileSize
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = '#71dfdf'
+      ctx.lineWidth = 2
+      for (const [x, y] of platforms) ctx.strokeRect(x * size + 1, y * size + 1, size - 2, Math.ceil(h / 3))
+    }
     if (passOpacity && !heightLabels) {
       ctx.globalAlpha = passOpacity
       ctx.strokeStyle = '#f2c94c'
@@ -4057,7 +4091,7 @@ function RoomOverlay({ map, zoom, above, grid, problemCells, hitPadding, passOpa
       ctx.stroke()
     }
     ctx.restore()
-  }, [map, width, height, above, grid, problemCells, passOpacity, heightLabels, heightTiles, closedEdges])
+  }, [map, width, height, above, grid, platforms, problemCells, passOpacity, heightLabels, heightTiles, closedEdges])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
     height={height + above} style={{ width: width * zoom, height: (height + above) * zoom,
       top: -(above + (hitPadding?.top ?? 0)) * zoom, left: -(hitPadding?.left ?? 0) * zoom,

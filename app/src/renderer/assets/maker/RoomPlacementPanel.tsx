@@ -1,3 +1,5 @@
+import { StandinHero } from './StandinHero'
+import { FIGHTER_DEFAULTS } from '../../../shared/characterSettings'
 import { isFighter } from './RoomFighterControls'
 import { StageValue } from './RoomStageParts'
 import { setRoomEffect } from './roomEdits'
@@ -48,8 +50,10 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
   // A tab shows another kind even while something is being placed; picking a card shows its own kind.
   useEffect(() => { if (selected) { setShown(selected.kind); showSound(false) } }, [selected])
   const kind = shown
+  const actors = Object.keys(room.actors).filter(name => room.actors[name].role !== 'portrait')
+  const registered = actors.filter(name => !room.actors[name].standin)
   const names = {
-    actor: Object.keys(room.actors).filter(name => room.actors[name].role !== 'portrait').sort(),
+    actor: registered.length ? registered.sort() : actors,
     prop: Object.keys(room.props).filter((name) => room.props[name].folder).sort(),
     effect: Object.keys(room.effects ?? {}).sort(),
     item: Object.keys(room.items ?? {}).sort()
@@ -236,7 +240,7 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
   const [talking, setTalking] = useState(false)
   const [everyRoom, setEveryRoom] = useState(true)
   const players = actor?.tag === 'player'
-    ? Object.keys(room.actors).filter((asset) => asset === actor.asset || room.actors[asset].role === 'player') : []
+    ? Object.keys(room.actors).filter((asset) => asset === actor.asset || (!room.actors[asset].standin && room.actors[asset].role === 'player')) : []
   const effect = item.kind === 'effect' ? map.effects?.[item.index] : undefined
   if (effect) {
     const set = (next: typeof effect) => change(setRoomEffect(map, item.index, next))
@@ -302,6 +306,27 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
       {prop && map.view === 'side' && <Button aria-pressed={!!prop.front} disabled={disabled} onClick={() => front(!prop.front)}>캐릭터 앞에</Button>}
   </>
   const another = <Button disabled={disabled} onClick={duplicate}>하나 더</Button>
+  if (actor && asset && asset.standin) {
+    const hero = actor.tag === 'player'
+    const speed = actor.override?.speed ?? FIGHTER_DEFAULTS.speed.enemy
+    const picks = Object.entries(room.actors).filter(([, entry]) => !entry.standin &&
+      (hero ? entry.role === 'player' : entry.role === 'enemy' || entry.role === 'boss' || !entry.role))
+      .map(([value, entry]) => ({ value, label: entry.displayName ?? value, image: entry.image }))
+    return <div className="room-popup-row">
+      <strong className="room-picked-name">{asset.displayName}</strong>
+      {hero ? <StandinHero gameId={gameId} actor={asset} side={map.view === 'side'} disabled={disabled} /> : <>
+        <StageValue label="적 빠르기" value={speed} text={`1초에 ${speed}px`} disabled={disabled}
+          onChange={value => setActor({ override: { speed: Math.max(1, Math.min(600, Math.round(value))) } })} />
+        <StageValue label="적 크기" value={actor.scale} text={`크기 ${formatGameScale(actor.scale)}`} disabled={disabled}
+          onChange={value => setActor({ scale: Math.max(0.25, Math.min(4, value)) })} />
+        {another}
+      </>}
+      {!!picks.length && <>바꾸기<RoomPicks label="캐릭터로 바꾸기" value={actor.asset} picks={picks} disabled={disabled}
+        onPick={to => hero ? onPlayer(actor.asset, to, true) : setActor({ asset: to, scale: room.actors[to].gameScale ?? 1,
+          tag: room.actors[to].role === 'boss' ? 'boss' : 'enemy' })} /></>}
+      <Button disabled={disabled} onClick={remove}>빼기</Button>
+    </div>
+  }
   return <>
     <div className="room-popup-row">
       <strong className="room-picked-name">{roomAssetName(room, { kind: item.kind, name })}</strong>

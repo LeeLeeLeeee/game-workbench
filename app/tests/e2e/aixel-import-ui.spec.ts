@@ -97,7 +97,7 @@ test.beforeAll(async () => {
   const knight = join(game, 'assets/characters/knight')
   mkdirSync(knight, { recursive: true })
   copyFileSync(join(SOURCE, '기준그림.png'), join(knight, '기준그림.png'))
-  writeFileSync(join(knight, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: '기사', motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1 } } }))
+  writeFileSync(join(knight, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: '기사', role: 'player', motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1 } } }))
   mkdirSync(join(library, 'exports'), { recursive: true })
   mkdirSync(join(library, 'profiles'), { recursive: true })
   writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: LIBRARY_ID, name: '내 픽셀 작업실', createdAt: new Date().toISOString() }))

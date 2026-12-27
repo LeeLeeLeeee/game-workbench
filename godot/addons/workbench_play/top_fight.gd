@@ -14,16 +14,14 @@ const NO_ATTACK := "주인공에게 공격 스킬이 없어 적을 잡을 수 �
 ## Which way the hero faces, in room pixels: the last way it moved.
 var facing := Vector2.RIGHT
 var _last := Vector2.ZERO
+var _standins := false
 
 func start(host: Node, data: Dictionary, actors: Array) -> void:
 	room = host.room
 	_host = host
-	if not ResourceLoader.exists(PLAY):
-		problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
+	var fighters := _fighters(data, actors)
+	if not problem.is_empty():
 		return
-	_skills = read_skills()
-	_used = used_skills()
-	var fighters := actors.map(func(actor: Dictionary) -> Dictionary: return _fighter(actor, data))
 	var hero: Variant = host.get("player")
 	for fighter: Dictionary in fighters:
 		if hero != null and fighter.node == hero:
@@ -39,6 +37,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			hint = NO_ATTACK # Review 4: says why the enemies, and a 「적을 다 잡으면」 exit, stay.
 	for enemy in enemies:
 		_enter(enemy)
+		_standins = _standins or enemy.has("standin")
 	# Hits on the hero go to player_life.gd through side_fight.gd's _on_player_hit.
 	if _life() != null:
 		_life().fell.connect(_let_go_of_hero)
@@ -59,7 +58,9 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.pictures_node = _enemy_motion(enemy)
 	enemy.way = Vector2.ZERO
 	enemy.plays = []
-	enemy.node.add_to_group(GROUP)
+	# Nothing in this game can fell a stand-in then, so a door for a cleared room does not wait for it.
+	if not enemy.has("standin") or not player_plays.is_empty():
+		enemy.node.add_to_group(GROUP)
 	for play in player_plays:
 		play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, _target_options(enemy))
 	if enemy.snake != null:
@@ -131,6 +132,8 @@ func _physics_process(delta: float) -> void:
 			if enemy.snake != null:
 				enemy.snake.follow(true)
 	_keep_apart(delta)
+	if _standins:
+		_touch_hero(true)
 	for enemy in enemies:
 		if enemy.snake != null:
 			enemy.snake.follow(false)
@@ -178,6 +181,11 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		return
 	var at: Vector2 = enemy.node.position
 	var target: Vector2 = player.node.position
+	if enemy.has("standin"):
+		_face_toward(enemy, target - at)
+		if at.distance_to(target) > 1.0:
+			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+		return
 	var cells := cells_between(at, target)
 	_in_mind(enemy, cells)
 	var way := _set_attack(enemy, cells)

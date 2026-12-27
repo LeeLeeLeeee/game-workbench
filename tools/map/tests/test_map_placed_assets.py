@@ -1,4 +1,4 @@
-"""The layout command keeps and draws placed characters and items."""
+"""The layout command keeps placed characters and items, and draws those with files."""
 import subprocess
 import sys
 
@@ -37,6 +37,8 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
     map_terrain.confirm(room, map_terrain.review(room)["revision"], [])
 
     actor = {"asset": "guard", "at": [32, 64], "scale": 1, "tag": "경비", "order": 0}
+    standins = [{"asset": "@hero", "at": [16, 96], "scale": 1, "tag": "player", "order": 2},
+                {"asset": "@enemy", "at": [96, 96], "scale": 1, "tag": "enemy", "order": 3}]
     item = {"asset": "potion", "at": [80, 64], "order": 1}
     for name, metadata, image_name, color in (
         ("guard", {"asset.json": {"kind": "character", "motions": {"idle": {
@@ -56,7 +58,7 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
         "version": 2, "size": [8, 8], "view": "side", "tileSize": 16,
         "terrain": [[terrain] * 8 for _ in range(8)], "terrainEdits": [],
         "terrains": [{"id": terrain, "name": "숲길", "color": "#205020", "pass": "walk"}],
-        "props": [], "tilesets": [], "actors": [actor], "items": [item], "feet": {},
+        "props": [], "tilesets": [], "actors": [actor, *standins], "items": [item], "feet": {},
         "wallSets": [], "walls": [[None] * 8 for _ in range(8)], "wallPieces": [[-1] * 8 for _ in range(8)],
         "exits": [], "passEdits": [], "pass": ["........"] * 8, "seed": 1,
         "ground": {"file": "map-ground.png", "size": [128, 128]},
@@ -70,7 +72,8 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr + str(read(room / "status.json")["steps"]["05-map"]["message"])
     assert read(room / "status.json")["steps"]["05-map"]["state"] == "needs_review"
     exported = read(room / "map.json")
-    assert exported["actors"] == [actor]
+    assert exported["actors"] == [actor, *standins]
+    assert "캐릭터 그림을 읽을 수 없습니다" not in result.stdout
     assert exported["items"] == [item]
     x, y = exported["preview"]["origin"]
     with Image.open(room / "map-preview.png") as preview:

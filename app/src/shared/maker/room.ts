@@ -41,6 +41,7 @@ export interface RoomPropImage { skipShadow?: boolean; image: RoomImage; footpri
 /** layers: an item's own cuts as one layer (item.json `animation`). */
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[] }
 export interface RoomActorImage extends RoomItemImage {
+  standin?: import('./standin').StandinRect[]
   shadow?: boolean; skipShadow?: boolean
   file: string
   role?: AssetManifest['role']

@@ -1,3 +1,6 @@
+import { STANDIN_ENEMY, STANDIN_HERO, isStandin, standin } from '../../shared/maker/standin'
+import { getGameMake, productionSettings } from '../productionFiles'
+import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
 import { detailRects, fitsDetailImage, readTerrainDetail, TERRAIN_DETAIL_PNG } from '../../shared/maker/terrainDetail'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -147,6 +150,15 @@ function resourceFiles(game: string) {
   // Strip PNG instances before IPC structured cloning.
   const pixels = ({ width, height, data }: PNG) => ({ width, height, data: new Uint8Array(data) })
   return { registeredSource, file, png, pixels }
+}
+
+export function roomGameSettings(game: string) {
+  try {
+    const make = getGameMake(productionSettings(game))
+    return { characterReferenceHeight: gameReferenceHeight(make), floorThickness: make.view === 'quarter' ? make.floorThickness : 0 }
+  } catch {
+    return { characterReferenceHeight: TEMPLATE_HUMAN_HEIGHT, floorThickness: 0 }
+  }
 }
 
 export function roomResources(game: string, settings: MapSettings,
@@ -366,6 +378,7 @@ export function roomResources(game: string, settings: MapSettings,
   const usedActors = roomActorNames(map)
   const hands = new Set((map.actors ?? []).flatMap(({ asset, tag, spawn }) => tag === 'player' ? [] : [...spawn?.list ?? [asset]].flatMap(parts)).map(({ character }) => character))
   for (const name of new Set([...candidates, ...usedActors, ...hands])) {
+    if (isStandin(name)) continue
     try {
       const from = registeredSource(name, 'asset.json')
       if (!from) throw new Error()
@@ -429,6 +442,10 @@ export function roomResources(game: string, settings: MapSettings,
       else if (hands.has(name)) notices.push(`손으로 붙인 ${name} 캐릭터가 없습니다. 게임에서는 그 손이 빠집니다.`)
       else if (usedActors.has(name)) notices.push(`초상으로 쓸 ${name} 캐릭터가 없습니다. 게임에서는 대사만 보입니다.`)
     }
+  }
+  const empty = !Object.values(actors).some(actor => actor.role !== 'portrait')
+  for (const id of [STANDIN_HERO, STANDIN_ENEMY]) {
+    if (empty || usedActors.has(id)) actors[id] = standin(id, roomGameSettings(game).characterReferenceHeight)
   }
   const usedItems = roomItemNames(map)
   for (const name of new Set([...candidates, ...usedItems])) {

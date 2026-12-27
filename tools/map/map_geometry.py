@@ -16,6 +16,10 @@ from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, t
 from top_walls import BOX
 
 
+# The app's stand-in characters (app/src/shared/maker/standin.ts) and their tags. They have no files.
+STANDINS = [("@hero", "player"), ("@enemy", "enemy")]
+
+
 def asset_name(value):
     return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", value) is not None
 
@@ -192,7 +196,7 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
         return False
-    if not entries("actors", lambda a: asset_name(a.get("asset")) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
+    if not entries("actors", lambda a: (asset_name(a.get("asset")) or (a.get("asset"), a.get("tag")) in STANDINS) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
                    and isinstance(a.get("tag"), str) and order(a.get("order"))):
         return False
     if "items" in layout and not entries("items", lambda item: asset_name(item.get("asset"))

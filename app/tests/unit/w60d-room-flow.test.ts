@@ -38,8 +38,9 @@ it('tells the export its start room, its rooms and the saved versions it leaves 
   const row = (name: string, title: string, room: RoomOverview) => ({ name, title, kind: 'map' as const, detail: '', reviews: 0, working: 0, made: true, room })
   expect(exportRooms({ makes: [], registered: [
     row('hall', '종탑 1층 입구', { setup, check: null, start: {}, inGame: { version: 1, check: null }, latest: 1 }),
-    row('bell', '큰 종 아래', { setup, check: null, inGame: { version: 2, check: null }, latest: 3 })
-  ] })).toEqual({ start: { name: 'hall', title: '종탑 1층 입구' }, count: 2, behind: [{ name: 'bell', title: '큰 종 아래', inGame: 2, latest: 3 }] })
+    row('bell', '큰 종 아래', { setup, check: null, inGame: { version: 2, check: null }, latest: 3, standin: true })
+  ] })).toEqual({ start: { name: 'hall', title: '종탑 1층 입구' }, count: 2, standins: [{ name: 'bell', title: '큰 종 아래' }],
+    behind: [{ name: 'bell', title: '큰 종 아래', inGame: 2, latest: 3 }] })
 })
 
 it('offers 「<이름> 2」 when a room of that name is already listed (W65d)', async () => {

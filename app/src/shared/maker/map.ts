@@ -1,3 +1,4 @@
+import { STANDIN_ENEMY, STANDIN_HERO } from './standin'
 import { readTerrainDetailEdits, type TerrainDetailEdits } from './terrainDetail'
 import { quarterBoxGeometry } from './quarterBoxWalls'
 import { BOX_WALL_ROLES } from './boxWalls'
@@ -529,7 +530,9 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.reward === undefined || reward(e.reward)) && (e.end === undefined || e.end === true)) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
-  if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
+  if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) &&
+    (name(a.asset) || a.asset === STANDIN_HERO && a.tag === 'player' || a.asset === STANDIN_ENEMY && a.tag === 'enemy') &&
+    point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
     (a.noFootShadow === undefined || a.noFootShadow === true) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&

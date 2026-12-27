@@ -1,3 +1,4 @@
+import { STANDIN_HERO } from '../../shared/maker/standin'
 // 주인공 바꾸기: puts another registered character where the hero stands, with the old hero's values. The room open
 // in the editor changes itself; this changes the other rooms, workbench-characters.json and the skills, and takes it back.
 import { randomUUID } from 'node:crypto'
@@ -27,6 +28,7 @@ interface Done {
   /** Only what the new hero had no value for. */
   added: CharacterSettings
   /** The new hero's own jump, when the old hero's went in beside it. */
+  speed: CharacterSettings['speed']
   jump: CharacterSettings['jump']
   skills: SkillFile[]
   /** The skill each weapon had, and the new hero's it has now. */
@@ -127,7 +129,11 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
   }
   for (const key of ['hp', 'speed', 'sight', 'shadow', 'fly', 'weapon'] as const) fill(key, old[key])
   // Value by value: a new character has the easy jump of its own, but not the old hero's height.
-  const jump = { ...old.jump, ...own.jump }
+  // A hero that already stands in another room has values of its own by then.
+  const temporary = from[0] === STANDIN_HERO && !mapRooms(game).some(({ name, layout }) =>
+    name !== room && layout?.actors.some(({ tag, asset }) => tag === 'player' && asset === to))
+  if (temporary && old.speed !== undefined) added.speed = old.speed
+  const jump = temporary ? { ...own.jump, ...old.jump } : { ...old.jump, ...own.jump }
   if (old.jump && !isDeepStrictEqual(jump, own.jump)) added.jump = jump
   const motions = Object.entries(old.motions ?? {}).filter(([, name]) => findSkillMotion(next.motions, name))
   if (motions.length) fill('motions', Object.fromEntries(motions))
@@ -178,15 +184,16 @@ function change(game: string, id: string, request: PlayerChangeRequest): PlayerC
       rooms.push({ name, actors })
     } catch (error) { skipped.push({ title, why: errorMessage(error) }) }
   }
-  done.set(id, { request, rooms, added, jump: own.jump, skills: made, weapons })
+  done.set(id, { request, rooms, added, speed: own.speed, jump: own.jump, skills: made, weapons })
   return { id, rooms: rooms.length, skipped, lost, copied: made.map(({ name }) => name) }
 }
 
-function takeBack(game: string, id: string, { request: { to }, rooms, added, jump, skills, weapons }: Done): PlayerChange {
+function takeBack(game: string, id: string, { request: { to }, rooms, added, speed, jump, skills, weapons }: Done): PlayerChange {
   const settings = { ...settingsOf(game, to) }
   for (const key of Object.keys(added) as Setting[]) {
     if (!isDeepStrictEqual(settings[key], added[key])) continue
     if (key === 'jump' && jump) settings.jump = jump
+    else if (key === 'speed' && speed !== undefined) settings.speed = speed
     else delete settings[key]
   }
   saveSettings(game, to, settings)

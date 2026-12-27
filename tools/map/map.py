@@ -27,7 +27,7 @@ from request_check import UnsupportedMapVersion, registered_root, require_suppor
 from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, game_palette, height_face_colors, height_sort_y, read_height
-from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, facing_prop, prop_position, representative,
+from map_geometry import (STANDINS, actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, facing_prop, prop_position, representative,
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_front_walls, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
@@ -1230,7 +1230,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             actor_images = registered_actors(d, actors)
             items = layout.get("items", [])
             item_images = registered_items(d, items)
-            if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
+            if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys() - {name for name, _ in STANDINS}):
                 summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
             if missing_items := sorted({item["asset"] for item in items} - item_images.keys()):
                 summary += f" · 아이템 그림을 읽을 수 없습니다. {', '.join(missing_items)}"

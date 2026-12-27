@@ -1,3 +1,4 @@
+import { STANDIN_ENEMY, standinName } from '../../shared/maker/standin'
 // 게임 지도: reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
 // rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
 import { randomUUID } from 'node:crypto'
@@ -55,6 +56,7 @@ export function readGameMap(game: string, screen: Point): GameMap {
   try { saved = readSaved(game) } catch (error) { problem = brokenMap(error) }
   const { assets } = registeredAssets(game)
   const titles = new Map(assets.map(({ name, title }) => [name, title]))
+  titles.set(STANDIN_ENEMY, standinName(STANDIN_ENEMY))
   const rooms = mapRooms(game).map(({ name, title, settings, inGame, layout, picture, problem }): GameMapRoom => {
     const doorNames = layout ? roomExitNames(layout) : []
     return {
