@@ -229,12 +229,12 @@ export function* registrationJournalPaths(game: string) {
 }
 
 // Only makeEntries shares journals, for the duration of its synchronous read. Writes always check live.
-let journalScan: { game: string; pending?: { path: string; raw: unknown }[] } | undefined
+let journalScan: { game: string; found: { path: string; raw: unknown }[]; rest: ReturnType<typeof unfinishedRegistrations> } | undefined
 
 export function withRegistrationJournals<T>(game: string, inspect: () => T): T {
   const previous = journalScan
   try {
-    journalScan = { game }
+    journalScan = { game, found: [], rest: unfinishedRegistrations(game) }
     return inspect()
   } finally {
     journalScan = previous
@@ -252,9 +252,26 @@ function* unfinishedRegistrations(game: string, except?: string) {
   }
 }
 
+/** Reads on only as far as asked: a damaged journal must not hide the one found before it. */
+function* sharedRegistrations(scan: NonNullable<typeof journalScan>) {
+  for (let i = 0; ; i++) {
+    if (i === scan.found.length) {
+      try {
+        const next = scan.rest.next()
+        if (next.done) return
+        scan.found.push(next.value)
+      } catch (error) {
+        scan.rest = (function* () { throw error })()
+        throw error
+      }
+    }
+    yield scan.found[i]
+  }
+}
+
 export function pendingRegistration(game: string, maker?: string, configured?: string, recorded?: string, except?: string): string | undefined {
   const scan = journalScan?.game === game ? journalScan : undefined
-  const pending = scan ? scan.pending ??= [...unfinishedRegistrations(game)] : unfinishedRegistrations(game, except)
+  const pending = scan ? sharedRegistrations(scan) : unfinishedRegistrations(game, except)
   for (const { path, raw } of pending) {
     if (path === except) continue
     if (!isRecord(raw) || !safeRegistrationPath(raw.maker) || !safeRegistrationPath(raw.dir)) return path

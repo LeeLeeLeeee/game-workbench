@@ -28,8 +28,8 @@ import { directoryExists, realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
 import { changedPngPixels, hasV2Registration, registrationBytes, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
-import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
-import { verifyReinstallationSearch } from './registrationSearch'
+import { pendingRegistration, readRegistration, REGISTRATION_JOURNALS, registrationBackups, registrationJournalPaths } from './registrationState'
+import { hasReinstallSearch, verifyReinstallationSearch } from './registrationSearch'
 import { planStaticRegistration, readMapRegistrationVersions, materialPngGuidance, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
 
@@ -183,6 +183,12 @@ export function registeredFromMake(gamePath: string, char: string, outputs: read
 }
 
 const recoveryProblems = new Map<string, { reason: string; conflict?: MaterialRegistrationPreview['conflict'] }>()
+
+/** What 할 일 says of this game rests on this process's memory, which the reading thread does not have. */
+export function registrationInMemory(game: string) {
+  return hasReinstallSearch(game) ||
+    [...recoveryProblems.keys()].some(path => path.startsWith(join(game, REGISTRATION_JOURNALS))) && pendingRegistration(game) !== undefined
+}
 
 function runAssetRecovery(gamePath: string, maker: string, char: string, journal: string, choice?: MaterialRecoveryChoice) {
   const key = join(gamePath, journal)

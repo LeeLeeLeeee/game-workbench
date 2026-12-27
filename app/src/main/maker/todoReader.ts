@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import type { MakeEntry } from './agentTarget'
 import type { AgentOrchestrator } from '../agents/orchestrator'
+import { registrationClaimed } from '../assets/registrationTransaction'
+import { registrationInMemory } from '../assets/transfer'
 import { agentSettings, getGame } from '../config'
 import { createMakeStore } from './store'
 import type { MakerQuery, MakerResult } from './todoWorker'
@@ -77,6 +79,7 @@ export function createTodoReader(agents: AgentOrchestrator, read = collect) {
 
   async function makerEntries(gameId: string, retry = true): Promise<MakeEntry[] | undefined> {
     const { query, key } = await snapshot(gameId)
+    if (registrationInMemory(query.path)) return undefined
     if (key === null) return readMaker(query)
     const previous = cache.get(gameId)
     if (previous?.key === key) return previous.items
@@ -92,8 +95,8 @@ export function createTodoReader(agents: AgentOrchestrator, read = collect) {
         if (retry) return makerEntries(gameId, false)
         throw new Error('할 일을 읽는 동안 게임이 변경되었습니다.')
       }
-      // A running step may time out without writing another file.
-      if (!make || make.some(({ item }) => item?.group === 'running')) forget()
+      // A running step may time out, and another app's registration may end with it, without writing another file.
+      if (!make || make.some(({ item }) => item?.group === 'running') || registrationClaimed(query.path)) forget()
       return make
     }).catch((error: unknown) => {
       forget()
