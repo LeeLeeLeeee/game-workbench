@@ -7,7 +7,7 @@ import { MotionThumb, type CharacterArt } from './characterArt'
 import { demoOf, type Demo, type Ease } from './jumpDemo'
 import { around, boxAround, dropBelow, floorRuns, placeAll, type Placed, type Rect } from './jumpLayout'
 import { JUMP_COLORS, TEXT_HEIGHT, drawJump, drawJumpRoom, drawText, textWidth, type JumpPath, type JumpView } from './jumpPicture'
-import { JUMP_STARTS, beforeLanding, changeJump, fitting, isStart, jumpPath, landingPath, latePath, msFromHeight, topOf } from './jumpValues'
+import { JUMP_STARTS, beforeLanding, changeJump, fitting, isStart, jumpPath, landingPath, latePath, msFromHeight, pullPath, topOf } from './jumpValues'
 import { StageNumber, arrowKeys } from './pointer'
 import { runningWay, type Running } from './running'
 import { drawBody, pictureOf, type Backdrop, type InHand, type Picture, type PictureClock, type StatePictures } from './stagePicture'
@@ -298,10 +298,8 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     if (kind === 'late') { const way = lateWay.current; pull(event, (current, dx) => set('lateMs', rule.lateMs + way * dx / zoom / speed * 1000)(current)) }
     if (kind === 'low') pull(event, (current, _dx, dy) => set('lowCells', Math.min(rule.cells, Math.min(rule.lowCells, rule.cells) - dy / zoom / tile))(current))
     if (kind !== 'early') return
-    const landing = prediction.current?.path
-    if (!landing) return
-    const y = landing[beforeLanding(landing, rule.earlyMs)][1]
-    pull(event, (current, _dx, dy) => set('earlyMs', msFromHeight(landing, y + dy / zoom))(current))
+    const path = pullPath(curves.full, prediction.current?.path), y = path[beforeLanding(path, rule.earlyMs)][1]
+    pull(event, (current, _dx, dy) => set('earlyMs', msFromHeight(path, y + dy / zoom))(current))
   }
   const nudge = (kind: Ease, dx: number, dy: number): void => {
     if (kind === 'late') commit(set('lateMs', rule.lateMs + (lateWay.current * dx || -dy) * JUMP_LIMITS.lateMs.step))

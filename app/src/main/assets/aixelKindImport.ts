@@ -425,7 +425,9 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     installedDoor.libraryId === source.libraryId && installedDoor.exportVersion === source.exportVersion)
   const itemUpdate = kind === 'item' && previous && source.exportVersion > previous.version
   const sameIcon = itemUpdate && samePixels(image.gamePicture, image.nextPicture)
-  const sameItem = sameIcon && metadata.game === bundleMetaHash && animation?.row.game === animation?.row.bundle &&
+  // The checks compare the picture with this palette, so a new one changes the item too.
+  const paletteHash = (value: unknown) => isRecord(value) ? jsonHash({ ...value, file: null }) : null
+  const sameItem = sameIcon && paletteHash(current?.palette) === paletteHash(bundle.palette) && metadata.game === bundleMetaHash && animation?.row.game === animation?.row.bundle &&
     gameTarget === bundleTarget && (!bundle.madeFor || !!bundleTarget) &&
     (poses?.row.game === poses?.row.bundle || (poses && samePixels(poses.gamePicture, poses.nextPicture)))
   const plan = {

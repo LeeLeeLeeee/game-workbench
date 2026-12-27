@@ -89,6 +89,7 @@ export function CutSounds({ gameId, cuts, art, note, skill, onReplay, onSay, onP
           return
         }
         const cut = Number(slot.closest<HTMLElement>('[data-cut]')?.dataset.cut)
+        if (slot.dataset.slot === undefined && placed.filter((entry) => entry.cut === cut).length > 1) return onSay('바꿀 소리 위에 놓으세요')
         const target = slot.dataset.slot === undefined ? at(cut) : placed[Number(slot.dataset.slot)]
         put(cut, id, target, from)
       }

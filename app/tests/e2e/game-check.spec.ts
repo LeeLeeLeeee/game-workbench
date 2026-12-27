@@ -78,7 +78,7 @@ test('the height line lies on the head of a character exactly that tall, and the
 
 test('a card opens where it is put right and the way back leads here', async () => {
   await expect(check().locator('.gc-card')).toHaveCount(2)
-  await expect(card('palette:bat')).toContainText('팔레트에 없는 색이 1가지 있습니다.')
+  await expect(card('palette:bat')).toContainText('게임 팔레트에 없는 색 1가지')
   await card('palette:bat').locator('.gc-open').click()
   await expect(page.getByRole('region', { name: '자동 검사' })).toContainText('팔레트')
   await page.getByRole('button', { name: '캐릭터 무대', exact: true }).click()

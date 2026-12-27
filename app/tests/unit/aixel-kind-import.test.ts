@@ -420,6 +420,8 @@ it('labels an identical item update only while the game picture and item values 
   publish('item', 2, { ...outputs, 'item.png': image(16, 16, 45) })
   expect(preview().itemPictureChanged).toBe(true)
   expect(preview().detail).not.toContain('같음')
+  publish('item', 2, { ...outputs, 'asset.json': data({ version: 1, kind: 'item', palette: { ...palette, colors: ['#123456', '#000000'] } }) })
+  expect(preview().detail).not.toContain('같음')
   publish('item', 2, { ...outputs, 'item.json': data({ size: 16, grip: [3, 4] }) })
   expect(preview().itemPictureChanged).toBeUndefined()
   expect(preview().detail).not.toContain('같음')

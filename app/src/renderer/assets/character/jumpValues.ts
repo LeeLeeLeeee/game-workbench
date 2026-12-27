@@ -75,6 +75,10 @@ export const topOf = (path: JumpPath): number => path.reduce((best, [, y], index
 /** The point of a jump this long before it lands, on its way down. */
 export const beforeLanding = (path: JumpPath, ms: number): number => Math.max(topOf(path), path.length - 1 - ms)
 
+/** The longer way down: a high ledge ends the jump too soon to pull every time on it. */
+export const pullPath = (flat: JumpPath, landing: JumpPath | null | undefined): JumpPath =>
+  landing && landing.length - topOf(landing) > flat.length - topOf(flat) ? landing : flat
+
 /** The other way round: how long before landing the jump comes down past this height. */
 export function msFromHeight(path: JumpPath, y: number): number {
   const top = topOf(path), at = path.findIndex((point, index) => index >= top && point[1] >= y)
