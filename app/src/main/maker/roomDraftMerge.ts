@@ -287,8 +287,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   const oldExits = new Map(base.exits.map((exit) => [exit.id, exit]))
   const draftExits = new Map(placement.exits.map((exit) => [exit.id, exit]))
   const exits = new Map(current.exits.map((exit) => [exit.id, exit]))
-  const describeArrival = ({ prop, state, sound, effect, hide }: RoomArrival) =>
-    [prop !== undefined && `소품 ${prop}`, state && `${PROP_STATE_NAMES[state]} 그림`, sound && `소리 ${sound}`, effect && `이펙트 ${effect}`, hide && '주인공 사라짐']
+  const describeArrival = ({ prop, state, sound, effect, hide, hideMs }: RoomArrival) =>
+    [prop !== undefined && `소품 ${prop}`, state && `${PROP_STATE_NAMES[state]} 그림`, sound && `소리 ${sound}`, effect && `이펙트 ${effect}`, hide && (hideMs ? `주인공 사라짐 ${hideMs / 1000}초` : '주인공 사라짐')]
       .filter(Boolean).join(' · ')
   /** Points an arrival at the order its prop got here. */
   const arriving = <T extends RoomArrival>(arrival: T): T =>

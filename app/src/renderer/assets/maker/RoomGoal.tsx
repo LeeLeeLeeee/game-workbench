@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { MAX_GOAL_COUNT, type RoomGoal, type RoomArrival } from '../../../shared/maker/map'
+import { DEFAULT_HIDE_MS, MAX_GOAL_COUNT, type RoomGoal, type RoomArrival } from '../../../shared/maker/map'
 import { PROP_STATE_NAMES } from '../../../shared/maker/prop'
 import type { RoomPlacement, RoomSnapshot } from '../../../shared/maker/room'
 import type { RoomPropLayer } from '../../../shared/maker/propLayers'
@@ -7,7 +7,7 @@ import { areaCorners, canGather, goalItemCount, goalProblems, goalPropIndex } fr
 import type { SoundEntry } from '../../../shared/sounds'
 import { Button, Icon } from '../../ui'
 import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
-import { EffectClock } from '../effects/effectClock'
+import { EffectClock, useClockTime } from '../effects/effectClock'
 import { useSoundAudio, type SoundAudio } from '../sound/useSoundAudio'
 import { RoomPicks } from './RoomPicks'
 import { StageValue } from './RoomStageParts'
@@ -122,6 +122,35 @@ const soundPicks = (show: RoomGoalShow, picked: string | undefined, none: string
 export const effectPicks = (room: RoomSnapshot) => [{ value: '', label: '없음' },
   ...Object.entries(room.effects ?? {}).map(([id, entry]) => ({ value: id, label: entry.displayName ?? id, image: entry.image }))]
 
+/** Use the same instant as RoomLayeredProp, even on a slow frame. */
+export function ArrivalHero({ clock, duration = DEFAULT_HIDE_MS, left, top, dx, dy, children }: {
+  clock: EffectClock; duration?: number; left: number; top: number; dx: number; dy: number; children: ReactNode
+}) {
+  const remaining = Math.max(0, 1 - useClockTime(clock) / duration)
+  return <span className="room-arrive-hero" style={{ left, top, visibility: remaining ? 'visible' : 'hidden',
+    transform: `translate(${dx * remaining}px, ${dy * remaining}px) scale(${0.01 + 0.99 * remaining})` }}>{children}</span>
+}
+
+function HideTime({ durations, value = DEFAULT_HIDE_MS, disabled, onChange }: {
+  durations: number[]; value?: number; disabled: boolean; onChange: (value?: number) => void
+}) {
+  let end = 0
+  const times = new Map([[DEFAULT_HIDE_MS, ''], [value, '']])
+  durations.forEach((ms, i) => {
+    end += ms
+    times.set(end, i === durations.length - 1 ? ' · 동작 끝' : ` · ${i + 2}컷 시작`)
+  })
+  return <label className="room-goal-line">사라지는 시간
+    <select aria-label="사라지는 시간" value={value} disabled={disabled} onChange={event => {
+      const ms = Number(event.target.value)
+      onChange(ms === DEFAULT_HIDE_MS ? undefined : ms)
+    }}>
+      {[...times].sort(([a], [b]) => a - b).map(([ms, edge]) =>
+        <option key={ms} value={ms}>{`${ms / 1000}초${edge}${ms === DEFAULT_HIDE_MS ? ' · 기본' : ''}`}</option>)}
+    </select>
+  </label>
+}
+
 export function ArrivalFields({ map, room, value, disabled, show, onChange, onRemove, status, end }: {
   map: RoomPlacement; room: RoomSnapshot; value: RoomArrival; disabled: boolean; show: RoomGoalShow
   onChange: (patch: Partial<RoomArrival>) => void; onRemove?: () => void; status?: string; end: boolean
@@ -141,7 +170,7 @@ export function ArrivalFields({ map, room, value, disabled, show, onChange, onRe
   const motion = state ? undefined : room.props[map.props[goalPropIndex(map.props, prop)]?.name]?.goalMotion
   const effects = room.effects ?? {}
   const cycle = effect ? effects[effect]?.layers?.[0]?.effect?.cycle : 0
-  const duration = Math.max(state || hide ? 450 : 0, cycle ?? 0)
+  const duration = Math.max(state ? 450 : 0, hide ? (value.hideMs ?? DEFAULT_HIDE_MS) + 200 : 0, cycle ?? 0)
   const missing = prop !== undefined && !chosen ? '없는 소품이나 그림' : effect && !cycle ? '없는 이펙트' : ''
   const active = motion || sound || duration
   return <>
@@ -150,7 +179,7 @@ export function ArrivalFields({ map, room, value, disabled, show, onChange, onRe
       <RoomPicks label="움직일 소품" value={chosen?.value ?? (prop === undefined ? '' : '?')} disabled={disabled}
         picks={[{ value: '', label: '없음' }, ...looks]} onPick={(id) => {
           const look = looks.find(entry => entry.value === id)
-          onChange({ prop: look?.prop, state: look?.state })
+          onChange({ prop: look?.prop, state: look?.state, hideMs: look === chosen ? value.hideMs : undefined })
         }} />
       {chosen && <p>{chosen.label}</p>}
     </div>
@@ -158,7 +187,7 @@ export function ArrivalFields({ map, room, value, disabled, show, onChange, onRe
       <h3>도착 이펙트</h3>
       <RoomPicks label="도착 이펙트" value={effect ?? ''} disabled={disabled} onPick={(id) => onChange({ effect: id || undefined })}
         picks={effectPicks(room)} />
-      <label><input type="checkbox" checked={!!hide} disabled={disabled} onChange={event => onChange({ hide: event.target.checked || undefined })} />
+      <label><input type="checkbox" checked={!!hide} disabled={disabled} onChange={event => onChange({ hide: event.target.checked || undefined, hideMs: undefined })} />
         {prop === undefined ? '주인공 사라지기' : '소품 안으로 사라지기'}</label>
     </div>
     <div className="room-goal-part">
@@ -167,6 +196,7 @@ export function ArrivalFields({ map, room, value, disabled, show, onChange, onRe
         picks={soundPicks(show, sound, '없음')} />
     </div>
     <div className="room-goal-part room-goal-end">
+      {hide && motion && <HideTime durations={motion.durations} value={value.hideMs} disabled={disabled} onChange={hideMs => onChange({ hideMs })} />}
       {status || missing ? <ul role="status"><li>{status || missing}</li></ul>
         : <p role="status">{active ? '연출이 끝나면' : '도착하면 바로'} {end ? '게임 종료 화면' : '다음 방으로 이동'}</p>}
       <span className="room-goal-line">

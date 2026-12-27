@@ -30,7 +30,8 @@
 .room-arrive-exit { padding: 6px; }
 .room-arrive-exit summary { cursor: pointer; }
 .room-arrive-exit .room-goal-part { margin-top: 8px; border: 0; padding: 0; }
-.room-arrive-hero { position: absolute; pointer-events: none; animation: room-enter 250ms linear forwards; }
-@keyframes room-enter { to { transform: scale(0); } }
+.room-goal-end:has(select) button { padding-inline: 7px; }
+.room-goal-line select { max-width: 100%; color: var(--white); background: var(--graphite); border: 1px solid var(--iron); border-radius: 4px; font: inherit; padding: 3px; }
+.room-arrive-hero { position: absolute; pointer-events: none; }
 .room-arrive-effect { pointer-events: none; animation: room-burst steps(1) forwards; }
 @keyframes room-burst { to { visibility: hidden; } }

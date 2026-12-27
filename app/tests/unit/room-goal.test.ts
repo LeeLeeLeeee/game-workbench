@@ -41,6 +41,12 @@ it('only offers to open a prop if it gives access to the goal', () => {
 
 describe('what map.json may hold', () => {
   it.each<[string, unknown, boolean]>([
+    ['motion boundary', { ...goal, prop: 0, hide: true, hideMs: 200 }, true],
+    ['without hiding', { ...goal, prop: 0, hideMs: 200 }, false],
+    ['without a prop', { ...goal, hide: true, hideMs: 200 }, false],
+    ['state picture', { ...goal, prop: 0, state: 'open', hide: true, hideMs: 200 }, false],
+    ['zero duration', { ...goal, prop: 0, hide: true, hideMs: 0 }, false],
+    ['fractional ms', { ...goal, prop: 0, hide: true, hideMs: 1.5 }, false],
     ['reach only', { ...goal, item: null, count: 0, prop: 0, state: 'flipped', hide: true, effect: 'star' }, true],
     ['no item but a count', { ...goal, item: null }, false],
     ['nothing to collect but a sound', { ...goal, item: null, count: 0, collectedSound: { sound: 'ok', volume: 80 } }, false],
@@ -250,6 +256,18 @@ describe('arriving at a door', () => {
     expect(goals.conflicts).toMatchObject([{ saved: expect.stringMatching(/^모을 것 없음.*주인공 사라짐$/), mine: expect.stringMatching(/^모을 것 없음.*이펙트 burst$/) }])
     const doors = mergeRoomDraft(base, { ...base, exits: door({ arrival: { hide: true } }) }, { ...base, exits: door({ markerEffect: 'burst' }) }, [], () => undefined)
     expect(doors.conflicts).toMatchObject([{ saved: expect.stringContaining('도착 연출 주인공 사라짐'), mine: expect.stringContaining('바닥 이펙트 burst') }])
+  })
+
+  it('writes only a custom time for hiding inside an animated prop', () => {
+    const timed = { ...goal, prop: 0, hide: true, hideMs: 200 } as const
+    expect(withRoomGoal(room(), timed).goal).toEqual(timed)
+    expect(withRoomGoal(room(), { ...timed, hideMs: 250 }).goal).not.toHaveProperty('hideMs')
+  })
+
+  it.each(['side', 'quarter', 'top-down'] as const)('recognizes outward edges in %s', view => {
+    const exits = [[0, 9], [19, 9], [10, 0], [10, 11], [18, 9]].flatMap((cell, i) =>
+      door({ id: 'door' + i, cell, end: undefined, link: { room: 'next', exit: 'in' } }))
+    expect(unmarkedExits(room({ view, exits }), pictures)).toEqual(view === 'side' ? [2, 3, 4] : [4])
   })
 
   it('asks for a sign only at a way out nobody can see', () => {

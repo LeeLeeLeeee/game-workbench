@@ -109,7 +109,9 @@ def valid_arrival(arrival):
             and ("prop" not in arrival or type(arrival["prop"]) is int and arrival["prop"] >= 0)
             and ("state" not in arrival or "prop" in arrival and arrival["state"] in PROP_STATES)
             and all(key not in arrival or play_id(arrival[key]) for key in ("sound", "effect"))
-            and ("hide" not in arrival or arrival["hide"] is True))
+            and ("hide" not in arrival or arrival["hide"] is True)
+            and ("hideMs" not in arrival or arrival.get("hide") is True and "prop" in arrival and "state" not in arrival
+                 and type(arrival["hideMs"]) is int and arrival["hideMs"] > 0))
 
 
 def valid_goal(goal, cols, rows):

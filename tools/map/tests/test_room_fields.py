@@ -71,6 +71,10 @@ def test_room_sounds_are_read_as_the_app_does(map_dir, value, ok):
     assert map_geometry.valid_layout(SETTINGS, {**output, "goal": reach}, ids)
     for wrong in ({"count": 1}, {"collectedSound": value}, {"state": "gone"}, {"effect": "../x"}, {"hide": False}):
         assert not map_geometry.valid_layout(SETTINGS, {**output, "goal": {**reach, **wrong}}, ids)
+    timed = {"prop": 4, "hide": True, "hideMs": 200}
+    assert map_geometry.valid_arrival(timed)
+    for invalid in ({"hideMs": 0}, {"hideMs": 2.5}, {"hideMs": True}, {"state": "open"}):
+        assert not map_geometry.valid_arrival({**timed, **invalid})
     door = {"id": "west", "cell": [0, 5], "end": True, "markerEffect": "burst", "arrival": {"prop": 4, "state": "open", "sound": "tick"}}
     assert map_geometry.valid_layout(SETTINGS, {**output, "exits": [door]}, ids)
     assert not map_geometry.valid_layout(SETTINGS, {**output, "exits": [{**door, "arrival": {"state": "open"}}]}, ids)

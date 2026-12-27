@@ -71,7 +71,10 @@ const shot = (file: string) => page.screenshot({ path: test.info().outputPath(fi
 function arrivalAssets(): void {
   asset('box', {
     'box.png': picture(16, 20, [[180, 140, 60]]),
-    'prop.json': JSON.stringify({ footprint: [1, 1], tileSize: 16, anchor: [8, 20], states: { flipped: { file: 'states/flipped.png' } } }),
+    'box.animation.png': picture(16, 20, [...CUTS, CUTS[0]]),
+    'prop.json': JSON.stringify({ footprint: [1, 1], tileSize: 16, anchor: [8, 20],
+      animation: { sheet: 'box.animation.png', frameCount: 4, durations: [100, 100, 100, 100], loop: false },
+      states: { flipped: { file: 'states/flipped.png' } } }),
     'asset.json': JSON.stringify({ version: 1, kind: 'prop', displayName: '도시락', motions: { box: { frameWidth: 16, frameHeight: 20, frameCount: 1 } } })
   })
   const box = join(game, 'assets/characters/box/states')
@@ -86,7 +89,7 @@ function arrivalAssets(): void {
   expect(bakeEffect(game, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
 }
 
-async function setup(arrival?: CameraView, blocked = false) {
+async function setup(arrival?: CameraView, variant?: 'blocked' | 'edge') {
   const view = arrival ?? 'side'
   root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
   game = join(root, 'game')
@@ -109,8 +112,8 @@ async function setup(arrival?: CameraView, blocked = false) {
   if (arrival) arrivalAssets()
   const { revision, placement } = openRoom(game, name)
   const result = saveRoom(game, name, randomUUID(), revision, arrival ? writeMapOutput({
-    ...placement, exits: [{ id: 'out', cell: [22, 11], end: true }], props: [{ name: 'box', x: 18, y: 11, order: 2 }],
-    ...(blocked && { goal: { item: null, count: 0, prop: 2, state: 'flipped', area: [18, 11, 1, 1] as [number, number, number, number] } }),
+    ...placement, exits: [{ id: 'out', cell: [variant === 'edge' ? 0 : 22, 11], end: true }], props: [{ name: 'box', x: 18, y: 11, order: 2 }],
+    ...(variant === 'blocked' && { goal: { item: null, count: 0, prop: 2, state: 'flipped', area: [18, 11, 1, 1] as [number, number, number, number] } }),
     actors: [{ asset: '@hero', tag: 'player', at: roomCellFoot(placement, [10, 11]), order: 1, scale: 1 }]
   }, { box: [1, 1] }) : { ...placement, nextOrder: 20,
     items: [3, 5, 7, 9, 11].map((x, order) => ({ asset: 'gear', at: [x * 16 + 8, 12 * 16], order })),
@@ -277,10 +280,40 @@ for (const view of ['side', 'top-down', 'quarter'] as const) test(view + ' · �
   await expect.poll(starts).toBeGreaterThan(heard)
   await expect(button('성공 연출 미리 보기')).toBeVisible()
   await expect(room().locator('.room-arrive-hero')).toHaveCount(0)
+  if (view !== 'quarter') return
+  await button(/도시락.*동작/).click()
+  const timing = goalDock().getByRole('combobox', { name: '사라지는 시간' })
+  await expect(timing).toHaveValue('250')
+  await timing.selectOption({ label: '0.2초 · 3컷 시작' })
+  await expect.poll(() => saved().goal?.hideMs).toBe(200)
+  await shot('timing-goal.png')
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'))
+  await button('성공 연출 미리 보기').evaluate(el => (el as HTMLElement).click())
+  const hero = room().locator('.room-arrive-hero')
+  const color = () => room().locator('canvas.room-layered-prop').first().evaluate((el: HTMLCanvasElement) =>
+    Array.from(el.getContext('2d')!.getImageData(1, 1, 1, 1).data).slice(0, 3))
+  await page.clock.runFor(176)
+  expect(await color()).toEqual(CUTS[1])
+  await expect(hero).toHaveCSS('visibility', 'visible')
+  await page.clock.runFor(48)
+  expect(await color()).toEqual(CUTS[2])
+  await expect(hero).toHaveCSS('visibility', 'hidden')
+  await page.clock.resume()
+  await expect(button('성공 연출 미리 보기')).toBeVisible()
+  await button(/도시락.*그림/).click()
+  await expect(timing).toHaveCount(0)
+  await expect.poll(() => saved().goal?.hideMs).toBeUndefined()
+})
+
+test('옆모습의 맨 왼쪽 칸은 출입구 표시를 권하지 않는다', async () => {
+  await setup('side', 'edge')
+  await expect(room().getByText('출입구 표시 없음', { exact: true })).toHaveCount(0)
+  await shot('timing-edge.png')
 })
 
 test('도착지를 막은 소품은 통행 확인에서 직접 열 수 있다', async () => {
-  await setup('quarter', true)
+  await setup('quarter', 'blocked')
   const warning = room().getByText('막힌 도착지', { exact: true })
   await expect(warning).toBeVisible()
   expect(saved().pass[11][18]).toBe('#')
@@ -310,6 +343,16 @@ test('게임이 끝나는 출입구에도 도착 연출을 붙였다가 뺀다',
   await dock.getByRole('button', { name: '성공 연출 미리 보기' }).click()
   await expect(room().locator('.room-arrive-hero')).toHaveCount(1)
   await shot('exit-arrive.png')
+  await dock.getByRole('button', { name: /도시락.*동작/ }).click()
+  const timing = dock.getByRole('combobox', { name: '사라지는 시간' })
+  await expect(timing).toHaveValue('250')
+  await expect.poll(() => saved().exits[0]?.arrival).toEqual({ prop: 2, hide: true })
+  await timing.selectOption({ label: '0.2초 · 3컷 시작' })
+  await expect.poll(() => saved().exits[0]?.arrival).toEqual({ prop: 2, hide: true, hideMs: 200 })
+  await shot('timing-exit.png')
+  await timing.selectOption('250')
+  await expect.poll(() => saved().exits[0]?.arrival).toEqual({ prop: 2, hide: true })
+  await dock.getByRole('group', { name: '움직일 소품' }).getByRole('button', { name: '없음' }).click()
   await hide.uncheck()
   await floor.getByRole('button', { name: '없음' }).click()
   await expect.poll(() => saved().exits[0]).toEqual({ id: 'out', cell: [22, 11], end: true })

@@ -185,6 +185,20 @@ func _run() -> void:
 	paused = false
 	await _gather(plain, ["gear2", "gear3", "clock"])
 	result.plain.append_array([_line(plain), plain.ending.won])
+	var timed := await _open("timed")
+	await _to(timed, "inside")
+	result.timing = []
+	while timed.ending.showing:
+		var frame := [_cut(timed), timed.player.visible]
+		if result.timing.is_empty() or result.timing.back() != frame:
+			result.timing.append(frame)
+		await process_frame
+	var long_hide := await _open("long_hide")
+	await _to(long_hide, "inside")
+	await create_timer(0.46).timeout
+	result.long_hide = [long_hide.player.visible and long_hide.ending.showing]
+	await create_timer(0.22).timeout
+	result.long_hide.append(long_hide.player.visible)
 	var arrive := await _open("arrive")
 	var before := _clock(arrive).texture
 	await _to(arrive, "inside")

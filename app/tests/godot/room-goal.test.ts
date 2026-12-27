@@ -40,6 +40,8 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
     }
     prop('clock', { states: { open: { file: 'states/open.png' } }, animation: animation('clock', false, [100, 200, 300]) })
     png('assets/clock/clock.animation.png', 60, 30)
+    prop('lunch', { animation: animation('lunch', false, [100, 100, 100, 100]) })
+    png('assets/lunch/lunch.animation.png', 80, 30)
     png('assets/clock/states/open.png', 20, 30)
     png('assets/effects/burst/layers/star.png', 32, 16)
     const layer = newEffectLayer('star', { style: 'sheet', sheet: { file: 'layers/star.png', frameWidth: 16, frameHeight: 16,
@@ -83,6 +85,9 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
     const goal = { item: 'gear', count: 1, area }
     const arrival = { prop: 7, state: 'open', hide: true, sound: 'tick', effect: 'burst' }
     const rooms: Record<string, object> = {
+      timed: { ...base, props: [{ name: 'lunch', x: 23, y: 3, order: 7 }],
+        goal: { item: null, count: 0, area, prop: 7, hide: true, hideMs: 200 } },
+      long_hide: { ...base, goal: { item: null, count: 0, area, prop: 7, hide: true, hideMs: 600 } },
       arrive: { ...base, goal: { item: null, count: 0, area, ...arrival } },
       depart: { ...base, exits: [{ id: 'out', cell: [20, 3], link: { room: 'next', exit: 'gate' }, markerEffect: 'burst', arrival }] },
       next: { ...base, actors: [], exits: [{ id: 'gate', cell: [4, 3] }] },
@@ -95,7 +100,8 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
       neither: { ...base, items: gears, goal },
       missing: { ...base, items: gears, goal: { ...goal, prop: 99, sound: 'gone' } },
       ...Object.fromEntries(['repeats', 'layers'].map((name) => [name, { ...base, props: [{ name, x: 23, y: 3, order: 7 }], items: gears, goal: { ...goal, prop: 7 } }])),
-      plain: { ...base, items: [...gears, gear('gear3', 102)] }
+      // The next animation cut would replace the transparent test icon during the pickup check.
+      plain: { ...base, items: [gear('gear1', 100, { still: true }), gears[1], gear('gear3', 102)] }
     }
     for (const [id, data] of Object.entries(rooms)) {
       write(`generated/rooms/${id}/published.tscn`, ['[gd_scene load_steps=2 format=3]', '', `[ext_resource type="Script" path="res://${installedRoomRuntime}/room_preview.gd" id="1"]`,
@@ -114,6 +120,8 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
 
 it.each(['side', 'top-down', 'quarter'] as const)('ends a %s room once enough is gathered and the hero stands there', (view) => {
   const result = play(view)
+  expect(result.timing).toEqual([[0, true], [1, true], [2, false], [3, false]])
+  expect(result.long_hide).toEqual([true, false])
   if (view === 'quarter') expect(result).toMatchObject({ closed: '주운 것 0/3', margin: '주운 것 0/3' })
   expect(result.near).toBe(view === 'quarter' ? '주운 것 1/3' : '주운 것 0/3')
   expect(result).toMatchObject({ arrival: [[], true, true, true, true, false, true, false, true], marker: [true, true, true], depart: [true, true, true, false, true] })

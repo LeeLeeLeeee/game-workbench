@@ -180,7 +180,8 @@ export const canTalk = (tag: string): boolean => !['player', 'enemy', 'boss', 's
 export const roomActorNames = ({ actors = [] }: Partial<Pick<MapV2, 'actors'>>): Set<string> =>
   new Set(actors.flatMap(({ asset, spawn, talk }) => [asset, ...spawn?.list ?? [], ...talk?.face ? [talk.face] : []]))
 /** A placed prop plays its motion or shows a state picture. No interaction, loot or switch. */
-export interface RoomArrival { prop?: number; state?: PropState; sound?: string; effect?: string; hide?: true }
+export interface RoomArrival { prop?: number; state?: PropState; sound?: string; effect?: string; hide?: true; hideMs?: number }
+export const DEFAULT_HIDE_MS = 250
 /**
  * Reach `area` with `count` items, or just reach it when `item` is null and `count` is zero. `area`: [x, y, width, height] in cells.
  * `prop`: the placed prop that moves then, by its order (its index when it has none), as an exit's `switch`. `sound`: heard then.
@@ -461,7 +462,8 @@ function validArrival(v: Record<string, unknown>): boolean {
     (v.state === undefined || (v.prop !== undefined && PROP_STATES.some(state => state === v.state))) &&
     (v.sound === undefined || (typeof v.sound === 'string' && PLAY_ID.test(v.sound))) &&
     (v.effect === undefined || (typeof v.effect === 'string' && PLAY_ID.test(v.effect))) &&
-    (v.hide === undefined || v.hide === true)
+    (v.hide === undefined || v.hide === true) &&
+    (v.hideMs === undefined || (v.hide === true && v.prop !== undefined && v.state === undefined && integer(v.hideMs) && v.hideMs > 0))
 }
 
 export function isRoomGoal(v: unknown, [cols, rows]: Point): v is RoomGoal {

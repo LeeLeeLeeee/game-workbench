@@ -57,7 +57,7 @@ import { blockedExits, blockedGoal, passLabels, roomReach, sideFooting } from '.
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
-import { ArrivalFields, effectPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
+import { ArrivalFields, ArrivalHero, effectPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
 import { RoomSun } from './RoomSun'
 import { joinSpawn } from './spawnEdit'
 import { putInto } from './propChangeEdit'
@@ -1810,7 +1810,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setNotice(`「${placementName(initial, latest.current, hit)}」에는 재생할 동작이 없습니다 · 바뀐 그림이나 동작이 있는 소품을 골라 주세요`)
       return
     }
-    changeGoal({ prop: prop.order ?? hit.index, state: source.goalMotion ? undefined : source.states?.[0] })
+    const order = prop.order ?? hit.index
+    changeGoal({ prop: order, state: source.goalMotion ? undefined : source.states?.[0],
+      hideMs: source.goalMotion && goal?.prop === order ? goal.hideMs : undefined })
   }
   function selectItem(next: RoomItem) {
     chooseTool('place')
@@ -2356,10 +2358,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (kind !== 'actor' || map.actors[index]?.tag !== 'player') return null
         const from = spot ?? center
         const [left, top] = shift(center[0], center[1])
-        return <span key={index} className="room-arrive-hero" style={{ left: left * zoom, top: top * zoom,
-          transform: 'translate(' + (from[0] - center[0]) * zoom + 'px,' + (from[1] - center[1]) * zoom + 'px)' }}>
+        return <ArrivalHero key={index} clock={goalShow.clock} duration={arrival.hideMs} left={left * zoom} top={top * zoom}
+          dx={(from[0] - center[0]) * zoom} dy={(from[1] - center[1]) * zoom}>
           <RoomBitmap image={spriteImages[i]} zoom={zoom} at={[-width / 2, -height]} size={[width, height]} />
-        </span>
+        </ArrivalHero>
       })}
       {burst && burst.layers && center && <span className="room-arrive-effect" style={{ animationDuration: (burst.layers[0]?.effect?.cycle ?? 0) + 'ms' }}>
         <RoomLayeredProp layers={burst.layers} fallback={burst.image} sourceWidth={burst.image.width} sourceHeight={burst.image.height}

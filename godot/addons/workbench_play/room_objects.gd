@@ -98,6 +98,7 @@ class UpMark extends Node2D:
 ## Shows a picture's cuts one after another: an item's from when it is laid out, a prop's when the goal is reached (room_end.gd).
 ## Without loop the last cut stays.
 class ItemAnimation extends Node:
+	signal cut_ended(index: int)
 	var sprite: Sprite2D
 	var cuts: Array[Texture2D] = []
 	var durations: Array = []
@@ -108,6 +109,7 @@ class ItemAnimation extends Node:
 	func _process(delta: float) -> void:
 		_ms += delta * 1000.0
 		while _ms >= float(durations[_cut]):
+			cut_ended.emit(_cut)
 			if not loop and _cut == cuts.size() - 1:
 				set_process(false)
 				return

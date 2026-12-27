@@ -252,7 +252,10 @@ export function unmarkedExits(map: RoomPlacement, { props, effects }: Pick<RoomS
   })
   return map.exits.flatMap((exit, i) => {
     if (!endsGame(exit) && !exitLinks(exit).length) return [] // Nobody leaves by it yet.
-    const [x, y] = exit.cell, wall = (dx: number, dy: number) => !!map.walls[y + dy]?.[x + dx]
+    const [x, y] = exit.cell
+    // Match room_links.gd _inside: side rooms enter horizontally, overhead rooms from any edge.
+    if (x === 0 || x === map.size[0] - 1 || (map.view !== 'side' && (y === 0 || y === map.size[1] - 1))) return []
+    const wall = (dx: number, dy: number) => !!map.walls[y + dy]?.[x + dx]
     const picture = exit.openFrame || exit.frame
     return marked.has(exit.cell.join()) || (exit.markerEffect && effects?.[exit.markerEffect]) || (picture && props[picture]) ||
       (wall(-1, 0) && wall(1, 0)) || (wall(0, -1) && wall(0, 1)) ? [] : [i]

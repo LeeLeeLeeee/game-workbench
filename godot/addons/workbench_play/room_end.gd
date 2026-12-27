@@ -140,6 +140,21 @@ func leave(exit: Dictionary, follow := Callable()) -> void:
 	_continue = follow
 	_arrive(exit.arrival, Vector2i(exit.cell[0], exit.cell[1]))
 
+## A tween's callback can land one frame after the lid closes, even with the same duration.
+func _hide_at_cut(hero: Node2D, ms: int) -> bool:
+	if _motion == null:
+		return false
+	var end := 0
+	for index in _motion.durations.size():
+		end += int(_motion.durations[index])
+		if end != ms:
+			continue
+		_motion.cut_ended.connect(func(cut: int) -> void:
+			if cut == index:
+				hero.hide())
+		return true
+	return false
+
 func _arrive(spec: Dictionary, cell: Vector2i) -> void:
 	won = not _continue.is_valid()
 	showing = true
@@ -157,11 +172,14 @@ func _arrive(spec: Dictionary, cell: Vector2i) -> void:
 		at = prop.to_global(prop.get_rect().get_center())
 	if spec.get("hide", false):
 		var hero: Node2D = _host.player
+		var ms := int(spec.get("hideMs", 250))
+		var seconds := ms / 1000.0
 		var enter := create_tween().set_parallel()
-		enter.tween_property(hero, "global_position", at, 0.25)
-		enter.tween_property(hero, "scale", Vector2(0.01, 0.01), 0.25)
-		enter.chain().tween_callback(hero.hide)
-		_wait = 0.45
+		enter.tween_property(hero, "global_position", at, seconds)
+		enter.tween_property(hero, "scale", Vector2(0.01, 0.01), seconds)
+		if not _hide_at_cut(hero, ms):
+			enter.chain().tween_callback(hero.hide)
+		_wait = seconds + 0.2
 	if spec.has("effect"):
 		_effect = RoomEffects.once(room, spec.effect, at)
 		if _effect != null:
