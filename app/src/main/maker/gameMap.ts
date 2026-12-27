@@ -57,7 +57,7 @@ export function readGameMap(game: string, screen: Point): GameMap {
   const { assets } = registeredAssets(game)
   const titles = new Map(assets.map(({ name, title }) => [name, title]))
   titles.set(STANDIN_ENEMY, standinName(STANDIN_ENEMY))
-  const rooms = mapRooms(game).map(({ name, title, settings, inGame, layout, picture, problem }): GameMapRoom => {
+  const rooms = mapRooms(game, assets).map(({ name, title, settings, inGame, layout, picture, problem }): GameMapRoom => {
     const doorNames = layout ? roomExitNames(layout) : []
     return {
       name, title, inGame, size: settings ? mapCanvas(layout ?? settings) : UNKNOWN_SIZE, view: settings?.view ?? 'side',

@@ -3,7 +3,7 @@
 // decision, the game list's 확인 count is 할 일's, and the kind is not repeated in an asset's header.
 // No CLI process is started: the executable lookup fails or is never reached.
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -153,10 +153,11 @@ describe('background todo reads', () => {
     mkdirSync(library)
     m.config.setGameAixel('g', { aixelLibrary: library })
     maker('background_review', '01-design', 'needs_review', ago(3))
-    const current = m.ipc.todoOf('g').items.filter((item) => item.target.kind === 'make')
-    expect(current.some((item) => item.group === 'review')).toBe(true)
+    const { makeEntries } = await import('../../src/main/maker/agentTarget')
+    const current = makeEntries('g', game, m.ipc.runOf, new Date().toISOString(), false, m.ipc.queuedOf)
+    expect(current.some(({ item }) => item?.group === 'review')).toBe(true)
     const collect = vi.fn(async () => current)
-    const reader = createTodoReader(m.ipc, collect)
+    const { readTodo: reader } = createTodoReader(m.ipc, collect)
     const [first, second] = await Promise.all([reader('g'), reader('g')])
     expect(first).toEqual(second)
     expect(await reader('g')).toEqual(first)
@@ -171,12 +172,34 @@ describe('background todo reads', () => {
     expect(collect).toHaveBeenCalledTimes(3)
   })
 
+  it('shares verified maker decisions with the map and notices same-size external edits with restored mtime', async () => {
+    const { createTodoReader } = await import('../../src/main/maker/todoReader')
+    const { makeEntries } = await import('../../src/main/maker/agentTarget')
+    const char = 'cached_room'
+    maker(char, '01-design', 'needs_review', ago(3))
+    const file = join(game, 'art', 'make', char, '_display.json')
+    const rename = (name: string) => {
+      writeFileSync(file, JSON.stringify({ name }))
+      utimesSync(file, 100, 100)
+    }
+    rename('서쪽')
+    const collect = vi.fn(async () => makeEntries('g', game, m.ipc.runOf, new Date().toISOString(), false, m.ipc.queuedOf))
+    const { readTodo, readOverview } = createTodoReader(m.ipc, collect)
+    await Promise.all([readOverview('g'), readTodo('g')])
+    const title = async () => (await readOverview('g')).makes.find((row) => row.char === char)?.title
+    expect(await title()).toBe('서쪽')
+    expect(collect).toHaveBeenCalledTimes(1)
+    rename('동쪽')
+    expect(await title()).toBe('동쪽')
+    expect(collect).toHaveBeenCalledTimes(2)
+  })
+
   it('updates a queued target even when game files have not changed', async () => {
     const { createTodoReader } = await import('../../src/main/maker/todoReader')
     maker('agent_review', '01-design', 'needs_review', ago(3))
     const queuedOf = vi.fn<typeof m.ipc.queuedOf>(() => null)
     const collect = vi.fn(async () => [])
-    const reader = createTodoReader({ ...m.ipc, queuedOf }, collect)
+    const { readTodo: reader } = createTodoReader({ ...m.ipc, queuedOf }, collect)
     await reader('g')
     queuedOf.mockReturnValue({ game: 1, total: 2 })
     await reader('g')
@@ -187,7 +210,7 @@ describe('background todo reads', () => {
     const { createTodoReader } = await import('../../src/main/maker/todoReader')
     maker('worker_failure', '01-design', 'needs_review', ago(3))
     const failure = new Error(phase)
-    const reader = createTodoReader(m.ipc, () => {
+    const { readTodo: reader } = createTodoReader(m.ipc, () => {
       if (phase === 'start') throw failure
       return Promise.reject(failure)
     })
@@ -202,12 +225,13 @@ describe('background todo reads', () => {
 
   it('discards an answer if a file changed while the worker was reading', async () => {
     const { createTodoReader } = await import('../../src/main/maker/todoReader')
-    const current = m.ipc.todoOf('g').items.filter((item) => item.target.kind === 'make')
+    const { makeEntries } = await import('../../src/main/maker/agentTarget')
+    const current = makeEntries('g', game, m.ipc.runOf, new Date().toISOString(), false, m.ipc.queuedOf)
     const collect = vi.fn(async () => current).mockImplementationOnce(async () => {
       writeFileSync(join(game, 'changed.txt'), 'updated')
       return []
     })
-    const reader = createTodoReader(m.ipc, collect)
+    const { readTodo: reader } = createTodoReader(m.ipc, collect)
     const [first, second] = await Promise.all([reader('g'), reader('g')])
     expect(first.items).toHaveLength(current.length)
     expect(second).toEqual(first)

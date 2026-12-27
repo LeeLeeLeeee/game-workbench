@@ -16,6 +16,7 @@ import type { MigrationPlan } from '../../shared/migration'
 import { assertMakerWritable, migrationReservation } from '../aixel/migrationFiles'
 import { installedAixel, readManagedLock } from '../aixel/library'
 import { hasRoomRegistration, registrationPreview } from '../assets/transfer'
+import { withRegistrationJournals } from '../assets/registrationState'
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import { getGame } from '../config'
 import { resolveInside } from '../infra/pathGuard'
@@ -231,7 +232,8 @@ export function makeEntries(gameId: string, game: string, runOf: RunOf, now: str
   return withRegistrationDirectoryListing(game, entries => {
     const managed = installedDirs ?? new Set(installedAixel(game, entries).map(({ dir }) => resolve(game, dir).normalize('NFC')))
     const store = createMakeStore(game, undefined, entries)
-    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued, managed, plans) ?? [])
+    return withRegistrationJournals(game, () => store.listChars().flatMap((char) =>
+      makeEntry(gameId, game, store, char, runOf, now, auto, queued, managed, plans) ?? []))
   })
 }
 

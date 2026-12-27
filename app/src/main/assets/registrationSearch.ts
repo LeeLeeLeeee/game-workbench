@@ -1,6 +1,6 @@
 import { constants, lstatSync, realpathSync, type Stats } from 'node:fs'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { RegistrationSearchAction, RegistrationSearchResult } from '../../shared/contracts/maker'
 import { writeJsonAtomic } from '../infra/jsonStore'
@@ -85,6 +85,17 @@ function requiredProof(game: string, asset: string, expected: 'link' | 'reinstal
 export function searchedForReinstall(game: string, asset: string, record: RegistrationV2, configured: string) {
   const search = searches.get(keyOf(game, asset))
   return search?.result?.state === 'reinstall' && identity(record, configured) === identity(search.where.record, search.where.configured)
+}
+
+/** A finished search that still answers for a room of this game. Only this process knows it. */
+export function hasReinstallSearch(game: string) {
+  return [...searches.values()].some(({ where, result }) => {
+    if (result?.state !== 'reinstall') return false
+    try {
+      const asset = basename(where.maker), now = position(game, asset)
+      return searches.has(keyOf(game, asset)) && searchedForReinstall(game, asset, now.record, now.configured)
+    } catch { return false }
+  })
 }
 
 export function verifyReinstallationSearch(game: string, asset: string) {

@@ -1,4 +1,4 @@
-import type { TodoView } from '../../shared/todo'
+import type { createTodoReader } from '../maker/todoReader'
 import { dirname } from 'node:path'
 import { app } from 'electron'
 import { handle } from '../context'
@@ -6,7 +6,8 @@ import { cachedUsage } from './accounts'
 import type { AgentOrchestrator } from './orchestrator'
 import { sendToTeam, teamRoster } from './teamHandoff'
 
-export function registerAgentIpc(agents: AgentOrchestrator, readTodo: (gameId: string) => TodoView | Promise<TodoView> = agents.todoOf): void {
+export function registerAgentIpc(agents: AgentOrchestrator, reader?: ReturnType<typeof createTodoReader>): void {
+  const readTodo = reader?.readTodo ?? agents.todoOf
   const repo = dirname(app.getAppPath())
   handle('agentRunStart', (target, agent) => agents.start(target, agent))
   handle('agentRunEnqueue', (gameId, targets) => agents.enqueue(gameId, targets))
@@ -16,7 +17,7 @@ export function registerAgentIpc(agents: AgentOrchestrator, readTodo: (gameId: s
   handle('agentWaiting', (target) => agents.waiting(target))
   handle('todoList', readTodo)
   handle('attentionCount', async (gameId) => (await readTodo(gameId)).items.filter((item) => item.group === 'review').length)
-  handle('assetOverview', (gameId) => agents.assetOverviewOf(gameId))
+  handle('assetOverview', reader?.readOverview ?? ((gameId) => agents.assetOverviewOf(gameId)))
   handle('getTeamRoster', () => teamRoster(repo))
   handle('sendToTeam', (team, member, prompt) => sendToTeam(repo, team, member, prompt))
   handle('getAgentUsage', () => cachedUsage())
