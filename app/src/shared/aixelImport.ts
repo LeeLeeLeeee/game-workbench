@@ -2,7 +2,7 @@
 // Explained in docs/design/ai-asset-tool/import-contract.md.
 
 import type { AixelRolledBack } from './aixelScreen'
-import type { AssetRole, DirectionId } from './contracts/assets'
+import type { AssetRole, DirectionId, PortraitInfo } from './contracts/assets'
 import type { FrameBox } from './play/types'
 import type { EffectFile } from './playAssets'
 
@@ -375,9 +375,10 @@ export interface AixelImportPlan {
   installed: AixelLibraryEntry['installed']
   /** What the bundle brings (4-2 line under the picture). */
   bundleSummary: {
+    portrait?: PortraitInfo
     base: AixelImageRef | null
     /** A character bundle's motions carry their sheet and play times (M53 재생 before install). */
-    motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; durations?: number[]; model?: true
+    motions: { name: string; frames: number; of?: string; sheet?: AixelImageRef; hold?: number; durations?: number[]; model?: true
       /** Stops on its last cut. */
       once?: true }[]
     colors: number
@@ -395,6 +396,7 @@ export interface AixelImportPlan {
   motions: AixelMotionPair[]
   choices: AixelImportChoice[]
   /** Values the game keeps whatever is picked (4-1 foot). Null on a first install. */
+  hasHurtboxes?: boolean
   gameKeeps: (AixelGameValues & { rooms: { rooms: number; placements: number } }) | null
   roleWhy?: string
   /** First install only: why the suggested scale is not 1. */

@@ -478,7 +478,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   }
   const motionNames = characterMotionsForPlay(game)
   const walks = !!findMotionFor(gameMotions, 'walk')
-  const role = bundle.goal === 'move' && walks ? 'player' : 'enemy'
+  const role = bundle.portrait ? 'portrait' : bundle.goal === 'move' && walks ? 'player' : 'enemy'
   // The hero is a person of this game: whole steps keep the pixels even. Others keep their proportion to a person.
   const other = { gameScale: suggestedScale, ...(scaleWhy && suggestedScale !== 1 ? { why: scaleWhy } : {}) }
   let hero: typeof other = other
@@ -489,7 +489,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       hero = { gameScale, why: `그림 키 ${height}px · 이 게임 기준 키 ${reference}px에 가장 가까운 ${gameScale}배` }
     } catch { /* Older games may not have usable room settings: keep the suggestion above. */ }
   }
-  const size = role === 'player' ? hero : other
+  const size: typeof other = role === 'portrait' ? { gameScale: 1 } : role === 'player' ? hero : other
   const long = bundle.rig.body === 'quadruped' || sized?.measure === 'length'
   const bodySheet = (name: string): BodySheet | null => {
     const { path, motion } = bundle.motions.get(name)!, drawn = picture(bundle.inputs.get(path), path, motion.frameCount)
@@ -529,10 +529,10 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
     installed: prior ? { asset: gameAsset, dir, exportVersion: prior.version, displayName: keptValues.displayName,
       importedAt: previous?.record.updatedAt ?? migrated?.migratedAt ?? '', base: previous ? 'import' : 'migrate' } : null,
-    bundleSummary: { base: basePicture?.ref ?? null,
+    bundleSummary: { ...(bundle.portrait && { portrait: bundle.portrait }), base: basePicture?.ref ?? null,
       motions: [...previewOrder].filter(name => bundle.motions.has(name)).map(name => {
         const { path, motion } = bundle.motions.get(name)!
-        return { name, frames: motion.frameCount, ...(motion.of ? { of: motion.of } : {}),
+        return { name, frames: motion.frameCount, ...(motion.hold !== undefined && { hold: motion.hold }), ...(motion.of ? { of: motion.of } : {}),
           sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
           ...(motion.durations ? { durations: motion.durations } : {}), ...(isModel(motion) && { model: true as const }) }
       }),
@@ -541,6 +541,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       ...(bundle.trail ? { trail: { kind: bundle.trail.kind, count: bundle.trail.count, ...(bundle.trail.kind === 'walk' && { stride: bundle.trail.stride }), parts: TRAIL_PARTS.map(part => ({ part,
         picture: { path: join(folder, trailPath(part)), frameWidth: 0, frameHeight: 0, frameCount: 1 } })) } } : {}),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
+    ...(current && Object.values(current.motions).some(m => Array.isArray(m.hurtboxes) && m.hurtboxes.length) && { hasHurtboxes: true }),
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(shadowChanged && !previous?.same ? { shadowChange: bundle.bakedShadow
       ? '이번 묶음에만 발밑 그림자가 있습니다. 가져오면 그림자가 있는 그림으로 교체하고 발 줄도 함께 바꿉니다.'
@@ -548,7 +549,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     ...(notes.length ? { notes } : {}),
     ...(!prior ? { ...(size.why && { scaleWhy: size.why }), roleScales: { player: hero, other } } : {}),
     ...(hurt ? { bodyBoxes: hurt, bodyView: camera === 'side' ? 'side' : 'top' } : {}),
-    ...(!prior ? { roleWhy: `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
+    ...(!prior ? { roleWhy: bundle.portrait ? 'aixel 얼굴 그림' : `aixel 목표 ${goalWhy}${players ? ` · 게임에 주인공 ${players}명 있음` : ''}` } : {}),
     suggested: prior ? null : { displayName: bundle.name, role, gameScale: size.gameScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
@@ -572,6 +573,9 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     if (values.role !== null) layout.role = values.role
     layout.gameScale = values.gameScale
   }
+  if (bundle.portrait) layout.portrait = bundle.portrait
+  else delete layout.portrait
+  if (layout.role === 'portrait') layout.gameScale = 1
   const paletteFile = isRecord(current?.palette) && typeof current.palette.file === 'string' ? current.palette.file : null
   delete layout.directions
   if (bundle.palette) layout.palette = { ...bundle.palette, file: paletteFile }
@@ -730,7 +734,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     }
     const body = plan.bodyBoxes?.[bundleName]
     const feet = (updated.partRig as { groundY?: number } | undefined)?.groundY ?? (updated.directionGroundY as number | undefined)
-    if (body && !old && !useLocal) updated.hurtboxes = standBodyBoxes(fitBodyBoxes(body, isAssetRole(layout.role) ? layout.role : null, isGameScale(layout.gameScale) ? layout.gameScale : 1, plan.bodyView ?? 'side'), feet)
+    if (layout.role !== 'portrait' && body && !old && !useLocal) updated.hurtboxes = standBodyBoxes(fitBodyBoxes(body, isAssetRole(layout.role) ? layout.role : null, isGameScale(layout.gameScale) ? layout.gameScale : 1, plan.bodyView ?? 'side'), feet)
     else if (!useLocal && areBodyBoxes(old?.hurtboxes)) updated.hurtboxes = standBodyBoxes(moveBodyBoxes(old.hurtboxes, moves?.mapping.at ?? (frame => frame), motion.frameCount), feet)
     if (gameName && gameName !== bundleName) {
       renames.set(gameName, bundleName)
@@ -872,7 +876,10 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const sent = picturePath(maker, sha256(bytes))
     if (path.toLowerCase().endsWith('.png') && !read(sent)) add(sent, bytes, true)
   }
-  if (current) kept.push('게임에서 정한 표시 이름, 역할, 크기와 방 배치')
+  if (layout.role === 'portrait') {
+    for (const motion of Object.values(layout.motions)) delete motion.hurtboxes
+  }
+  if (current) kept.push(current.role !== layout.role ? '게임에서 정한 표시 이름과 방 배치' : '게임에서 정한 표시 이름, 역할, 크기와 방 배치')
   if (plan.motions.some(pair => pair.state === 'game-only')) kept.push('게임에서 만든 동작')
   if (plan.files.some(file => file.state === 'game-owned')) kept.push('짝 그림과 게임 전용 파일')
 

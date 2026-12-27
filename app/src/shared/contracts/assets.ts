@@ -58,6 +58,7 @@ export interface SheetLayout {
   frameHeight: number | null
   frameCount: number | null
   durations?: number[]
+  hold?: number
   hand?: MotionHand
   directionGroundY?: number
   /** How far the body goes while each cut is on show, in px of the picture (stride.ts). */
@@ -79,8 +80,14 @@ export interface SheetLayout {
   pictureSource?: 'model'
 }
 
+export interface PortraitInfo {
+  face: [number, number, number, number]
+  bottom: number
+  facing: 'left' | 'right' | 'front'
+}
+
 export const ASSET_ROLES = {
-  player: '주인공', enemy: '적', boss: '보스', prop: '소품', item: '아이템',
+  player: '주인공', enemy: '적', boss: '보스', portrait: '대화 초상화', prop: '소품', item: '아이템',
 } as const
 
 export type AssetRole = keyof typeof ASSET_ROLES
@@ -225,6 +232,7 @@ export interface MotionView {
   /** Remembered FPS, else 12. */
   fps: number
   durations?: number[]
+  hold?: number
   hand?: MotionHand
   partRig?: MotionPartRig
   /** Unscaled image row aligned to the feet in a side view. */
@@ -259,6 +267,7 @@ export interface MotionView {
 }
 
 export interface CharacterView {
+  portrait?: PortraitInfo
   trail?: MovementTrail & { images: { head: string; body: string; tail: string } }
   trailIssue?: string
   role?: AssetRole

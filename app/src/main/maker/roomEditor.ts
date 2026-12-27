@@ -15,14 +15,14 @@ import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
 import { readTerrainDetailEdits } from '../../shared/maker/terrainDetail'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, talkRows, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
-import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
+import { addonApi, PICTURE_API, supportsOutsideFloor, supportsPortraits, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomFrame, roomRenderPlacement, roomSceneLayout, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { blankRoom } from '../../shared/maker/blankRoom'
 import { gameRoom } from '../../shared/maker/roomFields'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -1924,7 +1924,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2182,7 +2182,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   })
   const actors = [...roomActorNames(map)].map((name) => {
     const actor = room.actors[name]
-    return actor && [actor.file, actor.anchor, imageKey(actor.image)]
+    return actor && [actor.file, actor.anchor, imageKey(actor.image), ...(actor.portrait ? [portraitData(map, name, actor)] : [])]
   })
   const pictures = map.pictures?.length ? [[PICTURE_API, map.pictures.map(({ id }) => room.pictures?.[id]?.hash)]] : []
   const outside = outsideFloor ? [{ outsideApi: OUTSIDE_API }] : []
@@ -2194,6 +2194,14 @@ const roomLoaderApi = (loader: string): number => addonApi(loader, 'LIGHT_API')
 function installedOutsideFloor(game: string): boolean {
   try { return supportsOutsideFloor(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') }
   catch { return false }
+}
+
+const portraitLoaderOldMessage = '대화에 초상과 표정을 표시하려면 게임의 Godot 애드온을 업데이트하세요.'
+
+function checkPortraitLoader(scripts: string, room: RoomSnapshot): void {
+  if (!roomUsesPortrait(room.placement, room.actors)) return
+  const file = join(scripts, 'room_talk.gd')
+  if (!existsSync(file) || !supportsPortraits(readFileSync(file, 'utf8'))) throw new Error(portraitLoaderOldMessage)
 }
 
 const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 소품을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
@@ -2217,6 +2225,7 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   if (valuesProblem) throw new Error(valuesProblem)
   const file = join(game, 'addons/workbench_play/map.gd')
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  checkPortraitLoader(join(game, 'addons/workbench_play'), room)
   checkWallLoader(room, loader)
   const lit = map.view === 'quarter' &&
     ((map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light))
@@ -2240,13 +2249,21 @@ function sceneShowsRoom(room: RoomSnapshot, scene: RoomScene, loaderApi = ROOM_L
   return baked.width === original.width && baked.height === original.height && Buffer.from(baked.data).equals(Buffer.from(original.data))
 }
 
+function portraitData(map: Pick<RoomPlacement, 'actors'>, name: string, actor: RoomSnapshot['actors'][string]) {
+  const used = new Set(map.actors.flatMap(({ talk }) => talk?.face === name ? talkRows(talk).map(row => row.motion) : []))
+  const motions = Object.fromEntries((actor.expressions ?? []).filter(m => used.has(m.name)).map(m =>
+    [m.name, { file: 'res://' + m.file, durations: m.durations, ...(m.hold !== undefined && { hold: m.hold }) }]))
+  return { portrait: actor.portrait, motions }
+}
+
 function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapshot['actors']) {
   return Object.fromEntries([...roomActorNames(map)].flatMap((name) => {
     const actor = actors[name]
     // The game leaves out one that would only come in later or is only a portrait.
     if (!actor && map.actors.every(({ asset, spawn }) => asset !== name || spawn)) return []
     if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
-    return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor }]]
+    return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor,
+      ...(actor.portrait && portraitData(map, name, actor)) }]]
   }))
 }
 
@@ -2381,6 +2398,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
       if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)
+      checkPortraitLoader(scripts, room)
       checkWallLoader(room, loaderText)
       const pictures = (map.pictures ?? []).map(({ file, id }) => {
         const bytes = registrationBytes(game, files.sourcePicture(file))

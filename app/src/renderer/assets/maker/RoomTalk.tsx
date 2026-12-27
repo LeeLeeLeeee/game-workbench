@@ -1,53 +1,157 @@
-import { useState } from 'react'
-import { MAX_TALK_LENGTH, MAX_TALK_LINES, type MapTalk } from '../../../shared/maker/map'
-import type { RoomSnapshot } from '../../../shared/maker/room'
-import { Button } from '../../ui'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MAX_TALK_LENGTH, MAX_TALK_LINES, talkRows, type MapTalk } from '../../../shared/maker/map'
+import { roomPreview, type roomFrame, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { calm, Expressions, faceName, FaceThumb, TalkScreen } from '../Portrait'
 import { roomAssetName, RoomThumb } from './RoomThumb'
 import { withLine } from './talkEdit'
 
-/** What the picked character says, written in its own speech bubble. Undefined: it says nothing. */
-export function RoomTalk({ talk, asset, room, disabled, change }: {
-  talk: MapTalk | undefined; asset: string; room: RoomSnapshot; disabled: boolean; change: (next: MapTalk | undefined) => void
+export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, change, close }: {
+  gameId: string; actor: RoomPlacement['actors'][number]; map: RoomPlacement; room: RoomSnapshot; frame: ReturnType<typeof roomFrame>
+  title: string; disabled: boolean; change: (next: MapTalk | undefined) => void; close: () => void
 }) {
-  const [page, setPage] = useState(0)
+  const { talk, asset } = actor
+  const [index, select] = useState(0)
   const [faces, setFaces] = useState(false)
-  const lines = talk?.lines ?? [], shown = Math.min(page, lines.length)
-  const face = talk?.face ? room.actors[talk.face]?.image : undefined
-  const setFace = (name: string | undefined) => {
-    setFaces(false)
-    if (talk && name !== talk.face) change({ lines: talk.lines, ...(name && { face: name }) })
+  const [playing, play] = useState(false)
+  const [replay, restart] = useState(0)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const lines = talk?.lines ?? []
+  const at = Math.min(index, lines.length)
+  const [text, edit] = useState(lines[at] ?? '')
+  const draft = withLine(talk, at, text)
+  const rows = talkRows(talk ?? { lines })
+  const start = Math.floor(at / 5) * 5
+  const count = Math.max(lines.length, at + 1)
+  const face = talk?.face ? room.actors[talk.face] : undefined
+  const info = face?.portrait
+  const motions = face?.expressions ?? []
+  const expression = (i: number) => motions.find(m => m.name === (rows[i]?.motion ?? calm)) ?? motions.find(m => m.name === calm)
+  const current = expression(at)
+  const [width, height] = room.viewport
+  const large = !!info && (talk?.portrait ? talk.portrait === 'large' : width >= 480 && height >= 270)
+  const hero = map.actors.find(a => a.tag === 'player')
+  const [x, y] = hero?.at ?? actor.at
+  const heroHeight = hero ? (room.actors[hero.asset]?.visibleBounds?.height ?? 0) * hero.scale : 0
+  const offset = (pos: number, size: number, total: number) => Math.round(total < size ? (total - size) / 2 : Math.max(0, Math.min(pos - size / 2, total - size)))
+  const sx = offset(x, width, frame.ground.width), sy = offset(y, height, frame.ground.height)
+  const preview = useMemo(() => roomPreview(frame.ground, frame.sprites), [frame.ground, frame.sprites])
+  const background = useMemo(() => <canvas width={width} height={height} ref={canvas => {
+    const { image, geometry } = preview
+    canvas?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height),
+      -sx - geometry.origin[0], -sy - geometry.origin[1])
+  }} />, [width, height, sx, sy, preview])
+
+  useLayoutEffect(() => {
+    dialog.current?.showModal()
+    if (!talk) input.current?.focus()
+  }, [])
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setTimeout(() => {
+      if (at + 1 >= lines.length) return play(false)
+      select(at + 1)
+      edit(lines[at + 1])
+    }, Math.max(2400, text.length * 90))
+    return () => clearTimeout(timer)
+  }, [playing, at, lines, text])
+
+  function save(next: MapTalk | undefined) {
+    if (next !== talk) change(next)
   }
-  return <section className="room-talk" aria-label="말풍선">
-    <button type="button" className="room-talk-face" disabled={disabled || !talk} aria-expanded={faces} title={talk ? '초상 고르기' : '대사를 먼저 적으세요'}
-      aria-label={`초상 · ${talk?.face ? roomAssetName(room, { kind: 'actor', name: talk.face }) : '없음'}`} onClick={() => setFaces(!faces)}>
-      {face ? <RoomThumb image={face} size={40} /> : '초상'}
-    </button>
-    <textarea key={`${shown}:${lines[shown] ?? ''}`} aria-label="대사" rows={2} maxLength={MAX_TALK_LENGTH} placeholder="대사 적기" autoFocus={!talk} disabled={disabled} defaultValue={lines[shown] ?? ''}
-      onBlur={(event) => {
-        const next = withLine(talk, shown, event.currentTarget.value)
-        if (next !== talk) change(next)
-      }}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'Escape') event.currentTarget.value = lines[shown] ?? ''
-        if (event.key !== 'Escape' && !(event.key === 'Enter' && !event.shiftKey)) return
-        event.preventDefault()
-        event.stopPropagation()
-        event.currentTarget.blur()
-      }} />
-    <span className="room-talk-pages">
-      <button type="button" aria-label="앞 대사" disabled={shown === 0} onClick={() => setPage(shown - 1)}>‹</button>
-      <span>{shown + 1} / {Math.max(lines.length, shown + 1)}</span>
-      <button type="button" aria-label="다음 대사" disabled={shown >= lines.length - 1} onClick={() => setPage(shown + 1)}>›</button>
-      <button type="button" aria-label="대사 더하기" disabled={disabled || !talk || lines.length >= MAX_TALK_LINES} onClick={() => setPage(lines.length)}>＋</button>
-    </span>
-    {faces && <span className="room-talk-faces" role="group" aria-label="초상 고르기">
-      <Button aria-pressed={!talk?.face} disabled={disabled} onClick={() => setFace(undefined)}>없음</Button>
-      {[asset, ...Object.keys(room.actors).filter((name) => name !== asset)].map((name) => {
-        const image = room.actors[name]?.image, title = roomAssetName(room, { kind: 'actor', name })
-        return image && <button key={name} type="button" className="room-talk-face" disabled={disabled} aria-label={title} title={title} aria-pressed={talk?.face === name}
-          onClick={() => setFace(name)}><RoomThumb image={image} size={32} /></button>
+  function go(i: number, next = draft) {
+    play(false)
+    save(next)
+    const target = !text.trim() && lines[at] && i > at ? i - 1 : i
+    select(target)
+    edit(next?.lines[target] ?? '')
+    input.current?.focus()
+  }
+  function move(by: number) {
+    if (!draft || !text.trim()) return
+    const list = talkRows(draft)
+    list.splice(at + by, 0, ...list.splice(at, 1))
+    go(at + by, { ...draft, lines: list.map(r => r.line), ...(draft.lineMotions && { lineMotions: list }) })
+  }
+  function choose(name: string) {
+    if (!draft || !text.trim()) return
+    const list = talkRows(draft)
+    list[at] = { line: list[at].line, motion: name === calm ? null : name }
+    save({ ...draft, lineMotions: list })
+    restart(replay + 1)
+  }
+  function finish() {
+    save(draft)
+    close()
+  }
+  const label = (name: string) => roomAssetName(room, { kind: 'actor', name })
+  return <dialog className="pt-dialog" ref={dialog} aria-label="말하기" onKeyDown={event => event.stopPropagation()}
+    onCancel={event => { event.preventDefault(); finish() }}>
+    <header><strong>‹ {title}</strong> 말하기 <span>대사 {start + 1}–{Math.min(start + 5, count)} / {count}</span>
+      <button disabled={!draft} onClick={() => {
+        if (playing) return play(false)
+        go(0)
+        restart(replay + 1)
+        play(true)
+      }}>{playing ? '■ 멈추기' : '▶ 이어 보기'}</button>
+      <button onClick={finish}>닫기</button></header>
+    <TalkScreen {...{ gameId, width, height, info, large, background, replay }} motion={current} legacyFace={!!face && !info}
+      left={(x + actor.at[0]) / 2 - sx >= width / 2} above={y - sy - heroHeight > height - y + sy}>
+      {face && !info && <RoomThumb image={face.image} size={56} />}
+      <textarea ref={input} aria-label="대사" placeholder="대사 적기" maxLength={MAX_TALK_LENGTH} value={text}
+        readOnly={playing} disabled={disabled} onChange={event => edit(event.target.value)}
+        onBlur={event => { if (!event.relatedTarget && text.trim()) save(draft) }}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || event.key !== 'Enter' || event.shiftKey) return
+          event.preventDefault()
+          go(at)
+        }} />
+    </TalkScreen>
+    <aside className="pt-controls">
+      <button disabled={disabled || playing || !text.trim()} aria-label={'초상 · ' + (talk?.face ? label(talk.face) : '없음')} aria-expanded={faces} onClick={() => setFaces(!faces)}>
+        {face && <RoomThumb image={face.image} size={40} />}초상 · {talk?.face ? label(talk.face) : '없음'} ▾</button>
+      {faces && <div role="group" aria-label="초상 고르기" className="pt-faces">
+        {['', asset, ...Object.keys(room.actors).filter(n => n !== asset)].map(name =>
+          <button key={name} disabled={disabled || playing || !text.trim()} onClick={() => {
+            const next = draft
+            setFaces(false)
+            if (next) save(name === talk?.face ? next : { lines: next.lines, ...(name && { face: name }) })
+          }}>{room.actors[name] && <RoomThumb image={room.actors[name].image} size={38} />}{name ? label(name) : '없음'}</button>)}
+      </div>}
+      {info && <><div className="pt-modes">{(['large', 'box'] as const).map(mode =>
+        <button key={mode} aria-pressed={large === (mode === 'large')} disabled={disabled || playing || !text.trim()} onClick={() => {
+          const next = draft
+          if (next) save({ ...next, portrait: mode })
+        }}>
+          <svg viewBox="0 0 62 36" width="62" height="36" fill="#a5d7b6">
+            <rect x=".5" y=".5" width="61" height="35" fill="none" stroke="#999" rx="2" />
+            {mode === 'large' && <><circle cx="17" cy="12" r="7"/><path d="M7 27Q7 17 17 17T27 27Z"/></>}
+            <rect x="4" y={mode === 'large' ? 25 : 16} width="54" height={mode === 'large' ? 8 : 16} fill="#dfbf65" rx="1" />
+            {mode === 'box' && <g fill="#253d32"><circle cx="12" cy="24" r="6"/><path d="M24 21h28v2H24zm0 5h18v2H24z"/></g>}
+          </svg>{mode === 'large' ? '크게' : '상자 안'}
+        </button>)}</div>
+        <Expressions motions={motions} info={info} selected={current?.name ?? calm} choose={choose} disabled={disabled || playing || !text.trim()} />
+      </>}
+    </aside>
+    <div className="pt-lines">
+      <button aria-label="앞 대사" disabled={!start} onClick={() => go(start - 5)}>‹</button>
+      {Array.from({ length: Math.min(5, count - start) }, (_, j) => {
+        const i = start + j, m = expression(i)
+        return <div key={i}>
+          <button className="pt-card" aria-pressed={i === at} onClick={() => go(i)}>
+            {m && <span><FaceThumb motion={m} info={info} size={42}/>{faceName(m.name)}</span>}
+            <b>{(i === at ? text : lines[i]) || '대사 적기'}</b>
+          </button>
+          {i === at && !playing && <div className="pt-order">
+            <button aria-label="앞으로" disabled={disabled || !i} onClick={() => move(-1)}>◀</button>
+            <button aria-label="뒤로" disabled={disabled || i + 1 >= lines.length} onClick={() => move(1)}>▶</button>
+            <button aria-label="대사 지우기" disabled={disabled} onClick={() => go(Math.max(0, Math.min(i, lines.length - 2)), withLine(talk, i, ''))}>✕</button>
+          </div>}
+        </div>
       })}
-    </span>}
-  </section>
+      <button aria-label="다음 대사" disabled={start + 5 >= count} onClick={() => go(start + 5)}>›</button>
+      <button aria-label="대사 더하기" disabled={disabled || playing || !text.trim() || count >= MAX_TALK_LINES}
+        onClick={() => go(count)}>＋</button>
+    </div>
+  </dialog>
 }

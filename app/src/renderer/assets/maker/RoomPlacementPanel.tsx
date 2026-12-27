@@ -48,7 +48,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
   useEffect(() => { if (selected) { setShown(selected.kind); showSound(false) } }, [selected])
   const kind = shown
   const names = {
-    actor: Object.keys(room.actors).sort(),
+    actor: Object.keys(room.actors).filter(name => room.actors[name].role !== 'portrait').sort(),
     prop: Object.keys(room.props).filter((name) => room.props[name].folder).sort(),
     item: Object.keys(room.items ?? {}).sort()
   }
@@ -173,8 +173,9 @@ const steps = {
   flat: [['←', '왼쪽 칸으로', -1, 0], ['↑', '위 칸으로', 0, -1], ['↓', '아래 칸으로', 0, 1], ['→', '오른쪽 칸으로', 1, 0]]
 } as const
 
-export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
+  frame: ReturnType<typeof import('../../../shared/maker/room').roomFrame>; title: string; gameId: string
   /** The cell it stands on, or null outside the room. */
   cell: Point | null
   /** How far it stands from the middle of its cell, when 칸 맞춤 was off. */
@@ -256,7 +257,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
       }}>원래대로</Button>}
       {flies && <span className="room-reason">나는 적 · 놓은 높이에 머묾</span>}
       {!full && another}
-      {actor && canTalk(actor.tag) && !actor.talk && <Button aria-pressed={talking} disabled={disabled} onClick={() => setTalking(!talking)}>말하기</Button>}
+      {actor && canTalk(actor.tag) && <Button aria-pressed={talking} disabled={disabled} onClick={() => setTalking(!talking)}>말하기</Button>}
       <Button disabled={disabled} onClick={remove}>빼기</Button>
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
       {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
@@ -269,9 +270,9 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
           aria-pressed={everyRoom === value} onClick={() => setEveryRoom(value)}>{label}</button>)}
       </span>
     </div>}
-    {actor && canTalk(actor.tag) && (actor.talk || talking) && <RoomTalk talk={actor.talk} asset={actor.asset} room={room} disabled={disabled} change={(talk) => {
+    {actor && canTalk(actor.tag) && talking && <RoomTalk gameId={gameId} actor={actor} map={map} room={room} frame={frame} title={title}
+      close={() => setTalking(false)} disabled={disabled} change={(talk) => {
       const { talk: _, ...rest } = actor
-      setTalking(false)
       change({ ...map, actors: map.actors.map((value, index) => index === item.index ? { ...rest, ...(talk && { talk }) } : value) })
     }} />}
     {detail && <div className="room-picked-body">

@@ -7,6 +7,7 @@ const CharacterShadow = preload("character_shadow.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const UiLook = preload("ui_look.gd")
 
+const PORTRAIT_API := 1
 const FONT_SIZE := 12
 const LINE_GAP := 4.0
 const PADDING := 8.0
@@ -25,6 +26,17 @@ var _picture: Sprite2D
 var _hero_top := 0.0
 var _speakers: Array[Dictionary] = []
 var _faces := {}
+var _portraits := {}
+var _actor := {}
+var _left := true
+var _large := false
+var _texture: Texture2D
+var _expression := ""
+var _row := 0
+var _frame := 0
+var _hold := 0
+var _elapsed := 0.0
+var _durations := []
 var _talk: Dictionary = {}
 var _index := 0
 var _was_down := false
@@ -45,6 +57,10 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 			continue
 		var talk: Dictionary = actor.mark.talk
 		_speakers.append({"sprite": actor.sprite, "talk": talk})
+		var asset: Dictionary = assets.get(talk.get("face", ""), {})
+		if asset.has("portrait"):
+			_portraits[talk.face] = asset
+			continue
 		if talk.has("face") and assets.has(talk.face) and not _faces.has(talk.face):
 			var face := _face(assets[talk.face].file, assets[talk.face].size)
 			if face != null:
@@ -101,10 +117,19 @@ static func _face(file: String, size: Array) -> Texture2D:
 func _physics_process(_delta: float) -> void:
 	_read_keys()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_read_keys()
-	if not _talk.is_empty() and not _closing and _screen() != _area:
+	if _talk.is_empty() or _closing:
+		return
+	if _screen() != _area:
 		_lay_out()
+	if _frame >= _hold:
+		return
+	_elapsed += delta * 1000.0
+	while _frame < _hold and _elapsed >= _durations[_frame]:
+		_elapsed -= _durations[_frame]
+		_frame += 1
+		_box.queue_redraw()
 
 func _read_keys() -> void:
 	var down := Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z)
@@ -147,15 +172,22 @@ func _start() -> void:
 		return a.sprite.global_position.distance_squared_to(_picture.global_position) < b.sprite.global_position.distance_squared_to(_picture.global_position))
 	_talk = near[0].talk
 	_index = 0
+	_texture = null
+	_actor = _portraits.get(_talk.get("face", ""), {})
+	_frame = 0
+	_hold = 0
+	_row = 0
+	if not _actor.is_empty():
+		var middle := _picture.global_position.lerp(near[0].sprite.global_position, 0.5)
+		var view := _picture.get_viewport()
+		_left = (view.get_canvas_transform() * middle).x >= view.get_visible_rect().get_center().x
 	get_tree().paused = true
 	_layer.show()
 	_show_hints(false)
 	_show_line()
 
-## In a pixel font the lines at the top left are long enough to reach under the box and look cut off there. They keep their room.
+## Keep the space of the hints so the HUD does not move during a talk.
 func _show_hints(seen: bool) -> void:
-	if UiLook.font == null:
-		return
 	for label: Label in [_host.info_label, _host.exit_label]:
 		if label != null:
 			label.self_modulate.a = 1.0 if seen else 0.0
@@ -166,7 +198,40 @@ static func _rect(sprite: Sprite2D) -> Rect2:
 func _show_line() -> void:
 	line = _talk.lines[_index]
 	_label.text = line
+	if not _actor.is_empty():
+		_set_expression()
 	_lay_out()
+
+# Match the next unused sentence, just as talkRows does after edits in older versions.
+func _set_expression() -> void:
+	var rows: Array = _talk.get("lineMotions", [])
+	var name_on_line := ""
+	for i in range(_row, rows.size()):
+		if rows[i].line == line:
+			_row = i + 1
+			if rows[i].motion != null and _actor.motions.has(rows[i].motion):
+				name_on_line = rows[i].motion
+			break
+	if _index > 0 and name_on_line == _expression:
+		return
+	_expression = name_on_line
+	var motion: Dictionary = _actor.motions.get(_expression, {})
+	_texture = _portrait_texture(motion.get("file", _actor.file))
+	if _texture == null and not motion.is_empty():
+		motion = {}
+		_texture = _portrait_texture(_actor.file)
+	_durations = motion.get("durations", [100])
+	_hold = int(motion.get("hold", _durations.size() - 1))
+	_frame = 0 if _index == 0 else mini(1, _hold)
+	_elapsed = 0.0
+
+func _portrait_texture(file: String) -> Texture2D:
+	if ResourceLoader.exists(file, "Texture2D"):
+		return load(file) as Texture2D
+	if not FileAccess.file_exists(file):
+		return null
+	var image := Image.load_from_file(file)
+	return null if image == null or image.is_empty() else ImageTexture.create_from_image(image)
 
 func _screen() -> Rect2:
 	var screen: PixelScreen = _host.pixel_screen
@@ -198,6 +263,14 @@ func _lay_out() -> void:
 	var margin := MARGIN * _units
 	var padding := _padding()
 	var side := _face_side()
+	var fixed_height := 0.0
+	if _texture != null:
+		var size := _area.size / _units
+		var face: Array = _actor.portrait.face
+		_large = _talk.get("portrait", "large" if size.x >= 480 and size.y >= 270 else "box") == "large"
+		padding = PADDING * _units
+		side = 0.0 if _large else face[2] * _units
+		fixed_height = (52.0 if _large else maxf(52.0, face[3] + 2.0 * PADDING)) * _units
 	var width := minf(_area.size.x - margin * 2.0, MAX_WIDTH * _units)
 	var font_size := roundi(FONT_SIZE * _units)
 	if UiLook.font != null:
@@ -209,20 +282,52 @@ func _lay_out() -> void:
 	var left := padding + (side + padding if side > 0.0 else 0.0)
 	_label.position = Vector2(left, padding)
 	_label.lines_skipped = 0
-	_label.max_lines_visible = clampi(floori((maxf(above, below) - margin * 2.0 - padding * 2.0) / row), 1, MAX_LINES)
+	var available := fixed_height if fixed_height > 0.0 else maxf(above, below) - margin * 2.0
+	_label.max_lines_visible = clampi(floori((available - padding * 2.0) / row), 1, MAX_LINES)
 	_label.size = Vector2(width - left - padding * 2.0, 0)
 	if UiLook.font != null:
 		_label.text = UiLook.wrapped(line, font_size, _label.size.x)
 	var rows := clampi(_label.get_line_count(), 1, _label.max_lines_visible)
 	_label.size.y = rows * row
-	_box.size = Vector2(width, maxf(rows * row, side) + padding * 2.0)
+	_box.size = Vector2(width, fixed_height if fixed_height > 0.0 else maxf(rows * row, side) + padding * 2.0)
 	if UiLook.has("talk"):
 		_box.size = (_box.size / _units).ceil() * _units
 	_box.position = Vector2(_area.position.x + (_area.size.x - width) / 2.0,
-		_area.position.y + margin if above > below else _area.end.y - margin - _box.size.y).round()
+		_area.position.y + margin if above > below and (_texture == null or not _large) else _area.end.y - margin - _box.size.y).round()
 	_box.queue_redraw()
 
+func _portrait_position() -> Vector2:
+	if not _large:
+		return Vector2.ONE * PADDING
+	var origin := (_box.position - _area.position) / _units
+	var face: Array = _actor.portrait.face
+	var top := minf(origin.y - face[1] - face[3], maxf(0.0, origin.y - _actor.portrait.bottom - 1))
+	return Vector2(0.0 if _left else _area.size.x / _units - _actor.size[0], top) - origin
+
+func _draw_portrait() -> void:
+	var face: Array = _actor.portrait.face
+	var source := Rect2(0, 0, _actor.size[0], _actor.size[1]) if _large else Rect2(face[0], face[1], face[2], face[3])
+	source.position.x += _frame * _actor.size[0]
+	var pos := _portrait_position()
+	var flip: bool = _actor.portrait.facing == ("left" if not _large or _left else "right")
+	var screen := Rect2((_area.position - _box.position) / _units, _area.size / _units)
+	var visible := Rect2(pos, source.size).intersection(screen)
+	if not visible.has_area():
+		return
+	var offset := visible.position - pos
+	if flip:
+		offset.x = source.size.x - visible.size.x - offset.x
+	source = Rect2(source.position + offset, visible.size)
+	pos = visible.position
+	if flip:
+		pos.x += source.size.x
+	_box.draw_set_transform(pos * _units, 0, Vector2(-1 if flip else 1, 1) * _units)
+	_box.draw_texture_rect_region(_texture, Rect2(Vector2.ZERO, source.size), source)
+	_box.draw_set_transform(Vector2.ZERO)
+
 func _draw_box() -> void:
+	if _texture != null and _large:
+		_draw_portrait()
 	var whole := Rect2(Vector2.ZERO, _box.size)
 	if UiLook.has("talk"):
 		UiLook.draw_box(_box, "talk", whole, _units)
@@ -231,7 +336,9 @@ func _draw_box() -> void:
 		_box.draw_rect(whole.grow(-_units), Color("#14171e"))
 	var padding := _padding()
 	var side := _face_side()
-	if side > 0.0:
+	if _texture != null and not _large:
+		_draw_portrait()
+	elif side > 0.0:
 		_box.draw_texture_rect(_faces[_talk.face], Rect2(padding, padding, side, side), false)
 	var corner := _box.size - Vector2(padding, padding)
 	_box.draw_colored_polygon([corner + Vector2(-6, -4) * _units, corner + Vector2(0, -4) * _units, corner + Vector2(-3, 0) * _units], _ink() if UiLook.has("talk") else Color("#e8d9b5"))

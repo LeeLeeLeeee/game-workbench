@@ -147,7 +147,23 @@ export interface MapSpawn { list: string[]; gapMs: number }
 export const MAX_SPAWNS = 30
 export const SPAWN_GAP = { min: 500, max: 8000, step: 500 } as const
 /** `face`: the character whose picture is the portrait. Missing shows the words only. */
-export interface MapTalk { lines: string[]; face?: string }
+export interface MapTalk {
+  lines: string[]
+  face?: string
+  portrait?: 'large' | 'box'
+  lineMotions?: { line: string; motion: string | null }[]
+}
+
+// An older editor can change lines without changing lineMotions.
+export function talkRows({ lines, lineMotions = [] }: MapTalk) {
+  let start = 0
+  return lines.map(line => {
+    const index = lineMotions.findIndex((row, i) => i >= start && row.line === line)
+    if (index < 0) return { line, motion: null }
+    start = index + 1
+    return lineMotions[index]
+  })
+}
 export const MAX_TALK_LINES = 20
 export const MAX_TALK_LENGTH = 200
 export const canTalk = (tag: string): boolean => !['player', 'enemy', 'boss', 'spawn'].includes(tag)
@@ -433,7 +449,10 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const spawnList = (value: unknown) => isRecord(value) && Array.isArray(value.list) && value.list.length >= 1 && value.list.length <= MAX_SPAWNS && value.list.every(name) &&
     integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0
   const talk = (value: unknown) => isRecord(value) && Array.isArray(value.lines) && value.lines.length >= 1 && value.lines.length <= MAX_TALK_LINES &&
-    value.lines.every((line) => typeof line === 'string' && line.trim() !== '' && line.length <= MAX_TALK_LENGTH) && (value.face === undefined || name(value.face))
+    value.lines.every((line) => typeof line === 'string' && line.trim() !== '' && line.length <= MAX_TALK_LENGTH) && (value.face === undefined || name(value.face)) &&
+    (value.portrait === undefined || value.portrait === 'large' || value.portrait === 'box') &&
+    (value.lineMotions === undefined || (Array.isArray(value.lineMotions) && value.lineMotions.length <= MAX_TALK_LINES &&
+      value.lineMotions.every(row => isRecord(row) && typeof row.line === 'string' && row.line.length <= MAX_TALK_LENGTH && (row.motion === null || (typeof row.motion === 'string' && row.motion.trim() !== '')))))
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))

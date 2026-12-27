@@ -248,7 +248,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const conditions = staging?.conditions ?? null
   const mapStaging = pastAttempt?.input?.staging ?? staging
   const savedArena = mapStaging?.conditions.combat?.arena ? mapStaging.conditions.combat : null
-  const actors = characters.filter(isCharacter)
+  const actors = characters.filter(row => isCharacter(row) && row.role !== 'portrait')
   // The other side first: an ordinary enemy before a boss, which can be as big as the stage.
   const others = actors.filter((row) => row.name !== draft?.character)
   const attackerRole = actors.find((row) => row.name === draft?.character)?.role

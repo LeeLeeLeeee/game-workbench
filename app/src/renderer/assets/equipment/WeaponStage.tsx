@@ -38,7 +38,7 @@ export function WeaponStage({ gameId, item, children }: { gameId: string; item: 
   const { data: heroes } = useWorkbenchQuery(async (wb) => {
     const views = (await Promise.all(owners.split('/').filter(Boolean).map((name) => wb.getCharacter(gameId, name).catch(() => null)))).filter((view) => view !== null)
     const own = views.filter(({ role }) => role === 'player')
-    return own.length ? own : views.filter(({ role }) => role !== 'enemy' && role !== 'boss')
+    return own.length ? own : views.filter(({ role }) => role !== 'portrait' && role !== 'enemy' && role !== 'boss')
   }, [gameId, owners], { gameId, scopes: ['assets'] })
   const [saved, setSaved] = useState<Values | null>(null)
   const [draft, setDraft] = useState<Values | null>(null)

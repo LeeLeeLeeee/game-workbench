@@ -259,7 +259,9 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
       if (built.kind === 'tile') return persistTileKind(game, built.context, answers, checkpoint, request.roomApproval)
       if (built.kind === 'values') return persistValueEffect(game, built.context, answers, checkpoint)
       if (built.kind === 'other') return persistKind(game, built.context, answers, checkpoint, request.roomApproval)
-      const values = plan.status === 'first-install' ? request.gameValues : null
+      const promote = plan.status === 'update' && built.context.bundle.portrait && plan.gameKeeps?.role !== 'portrait' && request.gameValues?.role === 'portrait'
+      const values = promote && plan.gameKeeps ? { displayName: plan.gameKeeps.displayName, role: 'portrait' as const, gameScale: 1 }
+        : plan.status === 'first-install' ? request.gameValues : null
       if (plan.status === 'first-install' && (!values || typeof values.displayName !== 'string' || !values.displayName.trim() ||
           (values.role !== null && !isAssetRole(values.role)) || !isGameScale(values.gameScale))) {
         return { status: 'needs-choices', missing: ['gameValues'], why: '표시 이름, 역할과 게임 크기를 확인하세요.' }

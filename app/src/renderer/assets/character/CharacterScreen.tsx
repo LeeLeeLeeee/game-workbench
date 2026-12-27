@@ -988,8 +988,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
           onClick={(event) => { if (event.detail === 0) pressMotion(name, event.currentTarget) }}>
           <MotionThumb art={art?.all.get(name)} width={compact ? 60 : 74} height={compact ? 44 : 58} /><b>{name}</b><small>&nbsp;</small></button>)}
       </div>
-      {characters.filter(isCharacter).length > 1 && <nav className="cs-faces" aria-label="캐릭터 바꾸기">
-        {characters.filter(isCharacter).map((row) => <Face key={row.name} row={row} current={row.name === character.name} onPick={() => { if (row.name !== character.name) onShow(row.name) }}
+      {characters.filter(row => isCharacter(row) && row.role !== 'portrait').length > 1 && <nav className="cs-faces" aria-label="캐릭터 바꾸기">
+        {characters.filter(row => isCharacter(row) && row.role !== 'portrait').map((row) => <Face key={row.name} row={row} current={row.name === character.name} onPick={() => { if (row.name !== character.name) onShow(row.name) }}
           onDrag={hero || row.name === character.name ? undefined : (event) => carry(event, { kind: 'part', id: row.name }, { click: () => undefined })} />)}</nav>}
       {(weapons.all.length > 0 || (!hero && items.length > 0)) && <div className="cs-weapons" role="group" aria-label={hero ? '무기' : '무기와 아이템'}>
         {weapons.all.map((one) => {

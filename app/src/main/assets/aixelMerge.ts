@@ -38,6 +38,7 @@ export function mergeProductionMotion(
 ): Record<string, unknown> {
   const merged = { ...current }
   for (const field of motionProductionFields) delete merged[field]
+  delete merged.hold
   delete merged.partRig
   delete merged.partRigSheetSha256
   delete merged.strides

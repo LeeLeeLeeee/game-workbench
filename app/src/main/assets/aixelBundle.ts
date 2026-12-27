@@ -234,7 +234,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     throw new Error('기준 그림이 모형인 캐릭터는 아직 가져올 수 없습니다. aixel에서 기준 그림을 확정한 뒤 보내세요.')
   }
   if (manifest.version === 1 && raw.directions !== undefined) throw new Error('방향 그림 목록은 v2 묶음에만 넣을 수 있습니다.')
-  const { directions } = readAssetLayout(folder, layout)
+  const { directions, portrait } = readAssetLayout(folder, layout)
   if (raw.directions !== undefined && !directions) throw new Error('asset.json의 방향 목록을 확인하세요.')
 
   const inputs = new Map<string, Buffer>()
@@ -317,7 +317,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     ...(cutIds ? { cutIds } : {}) }))
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.
   const personHeight = isRecord(manifest.bodySize) ? manifest.bodySize.personHeight : undefined
-  return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, baseDirectionGroundY, cutIds,
+  return { ...common, kind, hash, hashes, inputs, motions, palette, portrait, directions, directionPictures, baseDirectionGroundY, cutIds,
     trail: trail?.trail ?? null, goal, bakedShadow, groundY, bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
 }
 

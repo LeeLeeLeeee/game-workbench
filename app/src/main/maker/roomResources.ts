@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { installedAixel } from '../aixel/library'
 import { isDirectionId } from '../../shared/animation'
-import { readDirections } from '../assets/layout'
+import { readAssetLayout, readDirections } from '../assets/layout'
 import { readPropAnimation } from '../assets/propAnimation'
 import { characterMotionsForPlay } from '../characterMotions'
 import { characterSettingsOf } from '../characterSettings'
@@ -373,7 +373,9 @@ export function roomResources(game: string, settings: MapSettings,
         .flatMap(([name, entry]) => isRecord(entry) ? [{ name, of: typeof entry.of === 'string' ? entry.of : undefined,
           dir: isDirectionId(entry.dir) ? entry.dir : undefined }] : [])
       const directions = settings.view === 'side' ? undefined : readDirections(meta.directions)
-      const motion = idleMotion(motions, directions, directions?.base)?.name
+      const layout = meta.portrait ? readAssetLayout(join(game, from)) : undefined
+      const portrait = layout?.portrait
+      const motion = portrait ? '기준그림' : idleMotion(motions, directions, directions?.base)?.name
       if (!motion) throw new Error()
       const frame = meta.motions[motion]
       if (!isRecord(frame)) throw new Error()
@@ -390,13 +392,24 @@ export function roomResources(game: string, settings: MapSettings,
       const anchor = actorAnchor(frame) ?? (baseAnchor && [baseAnchor[0] + grown, baseAnchor[1]])
       const groundY = actorGround(frame) ?? actorGround(base)
       const imported = imports.get(join(game, from).normalize('NFC'))
+      const expressions = portrait && layout && motions.flatMap(({ name }) => {
+        const { frameWidth, frameHeight, frameCount, hold, durations } = layout.motions[name]
+        if (!frameWidth || !frameHeight || !frameCount) return []
+        const path = name + '.png'
+        const bytes = readFileSync(file(from, path))
+        const sheetWidth = frameWidth * frameCount
+        if (bytes.length < 24 || bytes.readUInt32BE(16) !== sheetWidth || bytes.readUInt32BE(20) !== frameHeight) return []
+        return [{ name, file: join(from, path), hold, durations: durations ?? Array<number>(frameCount).fill(100),
+          sheet: { frameWidth, frameHeight, frameCount, sheetWidth, sheetHeight: frameHeight, image: 'data:image/png;base64,' + bytes.toString('base64') } }]
+      })
       actors[name] = {
+        ...(portrait && { portrait, expressions }),
         ...(imported ? { aixel: { exportVersion: imported.source.exportVersion, importedAt: imported.importedAt,
           gameConnection: gameConnection(motions, directions, motionNames, settings.view === 'side') } } : {}),
         image: { width, height, data: new Uint8Array(image.data) },
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
         ...(meta.role === 'player' || meta.role === 'enemy' || meta.role === 'boss' ||
-            meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
+            meta.role === 'portrait' || meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
         ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         ...(parts(name).length ? { parts: parts(name) } : {}),
         visibleBounds: visibleBounds(image),

@@ -148,7 +148,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
   const back = (): void => { setPlay(null); loadPlays(); void loadNames() }
   const newSkill = async (): Promise<void> => {
     let first: string | null = null
-    for (const { name } of rows.filter(isCharacter)) {
+    for (const { name } of rows.filter(row => isCharacter(row) && row.role !== 'portrait')) {
       const view = await window.wb.getCharacter(gameId, name).catch(() => null)
       if (!view?.motions.length) continue
       if (view.role === 'player') return onNewSkill(name)

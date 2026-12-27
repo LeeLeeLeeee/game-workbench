@@ -1,3 +1,4 @@
+import { PortraitPreview, type Expression } from '../Portrait'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type {
   AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair,
@@ -25,7 +26,7 @@ const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
 const CHIP: Partial<Record<AixelLibraryEntry['status'], string>> = { newer: '새 묶음', new: '새로' }
 type Filter = ImportFilter
 const FILTERS: { id: Filter; label: string }[] = [{ id: 'all', label: '모두' }, { id: 'newer', label: '새 묶음' }, { id: 'new', label: '새로' }, { id: 'same', label: '같은 묶음' }]
-const ROLES: { id: AssetRole | null; label: string }[] = [{ id: 'player', label: '주인공' }, { id: 'enemy', label: '적' }, { id: 'boss', label: '보스' }, { id: null, label: '안 정함' }]
+const ROLES: { id: AssetRole | null; label: string }[] = [{ id: 'player', label: '주인공' }, { id: 'enemy', label: '적' }, { id: 'boss', label: '보스' }, { id: 'portrait', label: '대화 초상화' }, { id: null, label: '안 정함' }]
 
 const when = (iso: string | null): string => {
   if (!iso) return ''
@@ -710,6 +711,22 @@ function AskRows({ plan, choices, answers, onAnswer }: {
 /** Why 「안 정함」 is off for an installed asset: the asset IPC sets a role but cannot clear one. */
 const ROLE_CLEAR_OFF = '가져온 뒤에는 역할을 비울 수 없습니다.'
 
+function ImportPortrait({ gameId, plan, view }: {
+  gameId: string; plan: AixelImportPlan; view: Extract<AixelLibraryScreen, { state: 'ready' }>
+}) {
+  const actor = useImage(gameId, view.reference?.image ?? null)
+  const [motions, set] = useState<Expression[]>([])
+  useEffect(() => {
+    let live = true
+    void Promise.all(plan.bundleSummary.motions.map(async ({ name, durations, hold, sheet }) => {
+      const picture = sheet && await window.wb.aixelImage(gameId, sheet, false).catch(() => null)
+      return picture ? [{ name, durations, hold, sheet: picture }] : []
+    })).then(rows => { if (live) set(rows.flat()) })
+    return () => { live = false }
+  }, [gameId, plan])
+  return <PortraitPreview gameId={gameId} key={plan.planHash} info={plan.bundleSummary.portrait} motions={motions} actor={actor} />
+}
+
 function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, naming, suggestion, roleWhy, scaleWhy }: {
   values: AixelGameValues; onChange: (next: AixelGameValues, field: ValueField) => void; onNameDone?: () => void
   suggestion?: AssetRole | null; roleWhy?: string; scaleWhy?: string
@@ -735,13 +752,13 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, he
             onClick={() => onChange({ ...values, role: role.id }, 'role')}>{role.label}{suggestion === role.id && <small aria-hidden className="ai-sub"> · 제안</small>}<Picked on={values.role === role.id} /></button>
         })}</div>
         <span className="ai-sub">{roleClearOff ? ROLE_CLEAR_OFF : roleWhy}</span></div>
-      <div className="ai-value"><span className="ai-sub">게임 배율</span>
+      {values.role !== 'portrait' && <div className="ai-value"><span className="ai-sub">게임 배율</span>
         <div className="ai-scale"><button type="button" aria-label="배율 줄이기" disabled={disabled || values.gameScale <= 0.25} onClick={() => onChange({ ...values, gameScale: Math.max(0.25, values.gameScale - 0.25) }, 'gameScale')}>–</button>
           {/* Fixed width, so the + button does not move when the height appears or grows a digit. */}
           <span style={{ minWidth: '8.5em' }}>{formatGameScale(values.gameScale)}{height !== null ? ` · ${sideText(measure, height)}` : ''}</span>
           <button type="button" aria-label="배율 늘리기" disabled={disabled} onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 }, 'gameScale')}>+</button></div>
         {scaleWhy && <span className="ai-sub">{scaleWhy}</span>}
-        <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote}</span></div>
+        <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote}</span></div>}
     </div>
   </section>
 }
@@ -856,7 +873,7 @@ export interface AixelImportProps {
 type ValueField = keyof AixelGameValues
 const FIELD_LABEL: Record<ValueField, string> = { displayName: '이름', role: '역할', gameScale: '게임 배율' }
 const scaleFor = (plan: AixelImportPlan, role: AssetRole | null) =>
-  plan.roleScales?.[role === 'player' ? 'player' : 'other'] ?? { gameScale: plan.suggested?.gameScale ?? 1, why: plan.scaleWhy }
+  role === 'portrait' ? { gameScale: 1, why: undefined } : plan.roleScales?.[role === 'player' ? 'player' : 'other'] ?? { gameScale: plan.suggested?.gameScale ?? 1, why: plan.scaleWhy }
 const sourceKey = (gameId: string, source: AixelSource): string => JSON.stringify([gameId, source.libraryId, source.assetId])
 
 export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills }: AixelImportProps) {
@@ -1213,7 +1230,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     // The count of an earlier 한꺼번에 가져오기 is not this install's result.
     setBatchNote('')
     try {
-      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, answers, roomApproval, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
+      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, answers, roomApproval, ...((plan.status === 'first-install' || offerPortrait) && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
       if (finished) {
         editedValues.current.delete(selectedSource)
@@ -1234,7 +1251,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
       if (next.status === 'stale') { await loadPlan(entry); return }
       if (next.status === 'failed' && !next.unchanged) { await read(); await loadPlan(entry) }
       if (finished) {
-        if (plan.status === 'first-install' && values) setSaved(values)
+        if ((plan.status === 'first-install' || offerPortrait) && values) setSaved(values)
         await read()
       }
     } catch (e) {
@@ -1264,7 +1281,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
     if (field === 'displayName' && !next.displayName.trim()) return false
     if (field === 'role' && next.role === null) return false
     const undo = (why: string): void => {
-      setValues((now) => now && { ...now, [field]: saved[field] })
+      setValues((now) => now && { ...now, [field]: saved[field], gameScale: saved.gameScale })
       setSaveProblem(`${FIELD_LABEL[field]} 저장 실패 · ${why}`)
     }
     const setSaving = field === 'displayName' ? setNaming : setValueBusy
@@ -1282,7 +1299,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         : field === 'role' && next.role !== null ? await window.wb.assetSetRole(gameId, asset, next.role)
           : await window.wb.assetSetGameScale(gameId, asset, next.gameScale)
       if (!done.ok) { undo('message' in done ? done.message : done.problems.map((p) => p.message).join(' ')); return false }
-      setSaved((now) => now && { ...now, [field]: next[field] })
+      setSaved((now) => now && { ...now, [field]: next[field], ...(next.role === 'portrait' && { gameScale: 1 }) })
       setSaveProblem(null)
       if (scaleTargets?.length) {
         try {
@@ -1346,6 +1363,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const v = edition === undefined ? '' : aixelBundleLabel(edition)
   const listedInstall = plan?.status === 'blocked' || imported ? entry?.installed : plan?.installed
   const nameMissing = plan?.kind === 'character' && plan.status === 'first-install' && !values?.displayName.trim()
+  const offerPortrait = !imported && plan?.status === 'update' && plan.bundleSummary.portrait && plan.gameKeeps && plan.gameKeeps.role !== 'portrait'
   const beforeInstall = plan?.status === 'first-install' && !imported
   const compare = !imported && plan?.status === 'update' && !!plan.installed && plan.source.exportVersion > plan.installed.exportVersion
   const kindCompareFile = compare && plan?.bundleSummary.base && ['prop', 'material', 'tileset'].includes(plan.kind)
@@ -1354,6 +1372,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const installing = busy !== null
   const valuesDisabled = installing || valueBusy || !!scalePrompt
   const changeValues = (next: AixelGameValues, field: ValueField): void => {
+    if (next.role === 'portrait') next = { ...next, gameScale: 1 }
     if (beforeInstall && selectedSource) {
       const prior = editedValues.current.get(selectedSource)
       editedValues.current.set(selectedSource, { ...prior, [field]: next[field] })
@@ -1465,11 +1484,19 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
             {plan.status === 'update' && plan.installed?.exportVersion === plan.source.exportVersion && ' · 새로 찾은 자세 있음'}
           </p>
 
+          {offerPortrait && saved && values && <section className="ai-card">
+            <div className="ai-roles">
+              <button type="button" disabled={valuesDisabled} aria-pressed={values.role === saved.role} onClick={() => setValues(saved)}>{roleLabel(saved.role)} · 현재</button>
+              <button type="button" disabled={valuesDisabled} aria-pressed={values.role === 'portrait'} onClick={() => setValues({ ...saved, role: 'portrait', gameScale: 1 })}>대화 초상화 · 제안</button>
+            </div>
+            {plan.hasHurtboxes && <p className="ai-warn">대화 초상화로 바꾸면 손으로 고친 맞는 범위도 지웁니다.</p>}
+          </section>}
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             <GameValuesPanel values={values} naming={naming} suggestion={beforeInstall ? plan.suggested?.role : undefined} roleWhy={beforeInstall ? plan.roleWhy : undefined}
               scaleWhy={beforeInstall && values.gameScale === scaleFor(plan, values.role).gameScale ? scaleFor(plan, values.role).why : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
-              roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={ratio !== null && ratio > 1.5 && values.role !== 'enemy' && values.role !== 'boss' ? '기준 키의 1.5배 초과' : null}
+              roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={values.role !== 'portrait' && ratio !== null && ratio > 1.5 && values.role !== 'enemy' && values.role !== 'boss' ? '기준 키의 1.5배 초과' : null}
               onNameDone={beforeInstall ? undefined : nameDone} onChange={changeValues} />
+            {plan.hasHurtboxes && values.role !== 'portrait' && <p className="ai-warn">대화 초상화로 바꾸면 손으로 고친 맞는 범위도 지웁니다.</p>}
             {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">
               <b>이미 놓은 캐릭터의 배율도 바꿀까요?</b>
               <div className="ai-confirm-actions">
@@ -1497,7 +1524,8 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
             compareFile={kindCompareFile} stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}
-          {['character', 'item', 'prop'].includes(plan.kind) && plan.status !== 'blocked' && <MotionPlayer key={plan.source.assetId} gameId={gameId}
+          {!imported && plan.status === 'update' && values?.role === 'portrait' && <ImportPortrait gameId={gameId} plan={plan} view={view} />}
+          {['character', 'item', 'prop'].includes(plan.kind) && plan.status !== 'blocked' && values?.role !== 'portrait' && <MotionPlayer key={plan.source.assetId} gameId={gameId}
             plan={plan} compare={compare} />}
           {!imported && plan.bundleSummary.trail && <TrailPreview gameId={gameId} plan={plan} trail={plan.bundleSummary.trail} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
@@ -1531,16 +1559,17 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
+            {values.role === 'portrait' ? <ImportPortrait gameId={gameId} plan={plan} view={view} /> : <>
             <SizeStage body={beforeInstall && standBody ? fitBodyBoxes(standBody.slice(0, 1), values.role, values.gameScale, plan.bodyView ?? 'side')[0].box : undefined} gameId={gameId} view={view} picture={summary?.base ?? null}
               pose={standsAs?.sheet} measure={plan.bundleSummary.measure}
               bodyHeight={plan.bundleSummary.bodyHeight} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} disabled={valuesDisabled}
               onOriginalScale={() => changeValues({ ...values, gameScale: 1 }, 'gameScale')} />
             <p className="ai-sub">{beforeInstall ? 'aixel 묶음' : '게임 쪽'} · {summary ? summary.motions.length
-              ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷${'model' in m && m.model ? '(모형)' : ''}`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
+              ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷${'model' in m && m.model ? '(모형)' : ''}`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p></>}
 
           </>}
-          {(imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
+          {values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
         </>}
       </main>
     </div>
@@ -1559,6 +1588,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
             : imported ? <b>가져옴</b>
             : plan.status === 'same' || result?.status === 'already-installed' ? <b>같은 묶음</b>
             : left > 0 ? <b>선택 {left}개 남음</b>
+            : offerPortrait && values?.role === 'portrait' ? <span className="ai-sub">대화 초상화 · 배율 1배 · 맞는 범위 없음</span>
             : plan.status === 'update' && plan.gameKeeps ? <span className="ai-sub">게임 값 유지 · 배율 {formatGameScale(plan.gameKeeps.gameScale)}</span>
             : null}
       </div>
@@ -1566,7 +1596,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         // 1-5: the next step for what was imported; opened from a room, going back already places it there.
         const effect = plan.kind === 'effect' || plan.kind === 'effect-set'
         const fromRoom = from.back.startsWith('방')
-        const next = effect ? onSkills && { label: '스킬에 붙이기', go: onSkills } : !fromRoom && onRooms ? { label: '방에 놓기', go: onRooms } : undefined
+        const next = values?.role === 'portrait' ? undefined : effect ? onSkills && { label: '스킬에 붙이기', go: onSkills } : !fromRoom && onRooms ? { label: '방에 놓기', go: onRooms } : undefined
         // W93 #7: a wall set that fits neither the make settings nor any room cannot be placed; the list's reason says what to do.
         const wallProblem = next && plan.kind === 'wall' && !entry?.fitsRoom ? entry?.formatWarning : undefined
         if (wallProblem) return <><span className="ai-sub">{wallProblem}</span>

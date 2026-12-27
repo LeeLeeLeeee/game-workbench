@@ -10,7 +10,7 @@ import { isDirectionId } from '../../shared/animation'
 import { readMotionSounds } from '../../shared/motionSounds'
 import { readGrounded, readStrides } from '../../shared/stride'
 import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
-import { isAssetRole, isGameScale, type AssetRole, type CharacterDirections, type CharacterReactions, type DirectionId, type MotionPartRig } from '../../shared/contracts/assets'
+import { isAssetRole, isGameScale, type AssetRole, type PortraitInfo, type CharacterDirections, type CharacterReactions, type DirectionId, type MotionPartRig } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
 import { validHash } from './registrationState'
 
@@ -42,7 +42,19 @@ export function readAssetInfo(dir: string): { displayName?: string; kind?: Ready
   }
 }
 
+function readPortrait(value: unknown, motions: AssetManifest['motions']): PortraitInfo | undefined {
+  if (!isRecord(value)) return
+  const { face, bottom, facing } = value
+  if (!Array.isArray(face) || face.length !== 4 || !face.every(Number.isInteger) ||
+      !(bottom === 0 || positiveInt(bottom)) || (facing !== 'left' && facing !== 'right' && facing !== 'front')) return
+  const [x, y, w, h] = face
+  if (x < 0 || y < 0 || w < 1 || h < 1 || y + h > bottom + 1 || !motions.기준그림) return
+  if (Object.values(motions).some(m => x + w > (m.frameWidth ?? 0) || bottom >= (m.frameHeight ?? 0))) return
+  return { face: [x, y, w, h], bottom, facing }
+}
+
 interface LayoutFile {
+  portrait?: PortraitInfo
   motions: AssetManifest['motions']
   issue: string | null
   reactions?: CharacterReactions
@@ -174,6 +186,7 @@ export function parseMotionLayout(name: string, value: unknown) {
   const sounds = readMotionSounds(value.sounds, value.frameCount)
   const partRig = value.partRig === undefined ? undefined : readPartRig(value.partRig, value.frameCount, value.frameWidth, value.frameHeight)
   return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
+    ...(typeof value.hold === 'number' && Number.isInteger(value.hold) && value.hold >= 0 && value.hold < value.frameCount ? { hold: value.hold } : {}),
     ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
     ...(isMotionHand(value.hand, value.frameCount, value.frameWidth, value.frameHeight) ? { hand: value.hand } : {}),
     ...(isGroundY(value.directionGroundY, value.frameHeight) ? { directionGroundY: value.directionGroundY } : {}),
@@ -208,7 +221,8 @@ export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile 
     for (const [name, value] of Object.entries(raw.motions)) motions[name] = parseMotionLayout(name, value)
     const directions = readDirections(raw.directions)
     const trail = readMovementTrail(raw.trail)
-    return { motions, issue: null, ...(directions ? { directions } : {}),
+    const portrait = readPortrait(raw.portrait, motions)
+    return { motions, issue: null, ...(portrait && { portrait }), ...(directions ? { directions } : {}),
       ...(trail ? { trail } : raw.trail !== undefined ? { trailIssue: trailToCheck(raw.trail) + ' 읽을 수 없습니다. aixel에서 다시 보낸 뒤 가져오세요.' } : {}),
       ...readReactions(raw.reactions, motions), ...(raw.swapWeapon === true ? { swapWeapon: true } : {}) }
   } catch {

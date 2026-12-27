@@ -112,7 +112,7 @@ export interface Opponent { view: CharacterView; tag: FighterTag; settings: Char
 /** Who stands on the other side: an enemy for a hero and the hero for an enemy, else any other character, else the same one. */
 export function useOpponent(gameId: string, rows: readonly CharacterRow[], character: CharacterView, hero: boolean): Opponent | null {
   const [opponent, setOpponent] = useState<Opponent | null>(null)
-  const others = rows.filter((row) => isCharacter(row) && row.name !== character.name).map(({ name }) => name).join('/')
+  const others = rows.filter((row) => isCharacter(row) && row.role !== 'portrait' && row.name !== character.name).map(({ name }) => name).join('/')
   useEffect(() => {
     let alive = true
     void (async () => {

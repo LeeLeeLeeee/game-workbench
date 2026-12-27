@@ -249,6 +249,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     hasVisibleFrames: analysis.hasVisibleFrames,
     framesLabel: analysis.framesLabel,
     fps: isAssetFps(ctx.judgments.fps[key]) ? ctx.judgments.fps[key] : DEFAULT_FPS,
+    ...(layout.hold !== undefined && { hold: layout.hold }),
     durations: layout.durations,
     ...(layout.of && layout.dir ? { of: layout.of, dir: layout.dir } : {}),
     groundY: layout.partRig?.groundY ?? layout.directionGroundY,
@@ -407,6 +408,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     ...(kind === 'character' ? trailPictures(gamePath, dir, layout) : {}),
     displayName: info.displayName,
     role: info.role,
+    ...(layout.portrait && { portrait: layout.portrait }),
     ...(info.gameScale !== undefined ? { gameScale: info.gameScale } : {}),
     kind,
     ...(kind === 'map' ? { hasRoomWork: existsSync(join(gamePath, 'art/make', character, '05-map/placement.json')) ||
@@ -574,6 +576,7 @@ export function standingAssets(gamePath: string, kinds: readonly ReadyAssetKind[
       const cropped = cropCharacterFrame(source, frameWidth, frameHeight)
       if (!cropped) continue
       const { role, gameScale = 1 } = readAssetInfo(dirname(file))
+      if (role === 'portrait') continue
       sizes.push({ kind, name, title, ...(role ? { role } : {}), scale: gameScale, ...cropped })
     } catch {
       continue

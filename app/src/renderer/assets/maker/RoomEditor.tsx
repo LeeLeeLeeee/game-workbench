@@ -9,7 +9,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesPortrait, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
 import type { RoomPlanRect } from '../../../shared/maker/roomPlan'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
@@ -748,6 +748,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsPropLayerAddon ? ['propLayers' as const] : []),
     ...(needsGroundMotionAddon ? ['groundMotion' as const] : []),
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
+    ...(roomUsesPortrait(map, initial.actors) ? ['portraits' as const] : []),
     ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : []),
     ...(map.music ? ['sounds' as const] : []),
     ...(needsRoomSoundAddon ? ['roomSound' as const] : [])
@@ -3112,7 +3113,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </RoomPopup>}
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
-              {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
+              {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false, footprints))} nudge={nudge}
             change={updateActors} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}

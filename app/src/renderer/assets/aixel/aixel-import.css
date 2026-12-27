@@ -159,3 +159,13 @@
 .ai-play-controls { display: flex; align-items: center; gap: 12px; }
 .ai-play-toggle { width: 64px; }
 .ai-play-at { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.ai-values-row { grid-template-columns: minmax(120px, 1fr) minmax(350px, 2.1fr) minmax(212px, 1fr); }
+.ai-values-row:has(> :last-child:nth-child(2)) { grid-template-columns: 1fr 2.1fr; }
+.ai-values-row .ai-value { min-width: 0; }
+.ai-values-row input { min-width: 0; }
+.ai-roles button { padding: 0 5px; }
+.ai-roles button[aria-label="대화 초상화"] { flex: 1.9; }
+.ai-detail:has(.pt-preview) { gap: 8px; padding-bottom: 12px; }
+.ai-detail:has(.pt-preview) .ai-value { padding: 9px 12px; gap: 5px; }
+.as-message:has(.pt-preview) { height: 100%; display: flex; justify-content: center; }

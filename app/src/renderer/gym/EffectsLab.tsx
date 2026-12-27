@@ -198,7 +198,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     const load = async (): Promise<void> => {
       const list = await window.wb.listCharacters(gameId)
       if (!alive) return
-      const all = list.characters.filter(isCharacter)
+      const all = list.characters.filter(row => isCharacter(row) && row.role !== 'portrait')
       const preferred = initial?.name ?? null
       const names = [...new Set([preferred, ...all.slice(0, CANDIDATES).map((row) => row.name)])]
         .filter((name): name is string => name !== null && all.some((row) => row.name === name))

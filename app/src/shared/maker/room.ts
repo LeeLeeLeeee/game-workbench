@@ -15,7 +15,7 @@ import { usedWallNames, type RoomWallSets } from './roomWalls'
 import { readTerrainDetailEdits } from './terrainDetail'
 import { wallAddonNeeds } from './topWalls'
 import { diamondPixel } from './tileset'
-import type { AssetManifest } from '../contracts/assets'
+import type { AssetManifest, SpriteSheet, PortraitInfo } from '../contracts/assets'
 
 
 export type RoomPlacement = EditableMap & {
@@ -43,6 +43,8 @@ export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: 
 export interface RoomActorImage extends RoomItemImage {
   file: string
   role?: AssetManifest['role']
+  portrait?: PortraitInfo
+  expressions?: { name: string; file: string; sheet: SpriteSheet; hold?: number; durations: number[] }[]
   aixel?: { exportVersion: number; importedAt: string; gameConnection: string }
   gameScale?: number
   /** The hands the game puts on this body when it is an enemy or boss. */
@@ -493,6 +495,10 @@ export type RoomExitPreview = { id: string; picture: RoomExitPicture }
 export function roomExitPicture(exit: MapExit, preview?: RoomExitPreview): RoomExitPicture {
   if (preview?.id === exit.id && (preview.picture !== 'lockedFrame' || exit.opens === 'key')) return preview.picture
   return exit.opens === 'key' ? 'lockedFrame' : 'frame'
+}
+
+export function roomUsesPortrait(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapshot['actors']): boolean {
+  return map.actors.some(({ talk }) => talk?.portrait || talk?.lineMotions?.length || (talk?.face && actors[talk.face]?.portrait))
 }
 
 export function roomWallAddonMissing(installed: ReturnType<typeof wallAddonNeeds>, map: RoomPlacement, sets: RoomWallSets, props: RoomSnapshot['props']) {

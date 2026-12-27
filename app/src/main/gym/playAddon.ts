@@ -37,6 +37,7 @@ export const supportsOutsideFloor = (loader: string): boolean => addonApi(loader
 export const PICTURE_API = 1
 /** Values a newer room can hold; map.gd without the marker would draw the room as if they were missing. */
 export const supportsRoomValues = (loader: string): boolean => addonApi(loader, 'ROOM_VALUES_API') >= 1
+export const supportsPortraits = (talk: string): boolean => addonApi(talk, 'PORTRAIT_API') >= 1
 export const supportsRoomPictures = (loader: string): boolean => addonApi(loader, 'PICTURE_API') >= PICTURE_API
 
 const supportsPropLayers = (loader: string): boolean => addonApi(loader, 'PROP_LAYER_API') >= PROP_LAYER_API
@@ -209,9 +210,10 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
   const screen = target && tree?.['pixel_screen.gd'] ? readFileSync(join(target, 'pixel_screen.gd'), 'utf8') : ''
+  const talk = target && tree?.['room_talk.gd'] ? readFileSync(join(target, 'room_talk.gd'), 'utf8') : ''
   const fight = target && tree?.['side_fight.gd'] ? readFileSync(join(target, 'side_fight.gd'), 'utf8') : ''
   const state: PlayAddonState = {
-    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), roomGoal: addonApi(loader, 'ROOM_GOAL_API') >= 1, roomSound: addonApi(loader, 'ROOM_SOUND_API') >= 1, trail: addonApi(loader, 'TRAIL_API') >= 1, walk: addonApi(loader, 'WALK_API') >= 1, trailViews: addonApi(loader, 'TRAIL_VIEWS_API') >= 1, quarterFloor: supportsQuarterFloor(loader), bossHands: addonApi(main, 'TARGET_BODY_API') >= 1, wallApis: wallAddonApis(loader), touch: addonApi(fight, 'TOUCH_API') >= 1,
+    installed: !!target, skillPath, portraits: supportsPortraits(talk), outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), roomGoal: addonApi(loader, 'ROOM_GOAL_API') >= 1, roomSound: addonApi(loader, 'ROOM_SOUND_API') >= 1, trail: addonApi(loader, 'TRAIL_API') >= 1, walk: addonApi(loader, 'WALK_API') >= 1, trailViews: addonApi(loader, 'TRAIL_VIEWS_API') >= 1, quarterFloor: supportsQuarterFloor(loader), bossHands: addonApi(main, 'TARGET_BODY_API') >= 1, wallApis: wallAddonApis(loader), touch: addonApi(fight, 'TOUCH_API') >= 1,
     shadowFreeRoom: supportsShadowFreeRoom(loader), ownScreen: supportsOwnScreen(screen), status: addonApi(main, 'STATUS_API') >= 1, statusEffect: addonApi(main, 'STATUS_API') >= 2, screenFeel: addonApi(main, 'SCREEN_FEEL_API') >= 1, sounds: addonApi(main, 'SOUND_API') >= 1, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state

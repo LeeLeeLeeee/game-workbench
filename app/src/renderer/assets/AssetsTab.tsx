@@ -1,3 +1,4 @@
+import { PortraitPreview } from './Portrait'
 import { AssetRoleSelect } from './AssetRoleSelect'
 import { CharacterScreen } from './character/CharacterScreen'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -152,13 +153,16 @@ export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, 
   const shownRoom = character?.kind === 'map' && character.name === selected
   useEffect(() => { if (shownRoom) onRoomShown?.() }, [shownRoom, onRoomShown])
 
-  const frame = (children: ReactNode, title = '에셋'): ReactNode => <div className="review-screen" role="region" aria-label="게임에 넣은 에셋">
-    <ScreenHeader back={{ label: backLabel, onClick: onLibrary }} title={title} />
+  const frame = (children: ReactNode, title = '에셋', actions?: ReactNode): ReactNode => <div className="review-screen" role="region" aria-label="게임에 넣은 에셋">
+    <ScreenHeader back={{ label: backLabel, onClick: onLibrary }} title={title} actions={actions} />
     <div className="as-message">{children}</div>
   </div>
   if (list && list.characters.length === 0) return frame(<p className="caption">등록 에셋을 찾을 수 없습니다.</p>)
   if (error) return frame(<p role="alert">{error}</p>)
   if (!list || !character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
+  if (character.role === 'portrait' && !inspected) return frame(<PortraitPreview gameId={gameId} info={character.portrait}
+    motions={character.motions.filter(m => !m.unregistered)} />, character.displayName || character.name,
+    <Button onClick={() => setInspected({ name: character.name, motion: '기준그림', frame: 0 })}>그림 살피기</Button>)
   const isStage = isCharacter(character) && character.motions.some((motion) => !motion.unregistered)
   if (isStage && !inspected && !(registrationMigrated && character.name === initialCharacter)) return <CharacterScreen key={JSON.stringify([gameId, character.name])} gameId={gameId}
     character={character} characters={list.characters} backLabel={backLabel} onBack={onLibrary} onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
@@ -166,10 +170,10 @@ export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, 
     onRequestMotion={onRequestMotion} onAixelImport={onAixelImport && ((assetId) => onAixelImport(assetId))} onMigration={onMigration}
     onGym={(motion) => onGym({ name: character.name, motion, frame: 0 })} />
   return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} weapons={weapons}
-    registeredAssets={list.characters} initialLocation={isStage ? inspected : initialLocation ?? null}
+    registeredAssets={list.characters} initialLocation={isStage || character.role === 'portrait' ? inspected : initialLocation ?? null}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
-    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={isStage ? () => setInspected(null) : onLibrary} backLabel={isStage ? '캐릭터 무대' : backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onAixelImport={onAixelImport} onMigration={onMigration} />
+    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={isStage || character.role === 'portrait' ? () => setInspected(null) : onLibrary} backLabel={character.role === 'portrait' ? '초상 미리 보기' : isStage ? '캐릭터 무대' : backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onAixelImport={onAixelImport} onMigration={onMigration} />
 }
 
 /** A failing check's words for the 상태 한 줄: how many fail across the asset, then the first one. */
@@ -520,8 +524,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       }} />}
       {remakeButton}
       {aixelGuide}{createRoomButton}
-      {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={`role:${character.name}`} gameId={gameId} name={character.name} role={character.role}
-        onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
+      {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect character={isCharacter} key={`role:${character.name}`} gameId={gameId} name={character.name} role={character.role}
+        onSaved={role => { onCharacter(view => view?.name === character.name ? { ...view, role } : view); onReload() }} />}
       {combatMotions && <span className="caption">게임이 쓰는 동작 · {combatMotions}</span>}
     </>}
 

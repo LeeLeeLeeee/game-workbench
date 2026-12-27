@@ -246,7 +246,7 @@ function referenceCharacter(gamePath: string, installed: InstalledAixel[], profi
     const dir = join(root, name)
     if (aixelDirs.has(dir) || !existsSync(join(dir, '기준그림.png'))) continue
     const info = readAssetInfo(dir)
-    if ((info.kind ?? 'character') !== 'character') continue
+    if ((info.kind ?? 'character') !== 'character' || info.role === 'portrait') continue
     return { name: info.displayName ?? name, image: { path: join(dir, '기준그림.png'), frameWidth: 0, frameHeight: 0, frameCount: 1 }, gameScale: info.gameScale ?? 1, referenceHeight }
   }
   return null

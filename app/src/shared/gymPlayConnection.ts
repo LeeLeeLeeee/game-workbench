@@ -21,7 +21,7 @@ export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection 
  * `backup`: the newest folder in the game holding an add-on an update replaced.
  */
 export interface PlayAddonState {
-  installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; propLayers: boolean; effectLayers: boolean; groundMotion: boolean; roomGoal: boolean; roomSound: boolean; quarterFloor: boolean; bossHands: boolean; old: string[]; edited: string[]; token: string; backup?: string
+  installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; portraits: boolean; propLayers: boolean; effectLayers: boolean; groundMotion: boolean; roomGoal: boolean; roomSound: boolean; quarterFloor: boolean; bossHands: boolean; old: string[]; edited: string[]; token: string; backup?: string
   wallApis: ReturnType<typeof wallAddonNeeds>
   /** side_fight.gd hurts the hero that touches an enemy set to it. */
   touch: boolean

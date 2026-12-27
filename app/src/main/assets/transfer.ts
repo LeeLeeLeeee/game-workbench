@@ -291,11 +291,13 @@ export function restoreAssetRegistration(gamePath: string, char: string, choice?
 
 export function setRegisteredAssetMetadata(game: string, name: string, metadata: AssetRegistrationMetadata): ActionResult {
   try {
-    const { role, gameScale } = metadata
+    const { role } = metadata
+    let { gameScale } = metadata
     if (role !== undefined && !isAssetRole(role)) throw new Error('게임에서 쓰는 역할을 고르세요.')
     if (gameScale !== undefined && !isGameScale(gameScale)) throw new Error('게임 배율은 0보다 커야 합니다.')
     const asset = registeredAsset(game, name)
     if (!asset || !['character', 'prop', 'item'].includes(asset.kind)) throw new Error('역할을 지정할 에셋을 찾을 수 없습니다.')
+    if (role === 'portrait' && asset.kind !== 'character') throw new Error('캐릭터만 대화 초상화로 쓸 수 있습니다.')
     if (gameScale !== undefined && asset.kind !== 'character') throw new Error('캐릭터의 게임 배율만 바꿀 수 있습니다.')
     const dir = relative(game, asset.dir)
     return withRegistrationLock(game, undefined, dir, () => {
@@ -308,9 +310,14 @@ export function setRegisteredAssetMetadata(game: string, name: string, metadata:
         throw new Error('asset.json의 형식을 확인하세요.')
       }
       const manifest = previous ?? { version: 1, kind: asset.kind, motions: {} }
+      const portrait = (role ?? manifest.role) === 'portrait'
+      if (portrait) gameScale = 1
       const ratio = gameScale === undefined ? 1 : gameScale / (isGameScale(manifest.gameScale) ? manifest.gameScale : 1)
-      const motions = ratio === 1 || !isRecord(manifest.motions) ? manifest.motions : Object.fromEntries(Object.entries(manifest.motions).map(([motion, saved]) =>
-        [motion, isRecord(saved) && Array.isArray(saved.hurtboxes) ? { ...saved, hurtboxes: scaleHurtboxes(saved.hurtboxes, ratio) } : saved]))
+      const motions = (!portrait && ratio === 1) || !isRecord(manifest.motions) ? manifest.motions : Object.fromEntries(Object.entries(manifest.motions).map(([motion, saved]) => {
+        if (!isRecord(saved) || !Array.isArray(saved.hurtboxes)) return [motion, saved]
+        const { hurtboxes, ...rest } = saved
+        return [motion, portrait ? rest : { ...rest, hurtboxes: scaleHurtboxes(hurtboxes, ratio) }]
+      }))
       writeJsonAtomic(registrationPath(game, file).path, {
         ...manifest,
         ...(motions === undefined ? {} : { motions }),
