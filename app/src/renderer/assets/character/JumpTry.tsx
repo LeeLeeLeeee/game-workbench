@@ -7,7 +7,7 @@ import { MotionThumb, type CharacterArt } from './characterArt'
 import { demoOf, type Demo, type Ease } from './jumpDemo'
 import { around, boxAround, dropBelow, floorRuns, placeAll, type Placed, type Rect } from './jumpLayout'
 import { JUMP_COLORS, TEXT_HEIGHT, drawJump, drawJumpRoom, drawText, textWidth, type JumpPath, type JumpView } from './jumpPicture'
-import { JUMP_STARTS, beforeLanding, changeJump, fitting, isStart, jumpPath, latePath, msFromHeight, topOf } from './jumpValues'
+import { JUMP_STARTS, beforeLanding, changeJump, fitting, isStart, jumpPath, landingPath, latePath, msFromHeight, pullPath, topOf } from './jumpValues'
 import { StageNumber, arrowKeys } from './pointer'
 import { runningWay, type Running } from './running'
 import { drawBody, pictureOf, type Backdrop, type InHand, type Picture, type PictureClock, type StatePictures } from './stagePicture'
@@ -91,6 +91,7 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
   const world = useRef<{ at: StageWorld; place: Place } | null>(null)
   const time = useRef({ now: 0, rest: 0, level: 0, zoom: 0, clock: { name: '', since: 0 } as PictureClock, state: '' })
   /** The last floor it stood on: the curves start there. */
+  const prediction = useRef<{ x: number; y: number; way: number; ground: SideGround; curves: typeof curves; path: JumpPath | null } | null>(null)
   const from = useRef({ x: 0, y: 0 })
   const trail = useRef<[number, number][]>([])
   const pressedAt = useRef<[number, number] | null>(null)
@@ -184,10 +185,15 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     // ── The curves ──
     const start = from.current, { full, tap, late } = curves, far = full[full.length - 1][0]
     const on = ([x, y]: readonly [number, number]): [number, number] => [view.x(start.x + way * x), view.y(start.y + y)]
-    const early = jump?.earlyMs === undefined ? null : full[beforeLanding(full, jump.earlyMs)]
+    const last = prediction.current
+    if (!last || last.x !== start.x || last.y !== start.y || last.way !== way || last.ground !== ground || last.curves !== curves) {
+      prediction.current = { ...start, way, ground, curves, path: landingPath(jump, tile, speed, ground, start, way) }
+    }
+    const landing = prediction.current?.path ?? null
+    const early = jump?.earlyMs === undefined || !landing ? null : landing[Math.max(0, landing.length - 1 - jump.earlyMs)]
     const ends = floors.flatMap((floor) => [...floor.openLeft ? [{ x: floor.from - HALF_BODY * tile, y: floor.y + ground.top, way: -1 as const }] : [],
       ...floor.openRight ? [{ x: floor.to + HALF_BODY * tile, y: floor.y + ground.top, way: 1 as const }] : []])
-    drawJump(ctx, view, tile, { from: { ...start, way }, jump: full, top: full[curves.top], tap, early, late: late && { path: late, ends }, trail: trail.current })
+    drawJump(ctx, view, tile, { from: { ...start, way }, jump: full, landing, top: full[curves.top], tap, earlyMs: jump?.earlyMs, late: late && { path: late, ends }, trail: trail.current })
 
     // ── The speed under the feet, as on the stage without a room ──
     const feet = view.x(start.x), space = Math.max(24, (way > 0 ? size.width - feet : feet) - 24)
@@ -227,10 +233,10 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     const text = (id: string, words: string, color: string, spot: readonly [number, number], alpha = 1): Placed & { words: string; color: string; alpha: number } => ({ id, words, color, alpha, w: textWidth(ctx, words) + 4, h: TEXT_HEIGHT + 4, spots: around(inside(spot)) })
     const [endX, endY] = on([far, 0])
     const texts = [
-      text('far', `달리며 뛰면 ${Math.round(far / tile * 10) / 10}칸 · ${Math.round(far)}px`, '#fff', [endX + way * 30, endY + 28]),
+      text('far', `평지 기준 ${Math.round(far / tile * 10) / 10}칸 · ${Math.round(far)}px`, '#fff', [endX + way * 30, endY + 28]),
       ...told ? [text('told', told.text, told.good ? '#a5f0b8' : '#ff9a8f', [view.x(told.at[0]), view.y(told.at[1]) - 16], Math.min(1, (MARK_MS - (clock.now - told.since)) / 600))] : [],
       ...tap && handles.has('low') ? [text('low', `짧게 누르면 ${Math.min(rule.lowCells, rule.cells)}칸`, '#ffe08a', [handles.get('low')![0] - way * 30, handles.get('low')![1] - 30])] : [],
-      ...early && handles.has('early') ? [text('early', `땅 위 ${Math.round(-early[1])}px부터 받음 · ${seconds(rule.earlyMs)}초`, '#e0cbff', [on(early)[0] + way * 125, on(early)[1]])] : [],
+      ...early && handles.has('early') ? [text('early', `착지 ${seconds(rule.earlyMs)}초 전부터 받음`, '#e0cbff', [on(early)[0] + way * 125, on(early)[1]])] : [],
       ...near && lateEnd && handles.has('late') ? [text('late', `발판 끝을 지나 ${Math.round(lateEnd[0] + HALF_BODY * tile)}px까지 · ${seconds(rule.lateMs)}초`, '#b9dcff', [near.spot[0] + near.end.way * 30, near.spot[1] + 36])] : [],
     ]
     // Beside other texts this one goes above its handle or to its other side before it goes far.
@@ -292,8 +298,8 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     if (kind === 'late') { const way = lateWay.current; pull(event, (current, dx) => set('lateMs', rule.lateMs + way * dx / zoom / speed * 1000)(current)) }
     if (kind === 'low') pull(event, (current, _dx, dy) => set('lowCells', Math.min(rule.cells, Math.min(rule.lowCells, rule.cells) - dy / zoom / tile))(current))
     if (kind !== 'early') return
-    const { full } = curves, y = full[beforeLanding(full, rule.earlyMs)][1]
-    pull(event, (current, _dx, dy) => set('earlyMs', msFromHeight(full, y + dy / zoom))(current))
+    const path = pullPath(curves.full, prediction.current?.path), y = path[beforeLanding(path, rule.earlyMs)][1]
+    pull(event, (current, _dx, dy) => set('earlyMs', msFromHeight(path, y + dy / zoom))(current))
   }
   const nudge = (kind: Ease, dx: number, dy: number): void => {
     if (kind === 'late') commit(set('lateMs', rule.lateMs + (lateWay.current * dx || -dy) * JUMP_LIMITS.lateMs.step))

@@ -1,7 +1,7 @@
 // 게임 검사: what the app's own checks already say about a game, gathered as findings. It has no rules of its own: each
 // finding repeats a check of an asset, the map, the rooms, the aixel notices or 게임에서 빼기.
 import { aixelBundleLabel, type AixelNotices } from './aixelImport'
-import type { AssetRole, CharacterView, CheckId } from './contracts/assets'
+import type { AssetRole, CharacterView, CheckId, MotionView } from './contracts/assets'
 import type { CharacterSizeReference } from './contracts/maker'
 import { reachedRooms, type GameMap, type GameMapDoor } from './maker/gameMap'
 import type { ReadyAssetKind } from './maker/kinds'
@@ -19,7 +19,7 @@ export const CHECK_GROUPS: readonly { id: CheckGroup; label: string }[] = [
 
 /** The screen that opens at the thing to fix. */
 export type CheckPlace =
-  | { view: 'asset'; name: string; motion?: string; frame?: number }
+  | { view: 'asset'; name: string; motion?: string; frame?: number; gamePalette?: true }
   | { view: 'room'; name: string; registered: boolean }
   /** 게임 지도, on that room and door. */
   | { view: 'map'; room: string; door?: string }
@@ -58,7 +58,12 @@ export interface CheckedAsset {
   scale: number
   paletteName: string | null
   paletteIssue: string | null
-  motions: { name: string; bad: { id: CheckId; label: string; detail: string }[]; off: string[]; frame: number; model: boolean }[]
+  motions: { name: string; bad: { id: CheckId; label: string; detail: string }[]; off: string[]; productionOff?: string[]; frame: number; model: boolean }[]
+}
+
+export function outsideGamePalette(motion: MotionView, game: ReadonlySet<string>): string[] {
+  if (!motion.gamePaletteDifference?.colors) return []
+  return motion.colors.map(({ hex }) => hex).filter((hex) => !game.has(hex))
 }
 
 export function checkedAsset(view: CharacterView): CheckedAsset {
@@ -70,9 +75,8 @@ export function checkedAsset(view: CharacterView): CheckedAsset {
     motions: view.motions.map((motion) => ({
       name: motion.name,
       bad: motion.checks.filter(({ id, status }) => id !== 'palette' && (status === 'fail' || status === 'warn')).map(({ id, label, detail }) => ({ id, label, detail })),
-      // The same two comparisons as the asset's own page: its production palette, and the game's.
-      off: [...new Set([...motion.offPalette.map(({ hex }) => hex),
-        ...(motion.gamePaletteDifference?.colors ? motion.colors.map(({ hex }) => hex).filter((hex) => !game.has(hex)) : [])])],
+      off: view.paletteSource === 'production' ? outsideGamePalette(motion, game) : motion.offPalette.map(({ hex }) => hex),
+      productionOff: view.paletteSource === 'production' ? motion.offPalette.map(({ hex }) => hex) : undefined,
       frame: (motion.offPalette[0]?.frames[0] ?? 1) - 1,
       model: !!motion.pictureSource
     }))
@@ -151,12 +155,18 @@ function assetFindings(asset: CheckedAsset, rooms: readonly CheckedAsset[], mana
       says: `${first.label} · ${first.detail}${bad.length > 1 ? ` · 그림 ${bad.length}장` : ''}`,
       picture: { kind: 'asset', name, motion: first.motion, frame: 0 }, open: at(first.motion) })
   }
-  const off = [...new Set(motions.flatMap((motion) => motion.off))].sort()
-  if (off.length) {
-    const most = motions.reduce((a, b) => b.off.length > a.off.length ? b : a)
-    const also = rooms.filter((room) => room.name !== name && room.motions.some((motion) => motion.off.some((hex) => off.includes(hex)))).map((room) => room.title)
-    found.push({ id: `palette:${name}`, mark: off.join(), group: 'look', title, says: `팔레트에 없는 색이 ${off.length}가지 있습니다.`,
-      picture: { kind: 'asset', name, motion: most.name, frame: most.frame, off: most.off }, ...(also.length ? { rooms: also } : {}), open: at(most.name, most.frame) })
+  for (const source of ['off', 'productionOff'] as const) {
+    const game = source === 'off'
+    const off = [...new Set(motions.flatMap((motion) => motion[source] ?? []))].sort()
+    if (!off.length) continue
+    const most = motions.reduce((a, b) => (b[source]?.length ?? 0) > (a[source]?.length ?? 0) ? b : a)
+    const frame = game && most.productionOff ? 0 : most.frame
+    const also = game ? rooms.filter((room) => room.name !== name && room.motions.some((motion) => motion.off.some((hex) => off.includes(hex)))).map((room) => room.title) : []
+    const open = at(most.name, frame)
+    if (game && open.view === 'asset') open.gamePalette = true
+    found.push({ id: `${game ? 'palette' : 'productionPalette'}:${name}`, mark: off.join(), group: 'look', title,
+      says: `${game ? '게임' : '제작'} 팔레트에 없는 색 ${off.length}가지`,
+      picture: { kind: 'asset', name, motion: most.name, frame, off: most[source] }, ...(also.length ? { rooms: also } : {}), open })
   }
   if (!Number.isInteger(asset.scale)) found.push({ id: `scale:${name}`, mark: `${asset.scale}`, group: 'look', title,
     says: `게임에서 ${Math.round(asset.scale * 100) / 100}배로 보입니다. 정수배가 아니라 도트가 고르지 않게 보일 수 있습니다.`,

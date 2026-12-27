@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MAX_TALK_LENGTH, MAX_TALK_LINES, talkRows, type MapTalk } from '../../../shared/maker/map'
 import { roomPreview, type roomFrame, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { calm, Expressions, faceName, FaceThumb, TalkScreen } from '../Portrait'
 import { roomAssetName, RoomThumb } from './RoomThumb'
-import { withLine } from './talkEdit'
+import { talkFace, withLine } from './talkEdit'
 
 export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, change, close }: {
   gameId: string; actor: RoomPlacement['actors'][number]; map: RoomPlacement; room: RoomSnapshot; frame: ReturnType<typeof roomFrame>
@@ -25,6 +25,9 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const count = Math.max(lines.length, at + 1)
   const face = talk?.face ? room.actors[talk.face] : undefined
   const info = face?.portrait
+  const head = useMemo(() => face && !face.portrait ? talkFace(face.image) : null, [face])
+  const side = head?.width ?? 0
+  const size = side ? side * Math.floor(56 / side) : 0
   const motions = face?.expressions ?? []
   const expression = (i: number) => motions.find(m => m.name === (rows[i]?.motion ?? calm)) ?? motions.find(m => m.name === calm)
   const current = expression(at)
@@ -46,16 +49,11 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
     dialog.current?.showModal()
     if (!talk) input.current?.focus()
   }, [])
-  useEffect(() => {
-    if (!playing) return
-    const timer = window.setTimeout(() => {
-      if (at + 1 >= lines.length) return play(false)
-      select(at + 1)
-      edit(lines[at + 1])
-    }, Math.max(2400, text.length * 90))
-    return () => clearTimeout(timer)
-  }, [playing, at, lines, text])
-
+  const nextLine = useCallback(() => {
+    if (at + 1 >= lines.length) return play(false)
+    select(at + 1)
+    edit(lines[at + 1])
+  }, [at, lines])
   function save(next: MapTalk | undefined) {
     if (next !== talk) change(next)
   }
@@ -95,11 +93,12 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
         play(true)
       }}>{playing ? '■ 멈추기' : '▶ 이어 보기'}</button>
       <button onClick={finish}>닫기</button></header>
-    <TalkScreen {...{ gameId, width, height, info, large, background, replay }} motion={current} legacyFace={!!face && !info}
+    <TalkScreen {...{ gameId, width, height, info, large, background, replay }} motion={current}
+      legacyFace={size ? { size, picture: <RoomThumb image={head!} size={size} /> } : undefined}
+      reading={playing ? { words: text, index: at, space: Math.max(y - sy - heroHeight, height - y + sy), next: nextLine } : undefined}
       left={(x + actor.at[0]) / 2 - sx >= width / 2} above={y - sy - heroHeight > height - y + sy}>
-      {face && !info && <RoomThumb image={face.image} size={56} />}
       <textarea ref={input} aria-label="대사" placeholder="대사 적기" maxLength={MAX_TALK_LENGTH} value={text}
-        readOnly={playing} disabled={disabled} onChange={event => edit(event.target.value)}
+        disabled={disabled} onChange={event => edit(event.target.value)}
         onBlur={event => { if (!event.relatedTarget && text.trim()) save(draft) }}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || event.key !== 'Enter' || event.shiftKey) return

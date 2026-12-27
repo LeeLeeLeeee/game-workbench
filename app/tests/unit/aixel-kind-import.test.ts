@@ -410,6 +410,23 @@ it('blocks malformed layered manifests, sheets and hashes before installation', 
   expect(planAixelImport(bundle, game).status).toBe('blocked')
 })
 
+it('labels an identical item update only while the game picture and item values still match', () => {
+  const outputs = { 'item.json': data({ size: 16, grip: [2, 4] }), 'item.png': image(16, 16) }
+  publish('item', 1, outputs)
+  expect(apply().status).toBe('installed')
+  const preview = () => planAixelImport(bundle, game).bundleSummary
+  publish('item', 2, outputs)
+  expect(preview().detail).toContain('2번째 묶음 · 그림과 아이템 정보 같음')
+  publish('item', 2, { ...outputs, 'item.png': image(16, 16, 45) })
+  expect(preview().itemPictureChanged).toBe(true)
+  expect(preview().detail).not.toContain('같음')
+  publish('item', 2, { ...outputs, 'asset.json': data({ version: 1, kind: 'item', palette: { ...palette, colors: ['#123456', '#000000'] } }) })
+  expect(preview().detail).not.toContain('같음')
+  publish('item', 2, { ...outputs, 'item.json': data({ size: 16, grip: [3, 4] }) })
+  expect(preview().itemPictureChanged).toBeUndefined()
+  expect(preview().detail).not.toContain('같음')
+})
+
 const poseSet = { version: 1, sheet: 'item.poses.png', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [
   pose, { cell, angle: WEAPON_POSE_ANGLES[pose], grip: [1, 1], tip: [2, 2] }
 ])) }
@@ -591,6 +608,11 @@ const sheet = (frameWidth: number, frameCount: number) => ({ file: 'sheet.png', 
 function publishEffect(version: number, frameWidth: number, frameCount: number) {
   publish('effect', version, { 'effect.json': data({ sheet: sheet(frameWidth, frameCount) }), 'sheet.png': image(frameWidth * frameCount, 12, version) })
 }
+
+it('keeps the exact cut times for preview before importing an effect', () => {
+  publishEffect(1, 12, 3)
+  expect(planAixelImport(bundle, game).bundleSummary.effectDurations).toEqual([100, 120, 140])
+})
 
 it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)('recovers an interrupted effect at %s', (checkpoint, state) => {
   publishEffect(1, 12, 2)

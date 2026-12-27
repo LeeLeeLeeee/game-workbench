@@ -4,7 +4,7 @@ import { JUMP_DEFAULTS, jumpRule, type CharacterJump } from '../../src/shared/ju
 import { stageBody, stepStage, type StageFighter, type StageWorld } from '../../src/shared/stageFight'
 import { arenaRules } from '../../src/shared/arenaCombat'
 import { DEFAULT_SCENE } from '../../src/shared/play/types'
-import { JUMP_STARTS, beforeLanding, changeJump, fitting, isStart, jumpPath, latePath, msFromHeight, topOf } from '../../src/renderer/assets/character/jumpValues'
+import { JUMP_STARTS, beforeLanding, changeJump, fitting, isStart, jumpPath, landingPath, latePath, msFromHeight, pullPath, topOf } from '../../src/renderer/assets/character/jumpValues'
 import { demoOf, type Ease } from '../../src/renderer/assets/character/jumpDemo'
 import { dropBelow, floorRuns } from '../../src/renderer/assets/character/jumpLayout'
 
@@ -62,6 +62,27 @@ describe('「뛰어 보기」의 값', () => {
     expect(press(lateMs + 1).news).toMatchObject({ kind: 'miss', how: 'late' })
     expect(Math.abs(last.from[0] - (edge + half + far))).toBeLessThan(0.5)
     expect(Math.abs(last.from[1] - down)).toBeLessThan(0.8)
+  })
+
+  test('위 발판에 닿는 첫 순간까지만 그리고 바닥이 없으면 착지를 표시하지 않는다', () => {
+    const at = world({ earlyMs: 100 }, 60, 8), ground = at.ground!
+    const path = landingPath({ earlyMs: 100 }, TILE, 160, ground, at.hero, 1)!
+    const seen = [[0, 0]]
+    do {
+      stepStage(at, { dx: 1, jump: seen.length === 1, held: true, skill: null })
+      seen.push([at.hero.x - 60, at.hero.y])
+    } while (!at.hero.floored)
+    expect(path).toEqual(seen)
+    expect(path.at(-1)?.[1]).toBe(-3 * TILE)
+    expect(beforeLanding(path, 100)).toBe(409)
+    expect(landingPath(undefined, TILE, 160, { ...ground, pass: ['..........'] }, at.hero, -1)).toBeNull()
+  })
+
+  test('높은 발판에 디뎌도 미리 받는 시간은 손잡이를 잡기만 해서는 줄지 않는다', () => {
+    const at = world({ earlyMs: 300 }, 60, 8), landing = landingPath({ earlyMs: 300 }, TILE, 160, at.ground!, at.hero, 1)!
+    expect(msFromHeight(landing, landing[beforeLanding(landing, 300)][1])).toBeLessThan(300)
+    const path = pullPath(jumpPath({ earlyMs: 300 }, TILE, 160), landing)
+    expect(msFromHeight(path, path[beforeLanding(path, 300)][1])).toBe(300)
   })
 
   test('착지 전 시간과 높이는 서로 되돌아온다', () => {

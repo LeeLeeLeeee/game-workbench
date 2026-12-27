@@ -2,12 +2,23 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { placeCutSound } from '../../src/renderer/assets/character/placeCutSound'
 import { saveMotionSounds } from '../../src/main/assets/motionSounds'
 import { writeSettings } from '../../src/main/workbench'
 import { enteredCuts, footfalls, newCutClock, readMotionSounds, soundsDue, soundsOf, type MotionSound } from '../../src/shared/motionSounds'
 import { pickSound, soundPitch } from '../../src/shared/sounds'
 import { walkCut, walkPlace } from '../../src/shared/stride'
 import cases from '../fixtures/sound-cases.json'
+
+it('한 컷에서 함께 울리는 소리는 따로 교체하고 옮긴다', () => {
+  const first = { cut: 0, sound: 'sound-1', volume: 42 }
+  const second = { cut: 0, sound: 'sound-2', volume: 60 }
+  const both = placeCutSound([first], 0, second.sound)
+  expect(both).toEqual([first, second])
+  expect(placeCutSound(both, 0, second.sound, first)).toBe(both)
+  expect(placeCutSound(both, 0, 'sound-3', first)).toEqual([{ ...second, sound: 'sound-3' }, second])
+  expect(placeCutSound(both, 1, first.sound, undefined, first)).toEqual([{ ...first, cut: 1 }, second])
+})
 
 // The same questions and answers are read by tests/godot/motion-sounds.test.ts.
 it.each(cases.pick)('파일 고르기: $name', ({ count, last, random, at }) => expect(pickSound(count, last, random)).toBe(at))
@@ -59,6 +70,9 @@ it('saves only the sounds of one motion and takes them out again', () => {
     const one = { cut: 1, sound: 'sound-1', volume: 60 }, two = { cut: 0, sound: 'sound-1', volume: 40 }
     expect(saveMotionSounds(game, 'hero', 'run', [one, two])).toEqual({ ok: true })
     expect(read()).toEqual({ ...manifest, motions: { run: { ...motion, sounds: [two, one] }, idle: motion } })
+    const other = { ...one, sound: 'sound-2', volume: 42 }
+    expect(saveMotionSounds(game, 'hero', 'run', [one, other])).toEqual({ ok: true })
+    expect(read()).toMatchObject({ motions: { run: { sounds: [one, other] } } })
     for (const wrong of [[{ ...one, cut: 2 }], [{ ...one, volume: 200 }], [{ ...one, sound: '../x' }], [one, { ...one, volume: 10 }]]) {
       expect(saveMotionSounds(game, 'hero', 'run', wrong).ok).toBe(false)
     }

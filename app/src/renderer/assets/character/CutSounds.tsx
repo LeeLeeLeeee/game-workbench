@@ -8,10 +8,8 @@ import '../sound/sound-parts.css'
 import { MotionThumb, type Art } from './characterArt'
 import { soundMotion, type CutSoundsState } from './useCutSounds'
 import { drag } from './pointer'
+import { NEW_VOLUME, placeCutSound } from './placeCutSound'
 import './cut-sounds.css'
-
-/** How loud a sound is when it is first put on a cut, in percent. */
-const NEW_VOLUME = 60
 
 /** The cuts of one motion with the sounds they make, and the game's sounds to put on them. */
 export function CutSounds({ gameId, cuts, art, note, skill, onReplay, onSay, onProblem, onHeight }: {
@@ -60,15 +58,16 @@ export function CutSounds({ gameId, cuts, art, note, skill, onReplay, onSay, onP
   const wrong = (): void => onSay('WAV나 OGG 파일만 넣을 수 있습니다')
   const { over, handlers } = useSoundDrop((files) => void make(files), wrong)
 
-  const put = (cut: number, id: string, from?: number): void => {
-    const volume = (from === undefined ? undefined : at(from)?.volume) ?? NEW_VOLUME
-    cuts.save(motion.name, [...placed.filter((entry) => entry.cut !== cut && entry.cut !== from), { cut, sound: id, volume }])
+  const put = (cut: number, id: string, target?: MotionSound, from?: MotionSound): void => {
+    const next = placeCutSound(placed, cut, id, target, from)
+    if (next === placed) return onSay('이 컷에 이미 놓은 소리입니다')
+    cuts.save(motion.name, next)
     if (!cuts.on) onSay('놓았습니다 · 「소리 꺼짐」을 누르면 들립니다')
   }
-  const take = (cut: number): void => cuts.save(motion.name, placed.filter((entry) => entry.cut !== cut))
-  const carry = (event: ReactPointerEvent, id: string, click: () => void, from?: number): void => {
+  const take = (here: MotionSound): void => cuts.save(motion.name, placed.filter((entry) => entry !== here))
+  const carry = (event: ReactPointerEvent, id: string, click: () => void, from?: MotionSound): void => {
     let hot: Element | null = null
-    const slotAt = ({ clientX, clientY }: PointerEvent): Element | null => document.elementsFromPoint(clientX, clientY).map((node) => node.closest('.cs-cuts [data-cut]')).find((node) => node !== null) ?? null
+    const slotAt = ({ clientX, clientY }: PointerEvent): Element | null => document.elementsFromPoint(clientX, clientY).map((node) => node.closest('.cs-cuts [data-slot], .cs-cuts [data-cut]')).find((node) => node !== null) ?? null
     drag(event, {
       click,
       move: (_dx, _dy, pointer) => {
@@ -85,14 +84,19 @@ export function CutSounds({ gameId, cuts, art, note, skill, onReplay, onSay, onP
         hot?.removeAttribute('data-hot')
         setCarried(null)
         if (cancelled) return
-        if (slot instanceof HTMLElement) put(Number(slot.dataset.cut), id, from)
-        else if (from !== undefined) take(from)
+        if (!(slot instanceof HTMLElement)) {
+          if (from) take(from)
+          return
+        }
+        const cut = Number(slot.closest<HTMLElement>('[data-cut]')?.dataset.cut)
+        if (slot.dataset.slot === undefined && placed.filter((entry) => entry.cut === cut).length > 1) return onSay('바꿀 소리 위에 놓으세요')
+        const target = slot.dataset.slot === undefined ? at(cut) : placed[Number(slot.dataset.slot)]
+        put(cut, id, target, from)
       }
     })
   }
-  const pressSlot = (cut: number): void => {
-    const here = at(cut)
-    if (picked !== null && here?.sound !== picked) put(cut, picked)
+  const pressSlot = (cut: number, here?: MotionSound): void => {
+    if (picked !== null && here?.sound !== picked) put(cut, picked, here)
     else if (here) hear(here.sound, here.volume * GAME_CUT_GAIN)
     else onSay('소리를 끌어 놓거나, 소리를 누른 뒤 컷을 누르세요')
   }
@@ -117,16 +121,23 @@ export function CutSounds({ gameId, cuts, art, note, skill, onReplay, onSay, onP
         <Button onClick={() => cuts.open(null)}>소리 놓기 끝</Button></h3>
       {skill && <p>이 동작을 스킬로 쓸 때 나는 소리는 스킬에 붙입니다. <Button variant="text" onClick={skill}>스킬 열기</Button></p>}
       <div className="cs-cuts-row">{Array.from({ length: count }, (_, cut) => {
-        const here = at(cut), step = steps.includes(cut), name = here && nameOf(here.sound)
-        return <div key={cut} className="cs-cut-cell" data-cut={cut} data-step={step || undefined} data-full={here !== undefined || undefined}>
+        const entries = placed.filter(entry => entry.cut === cut), step = steps.includes(cut)
+        return <div key={cut} className="cs-cut-cell" data-cut={cut} data-step={step || undefined} data-full={entries.length > 0 || undefined}>
           <small>{cut + 1}</small><MotionThumb art={art} cut={cut} width={64} height={56} />
-          <button type="button" className="cs-slot" aria-label={`컷 ${cut + 1}${name ? `, ${name}` : step ? ', 발 딛는 컷' : ', 비어 있음'}`} title={name}
-            onPointerDown={(event) => { if (here) carry(event, here.sound, () => pressSlot(cut), cut); else drag(event, { click: () => pressSlot(cut) }) }}
-            onClick={(event) => { if (event.detail === 0) pressSlot(cut) }}
-            onKeyDown={(event) => { if (here && (event.key === 'Delete' || event.key === 'Backspace')) { event.preventDefault(); take(cut) } }}>
-            {here ? waveOf(here.sound) ? <SoundWave waveform={waveOf(here.sound)} width={48} height={20} /> : name : step ? '발 딛음' : ''}</button>
-          {here && <><button type="button" className="cs-cut-out" aria-label={`컷 ${cut + 1} 소리 빼기`} title="소리 빼기" onClick={() => take(cut)}>×</button>
-            <VolumeBar label={`컷 ${cut + 1} 음량`} value={here.volume} onValue={(volume) => cuts.save(motion.name, placed.map((entry) => entry === here ? { ...entry, volume } : entry))} /></>}
+          {(entries.length ? entries : [undefined]).map(here => {
+            const name = here && nameOf(here.sound), label = `컷 ${cut + 1}${entries.length > 1 ? `, ${name}` : ''}`
+            return <div key={here?.sound ?? 'empty'} className="cs-wave" data-slot={here ? placed.indexOf(here) : -1}>
+              <button type="button" className="cs-slot" aria-label={`컷 ${cut + 1}${name ? `, ${name}` : step ? ', 발 딛는 컷' : ', 비어 있음'}`} title={name}
+                onPointerDown={(event) => { if (here) carry(event, here.sound, () => pressSlot(cut, here), here); else drag(event, { click: () => pressSlot(cut) }) }}
+                onClick={(event) => { if (event.detail === 0) pressSlot(cut, here) }}
+                onKeyDown={(event) => { if (here && (event.key === 'Delete' || event.key === 'Backspace')) { event.preventDefault(); take(here) } }}>
+                {here ? <><SoundWave waveform={waveOf(here.sound)} width={48} height={20} /><span>{name}</span></> : step ? '발 딛음' : ''}</button>
+              {here && <><button type="button" className="cs-cut-out" aria-label={`${label} 소리 빼기`} title="소리 빼기" onClick={() => take(here)}>×</button>
+                <VolumeBar label={`${label} 음량`} value={here.volume} onValue={(volume) => cuts.save(motion.name, placed.map((entry) => entry === here ? { ...entry, volume } : entry))} /></>}
+            </div>
+          })}
+          {entries.length === 1 && <button type="button" className="cs-together" data-slot={-1} aria-label={`컷 ${cut + 1} 함께 울리기`}
+            onClick={() => pressSlot(cut)}>＋ 함께 울리기</button>}
         </div>
       })}</div>
     </div>

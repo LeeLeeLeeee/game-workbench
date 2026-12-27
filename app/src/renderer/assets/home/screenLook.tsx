@@ -128,8 +128,18 @@ export class ScreenLook {
     return this.font?.id === 'neodgm' ? words.replace(/[↑↓←→−]/g, (sign) => ({ '↑': '▲', '↓': '▼', '←': '◀', '→': '▶' })[sign] ?? '-') : words
   }
 
-  /** As wrapped in ui_look.gd: lines break at spaces only, and only a word wider than a line is cut. */
+  /** As wrapped in ui_look.gd: lines break at spaces only, and only a word wider than a line is cut.
+   *  Without a font of its own the game leaves it to Godot's label, which also breaks between Korean letters. */
   wrapped(words: string, px: number, room: number): string[] {
+    if (!this.font) {
+      const rows = ['']
+      for (const part of words.match(/\s*(?:[(\[「『“‘]*[ㄱ-ㆎ가-힣][^\sㄱ-ㆎ가-힣(\[「『“‘]*|[^\sㄱ-ㆎ가-힣]+)/g) ?? []) {
+        const longer = rows[rows.length - 1] + part
+        if (!longer.trim() || textWidth(longer, px, undefined) <= room || !rows[rows.length - 1]) rows[rows.length - 1] = longer
+        else rows.push(part.trimStart())
+      }
+      return rows
+    }
     const lines: string[] = []
     let line = ''
     for (const word of this.shown(words).split(' ')) {

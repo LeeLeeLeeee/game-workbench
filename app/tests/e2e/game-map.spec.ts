@@ -159,6 +159,11 @@ test('makes two rooms, joins their doors by dragging and puts both in the game w
   await part('door-room-exit_1').click()
   await menu().getByRole('button', { name: '문 보상 열쇠' }).click()
   await expect.poll(() => placement('room').exits[0].reward).toEqual({ asset: 'gold_key' })
+  const rewardDoor = part('door-room-exit_1')
+  await expect(rewardDoor).toHaveAccessibleName(/보상 열쇠 · 일반 아이템/)
+  await menu().getByRole('button', { name: '열쇠로 쓰기', pressed: false }).click()
+  await expect(rewardDoor).toHaveAttribute('title', '보상 열쇠 · 문을 여는 열쇠')
+  await expect(rewardDoor.locator('.gm-reward svg')).toBeVisible()
   await shot('02-joined')
 
   await expect(page.getByRole('button', { name: '전체 3' })).toBeVisible()
@@ -269,7 +274,8 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   await page.getByRole('button', { name: '되돌리기' }).click()
   await expect.poll(() => placement('room_2').rest[0]).toBe(x)
   await part('room-room_2').click()
-  const back = stage().getByText('쓰러지면 이 모닥불에서')
+  await expect(menu()).toContainText('마지막으로 지난 모닥불')
+  const back = stage().getByText('시작 방에서 오면 · 이 모닥불에서')
   await expect(back).toBeVisible()
   // Where the hero comes back is no trouble: red is for a room the start does not reach.
   await expect(back).not.toHaveAttribute('data-lost')

@@ -41,7 +41,7 @@ import { HandCut, WeaponThumb, handsOf, useWeapons, weaponName, type Weapon } fr
 import { useAssetRemoval } from '../removal/AssetRemoval'
 import './character.css'
 
-const STATE_LABEL: Record<CharacterState, string> = { idle: '서 있기', move: '걷기', jump: '점프', land: '착지', hit: '맞기', defeat: '쓰러지기' }
+const STATE_LABEL = rules.STATE_LABEL
 const INSTEAD: Record<CharacterState, string> = { idle: '기준 그림', move: '미끄러짐', jump: '없음', land: '없음', hit: '번쩍임', defeat: '흐려짐' }
 const ROLES: [FighterTag, string][] = [['player', '주인공'], ['enemy', '적'], ['boss', '보스']]
 const KEY_ROWS: SkillKey[][] = [['Q', 'W', 'E'], ['A', 'S', 'D'], ['Shift', 'Z', 'X', 'C']]

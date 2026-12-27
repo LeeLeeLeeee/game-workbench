@@ -542,7 +542,37 @@ function TrailPreview({ gameId, plan, trail }: { gameId: string; plan: AixelImpo
   </section>
 }
 
-function KindPreview({ gameId, picture, compareFile, stamp, detail }: {
+function EffectCuts({ sheet, durations }: { sheet: SpriteSheet; durations: number[] }) {
+  const [cut, setCut] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  useEffect(() => {
+    if (!playing) return
+    const timer = setTimeout(() => {
+      if (cut + 1 === durations.length) return setPlaying(false)
+      setCut(cut + 1)
+    }, durations[cut])
+    return () => clearTimeout(timer)
+  }, [playing, cut, durations])
+  return <>
+    <div className="ai-play-controls">
+      <Frame sheet={sheet} index={cut} box={144} />
+      <button type="button" className="ai-small" style={{ minWidth: 92 }} onClick={() => {
+        if (!playing) setCut(0)
+        setPlaying(!playing)
+      }}>{playing ? '멈춤' : '한 번 재생'}</button>
+      <span className="ai-sub ai-play-at">{cut + 1} / {durations.length}컷 · {durations[cut]}ms</span>
+    </div>
+    <div className="ai-play-motions" role="group" aria-label="이펙트 컷">
+      {durations.map((ms, index) => <button key={index} type="button" aria-pressed={cut === index}
+        aria-label={`${index + 1}번 컷 · ${ms}ms`} onClick={() => { setPlaying(false); setCut(index) }}>
+        <Frame sheet={sheet} index={index} box={48} />
+      </button>)}
+    </div>
+  </>
+}
+
+function KindPreview({ gameId, picture, compareFile, stamp, detail, effectDurations }: {
+  effectDurations?: number[]
   gameId: string; picture: AixelImageRef | null; compareFile?: AixelFileCompare; stamp: string; detail?: string
 }) {
   const sheet = useImage(gameId, picture, false, stamp)
@@ -550,7 +580,8 @@ function KindPreview({ gameId, picture, compareFile, stamp, detail }: {
   const game = useImage(gameId, gameRef, false, compareFile?.game ?? null)
   return <section className="ai-card" aria-label="그림 미리 보기">
     <header><b>{detail ?? '게임 쪽 그림'}</b></header>
-    <div>{gameRef ? <PictureComparison game={game} bundle={sheet} box={144} /> : <Frame sheet={sheet} box={112} />}</div>
+    {sheet && effectDurations ? <EffectCuts key={stamp} sheet={sheet} durations={effectDurations} />
+      : <div>{gameRef ? <PictureComparison game={game} bundle={sheet} box={144} /> : <Frame sheet={sheet} box={112} />}</div>}
   </section>
 }
 
@@ -1366,7 +1397,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   const offerPortrait = !imported && plan?.status === 'update' && plan.bundleSummary.portrait && plan.gameKeeps && plan.gameKeeps.role !== 'portrait'
   const beforeInstall = plan?.status === 'first-install' && !imported
   const compare = !imported && plan?.status === 'update' && !!plan.installed && plan.source.exportVersion > plan.installed.exportVersion
-  const kindCompareFile = compare && plan?.bundleSummary.base && ['prop', 'material', 'tileset'].includes(plan.kind)
+  const kindCompareFile = compare && plan?.bundleSummary.base && (plan.bundleSummary.itemPictureChanged || ['prop', 'material', 'tileset'].includes(plan.kind))
     ? plan.files.find((file) => file.images?.bundle?.path === plan.bundleSummary.base?.path) : undefined
   const summary = beforeInstall ? plan?.bundleSummary ?? null : installedNow
   const installing = busy !== null
@@ -1523,6 +1554,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" />}
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
+            effectDurations={imported || plan.status === 'same' ? undefined : plan.bundleSummary.effectDurations}
             compareFile={kindCompareFile} stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}
           {!imported && plan.status === 'update' && values?.role === 'portrait' && <ImportPortrait gameId={gameId} plan={plan} view={view} />}
           {['character', 'item', 'prop'].includes(plan.kind) && plan.status !== 'blocked' && values?.role !== 'portrait' && <MotionPlayer key={plan.source.assetId} gameId={gameId}

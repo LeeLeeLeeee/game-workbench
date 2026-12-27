@@ -53,7 +53,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
   onFree: () => void
 }) {
   const [play, setPlay] = useState<PlayOpen | null>(initial)
-  const { data: plays, error: playsError, reload: loadPlays } = useWorkbenchQuery((wb) => wb.listPlayAssets(gameId), [gameId], { gameId, scopes: ['effects', 'assets', 'settings'] })
+  const { data: plays, error: playsError, reload: loadPlays } = useWorkbenchQuery((wb) => wb.listPlayAssets(gameId), [gameId], { gameId, scopes: ['effects', 'assets', 'settings', 'characterSettings'] })
   const { data: list, error: listError } = useWorkbenchQuery((wb) => wb.listCharacters(gameId), [gameId], { gameId, scopes: ['assets', 'settings'] })
   const error = [playsError, listError].filter(Boolean).join(' · ') || null
   const [nameProblems, setNameProblems] = useState<string[]>([])

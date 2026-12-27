@@ -14,6 +14,17 @@ const motion = (name: string, frameCount = 4, extra: Partial<stage.StageMotion> 
 const skill = (id: string, name: string, character = 'hunter'): SkillFile => ({ ...stage.skillFromMotion(character, motion(name), 'side'), id })
 const entry = (value: SkillFile, gameNames?: string[]) => ({ id: value.id, dir: '', skill: value, problem: null, missing: [], ...(gameNames ? { gameNames } : {}) })
 const names = CHARACTER_MOTION_DEFAULTS
+
+it('shows the stage bindings, including a custom motion and a skill without a game name', () => {
+  const skills = [entry({ ...skill('hit', '불꽃치기'), name: '햇살 치기' }), entry(skill('other', '불꽃치기', 'other'))]
+  const uses = stage.motionLabels(['살피기', '주저앉기', '불꽃치기'].map(name => motion(name)), {
+    motions: { idle: '살피기', land: '주저앉기' }
+  }, names, 'player', true, stage.ownSkills(skills, 'hunter'))
+  expect([...uses]).toEqual([['살피기', ['서 있기']], ['주저앉기', ['착지']], ['불꽃치기', ['햇살 치기']]])
+  expect(stage.skillKeys(skills, 'hunter', undefined)).toEqual(new Map([['hit', ['Z']]]))
+  expect(stage.skillKeys(skills, 'hunter', {})).toEqual(new Map())
+  expect(stage.skillKeys(skills, 'hunter', { MouseRight: 'hit' }).get('hit')).toEqual(['MouseRight'])
+})
 const picked = (state: Parameters<typeof stage.statePick>[0], motions: string[], tag: FighterTag = 'player', settings: CharacterSettings = {}, side = true) => {
   const { motion: found, own, instead } = stage.statePick(state, motions.map((name) => motion(name)), settings, names, tag, side)
   return [found?.name ?? null, own, instead]

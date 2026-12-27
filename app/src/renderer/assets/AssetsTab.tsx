@@ -11,6 +11,9 @@ import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from './aixel/e
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget } from '../ui/decisionKeys'
 import { ASSET_KINDS, isCharacter } from '../../shared/maker/kinds'
+import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
+import { useCombatView } from '../gym/combatPlayback'
+import { motionLabels, ownSkills } from '../../shared/characterStage'
 import { combatMotionLine } from '../motionUse'
 import { RenameDialog } from './maker/MakerActions'
 import { useAssetRemoval } from './removal/AssetRemoval'
@@ -42,7 +45,7 @@ function playerControl(target: EventTarget | null): boolean {
 }
 
 /** `side`: the 검사·장비 tab beside the picture (kept over 「aixel에서 가져오기」). */
-export interface AssetLocation { name: string; motion: string; frame: number; side?: 'checks' | 'equipment' }
+export interface AssetLocation { name: string; motion: string; frame: number; gamePalette?: true; side?: 'checks' | 'equipment' }
 export type RequestMotion = (character: string, motionName: string) => void
 
 interface AssetsTabProps {
@@ -244,6 +247,14 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const motions = character.motions
   const kind = character.kind ?? 'character'
   const isCharacter = kind === 'character'
+  const tag = isCharacter && (character.role === 'player' || character.role === 'enemy' || character.role === 'boss') ? character.role : null
+  const combatView = useCombatView(tag ? gameId : undefined)
+  const { data: links } = useWorkbenchQuery(async wb => {
+    if (!tag) return null
+    const [game, plays] = await Promise.all([wb.getCharacterGame(gameId, character.name), wb.listPlayAssets(gameId)])
+    return { game, skills: ownSkills(plays.skills, character.name) }
+  }, [gameId, character.name, tag], { gameId, scopes: ['characterSettings', 'effects', 'assets', 'settings'] })
+  const labels = tag && links && motionLabels(motions, links.game.settings, links.game.motionNames, tag, combatView === 'side', links.skills)
   const primaryImage = kind === 'tileset' || kind === 'material' ? 'tiles' : null
   const requestedIndex = motions.findIndex((m) => m.name === motionName)
   const motionIndex = requestedIndex >= 0 ? requestedIndex : Math.max(0, motions.findIndex((m) => m.name === primaryImage))
@@ -476,7 +487,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       const meta = [isCharacter ? `${entry.sheet.frameCount}컷` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
         entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
-      const rowLabel = isCharacter ? characterMotionLabel(entry) : staticFileLabel(kind, entry.name)
+      const uses = labels?.get(entry.of || entry.name)
+      const rowLabel = isCharacter ? [...uses ?? [], characterMotionLabel(entry)].join(' · ') : staticFileLabel(kind, entry.name)
       const row = <button key={entry.name} type="button" className="as-row" aria-current={missing === null && entry.name === motion?.name ? 'true' : undefined}
         onClick={() => selectRow(index)} title={`${rowLabel} · 자동 검사 ${entry.autoBadge.text}`}>
         <span className="as-row-name">{rowLabel}</span>
@@ -508,7 +520,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     : character.aixelManaged ? { word: 'aixel에서 관리' }
     : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만' }
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
-  const combatMotions = isCharacter && (character.role === 'player' || character.role === 'enemy') ? combatMotionLine(motions) : ''
+  const combatMotions = tag && !links?.game.settings.motions && !links?.skills.length ? combatMotionLine(motions) : ''
   const head = (headerStatus = status, primary?: ReactNode): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     notice={importHere && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={importHere} /> : undefined}
     status={headerStatus} more={more}
@@ -619,7 +631,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} /></>
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : staticFileLabel(kind, motion.name)} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
-    <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
+    <PaletteCard compareGame={initialLocation?.name === character.name && initialLocation.gamePalette} character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
     {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request. */}

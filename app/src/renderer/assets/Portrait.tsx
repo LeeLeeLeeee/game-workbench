@@ -1,3 +1,4 @@
+import { talkPlace } from './home/screenViews'
 import type { GameScreen } from '../../shared/gameScreen'
 import { ScreenLook, UiPiece, useGameFonts, useUiChoices } from './home/screenLook'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -37,8 +38,32 @@ export function Expressions({ motions, info, selected, choose, compact, disabled
   </div>
 }
 
-export function TalkScreen({ gameId, info, motion, legacyFace, width, height, large, left = true, above = false, background, children, replay = 0 }: {
-  gameId: string; info?: PortraitInfo; motion?: Expression; legacyFace?: boolean; width: number; height: number; large: boolean; left?: boolean; above?: boolean
+function TalkPage({ lines, limit, next }: { lines: string[]; limit: number; next: () => void }) {
+  const [page, turn] = useState(0)
+  const count = Math.ceil(lines.length / limit)
+  const shown = lines.slice(page * limit, (page + 1) * limit).join('\n')
+  useEffect(() => {
+    const advance = () => page + 1 < count ? turn(page + 1) : next()
+    const key = (event: KeyboardEvent) => {
+      if (event.code !== 'KeyZ' || event.repeat || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      advance()
+    }
+    window.addEventListener('keydown', key, true)
+    const timer = window.setTimeout(advance, Math.max(2400, shown.length * 90))
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      clearTimeout(timer)
+    }
+  }, [page, count, shown, next])
+  return <><span style={{ whiteSpace: 'pre' }}>{shown}</span>
+    {count > 1 && <span className="pt-page">Z · {page + 1}/{count}</span>}</>
+}
+
+export function TalkScreen({ gameId, reading, info, motion, legacyFace, width, height, large, left = true, above = false, background, children, replay = 0 }: {
+  gameId: string; info?: PortraitInfo; motion?: Expression; legacyFace?: { size: number; picture: ReactNode }; width: number; height: number; large: boolean; left?: boolean; above?: boolean
+  reading?: { words: string; index: number; space: number; next: () => void }
   background?: ReactNode; children: ReactNode; replay?: number
 }) {
   const [layout, setLayout] = useState<GameScreen>({ version: 1 })
@@ -53,7 +78,10 @@ export function TalkScreen({ gameId, info, motion, legacyFace, width, height, la
   const look = new ScreenLook(ready ? layout : { ...layout, font: undefined }, choices)
   const used = look.used('talk')
   const color = look.ink('talk') ?? '#f4ead6'
-  const px = look.px('talk', 12)
+  const [pixel, setPixel] = useState(true)
+  useEffect(() => {
+    if (reading) void window.wb.getSettings(gameId).then(s => setPixel(s.pixelScreen === 'available' || s.pixelScreen === 'enabled'))
+  }, [gameId, !!reading])
   const host = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState(1)
   const [frame, setFrame] = useState(0)
@@ -75,20 +103,24 @@ export function TalkScreen({ gameId, info, motion, legacyFace, width, height, la
     show()
     return () => clearTimeout(timer)
   }, [motion, replay])
-  const boxW = Math.min(440, width - 12)
-  const boxH = large ? 52 : Math.max(52, (info?.face[3] ?? (motion || legacyFace ? 56 : 0)) + 16)
-  const y = !large && above ? 6 : height - 6 - boxH
+  const side = large ? 0 : info?.face[2] ?? legacyFace?.size ?? (motion ? 56 : 0)
+  const fixed = large ? 52 : Math.max(52, (info?.face[3] ?? side) + 16)
+  const { box, lines, limit, padding, row, units, px } = talkPlace(look, [width, height], !reading || pixel,
+    { words: reading?.words ?? '', space: reading?.space ?? height, side, fixed: info || !reading ? fixed : undefined })
+  const boxW = box.width, boxH = box.height
+  const y = !large && above ? box.top : height - box.top - boxH
   const top = info ? Math.min(y - info.face[1] - info.face[3], Math.max(0, y - info.bottom - 1)) : 0
   const flip = info?.facing === (!large || left ? 'left' : 'right')
   return <div ref={host} className="pt-host"><div className="pt-screen" style={{ width, height, transform: 'scale(' + zoom + ')' }}>
     {background}
     {large && motion && <div className="pt-large" style={{ left: left ? 0 : width - motion.sheet.frameWidth, top }}>
       <Picture motion={motion} frame={frame} flip={flip} /></div>}
-    <div className="pt-box" style={{ left: (width - boxW) / 2, top: y, width: boxW, height: boxH, color,
-      ...look.text(px, color, 0), lineHeight: `${look.height(px) + 4}px` }}>
-      {used && <UiPiece used={used} art={look.art} size={[boxW, boxH]} />}
-      {!large && motion && <Picture motion={motion} frame={frame} flip={flip} crop={info?.face} scale={info ? 1 : 56 / Math.max(motion.sheet.frameWidth, motion.sheet.frameHeight)} />}
-      {children}
+    <div className={y === box.top ? "pt-box above" : "pt-box"} style={{ left: (width - boxW) / 2, top: y, width: boxW, height: boxH, color,
+      fontSize: px, ...look.text(px, color, 0), lineHeight: `${row}px`, gap: padding, padding, paddingRight: padding * 2 }}>
+      {used && <UiPiece used={used} art={look.art} size={[boxW / units, boxH / units]} zoom={units} />}
+      {!large && motion && <Picture motion={motion} frame={frame} flip={flip} crop={info?.face} scale={info ? units : 56 / Math.max(motion.sheet.frameWidth, motion.sheet.frameHeight)} />}
+      {legacyFace?.picture}
+      {reading ? <TalkPage key={reading.index} lines={lines} limit={limit} next={reading.next} /> : children}
     </div>
   </div></div>
 }

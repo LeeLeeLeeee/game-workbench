@@ -267,13 +267,21 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
     if (back && from) stage.current?.querySelector<HTMLElement>(`[data-map-id="${from}"]`)?.focus()
   }
   async function change(edit: GameMapEdit, said = ''): Promise<boolean> {
-    setMenu(null)
+    const picking = edit.kind === 'reward' && edit.reward && !edit.reward.role ? edit : null
+    if (!picking) setMenu(null)
     const request = ++read.current
     try {
       const result = await window.wb.makerMapEdit(gameId, edit)
       if (result.ok) {
         if (request === read.current) setMap(result.map)
         else load()
+        // Shown even while an older change is still being read again: this is what was saved.
+        if (picking) {
+          const room = result.map.rooms.find(r => r.name === picking.room)
+          const door = room?.layout?.doors.find(d => d.id === picking.exit)
+          const next = room && door && doorMenu(room, door)
+          setMenu(current => next && current && current.from === next.from ? next : current)
+        }
         setNotice(said)
         return true
       }
@@ -379,11 +387,12 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
         {row && <span><b>{row.state}</b> · {row.stage} · {noteOf(row)}</span>}
         <span>{setup ? `${viewName(setup.view)} · ${setup.size.join('×')}칸` : '시점·크기 미기록'}{start?.tried !== undefined && ` · 시작 방(${start.tried}판 해 보기 장면)`}</span>
         {!row?.draft && <span>{labelForRoom(row?.room)}</span>}
+        {room.layout && rooms.some(r => r.layout?.rest) && <span>쓰러지면 마지막으로 지난 모닥불에서 다시 시작합니다. 아직 지나지 않았다면 게임을 시작한 자리로 돌아갑니다.</span>}
         {room.problem && <span className="gm-problem">{room.problem}</span>}
       </p>
     </> })
   }
-  function askDoor(room: GameMapRoom, door: GameMapDoor): void {
+  function doorMenu(room: GameMapRoom, door: GameMapDoor): Menu {
     const [x, y] = inRoom(room, door.at)
     const here = { room: room.name, exit: door.id }
     const spot = { at: [x, y + 20] as Point, label: `${room.title} ${doorName(door)}`, from: `door-${room.name}-${door.id}` }
@@ -398,7 +407,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
       {act('그대로 두기', () => closeMenu(true))}
     </> })
     const opens = (value: 'enemy-clear' | 'key' | null) => () => void change({ kind: 'opens', ...here, opens: value })
-    setMenu({ ...spot, items: <>
+    return { ...spot, items: <>
       {act('늘 열림', opens(null), { pressed: !door.opens })}
       {act(OPENS['enemy-clear'], opens('enemy-clear'), { pressed: door.opens === 'enemy-clear' })}
       {act(OPENS.key, opens('key'), { pressed: door.opens === 'key' })}
@@ -417,7 +426,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
         <hr />
         {door.links.map((to) => act(`${door.links.length > 1 ? `「${roomOf(to.room)?.title ?? to.room}」 ` : ''}선 떼기`, () => void change({ kind: 'unlink', from: here, to })))}
       </>}
-    </> })
+    </> }
   }
 
   const doorsBut = (name: string) => rooms.filter((room) => room.name !== name).flatMap((room) => (room.layout?.doors ?? []).map((door) => ({ room: room.name, exit: door.id })))
@@ -438,7 +447,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
       return over?.layout && over.name !== room.name ? { room: over.name, side: world(point)[0] < at(over.name)[0] + over.size[0] / 2 ? 'left' : 'right' } : null
     }
     press(event, {
-      click: () => askDoor(room, door),
+      click: () => setMenu(doorMenu(room, door)),
       move: (next) => { setMenu(null); const point = local(next); setDrawn({ from, to: point, end: endAt(point) }) },
       end: (next) => {
         setDrawn(null)
@@ -523,7 +532,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
   const lost = map ? lostEnds(map) : []
   const falls = map && pick && roomOf(pick)?.layout ? returnsTo(map, pick) : undefined
   const fallWords = falls === undefined || !map?.start ? null : falls === null ? '시작에서 이어지지 않음' : falls === 'door' ? '쓰러지면 들어온 문에서'
-    : falls === 'start' ? '모닥불을 지나기 전에는 시작 깃발에서' : falls.room === pick ? '쓰러지면 이 모닥불에서' : `쓰러지면 「${roomOf(falls.room)?.title}」의 모닥불에서`
+    : falls === 'start' ? '시작 방에서 오면 · 시작 깃발에서' : falls.room === pick ? '시작 방에서 오면 · 이 모닥불에서' : `시작 방에서 오면 · 「${roomOf(falls.room)?.title}」의 모닥불에서`
   const imported = overview ? [...overview.registered, ...overview.makes.filter((row) => row.inGame)] : []
 
   const sizes = map ? screenStops(map.screen) : []
@@ -633,14 +642,19 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
           const [x, y] = inRoom(room, door.at)
           const words = [door.end && '게임 끝', door.links.length > 1 && (door.links.length === 2 ? '둘 중 하나' : `${door.links.length}곳 중 하나`), door.opens && OPENS[door.opens]].filter(Boolean).join(' · ')
           const reward = door.reward && map.items.find(({ name }) => name === door.reward!.asset)
-          return <button key={`${room.name}-${door.id}`} type="button" className="gm-door" data-map-id={`door-${room.name}-${door.id}`} data-linked={door.links.length > 0 || undefined} data-shut={!!door.opens || undefined} data-end={door.end}
+          const key = door.reward?.role === 'key'
+          const use = reward && `보상 ${reward.title} · ${key ? '문을 여는 열쇠' : '일반 아이템'}`
+          return <button title={use} key={`${room.name}-${door.id}`} type="button" className="gm-door" data-map-id={`door-${room.name}-${door.id}`} data-linked={door.links.length > 0 || undefined} data-shut={!!door.opens || undefined} data-end={door.end}
             data-small={(!door.end && pick !== room.name && room.size[0] * zoom < 320) || undefined}
             data-hot={(hot?.room === room.name && hot.exit === door.id) || undefined} style={{ left: x, top: y }}
-            aria-label={`${room.title} ${doorName(door)}${words ? `, ${words}` : ''}${aim?.from === `${room.name}-${door.id}` ? `, 「${roomOf(aim.to.room)?.title}」 ${doorName(roomOf(aim.to.room)?.layout?.doors.find(({ id }) => id === aim.to.exit))} 고름` : ''}`}
-            onPointerDown={(event) => pullDoor(event, room, door)} onClick={(event) => { if (!event.detail) askDoor(room, door) }}
+            aria-label={`${room.title} ${doorName(door)}${words ? `, ${words}` : ''}${use ? `, ${use}` : ''}${aim?.from === `${room.name}-${door.id}` ? `, 「${roomOf(aim.to.room)?.title}」 ${doorName(roomOf(aim.to.room)?.layout?.doors.find(({ id }) => id === aim.to.exit))} 고름` : ''}`}
+            onPointerDown={(event) => pullDoor(event, room, door)} onClick={(event) => { if (!event.detail) setMenu(doorMenu(room, door)) }}
             onKeyDown={(event) => doorKey(event, room, door)} onBlur={() => { if (aim) setAim(null) }}>
             {words && <span className="gm-words">{words}</span>}
-            {reward && <i className="gm-reward"><ItemPicture gameId={gameId} name={reward.name} title={reward.title} /></i>}
+            {reward && <i className="gm-reward"><ItemPicture gameId={gameId} name={reward.name} title={reward.title} />
+              {key && <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="5" cy="5" r="3" /><path d="M7 7l7 7m-5-5 2-2m1 5 2-2" />
+              </svg>}</i>}
           </button>
         }))}
         {rooms.flatMap((room) => (room.layout?.ends ?? []).map(({ title, at: feet }, index) => {

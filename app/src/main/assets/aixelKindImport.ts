@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { aixelRoomImportApproval } from '../maker/roomEditor'
-import { propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
+import { aixelBundleLabel, propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
 import { isPropAnimation, isPropPartPath, isPropStatePath, PROP_LAYER_MANIFEST } from '../../shared/maker/prop'
 import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
 import { isItemHold, type ItemHold } from '../../shared/weapon'
@@ -423,16 +423,26 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   const aixelDoorSet = newerDoorSet ?? previousDoorSet
   const refreshDoorSet = !!(same && newerDoorSet && installedDoor?.assetId === source.assetId &&
     installedDoor.libraryId === source.libraryId && installedDoor.exportVersion === source.exportVersion)
+  const itemUpdate = kind === 'item' && previous && source.exportVersion > previous.version
+  const sameIcon = itemUpdate && samePixels(image.gamePicture, image.nextPicture)
+  // The checks compare the picture with this palette, so a new one changes the item too.
+  const paletteHash = (value: unknown) => isRecord(value) ? jsonHash({ ...value, file: null }) : null
+  const sameItem = sameIcon && paletteHash(current?.palette) === paletteHash(bundle.palette) && metadata.game === bundleMetaHash && animation?.row.game === animation?.row.bundle &&
+    gameTarget === bundleTarget && (!bundle.madeFor || !!bundleTarget) &&
+    (poses?.row.game === poses?.row.bundle || (poses && samePixels(poses.gamePicture, poses.nextPicture)))
   const plan = {
     ...(refreshDoorSet && { refreshDoorSet }),
     status: same ? 'same' : previous ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind, bundle: folder, exportedAt: bundle.exportedAt,
     installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version, displayName, importedAt: previous.record.updatedAt, base: 'import' } : null,
     bundleSummary: { base: image.nextPicture?.ref ?? null,
+      ...(itemUpdate && !sameIcon && { itemPictureChanged: true }),
+      ...(kind === 'effect' && bundle.sheet.frameCount > 1 && { effectDurations: bundle.sheet.durations }),
       motions: animation?.next && animation.row.images?.bundle ? [{ name: kind === 'prop' ? '성공 연출' : '방에 놓인 모습', frames: animation.next.frameCount,
         sheet: animation.row.images.bundle, durations: animation.next.durations, ...(!animation.next.loop && { once: true as const }) }] : [],
       colors: bundle.palette?.colors.length ?? 0,
-      detail: bundle.detail + (bundle.palette ? '' : ' · 자유 색') },
+      detail: sameItem ? `${aixelBundleLabel(source.exportVersion)} · 그림과 아이템 정보 같음`
+        : bundle.detail + (bundle.palette ? '' : ' · 자유 색') },
     files, motions: [], choices, notes,
     gameKeeps: null,
     suggested: null
