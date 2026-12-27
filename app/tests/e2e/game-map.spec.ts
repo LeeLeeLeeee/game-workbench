@@ -159,6 +159,11 @@ test('makes two rooms, joins their doors by dragging and puts both in the game w
   await part('door-room-exit_1').click()
   await menu().getByRole('button', { name: '문 보상 열쇠' }).click()
   await expect.poll(() => placement('room').exits[0].reward).toEqual({ asset: 'gold_key' })
+  const rewardDoor = part('door-room-exit_1')
+  await expect(rewardDoor).toHaveAccessibleName(/보상 열쇠 · 일반 아이템/)
+  await menu().getByRole('button', { name: '열쇠로 쓰기', pressed: false }).click()
+  await expect(rewardDoor).toHaveAttribute('title', '보상 열쇠 · 문을 여는 열쇠')
+  await expect(rewardDoor.locator('.gm-reward svg')).toBeVisible()
   await shot('02-joined')
 
   await expect(page.getByRole('button', { name: '전체 3' })).toBeVisible()
